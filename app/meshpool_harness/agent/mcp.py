@@ -1024,7 +1024,17 @@ def cached_tools(name: str, spec: dict):
     return None
 
 
+_SAVE_LOCK = threading.Lock()
+
+
 def save_tools(name: str, spec: dict, tools: list, info: dict) -> None:
+    # a chat starts its servers in parallel threads: one save at a time, each re-reading the file, so no list is lost
+    with _SAVE_LOCK:
+        _save_tools(name, spec, tools, info)
+
+
+def _save_tools(name: str, spec: dict, tools: list, info: dict) -> None:
+    tmp = None
     try:
         f = _cache_file()
         try:
@@ -1036,11 +1046,15 @@ def save_tools(name: str, spec: dict, tools: list, info: dict) -> None:
         d = {k: v for k, v in d.items() if isinstance(v, dict) and time.time() - float(v.get("t") or 0) < _CACHE_TTL}
         d[_cache_key(name, spec)] = {"t": time.time(), "tools": tools, "info": info}
         f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
+        tmp = f.with_name(f.name + f".{os.getpid()}.{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(d), encoding="utf-8")
         os.replace(tmp, f)
     except OSError:
-        pass
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 # ---------- one server ---------------------------------------------------------------------------------------------
