@@ -38,17 +38,50 @@ VIAddVersionKey "LegalCopyright" "Copyright 2026 Meshpool."
 ; folder swap helpers for the staged install (see the main section)
 ; IfErrors also CLEARS the error flag, so each step records a failure in $R9 (checked once after every swap):
 ; relying on the flag alone lost a failed rename and left a mix of old and new folders.
+; A folder cannot be renamed while anything holds a file or folder inside it open: an antivirus scan of the files
+; just unpacked, a program listing the folder (the 0.0.20 release build: the install test's size check made a fresh
+; install fail and roll back). MpRename tries again for up to 15 seconds. $0 = from, $1 = to; the error flag is set
+; when every try failed.
+Function MpRename
+  Push $2
+  StrCpy $2 0
+  mp_rename_try:
+    ClearErrors
+    Rename $0 $1
+    IfErrors 0 mp_rename_done
+    IntOp $2 $2 + 1
+    IntCmp $2 30 mp_rename_failed
+    Sleep 500
+    Goto mp_rename_try
+  mp_rename_failed:
+    Pop $2
+    SetErrors
+    Return
+  mp_rename_done:
+    Pop $2
+FunctionEnd
+
+; once one swap failed, the rest are not tried (each would wait out its retries); swap_failed puts back what moved
 !macro MP_SWAP N
-  RMDir /r "$INSTDIR\${N}.old"
-  ClearErrors
-  IfFileExists "$INSTDIR\${N}\*.*" 0 +2
-    Rename "$INSTDIR\${N}" "$INSTDIR\${N}.old"
-  IfErrors 0 +3
-    StrCpy $R9 "1"
-    Goto +2
-  Rename "$INSTDIR.new\${N}" "$INSTDIR\${N}"
-  IfErrors 0 +2
-    StrCpy $R9 "1"
+  ${If} $R9 != "1"
+    RMDir /r "$INSTDIR\${N}.old"
+    ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+      StrCpy $0 "$INSTDIR\${N}"
+      StrCpy $1 "$INSTDIR\${N}.old"
+      Call MpRename
+      ${If} ${Errors}
+        StrCpy $R9 "1"
+      ${EndIf}
+    ${EndIf}
+    ${If} $R9 != "1"
+      StrCpy $0 "$INSTDIR.new\${N}"
+      StrCpy $1 "$INSTDIR\${N}"
+      Call MpRename
+      ${If} ${Errors}
+        StrCpy $R9 "1"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
 !macroend
 !macro MP_DROP_OLD N
   RMDir /r "$INSTDIR\${N}.old"
