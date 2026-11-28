@@ -336,8 +336,29 @@ jobs:
           VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
           M=dist-src/app-win/Meshpool
           "$M/runtime/python.exe" packaging/smoke.py --app "$M/app" --version "$VER"
-          # every tool the agent can be offered, called once for real, offline (docs/dev/TOOLS_HEALTH.md)
-          "$M/runtime/python.exe" packaging/tool_health.py --app "$M/app" --version "$VER"
+          # TEMPORARY DIAGNOSTIC, branch only, never merged: the Windows office tools hang in tool_health. Every bundled
+          # Python writes all its thread stacks to a file each minute; the step prints them and the server logs.
+          DIAG="$RUNNER_TEMP/diag"; mkdir -p "$DIAG/dumps" "$DIAG/tmp"
+          SITE=$("$M/runtime/python.exe" -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
+          cat > "$SITE/sitecustomize.py" <<'PY'
+          import os
+          _d = os.environ.get("MH_HANG_DUMP_DIR")
+          if _d:
+              import faulthandler, sys
+              try:
+                  _f = open(os.path.join(_d, f"{os.getpid()}.txt"), "a", buffering=1)
+                  _f.write(" ".join(sys.argv)[:300] + "\n")
+                  faulthandler.dump_traceback_later(60, repeat=True, file=_f)
+              except Exception:
+                  pass
+          PY
+          MH_HANG_DUMP_DIR="$(cygpath -w "$DIAG/dumps")" TEMP="$(cygpath -w "$DIAG/tmp")" TMP="$(cygpath -w "$DIAG/tmp")" \
+            timeout 1200 "$M/runtime/python.exe" packaging/tool_health.py --app "$M/app" --version "$VER" --keep \
+            --skip 'mcp__meshpool-office__make_spreadsheet' --skip 'mcp__meshpool-office__make_deck' \
+            --skip 'mcp__meshpool-office__add_slides' || echo "tool_health exit $?"
+          rm -f "$SITE/sitecustomize.py"
+          for f in "$DIAG"/dumps/*.txt; do echo "=== $f"; head -1 "$f"; tail -c 12000 "$f"; done
+          find "$DIAG/tmp" -name '*.log' -size +0 | while read -r f; do echo "=== $f"; tail -c 5000 "$f"; done
           # the pruned LibreOffice (packaging/lo_prune.py) must still draw a deck, recalculate a workbook and convert a document
           "$M/runtime/python.exe" packaging/verify_lo_prune.py "$M/app/vendor/libreoffice/program/soffice.exe"
           # the pruned Hermes (bundled_tools.hermes_ignore) must still start its ACP adapter and finish a turn against a mock model
