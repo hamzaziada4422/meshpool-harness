@@ -191,3 +191,45 @@ def test_the_msi_fonts_reach_share_fonts_truetype_wherever_the_unpack_put_them(t
     have = sorted(p.name for p in (dest / "share" / "fonts" / "truetype").iterdir())
     assert have == ["Carlito-Regular.ttf", "LiberationSans-Bold.ttf"]
     assert (dest / "share" / "fonts" / "truetype" / "LiberationSans-Bold.ttf").read_text() == "keep"
+
+
+# The two real layouts, read from the pinned MSI's Directory table (msiinfo export LibreOffice_26.2.7.3_Win_x86-64.msi
+# Directory): INSTALLLOCATION is "LIBREO~1|LibreOffice:." and ProgramFiles64Folder ".", so msiexec /a, which lays files
+# out by the source names, puts program/ and share/ straight in TARGETDIR, beside Fonts (FontsFolder, where Carlito's
+# component goes), System and System64. msiextract keeps LibreOffice in a folder of its own named "LibreOffice:.".
+_MSI_LAYOUTS = {"msiexec /a (Windows build)": "", "msiextract": "LibreOffice:."}
+
+
+@pytest.mark.parametrize("lo_dir", list(_MSI_LAYOUTS.values()), ids=list(_MSI_LAYOUTS))
+def test_the_windows_unpack_keeps_carlito_and_leaves_windows_folders_out_of_the_app(tmp_path, monkeypatch, lo_dir):
+    """Release 0.0.20, second Windows failure: msiexec /a puts LibreOffice's folders straight in TARGETDIR, so moving
+    everything in it took Fonts/ into the app too, and no font was left to find ("0 files"). The Windows folders stay
+    out of the app, and Carlito ends in share/fonts/truetype. The System64 runtime holds an x64 and an ARM64 copy under
+    the same names (the ARM64 one is unpacked last), so it is never copied next to soffice.exe."""
+    bt = _load("mp_bundled_tools", ROOT / "packaging" / "bundled_tools.py")
+
+    def fake_unpack(cmd, timeout=1800):
+        out = Path(next(a for a in cmd if a.startswith("TARGETDIR=")).split("=", 1)[1]) if cmd[0] == "msiexec" \
+            else Path(cmd[cmd.index("-C") + 1])
+        lo = out / lo_dir if lo_dir else out
+        for rel in ("program/soffice.exe", "program/mergedlo.dll", "share/registry/main.xcd", "NOTICE"):
+            _touch(lo / rel)
+        for rel in ("Fonts/Carlito-Regular.ttf", "Fonts/LiberationSans-Regular.ttf", "System64/vcruntime140.dll",
+                    "System/vcruntime140.dll"):
+            _touch(out / rel)
+    monkeypatch.setattr(bt, "_run", fake_unpack)
+    if not lo_dir:                                        # the msiexec branch, without changing os.name for pathlib
+
+        class _WinOS:
+            name = "nt"
+
+            def __getattr__(self, k):
+                return getattr(os, k)
+        monkeypatch.setattr(bt, "os", _WinOS())
+    monkeypatch.setattr(bt.shutil, "which", lambda n: "/usr/bin/msiextract" if n == "msiextract" else None)
+    dest = tmp_path / "lo"
+    bt.extract(tmp_path / "lo.msi", dest, "win-x64")
+    assert sorted(p.name for p in dest.iterdir()) == ["NOTICE", "program", "share"]
+    assert sorted(p.name for p in (dest / "share" / "fonts" / "truetype").iterdir()) == \
+        ["Carlito-Regular.ttf", "LiberationSans-Regular.ttf"]
+    assert not (dest / "program" / "vcruntime140.dll").exists()

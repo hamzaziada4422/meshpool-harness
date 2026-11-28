@@ -300,6 +300,11 @@ def _extract_debs(archive: Path, work: Path, dest: Path) -> None:
         shutil.move(str(item), str(dest / item.name))
 
 
+# The MSI's folders for Windows' own places (its Directory table: FontsFolder, SystemFolder, System64Folder,
+# WindowsFolder, TemplateFolder), as msiexec /a names them in TARGETDIR.
+_MSI_WINDOWS_FOLDERS = {"fonts", "system", "system64", "windows", "templates"}
+
+
 def collect_msi_fonts(out: Path, dest: Path) -> int:
     """The MSI puts LibreOffice's fonts (Carlito, Liberation, Caladea ...) in Windows' Fonts folder, outside the
     LibreOffice folder: Fonts/ with msiextract, a folder of its own under TARGETDIR with msiexec /a. Whatever .ttf and
@@ -357,17 +362,20 @@ def extract(archive: Path, dest: Path, key: str) -> Path:
             if not exe:
                 raise BundleError("soffice.exe not found after unpacking the MSI")
             root = exe.parent.parent                        # <...>/LibreOffice  (program/, share/, presets/)
+            # msiexec /a lays the MSI out by its source folder names, and this MSI's INSTALLLOCATION is "." under a
+            # ProgramFiles64Folder of ".": LibreOffice's folders sit straight in TARGETDIR, beside the folders the
+            # installer would put in Windows' own (Fonts, System, System64, Windows). Those stay out of the app.
+            # (msiextract keeps LibreOffice in a folder of its own, "LibreOffice:.", so root is below out.)
             for item in root.iterdir():
+                if root == out and item.name.lower() in _MSI_WINDOWS_FOLDERS:
+                    continue
                 shutil.move(str(item), str(dest / item.name))
-            # The MSI keeps the Visual C++ runtime (vcruntime140.dll, msvcp140.dll ...) in System64, outside the
-            # LibreOffice folder, because the installer puts it in Windows' system folder. Without it a clean Windows
-            # cannot start soffice, so it goes next to the program files.
-            sysdir = out / "System64"
-            for dll in sysdir.glob("*.dll") if sysdir.is_dir() else ():
-                shutil.copy2(dll, dest / "program" / dll.name)
-            # Its fonts (Carlito, Liberation, Caladea ...) go to Windows' Fonts folder the same way (FontsFolder in the
-            # MSI's Directory table), so they were left behind: no Carlito to measure Calibri with. They go where
-            # LibreOffice keeps them on the other platforms, share/fonts/truetype; lo_prune drops the spare ones.
+            # System64 holds the Visual C++ runtime twice under the same names, an x64 and an ARM64 copy, and the
+            # ARM64 one is unpacked last: copying it next to soffice.exe would stop LibreOffice starting on x64. The
+            # app uses the runtime Windows has, as the Windows builds always did (this copy never ran there).
+            # The fonts (Carlito, Liberation, Caladea ...) go to Windows' Fonts folder (FontsFolder in the MSI's
+            # Directory table), so they are not in LibreOffice's folder: no Carlito to measure Calibri with. They go
+            # where LibreOffice keeps them on the other platforms, share/fonts/truetype; lo_prune drops the spare ones.
             n = collect_msi_fonts(out, dest)
             print(f"  LibreOffice fonts from the MSI: {n} files into share/fonts/truetype", flush=True)
             if not (dest / "share" / "fonts" / "truetype" / "Carlito-Regular.ttf").is_file():
