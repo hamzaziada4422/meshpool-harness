@@ -290,3 +290,28 @@ def test_startup_imports_no_office_or_browser_libraries():
                        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])})
     assert r.returncode == 0, r.stderr[-800:]
     assert r.stdout.strip().splitlines()[-1] == "[]"
+
+
+def test_servers_saving_their_tool_lists_at_once_keep_every_list(tmp_path, monkeypatch):
+    """A chat starts its servers in parallel threads and each saves its tool list to the same cache file. Two saves at
+    once used to lose one list (read, change, write with no lock, through one shared temp file), and every later chat
+    then started that server's process when it opened."""
+    import threading
+    from meshpool_harness.agent import mcp as M
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    names = [f"server{i}" for i in range(12)]
+    for _ in range(5):
+        M._cache_file().unlink(missing_ok=True)
+        go = threading.Barrier(len(names))
+
+        def save(n):
+            go.wait()
+            M.save_tools(n, {"command": "python", "args": [n]}, [{"name": f"{n}_tool"}], {})
+        ts = [threading.Thread(target=save, args=(n,)) for n in names]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        lost = [n for n in names if not M.cached_tools(n, {"command": "python", "args": [n]})]
+        assert not lost, lost
+    assert not list(tmp_path.glob("*.tmp"))               # no temp file left behind
