@@ -94,6 +94,55 @@ def stop_check():
     return (lambda: bool(ev and ev.is_set() and not str(getattr(ev, "reason", "")).startswith("no reply within")))
 
 
+def _protocol_streams():
+    """(reader, writer) on private, non-inheritable copies of the request and reply pipes; fd 0 then reads NUL and
+    fd 1 writes to stderr (the server's log), on Windows for the std handles too. Nothing a tool starts (a job's
+    engine, the git it runs, LibreOffice) gets the request pipe, and a stray print() lands in the log instead of the
+    replies. Windows, 0.0.20 release build: a child that inherited the pipe this loop is blocked reading stalled
+    (the data engine's git status never returned) and requests went unanswered (edit_office_file: no reply in 330 s).
+    None when stdin and stdout are not this process's own fd 0 and 1 (a test's StringIO): nothing is changed."""
+    import io
+    import os
+    try:
+        if sys.stdin.fileno() != 0 or sys.stdout.fileno() != 1:
+            return None
+    except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
+        return None
+    try:
+        rfd, wfd = os.dup(0), os.dup(1)                  # not inheritable (PEP 446)
+    except OSError:
+        return None
+    reader = open(rfd, "r", encoding="utf-8", errors="replace")
+    writer = open(wfd, "w", encoding="utf-8", errors="replace", newline="\n")
+    try:
+        null = os.open(os.devnull, os.O_RDONLY)
+        os.dup2(null, 0)
+        os.close(null)
+        sys.stdin = open(os.devnull, encoding="utf-8")
+    except OSError:
+        pass
+    try:
+        os.dup2(2, 1)                                    # stderr is the server's log (agent/mcp.py PipedLog)
+    except OSError:
+        try:
+            null = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(null, 1)
+            os.close(null)
+        except OSError:
+            pass
+    sys.stdout = sys.stderr if sys.stderr is not None else open(os.devnull, "w", encoding="utf-8")
+    if os.name == "nt":                                  # a child started with stdin/stdout=None gets these
+        try:
+            import ctypes
+            import msvcrt
+            k32 = ctypes.windll.kernel32
+            k32.SetStdHandle(-10, msvcrt.get_osfhandle(0))    # STD_INPUT_HANDLE
+            k32.SetStdHandle(-11, msvcrt.get_osfhandle(1))    # STD_OUTPUT_HANDLE
+        except Exception:  # noqa: BLE001 - fd 0 and 1 are already moved
+            pass
+    return reader, writer
+
+
 def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions: str = "") -> None:
     """Read requests from stdin until it closes. serial=True runs tool calls one at a time, in arrival order
     (needed when the tools drive one shared browser or one mouse)."""
@@ -104,11 +153,13 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
         pass
     out_lock, call_lock = threading.Lock(), threading.Lock()
     running: dict = {}                                   # request id -> Event, set on notifications/cancelled
+    rin, wout = _protocol_streams() or (None, None)
 
     def reply(obj):
         with out_lock:
-            sys.stdout.write(json.dumps(obj) + "\n")
-            sys.stdout.flush()
+            out = wout or sys.stdout
+            out.write(json.dumps(obj) + "\n")
+            out.flush()
 
     def handle(msg: dict):
         m, rid = msg.get("method"), msg.get("id")
@@ -173,7 +224,7 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             return reply({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": str(e)}})
         reply({"jsonrpc": "2.0", "id": rid, "result": res})
 
-    for line in sys.stdin:
+    for line in (rin or sys.stdin):
         line = line.strip()
         if not line:
             continue

@@ -353,9 +353,8 @@ jobs:
                   pass
           PY
           MH_HANG_DUMP_DIR="$(cygpath -w "$DIAG/dumps")" TEMP="$(cygpath -w "$DIAG/tmp")" TMP="$(cygpath -w "$DIAG/tmp")" \
-            timeout 1200 "$M/runtime/python.exe" packaging/tool_health.py --app "$M/app" --version "$VER" --keep \
-            --skip 'mcp__meshpool-office__make_spreadsheet' --skip 'mcp__meshpool-office__make_deck' \
-            --skip 'mcp__meshpool-office__add_slides' || echo "tool_health exit $?"
+            timeout 1500 "$M/runtime/python.exe" packaging/tool_health.py --app "$M/app" --version "$VER" --keep \
+            || echo "tool_health exit $?"
           rm -f "$SITE/sitecustomize.py"
           for f in "$DIAG"/dumps/*.txt; do echo "=== $f"; head -1 "$f"; tail -c 12000 "$f"; done
           find "$DIAG/tmp" -name '*.log' -size +0 | while read -r f; do echo "=== $f"; tail -c 5000 "$f"; done
