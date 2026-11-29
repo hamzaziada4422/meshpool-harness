@@ -170,7 +170,7 @@ class _FakePty:
 
     def __init__(self, screen, code=0, ends=True):
         self.chunks, self.code, self.ends, self.alive, self.exitstatus = list(screen), code, ends, True, None
-        self.written = []
+        self.written, self.line = [], ""
 
     def read(self, n):
         if self.chunks:
@@ -183,9 +183,19 @@ class _FakePty:
         return self.alive
 
     def write(self, s):
+        """Like the terminal app in a Windows console: typed keys are echoed on the input line; Enter on its own runs
+        the line; keys that arrive together with an Enter are a paste (prompt_toolkit's ConsoleInputReader), which
+        only fills the line."""
         self.written.append(s)
-        if s == "/exit\r" and self.ends:
-            self.alive, self.exitstatus = False, self.code
+        if "\r" in s and s != "\r":
+            self.chunks.append(s.replace("\r", "\r\n"))           # pasted: shown, not run
+        elif s == "\r":
+            if self.line == "/exit" and self.ends:
+                self.alive, self.exitstatus = False, self.code
+            self.line = ""
+        else:
+            self.line = getattr(self, "line", "") + s
+            self.chunks.append(s)
 
     def terminate(self, force=False):
         self.alive = False
@@ -210,7 +220,7 @@ def test_the_windows_console_check_sees_the_prompt_through_conpty_and_needs_exit
     pty = _FakePty(screen)
     W = _win_smoke(monkeypatch, pty)
     assert W.console_run(["cmd.exe", "/d", "/c", "meshpool"], {}, ".") == []
-    assert pty.written == ["/exit\r"]
+    assert pty.written == ["/exit", "\r"]                   # typed, then Enter on its own: never a paste
     bad = _FakePty(screen, code=3)
     W = _win_smoke(monkeypatch, bad)
     assert "exit code 3" in " ".join(W.console_run(["cmd.exe"], {}, "."))
@@ -284,3 +294,35 @@ def test_the_console_answers_a_cursor_position_query_as_a_terminal_window_does(m
     c = W.Console(["cmd.exe"], {}, ".")
     assert c.wait(W.ready, 5) is True and pty.written[0] == "\x1b[1;1R"
     c.close()
+
+
+def test_the_windows_check_types_exit_and_enter_apart_so_the_console_never_reads_a_paste(monkeypatch):
+    # The 0.0.21 Windows build: "/exit\r" written at once came in as a paste, filled the input line and was never run,
+    # so the app was "still running 60 s after /exit". A fake that reads keys as that console does.
+    import time as _t
+    screen = ["  Describe a task, or type /help\r\n", "\u276f "]
+    pty = _BlockingPty(screen)
+    W = _win_smoke(monkeypatch, pty)
+    monkeypatch.setattr(W.time, "sleep", _t.sleep)
+    real_write = pty.write
+
+    def write(s):
+        real_write(s)
+        pty.more.set()                                       # the echo is there to read
+    pty.write = write
+    c_errs = W.console_run(["cmd.exe", "/d", "/c", "meshpool"], {}, ".")
+    assert c_errs == [] and pty.written == ["/exit", "\r"] and pty.alive is False
+
+
+def test_a_screen_with_glyphs_prints_in_a_cp1252_log(monkeypatch):
+    import io
+    sys.path.insert(0, str(ROOT / "packaging"))
+    try:
+        import win_cli_smoke as W
+    finally:
+        sys.path.pop(0)
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="cp1252")
+    W.safe_streams([out])
+    print("FAIL screen: \u276f \u2500\u2500 /exit", file=out, flush=True)
+    assert b"\\u276f" in raw.getvalue() and b"/exit" in raw.getvalue()

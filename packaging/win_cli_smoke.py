@@ -131,7 +131,15 @@ def console_run(argv: list, env: dict, cwd: str) -> list:
         if not c.wait(ready, 120):
             return [f"{name}: no prompt from the terminal app in 120 s ({c.evidence()})"]
         time.sleep(1.5)
-        c.p.write("/exit\r")
+        # Typed as a person types it: the command, then Enter on its own once the line shows it. Windows' console
+        # reader (prompt_toolkit's ConsoleInputReader) takes keys that arrive together with an Enter as a paste, and a
+        # pasted line is put in the input box, not run.
+        mark = len(plain(c.text()))
+        c.p.write("/exit")
+        if not c.wait(lambda t: "/exit" in plain(t)[mark:], 15):
+            return [f"{name}: /exit was typed but the input line did not show it in 15 s ({c.evidence()})"]
+        time.sleep(0.5)
+        c.p.write("\r")
         if not c.wait(lambda _t: not c.p.isalive(), 60):
             errs.append(f"{name}: still running 60 s after /exit ({c.evidence()})")
         elif c.p.exitstatus not in (0, None):
@@ -143,7 +151,17 @@ def console_run(argv: list, env: dict, cwd: str) -> list:
     return errs
 
 
+def safe_streams(streams=None) -> None:
+    """A screen with glyphs (box lines, the prompt's arrow) must print in a cp1252 build log, never crash it."""
+    for st in streams or (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main() -> int:
+    safe_streams()
     if os.name != "nt" or len(sys.argv) != 2:
         print("usage (Windows): <install>\\runtime\\python.exe packaging\\win_cli_smoke.py <install folder>")
         return 2
