@@ -2,6 +2,13 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.23**
+- **Clearer when something goes wrong.** Errors read as plain sentences, with the technical text under Details. A masked or pasted key gets the same clear message everywhere. When the model service is down, the chat names the service, gives up after about 3 minutes and offers Retry now, Stop and Open Settings. A reply that claims success when every step failed now says so.
+- **Sturdier.** A stray file from a Mac zip in your skills or profiles folder no longer breaks chats. Helper processes no longer pile up. The app no longer writes into its own folder on a Mac, so its signature stays valid. Add-on servers that download on first use are pinned and fail cleanly offline.
+- **First run.** Two steps instead of three. "Start without a folder" is chosen by default, and the whole home folder comes with a warning. The Mac asks for each permission only when a feature first needs it. The price line now reads "10 to 20% below provider list prices".
+- **Settings.** Keep chat files for a number of days, and Free up space with a list of what each part takes; nothing is deleted without asking. A note shows when your shell's key is used instead of the saved one. A warning shows for the whole home folder with Full access. Account links go to meshpool.ai.
+- **Everywhere.** The name is lowercase: meshpool. The composer's buttons have labels, the model menu is simpler, the chat shows a running cost for the chat and the day, and short first messages get a proper chat title.
+
 **New in 0.0.22**
 - **Questions during a goal can be answered.** When a goal needed you after its rubric was set, its questions came as plain text with nowhere to answer. The agent now asks with a question card you can answer in the chat, and a goal paused on a question has an answer box on its card.
 - **Question cards look cleaner.** The options are one list with a radio button or checkbox, the number key to pick each, and a small "Recommended" tag.
