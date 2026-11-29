@@ -794,7 +794,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, fp.read_bytes(), ctype, {"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"})
             if u.path == "/api/skills":
                 from meshpool_harness import skills as SK
-                return self._send(200, {"skills": SK.load_all(), "folder": str(SK.folder())})
+                return self._send(200, SK.view())
             if u.path == "/api/plugins":
                 from meshpool_harness import plugins as PL
                 return self._send(200, PL.api_view())

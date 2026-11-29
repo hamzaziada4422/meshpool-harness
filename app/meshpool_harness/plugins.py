@@ -212,14 +212,16 @@ def _skill_dirs(root: Path, m: dict) -> list[Path]:
         if (base / "SKILL.md").is_file():
             out.append(base)
         elif base.is_dir():
-            out += sorted(d for d in base.iterdir() if d.is_dir() and (d / "SKILL.md").is_file())
+            out += sorted(d for d in base.iterdir() if d.is_dir() and not SK.junk_name(d.name)
+                          and (d / "SKILL.md").is_file())
     return out
 
 
 def _command_files(root: Path, m: dict) -> list[Path]:
     out = []
     for base in _paths(root, m.get("commands"), "commands"):
-        out += [base] if base.is_file() else sorted(p for p in base.rglob("*.md") if p.is_file())
+        out += [base] if base.is_file() else sorted(p for p in base.rglob("*.md") if p.is_file()
+                                                    and not SK.junk_path(p, base))   # no ._x or __MACOSX
     return [p for p in out if not p.is_symlink()]
 
 

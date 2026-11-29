@@ -58,7 +58,7 @@ def find_skills() -> list[dict]:
             continue
         for f in sorted(root.glob("*/SKILL.md")) + sorted(root.glob("*/*/SKILL.md")):
             d = f.parent
-            if d.name.startswith(".") or str(d) in seen:
+            if d.name.startswith(".") or SK.junk_path(d, root) or str(d) in seen:   # ._x, __MACOSX: Finder metadata
                 continue
             seen.add(str(d))
             try:

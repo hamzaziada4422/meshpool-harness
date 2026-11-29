@@ -179,7 +179,7 @@ async function pageScheduled() {
 const PLUGIN_SUB = {connector: "Connector", skill: "Skill", plugin: "Plugin"};
 async function pagePlugins() {
   if (!G.plg) shell0(`<header class="gh"><h1>Plugins</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
-  try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: []}))]); S.connCache = c.connectors; S.skills = sk.skills; G.plg = {conns: c.connectors, skills: sk.skills, plugins: pl.plugins || []}; }
+  try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: []}))]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || []}; }
   catch (e) { return shell0(`<header class="gh"><h1>Plugins</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "plugins") return;
   const draw = () => {
@@ -195,6 +195,7 @@ async function pagePlugins() {
     shell0(`<header class="gh"><h1>Plugins</h1><button class="iconbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button></header>
       <div class="gbar"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div><button class="btn split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></div>
       <div class="gline"><h2 class="gsub">Your plugins</h2>${mine.length > 6 ? `<button class="linkbtn" id="plAll">${G.plgAll ? "Show fewer" : "Show all"} ${ICON.chevR}</button>` : ""}</div>
+      ${tab !== "connectors" && (G.plg.problems || []).length ? `<div class="res bad" id="plSkBad" role="status">${skillProblemsHtml(G.plg.problems)}</div>` : ""}
       ${mine.length ? `<ul class="plist">${shown.map(row).join("")}${mine.length > 6 && !G.plgAll ? `<li class="prow sum"><span class="pt"><small>${esc(mine.slice(0, 3).map(x => x.name).join(", "))} and ${mine.length - 3} more</small></span></li>` : ""}</ul>` : `<div class="gempty"><b>Nothing turned on yet.</b><span>Connect a service or add a skill to give meshpool more to work with.</span></div>`}
       ${more.length ? `<div class="gline"><h2 class="gsub">Available to connect</h2></div><ul class="pcols">${more.slice(0, 12).map(c => `<li class="pcard" data-conn="${esc(c.id)}"><span class="plogo">${esc(c.name.slice(0, 1).toUpperCase())}</span><span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span></li>`).join("")}</ul>` : ""}`);
     $$("[data-gtab]").forEach(b => b.onclick = () => { G.tab.plugins = b.dataset.gtab; draw(); });
