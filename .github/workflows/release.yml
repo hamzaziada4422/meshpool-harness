@@ -448,6 +448,9 @@ jobs:
             kill -0 $PID 2>/dev/null || break
             echo "-- $((i * 15))s: installer still running; programs:"
             tasklist //FI "STATUS eq RUNNING" //FO CSV //NH 2>/dev/null | grep -i -E "7z|powershell|Meshpool|cmd.exe|taskkill|conhost" | head -8 || true
+            # sizes only while 7zr still unpacks: listing the folders while the installer renames them made the rename
+            # fail (a fresh install rolled back, exit code 2)
+            tasklist //FI "IMAGENAME eq 7zr.exe" //NH 2>/dev/null | grep -i 7zr >/dev/null || continue
             MP_W="$W" powershell -NoProfile -Command 'foreach ($d in ($env:MP_W + ".new"), $env:MP_W) { if (Test-Path $d) { "{0}: {1} MB" -f $d, [math]::Round((Get-ChildItem $d -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB) } }' || true
           done
           if kill -0 $PID 2>/dev/null; then
