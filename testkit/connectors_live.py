@@ -3,6 +3,7 @@
   python testkit/connectors_live.py            # all
   python testkit/connectors_live.py --library  # only the MCP library (starts each local server and lists its tools)
   python testkit/connectors_live.py --connectors
+  python testkit/connectors_live.py --pinned   # the old default servers at the versions mcp_library.PINNED names
 
 Connectors: the server answers; OAuth ones publish how to sign in and accept Meshpool's registration (or are marked
 needs_client); open ones list their tools. Library: every local server starts through npx or uvx and lists tools, with
@@ -79,13 +80,35 @@ def library(e: dict, tmp: str) -> tuple[str, str, str]:
                 os.environ[k] = v
 
 
+def pinned(name: str, tmp: str) -> tuple[str, str, str]:
+    """One of the old default servers, pinned the way config._upgrade_mcp pins it, started for real."""
+    runner, pkg, _ = L.PINNED[name]
+    spec = {"command": runner, "args": (["-y", pkg] if runner == "npx" else [pkg]) + ([tmp] if name == "filesystem" else [])}
+    L.pin(name, spec)
+    if name == "memory":
+        spec["env"]["MEMORY_FILE_PATH"] = str(Path(tmp) / "memory.json")
+    s = Server(name, spec, Path(tmp) / "logs", [tmp])
+    s.start(240)
+    s.close()
+    return name, ("ok" if s.status == "connected" else "BROKEN"), \
+        (f"{len(s.tools)} tools ({' '.join(spec['args'])})" if s.status == "connected" else s.error[:200])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--library", action="store_true")
     ap.add_argument("--connectors", action="store_true")
+    ap.add_argument("--pinned", action="store_true")
     a = ap.parse_args()
-    both = not (a.library or a.connectors)
+    both = not (a.library or a.connectors or a.pinned)
     bad = 0
+    if a.pinned or both:
+        print("Pinned default servers")
+        tmp = tempfile.mkdtemp(prefix="mp-pin-")
+        with cf.ThreadPoolExecutor(4) as ex:
+            for name, st, note in ex.map(lambda n: pinned(n, tmp), L.PINNED):
+                bad += st != "ok"
+                print(f"  {name:<20} {st:<7} {note}")
     if a.connectors or both:
         print("Connectors")
         with cf.ThreadPoolExecutor(12) as ex:

@@ -93,7 +93,7 @@ class App:
         # As testkit/run_all.sh: no credential of the tester's reaches the app or the harnesses it starts.
         env = {k: v for k, v in os.environ.items()
                if not re.match(r"^(CLAUDE_|ANTHROPIC_|OPENAI_|CODEX_|AWS_|GH_|GITHUB_|GOOGLE_|AZURE_|GEMINI_)", k)}
-        env.update(HOME=str(self.fakehome), MESHPOOL_HOME=str(self.home), MH_BROWSER_HEADLESS="1",
+        env.update(HOME=str(self.fakehome), MESHPOOL_HOME=str(self.home), MH_BROWSER_HEADLESS="1", MESHPOOL_PRINT_LAUNCH_URL="1",
                    PYTHONPYCACHEPREFIX=str(root.parent / ".pycache"))
         self.log = open(root / "app.log", "w")
         self.p = subprocess.Popen([python, "-m", "meshpool_harness", "ui", "--port", str(self.port), "--no-browser"],

@@ -39,14 +39,16 @@ def open_signin(url: str) -> None:
     try:
         b.run(b.ensure, timeout=120)
     except Exception as e:  # noqa: BLE001
-        _S["error"] = str(e)
+        from meshpool_harness import browser_use as BU
+        _S["error"] = BU.plain_error(e)            # shown in the panel: never Playwright's own advice
         raise
 
     def go():
         try:
             b.run(lambda: (b.ensure(), b.page.goto(url, wait_until="domcontentloaded", timeout=45000)), timeout=90)
         except Exception as e:  # noqa: BLE001  the page can still be shown: it may have partly loaded
-            _S["error"] = str(e).splitlines()[0][:200] if str(e) else ""
+            from meshpool_harness import browser_use as BU
+            _S["error"] = BU.plain_error(e)[:200] if str(e) else ""
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -104,7 +106,8 @@ def handle(method: str, u, body: bytes = b""):
             except ValueError:
                 raise
             except Exception as e:  # noqa: BLE001
-                return 400, {"error": f"The browser could not start: {e}"}
+                from meshpool_harness import browser_use as BU
+                return 400, {"error": f"The browser could not start: {BU.plain_error(e)}"}
             return 200, {"ok": True}
         if path == "/api/browser/system-open":
             # The one way out for a site that refuses an embedded browser (some sign-in pages do): the user asks for it

@@ -116,6 +116,18 @@ def front_dirs() -> list:
     return front
 
 
+def keep_bytecode_out_of_the_app() -> None:
+    """Every helper the app starts on its own Python (MCP servers, engines, Hermes) inherits this process's
+    environment: in the packaged app it never writes bytecode, because the app's folder is signed and one new .pyc in
+    it breaks the signature (audit 0.0.21, B1). The launchers set PYTHONDONTWRITEBYTECODE=1 already; this covers a
+    start that skipped them. A PYTHONPYCACHEPREFIX set on purpose (a user cache folder) is kept."""
+    if not packaged():
+        return
+    if not os.environ.get("PYTHONPYCACHEPREFIX"):
+        os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+        sys.dont_write_bytecode = True
+
+
 def use_bundled_tools() -> None:
     """Put the bundled Node and Git first on this process's PATH, so every child (the agents' shell, the Node agents,
     `git` called by name anywhere in Meshpool, MCP servers started with npx) gets Meshpool's own. Idempotent. Only in
@@ -125,7 +137,8 @@ def use_bundled_tools() -> None:
     front = front_dirs()
     cur = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p and p not in front]
     os.environ["PATH"] = os.pathsep.join(front + cur)
-    # The agents' shell finds Meshpool's own Python first on PATH; these name the rest. The speech model is a folder
+    # The agents' shell finds Meshpool's own Python through config.python_shim_dir (never the app's python/bin
+    # first: config.user_path); these name the rest. The speech model is a folder
     # faster-whisper loads directly (the skill's transcribe.py also tells the model hub client never to go online; that is
     # not set here, because the agent's shell is also the customer's own and their Hugging Face work must keep working).
     model = whisper_model_dir()

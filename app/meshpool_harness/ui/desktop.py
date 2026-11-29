@@ -130,19 +130,33 @@ def _show_running(url: str) -> bool:
         return False
 
 
+def scrub_app_log(log: Path) -> None:
+    """Once per install: older builds wrote the one-time access link (http://127.0.0.1:PORT/?k=...) into app.log,
+    which any local process may read (audit 0.0.21, B8). Those lines go before anything new is written."""
+    from meshpool_harness.logfiles import scrub_lines
+    mark = log.with_name(".app-log-keys-removed")
+    try:
+        if not mark.exists() and scrub_lines(log) >= 0:
+            mark.write_text("1\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _log_to_file() -> None:
-    """An app started from Finder or the Start menu has no console. Keep a log in the data folder."""
+    """An app started from Finder or the Start menu has no console. Keep a log in the data folder, each line with
+    its time."""
+    log = C.runs_dir() / "app.log"
+    scrub_app_log(log)
     try:
         if sys.stdout is not None and sys.stdout.isatty():
             return
     except (AttributeError, ValueError):
         pass
-    log = C.runs_dir() / "app.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     try:
         from meshpool_harness.logfiles import PipedLog, RotatingFile   # H-23: the app log rotates by size while it runs
         if os.name != "nt":
-            f = PipedLog(log)                  # native output (fd 1 and 2) goes through the same rotating file
+            f = PipedLog(log, stamp=True)      # native output (fd 1 and 2) goes through the same rotating file
             sys.stdout = sys.stderr = f.sink
             try:
                 os.dup2(f.fileno(), 1)
@@ -151,7 +165,7 @@ def _log_to_file() -> None:
                 pass
             f.release()
         else:
-            sys.stdout = sys.stderr = RotatingFile(log)
+            sys.stdout = sys.stderr = RotatingFile(log, stamp=True)
     except OSError:
         return
 
@@ -193,6 +207,7 @@ def _bundled_tools() -> None:
     # Node or Git the customer installed (meshpool_harness/bundled.py).
     from meshpool_harness import bundled
     bundled.use_bundled_tools()
+    bundled.keep_bytecode_out_of_the_app()            # helpers on the app's Python never write into it (B1)
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(bundled.browsers_dir() if bundled.packaged() else C.home() / "browsers"))
 
 

@@ -297,6 +297,10 @@ def _upgrade_mcp(path: Path) -> None:
             if isinstance(cur, dict) and cur.get("disabled") and cur.get("command") in ("npx", "uvx"):
                 del servers[name]
                 changed = True
+        from meshpool_harness import mcp_library as _L      # the ones still on: one exact version each (audit P4)
+        for name in _L.PINNED:
+            if _L.pin(name, servers.get(name)):
+                changed = True
         if changed:                                    # the default servers first, in their order
             order = {k: servers[k] for k in new if k in servers}
             order.update({k: v for k, v in servers.items() if k not in order})
@@ -880,14 +884,118 @@ def msys_lang(env: dict, nt: bool | None = None, locale_name=_windows_locale_nam
     return env
 
 
+def cache_dir(env: dict | None = None, platform: str | None = None) -> Path:
+    """meshpool's per-user cache folder, never inside the app: macOS ~/Library/Caches/meshpool, Windows
+    %LOCALAPPDATA%\\meshpool\\cache, else $XDG_CACHE_HOME/meshpool (~/.cache/meshpool)."""
+    env = os.environ if env is None else env
+    plat = platform or sys.platform
+    home_dir = Path(env.get("HOME") or Path.home())
+    if plat == "darwin":
+        return home_dir / "Library" / "Caches" / "meshpool"
+    if plat.startswith("win"):
+        base = env.get("LOCALAPPDATA") or str(home_dir / "AppData" / "Local")
+        return Path(base) / "meshpool" / "cache"
+    return Path(env.get("XDG_CACHE_HOME") or home_dir / ".cache") / "meshpool"
+
+
+def pycache_dir(env: dict | None = None, platform: str | None = None) -> Path:
+    """Where Python run from the agent's shell keeps its bytecode (PYTHONPYCACHEPREFIX): the app's own folder is
+    signed (macOS checks every file in it), so nothing may ever be written there (audit 0.0.21, B1)."""
+    return cache_dir(env, platform) / "pycache"
+
+
+def bundled_python_dirs() -> list[str]:
+    """The folders of the app's own Python that hold programs: python/bin (macOS, Linux), runtime and runtime/Scripts
+    (Windows). Only those that exist."""
+    root = APP.parent
+    cands = [root / "python" / "bin", root / "runtime", root / "runtime" / "Scripts"]
+    if sys.executable:
+        cands.append(Path(sys.executable).parent)
+    return list(dict.fromkeys(str(p) for p in cands if p.is_dir()))
+
+
+_SHIM: dict = {}
+
+
+def bundled_python() -> str:
+    """The app's own python3 (the launcher hands it over as MESHPOOL_PYTHON; else the running interpreter)."""
+    py = os.environ.get("MESHPOOL_PYTHON") or ""
+    return py if py and os.path.isfile(py) else (sys.executable or "")
+
+
+def python_shim_dir(env: dict | None = None) -> str:
+    """A folder in the user's cache with `python3` and `python` programs that start the app's own Python, or "" when
+    it cannot be made (Windows, an unwritable cache). The agent's shell gets this folder first on PATH instead of the
+    app's python/bin, so `python3` still has the app's packages (openpyxl, python-pptx, pandas: the office skills need
+    them) while pip, pytest and ruff are the user's own and nothing the shell runs can write into the signed app.
+    The program also turns off pip installs outside a virtual environment, which would write into the app."""
+    if os.name == "nt":
+        return ""
+    py = bundled_python()
+    if not py:
+        return ""
+    d = cache_dir(env) / "bin"
+    body = ("#!/bin/sh\n# meshpool's own Python for the agent's shell. Made by meshpool; it is made again when missing.\n"
+            "PIP_REQUIRE_VIRTUALENV=1; export PIP_REQUIRE_VIRTUALENV\n"
+            f"exec '{py}' \"$@\"\n")
+    if _SHIM.get(str(d)) == body and all((d / n).is_file() for n in ("python3", "python")):
+        return str(d)
+    if "'" in py:
+        return ""
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        for n in ("python3", "python"):
+            p = d / n
+            try:
+                same = p.read_text(encoding="utf-8") == body
+            except OSError:
+                same = False
+            if not same:
+                tmp = d / f".{n}.{os.getpid()}.tmp"
+                tmp.write_text(body, encoding="utf-8")
+                tmp.chmod(0o755)
+                os.replace(tmp, p)
+            elif not os.access(p, os.X_OK):
+                p.chmod(0o755)
+    except OSError:
+        return ""
+    _SHIM[str(d)] = body
+    return str(d)
+
+
+def user_path(path: str, env: dict | None = None) -> str:
+    """PATH for the agent's shell in the app: the app's own python folders are taken out, the python3 program in the
+    user's cache (python_shim_dir) goes first, and only when that cannot be made do the app's folders come back, last."""
+    own = set(bundled_python_dirs())
+    parts = [p for p in dict.fromkeys((path or "").split(os.pathsep)) if p and p not in own]
+    shim = python_shim_dir(env)
+    if shim:
+        return os.pathsep.join([shim] + [p for p in parts if p != shim])
+    if os.name == "nt":                     # no signed bundle on Windows: the app's runtime stays where it was
+        return path
+    return os.pathsep.join(parts + [p for p in bundled_python_dirs() if p not in parts])
+
+
 def user_env(base: dict | None = None) -> dict:
     """Environment for the user's own commands (the agent's shell, the terminal panel). Inside the app, drop the
     variables that point Python at Meshpool's bundled runtime, so the user's python3, pip and tools behave as in
-    their own terminal."""
+    their own terminal. Bytecode goes to the user's cache (PYTHONPYCACHEPREFIX) whichever Python runs, so even the
+    app's own Python called by its full path never writes into the signed app (B1), and the app's python/bin is not
+    first on PATH (user_path)."""
     env = scrub_env(dict(os.environ if base is None else base))
     if packaged():
         for k in ("PYTHONHOME", "PYTHONPATH", "PYTHONNOUSERSITE", "PYTHONPYCACHEPREFIX", "PYTHONDONTWRITEBYTECODE",
                   "PYTHONEXECUTABLE", "__PYVENV_LAUNCHER__"):
             env.pop(k, None)
+        env["PYTHONPYCACHEPREFIX"] = str(pycache_dir(env))
+        try:                                # made now, so the command sandbox lets Python write there (sandbox.py)
+            os.makedirs(env["PYTHONPYCACHEPREFIX"], exist_ok=True)
+        except OSError:
+            pass
+        if "PATH" in env or os.name != "nt":
+            env["PATH"] = user_path(env.get("PATH", ""), env)
+        shim = python_shim_dir(env)
+        if shim and env.get("MESHPOOL_PYTHON"):
+            env["MESHPOOL_PYTHON"] = str(Path(shim) / "python3")
     return env
 

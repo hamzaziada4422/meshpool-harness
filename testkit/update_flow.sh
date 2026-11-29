@@ -16,7 +16,7 @@ printf '{"tag_name":"v0.2.0","body":"Test release","html_url":"http://127.0.0.1:
 (cd "$W/srv" && nohup "$PY" -m http.server $PORT --bind 127.0.0.1 > "$W/srv.log" 2>&1 &)
 printf 'MESHPOOL_BASE_URL=http://127.0.0.1:8911/v1\nMESHPOOL_API_KEY=test-key-1234\n' > "$W/home/meshpool.config"
 pkill -f "ui --port 8782" ; sleep 1
-(cd "$W" && MESHPOOL_HOME="$W/home" MESHPOOL_UPDATE_API="http://127.0.0.1:$PORT/latest.json" \
+(cd "$W" && MESHPOOL_HOME="$W/home" MESHPOOL_PRINT_LAUNCH_URL=1 MESHPOOL_UPDATE_API="http://127.0.0.1:$PORT/latest.json" \
   MESHPOOL_UPDATE_SRC="http://127.0.0.1:$PORT/src.tgz" PYTHONPATH="$W/inst" nohup "$PY" -m meshpool_harness ui --port 8782 --no-browser > "$W/app.log" 2>&1 &)
 sleep 8
 node "$R/testkit/update_flow.js" 8782 "$W"

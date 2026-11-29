@@ -10,7 +10,7 @@ APP="$T/Meshpool.app/Contents"; PY="$APP/Resources/python/bin/python3"
 "$PY" "${MOCK:-$(dirname "$0")/../../testkit/mock_llm.py}" 8912 "$T/mock.jsonl" > "$T/mock.log" 2>&1 &
 MOCK=$!
 printf 'MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:8912/v1\n' > "$T/home/meshpool.config"
-MESHPOOL_HOME="$T/home" PYTHONPATH="$APP/Resources/app" "$APP/MacOS/Meshpool" -m meshpool_harness ui --no-browser --port 8791 > "$T/ui.log" 2>&1 &
+MESHPOOL_HOME="$T/home" MESHPOOL_PRINT_LAUNCH_URL=1 PYTHONPATH="$APP/Resources/app" "$APP/MacOS/Meshpool" -m meshpool_harness ui --no-browser --port 8791 > "$T/ui.log" 2>&1 &
 UI=$!
 for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8791/healthz && break; sleep 1; done
 KEY=$(sed -n 's/.*?k=\([A-Za-z0-9_-]*\).*/\1/p' "$T/ui.log" | head -1)   # the launch key the app prints at startup

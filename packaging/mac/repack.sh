@@ -34,9 +34,11 @@ for a in $ARCHS; do
   # The oldest macOS the app opens on: 11 on Apple silicon and on Intel (MIN_MACOS in packaging/build_all.py)
   MIN=11.0
   sed -e "s/@VERSION_NUM@/$NUM/g" -e "s/@VERSION@/$VER/g" -e "s/@MIN_MACOS@/$MIN/g" "$REPO/packaging/mac/Info.plist" > "$APP/Contents/Info.plist"
-  for d in meshpool_harness engines profiles vendor/hermes/acp_adapter; do
+  for d in app/meshpool_harness app/engines app/profiles app/vendor/hermes/acp_adapter python/lib/python3.12; do
+    # python/lib/python3.12 is the standard library and site-packages: build_all.py copies the runtime without any
+    # bytecode, and the app may never write it at run time (its folder is signed; audit 0.0.21, B1)
     PYTHONPATH= "$PY" -m compileall -q -j0 --invalidation-mode unchecked-hash -x 'tests?/|test_' \
-      -s "$R" -p /Applications/Meshpool.app/Contents/Resources "$R/app/$d" >/dev/null 2>&1
+      -s "$R" -p /Applications/Meshpool.app/Contents/Resources "$R/$d" >/dev/null 2>&1
   done
   xattr -cr "$APP"
 done

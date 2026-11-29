@@ -216,7 +216,7 @@ class Browser:
             cmd.insert(4, "--with-deps")                    # a server or container: the system libraries too
         r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ), timeout=900)
         if r.returncode != 0:
-            raise ToolFailed("Could not download the browser engine: " + (r.stderr or r.stdout)[-400:])
+            raise ToolFailed("Could not download the browser engine: " + BU.plain_error((r.stderr or r.stdout)[-400:]))
 
     def _alive(self) -> bool:
         """Whether the browser we started (or attached to) is still there; resets state when the user closed it."""
@@ -404,7 +404,7 @@ class Browser:
             self.ctx = self._launch(_home() / "browser-profile" / f"installed-{found['key']}", headless=headless,
                                     executable_path=found["path"])
         except Exception as e:  # noqa: BLE001
-            raise ToolFailed(f"Could not start {found['name']} ({found['path']}): {e}. Close any window that is "
+            raise ToolFailed(f"Could not start {found['name']} ({found['path']}): {BU.plain_error(e)}. Close any window that is "
                              "using Meshpool's profile folder, or choose Meshpool's browser under Settings > Capabilities > Browser for browser use.")
         self.channel = "installed:" + found["key"]
 

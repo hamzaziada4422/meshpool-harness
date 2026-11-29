@@ -30,7 +30,7 @@ def check(n, ok, d=""):
 
 def start():
     env = {k: v for k, v in os.environ.items() if not re.match(r"(CLAUDE|ANTHROPIC|OPENAI|CODEX|AWS|GH|GITHUB|GOOGLE|AZURE|GEMINI)_", k)}
-    env.update(MESHPOOL_HOME=str(HOME), MH_BROWSER_HEADLESS="1")
+    env.update(MESHPOOL_HOME=str(HOME), MH_BROWSER_HEADLESS="1", MESHPOOL_PRINT_LAUNCH_URL="1")
     log = W / f"app-{PORT}.log"
     p = subprocess.Popen([PY, "-m", "meshpool_harness", "ui", "--port", str(PORT), "--no-browser"], cwd=APP, env=env,
                          stdout=open(log, "w"), stderr=subprocess.STDOUT, start_new_session=True)

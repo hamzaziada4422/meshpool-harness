@@ -249,8 +249,10 @@ def launch_chromium(pw, headless: bool = True, user_data_dir=None, **kw):
         except Exception as e:  # noqa: BLE001 - the next one may work (missing libraries, another revision)
             last = e
             tried.append((opts.get("executable_path") or "Playwright's own Chromium (channel chromium)", e))
-    if last is not None and "xecutable doesn't exist" not in str(last) and "channel" in str(last).lower():
-        # a Playwright older than the "chromium" channel name: its default is the full browser
+    if last is not None and _UNKNOWN_CHANNEL.search(str(last)):
+        # a Playwright older than the "chromium" channel name: its default is the full browser. Only on that error:
+        # in a newer Playwright the default for a hidden browser is the headless shell, which the app does not ship
+        # (any other error that merely mentioned "channel" used to land here and asked for it, audit 0.0.21 B7)
         LAST_LAUNCH.clear()
         if user_data_dir is not None:
             return pw.chromium.launch_persistent_context(str(user_data_dir), headless=headless, **kw)
@@ -262,12 +264,35 @@ class ChromiumNotStarted(RuntimeError):
     """No Chromium could be started. The message names every program tried, why each failed, and what to do."""
 
 
+_UNKNOWN_CHANNEL = re.compile(r"unsupported\b.*\bchannel|channel\b.*\b(?:not supported|unsupported|unknown)", re.I)
+_INSTALL_ADVICE = re.compile(r"(?:python3? -m |npx )?playwright install(?:\s+--?[\w-]+)*(?:\s+chromium[\w-]*)?", re.I)
+
+
+def install_advice() -> str:
+    """What a person should do when the browser engine is missing, in meshpool's words (never Playwright's)."""
+    return "reinstall meshpool" if _bundled_browsers() else "run `meshpool install-browser`"
+
+
+def plain_error(e) -> str:
+    """A Playwright error as people see it: without its boxed advice, its call log and any "playwright install"
+    (they cannot run that inside the app; audit 0.0.21 B7)."""
+    keep = []
+    for line in str(e).splitlines():
+        t = line.strip()
+        if t.startswith("Call log"):
+            break
+        if not t or t.startswith(("╔", "║", "╚", "=")) or "Looks like Playwright" in t or "download new browsers" in t:
+            continue
+        keep.append(_INSTALL_ADVICE.sub(install_advice(), re.sub(r"^BrowserType\.\w+:\s*", "", t)))
+    return " ".join(keep)[:600] or type(e).__name__
+
+
 def _why(e) -> str:
     """The first plain line of a Playwright error (its stack and its boxed install advice left out)."""
     for line in str(e).splitlines():
         line = line.strip()
         if line and not line.startswith(("╔", "║", "╚", "Call log", "=")):
-            return re.sub(r"^BrowserType\.\w+:\s*", "", line)[:300]
+            return _INSTALL_ADVICE.sub(install_advice(), re.sub(r"^BrowserType\.\w+:\s*", "", line))[:300]
     return type(e).__name__
 
 

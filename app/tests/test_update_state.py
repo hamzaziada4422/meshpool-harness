@@ -220,9 +220,10 @@ def test_installing_resolves_success_on_new_version(env, tmp_path, monkeypatch):
     AU._ST.clear()
     AU._CFG.pop("loaded_for", None)
     AU._load()
-    assert AU._ST["state"] == "idle" and not AU._ST.get("tag")
+    # the installed release stays named next to its version (audit 0.0.21, R3: "tag": "" while latest was set)
+    assert AU._ST["state"] == "idle" and AU._ST["tag"] == OLD and AU._ST["latest"] == "0.2.0"
     assert not Path(st["file"]).exists() and not (tmp_path / "data" / "updates" / OLD).exists()
-    assert _state_file(tmp_path)["state"] == "idle"
+    assert _state_file(tmp_path)["state"] == "idle" and _state_file(tmp_path)["tag"] == OLD
     assert AU.status()["last_result"]["ok"] is True               # the result is kept for the page
 
 
@@ -537,6 +538,16 @@ def test_tick_does_not_consume_result(env, tmp_path):
     assert AU.status(consume=True)["last_result"]["ok"] is False
     assert json.loads(p.read_text())["seen"] is True
     assert AU.status()["last_result"] is None
+
+
+def test_up_to_date_state_names_the_release_tag(env, tmp_path):
+    """Audit 0.0.21, R3: updates/state.json said "tag": "" while "latest" was 0.0.21."""
+    env.newer = False
+    AU.tick()
+    saved = _state_file(tmp_path)
+    assert saved["state"] == "uptodate" and saved["latest"] == "0.1.0" and saved["tag"] == "v0.1.0"
+    assert AU.release_tag({"tag": "v0.3.0", "latest": "0.3.0"}) == "v0.3.0"
+    assert AU.release_tag({"tag": "", "latest": ""}) == ""
 
 
 def test_status_reports_the_last_check(env):

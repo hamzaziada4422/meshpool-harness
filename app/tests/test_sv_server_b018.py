@@ -511,6 +511,7 @@ def test_browser_mode_still_prints_the_link_that_opens_the_app(monkeypatch, tmp_
     import webbrowser
     opened = []
     monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url) or True)
+    monkeypatch.setattr(S, "show_launch_link", lambda out=None: True)     # stdout is a terminal (B8)
     port, stop = _serve_quietly(monkeypatch, tmp_path, desktop=False, open_browser=True)
     try:
         out = _printed(capfd, f"http://127.0.0.1:{port}/?k={S.LAUNCH_KEY}")
@@ -521,6 +522,19 @@ def test_browser_mode_still_prints_the_link_that_opens_the_app(monkeypatch, tmp_
         assert opened and S.LAUNCH_KEY not in opened[0]   # SV-11: the browser's command line gets a one-time key
         st, body, _ = _get(port, opened[0].split(f":{port}", 1)[1])
         assert st == 200 and S.TOKEN.encode() in body
+    finally:
+        stop()
+
+
+def test_meshpool_ui_into_a_log_file_prints_no_launch_key(monkeypatch, tmp_path, capfd):
+    """Audit 0.0.21, B8: `meshpool ui > ui.log` (no terminal) printed the keyed link into the log, which any local
+    process may read. Only a terminal gets it; a log gets the bare address."""
+    monkeypatch.delenv("MESHPOOL_PRINT_LAUNCH_URL", raising=False)
+    port, stop = _serve_quietly(monkeypatch, tmp_path, desktop=False)
+    try:
+        out = _printed(capfd, "to stop meshpool")
+        assert "meshpool is running" in out and f"Address: http://127.0.0.1:{port}/" in out
+        assert S.LAUNCH_KEY not in out and "?k=" not in out
     finally:
         stop()
 

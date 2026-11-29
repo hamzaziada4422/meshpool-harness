@@ -440,8 +440,26 @@ def is_cold_start(spec: dict) -> bool:
     return cmd in _RUNNERS and not spec.get("url")
 
 
+# What npx and uvx print when they cannot download a server (no internet, a strict proxy, a registry that cannot be
+# reached). Only the runners' own lines count, so a server that fails to reach its database is not called offline.
+_DOWNLOAD_FAILED = re.compile(
+    r"^npm (?:error|ERR!|warn|WARN|http)\b.*(?:E(?:NOTFOUND|AI_AGAIN|CONNREFUSED|CONNRESET|TIMEDOUT|NETUNREACH|HOSTUNREACH"
+    r"|PROXY|407)\b|\bnetwork\b|request to \S+ failed|SELF_SIGNED_CERT|UNABLE_TO_GET_ISSUER|\b407\b|proxy auth)"
+    r"|^\s*(?:error|×|Caused by):?\s*(?:Failed to fetch|Request failed after|Failed to download|dns error|error sending "
+    r"request|tcp connect error|failed to lookup address|client error \(Connect\)|Could not connect)"
+    r"|network (?:was|is) disabled|unavailable because the network was disabled", re.I | re.M)
+OFFLINE = ("This server is not available offline. It downloads its code when it first starts, and that download "
+           "failed. Connect to the internet or check your proxy, then turn it on again in Settings, MCP servers.")
+
+
+def download_failed(spec: dict, log_text: str) -> bool:
+    """A package runner (npx, uvx) that could not download the server it was asked to start."""
+    return is_cold_start(spec or {}) and bool(_DOWNLOAD_FAILED.search(log_text or ""))
+
+
 class _Stdio:
     def __init__(self, name: str, spec: dict, log_dir: Path, roots: list[str]):
+        self.spec = spec
         cmd = spec["command"]
         if cmd in ("python", "python3", "py"):
             cmd = sys.executable                          # the same Python Meshpool runs on
@@ -542,15 +560,22 @@ class _Stdio:
         except (BrokenPipeError, OSError, ValueError):
             raise _NotSent(self._exit_reason())
 
-    def _exit_reason(self) -> str:
-        """Why the server stopped, from the last meaningful line it printed (its whole log is in runs/mcp-logs)."""
+    def log_text(self) -> str:
+        """What this start of the server printed so far (the end of it)."""
         try:
             self.err.flush()
             with open(self.log, encoding="utf-8", errors="replace") as f:
                 f.seek(self.log_start)
-                lines = [ln.strip() for ln in f.read()[-20000:].splitlines()]
-        except OSError:
-            lines = []
+                return f.read()[-20000:]
+        except (OSError, ValueError):
+            return ""
+
+    def _exit_reason(self) -> str:
+        """Why the server stopped, from the last meaningful line it printed (its whole log is in runs/mcp-logs)."""
+        text = self.log_text()
+        if download_failed(self.spec, text):        # P4: offline or a strict proxy, said plainly, never a crash loop
+            return OFFLINE + f" (log: {self.log.name} in runs/mcp-logs)"
+        lines = [ln.strip() for ln in text.splitlines()]
         skip = re.compile(r"^(npm (warn|notice)|at |node:|Node\.js v|File \"|\^+$|~+|\{|\}|status:|signal:|output:|"
                           r"pid:|stdout:|stderr:|throw err|warning: The `UV_|Traceback|Installed|Resolved|Prepared|"
                           r"Downloading|Downloaded|Updated|Updating|Building|Built)")
@@ -1157,6 +1182,7 @@ class Server:
         self.get_model = None                  # () -> the chat's model; sent with calls of a per-call-project server
         self._inflight: dict[int, object] = {}   # request id -> transport, for Stop (notifications/cancelled)
         self.timed_out = False                 # the start only ran out of time: not a verdict on the server
+        self.offline = False                   # a package runner could not download the server (P4)
 
     def _stateful(self) -> bool:
         return any(w in self.name.lower() for w in _STATEFUL)
@@ -1394,11 +1420,23 @@ class Server:
             if self.spec.get("command") and every:   # a private one too: a chat's browser then starts lazily
                 save_tools(self.name, self.spec, every, self.info)
         except Exception as e:
+            t = self.t or (self._entry.t if self._entry is not None else None)
+            offline = OFFLINE in str(e) or download_failed(self.spec, t.log_text() if hasattr(t, "log_text") else "")
             with self._lock:
                 if not self.cancelled:
                     self.status, self.error = "error", redact(e)[:400]
                     self.timed_out = bool(_TIMEOUT_ERR.search(str(e)))
+                if offline:
+                    # P4: the download failed. Say so, and remember it, so the next chats skip it for a while
+                    # instead of starting it (and waiting for it) again and again
+                    self.status, self.error, self.timed_out, self.offline = "error", OFFLINE, False, True
+            if offline:
+                record_health({self.name: (getattr(self, "health_spec", None) or self.spec, False, OFFLINE)})
             self.close()
+
+    def log_shows_failed_download(self) -> bool:
+        t = self.t or (self._entry.t if self._entry is not None else None)
+        return download_failed(self.spec, t.log_text() if hasattr(t, "log_text") else "")
 
     def _offered(self, tools: list[dict]) -> list[dict]:
         """The server's tools as this server's settings offer them: enabled_tools / disabled_tools, then read only
@@ -1544,9 +1582,13 @@ class Manager:
                 self.disabled.append(name)
                 continue
             s = Server(name, self._with_chat(spec), log_dir, self.roots)
+            s.health_spec = spec                      # what record_health and recently_failed compare
             s.get_model = lambda: self.model() if callable(self.model) else self.model
             self.servers[name] = s
             bad = recently_failed(name, spec) if use_health else None
+            if bad is not None and bad.startswith(OFFLINE[:40]):
+                s.status, s.error, s.offline = "error", OFFLINE, True     # P4: not started again for a while
+                continue
             if bad is not None:                       # failed a moment ago: do not make every thread wait for it
                 s.status, s.error = "error", f"skipped, it failed recently ({bad}). Check it in Settings, MCP servers."
                 continue
@@ -1564,7 +1606,11 @@ class Manager:
             # a cold start is waited for only as long as any server's first reply (25 s); the others get the full budget
             end = t0 + (min(timeout + 5, first_response_seconds({"command": "x"})) if cold else timeout + 5)
             th.join(max(0.0, end - time.time()))
-            if th.is_alive():
+            if th.is_alive() and cold and s.log_shows_failed_download():
+                s.cancel(OFFLINE)                       # npm may retry for minutes: the download already failed
+                s.offline, s.timed_out = True, False
+                record_health({s.name: (getattr(s, "health_spec", None) or s.spec, False, OFFLINE)})
+            elif th.is_alive():
                 if cold and not self.closed:
                     s.status, s.error = "starting", "still starting: the first start downloads the server"
                 else:
@@ -1803,6 +1849,7 @@ class Manager:
 
     def status(self) -> list[dict]:
         rows = [{"name": s.name, "status": s.status, "tools": [t["name"] for t in s.tools], "error": s.error,
+                 "offline": bool(getattr(s, "offline", False)),
                  "transport": ("sse" if isinstance(s.t, _Sse) else "http") if s.spec.get("url") else "stdio",
                  "server": (s.info.get("name") or "") + (" " + s.info.get("version", "") if s.info.get("version") else "")}
                 for s in self.servers.values()]

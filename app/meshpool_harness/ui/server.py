@@ -70,6 +70,19 @@ def app_url(port: int) -> str:
     return f"http://127.0.0.1:{int(port)}/?k={LAUNCH_KEY}"
 
 
+def show_launch_link(out=None) -> bool:
+    """The keyed link (?k=) is printed only to an interactive terminal, never into a log file or a pipe that other
+    processes can read (audit 0.0.21, B8). MESHPOOL_PRINT_LAUNCH_URL=1 prints it anyway, for test scripts that start
+    the app and read its output."""
+    if os.environ.get("MESHPOOL_PRINT_LAUNCH_URL") == "1":
+        return True
+    out = sys.stdout if out is None else out
+    try:
+        return bool(out is not None and out.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
 # Keys of the addresses the app hands to a browser or a window. The address ends up where other processes can read
 # it (the browser's command line, the window process's arguments, the browser history), so its key opens the page
 # once; the page then has its session cookie. A second load within ONCE_GRACE_S (a webview that loads twice) works.
@@ -1583,7 +1596,9 @@ def _open_web(url: str) -> bool:
         BA.open_signin(url)
         return True
     except Exception as e:  # noqa: BLE001 - no browser engine here: the last resort is the system browser
-        print(f"  The in-app browser could not start ({e}); opening the sign-in page in the system browser.")
+        from meshpool_harness import browser_use as BU
+        print(f"  The in-app browser could not start ({BU.plain_error(e)}); opening the sign-in page in the system "
+              "browser.")
     webbrowser.open(url)
     return False
 
@@ -1715,8 +1730,10 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         on_ready(port)
     print("")
     print("  meshpool is running.")
-    if desktop:                                     # the window opens itself; this output goes to app.log, which
-        print(f"  Address: http://127.0.0.1:{port}/")   # any local process may read: no launch key in it
+    if desktop or not show_launch_link():           # app.log, a redirected log: any local process may read it, so
+        print(f"  Address: http://127.0.0.1:{port}/")   # no launch key in it (audit 0.0.21, B8)
+        if not desktop:
+            print("  The private link that opens it is shown only when meshpool runs in a terminal.")
     else:
         print(f"  Open {url} in your browser if it did not open by itself.")
     print(f"  Settings file: {C.config_path()}")
