@@ -148,7 +148,7 @@ def get_settings() -> dict:
     from meshpool_harness import settings_api as SA
     fields = SA.values()
     from meshpool_harness.ui import desktop as Dk
-    return {"path": str(C.config_path()), "fields": fields, "system": C.system_check(),
+    return {"path": str(C.config_path()), "fields": fields, "system": C.system_check(probe=False),
             "desktop": DESKTOP, "home": str(C.home()), "cli": Dk.cli_status(),
             "default_project": str(Dk.default_project()),
             "native": NATIVE[0], "platform": sys.platform, "shells": W.shells(), "terminal": PT.info(), "user_home": str(Path.home()),
