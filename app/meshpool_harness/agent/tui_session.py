@@ -529,8 +529,24 @@ class SharedCommands:
         if not self._need_shared():
             return
         t = self.term
+        words = (arg or "").split()
+        chat_only = "chat" in [w.lower() for w in words]
+        arg = " ".join(w for w in words if w.lower() != "chat")
         n = self._turn_pick(arg, "Undo from which turn?")
         if n is None:
+            return
+        if chat_only:                            # the conversation only: the files stay as they are (as in the app)
+            i = t.choose(f"Take turn {n} and everything after it out of the conversation? Files stay as they are.",
+                         [], ["Take back", "Cancel"], sel=1)
+            if i == 0:
+                from meshpool_harness import chats
+                try:
+                    chats.session_action(self.s.id, "revert", {"turn": n, "what": "chat"})
+                except ValueError as e:
+                    t.p(t.st.amber(f"  {e}"))
+                    return
+                self._rebind()
+                t.p(t.st.dim(f"  The conversation is back to before turn {n}; files are unchanged."))
             return
         turns_before = self.s.cp.turns() if self.s.cp else []
         d = self.s.cp.diff(n)
@@ -544,6 +560,15 @@ class SharedCommands:
                 title = next((x.get("title") for x in turns_before if x.get("n") == n), "") or ""
                 t.p(t.st.dim(f"  The conversation is back to before turn {n}" + (f" ({title})" if title else "")
                              + "."))
+
+    def cmd_retry(self, arg):
+        """Try again: the last message once more, in place of the last answer (files stay as they are)."""
+        if not self._need_shared():
+            return
+        try:
+            self.front.run(self.s.retry)
+        except ValueError as e:
+            self.term.p(self.term.st.amber(f"  {e}"))
 
     def cmd_grade(self, arg):
         if not self._need_shared():
