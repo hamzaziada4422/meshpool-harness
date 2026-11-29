@@ -213,7 +213,7 @@ def _resolve_installing(st: dict) -> None:
     tag = st.get("tag") or ""
     if tag and U._key(MH.__version__) >= U._key(tag):
         _cleanup(st)
-        _go("idle", tag="", **_ENTRY, need_installer=None)
+        _go("idle", **{**_ENTRY, "tag": tag, "latest": st.get("latest") or tag.lstrip("v")}, need_installer=None)
         return
     r = _read_result() or {}
     msg = (r.get("message") or "").strip() or "The update did not finish."
@@ -386,6 +386,14 @@ def _sweep() -> None:
                 _rm(old)
     except OSError:
         pass
+
+
+def release_tag(v: dict) -> str:
+    """The release tag that goes with "latest" in state.json: the check's own tag, else v plus the version. An empty
+    tag next to a version (audit 0.0.21, R3: "tag": "" while latest was 0.0.21) left the page and the logs unable to
+    name the release."""
+    latest = str(v.get("latest") or "")
+    return str(v.get("tag") or "") or (("v" + latest) if latest and not latest.startswith("v") else latest)
 
 
 def _drop(st: dict, to: str = "idle", **fields) -> None:
@@ -898,7 +906,7 @@ def tick(force: bool = True, manual: bool = False) -> dict:
             return status()
         if state == "withdrawn" and now - float(s.get("withdrawn_at") or 0) < CONFIRM_FRESH:
             return status()
-        _go("uptodate", **{**_ENTRY, "tag": "", "latest": v.get("latest", "")})
+        _go("uptodate", **{**_ENTRY, "tag": release_tag(v), "latest": v.get("latest", "")})
         _sweep()
         return status()
     if state == "ready":
