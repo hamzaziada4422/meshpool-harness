@@ -86,9 +86,9 @@ FIELDS = [
     ("MH_AUTO_SUBSCRIPTIONS", "Let Auto use your ChatGPT subscription", "0",
      "On: meshpool Auto may pick an agent on your ChatGPT sign-in when you did not choose it as the provider (it "
      "uses that plan's limits). Off: Auto stays on the provider you chose."),
-    ("MH_AUTO_GOAL", "Bigger asks run as a goal", "1", "On: a request that lists three or more steps, or asks for the "
-     "whole thing (end to end, until the tests pass, build an app), runs as a goal: a rubric, turns until an "
-     "independent check passes (at most 12 turns, 4 checks, 1 hour), and a report. Off: it is a normal message."),
+    ("MH_AUTO_GOAL", "Bigger asks run as a goal", "1", "On: a request that ends with a list of three or more steps, "
+     "each an instruction such as add, fix or write, runs as a goal: a rubric, turns until an independent check "
+     "passes (at most 12 turns, 4 checks, 1 hour), and a report. Off: it is a normal message."),
     ("MH_SUBAGENTS", "Sub-agents", "1", "On: an agent can hand self-contained parts of a job to sub-agents that "
      "work at the same time, each in a fresh context, and report back. Off: it does the parts itself."),
     ("MH_SUBAGENT_MODEL", "Sub-agent model", "", "The model sub-agents run on. Empty: the same model as the chat that "
