@@ -134,3 +134,70 @@ index 058d71c302..2a8dcc8044 100644
      warnings = []
      session_key = get_current_session_key()
      if tirith_result["action"] in {"block", "warn"}:
+diff --git a/tools/skill_manager_tool.py b/tools/skill_manager_tool.py
+index 00a7ce8c0b..c1314b1027 100644
+--- a/tools/skill_manager_tool.py
++++ b/tools/skill_manager_tool.py
+@@ -153,7 +153,7 @@ def _validate_frontmatter(content: str, *, new_skill: bool = False) -> Optional[
+         return f"Description exceeds {MAX_DESCRIPTION_LENGTH} characters."
+     if new_skill and len(desc.strip().strip("'\"")) > SKILL_PROMPT_DESC_LIMIT:
+         return (
+-            f"Description is {len(desc.strip())} chars — new skills must fit the "
++            f"Description is {len(desc.strip())} chars. New skills must fit the "
+             f"{SKILL_PROMPT_DESC_LIMIT}-char system-prompt budget (one sentence, trigger first, "
+             f"ends with a period). The skill index truncates longer descriptions to "
+             f"{SKILL_PROMPT_DESC_LIMIT - 3} chars + '...', destroying the routing signal. "
+@@ -362,7 +362,7 @@ def _add_description_prompt_preview(result: Dict[str, Any], content: str) -> Dic
+     fm, _ = _parse_frontmatter(content)
+     if is_skill_description_truncated_for_prompt(fm):
+         result["system_prompt_preview"] = (
+-            f"System prompt will show: \"{extract_skill_description(fm)}\" — keep the trigger "
++            f"System prompt will show: \"{extract_skill_description(fm)}\". Keep the trigger "
+             f"self-contained in the first {SKILL_PROMPT_DESC_LIMIT - 3} chars.")
+     return result
+ 
+@@ -379,8 +379,8 @@ def _attach_lint_findings(result: Dict[str, Any], skill_md: Path) -> None:
+     result["lint_warnings"] = [
+         {"severity": f.severity, "rule": f.rule, "message": f.message} for f in findings]
+     result["lint_hint"] = (
+-        "The skill was created. These are advisory authoring-convention findings (not blockers) "
+-        "— fix them with skill_manage(action='patch') to match Hermes skill standards.")
++        "The skill was created. These are advisory authoring-convention findings (not blockers). "
++        "Fix them with skill_manage(action='patch') to match Hermes skill standards.")
+ 
+ 
+ def _clip(text: str, n: int, ellipsis: str) -> str:
+@@ -439,7 +439,7 @@ def _patch_skill(name: str, old_string: str, new_string: str, file_path: str = N
+             "old_string is required for 'patch' and must be the EXACT text currently in the file. "
+             "Read the target file first (read_file on the skill's SKILL.md, or the file named by "
+             "file_path) and copy the snippet verbatim, then retry 'patch'. Do NOT fall back to "
+-            "action='write_file' — that rewrites the entire file and destroys unrelated content.")
++            "action='write_file': that rewrites the entire file and destroys unrelated content.")
+     if new_string is None:
+         return _err("new_string is required for 'patch'. Use an empty string to delete matched text.")
+     # No old_string == new_string guard here: fuzzy_find_and_replace rejects that with a
+@@ -788,12 +788,12 @@ def skill_manage(
+ 
+ def _skill_manage_description(create_dir: str) -> str:
+     return (
+-        "Create, update, or delete skills — your procedural memory for "
++        "Create, update, or delete skills: your procedural memory for "
+         "recurring task types. The call is an operations array (a single "
+-        "edit is a list of one); it applies atomically — any failure rolls "
++        "edit is a list of one); it applies atomically: any failure rolls "
+         "every touched skill back. Ops: create (full SKILL.md; lands in "
+         f"{create_dir}; must precede that skill's other "
+-        "ops), patch (targeted old_string/new_string fix — preferred; "
++        "ops), patch (targeted old_string/new_string fix, preferred; "
+         "content alone REPLACES the whole file, read it via skill_view() "
+         "first), write_file/remove_file (supporting files), delete (sole "
+         "op only). Existing skills are modified wherever they live. Keep "
+@@ -869,7 +869,7 @@ SKILL_MANAGE_SCHEMA = {
+                             "type": "string",
+                             "description": (
+                                 "Path RELATIVE to the skill's own directory, "
+-                                "e.g. 'references/api.md' — no leading slash, "
++                                "e.g. 'references/api.md', no leading slash, "
+                                 "never absolute. write_file/remove_file: "
+                                 "required; first segment references/, "
+                                 "templates/, scripts/, or assets/. patch: "

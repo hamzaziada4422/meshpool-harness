@@ -91,3 +91,14 @@ def test_settings_paths_use_commas():
     assert "any time in Settings, Permissions." in app
     from meshpool_harness import browser_use as BU
     assert "Settings, Capabilities, Browser" in BU.attach_hint("http://127.0.0.1:9222")
+
+
+def test_hermes_skill_messages_carry_no_em_dash_after_our_patch():
+    """C-copy-3: Hermes's own skill_manage messages ("Description is 237 chars — new skills must ...") reached the
+    agent and the user. The patch the build applies to the pinned Hermes rewrites them without the dash."""
+    patch = (Path(__file__).resolve().parents[2] / "packaging" / "hermes-acp-server.patch").read_text(encoding="utf-8")
+    sec = patch.split("diff --git a/tools/skill_manager_tool.py", 1)[1].split("\ndiff --git ", 1)[0]
+    added = [ln for ln in sec.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
+    assert any("chars. New skills must fit the" in ln for ln in added)
+    assert any("Create, update, or delete skills: your procedural memory" in ln for ln in added)
+    assert not [ln for ln in added if "—" in ln]
