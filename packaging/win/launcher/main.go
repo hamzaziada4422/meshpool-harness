@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"unsafe"
+
+	"meshpool/launcher/datafolder"
 )
 
 func msg(text string) {
@@ -32,7 +34,8 @@ func main() {
 	if appdata == "" {
 		appdata = filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Roaming")
 	}
-	home := filepath.Join(appdata, "Meshpool")
+	// "meshpool" on a new install, the "Meshpool" an older install made otherwise (never renamed: see datafolder)
+	home := datafolder.KeptOrNew(appdata, "meshpool", "Meshpool")
 	os.MkdirAll(filepath.Join(home, "runs"), 0o755)
 	logf, _ := os.OpenFile(filepath.Join(home, "runs", "app.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 

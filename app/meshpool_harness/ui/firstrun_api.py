@@ -1,7 +1,7 @@
 """First run from the user's own files, and "While you were away".
 
     GET  /api/firstrun/scan?folder=      3 starters tied to real files: only names, types, sizes and dates are read
-    POST /api/firstrun/samples           copy 3 small bundled samples into "Meshpool samples" and return a starter
+    POST /api/firstrun/samples           copy 3 small bundled samples into "meshpool samples" and return a starter
     GET  /api/away                       finished runs and cards since the user last looked
     POST /api/away/seen                  the user has looked
 """
@@ -93,7 +93,7 @@ def scan(folder: str, limit: int = 300) -> dict:
 
 def samples() -> dict:
     from meshpool_harness.ui.desktop import default_project
-    dst = default_project() / "Meshpool samples"
+    dst = C.kept_or_new(default_project(), "meshpool samples", "Meshpool samples")   # an older copy keeps its name
     dst.mkdir(parents=True, exist_ok=True)
     src = C.APP / "defaults" / "samples"
     for n in SAMPLES:
@@ -101,7 +101,7 @@ def samples() -> dict:
             shutil.copy2(src / n, dst / n)
     try:
         from meshpool_harness.ui import workbench as W
-        W.add_project(str(dst), "Meshpool samples")
+        W.add_project(str(dst), dst.name)
     except Exception:  # noqa: BLE001
         pass
     return {"folder": str(dst), "files": [n for n in SAMPLES if (dst / n).exists()], "prompt": SAMPLE_PROMPT}

@@ -95,7 +95,7 @@ function Install-App {
   Ok "meshpool"
 
   # Invoke-WebRequest does not set the Mark-of-the-Web, but be sure: without it Windows has nothing to warn about.
-  $ExeDir = Join-Path $env:LOCALAPPDATA "Programs\Meshpool"
+  $ExeDir = Join-Path $env:LOCALAPPDATA "Programs\meshpool"   # Windows ignores case: an older Meshpool folder too
   try { $reg = (Get-ItemProperty -Path "HKCU:\Software\Meshpool" -ErrorAction Stop).InstallDir; if ($reg -and (Test-Path $reg)) { $ExeDir = $reg } } catch {}
   if (Test-Path $ExeDir) {
     Get-ChildItem -Path $ExeDir -Recurse -File -ErrorAction SilentlyContinue |

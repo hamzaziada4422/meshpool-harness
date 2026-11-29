@@ -444,7 +444,7 @@ def choose_folder(start: str = "") -> str:
 
 
 def default_project() -> Path:
-    return Path.home() / "Meshpool Projects"
+    return C.default_projects()       # ~/meshpool projects, or the ~/Meshpool Projects an older install made
 
 
 def show_in_folder(path: Path) -> None:

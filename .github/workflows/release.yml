@@ -275,7 +275,7 @@ jobs:
           f=${{ matrix.dmg }}
           T=$(mktemp -d)
           MNT=$(hdiutil attach -nobrowse -readonly "dist-src/out/$f.dmg" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
-          ditto "$MNT/Meshpool.app" "$T/Meshpool.app"
+          ditto "$MNT/meshpool.app" "$T/Meshpool.app"      # the image holds meshpool.app (packaging/mac/repack.sh)
           for try in 1 2 3 4; do
             if hdiutil detach -quiet "$MNT"; then break; fi
             if [ "$try" = 4 ]; then hdiutil detach -force "$MNT"; else sleep $((try * 5)); fi

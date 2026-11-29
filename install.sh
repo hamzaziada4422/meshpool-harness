@@ -118,7 +118,9 @@ app_mac() {
   MNT="$TMP/mnt"
   mkdir -p "$MNT"
   hdiutil attach "$TMP/$NAME" -nobrowse -quiet -mountpoint "$MNT" || die "Could not open $NAME."
-  [ -d "$MNT/Meshpool.app" ] || { hdiutil detach "$MNT" -quiet || true; die "Meshpool.app is not in $NAME."; }
+  # The disk image holds meshpool.app (Meshpool.app before 0.0.23). ls, not -d: a Mac disk ignores case.
+  DMG_APP="$(ls -1 "$MNT" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"
+  [ -n "$DMG_APP" ] || { hdiutil detach "$MNT" -quiet || true; die "meshpool.app is not in $NAME."; }
 
   # /Applications needs admin rights; without them, install for this user only, which macOS also runs from.
   DEST="/Applications"
@@ -127,20 +129,24 @@ app_mac() {
     mkdir -p "$DEST"
     say "  ${DIM}No admin rights for /Applications, installing to ~/Applications instead.${OFF}"
   fi
+  # A new install is meshpool.app. One that is there already keeps its name and place (Meshpool.app): the terminal
+  # command and scheduled tasks point into it, and on a case-sensitive disk a new name would leave them behind.
+  APP="$(ls -1 "$DEST" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"
+  APP="${APP:-meshpool.app}"
   step "Installing to $(echo "$DEST" | sed "s|^$HOME|~|")..."
-  rm -rf "$DEST/Meshpool.app"
-  ditto "$MNT/Meshpool.app" "$DEST/Meshpool.app" || { hdiutil detach "$MNT" -quiet || true; die "Could not copy Meshpool.app."; }
+  rm -rf "${DEST:?}/$APP"
+  ditto "$MNT/$DMG_APP" "$DEST/$APP" || { hdiutil detach "$MNT" -quiet || true; die "Could not copy $APP."; }
   hdiutil detach "$MNT" -quiet || true
-  ok "Meshpool.app"
+  ok "$APP"
 
   # curl does not set the quarantine mark, but be sure: without it macOS has nothing to warn about.
-  xattr -dr com.apple.quarantine "$DEST/Meshpool.app" 2>/dev/null || true
+  xattr -dr com.apple.quarantine "$DEST/$APP" 2>/dev/null || true
 
   say ""
   say "  ${BLUE}meshpool is installed.${OFF} Opening it now."
   say "  ${DIM}You can also open it from Applications, or Spotlight.${OFF}"
   say ""
-  open "$DEST/Meshpool.app" || true
+  open "$DEST/$APP" || true
 }
 
 private_python() {
@@ -196,7 +202,11 @@ add_to_path() {
 settings_file() {   # where the meshpool command keeps its settings: the same rule as config_path() in config.py
   if [ -n "${MESHPOOL_CONFIG:-}" ]; then echo "$MESHPOOL_CONFIG"; return; fi
   if [ -n "${MESHPOOL_HOME:-}" ]; then echo "$MESHPOOL_HOME/meshpool.config"; return; fi
-  if [ "$(uname -s)" = Darwin ]; then echo "$HOME/Library/Application Support/Meshpool/meshpool.config"; return; fi
+  if [ "$(uname -s)" = Darwin ]; then   # "meshpool", or the "Meshpool" an older install made (config.kept_or_new)
+    AS="$HOME/Library/Application Support"
+    if ls -1 "$AS" 2>/dev/null | grep -qx Meshpool; then echo "$AS/Meshpool/meshpool.config"; else echo "$AS/meshpool/meshpool.config"; fi
+    return
+  fi
   echo "${XDG_DATA_HOME:-$HOME/.local/share}/meshpool/meshpool.config"
 }
 

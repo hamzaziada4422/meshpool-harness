@@ -352,9 +352,9 @@ def provider_step(st, n: int = 1) -> bool:
 def _where_step(st, start: Path) -> Path | None:
     _step(st, 2, "Choose where meshpool works",
           "It reads and changes files only in the folder you start it in, and its subfolders.")
-    projects = Path.home() / "Meshpool Projects"
+    projects = C.default_projects()          # ~/meshpool projects, or the ~/Meshpool Projects an older install made
     broad = start in (Path.home(), Path(start.anchor))
-    opts = [("Meshpool Projects", _short(projects) + ", a folder for your work")]
+    opts = [(projects.name, _short(projects) + ", a folder for your work")]
     if not broad:
         opts.insert(0, ("This folder", _short(start)))
     opts.append(("Another folder", "type its path"))
@@ -364,7 +364,7 @@ def _where_step(st, start: Path) -> Path | None:
     label = opts[c - 1][0]
     if label == "This folder":
         folder = start
-    elif label == "Meshpool Projects":
+    elif label == projects.name:
         folder = projects
     else:
         while True:

@@ -100,7 +100,7 @@ def known_roots() -> list[Path]:
     roots = [Path(r["path"]) for r in projects()]
     d = default_project()
     try:
-        d.mkdir(parents=True, exist_ok=True)       # the built-in "Meshpool Projects" folder is always usable
+        d.mkdir(parents=True, exist_ok=True)       # the built-in projects folder is always usable
         roots.append(d)
     except OSError:
         pass

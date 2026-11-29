@@ -3,7 +3,9 @@ Unicode true
 !include "LogicLib.nsh"
 Name "meshpool"
 OutFile "Meshpool Setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\Meshpool"
+; New installs go to a lowercase folder. An existing install keeps its folder: InstallDirRegKey below reads it, and
+; the in-app update passes it with /D (NTFS ignores case, so "Meshpool" and "meshpool" are the same folder anyway).
+InstallDir "$LOCALAPPDATA\Programs\meshpool"
 InstallDirRegKey HKCU "Software\Meshpool" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
