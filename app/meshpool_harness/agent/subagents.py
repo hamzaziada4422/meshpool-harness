@@ -64,13 +64,15 @@ def definitions(root) -> dict[str, dict]:
         except OSError:
             continue
         for f in files:
-            if f.is_symlink() or not f.is_file():         # never follow a link out of the folder
+            if SK.junk_name(f.name) or f.is_symlink() or not f.is_file():   # ._x: macOS metadata; never follow a link
                 continue
             try:
-                text = f.read_text(encoding="utf-8", errors="replace")[:60000]
-            except OSError:
+                text = SK.clean(f.read_text(encoding="utf-8", errors="replace")[:60000])
+                meta, body = SK.parse(text)
+            except Exception as e:  # noqa: BLE001 - one bad file is skipped (and logged), never a failed chat (B2)
+                import sys
+                print(f"  Skipped the agent file {f}: {type(e).__name__}: {e}", file=sys.stderr)
                 continue
-            meta, body = SK.parse(text)
             name = _slug(meta.get("name") or f.stem)
             if not name or not body.strip():
                 continue

@@ -360,8 +360,9 @@ def test_er13_server_500_is_plain_words(env, monkeypatch):
 
 def test_er13_unexpected_error_text_says_what_to_do():
     from meshpool_harness.errors import unexpected
-    assert unexpected(KeyError("turns")) == ("meshpool could not finish this: turns (KeyError). Try again; if it keeps "
-                                             "happening, restart meshpool and report it.")
+    # C-copy-4: Python's words (the class, a bare key name) go to the Details toggle, never the sentence
+    assert unexpected(KeyError("turns")) == ("meshpool could not finish this. Try again; if it keeps happening, restart "
+                                             "meshpool and report it.")
     e = OSError(28, "No space left on device")
     e.errno = 28
     assert unexpected(e) == "The disk is full. Free some space, then try again."

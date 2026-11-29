@@ -195,7 +195,7 @@ async function loadThreads() {
   if (t && t.title && t.title !== S.cur.view.title && !$("#ttl[contenteditable=true]")) { S.cur.view.title = t.title; renderTop(); }
 }
 async function loadHarnesses() { const r = await api("/api/harnesses"); S.harnesses = (r.harnesses || []).map(h => ({...h, name: lowBrand(h.name)})); S.defaults = r.defaults; S.hInfo = r; }
-async function loadSkills() { try { S.skills = (await api("/api/skills")).skills; } catch (e) { S.skills = []; } }
+async function loadSkills() { try { const r = await api("/api/skills"); S.skills = r.skills; S.skillProblems = r.problems || []; } catch (e) { S.skills = []; S.skillProblems = []; } }
 const harness = id => S.harnesses.find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool Code", models: "meshpool"};
 // ChatGPT sign-in runs Codex's login, which the installed app does not carry (server: codex row has `unsupported`)
 const chatgptSignInGone = () => { const c = (S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };

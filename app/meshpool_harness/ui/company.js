@@ -137,7 +137,7 @@
     $$("[data-style]", b).forEach(btn => btn.onclick = async () => {
       try { CO.data = await post("/api/company/style", {name: btn.dataset.style || null}); redraw();
             toast(btn.dataset.style ? `${btn.querySelector("b").textContent} style saved` : "Style cleared"); }
-      catch (e) { RES("coStyleRes").className = "res bad"; RES("coStyleRes").textContent = e.message; }
+      catch (e) { RES("coStyleRes").className = "res bad"; RES("coStyleRes").innerHTML = errHtml(e); }
     });
     const drop = $("#coDrop", b), inp = $("#coFiles", b);
     const learn = async files => {
@@ -149,7 +149,7 @@
         const r = await post("/api/company/learn", {paths});
         CO.data = r; CO.sel = r.learned; redraw();
         RES("coLearnRes").className = "res ok"; RES("coLearnRes").textContent = "Learned. Check the colours, logo and name below, then save.";
-      } catch (e) { RES("coLearnRes").className = "res bad"; RES("coLearnRes").textContent = e.message; }
+      } catch (e) { RES("coLearnRes").className = "res bad"; RES("coLearnRes").innerHTML = errHtml(e); }
     };
     drop.onclick = () => inp.click();
     drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } };
@@ -180,7 +180,7 @@
     };
     $("#coSave", b).onclick = async () => {
       try { await save(); redraw(); const q = current()?.problems || []; RES("coRes").className = "res " + (q.length ? "bad" : "ok"); RES("coRes").textContent = q.length ? "Saved, but some colours are hard to read; see above." : "Saved. New decks use this look" + (CO.data.active === CO.sel ? "." : " when it is set to be used for new decks."); }
-      catch (e) { RES("coRes").className = "res bad"; RES("coRes").textContent = e.message; }
+      catch (e) { RES("coRes").className = "res bad"; RES("coRes").innerHTML = errHtml(e); }
     };
     $("#coSample", b).onclick = async () => {
       RES("coRes").className = "res"; RES("coRes").textContent = "Saving and building a three-slide sample…";
@@ -191,7 +191,7 @@
         RES("coRes").className = "res ok";
         RES("coRes").innerHTML = `Sample ready: <a href="${esc(r.url)}" download="${esc(r.file)}">${esc(r.file)}</a> · <button class="linkbtn" id="coOpen">View it</button>`;
         $("#coOpen")?.addEventListener("click", () => post("/api/company/sample-path", {id: CO.sel}).then(r => openPreview(r.root, r.path)).catch(e => toast(e.message)));
-      } catch (e) { RES("coRes").className = "res bad"; RES("coRes").textContent = e.message; }
+      } catch (e) { RES("coRes").className = "res bad"; RES("coRes").innerHTML = errHtml(e); }
     };
     $("#coLogoBtn", b).onclick = () => $("#coLogo", b).click();
     $("#coLogo", b).onchange = async () => {
@@ -215,7 +215,7 @@
     const b = $("#mbody");
     const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
     try { CO.data = await api("/api/company"); }
-    catch (e) { b.innerHTML = `${close}<h3>Company and brand</h3><div class="res bad">${esc(e.message)}</div>`; }
+    catch (e) { b.innerHTML = `${close}<h3>Company and brand</h3><div class="res bad">${errHtml(e)}</div>`; }
     if (CO.data) draw(b, close);
     b.scrollTop = 0;
     if (!b.dataset.coClose) { b.dataset.coClose = "1"; b.addEventListener("click", e => { if (e.target.closest(".mclose")) $(".scrim")?.remove(); }); }

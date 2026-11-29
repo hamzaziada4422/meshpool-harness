@@ -57,15 +57,81 @@ def plain(e: BaseException) -> str:
     return str(e).strip("'\"") or type(e).__name__
 
 
+MISSING_FEATURE = "This feature is missing from this install. Reinstall meshpool."
+BAD_FILE = "A file meshpool reads could not be read, so it was skipped."
+GENERIC = "meshpool could not finish this. Try again; if it keeps happening, restart meshpool and report it."
+
+# Python's own words that must never be the sentence a person reads (C-copy-4). Matched on text as well as on the
+# exception, for errors that arrive already turned into a string (an agent's event, a harness's reply).
+_PY_TEXT = re.compile(r"\bTraceback \(most recent call last\)|\b[A-Z]\w*(?:Error|Exception)\b|codec can't (?:en|de)code|"
+                      r"ordinal not in range|No module named |unacceptable character #x|while scanning|"
+                      r"while parsing a|found character .* that cannot start any token|\[Errno -?\d+\]")
+
+
+def _technical(e) -> str:
+    """The exact error for the Details fold: its class and its own words, nothing shortened inside quotes."""
+    if isinstance(e, BaseException):
+        text = str(e).strip()
+        return f"{type(e).__name__}: {text}" if text else type(e).__name__
+    return str(e or "").strip()
+
+
+def _key_words() -> str:
+    """The masked-key message (providers.key_problem) when a header could not carry the key, else ""."""
+    try:
+        from meshpool_harness import providers as PV
+        k = PV.key()
+        return PV.key_problem(k) if k else ""
+    except Exception:  # noqa: BLE001 - the general sentence below still says what to do
+        return ""
+
+
+def friendly_error(e) -> tuple[str, str]:
+    """(the sentence a person reads, the technical detail for a Details toggle) for an exception or an error text.
+    The sentence never holds Python's own words: no exception class, no codec or YAML parser message, no module name.
+    The detail keeps them, whole, for support. A text that is already plain words comes back as is, with no detail."""
+    tech = _technical(e)
+    if isinstance(e, BaseException):
+        if isinstance(e, ImportError):                      # ModuleNotFoundError too: a piece of the app is not there
+            return MISSING_FEATURE, tech
+        if isinstance(e, UnicodeEncodeError) or (isinstance(e, ValueError) and "latin-1" in str(e)):
+            return (_key_words() or "A setting holds characters that cannot be sent, such as a key copied with "
+                    "dots or spaces in it. Paste the key again in Settings, Connection."), tech
+        try:
+            import yaml
+            if isinstance(e, yaml.YAMLError):
+                return BAD_FILE, tech
+        except ImportError:
+            pass
+        said = os_error(e) or (plain(e) if isinstance(e, (zipfile.BadZipFile, UnicodeDecodeError)) else "")
+        if said:
+            return said, tech
+        text = str(e).strip()
+        if text and not _PY_TEXT.search(text) and type(e) in (ValueError, RuntimeError, KeyError) and " " in text:
+            return text.strip("'\"") if isinstance(e, KeyError) else text, ""   # our own plain words, raised on purpose
+        return GENERIC, tech
+    text = tech
+    if not text or not _PY_TEXT.search(text):
+        return text, ""
+    if re.search(r"No module named |ImportError|ModuleNotFoundError", text):
+        return MISSING_FEATURE, text
+    if re.search(r"codec can't encode|ordinal not in range|latin-1", text):
+        return (_key_words() or "A setting holds characters that cannot be sent, such as a key copied with dots "
+                "or spaces in it. Paste the key again in Settings, Connection."), text
+    if re.search(r"unacceptable character #x|while scanning|while parsing a|YAMLError|ScannerError|ParserError", text):
+        return BAD_FILE, text
+    return GENERIC, text
+
+
 def unexpected(e: BaseException) -> str:
-    """The message for an error a route did not expect (a 500): plain words when the error is a known kind (a file
-    that is locked, missing or not allowed), else what it said and what to do, never the exception class alone."""
-    said = os_error(e) or (plain(e) if isinstance(e, (zipfile.BadZipFile, UnicodeDecodeError)) else "")
-    if said:
-        return said
-    text = str(e).strip("'\"")
-    return (f"meshpool could not finish this: {text or 'an internal error with no message'} ({type(e).__name__}). "
-            "Try again; if it keeps happening, restart meshpool and report it.")
+    """The message for an error a route did not expect (a 500): plain words, never Python's own (friendly_error)."""
+    return friendly_error(e)[0] or GENERIC
+
+
+def unexpected_body(e: BaseException) -> dict:
+    """A 500's JSON body: {"error": plain words, "detail": the technical text for the page's Details toggle}."""
+    msg, detail = friendly_error(e)
+    return {"error": msg or GENERIC, **({"detail": detail} if detail else {})}
 
 
 # a tool's failure as the agent and its tool card see it: "ERROR: PermissionError: [Errno 13] Permission denied: 'x'"

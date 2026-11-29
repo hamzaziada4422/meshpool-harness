@@ -724,8 +724,9 @@ def find_bash() -> str | None:
     return None
 
 
-def system_check() -> list[dict]:
-    """What is installed, and what each missing piece limits."""
+def system_check(probe: bool = True) -> list[dict]:
+    """What is installed, and what each missing piece limits. probe=False (Settings): no network call; the context
+    window row says what the endpoint already told this process, so the page opens without waiting on it (B12)."""
     rows = [{"name": "Python", "ok": sys.version_info >= (3, 10), "detail": sys.version.split()[0],
              "fix": "Install Python 3.10 or newer."}]
     rows.append({"name": "Shell", "ok": bool(find_bash()), "detail": find_bash() or "not found",
@@ -786,7 +787,8 @@ def system_check() -> list[dict]:
         from meshpool_harness.core import context as _ctx
         # Shown in Settings: plain words, not "context 1,000k (from provider); older steps are summarized above 120k".
         plain = re.sub(r"^context (\S+) \(([^)]+)\); older steps are summarized above (\S+) tokens$",
-                       r"Up to \1 tokens per chat (\2). Past \3, older steps are summed up to make room.", _ctx.describe())
+                       r"Up to \1 tokens per chat (\2). Past \3, older steps are summed up to make room.",
+                       _ctx.describe(probe_endpoint=True if probe else "cache"))
         rows.append({"name": "Context window", "optional": True, "ok": True, "detail": plain,
                      "fix": "Set MESHPOOL_CONTEXT_WINDOW (tokens) if this is wrong for your model."})
     except Exception:  # noqa: BLE001 - a check must report, not crash

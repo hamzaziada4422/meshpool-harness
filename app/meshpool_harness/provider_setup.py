@@ -435,7 +435,20 @@ def current() -> dict:
             "host": PV.host(PV.key_base()), "azure": EP.is_azure(kind) or PV.is_azure(PV.key_base()), "kind": kind, "label": EP.caps(kind)["label"],
             "api_version": PV.key_api_version(), "deployment": EP.caps(kind)["deployment"],
             "auth_header": PV._ecfg("MH_AUTH_HEADER"), "auth_scheme": PV._ecfg("MH_AUTH_SCHEME"),
-            "agent_notes": {h: PV.direct_agent_ok(h) for h in ("codex",) if PV.direct_agent_ok(h)}}
+            "agent_notes": {h: PV.direct_agent_ok(h) for h in ("codex",) if PV.direct_agent_ok(h)},
+            **key_source(k)}
+
+
+def key_source(k: str = "") -> dict:
+    """Where the key in use comes from (S2). A MESHPOOL_API_KEY the shell sets wins over the saved key, by design for
+    the terminal; Settings says so plainly. {"key_env": the variable or "", "key_overrides_saved": a saved key exists
+    and is not the one used}."""
+    k = k or PV.key()
+    var = PV._shell_key_var(k) if k else ""
+    if not var and k and PV.endpoint_pair()[2] == "environment" and PV._shell("MESHPOOL_API_KEY") == k:
+        var = "MESHPOOL_API_KEY"
+    saved = PV._file("MESHPOOL_API_KEY")
+    return {"key_env": var, "key_overrides_saved": bool(var and saved and saved != k)}
 
 
 def catalog() -> list[dict]:

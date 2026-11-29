@@ -59,9 +59,20 @@ def excluded(f: Path) -> bool:
 
 def _read(p: Path) -> str:
     try:
-        return p.read_text(encoding="utf-8", errors="replace")[:MAX_FILE]
+        return p.read_text(encoding="utf-8", errors="replace")[:MAX_FILE].replace("\x00", "")   # a NUL fails YAML
     except OSError:
         return ""
+
+
+def _rule_files(base: Path) -> list[Path]:
+    """A rules folder's .md and .mdc files in name order, without macOS metadata (._x files, __MACOSX folders): a
+    binary ._x.md read as front matter failed every chat (B2)."""
+    from meshpool_harness import skills as SK
+    try:
+        found = sorted(base.rglob("*.md")) + sorted(base.rglob("*.mdc"))
+    except OSError:
+        return []
+    return [f for f in found if not SK.junk_path(f, base)]
 
 
 def _imports(text: str, base: Path, seen: set, depth: int = 0, fence: Path | None = None) -> str:
@@ -108,7 +119,7 @@ def instruction_files(root: Path) -> list[tuple[str, Path]]:
     for rd in RULE_DIRS:                                # every rules file of the project, in name order
         base = top / rd
         if base.is_dir():
-            for f in sorted(base.rglob("*.md")) + sorted(base.rglob("*.mdc")):
+            for f in _rule_files(base):
                 if f.is_file() and not f.is_symlink() and not rule_globs(f):   # path-scoped ones come later
                     out.append((f"{top} ({rd})", f))
     return out
@@ -162,7 +173,7 @@ def scoped_rules(root: Path, path: str, seen: set) -> str:
         base = top / rd
         if not base.is_dir():
             continue
-        for f in sorted(base.rglob("*.md")) + sorted(base.rglob("*.mdc")):
+        for f in _rule_files(base):
             if f.is_symlink() or not f.is_file() or f.resolve() in seen or excluded(f):
                 continue
             pats = rule_globs(f)
@@ -516,7 +527,7 @@ def commands(root: Path) -> dict[str, Path]:
     out: dict[str, Path] = {}
     for d in reversed(command_dirs(root)):               # the project's own wins over the user's
         if d.is_dir():
-            for f in sorted(d.glob("*.md")):
+            for f in sorted(x for x in d.glob("*.md") if not x.name.startswith("._")):   # ._x: macOS metadata
                 out[f.stem.lower()] = f
     return out
 
