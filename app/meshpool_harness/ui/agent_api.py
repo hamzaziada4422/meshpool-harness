@@ -100,7 +100,7 @@ def agent_token(agent) -> int:
     return f() if callable(f) else 0
 
 
-_NET_RE = re.compile(r"Couldn't reach the model|model service had a problem|model is busy|HTTP 0|HTTP 5\d\d|HTTP 429|"
+_NET_RE = re.compile(r"Couldn't reach the model|Can't reach |model service had a problem|model is busy|HTTP 0|HTTP 5\d\d|HTTP 429|"
                      r"rate.?limit|too many requests|(?:code|status)\W{0,3}429\b|overloaded",
                      re.I)                          # an outage or a key whose slots are full: wait it out
 
@@ -130,7 +130,7 @@ RESUME_TRIES = 5
 
 _KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 _STEP_FILE = re.compile(r"[\w][\w ()+-]*\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|"
                         r"svg|py|js|ts)\b", re.I)
@@ -1067,6 +1067,11 @@ class Session:
             plain, raw = ET.outside(str(ev.get("text") or ""))
             if raw:
                 ev = dict(ev, text=plain, detail=raw)
+        if t == "assistant" and ("\u200b" in str(ev.get("text") or "") or "Today is " in str(ev.get("text") or "")):
+            from meshpool_harness import assistant as _AS     # U-C4: an echo of the hidden context is never shown
+            clean = _AS.strip_hidden(str(ev["text"]))
+            if clean != ev["text"]:
+                ev = dict(ev, text=clean)
         if t == "assistant" and "<" in str(ev.get("text") or ""):
             # tool markup the model wrote as text (Maya, round 3: "<invoke_placeholder> </invoke_placeholder>" three
             # times in a reply, kept in the transcript): never shown, never saved as the reply
@@ -1167,6 +1172,18 @@ class Session:
         except Exception:  # noqa: BLE001
             pass
         return False
+
+    def _turn_steps_all_failed(self) -> int:
+        """How many steps this turn ran when every one of them failed, else 0. A step the user denied, an ask_user
+        card and a step a later one redid ("retried") are not failures (B9, 0.0.21 audit)."""
+        with self.lock:
+            evs = list(self.events)
+        start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
+        retried = {i for e in evs[start:] if e.get("type") == "steps_retried" for i in e.get("ids") or []}
+        ends = [e for e in evs[start:] if e.get("type") == "tool_end" and e.get("name") != "ask_user"]
+        if not ends or any(e.get("ok") or e.get("denied") or e.get("id") in retried for e in ends):
+            return 0
+        return len(ends)
 
     def _mark_retried_steps(self):
         """Before a turn_end: the failed steps of this turn that a later step redid (the same file worked on and the
@@ -1985,6 +2002,19 @@ class Session:
         run = getattr(self, "_ck_run", "")
         if getattr(self, "_ck_stop", None):
             self._ck_stop.set()
+        try:
+            all_failed = self._turn_steps_all_failed()
+        except Exception:  # noqa: BLE001 - a label never breaks a turn
+            all_failed = 0
+        if all_failed:
+            # B9: the answer must not look like success over steps that all failed. The page puts a warning on the
+            # answer and opens the steps; the done check below says it instead of "all good".
+            n = all_failed
+            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked"})
+            self.emit({"type": "checks_line", "warn": True, "text": "Checked · none of the steps worked",
+                       "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
+                                   "answer says was done did not happen. Open the steps to see what went wrong."),
+                       "items": []})
         if run:
             try:
                 from meshpool_harness import checks as CK
@@ -2002,7 +2032,7 @@ class Session:
                                  if e.get("type") == "assistant" and not e.get("look")
                                  and str(e.get("text") or "").strip()), "")
                 short, full = CK.footer(look, sm, reply=[said, str(ll["line"]) if look else ""])
-                if short:
+                if short and not all_failed:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
@@ -4062,6 +4092,9 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         return dict(s.view(since), taken=s.take_back())
     if act == "retry":                              # Try again: stop, then the last message again, shown once
         return dict(s.view(since), sent=s.retry())
+    if act == "probe":                              # Retry now, on the outage line: check the endpoint at once
+        from meshpool_harness.core import gateway as GW
+        return dict(s.view(since), probed=GW.probe_now())
     if act == "stop":
         s.stop()
     elif act == "grade":
@@ -4613,7 +4646,8 @@ def mcp_info() -> dict:
         err = ""
     except ValueError as e:
         servers, err = [], f"mcp.json is not valid JSON: {e}"
-    return {"path": str(path), "text": text, "servers": servers, "error": err}
+    # the helper processes running now (one per shared server, not one per chat): for a debug view and bug reports
+    return {"path": str(path), "text": text, "servers": servers, "error": err, "running": M.live_processes()}
 
 
 def _test_server(name: str, spec: dict) -> dict | None:

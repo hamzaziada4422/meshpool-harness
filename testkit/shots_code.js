@@ -2,8 +2,12 @@
 const {chromium} = require("playwright");
 const [port, out] = process.argv.slice(2);
 const B = `http://127.0.0.1:${port}`;
+// The page carries the API token only with the launch key the app printed ("Open http://127.0.0.1:PORT/?k=KEY"):
+// set MESHPOOL_UI_KEY or MESHPOOL_UI_URL, or start the app with MH_UI_OPEN_PAGE=1 for a test run (testkit/ui_token.py).
+const uiKey = () => process.env.MESHPOOL_UI_KEY || ((process.env.MESHPOOL_UI_URL || "").match(/\?k=([\w-]+)/) || [])[1] || "";
+const pageToken = async B => { const m = (await (await fetch(B + "/" + (uiKey() ? "?k=" + uiKey() : ""))).text()).match(/token: "([^"]+)"/); if (!m) throw new Error(B + " refused its page: set MESHPOOL_UI_URL to the address the app printed, or start it with MH_UI_OPEN_PAGE=1."); return m[1]; };
 (async () => {
-  const html = await (await fetch(B + "/")).text(); const TOK = html.match(/token: "([^"]+)"/)[1];
+  const TOK = await pageToken(B);
   const call = async (p, body) => (await fetch(B + p, {method: body ? "POST" : "GET", headers: {"X-Meshpool-Token": TOK, "Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined})).json();
   for (const d of ["/tmp/cg-alpha", "/tmp/cg-beta", "/tmp/cg-gamma"]) await call("/api/projects", {action: "add", path: d});
   const plan = [["/tmp/cg-alpha", 8], ["/tmp/cg-beta", 3], ["/tmp/cg-gamma", 1]];

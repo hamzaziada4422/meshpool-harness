@@ -422,6 +422,37 @@ def project_block(project_id: str, task: str = "", exclude=()) -> str:
     return "\n\n".join(parts)
 
 
+# U-C4 (0.0.21 audit): the hidden block a message carries after "\n\n\u200b" ("Today is Sunday 29 November 2026, 19:09
+# local time ...", the rules, memory) is context for the model, never part of an answer. A model that echoes the
+# message (the test kit's mock did) put it in the visible reply. strip_hidden() takes it out of what is shown.
+_HIDDEN_AT = re.compile(r"\n*\u200b(?=Today is |\[Meshpool\]|\[Session start hook\]|\(From the connected app)|\n\n\u200b")
+_DATE_LINE = re.compile(r"(?m)^[ \t>*_]*Today is (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} "
+                        r"[A-Z][a-z]+ \d{4}(?:, \d{1,2}:\d{2} local time \(UTC[+-]\d{2}:\d{2}\))?\.[ \t*_]*$")
+
+
+def _block_starts() -> tuple:
+    """The first words of what follows the date line in the hidden block: the rules, the profile, the instructions."""
+    from meshpool_harness.agent.core import DATA_RULE
+    return tuple(x[:32] for x in (HONESTY, LEAN_RULES, PLAIN, NO_SCRATCH_COPIES, CHAT_MODE, CHAT_MODE_OFFICE, DATA_RULE)) + (
+        "The user's instructions for every chat", "About the user:", "About this project (", "Who you are working for")
+
+
+def strip_hidden(text: str) -> str:
+    """text without an echo of the hidden context block: everything from its marker (a zero-width space before
+    "Today is", "[Meshpool]" ...), or from an injected date line that the block's rules follow. A reply that only
+    states the date ("Today is Sunday 29 November 2026.") is an answer and is kept."""
+    t = str(text or "")
+    m = _HIDDEN_AT.search(t)
+    if m:
+        t = t[:m.start()].rstrip()
+    for m in _DATE_LINE.finditer(t):
+        rest = t[m.end():].lstrip(" \t\r\n*_>")
+        if rest.startswith(_block_starts()):
+            t = t[:m.start()].rstrip()
+            break
+    return t
+
+
 def context_block(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
                   exclude=(), record: bool = True, lookup: bool = True, rules: bool = True, tools: str = "all",
                   office: bool = True, data_rule: bool = False, chat: bool = False) -> str:

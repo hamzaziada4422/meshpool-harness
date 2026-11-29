@@ -452,6 +452,16 @@ class Health:
         self._clear_marker()
         self.cond.notify_all()
 
+    def probe_now(self) -> bool:
+        """Retry now (the chat's outage line): the next waiting caller probes at once instead of after the backoff.
+        True when it was down."""
+        with self.cond:
+            if not self._is_down_locked():
+                return False
+            self.next_probe = 0.0
+            self.cond.notify_all()
+            return True
+
     def wait_until_up(self, probe, sleep, emit, budget_s: float, check_stop) -> bool:
         with self.cond:
             self.waiters += 1
@@ -550,6 +560,13 @@ def health(base: str, key: str, model: str = "") -> Health:
         if h is None:
             h = _REG[k + "|" + model] = Health(g, model)
         return h
+
+
+def probe_now() -> int:
+    """Retry now: every endpoint that is down is probed at its next check, not after its backoff. How many."""
+    with _REG_LOCK:
+        hs = list(_REG.values())
+    return sum(1 for h in hs if h.probe_now())
 
 
 def reset():
