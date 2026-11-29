@@ -28,6 +28,78 @@ def _uvx(pkg: str, *args: str) -> dict:
     return {"transport": "stdio", "command": "uvx", "args": [pkg, *args]}
 
 
+# uvx resolves a pinned server's dependencies as they were published up to this day, so they do not float either
+EXCLUDE_NEWER = "2026-11-14"
+
+
+def _uvx_pinned(pkg: str, version: str, *args: str) -> dict:
+    return {"transport": "stdio", "command": "uvx", "args": ["--exclude-newer", EXCLUDE_NEWER, f"{pkg}=={version}", *args]}
+
+
+# The servers older meshpool versions wrote into mcp.json themselves, switched on, as unpinned `npx -y pkg` and `uvx pkg`:
+# each start fetched whatever was newest from the network (audit 0.0.21, P4). config._upgrade_mcp pins them here, so
+# nothing floats. fetch and filesystem are the versions VERIFIED below names; memory and sequential-thinking are the
+# last release of the 0.6 line. testkit/connectors_live.py --pinned starts each one against the real registries.
+PINNED = {
+    "fetch": ("uvx", "mcp-server-fetch", "2026.11.11"),
+    "filesystem": ("npx", "@modelcontextprotocol/server-filesystem", "2.3.0"),
+    "memory": ("npx", "@modelcontextprotocol/server-memory", "0.6.2"),
+    "sequential-thinking": ("npx", "@modelcontextprotocol/server-sequential-thinking", "0.6.2"),
+}
+
+
+def _memory_file() -> str:
+    """Where the pinned memory server keeps its graph: meshpool's data folder. Without MEMORY_FILE_PATH it writes inside
+    its own npx cache folder, which changes with the version, so pinning would have lost what it remembered."""
+    return str(C.home() / "mcp-memory" / "memory.json")
+
+
+def _move_memory(dst: str) -> None:
+    """Copy the newest graph an unpinned memory server left in the npx cache to dst, once (dst missing)."""
+    import glob
+    import shutil
+    if os.path.exists(dst):
+        return
+    pat = os.path.join(os.path.expanduser("~"), ".npm", "_npx", "*", "node_modules", "@modelcontextprotocol",
+                       "server-memory", "dist", "memory.json*")
+    found = sorted(glob.glob(pat), key=lambda p: os.path.getmtime(p), reverse=True)
+    if found:
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(found[0], dst)
+        except OSError:
+            pass
+
+
+def pin(name: str, spec: dict) -> bool:
+    """Pin one of the old default servers in place (PINNED). Only the exact unpinned package (or pkg@latest) is
+    changed: a version the user chose stays. True when the entry changed."""
+    if name not in PINNED or not isinstance(spec, dict):
+        return False
+    runner, pkg, ver = PINNED[name]
+    cmd = os.path.basename(str(spec.get("command") or "")).lower()
+    args = spec.get("args")
+    if cmd not in (runner, runner + ".cmd") or not isinstance(args, list):
+        return False
+    loose = {pkg, pkg + "@latest"}
+    if not any(a in loose for a in args):
+        return False
+    pinned = f"{pkg}@{ver}" if runner == "npx" else f"{pkg}=={ver}"
+    out = [pinned if a in loose else a for a in args]
+    if runner == "uvx" and "--exclude-newer" not in out:
+        out = ["--exclude-newer", EXCLUDE_NEWER, *out]
+    spec["args"] = out
+    env = spec.get("env") if isinstance(spec.get("env"), dict) else {}
+    if runner == "npx":
+        env.setdefault("npm_config_prefer_offline", "true")   # a version already downloaded starts with no network
+    if name == "memory" and not env.get("MEMORY_FILE_PATH"):
+        env["MEMORY_FILE_PATH"] = _memory_file()
+        _move_memory(env["MEMORY_FILE_PATH"])
+    if env:
+        spec["env"] = env
+    return True
+
+
 def _http(url: str, **headers: str) -> dict:
     return {"transport": "http", "url": url, **({"headers": headers} if headers else {})}
 
@@ -134,7 +206,8 @@ LIBRARY = [
     _e("time", "Time and time zones", "productivity", "Current time and conversions between time zones.",
        _uvx("mcp-server-time"), GH + "modelcontextprotocol/servers/tree/main/src/time", "MIT"),
     # ---- research
-    _e("web-fetch", "Fetch", "research", "Fetch a web page and convert it to Markdown.", _uvx("mcp-server-fetch"),
+    _e("web-fetch", "Fetch", "research", "Fetch a web page and convert it to Markdown.",
+       _uvx_pinned("mcp-server-fetch", "2026.11.11"),
        GH + "modelcontextprotocol/servers/tree/main/src/fetch", "MIT"),
     _e("brave-search", "Brave Search", "research", "Web, news, image and local search from Brave's index.",
        _npx("@brave/brave-search-mcp-server"), GH + "brave/brave-search-mcp-server", "MIT",

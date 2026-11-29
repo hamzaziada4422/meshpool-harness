@@ -297,6 +297,10 @@ def _upgrade_mcp(path: Path) -> None:
             if isinstance(cur, dict) and cur.get("disabled") and cur.get("command") in ("npx", "uvx"):
                 del servers[name]
                 changed = True
+        from meshpool_harness import mcp_library as _L      # the ones still on: one exact version each (audit P4)
+        for name in _L.PINNED:
+            if _L.pin(name, servers.get(name)):
+                changed = True
         if changed:                                    # the default servers first, in their order
             order = {k: servers[k] for k in new if k in servers}
             order.update({k: v for k, v in servers.items() if k not in order})
