@@ -479,7 +479,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
 
     def _company(self, u):
         from meshpool_harness.ui import company_api as CO
@@ -488,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as e:
             return self._send(400, {"error": _client_error(e)})
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
 
     def _event_stream(self, sid: str, since: int):
         """Server-Sent Events for one chat: a JSON view of whatever is new, about 30 times a second at most, until the
@@ -677,7 +677,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001 - e.g. the chat's folder is gone: the page polls instead
-                return self._send(500, {"error": _unexpected(e)})
+                return self._send(500, _unexpected_body(e))
         if u.path == "/api/preview":                  # a file's preview: JSON, or one page as PNG (an <img> cannot send the header)
             q = parse_qs(u.query)
             if q.get("t", [""])[0] != TOKEN and self.headers.get("X-Meshpool-Token") != TOKEN:
@@ -884,7 +884,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
         return self._send(404, {"error": "not found"})
 
     def _chat_of(self, u):
@@ -1474,7 +1474,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
         return self._send(404, {"error": "not found"})
 
 
@@ -1503,7 +1503,8 @@ def _open_web(url: str) -> bool:
 
 
 from meshpool_harness.errors import plain as _client_error  # noqa: E402  (the terminal says the same)
-from meshpool_harness.errors import unexpected as _unexpected  # noqa: E402  (a 500: plain words, never a bare class name)
+from meshpool_harness.errors import unexpected as _unexpected  # noqa: E402,F401  (a 500: plain words, never a bare class name)
+from meshpool_harness.errors import unexpected_body as _unexpected_body  # noqa: E402  (plain words, the detail for Details)
 
 
 def _preview_error(q: dict, e: BaseException) -> str:

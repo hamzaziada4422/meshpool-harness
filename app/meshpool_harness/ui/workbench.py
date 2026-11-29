@@ -174,7 +174,9 @@ def models(refresh: bool = False) -> dict:
         rows, err = _MODELS["rows"], ""
     elif not key and not (_EP.caps(kind)["keyless"] or _PV.keyless_ok(base)):
         rows, err = [], "Add your API key to see your models."
-    elif not _EP.caps(kind)["lists"]:               # Azure and Perplexity have no list to read: the chosen model shows
+    elif _PV.key_problem(key):                      # a masked or mangled key: the same words as the agent and the test
+        rows, err = [], _PV.key_problem(key)
+    elif not _EP.caps(kind)["lists"]:              # Azure and Perplexity have no list to read: the chosen model shows
         rows, err = [], ""
     else:
         rows, err = [], ""
@@ -208,7 +210,10 @@ def models(refresh: bool = False) -> dict:
         except urllib.error.HTTPError as e:
             err = "Could not list models. " + _EP.explain(e.code, e.read(200_000), kind=kind, host=_PV.host(base), key=key)
         except Exception as e:  # noqa: BLE001
-            err = f"Could not list models: {_mhttp.explain(e, base)}"
+            from meshpool_harness.errors import friendly_error
+            said = _mhttp.explain(e, base)
+            plain, _detail = friendly_error(said)     # never Python's own words (a codec or parser message)
+            err = f"Could not list models: {plain}" if plain == said else "Could not list models. " + plain
     from meshpool_harness import providers as PV
     dprov, dbare = PV.split(default)
     ids = {r["id"] for r in rows}

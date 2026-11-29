@@ -102,6 +102,43 @@ class _KeyedRedirect(urllib.request.HTTPRedirectHandler):
                                       origin_req_host=req.origin_req_host, unverifiable=True)
 
 
+# ------------------------------------------------------------------ headers
+class HeaderError(ValueError):
+    """A header value no HTTP request can carry (a key copied with • or …). Raised before anything is sent, with the
+    same plain words as providers.key_problem, instead of http.client's "'latin-1' codec can't encode" (B3)."""
+
+
+_AUTH_SCHEMES = ("bearer ", "basic ", "token ", "key ", "apikey ", "api-key ")
+
+
+def check_headers(headers) -> None:
+    """Raise HeaderError when a header value is not latin-1 (http.client cannot send it), or when a key header holds a
+    key that providers.key_problem rejects (masked, with spaces, or characters a key never has)."""
+    for name, value in (headers.items() if hasattr(headers, "items") else headers):
+        v = str(value)
+        low = v.lower()
+        bare = next((v[len(s):] for s in _AUTH_SCHEMES if low.startswith(s)), v).strip()
+        keyish = name.lower() in ("authorization", "api-key", "x-api-key", "x-goog-api-key")
+        try:
+            v.encode("latin-1")
+            latin = True
+        except UnicodeEncodeError:
+            latin = False
+        if latin and not keyish:
+            continue
+        said = ""
+        try:
+            from meshpool_harness import providers as PV
+            said = PV.key_problem(bare)
+        except Exception:  # noqa: BLE001 - the general words below
+            said = ""
+        if said:
+            raise HeaderError(said)
+        if not latin:
+            raise HeaderError("A setting holds characters that cannot be sent, such as a key copied with dots or "
+                              "spaces in it. Paste the key again in Settings, Connection.")
+
+
 # ------------------------------------------------------------------ open
 def open(req, timeout, handlers=(), refuse_redirects: bool = True):  # noqa: A001 - the module's one verb
     """urllib's urlopen for a request that carries a key. `handlers` are extra urllib handlers (the agent's
@@ -110,6 +147,7 @@ def open(req, timeout, handlers=(), refuse_redirects: bool = True):  # noqa: A00
     refuse_redirects=False follows a same-host redirect only (never another host, never https to http)."""
     if isinstance(req, str):
         req = urllib.request.Request(req)
+    check_headers(req.header_items())                  # never a non-latin-1 value (a masked key) into a header
     host = urlparse(req.full_url).hostname or ""
     hs = [urllib.request.ProxyHandler({}) if _is_loopback(host) else urllib.request.ProxyHandler(),
           _KeyedRedirect(refuse=refuse_redirects)]
