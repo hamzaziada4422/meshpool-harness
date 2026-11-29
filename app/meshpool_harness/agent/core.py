@@ -6940,7 +6940,7 @@ class Agent:
                             body["model"] = bare
                             continue
                 if kind in ("bad_request", "vision") and _adapt_params(body, msg):
-                    self.emit({"type": "status", "text": "This model refused a request setting; Meshpool adjusted "
+                    self.emit({"type": "status", "text": "This model refused a request setting; meshpool adjusted "
                                                          "it and tried again."})
                     continue                               # a refused field (temperature, tool_choice...): fixed
                 if kind in ("bad_request", "vision", "context"):
@@ -8815,7 +8815,7 @@ class Agent:
             self.save_error = e.strerror or str(e) or "write failed"
             if first:
                 self.emit({"type": "status", "save_error": True, "text": (
-                    f"Couldn't save this chat ({self.save_error}). Free some disk space; Meshpool keeps trying.")})
+                    f"Couldn't save this chat ({self.save_error}). Free some disk space; meshpool keeps trying.")})
         else:
             if getattr(self, "save_error", None):
                 self.save_error = None

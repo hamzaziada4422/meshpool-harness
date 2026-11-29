@@ -200,7 +200,7 @@ def test_checker_cli_names_the_real_reason(tmp_path, monkeypatch, capsys):
     assert CLI.main([p]) == 0
     out = capsys.readouterr().out
     assert "not installed" not in out
-    assert "values were not recalculated (Meshpool's bundled LibreOffice is not available" in out
+    assert "values were not recalculated (meshpool's bundled LibreOffice is not available" in out
 
 
 def test_forge_qa_summary_names_the_real_reason(tmp_path, monkeypatch):
@@ -208,6 +208,6 @@ def test_forge_qa_summary_names_the_real_reason(tmp_path, monkeypatch):
     _no_bundled(monkeypatch, "/usr/bin/soffice")
     line = FT.qa_summary([_plain_book(tmp_path)])
     assert "not installed" not in line
-    assert "values not recalculated (Meshpool's bundled LibreOffice is not available" in line
+    assert "values not recalculated (meshpool's bundled LibreOffice is not available" in line
     _no_bundled(monkeypatch, None)
     assert "values not recalculated (LibreOffice is not installed)" in FT.qa_summary([_plain_book(tmp_path)])

@@ -151,7 +151,7 @@ def test_probe_says_what_to_do_when_nothing_listens():
     url = f"http://127.0.0.1:{_free_port()}"
     msg = BU.probe_cdp(url)
     assert url in msg and "--remote-debugging-port=" in msg and "--user-data-dir" in msg
-    assert "Settings > Capabilities > Browser for browser use" in msg and "Meshpool's browser" in msg
+    assert "Settings, Capabilities, Browser for browser use" in msg and "meshpool's browser" in msg
 
 
 def test_probe_rejects_a_server_that_is_not_a_browser():
@@ -218,7 +218,7 @@ def test_installed_browser_missing_is_an_error_not_a_fallback(tmp_path):
     s, home = _fresh(tmp_path, MH_BROWSER_USE="installed", MH_BROWSER_EXE=gone)
     try:
         text, failed = s.call("browser_open", {"url": "about:blank"})
-        assert failed and gone in text and "Meshpool's browser" in text
+        assert failed and gone in text and "meshpool's browser" in text
         assert not (home / "browser-profile" / "chromium").exists()      # it did not quietly start Meshpool's browser
     finally:
         s.close()
@@ -273,7 +273,7 @@ def test_attach_with_nothing_listening_says_so(tmp_path):
     try:
         t0 = time.time()
         text, failed = s.call("browser_open", {"url": "about:blank"})
-        assert failed and url in text and "--remote-debugging-port" in text and "Meshpool's browser" in text
+        assert failed and url in text and "--remote-debugging-port" in text and "meshpool's browser" in text
         assert time.time() - t0 < 20                                      # a clear answer, not Playwright's 30 s wait
     finally:
         s.close()

@@ -264,7 +264,7 @@ def message_for_event(session, event_index: int) -> int:
         same = [i for i, t, steer in users if not steer and _same(ev.get("text"), t)]
         if k < len(same):
             return same[k]
-        raise ValueError("That message was summarized away to save space, so Meshpool cannot go back to it. "
+        raise ValueError("That message was summarized away to save space, so meshpool cannot go back to it. "
                          "Pick a later message.")
     # an outside agent: the number of conversation entries before the event
     n = 0

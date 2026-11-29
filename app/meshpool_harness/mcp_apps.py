@@ -206,7 +206,7 @@ def _read_rw(p: Path) -> dict:
     try:
         d = fsio.read_json(p, {})
     except fsio.CorruptFile as e:
-        raise ValueError(f"Meshpool's connector file {p.name} is damaged, so it was not changed. Move it aside and "
+        raise ValueError(f"meshpool's connector file {p.name} is damaged, so it was not changed. Move it aside and "
                          "connect your apps again.") from e
     return d if isinstance(d, dict) else {}
 
@@ -249,7 +249,7 @@ def _locked(*paths: Path):
                 try:
                     stack.enter_context(fsio.file_lock(p))
                 except TimeoutError as e:
-                    raise ValueError("Meshpool's connector files are busy (another Meshpool window or the terminal "
+                    raise ValueError("meshpool's connector files are busy (another meshpool window or the terminal "
                                      "is changing them). Try again in a moment.") from e
             yield
 
@@ -546,7 +546,7 @@ def _register(meta: dict, redirect: str, scopes: list | None = None) -> dict:
     last = {}
     while tries:
         r, with_scope = tries.pop(0)
-        body = {"client_name": "Meshpool", "redirect_uris": [r], "grant_types": ["authorization_code", "refresh_token"],
+        body = {"client_name": "meshpool", "redirect_uris": [r], "grant_types": ["authorization_code", "refresh_token"],
                 "response_types": ["code"], "token_endpoint_auth_method": "none", "client_uri": "https://meshpool.ai"}
         if with_scope:
             body["scope"] = " ".join(scopes or [])
@@ -559,7 +559,7 @@ def _register(meta: dict, redirect: str, scopes: list | None = None) -> dict:
             tries.insert(0, (r, True))
         elif "redirect" not in why:
             break
-    raise ValueError(f"The server would not register Meshpool: {last.get('error_description') or last.get('error')}")
+    raise ValueError(f"The server would not register meshpool: {last.get('error_description') or last.get('error')}")
 
 
 # ---------- sign-in -----------------------------------------------------------------------------------------------
@@ -620,7 +620,7 @@ def finish(state: str, code: str | None, error: str | None = None) -> str:
             name = "That app"
         raise ValueError(f"{name} was disconnected while it was signing in. Connect it again if you want it.")
     if not f:
-        raise ValueError("This sign-in link expired. Start again from Meshpool.")
+        raise ValueError("This sign-in link expired. Start again from meshpool.")
     LAST_FINISHED[0] = f["cid"]
     try:
         name = get(f["cid"])["name"]

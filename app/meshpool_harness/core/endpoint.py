@@ -520,7 +520,7 @@ def explain(status: int, body=None, *, kind: str = "generic", host: str = "", mo
         elif az:
             out.append("Copy Key 1 or Key 2 from the Azure portal (your resource, Keys and Endpoint) and the address "
                        "shown next to it; a key from another resource or region is refused. Azure keys go in the "
-                       "api-key header, which Meshpool does for you.")
+                       "api-key header, which meshpool does for you.")
         elif c["auth"] == "x-api-key":
             out.append("Check the key starts with sk-ant- and belongs to your Anthropic account.")
         else:
@@ -557,7 +557,7 @@ def explain(status: int, body=None, *, kind: str = "generic", host: str = "", mo
                    "address, which needs none.")
     elif status == 400 and "max_tokens" in low and "max_completion_tokens" in low:
         out = [f"{who} wants max_completion_tokens for this model (400)."]
-        out.append("Meshpool switches to it for the o-series and gpt-5 models by name; if your deployment has another "
+        out.append("meshpool switches to it for the o-series and gpt-5 models by name; if your deployment has another "
                    "name, the next try fixes it automatically.")
     elif status == 429:
         out = [f"{who} is limiting requests or your quota is used up (429)."]

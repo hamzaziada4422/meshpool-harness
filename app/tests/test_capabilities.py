@@ -157,7 +157,7 @@ def test_switching_agent_mid_chat_keeps_the_chat(chat):
     s.switch_harness("meshpool-code")
     assert s.id == cid and s.harness["id"] == "meshpool-code" and s.agent.profile == "code"
     assert [m["content"] for m in s.agent.messages[1:]] == ["plan a launch", "Here is a plan."]
-    assert any("You switched this chat to Meshpool Code" in (e.get("handoff") or {}).get("reason", "") for e in s.events)
+    assert any("You switched this chat to meshpool code" in (e.get("handoff") or {}).get("reason", "") for e in s.events)
     with pytest.raises(ValueError, match="Auto picks"):
         s.switch_harness("meshpool-auto")
     s.state = "working"

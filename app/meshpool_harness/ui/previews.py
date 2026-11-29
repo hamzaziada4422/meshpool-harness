@@ -216,7 +216,7 @@ def _office_state(p: Path) -> dict:
     from meshpool_harness import office_runtime
     if not office_runtime.find_soffice():
         return {"state": "error", "error": f"Previewing {p.suffix} files needs LibreOffice, which is not available "
-                                           f"({office_runtime.missing_reason()}). Meshpool cannot show it here."}
+                                           f"({office_runtime.missing_reason()}). meshpool cannot show it here."}
     with _JOBS_LOCK:
         job = _JOBS.get(key)
         if job and job["state"] == "working":
@@ -474,7 +474,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         return base | {"kind": "pages"} | _office_state(p)
     if k == "sheet":
         if st.st_size > SHEET_MAX_BYTES:
-            return base | {"kind": "none", "note": "This file is too large to preview. Meshpool cannot show it here."}
+            return base | {"kind": "none", "note": "This file is too large to preview. meshpool cannot show it here."}
         if p.suffix.lower() in (".xlsx", ".xlsm"):
             try:
                 return base | {"state": "ready", "sheets": _xlsx_sheets(p)}
@@ -493,12 +493,12 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     if k in ("audio", "video"):
         return base | {"state": "ready"}
     if k == "none":
-        return base | {"state": "ready", "note": "There is no preview for this kind of file. Meshpool cannot show it here."}
+        return base | {"state": "ready", "note": "There is no preview for this kind of file. meshpool cannot show it here."}
     if st.st_size > MAX_TEXT:
-        return base | {"kind": "none", "state": "ready", "note": "This file is larger than 2 MB. Meshpool cannot show it here."}
+        return base | {"kind": "none", "state": "ready", "note": "This file is larger than 2 MB. meshpool cannot show it here."}
     data = p.read_bytes()
     if b"\0" in data[:8000]:
-        return base | {"kind": "none", "state": "ready", "note": "There is no preview for this kind of file. Meshpool cannot show it here."}
+        return base | {"kind": "none", "state": "ready", "note": "There is no preview for this kind of file. meshpool cannot show it here."}
     return base | {"state": "ready", "text": data.decode("utf-8", errors="replace")}
 
 

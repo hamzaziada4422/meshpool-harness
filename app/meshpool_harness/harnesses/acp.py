@@ -480,7 +480,7 @@ class ACPAgent:
             "protocolVersion": PROTOCOL_VERSION,
             "clientCapabilities": {"fs": {"readTextFile": True, "writeTextFile": True}, "terminal": False,
                                    "_meta": {"terminal_output": True}},   # Codex then sends command output
-            "clientInfo": {"name": "meshpool", "title": "Meshpool", "version": _VERSION}}, timeout=300)
+            "clientInfo": {"name": "meshpool", "title": "meshpool", "version": _VERSION}}, timeout=300)
         self.agent_info = init.get("agentInfo") or {}
         self.capabilities = init.get("agentCapabilities") or {}
         auth = m.get("auth")                   # a manifest's "auth": which of its own logins to use
@@ -625,7 +625,7 @@ class ACPAgent:
                 from meshpool_harness import config as C
                 ups = C.upload_roots(self.id)                 # this chat's attached files, never another chat's
                 if not any(path == r or r in path.parents for r in (self.root, *ups)):
-                    return self._respond(rid, error={"code": -32602, "message": "reads through Meshpool are limited "
+                    return self._respond(rid, error={"code": -32602, "message": "reads through meshpool are limited "
                                                      "to the project folder and attached files"})
                 from meshpool_harness.core.tools import read_src, shown
                 lines = shown(read_src(path)[0]).splitlines(keepends=True)

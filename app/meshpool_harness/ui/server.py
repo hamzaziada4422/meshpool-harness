@@ -1278,7 +1278,7 @@ class Handler(BaseHTTPRequestHandler):
                 C.load_into_env(override=True)
                 t0 = time.time()
                 try:
-                    rows = WEB.search("Meshpool AI", 5)
+                    rows = WEB.search("meshpool AI", 5)
                     return self._send(200, {"ok": True, "count": len(rows), "seconds": round(time.time() - t0, 1),
                                             "first": rows[0]["title"] if rows else ""})
                 except WEB.WebError as e:

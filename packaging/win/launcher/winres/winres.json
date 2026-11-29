@@ -11,7 +11,7 @@
           "name": "Meshpool",
           "version": "0.0.22.0"
         },
-        "description": "Meshpool",
+        "description": "meshpool",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -38,13 +38,13 @@
         },
         "info": {
           "0409": {
-            "CompanyName": "Meshpool",
-            "FileDescription": "Meshpool",
+            "CompanyName": "meshpool",
+            "FileDescription": "meshpool",
             "FileVersion": "0.0.22",
-            "ProductName": "Meshpool",
+            "ProductName": "meshpool",
             "ProductVersion": "0.0.22",
             "OriginalFilename": "Meshpool.exe",
-            "LegalCopyright": "Meshpool"
+            "LegalCopyright": "meshpool"
           }
         }
       }

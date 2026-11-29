@@ -16,4 +16,4 @@
 
 - **T3 Code.** Settings, Providers, Add provider, Show more, Local ACP command. Enter `meshpool` as the command, `acp` as the one argument, and meshpool as the name.
 
-If the app cannot find `meshpool`, give the full path: where the installer put it on macOS and Linux (usually `~/.local/bin/meshpool`), `%LOCALAPPDATA%\Programs\Meshpool\bin\meshpool.cmd` on Windows. Add `--profile work` for the Work agent, or `--auto` to let it run without asking for each edit and command.
+If the app cannot find `meshpool`, give the full path: where the installer put it on macOS and Linux (usually `~/.local/bin/meshpool`), `%LOCALAPPDATA%\Programs\meshpool\bin\meshpool.cmd` on Windows. Add `--profile work` for the Work agent, or `--auto` to let it run without asking for each edit and command.

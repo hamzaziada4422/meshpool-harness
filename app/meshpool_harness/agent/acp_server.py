@@ -56,7 +56,7 @@ class Server:
 
     # ---------- methods --------------------------------------------------------------------------------------
     def initialize(self, p):
-        return {"protocolVersion": 1, "agentInfo": {"name": "meshpool", "title": "Meshpool", "version": __version__},
+        return {"protocolVersion": 1, "agentInfo": {"name": "meshpool", "title": "meshpool", "version": __version__},
                 "agentCapabilities": {"loadSession": False, "promptCapabilities": {"embeddedContext": True},
                                       "mcpCapabilities": {"http": True, "sse": False}},
                 "authMethods": []}

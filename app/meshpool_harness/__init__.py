@@ -1,5 +1,5 @@
 __version__ = "0.0.22"
-__author__ = "Meshpool"
+__author__ = "meshpool"
 
 from . import winproc as _winproc
 

@@ -1343,7 +1343,7 @@ class Checkpoints:
                 raise ValueError(self.disabled)
             later = [x for x in turns if x["n"] >= turn]
             if any(x.get("pruned") for x in later):
-                raise ValueError(f"This turn is too old to undo: Meshpool keeps the last {undo_turns()} turns "
+                raise ValueError(f"This turn is too old to undo: meshpool keeps the last {undo_turns()} turns "
                                  "undoable. Undo by hand or with Git.")
             agent_left: dict = {}      # path -> value the agent's last change left
             target: dict = {}          # path -> value before the agent's first change

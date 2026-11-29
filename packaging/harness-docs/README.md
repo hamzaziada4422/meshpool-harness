@@ -42,11 +42,12 @@ Inside a session: `/help`, `/clear`, `/auto`, `/model`, `/mcp`, `/tokens`, `/ini
 
 The desktop app and the `meshpool` command share one settings folder:
 
-- macOS: `~/Library/Application Support/Meshpool/meshpool.config` and `mcp.json`
-- Windows: `%APPDATA%\Meshpool\meshpool.config` and `mcp.json`
+- macOS: `~/Library/Application Support/meshpool/meshpool.config` and `mcp.json`
+- Windows: `%APPDATA%\meshpool\meshpool.config` and `mcp.json`
 - Linux: `~/.local/share/meshpool/meshpool.config` and `mcp.json` (`$XDG_DATA_HOME/meshpool` when that is set)
 
-Set `MESHPOOL_HOME` to use another folder, or `MESHPOOL_CONFIG` to point at one settings file. `install.sh` /
+An install made before 0.0.23 keeps its `Meshpool` folder on macOS and Windows (it is never renamed, so nothing
+that points into it breaks); new installs use `meshpool`. Set `MESHPOOL_HOME` to use another folder, or `MESHPOOL_CONFIG` to point at one settings file. `install.sh` /
 `install.ps1` put the program itself in `~/.meshpool-cli`; settings an older version kept there are copied to the
 folder above the first time the new version runs.
 

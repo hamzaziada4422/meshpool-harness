@@ -87,7 +87,7 @@ FIELDS = [
      "Off: no hook runs."),
     ("MH_ONBOARDED", "Setup finished", "0", "Set when the first-run steps are done."),
     ("MH_AUTO_SUBSCRIPTIONS", "Let Auto use your ChatGPT subscription", "0",
-     "On: meshpool Auto may pick an agent on your ChatGPT sign-in when you did not choose it as the provider (it "
+     "On: meshpool auto may pick an agent on your ChatGPT sign-in when you did not choose it as the provider (it "
      "uses that plan's limits). Off: Auto stays on the provider you chose."),
     ("MH_AUTO_GOAL", "Bigger asks run as a goal", "1", "On: a request that ends with a list of three or more steps, "
      "each an instruction such as add, fix or write, runs as a goal: a rubric, turns until an independent check "
@@ -200,13 +200,39 @@ def runs_dir() -> Path:
     return Path(os.environ["MH_RUNS_DIR"]) if os.environ.get("MH_RUNS_DIR") else home() / "runs"
 
 
+def kept_or_new(parent: Path, new: str, old: str) -> Path:
+    """parent/new for a new install; parent/old when an existing install already has a folder spelled `old` there.
+
+    The product name is lowercase, so new installs get lowercase folders ("meshpool", "meshpool projects"). A folder an
+    existing install made ("Meshpool", "Meshpool Projects") is kept and never renamed: chat records, projects.json,
+    project links, folder permissions and outside tools (Codex trust, git worktrees) hold absolute paths under it, and
+    the app compares them as resolved paths. macOS keeps a path's case in Path.resolve(), so after a case-only rename
+    every stored path would stop matching by string, even though it still opens the same files on a case-insensitive
+    disk. Only the exact spelling on disk counts (os.listdir): on a case-insensitive disk "meshpool" exists whenever
+    "Meshpool" does, so an exists() check cannot tell them apart. When both exist (a case-sensitive disk), the old one
+    holds the data and wins. The launchers and terminal commands (packaging/) pick the folder the same way."""
+    try:
+        names = set(os.listdir(parent))
+    except OSError:
+        names = set()
+    return parent / (old if old in names else new)
+
+
 def user_home_default() -> Path:
-    """The per-user data folder the desktop apps use."""
+    """The per-user data folder the desktop apps use: lowercase "meshpool" on a new install, the folder an older
+    install made otherwise (kept_or_new)."""
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Meshpool"
+        return kept_or_new(Path.home() / "Library" / "Application Support", "meshpool", "Meshpool")
     if os.name == "nt":
-        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Meshpool"
+        return kept_or_new(Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming"), "meshpool",
+                           "Meshpool")
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "meshpool"
+
+
+def default_projects() -> Path:
+    """The folder for the user's work that the app offers and always allows: ~/meshpool projects on a new install,
+    the ~/Meshpool Projects an older install made otherwise (kept_or_new)."""
+    return kept_or_new(Path.home(), "meshpool projects", "Meshpool Projects")
 
 
 # What lives in the data folder. An older layout kept it in the source tree (or, on Linux, under ~/.config).

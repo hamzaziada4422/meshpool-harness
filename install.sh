@@ -1,9 +1,9 @@
 #!/bin/sh
-# Meshpool for the terminal, on macOS and Linux. One command installs it and starts setup:
+# meshpool for the terminal, on macOS and Linux. One command installs it and starts setup:
 #
 #   curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.sh | sh
 #
-# On macOS, `--app` installs the Meshpool app itself instead, the same one the download button gives you:
+# On macOS, `--app` installs the meshpool app itself instead, the same one the download button gives you:
 #
 #   curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.sh | bash -s -- --app
 #
@@ -76,7 +76,7 @@ sha256() {
 }
 
 # ---------- the app, for macOS -----------------------------------------------------------------------------------
-# Installs the Meshpool app itself, the same one the download button gives you. It is fetched with curl, which does
+# Installs the meshpool app itself, the same one the download button gives you. It is fetched with curl, which does
 # not set the "downloaded from the internet" mark that makes macOS show the "cannot be verified" warning, so the app
 # opens normally. This is how Homebrew and rustup install, and it is the stopgap until the app is signed and
 # notarized (then the download button works on its own and this is just a second way in).
@@ -87,11 +87,11 @@ app_mac() {
   case "$(uname -m)" in
     arm64)  NAME=Meshpool.dmg ;;
     x86_64) NAME=Meshpool-Intel.dmg ;;
-    *)      die "Meshpool does not have a build for this Mac ($(uname -m))." ;;
+    *)      die "meshpool does not have a build for this Mac ($(uname -m))." ;;
   esac
 
   logo
-  say "  ${DIM}Installing the Meshpool app. This takes a minute.${OFF}"
+  say "  ${DIM}Installing the meshpool app. This takes a minute.${OFF}"
   say ""
 
   BASE="https://github.com/$REPO/releases/latest/download"
@@ -99,7 +99,7 @@ app_mac() {
   curl -fL --progress-bar "$BASE/$NAME" -o "$TMP/$NAME" || die "Could not download $NAME. Check your internet connection."
   ok "$NAME"
 
-  # The checksum is published next to the download. A mismatch means the file is not the one Meshpool built, so stop.
+  # The checksum is published next to the download. A mismatch means the file is not the one meshpool built, so stop.
   step "Checking the download..."
   curl -fsSL "$BASE/SHA256SUMS.txt" -o "$TMP/SHA256SUMS.txt" ||
     die "Could not download SHA256SUMS.txt, so the download cannot be checked. Nothing was installed."
@@ -118,7 +118,9 @@ app_mac() {
   MNT="$TMP/mnt"
   mkdir -p "$MNT"
   hdiutil attach "$TMP/$NAME" -nobrowse -quiet -mountpoint "$MNT" || die "Could not open $NAME."
-  [ -d "$MNT/Meshpool.app" ] || { hdiutil detach "$MNT" -quiet || true; die "Meshpool.app is not in $NAME."; }
+  # The disk image holds meshpool.app (Meshpool.app before 0.0.23). ls, not -d: a Mac disk ignores case.
+  DMG_APP="$(ls -1 "$MNT" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"
+  [ -n "$DMG_APP" ] || { hdiutil detach "$MNT" -quiet || true; die "meshpool.app is not in $NAME."; }
 
   # /Applications needs admin rights; without them, install for this user only, which macOS also runs from.
   DEST="/Applications"
@@ -127,20 +129,24 @@ app_mac() {
     mkdir -p "$DEST"
     say "  ${DIM}No admin rights for /Applications, installing to ~/Applications instead.${OFF}"
   fi
+  # A new install is meshpool.app. One that is there already keeps its name and place (Meshpool.app): the terminal
+  # command and scheduled tasks point into it, and on a case-sensitive disk a new name would leave them behind.
+  APP="$(ls -1 "$DEST" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"
+  APP="${APP:-meshpool.app}"
   step "Installing to $(echo "$DEST" | sed "s|^$HOME|~|")..."
-  rm -rf "$DEST/Meshpool.app"
-  ditto "$MNT/Meshpool.app" "$DEST/Meshpool.app" || { hdiutil detach "$MNT" -quiet || true; die "Could not copy Meshpool.app."; }
+  rm -rf "${DEST:?}/$APP"
+  ditto "$MNT/$DMG_APP" "$DEST/$APP" || { hdiutil detach "$MNT" -quiet || true; die "Could not copy $APP."; }
   hdiutil detach "$MNT" -quiet || true
-  ok "Meshpool.app"
+  ok "$APP"
 
   # curl does not set the quarantine mark, but be sure: without it macOS has nothing to warn about.
-  xattr -dr com.apple.quarantine "$DEST/Meshpool.app" 2>/dev/null || true
+  xattr -dr com.apple.quarantine "$DEST/$APP" 2>/dev/null || true
 
   say ""
-  say "  ${BLUE}Meshpool is installed.${OFF} Opening it now."
+  say "  ${BLUE}meshpool is installed.${OFF} Opening it now."
   say "  ${DIM}You can also open it from Applications, or Spotlight.${OFF}"
   say ""
-  open "$DEST/Meshpool.app" || true
+  open "$DEST/$APP" || true
 }
 
 private_python() {
@@ -149,7 +155,7 @@ private_python() {
     Darwin-x86_64)              T=x86_64-apple-darwin;       SUM=60c5271e7edc3c2ab47440b7abf4ed50fbc693880b474f74f05768f5b657045a ;;
     Linux-x86_64)               T=x86_64-unknown-linux-gnu;  SUM=43576f7db1033dd57b900307f09c2e86f371152ac8a2607133afa51cbfc36064 ;;
     Linux-aarch64|Linux-arm64)  T=aarch64-unknown-linux-gnu; SUM=bba3c6be6153f715f2941da34f3a6a69c2d0035c9c5396bc5bb68c6d2bd1065a ;;
-    *) die "Meshpool needs Python 3.10 or later on this computer. Install it from python.org, then run this again." ;;
+    *) die "meshpool needs Python 3.10 or later on this computer. Install it from python.org, then run this again." ;;
   esac
   F="$TMP/python.tgz"
   curl -fsSL "$PBS/$PBS_PY-$T-install_only.tar.gz" -o "$F" || die "Could not download Python. Check your internet connection."
@@ -174,7 +180,7 @@ pick_bin() {
 add_line() {   # file, line: append once
   [ -f "$1" ] && grep -qF "$BIN" "$1" 2>/dev/null && return 0
   mkdir -p "$(dirname "$1")"
-  printf '\n# Added by the Meshpool installer\n%s\n' "$2" >> "$1"
+  printf '\n# Added by the meshpool installer\n%s\n' "$2" >> "$1"
   ADDED="${ADDED:+$ADDED, }$(echo "$1" | sed "s|^$HOME|~|")"
 }
 
@@ -196,7 +202,11 @@ add_to_path() {
 settings_file() {   # where the meshpool command keeps its settings: the same rule as config_path() in config.py
   if [ -n "${MESHPOOL_CONFIG:-}" ]; then echo "$MESHPOOL_CONFIG"; return; fi
   if [ -n "${MESHPOOL_HOME:-}" ]; then echo "$MESHPOOL_HOME/meshpool.config"; return; fi
-  if [ "$(uname -s)" = Darwin ]; then echo "$HOME/Library/Application Support/Meshpool/meshpool.config"; return; fi
+  if [ "$(uname -s)" = Darwin ]; then   # "meshpool", or the "Meshpool" an older install made (config.kept_or_new)
+    AS="$HOME/Library/Application Support"
+    if ls -1 "$AS" 2>/dev/null | grep -qx Meshpool; then echo "$AS/Meshpool/meshpool.config"; else echo "$AS/meshpool/meshpool.config"; fi
+    return
+  fi
   echo "${XDG_DATA_HOME:-$HOME/.local/share}/meshpool/meshpool.config"
 }
 
@@ -219,35 +229,35 @@ main() {
   trap 'rm -rf "$TMP"' EXIT
   mkdir -p "$DIR"
 
-  # --app installs the Meshpool app itself (macOS), not the terminal version.
+  # --app installs the meshpool app itself (macOS), not the terminal version.
   case "${1:-}" in
     --app|-a) app_mac; return 0 ;;
     --help|-h)
-      say "Meshpool installer"
-      say "  (no arguments)  install Meshpool for the terminal"
-      say "  --app           install the Meshpool app (macOS)"
+      say "meshpool installer"
+      say "  (no arguments)  install meshpool for the terminal"
+      say "  --app           install the meshpool app (macOS)"
       return 0 ;;
     "") ;;
     *) die "Unknown option \"$1\". Use --app for the app, or no option for the terminal version." ;;
   esac
 
   logo
-  say "  ${DIM}Installing Meshpool for the terminal. This takes a minute the first time.${OFF}"
+  say "  ${DIM}Installing meshpool for the terminal. This takes a minute the first time.${OFF}"
   say ""
 
   if PY="$(find_python)"; then
     ok "Python $("$PY" -c 'import platform; print(platform.python_version())')"
   elif [ -x "$DIR/python/bin/python3" ]; then
-    PY="$DIR/python/bin/python3"; ok "Python (Meshpool's own copy)"
+    PY="$DIR/python/bin/python3"; ok "Python (meshpool's own copy)"
   else
     step "Downloading Python (your computer does not have 3.10 or later)..."
-    PY="$(private_python)"; ok "Python (Meshpool's own copy, in $(echo "$DIR" | sed "s|^$HOME|~|"))"
+    PY="$(private_python)"; ok "Python (meshpool's own copy, in $(echo "$DIR" | sed "s|^$HOME|~|"))"
   fi
 
   if [ -n "${MESHPOOL_SRC:-}" ]; then          # a local checkout, for testing this installer
     SRC="$MESHPOOL_SRC"
   else
-    step "Downloading Meshpool ($REF)..."
+    step "Downloading meshpool ($REF)..."
     curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$REF" -o "$TMP/src.tgz" ||
       die "Could not download Meshpool. Check your internet connection."
     tar xzf "$TMP/src.tgz" -C "$TMP"
@@ -267,7 +277,7 @@ import runpy
 runpy.run_module("meshpool_harness", run_name="__main__", alter_sys=True)
 PY
   rm -rf "$DIR/app" && mv "$DIR/app.new" "$DIR/app"
-  ok "Meshpool"
+  ok "meshpool"
 
   step "Installing its Python packages..."
   if [ ! -x "$DIR/venv/bin/python" ] || ! "$DIR/venv/bin/python" -c 'import sys' >/dev/null 2>&1; then
@@ -290,16 +300,16 @@ PYTHONPATH=\"$DIR/app\" exec \"$DIR/venv/bin/python\" \"$DIR/app/meshpool_launch
   ok "The meshpool command ($(echo "$BIN" | sed "s|^$HOME|~|")/meshpool)${ADDED:+, added to PATH in $ADDED}"
   say ""
 
-  # Straight into setup: pick how Meshpool runs, where it works, and what it may do. Then the session starts.
+  # Straight into setup: pick how meshpool runs, where it works, and what it may do. Then the session starts.
   if [ -z "${MESHPOOL_NO_SETUP:-}" ] && ! ready && (exec </dev/tty) 2>/dev/null; then
     MESHPOOL_FROM_INSTALLER=1 "$BIN/meshpool" setup </dev/tty || true
     say ""
   fi
 
   if ready; then
-    say "  ${BLUE}Meshpool is ready.${OFF} Go to a project folder and type ${BLUE}meshpool${OFF}"
+    say "  ${BLUE}meshpool is ready.${OFF} Go to a project folder and type ${BLUE}meshpool${OFF}"
   else
-    say "  ${BLUE}Meshpool is installed.${OFF} Type ${BLUE}meshpool${OFF} to set it up and start."
+    say "  ${BLUE}meshpool is installed.${OFF} Type ${BLUE}meshpool${OFF} to set it up and start."
   fi
   if [ -n "$NEW_WINDOW" ]; then
     say "  ${DIM}Open a new terminal window first, or run this once here:${OFF} export PATH=\"$BIN:\$PATH\""

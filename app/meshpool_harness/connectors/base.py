@@ -34,7 +34,7 @@ class Connector:
     @staticmethod
     def summary(result: dict) -> str:
         ok = "Solved" if result.get("ok") else "Not solved"
-        parts = [f"**Meshpool Harness: {ok}.**"]
+        parts = [f"**meshpool: {ok}.**"]
         if result.get("answer"):
             parts.append(str(result["answer"])[:1500])
         if result.get("pr_url"):

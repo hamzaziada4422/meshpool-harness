@@ -318,6 +318,89 @@ def test_the_product_name_is_lowercase_in_every_ui_string():
     assert not re.search(r"content\s*:\s*\"[^\"]*Meshpool", ALL_CSS)
 
 
+# Names that keep their spelling: a header, folder and file names that existing installs and older updaters look for
+# (the outputs folder, the projects and samples folders an existing install already has, the scheduled task, the
+# Windows program and icon, the macOS update staging folder, the release files), a user agent, the agent markers, the
+# Office add-in's control ids.
+PY_KEEP = re.compile(r"X-Meshpool[\w-]*|Meshpool (?:outputs|Projects|samples|scheduler)"
+                     r"|Meshpool\.(?:app|exe|ico|Desktop|Group|Open)|\.Meshpool-update-|Meshpool-[A-Za-z][\w.-]*"
+                     r"|Meshpool/|\[Meshpool")
+# Text only a model reads (system prompts, tool descriptions, hidden notes): not shown to people.
+PY_MODEL_ONLY = {"agent/core.py", "agent/grader.py", "agent/preload.py", "agent/assistant_mcp_server.py",
+                 "agent/mcp_assist.py", "assistant.py", "harnesses/pi_rpc.py", "hrouter/packs.py", "capabilities.py",
+                 "docfigures.py", "core/tools.py", "core/review.py", "core/textcalls.py", "nofolder.py", "pace.py"}
+# A whole string that is an identifier, not text: a user agent or server name, the old data folder name, a stop word,
+# and the marker earlier imports left in files (changing it would import them again).
+PY_IDENTIFIERS = {"Meshpool", "<!-- imported into Meshpool -->"}
+
+
+def _py_strings(path: Path):
+    import ast
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    docs = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                docs.add(id(first.value))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+            yield node.lineno, node.value
+
+
+def test_the_product_name_is_lowercase_in_python_strings_and_packaging():
+    """C-copy-2 (0.0.21 audit): the window title, the macOS menu bar and Dock, the agent names ("Meshpool Code"),
+    "Meshpool's browser", the About author, the update toast, the installer and the Linux menu still said "Meshpool".
+    Every string the Python code shows people is lowercase now, and so is every name the packaging shows."""
+    pkg = UI.parent
+    bad = []
+    for p in sorted(pkg.rglob("*.py")):
+        rel = p.relative_to(pkg).as_posix()
+        if rel in PY_MODEL_ONLY:
+            continue
+        for line, s in _py_strings(p):
+            if s in PY_IDENTIFIERS:
+                continue
+            if re.search(r"\bMeshpool\b", PY_KEEP.sub("", s)):
+                bad.append(f"{rel}:{line}: {s[:90]!r}")
+    assert not bad, bad[:20]
+    from meshpool_harness import __author__, harnesses as H
+    assert __author__ == "meshpool"
+    assert [H.get(h)["name"] for h in ("meshpool-code", "meshpool-work", "meshpool-auto")] == \
+        ["meshpool code", "meshpool work", "meshpool auto"]
+    root = pkg.parents[1] / "packaging"
+    plist = (root / "mac" / "Info.plist").read_text(encoding="utf-8")
+    for key in ("CFBundleName", "CFBundleDisplayName"):
+        assert f"<key>{key}</key><string>meshpool</string>" in plist, key
+    assert "Copyright 2026 meshpool." in plist and not re.search(r"<string>[^<]*\bMeshpool\b(?!\.app)", plist.replace(
+        "<string>Meshpool</string>", ""))          # CFBundleExecutable and the icon file keep their file names
+    assert "\nName=meshpool\n" in (root / "linux" / "meshpool.desktop").read_text(encoding="utf-8")
+    nsi = (root / "nsis" / "installer.nsi").read_text(encoding="utf-8")
+    for want in ('Name "meshpool"', 'BrandingText "meshpool ', 'MUI_WELCOMEPAGE_TITLE "Install meshpool"',
+                 'MUI_FINISHPAGE_RUN_TEXT "Open meshpool now"', '"DisplayName" "meshpool"', '"Publisher" "meshpool"',
+                 'CreateShortcut "$SMPROGRAMS\\meshpool.lnk"', 'CreateShortcut "$DESKTOP\\meshpool.lnk"'):
+        assert want in nsi, want
+    texts = re.findall(r'(?:MUI_\w+_(?:TITLE|TEXT)|DetailPrint|MessageBox \S+|BrandingText|VIAddVersionKey "\w+") "([^"]*)"', nsi)
+    assert texts and not [t for t in texts if re.search(r"\bMeshpool\b", t)]
+    winres = (root / "win" / "launcher" / "winres" / "winres.json").read_text(encoding="utf-8")
+    assert not re.search(r'"(?:description|CompanyName|FileDescription|ProductName|LegalCopyright)": "Meshpool"', winres)
+    from meshpool_harness.ui import desktop as D
+    src = Path(D.__file__).read_text(encoding="utf-8")
+    assert 'create_window("meshpool"' in src and 'FindWindowW(None, "meshpool")' in src
+
+
+def test_the_update_toast_is_lowercase_even_from_an_older_helper(tmp_path, monkeypatch):
+    """The result an update leaves is written by the helper the previous version made, which says "Meshpool was
+    updated."; the app shows it in lowercase."""
+    import json
+    from meshpool_harness import autoupdate as AU
+    monkeypatch.setattr(AU, "udir", lambda: tmp_path)
+    (tmp_path / "result.json").write_text(json.dumps({"ok": True, "message": "Meshpool was updated."}))
+    assert AU._read_result()["message"] == "meshpool was updated."
+    assert 'finish true "meshpool was updated."' in AU.mac_helper_script(1, "/A/m.app", "/A/.s/m.app", "/A/.s",
+                                                                          "/A/m.app.previous", "/l", "/r", False)
+
+
 def test_copy_has_no_greeting_and_one_cost_and_duration_format():
     """US-10: the home said "Good morning", the first run "Welcome to meshpool", costs read $0.0005 beside $0.0020 and
     durations 0.6 s beside 3 min 45 s. The receipt names the model as the composer does."""

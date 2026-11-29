@@ -116,7 +116,7 @@ def test_windows_toast_is_sent_as_meshpool_and_the_id_is_registered(monkeypatch)
     keys = _fake_winreg(monkeypatch)
     ran = _windows(monkeypatch)
     D.notify("Done: Q3 report", "Saved q3.docx")
-    assert keys[r"Software\Classes\AppUserModelId\Meshpool.Desktop"]["DisplayName"] == "Meshpool"
+    assert keys[r"Software\Classes\AppUserModelId\Meshpool.Desktop"]["DisplayName"] == "meshpool"
     (args, env), = ran
     assert env["MP_ID"] == "Meshpool.Desktop" and env["MP_T"] == "Done: Q3 report" and env["MP_B"] == "Saved q3.docx"
     assert "CreateToastNotifier($env:MP_ID)" in args[-1] and "WindowsPowerShell" not in args[-1]
@@ -133,7 +133,7 @@ def test_windows_falls_back_to_powershells_id_when_the_id_cannot_be_registered(m
 def test_installer_registers_and_removes_the_same_id():
     nsi = (Path(__file__).resolve().parents[2] / "packaging" / "nsis" / "installer.nsi").read_text()
     key = D.WIN_AUMID_KEY
-    assert f'WriteRegStr HKCU "{key}" "DisplayName" "Meshpool"' in nsi
+    assert f'WriteRegStr HKCU "{key}" "DisplayName" "meshpool"' in nsi
     assert f'DeleteRegKey HKCU "{key}"' in nsi
 
 

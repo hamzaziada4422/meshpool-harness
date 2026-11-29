@@ -56,10 +56,10 @@ HELP = {
     "run": "Usage: meshpool run REQUEST [--files F...] [--engine E] [--out DIR] [--model M]\nRun one request on an engine.",
     "route": "Usage: meshpool route REQUEST [--files F...]\nShow which engine a request would use.",
     "work": "Usage: meshpool work SOURCE [--report] [--json]\nFetch a task from a connector, run it, report back.",
-    "ui": "Usage: meshpool ui [--port N] [--no-browser]\nOpen the Meshpool web app.",
+    "ui": "Usage: meshpool ui [--port N] [--no-browser]\nOpen the meshpool web app.",
     "check": "Usage: meshpool check [--live]\nShow settings and installed tools; --live sends one tiny model call.",
     "install-browser": "Usage: meshpool install-browser\nInstall Playwright and Chromium for the browser engine.",
-    "acp": "Usage: meshpool acp [--profile code|work] [--auto]\nServe the Meshpool agent over ACP on stdio.",
+    "acp": "Usage: meshpool acp [--profile code|work] [--auto]\nServe the meshpool agent over ACP on stdio.",
     "trust": "Usage: meshpool trust [PATH] [--revoke] [--list]\nTrust a folder so its hooks, allow rules and MCP servers "
              "apply; --revoke takes it back, --list shows trusted folders.",
     "office": "Usage: meshpool office install | status | uninstall | manifest\nSet up the meshpool panel in Excel, "
@@ -454,7 +454,7 @@ def _help(a):
     if a and a[0] in {**HELP, **TOPICS}:
         print({**HELP, **TOPICS}[a[0]])
         return 0
-    print("meshpool: the Meshpool agent in your terminal. `meshpool` starts a session, `meshpool -p \"...\"` answers once.\n")
+    print("meshpool: the meshpool agent in your terminal. `meshpool` starts a session, `meshpool -p \"...\"` answers once.\n")
     w = max(len(k) for k in HELP) + 2
     for k, v in HELP.items():
         if k not in INTERNAL:

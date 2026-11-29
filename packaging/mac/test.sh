@@ -4,7 +4,7 @@
 set -u
 V4="${MESHPOOL_WORK:-$HOME/Meshpool-Build/v4}"; T="$V4/test"; rm -rf "$T"; mkdir -p "$T/proj" "$T/home"
 MNT=$(hdiutil attach -nobrowse -readonly "${DMG:-$V4/work/out/Meshpool.dmg}" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
-ditto "$MNT/Meshpool.app" "$T/Meshpool.app"; hdiutil detach -quiet "$MNT"
+ditto "$MNT/meshpool.app" "$T/Meshpool.app"; hdiutil detach -quiet "$MNT"
 codesign --verify --deep --strict "$T/Meshpool.app" && echo "signature ok"
 APP="$T/Meshpool.app/Contents"; PY="$APP/Resources/python/bin/python3"
 "$PY" "${MOCK:-$(dirname "$0")/../../testkit/mock_llm.py}" 8912 "$T/mock.jsonl" > "$T/mock.log" 2>&1 &

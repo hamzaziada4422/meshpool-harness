@@ -70,8 +70,9 @@ def agent_name(hid: str) -> str:
     h = (hid or "").strip()
     if not h:
         return "Unknown"
-    return re.sub(r"\s+", " ", h.replace("meshpool-", "Meshpool ").replace("-", " ").replace("_", " ")).strip().title() \
-        .replace("Meshpool", "Meshpool")
+    if h.startswith("meshpool-"):                    # meshpool's own agents read as "meshpool work", all lowercase
+        return re.sub(r"\s+", " ", "meshpool " + h[9:].replace("-", " ").replace("_", " ")).strip().lower()
+    return re.sub(r"\s+", " ", h.replace("-", " ").replace("_", " ")).strip().title()
 
 
 # ---------- reading what Meshpool keeps ---------------------------------------------------------------------------------
@@ -359,13 +360,13 @@ def build(months: int = 3, now: float | None = None) -> dict:
         "usage": {"tokens_in": tok_in, "tokens_out": tok_out, "tokens": tok_in + tok_out,
                   "cached": tok_cached, "measured_turns": len(rows),
                   "cost_usd": cost, "unpriced_calls": unpriced, "routing_savings_usd": None,
-                  "note": ("Tokens and cost are counted from every model call Meshpool made for these chats, "
+                  "note": ("Tokens and cost are counted from every model call meshpool made for these chats, "
                            "engines and checks included. A cost is shown only for calls with a known price"
                            + (f"; {unpriced} call{'s' if unpriced != 1 else ''} had none." if unpriced else ".")
-                           + " Routing savings are shown only when Meshpool has measured them, so they are blank here."
+                           + " Routing savings are shown only when meshpool has measured them, so they are blank here."
                            if from_ledger else
                            "Tokens are counted from your outcome log. Cost and routing savings are shown only when "
-                           "Meshpool has measured them, so they are blank here.")},
+                           "meshpool has measured them, so they are blank here.")},
         "when": {"weekday": wd, "hour": hr, "busiest_weekday": WEEKDAYS[wd.index(max(wd))] if any(wd) else "",
                  "busiest_hour": hr.index(max(hr)) if any(hr) else None,
                  "busiest_days": [{"date": d, "turns": n} for d, n in days.most_common(3)]},
@@ -411,7 +412,7 @@ def recap_png(months: int = 3, now: float | None = None, inputs: dict | None = N
     img = Image.new("RGB", (W, H), "#101826")
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, W, 10], fill="#1F6FD0")
-    d.text((72, 80), "Meshpool", font=_font(40, True), fill="#FFFFFF")
+    d.text((72, 80), "meshpool", font=_font(40, True), fill="#FFFFFF")
     span = "month" if r["months"] == 1 else f"{r['months']} months"
     d.text((72, 140), f"My work, last {span}", font=_font(30), fill="#9FB3CC")
     stats = [(r["chats"], "chats"), (r["turns"], "requests"), (r["deliverables"], "files made")]

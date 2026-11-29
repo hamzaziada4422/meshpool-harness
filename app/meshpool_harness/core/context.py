@@ -539,7 +539,7 @@ def is_small(win: int) -> bool:
 
 
 def notice(model: str, win: int) -> str:
-    return (f"Small context window: {model or 'this model'} holds about {win:,} tokens, so Meshpool trims tool output, "
+    return (f"Small context window: {model or 'this model'} holds about {win:,} tokens, so meshpool trims tool output, "
             f"shortens its instructions and summarizes earlier steps sooner. Set MESHPOOL_CONTEXT_WINDOW if that is wrong.")
 
 

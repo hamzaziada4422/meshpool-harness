@@ -360,8 +360,8 @@ def test_a_reply_unsure_of_its_own_check_is_not_all_good():
 # ------------------------------------------------------------------------------------------ 5: polish
 def test_receipts_name_meshpool_in_lowercase():
     from meshpool_harness import receipts as RC
-    assert RC._harness_name("meshpool-code") == "meshpool Code"
-    assert RC._harness_name("meshpool-work") == "meshpool Work"
+    assert RC._harness_name("meshpool-code") == "meshpool code"
+    assert RC._harness_name("meshpool-work") == "meshpool work"
 
 
 def test_the_start_line_says_meshpool_in_lowercase():

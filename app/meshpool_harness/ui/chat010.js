@@ -101,7 +101,7 @@ async function checkThis010(btn) {
    Drawn from the receipt's own fields the way receipts.py line() writes it now, so a chat saved by an older version
    reads the same: "3 min 45 s · <$0.01 · DeepSeek V4.1 Flash, chosen for documents". The saved text is the fallback. */
 function receiptBits010(ev, withWho = true) {
-  if (!("secs" in ev) && !("model" in ev)) return String(ev.text || "").split(" · ").filter(b => withWho || !/chosen for|^(Codex|Claude|Gemini|OpenCode|Pi|meshpool Code)\b| on [A-Z]/.test(b));
+  if (!("secs" in ev) && !("model" in ev)) return String(ev.text || "").split(" · ").filter(b => withWho || !/chosen for|^(Codex|Claude|Gemini|OpenCode|Pi|meshpool [Cc]ode)\b| on [A-Z]/.test(b));
   const bits = [], unp = Number(ev.unpriced_calls) || 0, tok = (Number(ev.tokens_in) || 0) + (Number(ev.tokens_out) || 0);
   if (ev.secs != null) bits.push(fmtDur(ev.secs));
   if (ev.cost != null) bits.push(fmtCost(ev.cost) + (unp ? ` + ${unp} unpriced call${unp === 1 ? "" : "s"}` : ""));
