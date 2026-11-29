@@ -864,8 +864,10 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/projects":
                 return self._send(200, {"projects": W.projects(), "default": str(_default_project())})
             if u.path in ("/api/profile", "/api/capabilities", "/api/spend", "/api/data", "/api/browser-use",
-                          "/api/computer-status"):
+                          "/api/computer-status", "/api/spend/today"):
                 from meshpool_harness.ui import settings_v2 as SV
+                if u.path == "/api/spend/today":
+                    return self._send(200, SV.today_spend())
                 if u.path == "/api/browser-use":
                     return self._send(200, SV.browser_use())
                 if u.path == "/api/computer-status":
@@ -1293,8 +1295,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {**fn(PR.user_path(), kind, rule), "path": str(PR.user_path())})
             if u.path == "/api/permissions":
                 from meshpool_harness.ui.desktop import permissions, request_permission
+                from meshpool_harness import project_store as _PS
                 b = self._json()
-                return self._send(200, request_permission(b["id"]) if b.get("id") else permissions())
+                r = request_permission(b["id"]) if b.get("id") else permissions()
+                return self._send(200, {**r, "chats_folder": str(_PS.chats_root())})   # where chats without a folder keep files
             if u.path == "/api/install-cli":
                 from meshpool_harness.ui.desktop import install_cli
                 return self._send(200, install_cli(admin=True))
@@ -1349,6 +1353,14 @@ class Handler(BaseHTTPRequestHandler):
                                             "data": base64.b64encode(SV.export_zip()).decode()})
                 if b.get("action") == "clear_chats":
                     return self._send(200, {"deleted": SV.clear_chats()})
+                if b.get("action") == "sizes":                     # Free up space: what each part takes
+                    return self._send(200, SV.storage())
+                if b.get("action") == "free":                      # only what the user ticked and confirmed
+                    return self._send(200, SV.free_space(b.get("parts") or [], int(b.get("days") or 0)))
+                if b.get("action") == "keep_days":
+                    return self._send(200, SV.set_keep_days(int(b.get("days") or 0)))
+                if b.get("action") == "checkpoint_limit":
+                    return self._send(200, SV.set_checkpoint_limit(int(b.get("mb") or 0)))
                 raise ValueError("Unknown action.")
             if u.path == "/api/pj":
                 from meshpool_harness import project_store as PS

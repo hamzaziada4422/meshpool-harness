@@ -4825,6 +4825,11 @@ def scheduler_loop():
                 prune_old_chats()
             except Exception:  # noqa: BLE001
                 pass
+            try:                                       # the Undo history limit, when the user set one (P2)
+                from meshpool_harness.ui import settings_v2 as _SV
+                _SV.prune_checkpoints()
+            except Exception:  # noqa: BLE001
+                pass
         try:
             for t in ([] if QUIESCING[0] else AS.due()):      # due tasks stay due and run after the restart
                 try:

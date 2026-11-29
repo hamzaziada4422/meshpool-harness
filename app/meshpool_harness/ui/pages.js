@@ -2,7 +2,7 @@
    optional banner, then a grid of cards. Loaded before app.js; each page draws into #col when it is opened. */
 "use strict";
 
-const PAGE_TITLE = {projects: "Projects", artifacts: "Artifacts", scheduled: "Scheduled tasks", plugins: "Plugins", memory: "What meshpool knows", work: "Your work"};
+const PAGE_TITLE = {projects: "Projects", artifacts: "Artifacts", scheduled: "Scheduled tasks", plugins: "Plugins", memory: "What meshpool knows", work: "Recap"};
 function relDate(t) {
   t = Number(t) > 1e12 ? Number(t) / 1000 : Number(t); if (!t) return "";
   const d = Math.floor((Date.now() / 1000 - t) / 86400);
@@ -92,7 +92,7 @@ function newArtifact(anchor) {
 }
 
 /* ---------- Scheduled tasks ---------- */
-const WHENS = [["daily", "Every day"], ["weekdays", "Every weekday"], ["weekly", "Every week"], ["hourly", "Every hour"], ["every", "Every few minutes"], ["once", "Once"]];
+const WHENS = [["daily", "Every day"], ["weekdays", "Every weekday"], ["weekly", "Every week"], ["hourly", "Every hour"], ["every", "Every few minutes"], ["once", "Once"], ["cron", "Custom (cron)"]];
 const DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 function taskDialog(t = {}) {
   return new Promise(res => {
@@ -104,14 +104,17 @@ function taskDialog(t = {}) {
       <label class="field" id="tkDayF"><span>Day</span><select id="tkDay">${DAYS.map(([k, l]) => `<option value="${k}" ${k === (t.day || "mon") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field" id="tkTimeF"><span>Time</span><input id="tkTime" type="time" value="${esc(t.time || "09:00")}"></label>
       <label class="field" id="tkMinF"><span>Minutes</span><input id="tkMin" type="number" min="15" value="${t.minutes || 60}"></label>
-      <label class="field" id="tkAtF"><span>Date and time</span><input id="tkAt" type="datetime-local" value="${esc(t.at || "")}"></label></div>
+      <label class="field" id="tkAtF"><span>Date and time</span><input id="tkAt" type="datetime-local" value="${esc(t.at || "")}"></label>
+      <label class="field" id="tkCronF"><span>Cron schedule</span><input id="tkCron" value="${esc(t.cron || "")}" placeholder="30 8 * * 1-5" spellcheck="false"></label></div>
+      ${t.id ? "" : `<div class="tkrow"><label class="field"><span>Mode</span><select id="tkKind"><option value="cowork" ${t.kind === "code" ? "" : "selected"}>Work</option><option value="code" ${t.kind === "code" ? "selected" : ""}>Code</option></select></label>
+      <label class="field"><span>Folder</span><select id="tkFolder"><option value="">Default folder</option>${t.folder && !(S.projects || []).some(p => p.path === t.folder) ? `<option value="${esc(t.folder)}" selected>${esc(projName(t.folder))}</option>` : ""}${(S.projects || []).map(p => `<option value="${esc(p.path)}" ${p.path === t.folder ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>`}
       <label class="field" id="tkSkipF"><span>Skip a run that is missed by more than (hours)</span><input id="tkSkip" type="number" min="0" step="1" value="${t.skip_if_missed_h || ""}" placeholder="Never skip: run it late"></label>
       <label class="switchrow"><input type="checkbox" id="tkChange" ${t.only_on_change ? "checked" : ""}> Only tell me when something changed</label>
       <div class="row"><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">${t.id ? "Save task" : "Create task"}</button></div></div>`;
     document.body.appendChild(sc);
     const touched = new Set();
-    for (const [k, id] of [["time", "tkTime"], ["day", "tkDay"], ["minutes", "tkMin"], ["at", "tkAt"], ["only_on_change", "tkChange"], ["skip_if_missed_h", "tkSkip"]]) $("#" + id, sc).addEventListener("change", () => touched.add(k));
-    const show = () => { const w = $("#tkWhen", sc).value; $("#tkDayF", sc).hidden = w !== "weekly"; $("#tkTimeF", sc).hidden = !["daily", "weekdays", "weekly"].includes(w); $("#tkMinF", sc).hidden = w !== "every"; $("#tkAtF", sc).hidden = w !== "once"; };
+    for (const [k, id] of [["time", "tkTime"], ["day", "tkDay"], ["minutes", "tkMin"], ["at", "tkAt"], ["cron", "tkCron"], ["only_on_change", "tkChange"], ["skip_if_missed_h", "tkSkip"]]) $("#" + id, sc).addEventListener("change", () => touched.add(k));
+    const show = () => { const w = $("#tkWhen", sc).value; $("#tkDayF", sc).hidden = w !== "weekly"; $("#tkTimeF", sc).hidden = !["daily", "weekdays", "weekly"].includes(w); $("#tkMinF", sc).hidden = w !== "every"; $("#tkAtF", sc).hidden = w !== "once"; $("#tkCronF", sc).hidden = w !== "cron"; };
     $("#tkWhen", sc).onchange = show; show();
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
     const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
@@ -119,18 +122,21 @@ function taskDialog(t = {}) {
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(null); });
     $("[data-a='0']", sc).onclick = () => done(null);
     $("[data-a='1']", sc).onclick = () => {
-      const v = {name: $("#tkName", sc).value.trim(), prompt: $("#tkPrompt", sc).value.trim(), when: $("#tkWhen", sc).value, time: $("#tkTime", sc).value, day: $("#tkDay", sc).value, minutes: +$("#tkMin", sc).value || 60, at: $("#tkAt", sc).value, only_on_change: $("#tkChange", sc).checked, skip_if_missed_h: +$("#tkSkip", sc).value || 0};
+      const v = {name: $("#tkName", sc).value.trim(), prompt: $("#tkPrompt", sc).value.trim(), when: $("#tkWhen", sc).value, time: $("#tkTime", sc).value, day: $("#tkDay", sc).value, minutes: +$("#tkMin", sc).value || 60, at: $("#tkAt", sc).value, cron: $("#tkCron", sc).value.trim(), only_on_change: $("#tkChange", sc).checked, skip_if_missed_h: +$("#tkSkip", sc).value || 0};
       if (t.id) {                                  // editing: send only what the person changed, never the dialog's defaults
         const init = {when: t.when || "daily", time: t.time || "09:00", day: t.day || "mon", minutes: t.minutes || 60, at: t.at || "", only_on_change: !!t.only_on_change, skip_if_missed_h: t.skip_if_missed_h || 0};
-        if (v.when === init.when) for (const k of ["time", "day", "minutes", "at"]) if (v[k] === init[k] && !touched.has(k)) delete v[k];
+        init.cron = t.cron || "";
+        if (v.when === init.when) for (const k of ["time", "day", "minutes", "at", "cron"]) if (v[k] === init[k] && !touched.has(k)) delete v[k];
         if (v.only_on_change === init.only_on_change && !touched.has("only_on_change")) delete v.only_on_change;
         if (v.skip_if_missed_h === init.skip_if_missed_h && !touched.has("skip_if_missed_h")) delete v.skip_if_missed_h;
         if (v.when === init.when && t.when === undefined) delete v.when;
       } else {
-        if (t.kind) v.kind = t.kind;
-        if (t.folder) v.folder = t.folder;
+        v.kind = $("#tkKind", sc)?.value || t.kind || "cowork";
+        const f = $("#tkFolder", sc)?.value ?? t.folder ?? ""; if (f) v.folder = f;
+        if (v.when !== "cron") delete v.cron;
       }
       if (!v.prompt) { $("#tkPrompt", sc).focus(); return; }
+      if (v.when === "cron" && !$("#tkCron", sc).value.trim()) { $("#tkCron", sc).focus(); return; }
       done(v);
     };
     $("#tkName", sc).focus();

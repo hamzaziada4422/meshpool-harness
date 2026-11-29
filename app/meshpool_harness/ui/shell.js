@@ -59,6 +59,7 @@ function shell() {
           <input type="file" id="fileIn" multiple hidden>
         </div>
         <div class="selrow" id="selrow"></div>
+        <div class="risknote" id="riskNote" role="alert" hidden></div>
         <div class="hintline" id="hintline"><span class="hl-status" id="statusSlot"></span><span class="hl-hint" id="hintTxt"></span></div>
       </div>
     </main>
@@ -203,7 +204,7 @@ const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "
 
 /* ================================== sidebar ================================== */
 const NAV = {
-  chat: [["new", "New", "plus"], ["search", "Search", "search"], ["projects", "Projects", "stack"], ["artifacts", "Artifacts", "cube"], ["scheduled", "Scheduled", "clock"], ["memory", "Memory", "brain"], ["work", "Your work", "star"], ["plugins", "Plugins", "plug"]],
+  chat: [["new", "New", "plus"], ["search", "Search", "search"], ["projects", "Projects", "stack"], ["artifacts", "Artifacts", "cube"], ["scheduled", "Scheduled", "clock"], ["memory", "Memory", "brain"], ["work", "Recap", "star"], ["plugins", "Plugins", "plug"]],
   code: [["new", "New", "plus"], ["search", "Search", "search"], ["artifacts", "Artifacts", "cube"], ["plugins", "Plugins", "plug"], ["more", "More", "more"]],
 };
 // A chat's state as the sidebar draws it: running (a pool blue dot that fades), waiting for you (amber), finished and unread (pool blue).
@@ -509,7 +510,7 @@ function appsMenu(e) {
   ctxMenu({type: "click", currentTarget: e.currentTarget}, [
     {head: "meshpool on this computer"},
     {label: "Install the command line tool", icon: ICON.term, fn: async () => { try { const r = await post("/api/install-cli", {}); toast(r.message || "Installed. Open a new terminal and type meshpool.", 5000); } catch (err) { toast(err.message, 5000); } }},
-    {label: "Download meshpool apps", icon: ICON.dl, fn: () => openExternal(a.billing_url || "https://meshpool.ai")},
+    {label: "Download meshpool apps", icon: ICON.dl, fn: () => openExternal("https://meshpool.ai")},
     {label: "Check for updates", icon: ICON.refresh, fn: () => openSettings("about")},
     ...(MP.desktop && !S.settings?.native ? [{sep: true}, {label: "Quit meshpool", icon: ICON.logout, fn: () => post("/api/quit").then(() => document.body.innerHTML = `<div class="onb"><div class="onb-card"><h1>meshpool has stopped</h1><p>You can close this window.</p></div></div>`)}] : []),
   ], {cls: "acctmenu", up: true});

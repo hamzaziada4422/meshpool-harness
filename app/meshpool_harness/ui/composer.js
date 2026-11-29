@@ -149,6 +149,24 @@ function modelMenu(anchor) {
   ], {cls: "modelmenu", up: true});
 }
 
+/* ---------- the running total: what this chat and today cost (U-C3) ----------
+   From the costs the app already has: the open chat's own usage (view.usage, kept up to date by turn_end) and today's
+   calls in the ledger (/api/spend/today). Only priced calls are added; when some calls had no price the total reads
+   "at least", and a part with no priced call at all is left out. No "saved vs list" figure: nothing here knows it. */
+function spendPart(label, u) {
+  if (!u || u.cost == null || !(Number(u.calls) > 0) || Number(u.unpriced_calls || 0) >= Number(u.calls)) return "";
+  return `${label} ${Number(u.unpriced_calls) > 0 ? "at least " : ""}${fmtCost(u.cost || 0)}`;
+}
+function spendLine() {
+  const parts = [S.cur ? spendPart("This chat", S.cur.view?.usage) : "", spendPart(S.cur ? "today" : "Today", S.today)].filter(Boolean);
+  if (!parts.length) return "";
+  const tip = "What meshpool's own model calls cost, where the model's price is known. Settings, Usage has the details.";
+  return `<span class="spendt" id="spendTxt" title="${esc(tip)}">${esc(parts.join(" · "))}</span>`;
+}
+async function loadToday() {
+  try { S.today = await api("/api/spend/today"); renderBar(); } catch (e) { /* the line just stays as it was */ }
+}
+
 /* ---------- the row under the composer ---------- */
 // The home title names the context: the project the next chat goes into, else "New chat". No greeting.
 const heroTitle = () => (S.pj || []).find(p => p.id === S.draft?.pid)?.name || "New chat";
@@ -164,6 +182,12 @@ function renderSel() {
   else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
   else left = `<span class="disc">Answers can be wrong. Check what matters.</span>`;
   const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(c.model ? modelName(c.model) : label)}, effort: ${esc(eff)}" data-tip="Model, and how hard it thinks (effort: ${esc(eff)})" data-tip-pos="above"><span class="lbl">${esc(label)}</span><em>${esc(eff)}</em>${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="Permissions: ${esc(perm)}" data-tip="Permissions: what it may do without asking (${esc(perm)})" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
+  const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
+  if (rn) {
+    const risk = homeFullRisk(); rn.hidden = !risk;
+    setHTML(rn, risk ? `${ICON.warn}<span>${esc(HOME_FULL_WARN)}</span><button class="linkbtn" id="riskAsk">Switch to Ask</button>` : "", true);
+    const ra = $("#riskAsk"); if (ra) ra.onclick = () => setMode("ask");
+  }
   if (setHTML($("#selrow"), html, true)) {
     $("#mPill").onclick = e => modelMenu(e.currentTarget);
     $("#aPill").onclick = e => permMenu(e.currentTarget);
@@ -194,8 +218,9 @@ function renderBar() {
   renderSel();
   const goal = S.cur?.view?.goal;
   const touch = matchMedia("(pointer: coarse)").matches;
-  const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">Goal: <b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">Clear</button></span>${c.busy && !touch ? " · " : ""}` : "")
-    + (c.busy && !touch ? `Enter adds to the task${store("escstop") === "off" ? "" : " · Esc stops"}` : "");
+  const spent = spendLine(), keys = c.busy && !touch ? `Enter adds to the task${store("escstop") === "off" ? "" : " · Esc stops"}` : "";
+  const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">Goal: <b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">Clear</button></span>${keys || spent ? " · " : ""}` : "")
+    + keys + (keys && spent ? " · " : "") + spent;
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }
   const inp = $("#input"), pj = S.view === "project" ? S.pj.find(p => p.id === S.pjId) : null;
   const code = S.mode === "code" && !S.cur;

@@ -177,7 +177,8 @@ def test_f20_duplicate_model_names_show_where_they_come_from(make_page):
     pg = make_page()
     out = pg.evaluate("""() => { const l = [{id: 'chatgpt:gpt-4o'}, {id: 'gpt-4o', provider: 'Acme gateway'}, {id: 'qwen-max'}];
       return [modelLabel('chatgpt:gpt-4o', l), modelLabel('gpt-4o', l), modelLabel('qwen-max', l)]; }""")
-    assert out[0] != out[1] and "chatgpt" in out[0] and "Acme gateway" in out[1] and out[2] == "Qwen Max"
+    # U-S4 (0.0.22): the source is named in words ("ChatGPT"), never with the raw id
+    assert out[0] != out[1] and "ChatGPT" in out[0] and "Acme gateway" in out[1] and out[2] == "Qwen Max"
 
 
 def test_b3_audio_and_video_play_from_raw_with_a_show_in_folder_button(make_page, app):
