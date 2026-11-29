@@ -94,12 +94,16 @@ def _bash():
 def _login_path_prefix() -> str:
     """For a login shell in the packaged app: the app's own Python and programs back in front of PATH. The login
     profile rebuilds PATH (macOS: /etc/profile runs path_helper, which puts /usr/bin first), so python3 ran the
-    system's Python, without the app's openpyxl and python-pptx, and a chat could not make a workbook or a deck."""
+    system's Python, without the app's openpyxl and python-pptx, and a chat could not make a workbook or a deck.
+    The app's Python comes back through the python3 program in the user's cache (config.python_shim_dir), never the
+    app's own python/bin folder: what runs from there could write into the signed app (audit 0.0.21, B1)."""
     import shlex
-    import sys
     from meshpool_harness import bundled
-    front = list(dict.fromkeys([str(Path(sys.executable).parent), *bundled.front_dirs()]))
-    return f'PATH={shlex.quote(os.pathsep.join(front))}":$PATH"; export PATH; '
+    from meshpool_harness import config as _C
+    shim = _C.python_shim_dir()
+    front = list(dict.fromkeys(([shim] if shim else []) + bundled.front_dirs()))
+    tail = "" if shim else "".join(":" + shlex.quote(p) for p in _C.bundled_python_dirs())
+    return f'PATH={shlex.quote(os.pathsep.join(front))}":$PATH"{tail}; export PATH; '
 
 MAX_TOOL_CHARS = 8000
 HEAD, TAIL = 3000, 3000
@@ -1113,11 +1117,22 @@ def _drop_pyc(p: Path) -> None:
     and size, so a same-size edit within the same second would otherwise run the old code."""
     if p.suffix != ".py":
         return
-    try:
-        for c in (p.parent / "__pycache__").glob(p.stem + ".*.pyc"):
-            c.unlink(missing_ok=True)
-    except OSError:
+    dirs = [p.parent / "__pycache__"]
+    try:                                   # the app's shell keeps bytecode in the user's cache (PYTHONPYCACHEPREFIX)
+        from meshpool_harness import config as _C
+        prefixes = [os.environ.get("PYTHONPYCACHEPREFIX") or ""] + ([str(_C.pycache_dir())] if _C.packaged() else [])
+        head = os.path.abspath(str(p.parent))
+        if len(head) > 1 and head[1] == ":":           # Windows drops the drive letter, as importlib does
+            head = head[2:]
+        dirs += [Path(x) / head.lstrip("\\/") for x in dict.fromkeys(prefixes) if x]
+    except Exception:  # noqa: BLE001
         pass
+    for d in dirs:
+        try:
+            for c in d.glob(p.stem + ".*.pyc"):
+                c.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def write_src(p: Path, text: str, eol: str = "\n", bom: bool = False, append: bool = False) -> None:

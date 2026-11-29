@@ -193,6 +193,7 @@ def _bundled_tools() -> None:
     # Node or Git the customer installed (meshpool_harness/bundled.py).
     from meshpool_harness import bundled
     bundled.use_bundled_tools()
+    bundled.keep_bytecode_out_of_the_app()            # helpers on the app's Python never write into it (B1)
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(bundled.browsers_dir() if bundled.packaged() else C.home() / "browsers"))
 
 
