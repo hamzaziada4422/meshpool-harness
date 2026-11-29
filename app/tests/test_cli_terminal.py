@@ -234,3 +234,53 @@ def test_the_windows_check_reads_what_cmd_and_powershell_would_run(monkeypatch):
     got = W.resolve({"PATH": "x"}, "MeshPool")
     assert got == {"cmd (where.exe)": "C:\\M\\bin\\meshpool.cmd", "PowerShell (Get-Command)": "C:\\M\\bin\\meshpool.cmd"}
     assert seen[0] == ["where.exe", "MeshPool"] and "Get-Command MeshPool" in seen[1][-1]
+
+
+class _BlockingPty(_FakePty):
+    """Like pywinpty: read() waits until output comes (it never returns "" while the app runs). The 0.0.21 Windows
+    build hung here for 23 minutes: the old check only looked at its deadline between reads."""
+
+    def __init__(self, screen, answer_to=None, then=()):
+        super().__init__(screen)
+        import threading
+        self.more = threading.Event()
+        self.answer_to, self.then = answer_to, list(then)
+
+    def read(self, n):
+        if self.chunks:
+            return self.chunks.pop(0)
+        self.more.wait()
+        self.more.clear()
+        if self.then:
+            return self.then.pop(0)
+        if not self.alive:
+            raise EOFError
+        return ""
+
+    def write(self, s):
+        super().write(s)
+        if s == self.answer_to or not self.alive:
+            self.more.set()
+
+
+def test_a_console_that_goes_quiet_is_a_failure_with_its_screen_not_a_hang(monkeypatch):
+    import time as _t
+    pty = _BlockingPty(["  Meshpool v0.0.21\r\n  Starting MCP servers"])
+    W = _win_smoke(monkeypatch, pty)
+    monkeypatch.setattr(W.time, "sleep", _t.sleep)
+    c = W.Console(["cmd.exe", "/d", "/c", "meshpool"], {}, ".")
+    t0 = _t.time()
+    assert c.wait(W.ready, 0.5) is False and _t.time() - t0 < 3
+    assert "Starting MCP servers" in c.evidence() and "alive=True" in c.evidence()
+    c.close()
+    assert pty.alive is False
+
+
+def test_the_console_answers_a_cursor_position_query_as_a_terminal_window_does(monkeypatch):
+    import time as _t
+    pty = _BlockingPty(["\x1b[6n"], answer_to="\x1b[1;1R", then=["  Describe a task, or type /help\r\n❯ "])
+    W = _win_smoke(monkeypatch, pty)
+    monkeypatch.setattr(W.time, "sleep", _t.sleep)
+    c = W.Console(["cmd.exe"], {}, ".")
+    assert c.wait(W.ready, 5) is True and pty.written[0] == "\x1b[1;1R"
+    c.close()

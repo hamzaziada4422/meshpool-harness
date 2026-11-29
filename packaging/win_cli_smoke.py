@@ -63,47 +63,83 @@ def resolve(env: dict, name: str) -> dict:
     return out
 
 
-def console_run(argv: list, env: dict, cwd: str) -> list:
-    """Start the terminal app through a ConPTY console, see its prompt, /exit, check the exit code; [] when ok."""
-    from winpty import PtyProcess
-    p = PtyProcess.spawn(argv, cwd=cwd, env=env, dimensions=(30, 120))
-    buf, errs, end = "", [], time.time() + 120
-    try:
-        while time.time() < end and not ready(buf):
+class Console:
+    """A ConPTY console with a reader thread: pywinpty's read() waits until output comes, so the checks wait on this
+    buffer instead, and every wait has a deadline. Cursor-position queries (ESC[6n) get the answer a terminal window
+    such as Windows Terminal gives, so neither ConPTY nor prompt_toolkit waits for one."""
+
+    def __init__(self, argv: list, env: dict, cwd: str):
+        import threading
+        from winpty import PtyProcess
+        self.argv = argv
+        self.p = PtyProcess.spawn(argv, cwd=cwd, env=env, dimensions=(30, 120))
+        self.buf, self.lock, self.done = "", threading.Lock(), False
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self) -> None:
+        while True:
             try:
-                d = p.read(65536)
-            except EOFError:
+                d = self.p.read(65536)
+            except Exception:  # noqa: BLE001 - EOFError, or pywinpty's own error for a closed console
                 break
-            if d:
-                buf += d if isinstance(d, str) else d.decode("utf-8", "replace")
-            elif not p.isalive():
-                break
-            else:
+            if not d:
+                if not self.p.isalive():
+                    break
                 time.sleep(0.05)
-        text = plain(buf)
-        if not ready(buf):
-            return [f"{' '.join(argv)}: no prompt from the terminal app: {text[-1500:]}"]
-        time.sleep(1.5)
-        p.write("/exit\r")
-        end = time.time() + 60
-        while time.time() < end and p.isalive():
+                continue
+            d = d if isinstance(d, str) else d.decode("utf-8", "replace")
+            with self.lock:
+                self.buf += d
+            for _ in range(d.count("\x1b[6n")):
+                try:
+                    self.p.write("\x1b[1;1R")
+                except Exception:  # noqa: BLE001
+                    pass
+        self.done = True
+
+    def text(self) -> str:
+        with self.lock:
+            return self.buf
+
+    def wait(self, pred, secs: float) -> bool:
+        end = time.time() + secs
+        while time.time() < end:
+            if pred(self.text()):
+                return True
+            if self.done and not self.p.isalive():
+                return pred(self.text())
+            time.sleep(0.1)
+        return False
+
+    def evidence(self) -> str:
+        t = self.text()
+        return f"alive={self.p.isalive()}, {len(t)} chars; screen: {plain(t)[-1200:]!r}; raw tail: {t[-600:]!r}"
+
+    def close(self) -> None:
+        if self.p.isalive():
             try:
-                p.read(65536)
-            except EOFError:
-                break
-            time.sleep(0.05)
-        if p.isalive():
-            errs.append(f"{' '.join(argv)}: still running 60 s after /exit")
-        elif p.exitstatus not in (0, None):
-            errs.append(f"{' '.join(argv)}: exit code {p.exitstatus} after /exit, expected 0")
-        if "Traceback (most recent call last)" in text:
-            errs.append(f"{' '.join(argv)}: a traceback: {text[-1500:]}")
-    finally:
-        if p.isalive():
-            try:
-                p.terminate(True)
+                self.p.terminate(True)
             except Exception:  # noqa: BLE001
                 pass
+
+
+def console_run(argv: list, env: dict, cwd: str) -> list:
+    """Start the terminal app through a ConPTY console, see its prompt, /exit, check the exit code; [] when ok."""
+    c = Console(argv, env, cwd)
+    name, errs = " ".join(argv), []
+    try:
+        if not c.wait(ready, 120):
+            return [f"{name}: no prompt from the terminal app in 120 s ({c.evidence()})"]
+        time.sleep(1.5)
+        c.p.write("/exit\r")
+        if not c.wait(lambda _t: not c.p.isalive(), 60):
+            errs.append(f"{name}: still running 60 s after /exit ({c.evidence()})")
+        elif c.p.exitstatus not in (0, None):
+            errs.append(f"{name}: exit code {c.p.exitstatus} after /exit, expected 0 ({c.evidence()})")
+        if "Traceback (most recent call last)" in plain(c.text()):
+            errs.append(f"{name}: a traceback ({c.evidence()})")
+    finally:
+        c.close()
     return errs
 
 
@@ -111,6 +147,13 @@ def main() -> int:
     if os.name != "nt" or len(sys.argv) != 2:
         print("usage (Windows): <install>\\runtime\\python.exe packaging\\win_cli_smoke.py <install folder>")
         return 2
+    import threading
+
+    def watchdog():                              # the step's own time limit would end it with no word of why
+        time.sleep(600)
+        print("FAIL win cli smoke: still running after 10 minutes", flush=True)
+        os._exit(1)
+    threading.Thread(target=watchdog, daemon=True).start()
     inst = Path(sys.argv[1]).resolve()
     want = str(inst / "bin" / "meshpool.cmd").lower()
     tmp = Path(tempfile.mkdtemp(prefix="meshpool-cli-smoke-"))
@@ -128,6 +171,14 @@ def main() -> int:
             print(f"win cli smoke: {name} in {shell} -> {got or '(not found)'}: {'ok' if ok else 'FAIL'}", flush=True)
             if not ok:
                 errs.append(f"{name} in {shell} resolves to {got or 'nothing'}, expected {want}")
+    if not errs:                                 # Python starts in a console and prints, before the full-screen app
+        c = Console(["cmd.exe", "/d", "/c", "meshpool --version"], env, str(proj))
+        try:
+            if not c.wait(lambda t: "meshpool " in plain(t) and not c.p.isalive(), 90):
+                errs.append(f"meshpool --version in a console did not print its version and end in 90 s ({c.evidence()})")
+        finally:
+            c.close()
+        print(f"win cli smoke: meshpool --version in a console: {'ok' if not errs else 'FAIL'}", flush=True)
     if not errs:
         for argv in (["cmd.exe", "/d", "/c", "meshpool"],
                      ["powershell.exe", "-NoProfile", "-Command", "meshpool; exit $LASTEXITCODE"]):
