@@ -306,6 +306,29 @@ def _office_profile() -> str | None:
     return str(d)
 
 
+_PROFILE_SWEPT = [0.0]
+
+
+def _command_profile(parent: str) -> str:
+    """This command's own LibreOffice profile, inside the shared folder that the sandbox lets it write. Two sandboxed
+    commands that start soffice at once never share one: the second found the first one's lock and could not reach
+    that LibreOffice in another sandbox, so it exited with code 1 and made nothing (two chats, or sub-agents working
+    in parallel). LibreOffice makes the folder at its first start (about 0.2 s), so a command that never starts it
+    costs nothing. Folders more than two hours old are removed (about 0.5 MB each), at most every ten minutes."""
+    import time
+    import uuid
+    now = time.time()
+    if now - _PROFILE_SWEPT[0] > 600:
+        _PROFILE_SWEPT[0] = now
+        try:
+            for p in Path(parent).glob("cmd-*"):
+                if p.is_dir() and now - p.stat().st_mtime > 7200:
+                    shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            pass
+    return str(Path(parent) / f"cmd-{os.getpid()}-{uuid.uuid4().hex[:10]}")
+
+
 def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=None, mode: str | None = None,
          offline: bool = False, force: bool = False) -> list[str]:
     """argv, wrapped so it can only write where it should. Unchanged when the sandbox is off or unavailable (with a
@@ -344,7 +367,7 @@ def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=Non
                     out += ["--bind", w, w]
         prof = _office_profile()
         if prof:
-            out += ["--bind", prof, prof, "--setenv", "UserInstallation", Path(prof).as_uri()]
+            out += ["--bind", prof, prof, "--setenv", "UserInstallation", Path(_command_profile(prof)).as_uri()]
         if offline:                                     # last, so no bind above undoes them
             hd, hf = _hidden(root)
             for d in hd:
@@ -387,7 +410,8 @@ def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=Non
             if lk:
                 profile += "(deny file-write* " + "".join(f'(subpath "{p}")' for p in lk) + ")"
         if prof:
-            return ["sandbox-exec", "-p", profile, "/usr/bin/env", f"UserInstallation={Path(prof).as_uri()}"] + argv
+            return ["sandbox-exec", "-p", profile, "/usr/bin/env",
+                    f"UserInstallation={Path(_command_profile(prof)).as_uri()}"] + argv
         return ["sandbox-exec", "-p", profile] + argv
     _say("unavailable", unavailable_notice(plat))
     return argv
