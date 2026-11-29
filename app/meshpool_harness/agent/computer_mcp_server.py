@@ -364,11 +364,11 @@ def _need_control():
 
 
 # ---------- self-check: what is needed, what is missing -------------------------------------------------------------
-_MAC_SCREEN_FIX = ("Open System Settings > Privacy & Security > Screen Recording (macOS 15 and later: Screen & System "
-                   "Audio Recording; macOS 12 or older: System Preferences > Security & Privacy > Privacy), switch "
+_MAC_SCREEN_FIX = ("Open System Settings, Privacy & Security, Screen Recording (macOS 15 and later: Screen & System "
+                   "Audio Recording; macOS 12 or older: System Preferences, Security & Privacy, Privacy), switch "
                    "meshpool on, then quit and reopen meshpool.")
-_MAC_AX_FIX = ("Open System Settings > Privacy & Security > Accessibility (macOS 12 or older: System Preferences > "
-               "Security & Privacy > Privacy > Accessibility), switch meshpool on, then quit and reopen meshpool.")
+_MAC_AX_FIX = ("Open System Settings, Privacy & Security, Accessibility (macOS 12 or older: System Preferences, "
+               "Security & Privacy, Privacy, Accessibility), switch meshpool on, then quit and reopen meshpool.")
 
 
 def _have(module: str) -> bool:

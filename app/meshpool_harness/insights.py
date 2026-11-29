@@ -886,7 +886,7 @@ def _check_throttle(typ: str) -> None:
             t["throttled"] = True
             s["notices"].append({"type": typ, "ts": time.time(),
                                  "text": f"meshpool stopped “{LABELS[typ]}” suggestions: you accepted {b['accepted']} "
-                                         f"of {b['shown']}. Turn them back on in Settings > Features."})
+                                         f"of {b['shown']}. Turn them back on in Settings, Features."})
             _save_state(s)
 
 

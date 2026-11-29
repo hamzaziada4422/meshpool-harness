@@ -405,7 +405,7 @@ class Browser:
                                     executable_path=found["path"])
         except Exception as e:  # noqa: BLE001
             raise ToolFailed(f"Could not start {found['name']} ({found['path']}): {e}. Close any window that is "
-                             "using meshpool's profile folder, or choose meshpool's browser under Settings > Capabilities > Browser for browser use.")
+                             "using meshpool's profile folder, or choose meshpool's browser in Settings, Capabilities, Browser for browser use.")
         self.channel = "installed:" + found["key"]
 
     def _attach(self):
