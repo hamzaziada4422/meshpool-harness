@@ -1028,7 +1028,7 @@ def note(st: dict) -> str:
                          "and ask the user to add it, or write one and keep it with save_tool.")
     lines.append("Work toward the bar. End your reply with one last line: \"GOAL: READY\" when you believe every "
                  "criterion is met (an independent check will verify it), \"GOAL: CONTINUE\" and the next step if work "
-                 "remains, \"GOAL: NEEDS YOU: <one plain question>\" if only the user can unblock it, or "
+                 "remains, \"GOAL: NEEDS YOU: <one plain question>\" if only the user can unblock it (when you have ask_user, ask with it instead and go on with the answer), or "
                  "\"GOAL: BLOCKED: <what blocks you>\" if something outside your control stops you.")
     if converge_due(st):
         lines.append(converge_note(st))

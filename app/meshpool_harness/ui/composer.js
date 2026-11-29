@@ -24,7 +24,9 @@ function listPop({anchor, groups, footer = [], placeholder = "Search", search = 
   };
   const pick = i => { const it = flat[i]; if (!it || it.disabled) return; if (!it.keep) closePop(); it.fn?.(); };
   p.addEventListener("click", e => { const b = e.target.closest(".lp-i"); if (b) pick(+b.dataset.i); });
-  const mark = n => { const rows = $$(".lp-i", p); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); rows[act].scrollIntoView({block: "nearest"}); };
+  const mark = (n, quiet) => { const rows = $$(".lp-i", p); if (!rows.length) return; act = (n + rows.length) % rows.length; rows.forEach((r, i) => r.classList.toggle("act", i === act)); if (!quiet) rows[act].scrollIntoView({block: "nearest"}); };
+  // the pointer moves the one highlight the arrow keys move: a hovered row and a keyboard row are never shaded together
+  p.addEventListener("mousemove", e => { const b = e.target.closest(".lp-i"); if (!b || b.disabled) return; const i = $$(".lp-i", p).indexOf(b); if (i >= 0 && i !== act) mark(i, true); });
   p.addEventListener("keydown", e => {
     if (e.key === "ArrowDown") { e.preventDefault(); mark(act + 1); } else if (e.key === "ArrowUp") { e.preventDefault(); mark(act - 1); }
     else if (e.key === "Enter") { e.preventDefault(); pick(act); }

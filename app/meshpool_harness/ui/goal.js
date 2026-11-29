@@ -106,12 +106,20 @@
       card.innerHTML = `<div class="gc-head"><span class="gc-label">Goal</span><span class="gc-text" title="${e(g.goal)}">${e(g.goal)}</span>${scoreHTML(g)}</div>
         <div class="gc-row"><span class="gc-state" role="status">${e(stateWords(g))}</span><span class="gc-meta">${e(meta(g))}</span>${hist(g) ? `<span class="gc-hist" aria-label="Score history">${e(hist(g))}</span>` : ""}</div>
         ${resuming ? `<p class="gc-rs" role="status"></p>` : ""}
-        ${g.status === "paused" && g.question ? `<p class="gc-q">${e(g.question)}</p>` : ""}
+        ${g.status === "paused" && g.question ? `<p class="gc-q">${e(g.question)}</p>
+        <form class="gc-ans"><input class="gc-ansin" type="text" placeholder="Your answer" aria-label="Your answer to: ${e(g.question)}" autocomplete="off" maxlength="4000"><button class="btn sm primary" type="submit">Answer and continue</button></form>` : ""}
         ${g.status === "drafting" ? `<p class="gc-help">Writing a rubric for this goal. You can edit it before work starts.</p>` :
           editing ? editorHTML(g) : `<details class="gc-crit"${open ? " open" : ""}><summary>Criteria (${(g.rubric || []).length})</summary>${listHTML(g)}</details>`}
         <div class="gc-acts">${acts.join("")}</div>`;
       card.dataset.key = key;
       const det = card.querySelector(".gc-crit"); if (det) det.addEventListener("toggle", () => { card.dataset.open = det.open ? "1" : ""; });
+      // A goal paused on a question is answered here: the answer goes as a message, which carries the goal on.
+      const ans = card.querySelector(".gc-ans");
+      if (ans) ans.onsubmit = ev => {
+        ev.preventDefault(); const v = ans.querySelector(".gc-ansin").value.trim(); if (!v) { ans.querySelector(".gc-ansin").focus(); return; }
+        const inp = document.getElementById("input"); if (!inp || typeof sendNow !== "function") return;
+        inp.value = v; ans.querySelector("button").disabled = true; sendNow();
+      };
       for (const b of card.querySelectorAll("[data-gc]")) b.onclick = () => {
         const name = b.dataset.gc;
         if (name === "start") { clearTimeout(t); return op(cur, "start", {rubric: read(card)}); }   // no late edit after it

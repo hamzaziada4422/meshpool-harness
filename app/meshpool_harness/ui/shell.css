@@ -188,13 +188,14 @@
 .ctx .mi-c{color:var(--pool-text)}
 .ctx .mi.sel .mi-c{color:var(--pool-text)}
 .ctx .mnote{color:var(--ink-3);font-size:var(--fs-s)}
-.ctx .mhead{padding:8px 12px;color:var(--ink-3);font-size:var(--fs-s);border-radius:var(--r-m)}
+.ctx .mhead{padding:8px 12px 4px;color:var(--ink-3);font-size:var(--fs-xs);font-weight:500;line-height:16px;border-radius:var(--r-m)}
 .ctx.devmenu{min-width:260px;max-width:300px}
 .ctx.devmenu .mhead{color:var(--ink-2);line-height:1.4}.ctx.devmenu .mhead b{display:block;color:var(--ink);font-weight:500}
 .ctx.devmenu .conn{display:flex;align-items:center;gap:8px;color:var(--ink-3)}
 .ctx.devmenu small{display:block;color:var(--ink-3);margin-top:2px}
 .ctx .msep{margin:4px 2px}
-.ctx.modelmenu,.ctx.permmenu{min-width:300px}
+.ctx.modelmenu{min-width:300px}.ctx.permmenu{width:min(400px,calc(100vw - 16px));max-width:none}
+.ctx .mi.sel .ml{font-weight:500}.ctx .mi.sel .ml small{font-weight:400}
 .ctx.acctmenu{min-width:260px}
 .opt{border-radius:var(--r-m);min-height:36px}
 .pop .grp{padding:8px 12px 4px}
@@ -206,7 +207,7 @@
 .lp-l{overflow:auto;padding:8px;min-height:40px;flex:1}
 .lp .grp{padding:8px 8px 4px;font-size:var(--fs-xs);color:var(--ink-3)}
 .lp-i{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:none;border-radius:var(--r-m);padding:4px 8px;color:var(--ink);font-size:var(--fs-m);text-align:left;cursor:pointer}
-.lp-i:hover,.lp-i.act{background:var(--hover)}
+.lp-i.act{background:var(--hover)}.lp-i:focus-visible{outline:none}
 .lp-ic{display:inline-grid;color:var(--ink-2);flex:none}.lp-ic svg{width:16px;height:16px}
 .lp-t{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-t small{color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
 .lp-ck{color:var(--pool-text);display:inline-grid}
@@ -513,3 +514,13 @@
 .pv-name{flex:0 1 auto;min-width:72px}
 @media (max-width:1100px){.pv-type{display:none}}
 .gcard.art .gm small.gwhere{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Dropdowns (native select): one look everywhere, the same thin chevron as the menus (in the muted ink of each theme),
+   a hover border and the keyboard focus ring. The list itself stays the system's own. */
+select:not([multiple]):not([size]){appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23686868' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-position:right 12px center;background-size:16px 16px;background-repeat:no-repeat;transition:border-color var(--t-hover) var(--ease)}
+:root[data-theme="dark"] select:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e94' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) select:not([multiple]):not([size]){background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e94' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}}
+select:not([multiple]):not([size]):hover{border-color:var(--ink-3)}
+select:not([multiple]):not([size]):focus{outline:none;border-color:var(--focus)}
+.kbdnav select:not([multiple]):not([size]):focus{box-shadow:0 0 0 3px var(--pool-soft)}
+select:not([multiple]):not([size]):disabled{cursor:default;opacity:.55}

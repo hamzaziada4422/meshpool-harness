@@ -24,6 +24,7 @@ function routeMenu(anchor) {
   m._close = shut;
   setTimeout(() => { if (m.isConnected) document.addEventListener("mousedown", close); }, 0);
   m.addEventListener("keydown", e => { if (e.key === "Escape") shut(); });
+  m.addEventListener("mousemove", e => { const b = e.target.closest("button"); if (b && document.activeElement !== b) b.focus({preventScroll: true}); });
   m.querySelectorAll("button").forEach(b => b.onclick = async () => {
     shut();
     const c = S.cur; if (!c) return;
@@ -545,7 +546,8 @@ function browseFolder(start, opts = {}) {
       $("#fbSel", sc).textContent = off ? "Click a folder to choose it" : `Selected: ${nm}`;
       b.disabled = off; b.textContent = off ? "Choose a folder" : isHome ? "Use the whole home folder" : `Use ${nm}`;
     };
-    const mark = n => { const it = items(); if (!it.length) return; act = Math.max(0, Math.min(it.length - 1, n)); it.forEach((b, k) => b.classList.toggle("act", k === act)); it[act].scrollIntoView({block: "nearest"}); };
+    const mark = (n, quiet) => { const it = items(); if (!it.length) return; act = Math.max(0, Math.min(it.length - 1, n)); it.forEach((b, k) => b.classList.toggle("act", k === act)); if (!quiet) it[act].scrollIntoView({block: "nearest"}); };
+    $("#fbList", sc)?.addEventListener("mousemove", e => { const b = e.target.closest("button"); const i = b ? items().indexOf(b) : -1; if (i >= 0 && i !== act) mark(i, true); });
     // New folder: the name is typed in the row at the bottom (same size as before, so the dialog does not change shape);
     // Enter makes the folder in the folder shown and goes into it, Esc puts the row back.
     const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? "Create" : "New folder"; if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else $("#fbList", sc).focus(); };
@@ -964,6 +966,13 @@ function openPop(anchor, html, {above = true, width} = {}) {
   closePop();
   const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
   document.body.appendChild(p);
+  // One highlighted row: the pointer moves the same .act the arrow keys move, so a hovered row and a keyboard row are
+  // never shaded together.
+  p.addEventListener("mousemove", e => {
+    const b = e.target.closest(".opt"); if (!b || b.classList.contains("act") || b.disabled) return;
+    $$(".opt.act", p).forEach(x => x.classList.toggle("act", false)); b.classList.add("act");
+    if (p.classList.contains("inline")) S.popAct = $$(".opt", p).indexOf(b);
+  });
   p._place = () => {
     const r = anchor.getBoundingClientRect();
     p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, r.left)) + "px";
@@ -2058,18 +2067,20 @@ function questionEv(ev, add) {
 // The card sits in the transcript like any message. Rows are full width; 1-9 pick a row, arrows move, Enter on a chosen row
 // sends. Answered, it folds into one line (its height eases down, so nothing jumps).
 const qId = ev => "q-" + String(ev.id).replace(/[^\w-]/g, "");
+// The choice mark on the left of a row: a radio (one answer) or a checkbox (any number); its tick shows when chosen.
+const QIND = `<span class="qind" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-9"/></svg></span>`;
 const QCHECK = `<svg class="qck" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
 function questionCard(ev, add) {
   const qs = ev.questions || [], cid = qId(ev), many = qs.length > 1;
   const html = qs.map((q, i) => {
     const multi = !!q.multi, opts = q.options || [], role = multi ? "checkbox" : "radio";
     return `<fieldset class="qq" data-i="${i}" data-multi="${multi ? 1 : 0}">
-      <legend>${q.header ? `<span class="qchip">${esc(q.header)}</span>` : ""}<span class="qtext">${esc(q.question)}</span>${multi ? `<span class="qhint">Choose any</span>` : ""}</legend>
-      <div class="qopts" role="${multi ? "group" : "radiogroup"}" aria-label="${esc(q.question)}">${opts.map((o, k) => `<button type="button" class="qopt" role="${role}" aria-checked="${o.recommended ? "true" : "false"}" data-l="${esc(o.label)}"><span class="qk">${k + 1}</span><span class="qbody"><span class="ql">${esc(o.label)}${o.recommended ? `<span class="qrec">Recommended</span>` : ""}</span>${o.description ? `<span class="qd">${esc(o.description)}</span>` : ""}</span>${QCHECK}</button>`).join("")}
-        <label class="qopt qother" data-other="1"><span class="qk">${opts.length + 1}</span><span class="qbody"><input type="text" placeholder="Other: type your own answer" aria-label="Your own answer to: ${esc(q.question)}" autocomplete="off"></span>${QCHECK}</label>
+      <legend>${q.header || many ? `<span class="qchip">${esc(q.header || "")}${many ? `<span class="qof">${i + 1} of ${qs.length}</span>` : ""}</span>` : ""}<span class="qtext">${esc(q.question)}</span>${multi ? `<span class="qhint">Select all that apply</span>` : ""}</legend>
+      <div class="qopts" role="${multi ? "group" : "radiogroup"}" aria-label="${esc(q.question)}">${opts.map((o, k) => `<button type="button" class="qopt" role="${role}" aria-checked="${o.recommended ? "true" : "false"}" data-l="${esc(o.label)}">${QIND}<span class="qbody"><span class="ql">${esc(o.label)}${o.recommended ? `<span class="qrec">Recommended</span>` : ""}</span>${o.description ? `<span class="qd">${esc(o.description)}</span>` : ""}</span><kbd class="qk">${k + 1}</kbd></button>`).join("")}
+        <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="Something else" aria-label="Your own answer to: ${esc(q.question)}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
       </div></fieldset>`;
   }).join("");
-  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or type a reply in the message box." : ""}</span><button type="button" class="btn primary qsend">${many ? "Send answers" : "Continue"}</button></div></div>`, "qcard");
+  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span><button type="button" class="btn primary qsend">${many ? "Send answers" : "Continue"}</button></div></div>`, "qcard");
   d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", "A question from the agent"); d.dataset.n = qs.length;
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });

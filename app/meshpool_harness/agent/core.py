@@ -3896,6 +3896,7 @@ class Agent:
         drop = self._dropped()
         if drop:
             names = [n for n in names if n not in drop]
+        names = self._with_goal_ask(names)               # the light chat set above leaves it out
         ms = ([x for x in self.mcp.schemas()
                if not x["function"]["name"].replace("-", "_").startswith("mcp__meshpool_web__")
                and not x["function"]["name"].endswith("run_subtasks")   # delegate_task instead
@@ -3973,7 +3974,18 @@ class Agent:
         if self._cap_offered() and not (self._codex() and self._c171()):
             drop = self._dropped()
             names = names + [n for n in CAP_TOOLS if n not in names and n not in drop]
-        return names
+        return self._with_goal_ask(names)
+
+    def _with_goal_ask(self, names: list) -> list:
+        """0.0.22: a goal turn someone can answer always carries ask_user, at the end of the list. The light chat set and
+        the Codex routes had none, so a goal that needed the user wrote its questions as text and paused, with no card
+        to answer them on."""
+        if not getattr(self, "goal_active", False) or "ask_user" in names or "ask_user" in self._dropped():
+            return names
+        live = getattr(self, "interactive", False)
+        if not (getattr(self, "ask", None) or (live() if callable(live) else live)):
+            return names
+        return names + ["ask_user"]
 
     def _tool_names_base(self) -> list:
         if self._codex():
