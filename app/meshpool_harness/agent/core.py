@@ -3904,7 +3904,8 @@ class Agent:
                         and not (getattr(self, "chat_mode", False)                 # Chat mode keeps the reader
                                  and x["function"]["name"].endswith("__read_document")))]
               if self.mcp else [])             # a Code chat gets the office tools once a message asks for a file
-        out = (T.schemas(names) + self._lazy_apply(ms))[:128]    # no endpoint takes more than 128 tools
+        shown = self._lazy_apply(ms)
+        out = (T.schemas(names) + shown + self._run_code_schema(shown, names))[:128]   # no endpoint takes more than 128
         defn = getattr(self, "_as_agent", None)
         if defn and defn.get("tools"):            # meshpool --agent NAME: only the tools its definition names
             from meshpool_harness.agent import subagents as SA
@@ -3912,6 +3913,17 @@ class Agent:
             self._only_names = keep
             out = [x for x in out if x["function"]["name"] in keep]
         return out
+
+    def _run_code_schema(self, shown: list, names: list) -> list:
+        """[run_code] (agent/codemode.py) when this chat offers MCP tools and may run commands; it can call exactly
+        the MCP tools shown here. Last in the list, so the cached prefix of the request stays the same."""
+        self._run_code_tools = []
+        if not shown or not self.mcp or "bash" not in names or \
+                os.environ.get("MH_CODE_MODE", "1") in ("0", "off", "false", "no"):
+            return []
+        from meshpool_harness.agent import codemode as CM
+        self._run_code_tools = shown
+        return [CM.schema(CM.catalog(self.mcp, shown))]
 
     def as_agent(self, name: str) -> dict:
         """Work as one of the user's saved sub-agents for this session: its instructions, tools and model."""
@@ -7843,6 +7855,10 @@ class Agent:
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
+        if name == "run_code":                 # a program: allowed or asked for exactly as the same code run with python3
+            code = str(args.get("code") or "")  # through bash (each MCP call inside it is checked again, on its own)
+            return self._permit("bash", {"command": "python3 - <<'MESHPOOL_RUN_CODE'\n" + code + "\nMESHPOOL_RUN_CODE"},
+                                True)
         own_name, own_args = name, args
         if name in ("shell", "exec_command"):
             key = "command" if name == "shell" else "cmd"
@@ -8248,6 +8264,9 @@ class Agent:
                             "smaller edits.")
         elif name == MA.FIND and not self.plan:
             pass                                       # connected-tool lookup (mcp_assist): no schema to validate
+        elif name == "run_code" and not self.plan and getattr(self, "_run_code_tools", None):
+            if not isinstance(args.get("code"), str) or not args["code"].strip():   # its schema is made per chat
+                bad = ToolError("run_code needs code: the Python program to run.")
         elif not is_mcp:
             try:
                 args = validate(name, raw, self._tool_names() + (
@@ -8312,6 +8331,9 @@ class Agent:
             elif name == "delegate_task":
                 from meshpool_harness.agent import delegate as DL
                 out, ok = DL.run_tool(self, args)      # not _wait: on Stop it returns the finished reports
+            elif name == "run_code":
+                from meshpool_harness.agent import codemode as CM
+                out, ok = CM.run(self, args.get("code"), args.get("timeout"), getattr(self, "_run_code_tools", None))
             elif is_mcp and name.endswith("run_subtasks"):
                 out, err = self._run_subtasks(name, args)
                 ok = not err
