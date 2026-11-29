@@ -30,7 +30,7 @@ PY_WORDS = ("codec", "ordinal", "Error", "Exception", "No module named", "#x0000
 
 
 @pytest.fixture(autouse=True)
-def _restore_process_env():
+def _restore_process_env(monkeypatch):
     """load_into_env writes the saved settings straight into os.environ (MESHPOOL_BASE_URL and the rest), and
     config.SHELL and config._INJECTED are module state. Put all of it back after each test, or an app started by a
     later test in the same process inherits the real endpoint instead of its own mock."""
@@ -38,6 +38,7 @@ def _restore_process_env():
     from meshpool_harness import config as C
     env, shell, injected = dict(os.environ), dict(C.SHELL), set(C._INJECTED)
     yield
+    monkeypatch.undo()          # first: its undo would otherwise run last and put back a value load_into_env wrote
     os.environ.clear()
     os.environ.update(env)
     C.SHELL.clear()

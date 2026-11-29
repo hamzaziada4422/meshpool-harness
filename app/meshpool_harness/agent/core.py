@@ -5050,8 +5050,12 @@ class Agent:
                                 "user, say so in one line and end your turn.")})
                             continue
                     steps = list(getattr(self, "_turn_steps", None) or [])
+                    # B9's nudge is a finish check: MH_FINISH_CHECK=0 turns it off, and on the office route, whose own
+                    # finish check already answers a failed check, so does MH_OFFICE_FINISH_CHECK=0
                     if (steps and not any(steps) and not g.get("fail_nudged") and not self.plan and not tools_off
-                            and not self._pace_wrapped and claims_done(final)):
+                            and not self._pace_wrapped and claims_done(final)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
+                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")):
                         g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
                         self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
                         continue
