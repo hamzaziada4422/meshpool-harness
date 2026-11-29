@@ -531,9 +531,10 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False) -> 
         if title and title != meta.get("title"):
             write_meta(sid, title=title, auto_title=True)
             return title
-        if not title and reset and meta.get("auto_title") and meta.get("title"):
+        rt = meta.get("reply_title") or ""            # the title the first reply gave (_title_after_reply)
+        if not title and reset and meta.get("auto_title") and meta.get("title") and meta["title"] != rt:
             # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
-            write_meta(sid, title="", auto_title=False)        # the view shows the first message's title again
+            write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
             return ""
     except Exception:  # noqa: BLE001 - a title is never worth breaking the turn
         pass
@@ -578,6 +579,60 @@ def nice_title(text: str) -> str:
                 else t[:48]                            # a file name is kept whole
         t = cut.rstrip(" ,;:") + ("…" if cut != t else "")
     return t[0].upper() + t[1:]
+
+
+_WORD = re.compile(r"[^\W_]+")
+# How a reply often opens before it says anything: "Sure!", "Of course,", "Here's", "Got it."
+_REPLY_OPENER = re.compile(r"^(?:sure(?: thing)?|of course|okay|ok|got it|certainly|absolutely|great|no problem|alright|"
+                           r"all right|yes|done|thanks|thank you|happy to help|here(?:['’]s| is| are)|below is|"
+                           r"(?:hi|hello|hey)(?: there)?)\b[\s,.!:;-]*", re.I)
+
+
+def thin_message(text: str) -> bool:
+    """A first message too short to name a chat ("Ok", "hi", "yes please"): fewer than three words once greetings and
+    skill names are out."""
+    t = nice_title(text)
+    return t == "New chat" or len(_WORD.findall(t)) < 3
+
+
+def reply_title(first: str, reply: str) -> str:
+    """The chat's title once its first reply is in (CXO U-H4). A first message that says what the chat is about keeps
+    its title (returns ""). A thin one ("Ok") is named from the reply: its first heading, else its first sentence that
+    is not a question or a greeting, without "Sure, here is". "" when the reply has no such line either."""
+    if not thin_message(first):
+        return ""
+    text = re.sub(r"```.*?```", " ", str(reply or ""), flags=re.S)
+    head = re.search(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", text, re.M)
+    cands = [head.group(1)] if head else []
+    for para in [p for p in re.split(r"\n\s*\n", text) if p.strip()][:3]:
+        line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", para.strip().splitlines()[0])
+        cands += re.split(r"(?<=[.!?])\s+", line)[:4]
+    for c in cands:
+        c = re.sub(r"[*_`]+|\[([^\]]*)\]\([^)]*\)", lambda m: m.group(1) or "", c).strip()
+        if not c or c.rstrip().endswith("?"):
+            continue
+        for _ in range(3):
+            c = _REPLY_OPENER.sub("", c, count=1).strip()
+        t = nice_title(c) if c else ""
+        if t and t != "New chat" and len(_WORD.findall(t)) >= 2:
+            return t
+    return ""
+
+
+def dedupe_titles(rows: list) -> list:
+    """Chats with the same title read "Ok", "Ok (2)", "Ok (3)" in the list, oldest first, so Recents never shows two
+    rows that look the same (CXO U-H4). A name the user gave is left as it is."""
+    seen: dict[str, list] = {}
+    for r in rows:
+        if not r.get("renamed") and r.get("title"):
+            seen.setdefault(str(r["title"]).strip().lower(), []).append(r)
+    for group in seen.values():
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda r: (float(r.get("created") or 0), str(r.get("id"))))
+        for n, r in enumerate(group[1:], start=2):
+            r["title"] = f"{r['title']} ({n})"
+    return rows
 
 
 # Chats running a turn, by folder. Undo compares the folder before and after a turn, so it cannot tell this chat's
@@ -2002,6 +2057,7 @@ class Session:
                             AR.register(str(root / o["path"]), self.id, incognito=self.incognito)
                         except Exception:  # noqa: BLE001 - one file the registry refuses never skips the title
                             pass
+                self._title_after_reply()
                 self._retitle(None, evs)
         except Exception:  # noqa: BLE001
             pass
@@ -2440,6 +2496,29 @@ class Session:
             self._retitle(turns)
         except Exception:  # noqa: BLE001
             pass
+
+    def _title_after_reply(self) -> str:
+        """Once, after the first reply: a chat whose first message was too thin to name it ("Ok") is named from that
+        reply (reply_title). Never over a name the user gave or a title already set; a file the chat makes later
+        still renames it (_retitle). Returns the new title, or ""."""
+        if self.incognito:
+            return ""
+        try:
+            meta = read_meta(self.id)
+            if meta.get("renamed") or meta.get("title") or meta.get("reply_titled"):
+                return ""
+            with self.lock:
+                first = next((str(e.get("text") or "") for e in self.events if e.get("type") == "user"), "")
+                reply = next((str(e.get("text") or "") for e in self.events if e.get("type") == "assistant"
+                              and not e.get("look") and str(e.get("text") or "").strip()), "")
+            if not reply:
+                return ""
+            title = reply_title(getattr(self.agent, "title", "") or first, reply)
+            named = {"title": title, "auto_title": True, "reply_title": title} if title else {}
+            write_meta(self.id, reply_titled=True, **named)
+            return title
+        except Exception:  # noqa: BLE001 - a title is never worth breaking the turn
+            return ""
 
     def _retitle(self, turns: list | None = None, evs: list | None = None, reset: bool = False) -> str:
         """Name the chat after what it made, from every turn's checkpoint (the files really added) and this turn's
@@ -4106,6 +4185,7 @@ def list_dirty() -> None:
 def _decorate(r: dict, m: dict, legacy: dict, live_pids: set) -> dict:
     r["title"] = m.get("title") or r["title"]
     r["pinned"], r["archived"] = bool(m.get("pinned")), bool(m.get("archived"))
+    r["renamed"] = bool(m.get("renamed"))         # a name the user gave: never given a "(2)" in the list
     r["unread"] = bool(m.get("unread")) and r.get("state") not in ("working", "waiting")
     r["scheduled"] = bool(m.get("scheduled"))
     r["pr"] = m.get("pr") or None                 # the pull request last seen for this session (the row's icon and card)
@@ -4153,7 +4233,8 @@ def _disk_rows() -> tuple:
                 if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
                     continue
                 row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
-                       "updated": d.get("updated", 0), "state": "saved", "kind": d.get("kind") or "code",
+                       "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
+                       "kind": d.get("kind") or "code",
                        "harness": HR.LEGACY.get(d.get("harness") or "", d.get("harness") or "meshpool-code"),
                        "model": d.get("model"),
                        "imported": (d.get("imported") or {}).get("source", "")}
@@ -4198,10 +4279,12 @@ def listing() -> list:
             continue
         r = {"id": sid, "title": nice_title(s.agent.title or "New chat"), "workdir": s.workdir,
              "updated": time.time() if s.state != "idle" else rows.get(sid, {}).get("updated", time.time()),
-             "state": s.state, "kind": s.kind, "harness": s.harness["id"]}
+             "state": s.state, "kind": s.kind, "harness": s.harness["id"],
+             "created": getattr(s.agent, "created", 0) or 0}
         rows[sid] = _decorate(r, m, legacy, live_pids)
         rows[sid].pop("_m", None)
-    return sorted(rows.values(), key=lambda r: -r["updated"])        # P-07: no cap; the page asks for a window (limit, offset)
+    # P-07: no cap; the page asks for a window (limit, offset)
+    return dedupe_titles(sorted(rows.values(), key=lambda r: -r["updated"]))
 
 
 def listing_page(limit: int = 0, offset: int = 0) -> dict:
