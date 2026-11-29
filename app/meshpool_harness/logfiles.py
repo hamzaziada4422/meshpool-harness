@@ -9,6 +9,7 @@ import logging
 import logging.handlers
 import os
 import threading
+import time
 from pathlib import Path
 
 MAX_BYTES = 5_000_000
@@ -18,8 +19,10 @@ BACKUPS = 3
 class RotatingFile:
     encoding = "utf-8"
 
-    def __init__(self, path, max_bytes: int = MAX_BYTES, backups: int = BACKUPS):
+    def __init__(self, path, max_bytes: int = MAX_BYTES, backups: int = BACKUPS, stamp: bool = False):
         self.path = Path(path)
+        self.stamp = stamp                             # each line starts with the local time (app.log: audit B7)
+        self._bol = True
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._h = logging.handlers.RotatingFileHandler(self.path, maxBytes=max_bytes, backupCount=backups,
                                                        encoding="utf-8", errors="replace")
@@ -34,6 +37,8 @@ class RotatingFile:
         if isinstance(s, bytes):
             s = s.decode("utf-8", "replace")
         with self._lock:
+            if self.stamp:
+                s = self._stamped(s)
             try:
                 # One record is never split by the handler, so a big write (a pump that fell behind reads up to 64 KB at
                 # once) would make a file larger than max_bytes: cut it into pieces that each fit.
@@ -42,6 +47,16 @@ class RotatingFile:
             except Exception:  # noqa: BLE001 - a full disk must not crash the app
                 return 0
         return len(s)
+
+    def _stamped(self, s: str) -> str:
+        now = time.strftime("%Y-%m-%d %H:%M:%S%z ")
+        out = []
+        for piece in s.splitlines(keepends=True):
+            if self._bol:
+                out.append(now)
+            out.append(piece)
+            self._bol = piece.endswith("\n")
+        return "".join(out)
 
     def flush(self) -> None:
         with self._lock:
@@ -68,11 +83,41 @@ class RotatingFile:
                 pass
 
 
+def scrub_lines(path, needle: str = "?k=", backups: int = BACKUPS) -> int:
+    """Remove every line that contains needle from a log and its rotated copies (path.1, path.2, ...). Older builds
+    wrote the app's one-time access link (http://127.0.0.1:PORT/?k=...) into app.log, which any local process may
+    read (audit 0.0.21, B8). Returns how many lines were removed, or -1 when a file could not be rewritten. Call it
+    before anything writes to the log."""
+    from meshpool_harness import fsio
+    removed = 0
+    p = Path(path)
+    for f in [p] + [p.with_name(f"{p.name}.{i}") for i in range(1, backups + 1)]:
+        try:
+            raw = f.read_bytes()
+        except OSError:
+            continue
+        if needle.encode() not in raw:
+            continue
+        lines = raw.splitlines(keepends=True)
+        keep = [ln for ln in lines if needle.encode() not in ln]
+        try:
+            fsio.atomic_write_bytes(f, b"".join(keep))
+        except OSError:                    # Windows: the launcher holds app.log open, so rewrite it in place
+            try:
+                with open(f, "r+b") as fh:
+                    fh.write(b"".join(keep))
+                    fh.truncate()
+            except OSError:
+                return -1
+        removed += len(lines) - len(keep)
+    return removed
+
+
 class PipedLog:
     """stderr=PipedLog(path) for subprocess.Popen: call release() once the child has started, close() when it is done."""
 
-    def __init__(self, path, max_bytes: int = MAX_BYTES, backups: int = BACKUPS):
-        self.sink = RotatingFile(path, max_bytes, backups)
+    def __init__(self, path, max_bytes: int = MAX_BYTES, backups: int = BACKUPS, stamp: bool = False):
+        self.sink = RotatingFile(path, max_bytes, backups, stamp=stamp)
         self.path = self.sink.path
         self._r, self._w = os.pipe()
         self._wopen = True

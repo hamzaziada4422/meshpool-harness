@@ -7,7 +7,8 @@ Since 0.0.16 the app page carries the token only for the launch key the app prin
   log=...                    the app's own log file, when the script started the app itself
   MESHPOOL_UI_LOG            one app log file
   MESHPOOL_UI_LOGS           a folder of app-PORT.log files (testkit/run_all.sh)
-An app started with MH_UI_OPEN_PAGE=1 (tests only) needs no key.
+An app started with MH_UI_OPEN_PAGE=1 (tests only) needs no key. Since 0.0.22 the key is printed only to a terminal;
+an app whose output goes to a log prints it there only with MESHPOOL_PRINT_LAUNCH_URL=1 (test scripts set it).
 """
 from __future__ import annotations
 
