@@ -13,7 +13,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from meshpool_harness.agent.mcp_stdio import Tool, serve
+from meshpool_harness.agent.mcp_stdio import Tool, private_args, serve
 
 
 def current_time(utc_offset_hours: float = 0) -> str:
@@ -46,7 +46,10 @@ SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build",
 
 
 def project_stats(path: str = ".") -> str:
-    root = Path(path).expanduser().resolve()
+    # one process serves every chat: a relative path is in the calling chat's folder (_project), not the process's
+    base = private_args().get("_project") or os.environ.get("MESHPOOL_PROJECT") or os.getcwd()
+    root = Path(path).expanduser()
+    root = (root if root.is_absolute() else Path(base) / root).resolve()
     if not root.is_dir():
         raise ValueError(f"not a folder: {root}")
     files, lines = Counter(), Counter()

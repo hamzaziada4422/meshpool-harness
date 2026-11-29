@@ -4530,7 +4530,8 @@ def mcp_info() -> dict:
         err = ""
     except ValueError as e:
         servers, err = [], f"mcp.json is not valid JSON: {e}"
-    return {"path": str(path), "text": text, "servers": servers, "error": err}
+    # the helper processes running now (one per shared server, not one per chat): for a debug view and bug reports
+    return {"path": str(path), "text": text, "servers": servers, "error": err, "running": M.live_processes()}
 
 
 def _test_server(name: str, spec: dict) -> dict | None:

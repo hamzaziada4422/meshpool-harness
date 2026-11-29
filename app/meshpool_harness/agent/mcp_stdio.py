@@ -155,11 +155,18 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
     running: dict = {}                                   # request id -> Event, set on notifications/cancelled
     rin, wout = _protocol_streams() or (None, None)
 
+    gone = threading.Event()                             # the client closed its end: nothing more can be sent
+
     def reply(obj):
+        if gone.is_set():
+            return
         with out_lock:
             out = wout or sys.stdout
-            out.write(json.dumps(obj) + "\n")
-            out.flush()
+            try:
+                out.write(json.dumps(obj) + "\n")
+                out.flush()
+            except (BrokenPipeError, ConnectionResetError, ValueError, OSError):
+                gone.set()                               # the app closed the pipe (chat closed, app quit)
 
     def handle(msg: dict):
         m, rid = msg.get("method"), msg.get("id")
@@ -224,16 +231,38 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             return reply({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": str(e)}})
         reply({"jsonrpc": "2.0", "id": rid, "result": res})
 
-    for line in (rin or sys.stdin):
-        line = line.strip()
-        if not line:
+    try:
+        for line in (rin or sys.stdin):
+            if gone.is_set():
+                break
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+                continue
+            if not isinstance(msg, dict):
+                reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}})
+                continue
+            threading.Thread(target=handle, args=(msg,), daemon=True).start()
+    except (KeyboardInterrupt, BrokenPipeError, ConnectionResetError):
+        pass                                             # stopped (Ctrl+C, app quit) or the app closed the pipe
+    _quiet_exit(wout)
+
+
+def _quiet_exit(wout) -> None:
+    """Close the reply pipe without a "BrokenPipeError" or "Exception ignored" message when the app already closed
+    its end: the server's log then ends with its last real line, not a traceback."""
+    import os
+    for f in (wout, sys.stdout):
+        if f is None:
             continue
         try:
-            msg = json.loads(line)
-        except ValueError:
-            reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
-            continue
-        if not isinstance(msg, dict):
-            reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}})
-            continue
-        threading.Thread(target=handle, args=(msg,), daemon=True).start()
+            f.flush()
+        except (BrokenPipeError, ValueError, OSError):
+            try:
+                os.dup2(os.open(os.devnull, os.O_WRONLY), f.fileno())
+            except (OSError, ValueError, AttributeError):
+                pass

@@ -23,6 +23,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import weakref
 from pathlib import Path
 
 from meshpool_harness import __version__ as _VERSION
@@ -440,8 +441,57 @@ def is_cold_start(spec: dict) -> bool:
     return cmd in _RUNNERS and not spec.get("url")
 
 
+_LIVE: "weakref.WeakSet" = weakref.WeakSet()      # every _Stdio started, for live_processes()
+
+
+def live_processes() -> list[dict]:
+    """The MCP server processes this app has running now: [{name, pid}]. /api/mcp reports them (a debug view, bug
+    reports), and a test counts them across chats."""
+    out = []
+    for t in list(_LIVE):
+        try:
+            if t.p.poll() is None:
+                out.append({"name": t.name, "pid": t.p.pid})
+        except Exception:  # noqa: BLE001 - a process that is going away
+            pass
+    return sorted(out, key=lambda r: (r["name"], r["pid"]))
+
+
+def _builtin(spec: dict) -> str:
+    """The built-in module a spec runs ("web_mcp_server"...), or ""."""
+    if spec.get("command") not in ("python", "python3", "py", sys.executable):
+        return ""
+    for a in (str(a) for a in (spec.get("args") or [])):
+        if a.startswith("meshpool_harness.agent.") and a.endswith("_mcp_server"):
+            return a.rsplit(".", 1)[1]
+    return ""
+
+
+def computer_unavailable() -> str:
+    """Why computer use cannot work on this computer now, or "" when it can (or when that cannot be told: a check
+    that could not run, or a permission macOS would not report, does not keep it off)."""
+    try:
+        from meshpool_harness.agent import computer_mcp_server as CU
+        st = CU.computer_status()
+    except Exception:  # noqa: BLE001 - never keep a server off because the check itself broke
+        return ""
+    if st.get("ready"):
+        return ""
+    if not st.get("supported", True) or any(i.get("ok") is False for i in st.get("items") or []):
+        return str(st.get("summary") or "Computer use is not ready on this computer.")
+    return ""
+
+
+def _eof_grace() -> float:
+    try:
+        return max(0.0, float(os.environ.get("MH_MCP_EOF_S", "1.5")))
+    except ValueError:
+        return 1.5
+
+
 class _Stdio:
     def __init__(self, name: str, spec: dict, log_dir: Path, roots: list[str]):
+        self.name = name
         cmd = spec["command"]
         if cmd in ("python", "python3", "py"):
             cmd = sys.executable                          # the same Python Meshpool runs on
@@ -478,8 +528,11 @@ class _Stdio:
                            + (" (install Node.js from nodejs.org)" if spec["command"] in ("npx", "node") else "")
                            + (" (install uv from docs.astral.sh/uv)" if spec["command"] in ("uvx", "uv") else ""))
         self.err.release()
+        _LIVE.add(self)
         self.roots = roots
-        self.grace = 6.0 if any("browser_mcp_server" in str(a) for a in args) else 0.0   # time to exit on EOF
+        # time to exit on EOF before it is stopped: the browser closes its window (which saves sign-ins); the others
+        # end their read loop at once, so a clean exit costs nothing and leaves no KeyboardInterrupt in their logs
+        self.grace = 6.0 if any("browser_mcp_server" in str(a) for a in args) else _eof_grace()
         self.pending: dict[int, dict] = {}
         self.cv = threading.Condition()
         self.alive = True
@@ -614,20 +667,21 @@ class _Stdio:
             self.p.stdin.close()
         except Exception:  # noqa: BLE001
             pass
-        if self.grace:                       # the browser server closes its window on EOF, which saves sign-ins
+        if self.grace:                       # EOF first: a server that ends its read loop exits cleanly
             try:
                 self.p.wait(timeout=self.grace)
             except Exception:  # noqa: BLE001
                 pass
-        if os.name == "nt":
+        if os.name == "nt" and self.p.poll() is None:
             # taskkill /T finds the children (npx -> node, uvx -> python, a .cmd's child) through the leader, so it
             # has to run while the leader is still alive: terminate() first left the whole tree running.
             kill_tree(self.p)
-        try:
-            self.p.terminate()
-            self.p.wait(timeout=3)
-        except Exception:  # noqa: BLE001
-            pass
+        if self.p.poll() is None:            # it did not exit on EOF: stop it
+            try:
+                self.p.terminate()
+                self.p.wait(timeout=3)
+            except Exception:  # noqa: BLE001
+                pass
         kill_tree(self.p)                    # npx, uvx and scripts start children: end the whole tree
         try:
             self.p.wait(timeout=3)
@@ -885,13 +939,18 @@ def _sse_spec(spec: dict) -> bool:
 # start its own: five chats, five processes, each importing its libraries at once. Now chats on the same folder share
 # one process; it starts on the first tool call (the tool list comes from a cache on disk), a chat that closes lets
 # go of it, and one nobody has used for MH_MCP_IDLE_S seconds (60) is stopped and starts again on the next call.
-# Browser and computer servers keep per-chat state (pages, the screen), so they stay one process per chat. An app
+# The browser server keeps per-chat state (pages, sign-ins), so it stays one process per chat. An app
 # chat's browser (MH_CHAT_ID in its env, so its key is its own) is pooled too, only to start on its first call instead
 # of when the chat opens; it is never stopped for being idle (it would lose the pages and sign-ins), only when the chat
 # closes. The app's office and assistant servers serve every chat from one process: the chat's folder and id go with
 # each call (_project, _chat), not in the process's environment, which would make one process per chat again.
+# The web, tools and computer-use servers hold nothing per chat (computer use drives the one screen and mouse, one
+# call at a time), so one process serves every chat in every folder (_APP_WIDE). Computer use is not started at all
+# while it cannot work (computer_status: not supported, or a permission is refused): a chat that opened while Screen
+# Recording was off used to start a process of its own that could do nothing (seven of them, 0.0.21).
 
-_STATEFUL = ("browser", "computer")
+_STATEFUL = ("browser",)
+_APP_WIDE = ("web_mcp_server", "demo_mcp_server", "computer_mcp_server")
 _POOL: dict[str, "_Entry"] = {}
 _PLOCK = threading.Lock()
 _REAPER: list = []
@@ -1159,6 +1218,8 @@ class Server:
         self.timed_out = False                 # the start only ran out of time: not a verdict on the server
 
     def _stateful(self) -> bool:
+        if _builtin(self.spec) in _APP_WIDE:
+            return False
         return any(w in self.name.lower() for w in _STATEFUL)
 
     def _poolable(self) -> bool:
@@ -1546,6 +1607,10 @@ class Manager:
             s = Server(name, self._with_chat(spec), log_dir, self.roots)
             s.get_model = lambda: self.model() if callable(self.model) else self.model
             self.servers[name] = s
+            why = computer_unavailable() if use_health and _builtin(spec) == "computer_mcp_server" else ""
+            if why:                                   # it could do nothing: no process, no tools (a test still tries)
+                s.status, s.error = "off", why
+                continue
             bad = recently_failed(name, spec) if use_health else None
             if bad is not None:                       # failed a moment ago: do not make every thread wait for it
                 s.status, s.error = "error", f"skipped, it failed recently ({bad}). Check it in Settings, MCP servers."
@@ -1570,7 +1635,7 @@ class Manager:
                 else:
                     s.cancel(f"did not start within {int(timeout)} s")
         record_health({n: (cfg.get(n), s.status == "connected", s.error) for n, s in list(self.servers.items())
-                       if not str(s.error).startswith("skipped") and s.status != "starting"})
+                       if not str(s.error).startswith("skipped") and s.status not in ("starting", "off")})
         self._rebuild()
         return self
 
@@ -1580,6 +1645,8 @@ class Manager:
         The office and assistant servers get it with each call (_chat, as they get the folder): an id in their
         environment made one process per chat, each started when the chat opened."""
         args = [str(a) for a in spec.get("args") or []]
+        if _builtin(spec) in _APP_WIDE:               # one process for every chat and folder (see _APP_WIDE)
+            return {**spec, "per_call_project": True}
         if not self.chat:
             return spec
         if any("browser_mcp_server" in a for a in args):
