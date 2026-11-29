@@ -614,10 +614,11 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .scopeopt.quiet{background:none}
 .scopeopt.quiet b{font-weight:500;color:var(--ink-2)}
 .scopeopt .risk{color:var(--ink-2)}
-.onb .res{scroll-margin-bottom:16px}.onb-body>#oKeyOk{margin:-16px 0 24px}.onb-body>#oPermLater{margin:12px 0 0}
+.onb-body>#oKeyOk{margin:-16px 0 24px}.onb-body>#oPermLater{margin:12px 0 0}
 /* A short window (the browser fallback goes below the app's 620px) keeps the step's text on screen: less space above the
    card, so a line under the choices is not hidden under the fold of the scrolling body (U-OB8). */
-@media (max-height:720px){.onb>.onb-card{margin-top:0}.onb-card img.logo{margin-bottom:16px}}
+@media (max-height:720px){.onb>.onb-card{margin-top:0}.onb-card img.logo{margin-bottom:16px}
+  .onb>.onb-card:has(>.onb-body){max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px)}}
 
 /* ---------- modes ---------- */
 

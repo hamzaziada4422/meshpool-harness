@@ -3920,7 +3920,9 @@ function permStep(host, opts = {}) {
       }
       else { mark("later"); res.className = "res"; res.textContent = SCOPE_LATER; }
     } catch (e) { res.className = "res bad"; res.textContent = e.message; }
-    res.scrollIntoView?.({block: "nearest"});      // a short window: the line under the choices is never left under the fold
+    // a short window: the line under the choices is never left under the body's faded edge (only the body scrolls)
+    const bd = res.closest(".onb-body"), over = bd ? res.getBoundingClientRect().bottom + 16 - bd.getBoundingClientRect().bottom : 0;
+    if (over > 0) bd.scrollTop += over;
   });
   $("#oDone", card).onclick = () => endOnboarding(o);
   $("#oImp", card).onclick = () => setupStep(o, card);
