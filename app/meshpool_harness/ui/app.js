@@ -39,6 +39,8 @@ function routeMenu(anchor) {
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
 const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.");
+// Every account, billing and key link goes to the meshpool account sign-in (never chat.meshpool.ai). U-S1.
+const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
 function fmtCost(x) { x = Number(x) || 0; return x > 0 && x < 0.01 ? "<$0.01" : "$" + x.toFixed(2); }
 function fmtDur(s) {
   s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
@@ -83,14 +85,20 @@ function termShellPicker() {
 const PROV_PREFIX = ["chatgpt"];
 function provOf(id) { const [h, ...r] = String(id || "").split(":"); return r.length && PROV_PREFIX.includes(h) ? h : "key"; }
 function bareModel(id) { const p = provOf(id); return p === "key" ? String(id || "") : String(id).slice(p.length + 1); }
-function modelLabel(id, list) {                 // the name, plus the id when another model in the list shares it
-  // F-20: the same model name from two providers or endpoints also shows where it comes from
+// Where a model comes from, in words: "Anthropic" for "anthropic/claude-haiku-4.5", "ChatGPT" for a ChatGPT model.
+function modelSource(id, list) {
+  if (provOf(id) === "chatgpt") return "ChatGPT";
+  const m = (list || []).find(x => (x.id || x) === id) || {}, b = bareModel(id), head = b.includes("/") ? b.split("/")[0] : "";
+  return m.provider || (head ? modelName(head) : "your endpoint");
+}
+function modelLabel(id, list) {                 // the pretty name; where it comes from only when another model shares it
+  // F-20: the same model name from two providers or endpoints also shows where it comes from. U-S4: never the raw id
+  // ("anthropic/claude-haiku-4.5"), always the pretty name and the source in words.
   const n = modelName(id), same = (list || []).filter(m => modelName(m.id || m) === n);
   if (same.length < 2) return n;
-  const label = `${n} · ${bareModel(id)}`;
-  const twin = same.some(m => (m.id || m) !== id && `${modelName(m.id || m)} · ${bareModel(m.id || m)}` === label);
-  const src = provOf(id) === "key" ? ((list || []).find(m => (m.id || m) === id) || {}).provider || "your endpoint" : provOf(id);
-  return twin ? `${label} (${src})` : label;
+  const label = `${n} · ${modelSource(id, list)}`;
+  const twins = same.filter(m => `${modelName(m.id || m)} · ${modelSource(m.id || m, list)}` === label);
+  return twins.length > 1 ? `${label} ${twins.findIndex(m => (m.id || m) === id) + 1}` : label;
 }
 function modelName(id) {
   const known = {deepseek: "DeepSeek", gpt: "GPT", qwen: "Qwen", glm: "GLM", kimi: "Kimi", llama: "Llama", mistral: "Mistral", grok: "Grok", openai: "OpenAI", minimax: "MiniMax"};
@@ -647,6 +655,13 @@ function cfg() { // the settings that apply to the next message: the open thread
   if (v) return {harness: v.harness?.id, model: v.model, mode: v.mode, plan: v.plan, style: v.style, effort: v.effort, busy: ["working", "waiting"].includes(v.state), starting: v.state === "starting"};
   return {harness: S.draft.harness, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: S.draft.style, effort: S.draft.effort || "", busy: false};
 }
+// S4: the whole home folder as a chat's folder together with Full access lets meshpool change or delete any of the
+// user's files without asking. Both together get a warning: next to the message box and in Settings, Permissions.
+const HOME_FULL_WARN = "Full access on your whole home folder: meshpool can change or delete any of your files without asking.";
+const samePath = (a, b) => !!a && !!b && String(a).replace(/[\\/]+$/, "").toLowerCase() === String(b).replace(/[\\/]+$/, "").toLowerCase();
+// homeScoped(root): that folder is the home folder. homeScoped(): the home folder is one of the folders meshpool works in.
+function homeScoped(root) { const h = S.settings?.user_home; return root === undefined ? (S.projects || []).some(p => samePath(p.path, h)) : samePath(root, h); }
+function homeFullRisk() { return cfg().mode === "auto" && homeScoped(curRoot()); }
 async function chooseDraftFolder() {
   const path = await browseFolder(S.draft.project || "");
   if (!path) return;
@@ -666,6 +681,7 @@ async function setMode(m) {
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/mode`, {mode: m, since: 1e9}); S.cur.view.mode = m; } catch (e) { return toast(e.message); } }
   else S.draft.mode = m;                       // this draft only: the default for later chats is the saved setting
   renderBar();
+  if (m === "auto" && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
 }
 async function setModel(id) {
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/model`, {model: id, since: 1e9}); S.cur.view.model = id; } catch (e) { return toast(e.message); } }
@@ -1061,7 +1077,7 @@ function modelPop(anchor) {
     const shown = (TABS.find(t => t[0] === tab) || TABS[0])[2];
     const q = $("#mq").value.trim().toLowerCase();
     const hit = m => !q || m.id.toLowerCase().includes(q) || modelName(m.id).toLowerCase().includes(q) || (m.provider || "").toLowerCase().includes(q);
-    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol" title="${esc(m.id)}">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">default</span>` : ""}${(m.caps || []).map(x => ` <span class="cap">${esc(x)}</span>`).join("")}${note ? `<span class="od">${esc(note)}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
+    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">default</span>` : ""}${(m.caps || []).map(x => ` <span class="cap">${esc(x)}</span>`).join("")}${note ? `<span class="od">${esc(note)}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
     let html = "";
     if (own.length) html += `<div class="grp">${esc(h.name)} on ${esc(h.runs_on || "its account")}</div>` + own.filter(m => !q || (m.name || m.id).toLowerCase().includes(q)).map(m => `<button class="opt" data-own="${esc(m.id)}"><span class="ol">${esc(m.name)}</span>${m.id === c.model || bareModel(c.model) === m.id ? `<span class="on">${ICON.check}</span>` : ""}</button>`).join("");
     const favs = M.models.filter(m => M.favorites.includes(m.id) && hit(m) && shown.includes(provOf(m.id)));
@@ -2043,6 +2059,8 @@ function applyEvRaw(ev) {
       closeGroup();
       $$(".work[data-done]", col).forEach(g => bumpGroup(g));      // the reply is in: count the problems it reports
       if (ev.synthetic) break;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
+      if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
+      loadToday();
       const u = ev.turn || {};
       const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
       cur.lastFoot = foot;
@@ -3239,7 +3257,7 @@ async function renderSection(sec) {
       ${M.error ? `<div class="res bad">${esc(M.error)}</div>` : ""}<ul class="rows2" id="sml"></ul>`;
     const draw = () => {
       const q = $("#smq").value.trim().toLowerCase();
-      $("#sml").innerHTML = M.models.filter(m => !q || m.id.toLowerCase().includes(q)).map(m => `<li><span class="tg"><b title="${esc(m.id)}">${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + m.caps.join(", ") : ""}</small></span>
+      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + m.caps.join(", ") : ""}</small></span>
         ${m.id === M.default ? `<span class="badge modified">Default</span>` : `<button class="btn" data-def="${esc(m.id)}">Make default</button>`}
         <button class="iconbtn" data-fav="${esc(m.id)}" title="Favorite" style="color:${M.favorites.includes(m.id) ? "var(--warn)" : "var(--ink-3)"}">${ICON.star}</button></li>`).join("") || `<li class="pnote">No models.</li>`;
       // A refused change says why; it used to end in an unhandled promise rejection and nothing on screen.
@@ -3273,39 +3291,10 @@ async function renderSection(sec) {
     b.innerHTML = `${close}<div id="impAgents"></div><div id="impBox"></div>`;
     importPanel($("#impAgents", b));
     await contextPanel($("#impBox", b));
-  } else if (sec === "scheduled") {
-    const draw = a => {
-      const proj = S.projects.map(p => `<option value="${esc(p.path)}">${esc(p.name)}</option>`).join("");
-      b.innerHTML = `${close}<h3>Scheduled tasks</h3><p class="lead">Work that runs by itself: a morning news brief, a weekly pipeline report, a reminder. Each run opens a new chat and notifies you when it is done. Tasks run while meshpool is open on this computer. You can also ask any agent to schedule something.</p>
-        <ul class="rows2">${a.tasks.map(t => `<li><span class="tg"><b>${esc(t.name)}</b><small>${esc(t.describe)} · ${t.kind === "code" ? "Code" : "Work"}</small><small class="clip2">${esc(t.prompt)}</small></span>
-          <label class="switch" title="On or off"><input type="checkbox" data-ton="${esc(t.id)}" ${t.enabled ? "checked" : ""} aria-label="Run ${esc(t.name)}"><span></span></label>
-          <button class="btn" data-trun="${esc(t.id)}">Run now</button>${t.last_thread ? `<button class="btn" data-topen="${esc(t.last_thread)}">Last run</button>` : ""}<button class="iconbtn" data-tdel="${esc(t.id)}" aria-label="Delete">${ICON.x}</button></li>`).join("") || `<li class="pnote">No scheduled tasks yet.</li>`}</ul>
-        <h3 style="font-size:16px;margin:16px 0 4px">New scheduled task</h3>
-        <div class="sform">
-          <input id="tsName" placeholder="Name, for example Morning AI news" spellcheck="false">
-          <textarea id="tsPrompt" rows="3" placeholder="What should it do? For example: Find the 5 most important AI infrastructure news stories from the last 24 hours and summarize each in two sentences with links."></textarea>
-          <div class="srow"><select id="tsWhen" aria-label="How often"><option value="daily">Every day</option><option value="weekdays">Every weekday</option><option value="weekly">Every week</option><option value="hourly">Every hour</option><option value="once">Once</option><option value="cron">Custom (cron)</option></select>
-          <input id="tsCron" aria-label="Cron expression" placeholder="30 8 * * 1-5" spellcheck="false" style="max-width:150px">
-          <select id="tsDay" aria-label="Day">${["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(d => `<option value="${d}">${d[0].toUpperCase() + d.slice(1)}</option>`).join("")}</select>
-          <input id="tsTime" aria-label="Time" type="time" value="08:30"><input id="tsAt" aria-label="Date and time" type="datetime-local">
-          <select id="tsKind" aria-label="Mode"><option value="cowork">Work</option><option value="code">Code</option></select>
-          <select id="tsFolder" aria-label="Folder"><option value="">Default folder</option>${proj}</select></div>
-          <button class="btn primary" id="tsAdd">Add task</button></div><div class="res" id="tsRes"></div>`;
-      done();
-      const sync = () => { const w = $("#tsWhen").value; $("#tsDay").hidden = w !== "weekly"; $("#tsTime").hidden = !["daily", "weekdays", "weekly"].includes(w); $("#tsAt").hidden = w !== "once"; $("#tsCron").hidden = w !== "cron"; };
-      $("#tsWhen").onchange = sync; $("#tsFolder").onchange = sync; sync();
-      const act = async body => { try { draw(await post("/api/assistant", body)); } catch (e) { RES("tsRes").className = "res bad"; RES("tsRes").textContent = e.message; } };
-      $("#tsAdd").onclick = () => !$("#tsPrompt").value.trim() ? (RES("tsRes").className = "res bad", RES("tsRes").textContent = "Write what the task should do.", $("#tsPrompt").focus()) : act({action: "task_add", name: $("#tsName").value.trim(), prompt: $("#tsPrompt").value.trim(), when: $("#tsWhen").value, day: $("#tsDay").value, time: $("#tsTime").value, at: $("#tsAt").value, kind: $("#tsKind").value, folder: $("#tsFolder").value, cron: $("#tsCron").value.trim()});
-      $$("[data-ton]", b).forEach(x => x.onchange = () => act({action: "task_update", id: x.dataset.ton, enabled: x.checked}));
-      $$("[data-tdel]", b).forEach(x => x.onclick = async () => { if (await ask({title: "Delete this scheduled task?", text: "It won't run again. Chats from earlier runs stay.", ok: "Delete task", danger: true})) act({action: "task_delete", id: x.dataset.tdel}); });
-      $$("[data-trun]", b).forEach(x => x.onclick = async () => { try { const r = await post("/api/assistant", {action: "task_run", id: x.dataset.trun}); $(".scrim")?.remove(); await loadThreads(); openThread(r.thread); } catch (e) { toast(e.message); } });
-      $$("[data-topen]", b).forEach(x => x.onclick = () => { $(".scrim")?.remove(); openThread(x.dataset.topen); });
-    };
-    draw(await api("/api/assistant")); return;
   } else if (sec === "about") {
     const a = await api("/api/about");
     b.innerHTML = `${close}<img class="logo" src="${logoSrc()}" alt="meshpool" style="height:30px;margin-bottom:12px"><h3>meshpool ${esc(a.version)}${/^0\./.test(a.version) ? " beta" : ""}</h3>
-      <p class="lead">Made by ${esc(a.author)}. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <a href="https://github.com/hamzaziada4422/meshpool-harness/releases" target="_blank" rel="noopener">All releases</a> · <button class="linkbtn" id="aboutReport">Report a problem</button></p>
+      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutReport">Report a problem</button></p>
       <div class="updbox" id="updBox"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="updCheck">Check for updates</button><span class="res" id="updRes" style="margin:0"></span></div><div id="updMore"></div></div>
       <details style="margin-top:16px"><summary class="linkbtn" style="display:inline">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
     $("#aboutReport").onclick = () => reportProblem();
@@ -3520,12 +3509,16 @@ async function renderSection(sec) {
         <h3 style="font-size:16px;margin:4px 0 4px">When meshpool asks you</h3>
         <p class="lead">${fullOn ? "New chats start in Full access: meshpool edits files and runs commands without asking, including deleting, using the internet and installing. Undo keeps every file change." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
         <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
+        ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
         <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
         <ul class="rows2">${r.rows.map(x => `<li><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${x.ok === true ? "Allowed. " : x.ok === false ? "Not allowed yet. " : ""}${esc(x.why)}</small></span>${x.ok === true || r.platform !== "darwin" ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === false ? "Allow" : "Open settings"}</button>`}</li>`).join("")}</ul>
         <h3 style="font-size:16px;margin:16px 0 8px">Folders meshpool works in</h3>
         <ul class="rows2">${S.projects.map(p => `<li><span class="tg"><b>${esc(p.name)}</b><small title="${esc(p.managed ? "" : p.path)}">${esc(p.managed ? "GitHub" : homePath(p.path))}</small></span><button class="iconbtn" data-rmp="${esc(p.path)}" aria-label="Remove">${ICON.x}</button></li>`).join("") || `<li class="pnote">No folders yet.</li>`}</ul>
         <button class="btn" id="addP">${ICON.folder} Add a folder</button>
+        <h3 style="font-size:16px;margin:16px 0 4px">Chats without a folder</h3>
+        <p class="lead" id="permChats">A chat you start without a folder works in a private folder of its own, inside meshpool's data folder${r.chats_folder ? ` (${esc(homePath(r.chats_folder))})` : ""}. Its files stay there until you delete the chat. You can also open them from Progress, at the top of the chat.</p>
+        <button class="btn" id="permChatsOpen">${ICON.folder} Browse chat files</button>
         <div id="rulesBox"></div>`;
       done();
       $$("[data-perm]", b).forEach(x => x.onclick = () => draw({id: x.dataset.perm}));
@@ -3540,6 +3533,8 @@ async function renderSection(sec) {
       $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
       drawRules($("#rulesBox", b));                    // the one rules panel: allow, ask, deny and per-folder rules
       $("#addP").onclick = async () => { await pickProject(); await loadProjects(); draw(); };
+      $("#permChatsOpen", b).onclick = () => { closeSettings(); openHomeFolder("chats"); };
+      $("#permRiskAsk", b)?.addEventListener("click", () => { $("#permAuto", b).value = "1"; $("#permAuto", b).dispatchEvent(new Event("change")); });
     };
     await draw(); return;
   } else if (sec === "usage") {
@@ -3555,7 +3550,7 @@ async function renderSection(sec) {
       <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div></div>
       ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those are estimated.</p>` : ""}
       ${gw.map(g => `<p class="pnote">Model calls running: ${g.inflight} of ${g.limit} on ${esc(g.endpoint)}${g.waiting ? `, ${g.waiting} waiting` : ""}</p>`).join("")}
-      <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td title="${esc(m)}">${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
+      <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td>${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
       <h3 style="font-size:16px;margin:16px 0 8px">By source</h3><table class="t"><tr><th>Source</th><th>Calls</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${srcRows.map(n => { const r = bySrc[n]; return `<tr><td>${esc(n)}</td><td class="n">${fmt(r.calls)}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`; }).join("")}</table>`;
   } else if (sec === "terminal") {
     const c = S.settings.cli || {};
@@ -3589,7 +3584,7 @@ async function renderSection(sec) {
   } else if (sec === "advanced") {
     const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
-    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY"].includes(x.key));
+    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB"].includes(x.key));   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
       ${keys.map(x => CH[x.key] ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(x.help)}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
@@ -3617,7 +3612,7 @@ function showOnboarding() {
     ${onbSteps(1)}<h1>Choose what meshpool runs on</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
     <div class="scope prov" role="radiogroup" aria-label="What meshpool runs on">${PROVIDERS.filter(p => p[0] !== "chatgpt" || !chatgptSignInGone()).map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
     <div id="oKeyBox">
-      <p class="credit" id="oCredit">No key yet? <a href="https://meshpool.ai" target="_blank" rel="noopener">Get one at meshpool.ai</a></p>
+      <p class="credit" id="oCredit">No key yet? <a href="${ACCOUNT_URL}" target="_blank" rel="noopener">Get one at meshpool.ai</a></p>
       <label class="field" id="oBaseF" style="max-width:none" hidden><span>Provider address (base URL)</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
       <label class="field" id="oModelF" style="max-width:none" hidden><span>Model</span><input id="oModel" spellcheck="false" placeholder="gpt-4.1-mini"></label>
       <label class="field" style="max-width:none"><span>API key</span><span class="keyrow"><input id="oKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="oShow" type="button">Show</button></span></label>
@@ -3760,7 +3755,7 @@ async function contextPanel(box, opts = {}) {
    Nothing in a plugin runs at install; its MCP servers stay off until the user turns each one on. */
 async function drawPlugins(b, close) {
   let d;
-  try { d = await api("/api/plugins"); } catch (e) { b.innerHTML = `${close}<h3>Plugins</h3><div class="res bad">${esc(e.message)}</div>`; return; }
+  try { d = await api("/api/plugins"); } catch (e) { b.innerHTML = `${close}<h3>Plugin bundles</h3><div class="res bad">${esc(e.message)}</div>`; return; }
   const say = (text, bad) => { RES("plRes").className = "res " + (bad ? "bad" : "ok"); RES("plRes").textContent = text; };
   const act = async body => { try { const r = await post("/api/plugins", body); await loadSkills(); render(r); return r; } catch (e) { say(e.message, true); return null; } };
   const installed = r => { if (!r?.installed?.length) return; const p = r.installed; const sv = p.reduce((n, x) => n + x.servers.length, 0); say(`Installed ${p.map(x => x.name).join(", ")}: ${p.reduce((n, x) => n + x.skills.length, 0)} skills${sv ? `, ${sv} MCP server${sv === 1 ? "" : "s"} (off until you turn them on)` : ""}.` + p.flatMap(x => x.notes).map(n => " " + n).join("")); };
@@ -3769,7 +3764,7 @@ async function drawPlugins(b, close) {
   const plugin = p => `<li><label class="switch"><input type="checkbox" data-pi="${esc(p.name)}" ${p.enabled ? "checked" : ""} aria-label="Use ${esc(p.name)}"><span></span></label><span class="tg"><b>${esc(p.name)}</b>${p.version ? ` <span class="badge modified">${esc(p.version)}</span>` : ""}<small>${esc(p.description)}</small>${p.skills.length ? `<small>Skills: ${p.skills.map(s => "$" + esc(s)).join(", ")}</small>` : ""}${(p.server_status || []).map(server).join("")}<small>From ${esc(p.source)}</small></span><button class="iconbtn" data-pr="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">${ICON.x}</button></li>`;
   const render = v => {
     d = v;
-    b.innerHTML = `${close}<h3>Plugins</h3><p class="lead">A plugin bundles skills, MCP servers and instructions for one kind of work, in the plugin format coding agents share. Nothing in a plugin runs when you install it, and its MCP servers stay off until you turn them on.</p>
+    b.innerHTML = `${close}<h3>Plugin bundles</h3><p class="lead">A plugin bundles skills, MCP servers and instructions for one kind of work, in the plugin format coding agents share. Nothing in a plugin runs when you install it, and its MCP servers stay off until you turn them on.</p>
       <h3 style="font-size:16px;margin:16px 0 4px">Built in</h3><ul class="rows2">${d.catalog.map(group).join("")}</ul>
       <h3 style="font-size:16px;margin:16px 0 4px">Installed</h3><ul class="rows2">${d.plugins.map(plugin).join("") || `<li class="pnote">No plugins installed yet.</li>`}</ul>
       <div class="keyrow"><input id="plSrc" placeholder="Folder, .zip, git URL or marketplace.json" spellcheck="false"><button class="btn primary" id="plAdd">Install</button></div>
@@ -4116,6 +4111,7 @@ async function restartApp(bootBefore) {
   window.addEventListener("focus", officePairs);
   window.addEventListener("focus", () => { if (!document.hidden) S.spTick?.(); });     // back from an editor: the Session panel shows its edits
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
+  loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
 })();
 

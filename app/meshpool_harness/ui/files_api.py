@@ -525,12 +525,12 @@ def reveal(body: dict) -> dict:
 
 def home_info() -> dict:
     home = C.home()
-    sk = home / "skills"
-    try:
-        sk.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pass
-    return {"home": str(home.resolve()), "skills": "skills"}
+    for sub in ("skills", "chats"):                  # chats: the private folders of chats started without a folder
+        try:
+            (home / sub).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+    return {"home": str(home.resolve()), "skills": "skills", "chats": "chats"}
 
 
 # ---------------------------------------------------------------------------------------------------- http glue

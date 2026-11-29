@@ -481,7 +481,7 @@ def test_your_work_lists_each_file_once_newest_first_and_the_usage_is_behind_a_f
     page.wait_for_selector(".mw-file")
     got = page.evaluate("""() => ({files: [...document.querySelectorAll('.mw-file')].map(b => b.querySelector('b').textContent), tag: document.querySelector('.mw-file').tagName,
         first: document.querySelector('.mw-sec h2').textContent, usageOpen: document.querySelector('.mw-usage').open, dir: document.querySelector('.mw-file .mw-dir').textContent})""")
-    assert got["files"] == ["Deck.pptx", "Memo.docx"] and got["tag"] == "BUTTON" and got["first"] == "Your files" and not got["usageOpen"] and got["dir"] == "in out", got
+    assert got["files"] == ["Deck.pptx", "Memo.docx"] and got["tag"] == "BUTTON" and got["first"] == "Files from this period" and not got["usageOpen"] and got["dir"] == "in out", got
     page.click(".mw-file >> nth=1")
     page.wait_for_selector("#pvp:not([hidden])")
     assert page.evaluate("() => PVX.path") == "Memo.docx"

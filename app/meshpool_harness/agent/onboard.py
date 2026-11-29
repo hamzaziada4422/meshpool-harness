@@ -15,7 +15,7 @@ from pathlib import Path
 from meshpool_harness import config as C
 from meshpool_harness.agent import brand as B
 
-KEY_URL = "https://meshpool.ai"
+KEY_URL = "https://meshpool.ai/auth/signin"     # keys come from the meshpool account (never chat.meshpool.ai)
 STEPS = 3
 
 
