@@ -590,7 +590,8 @@ class Terminal:
             elif ev.get("kind") == "tool":
                 self.p(st.dim(f"{tag}: {ev.get('tool', '')} {str(ev.get('text') or '')[:70]}"))
             elif ev.get("kind") == "done":
-                self.agents = max(0, self.agents - 1)
+                if ev.get("status") != "skipped":            # a skipped step (task graph) never started
+                    self.agents = max(0, self.agents - 1)
                 self.p(st.dim(f"{tag}: {ev.get('text') or ev.get('status', '')}"))
         elif t == "status":
             self.p(st.dim("  " + ev["text"]))
