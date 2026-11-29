@@ -29,6 +29,23 @@ MASKED = "sk-abc123••••••••"
 PY_WORDS = ("codec", "ordinal", "Error", "Exception", "No module named", "#x0000", "Traceback")
 
 
+@pytest.fixture(autouse=True)
+def _restore_process_env():
+    """load_into_env writes the saved settings straight into os.environ (MESHPOOL_BASE_URL and the rest), and
+    config.SHELL and config._INJECTED are module state. Put all of it back after each test, or an app started by a
+    later test in the same process inherits the real endpoint instead of its own mock."""
+    import os
+    from meshpool_harness import config as C
+    env, shell, injected = dict(os.environ), dict(C.SHELL), set(C._INJECTED)
+    yield
+    os.environ.clear()
+    os.environ.update(env)
+    C.SHELL.clear()
+    C.SHELL.update(shell)
+    C._INJECTED.clear()
+    C._INJECTED.update(injected)
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     h = tmp_path / "mh"

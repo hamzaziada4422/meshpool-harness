@@ -50,7 +50,7 @@ def app(tmp_path_factory):
     (proj / "empty.jpg").write_bytes(b"")
     mport, uport = _port(), _port()
     (mh / "meshpool.config").write_text(f"MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:{mport}/v1\n")
-    env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_)", k)}
+    env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_|MESHPOOL_BASE_URL|MESHPOOL_API_KEY|MH_MODEL)", k)}
     env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0")
     env.pop("MESHPOOL_CONFIG", None)
     env["MH_SLOTS_DIR"] = str(tmp / "slots")
