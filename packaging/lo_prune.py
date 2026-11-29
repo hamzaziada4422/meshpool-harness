@@ -259,6 +259,37 @@ def pe_imports(path: Path) -> list[str]:
         return []
 
 
+# DLLs in System32 on every Windows meshpool runs on (10 and later, x64), with the api-ms-win-* and ext-ms-* API sets
+# (the Universal C runtime among them). The Visual C++ runtime (vcruntime140*, msvcp140*) is NOT one of them: Windows
+# does not ship it, so LibreOffice carries its own copy (bundled_tools.msi_vc_runtime).
+WINDOWS_DLLS = frozenset("""
+activeds.dll advapi32.dll bcrypt.dll cabinet.dll comctl32.dll comdlg32.dll crypt32.dll d2d1.dll d3d9.dll d3d11.dll dbghelp.dll
+dwmapi.dll dwrite.dll dxgi.dll fontsub.dll gdi32.dll gdiplus.dll httpapi.dll imm32.dll iphlpapi.dll kernel32.dll
+mfplat.dll mfplay.dll mfreadwrite.dll mpr.dll mscoree.dll msi.dll msimg32.dll ncrypt.dll netapi32.dll ntdll.dll ole32.dll
+oleacc.dll oleaut32.dll oledlg.dll propsys.dll psapi.dll rpcrt4.dll secur32.dll setupapi.dll shell32.dll shlwapi.dll
+urlmon.dll user32.dll userenv.dll usp10.dll uxtheme.dll version.dll wer.dll winhttp.dll wininet.dll winmm.dll
+winspool.drv wintrust.dll wldap32.dll ws2_32.dll""".split())
+
+
+def unresolved_imports(dest: Path) -> list[tuple[str, str]]:
+    """[(file, dll)] for every DLL a Windows binary under dest needs at start that LibreOffice does not carry and
+    Windows does not have: what would stop LibreOffice starting on a computer without it. A DLL anywhere in the tree
+    counts (LibreOffice's own Python modules import python312.dll from program/, which its launcher puts on the
+    search path). 0.0.20 shipped no Visual C++ runtime beside soffice.exe, and the build machines have one
+    installed, so no smoke test could see it."""
+    files = [Path(r) / n for r, _d, ns in os.walk(dest) for n in ns]
+    shipped = {p.name.lower() for p in files}
+    out = []
+    for p in files:
+        if not _is_binary(p, "win"):
+            continue
+        for dll in imports_of(p, "win"):
+            if dll in shipped or dll in WINDOWS_DLLS or dll.startswith(("api-ms-win-", "ext-ms-")):
+                continue
+            out.append((str(p.relative_to(dest)).replace("\\", "/"), dll))
+    return sorted(out)
+
+
 def macho_imports(path: Path) -> list[str]:
     """Library paths a Mach-O file (thin or universal) loads at start: LC_LOAD_DYLIB and its weak, re-export and
     upward forms."""
