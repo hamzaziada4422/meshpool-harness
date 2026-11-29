@@ -132,7 +132,7 @@ def snapshot(p: str | Path) -> dict:
         return _snap_xlsx(p)
     if k == "docx":
         return _snap_docx(p)
-    raise ValueError("Not a file type Meshpool tracks.")
+    raise ValueError("Not a file type meshpool tracks.")
 
 
 def _norm_shape(name: str) -> str:

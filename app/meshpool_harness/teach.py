@@ -268,7 +268,7 @@ def teach_card(path: str, row: dict, rules: list[dict], mtime: float | None = No
            "chat_id": row.get("chat_id") or None, "ts": mtime or now} for r in rules]
     conf = min(r["count"] / max(r["of"], 1) for r in rules)
     return {"id": cid, "type": "teach", "title": f"You changed {phrase}. Make these your defaults?",
-            "body": f"Meshpool made {name} and you edited it. Each change is consistent across the file: "
+            "body": f"meshpool made {name} and you edited it. Each change is consistent across the file: "
                     + "; ".join(r["fact"].lower() for r in rules) + ".",
             "evidence": ev, "confidence": round(conf, 2), "value": 0.8,
             "action": {"kind": "teach_accept", "label": "Make these my defaults",

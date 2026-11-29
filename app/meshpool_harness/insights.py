@@ -35,7 +35,7 @@ TYPES = ("schedule", "skill", "project", "route", "connect", "rerun", "teach", "
 LABELS = {"schedule": "Repeat a task on a schedule", "skill": "Turn a routine into a skill",
           "project": "Make a project from repeated background", "route": "Pick a better agent or a cheaper one",
           "connect": "Connect a service you paste from", "rerun": "Run a task again on a new file",
-          "teach": "Make your edits your defaults", "remember": "Add something Meshpool noticed to memory",
+          "teach": "Make your edits your defaults", "remember": "Add something meshpool noticed to memory",
           "followup": "Next-step chips after a reply"}
 # Precision of 0.8 or better on the labelled fixtures ships on; below that ships off (docs/plan/0.0.10-precision.md).
 DEFAULT_ON = {t: True for t in TYPES}
@@ -692,7 +692,7 @@ def detect_remember(c: Corpus) -> list[dict]:
                   for ch in list(mem.values())[-4:]]
             out.append(_card("remember", f"Remember {n}?",
                              f"Came up in {len(mem)} chats. You confirm before it is saved.",
-                             ev, {"kind": "remember", "label": "Add to what Meshpool thinks",
+                             ev, {"kind": "remember", "label": "Add to what meshpool thinks",
                                   "payload": {"text": f"Works regularly with {n}", "category": "people", "evidence": ev}},
                              min(0.9, 0.4 + 0.1 * len(mem)), c, f"remember:person:{n.lower()}"))
     for tool in _TOOLS:
@@ -703,7 +703,7 @@ def detect_remember(c: Corpus) -> list[dict]:
                   for ch in hit[-4:]]
             out.append(_card("remember", f"Remember that you use {tool.title()}?",
                              f"You brought up {tool.title()} in {len(hit)} chats.", ev,
-                             {"kind": "remember", "label": "Add to what Meshpool thinks",
+                             {"kind": "remember", "label": "Add to what meshpool thinks",
                               "payload": {"text": f"Uses {tool.title()} for work", "category": "tools", "evidence": ev}},
                              min(0.8, 0.3 + 0.08 * len(hit)), c, f"remember:tool:{tool}"))
     return out
@@ -885,7 +885,7 @@ def _check_throttle(typ: str) -> None:
         if not t.get("throttled"):
             t["throttled"] = True
             s["notices"].append({"type": typ, "ts": time.time(),
-                                 "text": f"Meshpool stopped “{LABELS[typ]}” suggestions: you accepted {b['accepted']} "
+                                 "text": f"meshpool stopped “{LABELS[typ]}” suggestions: you accepted {b['accepted']} "
                                          f"of {b['shown']}. Turn them back on in Settings > Features."})
             _save_state(s)
 

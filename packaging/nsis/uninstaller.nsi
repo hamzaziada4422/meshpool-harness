@@ -8,7 +8,7 @@
 ; The Uninstall section below must stay in step with the one in installer.nsi.
 
 Unicode true
-Name "Meshpool Uninstaller"
+Name "meshpool"
 OutFile "Meshpool-Uninstaller-Generator.exe"
 RequestExecutionLevel user
 SilentInstall silent
@@ -38,8 +38,8 @@ Section "Uninstall"
   ; gets the folder in an environment variable, so a folder name with an apostrophe is safe (PA-packaging-20: an
   ; inline PowerShell command with '$INSTDIR\' in quotes broke on one).
   !insertmacro WinSetup "$INSTDIR" "" ""
-  Delete "$SMPROGRAMS\Meshpool.lnk"
-  Delete "$DESKTOP\Meshpool.lnk"
+  Delete "$SMPROGRAMS\meshpool.lnk"
+  Delete "$DESKTOP\meshpool.lnk"
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\runtime"
   RMDir /r "$INSTDIR\git"

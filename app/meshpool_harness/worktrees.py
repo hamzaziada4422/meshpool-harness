@@ -36,8 +36,8 @@ HARNESS_DIRS = (".run", ".junie")                  # the code engine's own folde
 MAX_COPY_BYTES = 500 * 1024 * 1024
 SUBMODULE_TIMEOUT = 180
 OWNER_KINDS = ("chat", "subagent", "schedule", "cli")
-IDENT = {"GIT_AUTHOR_NAME": "Meshpool", "GIT_AUTHOR_EMAIL": "meshpool@localhost",
-         "GIT_COMMITTER_NAME": "Meshpool", "GIT_COMMITTER_EMAIL": "meshpool@localhost"}
+IDENT = {"GIT_AUTHOR_NAME": "meshpool", "GIT_AUTHOR_EMAIL": "meshpool@localhost",
+         "GIT_COMMITTER_NAME": "meshpool", "GIT_COMMITTER_EMAIL": "meshpool@localhost"}
 
 
 class WorktreeError(ValueError):
@@ -459,7 +459,7 @@ def _create_git(rec: dict, top: str, src: Path, base: str) -> None:
         tree = _engine()._worktree_tree(top)
         if not tree:
             raise WorktreeError("Could not read the folder's current files (is a merge in progress?).")
-        r = _git(top, "commit-tree", tree, "-p", head, "-m", "Meshpool: snapshot for an isolated copy",
+        r = _git(top, "commit-tree", tree, "-p", head, "-m", "meshpool: snapshot for an isolated copy",
                  env=_ident(top))
         if r.returncode:
             raise WorktreeError("Could not snapshot the folder: " + _err(r))
@@ -631,7 +631,7 @@ def merge(wid: str, message: str = "") -> dict:
         raise WorktreeError("That isolated copy is not ready.")
     if not Path(rec["source"]).is_dir():
         raise WorktreeError(f"The folder this copy came from is gone: {rec['source']}")
-    msg = message or f"Meshpool: {rec.get('title') or 'changes from an isolated copy'}"
+    msg = message or f"meshpool: {rec.get('title') or 'changes from an isolated copy'}"
     with _lock(rec.get("top") or rec["source"]):
         if rec["kind"] != "git":
             res = _merge_copy(rec)
@@ -893,7 +893,7 @@ def discard(wid: str, keep_work: bool = False) -> dict:
             if Path(rec["path"]).is_dir() and rec.get("state") == "ready":
                 try:
                     if keep_work:
-                        _commit_pending(rec["path"], f"Meshpool: unmerged work from {rec.get('title') or rec['id']}")
+                        _commit_pending(rec["path"], f"meshpool: unmerged work from {rec.get('title') or rec['id']}")
                     tip = _head(rec["path"])
                     if tip and tip != rec["base"] and not _ancestor(top, tip, _head(top)):
                         kept = rec["branch"]

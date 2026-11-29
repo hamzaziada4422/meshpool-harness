@@ -532,7 +532,7 @@ def test_tick_does_not_consume_result(env, tmp_path):
     env.newer = False
     AU.tick()
     assert "seen" not in json.loads(p.read_text())
-    assert AU.status()["last_result"]["message"] == "Meshpool could not be updated."
+    assert AU.status()["last_result"]["message"] == "meshpool could not be updated."   # an older helper's text, lowercased
     assert "seen" not in json.loads(p.read_text())                 # status() alone has no side effect
     assert AU.status(consume=True)["last_result"]["ok"] is False
     assert json.loads(p.read_text())["seen"] is True

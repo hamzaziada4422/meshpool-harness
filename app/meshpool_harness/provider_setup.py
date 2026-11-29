@@ -460,7 +460,7 @@ def save(base_url: str, api_key=None, wire: str = "auto", default_model: str = "
     if not model:
         raise SetupError("Pick the default model first.")
     if env and not confirm_env:
-        raise SetupError(f"Confirm that Meshpool may copy {env} into its own settings.")
+        raise SetupError(f"Confirm that meshpool may copy {env} into its own settings.")
     key = resolve_key(base, api_key, env)
     if not key and not is_local(base) and not EP.caps(kind)["keyless"]:
         raise SetupError(f"Enter the API key for {PV.host(base)}.")

@@ -293,10 +293,10 @@ def _installer(v: dict, why: str) -> dict:
         return {"ok": False, "error": f"Could not download {a['name']} ({type(e).__name__}). Try again.",
                 "url": v["url"]}
     _open(p)
-    step = ("Drag Meshpool into Applications and replace the old copy, then open it again."
+    step = ("Drag meshpool into Applications and replace the old copy, then open it again."
             if sys.platform == "darwin" else "Follow the installer; it replaces this copy.")
     return {"ok": True, "action": "installer", "file": str(p),
-            "message": f"Downloaded Meshpool {v['latest']} and opened the installer. {why} {step}"}
+            "message": f"Downloaded meshpool {v['latest']} and opened the installer. {why} {step}"}
 
 
 class UpdateBusy(Exception):
@@ -435,17 +435,17 @@ def _prepare(v: dict, auto: bool) -> dict:
     if k == "dev":
         return {"ok": False, "error": "This copy runs from a git checkout. Run git pull in it to update."}
     if k == "linux-app":                       # the Linux download updates by hand for now (no in-place swap yet)
-        return {"ok": False, "error": f"Meshpool {v['latest']} is available. Download Meshpool-Linux-x64.tar.gz from the "
+        return {"ok": False, "error": f"meshpool {v['latest']} is available. Download Meshpool-Linux-x64.tar.gz from the "
                                       "release page and unpack it in place of this folder; your data is kept.",
                 "url": v["url"]}
     inst = (lambda v, why: {"ok": False, "need_installer": True, "error": why}) if auto else _installer
     if k == "win-app" and not (APP.parent / "bin" / "meshpool.cmd").exists():
         # An install from before the terminal command moved to its own bin folder: a code update cannot fix the
         # launcher or the PATH entry (with Meshpool.exe beside it, `meshpool` would open the app), the installer does.
-        return inst(v, "This update also changes how Meshpool is installed.")
+        return inst(v, "This update also changes how meshpool is installed.")
     if not os.access(APP, os.W_OK):
         return inst(v, "This copy's folder is read-only.") if k == "win-app" else \
-            {"ok": False, "error": f"Meshpool cannot write to {APP}. Run the installer again to update."}
+            {"ok": False, "error": f"meshpool cannot write to {APP}. Run the installer again to update."}
     src_url, want = SRC.replace("{tag}", v["tag"]) if SRC else "", None
     if not SRC:
         # The code comes from the release's own archive, checked against the release's checksums: an archive
@@ -524,9 +524,9 @@ def _prepare(v: dict, auto: bool) -> dict:
             except OSError as e:
                 shutil.rmtree(stage, ignore_errors=True)
                 if k == "win-app":
-                    return inst(v, "Meshpool could not replace its files while it runs.")
-                return {"ok": False, "error": f"Could not stage Meshpool's files ({type(e).__name__}: {e}). Nothing was "
-                                              "changed. Close other Meshpool windows and try again."}
+                    return inst(v, "meshpool could not replace its files while it runs.")
+                return {"ok": False, "error": f"Could not stage meshpool's files ({type(e).__name__}: {e}). Nothing was "
+                                              "changed. Close other meshpool windows and try again."}
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
@@ -586,8 +586,8 @@ def _apply(st) -> dict:
             (APP / JOURNAL).unlink(missing_ok=True)
             discard_stage(stage)
         return {"ok": False, "need_installer": k == "win-app",
-                "error": f"Could not replace Meshpool's files ({type(e).__name__}: {e}). Nothing was changed. "
-                         "Close other Meshpool windows and try again."}
+                "error": f"Could not replace meshpool's files ({type(e).__name__}: {e}). Nothing was changed. "
+                         "Close other meshpool windows and try again."}
     if marker.get("packages"):
         _journal(pairs, info, "packages")
         ok, err = _pip(marker["packages"])
@@ -599,12 +599,12 @@ def _apply(st) -> dict:
             if back:
                 (APP / JOURNAL).unlink(missing_ok=True)
                 discard_stage(stage)
-                state = ("Meshpool's code is back to the previous version, and its packages were reinstalled from the "
+                state = ("meshpool's code is back to the previous version, and its packages were reinstalled from the "
                          "previous list." if restored else
-                         "Meshpool's code is back to the previous version, but its packages may be partly new (the "
-                         "previous list could not be reinstalled). If Meshpool misbehaves, run the installer again.")
+                         "meshpool's code is back to the previous version, but its packages may be partly new (the "
+                         "previous list could not be reinstalled). If meshpool misbehaves, run the installer again.")
             else:
-                state = "Meshpool's files could not all be put back; the next start repairs them."
+                state = "meshpool's files could not all be put back; the next start repairs them."
             return {"ok": False, "need_installer": False,
                     "error": f"Installing the new release's packages failed. {state} {err}".strip()}
     _journal(pairs, info, "files")
@@ -619,7 +619,7 @@ def _apply(st) -> dict:
     discard_stage(stage)
     _CACHE.clear()
     return {"ok": True, "action": "restart",
-            "message": f"Updated to Meshpool {marker.get('latest', '')}. Restart to use it."}
+            "message": f"Updated to meshpool {marker.get('latest', '')}. Restart to use it."}
 
 
 def install(auto: bool = False) -> dict:
@@ -632,8 +632,8 @@ def install(auto: bool = False) -> dict:
     if not v.get("ok") or not v["newer"]:
         if v.get("pending_restart"):
             return {"ok": True, "action": "restart",
-                    "message": f"Meshpool {installed_version()} is installed. Restart to use it."}
-        return {"ok": True, "action": "none", "message": f"Meshpool {v['current']} is the latest version."}
+                    "message": f"meshpool {installed_version()} is installed. Restart to use it."}
+        return {"ok": True, "action": "none", "message": f"meshpool {v['current']} is the latest version."}
     if v["kind"] in ("mac-app", "win-app") and not auto:
         from meshpool_harness import autoupdate as AU
         r = AU.manual_install(v)

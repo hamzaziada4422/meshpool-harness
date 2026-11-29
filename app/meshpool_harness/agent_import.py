@@ -430,7 +430,7 @@ def apply(keys: list[str], dry_run: bool = False, only: list[str] | None = None)
             if it["key"] not in want:
                 continue
             if it["exists"]:
-                rep["skipped"].append(f"{it['name']}: already in Meshpool")
+                rep["skipped"].append(f"{it['name']}: already in meshpool")
                 continue
             try:
                 if it["kind"] == "skill":

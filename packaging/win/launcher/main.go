@@ -1,4 +1,4 @@
-// Meshpool.exe: starts the Meshpool app (bundled Python, no console) and exits.
+// Meshpool.exe: starts the meshpool app (bundled Python, no console) and exits.
 package main
 
 import (
@@ -12,20 +12,20 @@ import (
 func msg(text string) {
 	u := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
 	t, _ := syscall.UTF16PtrFromString(text)
-	c, _ := syscall.UTF16PtrFromString("Meshpool")
+	c, _ := syscall.UTF16PtrFromString("meshpool")
 	u.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), 0x10)
 }
 
 func main() {
 	exe, err := os.Executable()
 	if err != nil {
-		msg("Meshpool could not find its own folder.")
+		msg("meshpool could not find its own folder.")
 		return
 	}
 	dir := filepath.Dir(exe)
 	py := filepath.Join(dir, "runtime", "pythonw.exe")
 	if _, err := os.Stat(py); err != nil {
-		msg("Meshpool is missing files (" + py + "). Please reinstall Meshpool.")
+		msg("meshpool is missing files (" + py + "). Please reinstall meshpool.")
 		return
 	}
 	appdata := os.Getenv("APPDATA")
@@ -53,7 +53,7 @@ func main() {
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000 | 0x00000200}
 	if err := cmd.Start(); err != nil {
-		msg("Meshpool could not start: " + err.Error())
+		msg("meshpool could not start: " + err.Error())
 		return
 	}
 }

@@ -1,8 +1,8 @@
-# Meshpool for the terminal, on Windows. One command installs it and starts setup (PowerShell):
+# meshpool for the terminal, on Windows. One command installs it and starts setup (PowerShell):
 #
 #   irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1 | iex
 #
-# With -App it installs the Meshpool app itself instead, the same one the download button gives you:
+# With -App it installs the meshpool app itself instead, the same one the download button gives you:
 #
 #   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1))) -App
 #
@@ -50,7 +50,7 @@ function Run {
 }
 
 # ---------- the app ----------------------------------------------------------------------------------------------
-# Installs the Meshpool app itself, the same one the download button gives you. It is fetched with Invoke-WebRequest,
+# Installs the meshpool app itself, the same one the download button gives you. It is fetched with Invoke-WebRequest,
 # which does not set the Mark-of-the-Web that makes Windows show "Windows protected your PC", so the installer runs
 # normally. This is the stopgap until the app is signed with a certificate SmartScreen trusts (then the download
 # button works on its own and this is just a second way in).
@@ -59,7 +59,7 @@ function Install-App {
   $Name = "Meshpool-Setup.exe"
 
   Say ""
-  Say "  ${Dim}Installing the Meshpool app. This takes a minute.$Off"
+  Say "  ${Dim}Installing the meshpool app. This takes a minute.$Off"
   Say ""
 
   Step "Downloading $Name..."
@@ -71,7 +71,7 @@ function Install-App {
   }
   Ok $Name
 
-  # The checksum is published next to the download. A mismatch means the file is not the one Meshpool built, so stop.
+  # The checksum is published next to the download. A mismatch means the file is not the one meshpool built, so stop.
   Step "Checking the download..."
   $Sums = Join-Path $Tmp "SHA256SUMS.txt"
   try {
@@ -92,7 +92,7 @@ function Install-App {
   Step "Installing..."
   $Code = Run -Exe $Exe -A @("/S")
   if ($Code -ne 0) { Die "The installer stopped with code $Code. Nothing was installed." }
-  Ok "Meshpool"
+  Ok "meshpool"
 
   # Invoke-WebRequest does not set the Mark-of-the-Web, but be sure: without it Windows has nothing to warn about.
   $ExeDir = Join-Path $env:LOCALAPPDATA "Programs\Meshpool"
@@ -103,7 +103,7 @@ function Install-App {
   }
 
   Say ""
-  Say "  ${Blue}Meshpool is installed.$Off Opening it now."
+  Say "  ${Blue}meshpool is installed.$Off Opening it now."
   Say "  ${Dim}You can also open it from the Start menu.$Off"
   Say ""
   $App = Join-Path $ExeDir "Meshpool.exe"
@@ -122,18 +122,18 @@ Say "  $E[38;2;7;101;251m$E[48;2;25;129;250m▀$E[0m$E[38;2;0;82;250m$E[48;2;13;
 Say "   $E[38;2;52;143;252m▀$E[0m$E[38;2;46;127;255m▀$E[0m$E[38;2;45;119;251m▀$E[0m$E[38;2;60;131;250m▀$E[0m          $E[38;2;58;140;238m▀$E[0m$E[38;2;105;201;255m$E[48;2;77;157;247m▀$E[0m$E[38;2;96;190;254m$E[48;2;104;193;251m▀$E[0m$E[38;2;93;187;252m$E[48;2;106;200;251m▀$E[0m$E[38;2;104;203;255m$E[48;2;112;209;253m▀$E[0m$E[38;2;118;211;253m▀$E[0m"
 Say ""
 
-# -App installs the Meshpool app itself, not the terminal version.
+# -App installs the meshpool app itself, not the terminal version.
 if ($args -contains "-App" -or $args -contains "--app" -or $args -contains "-a") {
   New-Item -ItemType Directory -Path $Tmp | Out-Null
   Install-App
   return
 }
-Say "  ${Dim}Installing Meshpool for the terminal. This takes a minute the first time.$Off"
+Say "  ${Dim}Installing meshpool for the terminal. This takes a minute the first time.$Off"
 Say ""
 if ($args -contains "-Help" -or $args -contains "--help" -or $args -contains "-h") {
-  Say "Meshpool installer"
-  Say "  (no arguments)  install Meshpool for the terminal"
-  Say "  -App            install the Meshpool app"
+  Say "meshpool installer"
+  Say "  (no arguments)  install meshpool for the terminal"
+  Say "  -App            install the meshpool app"
   return
 }
 
@@ -151,7 +151,7 @@ foreach ($c in @("py -3.13", "py -3.12", "py -3.11", "py -3.10", "python")) {
 if ($PyExe) {
   Ok ("Python " + (& $PyExe @PyArgs -c "import platform; print(platform.python_version())"))
 } elseif (Test-Path "$Dir\python\python.exe") {
-  $PyExe = "$Dir\python\python.exe"; Ok "Python (Meshpool's own copy)"
+  $PyExe = "$Dir\python\python.exe"; Ok "Python (meshpool's own copy)"
 } else {
   Step "Downloading Python (this computer does not have 3.10 or later)..."
   try { Invoke-WebRequest -UseBasicParsing $PyUrl -OutFile "$Tmp\python.tgz" } catch { Die "Could not download Python. Check your internet connection." }
@@ -159,11 +159,11 @@ if ($PyExe) {
   if ((Run "tar" @("-xzf", "$Tmp\python.tgz", "-C", $Tmp)) -ne 0) { Die "Could not unpack Python. Run this again." }
   if (Test-Path "$Dir\python") { Remove-Item -Recurse -Force "$Dir\python" }
   Move-Item "$Tmp\python" "$Dir\python"
-  $PyExe = "$Dir\python\python.exe"; Ok "Python (Meshpool's own copy)"
+  $PyExe = "$Dir\python\python.exe"; Ok "Python (meshpool's own copy)"
 }
 
-# ---------- Meshpool ----------
-Step "Downloading Meshpool ($Ref)..."
+# ---------- meshpool ----------
+Step "Downloading meshpool ($Ref)..."
 try { Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/$Repo/zip/$Ref" -OutFile "$Tmp\src.zip" } catch { Die "Could not download Meshpool. Check your internet connection." }
 Expand-Archive "$Tmp\src.zip" -DestinationPath $Tmp
 $Src = Get-ChildItem $Tmp -Directory | Where-Object Name -like "meshpool-harness-*" | Select-Object -First 1
@@ -177,7 +177,7 @@ Copy-Item "$($Src.FullName)\packaging\requirements-cli.txt" "$Dir\app\requiremen
 # folder the command is typed in, so a project's own json.py or argparse.py is not imported in place of Python's.
 # (`python -P` does the same, but only from Python 3.11, and this installer accepts 3.10.)
 Set-Content -Encoding ASCII "$Dir\app\meshpool_launch.py" "import runpy`r`n`r`nrunpy.run_module(`"meshpool_harness`", run_name=`"__main__`", alter_sys=True)"
-Ok "Meshpool"
+Ok "meshpool"
 
 Step "Installing its Python packages..."
 # Reuse the environment only while it still works: it breaks when the Python it was made from is removed or upgraded.
@@ -221,15 +221,15 @@ Say ""
 $Config = Join-Path $Dir "meshpool.config"
 function Ready { (Test-Path $Config) -and (Select-String -Path $Config -Pattern '^(MESHPOOL_API_KEY=.|OPENAI_API_KEY=.|MH_PROVIDER=chatgpt)' -Quiet) }
 
-# Straight into setup: pick how Meshpool runs, where it works, and what it may do. Then the session starts.
+# Straight into setup: pick how meshpool runs, where it works, and what it may do. Then the session starts.
 if (-not $env:MESHPOOL_NO_SETUP -and -not (Ready)) {
   $env:MESHPOOL_FROM_INSTALLER = "1"
   try { & "$Bin\meshpool.cmd" setup } catch {}
   Remove-Item Env:\MESHPOOL_FROM_INSTALLER -ErrorAction SilentlyContinue
   Say ""
 }
-if (Ready) { Say "  ${Blue}Meshpool is ready.$Off Go to a project folder and type ${Blue}meshpool$Off" }
-else { Say "  ${Blue}Meshpool is installed.$Off Type ${Blue}meshpool$Off to set it up and start." }
+if (Ready) { Say "  ${Blue}meshpool is ready.$Off Go to a project folder and type ${Blue}meshpool$Off" }
+else { Say "  ${Blue}meshpool is installed.$Off Type ${Blue}meshpool$Off to set it up and start." }
 Say "  ${Dim}meshpool ui opens the full app in your browser. meshpool setup changes your choices.$Off"
 Say ""
 } catch {

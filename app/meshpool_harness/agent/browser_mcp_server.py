@@ -75,7 +75,7 @@ def load_playwright():
         pass
     from meshpool_harness import bundled
     if bundled.packaged():
-        raise ToolFailed("Browser use is missing from this install. Reinstall Meshpool.")
+        raise ToolFailed("Browser use is missing from this install. Reinstall meshpool.")
     r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", "playwright>=1.40"],
                        capture_output=True, text=True, timeout=600)
     importlib.invalidate_caches()
@@ -117,7 +117,7 @@ class ProfileLock:
             holder = f.read().strip()
             f.close()
             return ("The browser is in use by another chat" + (f" ({holder})" if holder else "")
-                    + ": Meshpool's browser keeps your sign-ins in one profile, which only one chat can use at a time. "
+                    + ": meshpool's browser keeps your sign-ins in one profile, which only one chat can use at a time. "
                       "Wait for that chat to finish with the browser (or call browser_close there), then try again.")
         f.seek(0)
         f.truncate()
@@ -391,7 +391,7 @@ class Browser:
             except Exception:  # noqa: BLE001
                 continue
             self.channel = ch
-            self.notice = (f"Note: Meshpool's own browser could not be found or installed, so this page runs in "
+            self.notice = (f"Note: meshpool's own browser could not be found or installed, so this page runs in "
                            f"{names[ch]} from this computer instead.")
             return True
         return False
@@ -405,7 +405,7 @@ class Browser:
                                     executable_path=found["path"])
         except Exception as e:  # noqa: BLE001
             raise ToolFailed(f"Could not start {found['name']} ({found['path']}): {e}. Close any window that is "
-                             "using Meshpool's profile folder, or choose Meshpool's browser under Settings > Capabilities > Browser for browser use.")
+                             "using meshpool's profile folder, or choose meshpool's browser under Settings > Capabilities > Browser for browser use.")
         self.channel = "installed:" + found["key"]
 
     def _attach(self):
@@ -504,7 +504,7 @@ def _refuse_url(u: str) -> str:
     port = os.environ.get("MESHPOOL_UI_PORT", "")
     if pu.scheme in ("http", "https") and (pu.hostname or "") in ("127.0.0.1", "localhost", "::1", "0.0.0.0") \
             and port and str(pu.port or (443 if pu.scheme == "https" else 80)) == port:
-        return "Meshpool's own window"
+        return "meshpool's own window"
     return ""
 
 

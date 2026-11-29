@@ -107,7 +107,7 @@ def _check_model(custom: bool) -> str:
 
 
 def _key_title(custom: bool) -> str:
-    return "Connect your provider" if custom else "Connect your Meshpool account"
+    return "Connect your provider" if custom else "Connect your meshpool account"
 
 
 def _checking_text(base: str, custom: bool) -> str:
@@ -243,7 +243,7 @@ def _key_step(st, header: bool, n: int | None, custom: bool) -> bool:
         # The key may be fine and the network is the problem: keep it, say what happened.
         C.write(save)
         _use("custom" if custom else "meshpool")
-        _p(st.amber(f"    Saved, but Meshpool could not reach the model: {msg[:200]}"))
+        _p(st.amber(f"    Saved, but meshpool could not reach the model: {msg[:200]}"))
         _p(st.dim("    Check your internet connection. `meshpool check --live` tests it again."))
         return True
     return False                                  # key_step puts the old endpoint, model and key back
@@ -271,9 +271,9 @@ def sub_step(st, which: str) -> bool:
         return True
     from meshpool_harness import bundled
     if bundled.packaged():                        # Codex's sign-in is not part of the installed app
-        _p(st.amber(f"    Signing in to {name} needs Codex, which is not part of the Meshpool app."))
+        _p(st.amber(f"    Signing in to {name} needs Codex, which is not part of the meshpool app."))
         _p(st.dim("    Sign in once from a terminal with `npm install -g @openai/codex` and `codex login`, then run "
-                  "`meshpool setup` again, or choose the Meshpool API key."))
+                  "`meshpool setup` again, or choose the meshpool API key."))
         return False
     npx = shutil.which("npx")
     if not npx:
@@ -311,11 +311,11 @@ def _agent_note(st) -> None:
 def provider_step(st, n: int = 1) -> bool:
     """Step 1: what Meshpool runs on. The Meshpool key is the default; another OpenAI-compatible key or a ChatGPT
     sign-in also works."""
-    _step(st, n, "Choose how Meshpool runs", "You can change this any time with `meshpool setup`.")
+    _step(st, n, "Choose how meshpool runs", "You can change this any time with `meshpool setup`.")
     from meshpool_harness import harnesses as HR
-    opts = [("meshpool", "Meshpool API key", "recommended: every model on one key, 20% cheaper"),
+    opts = [("meshpool", "meshpool API key", "recommended: every model on one key, 20% cheaper"),
             ("custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider"),
-            ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for Meshpool's agents, "
+            ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for meshpool's agents, "
                                                 "Pi, Hermes and Codex")]
     cur = HR.provider()
     d = next((i for i, o in enumerate(opts, 1) if o[0] == cur), 1)
@@ -350,7 +350,7 @@ def provider_step(st, n: int = 1) -> bool:
 # ---------- step 2: where it works and what it may do -------------------------------------------------------------
 
 def _where_step(st, start: Path) -> Path | None:
-    _step(st, 2, "Choose where Meshpool works",
+    _step(st, 2, "Choose where meshpool works",
           "It reads and changes files only in the folder you start it in, and its subfolders.")
     projects = Path.home() / "Meshpool Projects"
     broad = start in (Path.home(), Path(start.anchor))
@@ -561,15 +561,15 @@ def run(start: str | None = None, st=None) -> Path | None:
     from meshpool_harness.agent.tui import Style, _enable_ansi
     st = st or Style(_enable_ansi())
     if not sys.stdin.isatty():
-        print(f"Meshpool setup needs a terminal. Run `meshpool setup` in Terminal, "
+        print(f"meshpool setup needs a terminal. Run `meshpool setup` in Terminal, "
               f"or add MESHPOOL_API_KEY=... to {C.config_path()}", file=sys.stderr)
         return None
     C.load_into_env()
     _p()
     if os.environ.pop("MESHPOOL_FROM_INSTALLER", ""):     # the installer just showed the logo
-        _p(f"  {st.bold('Welcome to Meshpool.')} {st.dim('Three quick steps and you can start.')}")
+        _p(f"  {st.bold('Welcome to meshpool.')} {st.dim('Three quick steps and you can start.')}")
     else:
-        for row in B.banner(st.depth, ["", st.bold("Welcome to Meshpool."),
+        for row in B.banner(st.depth, ["", st.bold("Welcome to meshpool."),
                                        st.dim("Three quick steps and you can start.")]):
             _p(row)
     if not provider_step(st, 1):

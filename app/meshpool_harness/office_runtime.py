@@ -81,7 +81,7 @@ def describe() -> dict:
         note = {"bundled": "the copy that ships with meshpool", "MH_SOFFICE": "set by MH_SOFFICE"}.get(source, source)
         return {"path": path, "source": source, "note": note}
     if is_packaged():
-        return {"path": None, "source": "", "note": "missing from this install (Meshpool never uses a LibreOffice "
+        return {"path": None, "source": "", "note": "missing from this install (meshpool never uses a LibreOffice "
                 "installed on your computer); reinstall meshpool"}
     return {"path": None, "source": "", "note": "not found (source checkout: set MH_SOFFICE, or "
             "MH_ALLOW_SYSTEM_SOFFICE=1 to use the system copy)"}
@@ -99,9 +99,9 @@ def unavailable_reason() -> str:
         return ""
     if _system_copy():
         if is_packaged():
-            return ("Meshpool's bundled LibreOffice is not available; Meshpool does not use the LibreOffice installed "
+            return ("meshpool's bundled LibreOffice is not available; meshpool does not use the LibreOffice installed "
                     "on this computer")
-        return ("Meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only "
+        return ("meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only "
                 "with MH_ALLOW_SYSTEM_SOFFICE=1")
     return "LibreOffice is not installed"
 

@@ -37,5 +37,5 @@ class GitHub(Connector):
         m = task.meta
         j = http_json("POST", f"{self.api}/repos/{m['owner']}/{m['repo']}/pulls", self.h,
                       {"title": f"Fix #{m['number']}: {task.title}", "head": branch, "base": base, "draft": True,
-                       "body": f"Draft fix by the Meshpool Harness for #{m['number']}. Review before merging."})
+                       "body": f"Draft fix by meshpool for #{m['number']}. Review before merging."})
         return j.get("html_url", "")

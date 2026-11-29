@@ -35,7 +35,7 @@ from meshpool_harness.agent.tui_render import Style
 COMMANDS = [
     ("help", "", "show the commands"),
     ("model", "[id]", "pick the model"),
-    ("login", "", "sign in: Meshpool key, another provider, or ChatGPT"),
+    ("login", "", "sign in: meshpool key, another provider, or ChatGPT"),
     ("clear", "", "start a new conversation in this folder"),
     ("compact", "[what to keep]", "summarize earlier steps to free context; say what to keep in full"),
     ("grade", "", "have an independent reviewer check the last piece of work"),
@@ -66,7 +66,7 @@ COMMANDS = [
     ("rename", "TITLE", "rename this chat"),
     ("delete", "", "delete this chat"),
     ("project", "[list|use ID|show ID|memory ID ...]", "projects: list, move this chat into one, memory"),
-    ("memory", "[list|add TEXT|forget ID|search Q]", "what Meshpool remembers about you"),
+    ("memory", "[list|add TEXT|forget ID|search Q]", "what meshpool remembers about you"),
     ("skills", "[list|show ID|enable ID|disable ID]", "your skills"),
     ("schedule", "[list|run ID|enable ID|disable ID|delete ID]", "scheduled tasks"),
     ("settings", "[KEY [VALUE]]", "show or change a setting"),
@@ -787,7 +787,7 @@ class Terminal:
         except Exception:  # noqa: BLE001
             label = prov
         self.provider = "ChatGPT subscription" if prov == "chatgpt" else (
-            "Meshpool API" if label.lower() == "meshpool" else f"{label} API")
+            "meshpool API" if label.lower() == "meshpool" else f"{label} API")
         self.mode = getattr(agent, "mode", self.mode) or "ask"
         self.modes = ["ask", "auto"] if hasattr(agent, "manifest") else MODES
         self.cwd = self.cwd_label or str(getattr(agent, "root", self.cwd))
@@ -1361,7 +1361,7 @@ class Terminal:
                 return "always", ""
             if a in ("n", "no"):
                 try:
-                    note = input("  What should Meshpool do instead? (Enter to skip) > ").strip()
+                    note = input("  What should meshpool do instead? (Enter to skip) > ").strip()
                 except EOFError:
                     note = ""
                 return "no", note
@@ -1799,7 +1799,7 @@ class Session(SharedCommands):
             return t.p(f"  {f}" if f else st.dim("  No plan saved in this session yet."))
         on = {"on": True, "off": False}.get(arg.lower(), not self.agent.plan) if arg else not self.agent.plan
         self.agent.plan = on
-        t.p(st.dim("  Plan mode is on: Meshpool reads and plans, and changes nothing until you say go." if on
+        t.p(st.dim("  Plan mode is on: meshpool reads and plans, and changes nothing until you say go." if on
                    else "  Plan mode is off."))
 
     def cmd_permissions(self, arg):
@@ -1988,7 +1988,7 @@ class Session(SharedCommands):
         from meshpool_harness import provider_setup as PS
         from meshpool_harness import providers as PV
         t, st = self.term, self.term.st
-        kinds = ["Meshpool API key", "Another provider (OpenAI-compatible URL and key)", "ChatGPT subscription"]
+        kinds = ["meshpool API key", "Another provider (OpenAI-compatible URL and key)", "ChatGPT subscription"]
         i = t.choose("Sign in", [], kinds)
         if i is None:
             return

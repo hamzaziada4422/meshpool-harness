@@ -427,7 +427,7 @@ class PiAgent:
             return
         node, cli = node_exe(), pi_cli()
         if not (node and cli):
-            raise PiError("Pi is not included in this copy of Meshpool. Reinstall Meshpool to get it back.")
+            raise PiError("Pi is not included in this copy of meshpool. Reinstall meshpool to get it back.")
         home = prepare(self.root, self.id, bool(self.office_on), getattr(self, "_task", ""))
         sess = self.dir / "pi"
         sess.mkdir(parents=True, exist_ok=True)

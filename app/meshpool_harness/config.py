@@ -84,7 +84,7 @@ FIELDS = [
      "Off: no hook runs."),
     ("MH_ONBOARDED", "Setup finished", "0", "Set when the first-run steps are done."),
     ("MH_AUTO_SUBSCRIPTIONS", "Let Auto use your ChatGPT subscription", "0",
-     "On: meshpool Auto may pick an agent on your ChatGPT sign-in when you did not choose it as the provider (it "
+     "On: meshpool auto may pick an agent on your ChatGPT sign-in when you did not choose it as the provider (it "
      "uses that plan's limits). Off: Auto stays on the provider you chose."),
     ("MH_AUTO_GOAL", "Bigger asks run as a goal", "1", "On: a request that ends with a list of three or more steps, "
      "each an instruction such as add, fix or write, runs as a goal: a rubric, turns until an independent check "

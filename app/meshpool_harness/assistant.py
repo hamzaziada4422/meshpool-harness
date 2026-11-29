@@ -494,7 +494,7 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
         parts.append(CHAT_MODE)
         if office and tools == "all":          # the office reader is there: office files are read with it
             parts.append(CHAT_MODE_OFFICE)
-    sections.append({"title": "Meshpool's own rules", "text": "\n".join(parts), "ids": []})
+    sections.append({"title": "meshpool's own rules", "text": "\n".join(parts), "ids": []})
     try:                                       # who the user is and the language to answer in (Settings, General)
         from meshpool_harness.ui import settings_v2 as SV
         note = SV.profile_note()
@@ -520,7 +520,7 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
             ("\n\nAbout this project (" + Path(root).name + "):\n" + proj[-2500:]) if proj else "")
         if body.strip():
             parts.append(fence(body.strip()))
-            sections.append({"title": "What Meshpool remembers about you", "text": body.strip(),
+            sections.append({"title": "What meshpool remembers about you", "text": body.strip(),
                              "ids": [f["id"] for f in gfacts + folder_notes]})
         ids += [f["id"] for f in gfacts + folder_notes]
     pb = project_block(project_id, task, exclude) if not incognito or True else ""

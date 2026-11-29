@@ -88,7 +88,7 @@ def test_conflicts_review_health_and_export(web):
     web("/api/memory", {"action": "resolve", "winner": c["a"], "loser": c["b"]})
     assert web("/api/memory")[1]["conflicts"] == []
     st, raw = web("/api/memory/export?type=md")
-    assert st == 200 and b"What Meshpool knows" in raw
+    assert st == 200 and b"What meshpool knows" in raw
     assert b"How I work" in web("/api/memory/export?type=onepager")[1]
 
 

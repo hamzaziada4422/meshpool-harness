@@ -76,7 +76,7 @@ def _moved_message(newurl: str) -> str:
             path = path[: -len(tail)]
             break
     base = f"{p.scheme}://{p.netloc}{path}"
-    return (f"The endpoint redirected to {p.hostname or p.netloc}; Meshpool did not send your key there. "
+    return (f"The endpoint redirected to {p.hostname or p.netloc}; meshpool did not send your key there. "
             f"If the service moved, set the endpoint address to {base}.")
 
 

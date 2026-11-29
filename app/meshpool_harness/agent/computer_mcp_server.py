@@ -76,7 +76,7 @@ class Mac:
         from PIL import Image
         # Without Screen Recording, screencapture still "works" but shows only the wallpaper. The probe runs in this
         # helper process, so it only warns (the picture is still returned); a hard stop could block a working setup.
-        self.note = ("Warning: macOS says Meshpool is not allowed to record the screen, so this picture may show only "
+        self.note = ("Warning: macOS says meshpool is not allowed to record the screen, so this picture may show only "
                      "the wallpaper. " + _MAC_SCREEN_FIX) if _mac_screen_access() is False else ""
         fd, path = tempfile.mkstemp(suffix=".png")
         os.close(fd)
@@ -360,15 +360,15 @@ def _pt(x, y) -> tuple[float, float]:
 
 def _need_control():
     if not os_().can_control():
-        raise ToolFailed("macOS has not allowed Meshpool to control the mouse and keyboard. " + _MAC_AX_FIX)
+        raise ToolFailed("macOS has not allowed meshpool to control the mouse and keyboard. " + _MAC_AX_FIX)
 
 
 # ---------- self-check: what is needed, what is missing -------------------------------------------------------------
 _MAC_SCREEN_FIX = ("Open System Settings > Privacy & Security > Screen Recording (macOS 15 and later: Screen & System "
                    "Audio Recording; macOS 12 or older: System Preferences > Security & Privacy > Privacy), switch "
-                   "Meshpool on, then quit and reopen Meshpool.")
+                   "meshpool on, then quit and reopen meshpool.")
 _MAC_AX_FIX = ("Open System Settings > Privacy & Security > Accessibility (macOS 12 or older: System Preferences > "
-               "Security & Privacy > Privacy > Accessibility), switch Meshpool on, then quit and reopen Meshpool.")
+               "Security & Privacy > Privacy > Accessibility), switch meshpool on, then quit and reopen meshpool.")
 
 
 def _have(module: str) -> bool:
@@ -442,8 +442,8 @@ def computer_status(platform: str | None = None) -> dict:
             item(label, ok, {True: "allowed", False: "not allowed", None: "could not be checked"}[ok],
                  fix if ok is False else "Could not be checked from here. If a click or screenshot fails, " + fix)
         item("Quartz (pyobjc)", _have("Quartz"), "installed" if _have("Quartz") else "missing",
-             "Reinstall Meshpool: its Python is missing the macOS bridge (pyobjc-framework-Quartz).")
-        item("Pillow", _have("PIL"), "installed" if _have("PIL") else "missing", "Reinstall Meshpool (Pillow is missing).")
+             "Reinstall meshpool: its Python is missing the macOS bridge (pyobjc-framework-Quartz).")
+        item("Pillow", _have("PIL"), "installed" if _have("PIL") else "missing", "Reinstall meshpool (Pillow is missing).")
     elif plat.startswith("win"):
         name, supported = "Windows", True
         ok, dname = _win_desktop()
@@ -452,11 +452,11 @@ def computer_status(platform: str | None = None) -> dict:
              "Unlock the computer and close any Windows security prompt: the mouse and keyboard cannot be used on a "
              "locked screen or the secure desktop.")
         item("Screen capture", _have("PIL"), "Pillow" + (" and mss" if _have("mss") else ""),
-             "Reinstall Meshpool (Pillow is missing).")
+             "Reinstall meshpool (Pillow is missing).")
         # no permission to ask for; programs running as administrator ignore a normal program's mouse and keyboard
         items.append({"name": "Permissions", "ok": True, "fix": "",
                       "detail": "none needed. Apps running as administrator ignore input from a normal program: run "
-                                "Meshpool as administrator to control those."})
+                                "meshpool as administrator to control those."})
     else:
         name, supported = "Linux", False
         item("Computer use", False, "not supported on Linux yet",

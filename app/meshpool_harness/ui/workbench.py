@@ -741,7 +741,7 @@ def git_action(root: str, body: dict) -> dict:
                 raise ValueError("Nothing is staged. Stage some files first, or use Commit all.")
         else:
             _git(r, "add", "-A", "--", ".")      # this project's folder only, not the rest of a larger repository
-        _git(r, "-c", "user.name=" + (_git(r, "config", "user.name", check=False).strip() or "Meshpool"),
+        _git(r, "-c", "user.name=" + (_git(r, "config", "user.name", check=False).strip() or "meshpool"),
              "-c", "user.email=" + (_git(r, "config", "user.email", check=False).strip() or "meshpool@localhost"),
              "commit", "-m", msg)
     elif act == "push":

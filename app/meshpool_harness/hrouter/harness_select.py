@@ -158,7 +158,7 @@ def select(prompt: str, workdir: str | None = None, model: str | None = None, *,
     if got:
         harness, why = got["harness"], got["reason"]
     else:
-        harness, why = DEFAULT, "no scorecard evidence for this category: Meshpool's own harness"
+        harness, why = DEFAULT, "no scorecard evidence for this category: meshpool's own harness"
     profile = ""
     if base_id(harness) == DEFAULT:
         profile = harness.split(":", 1)[1] if ":" in harness else default_profile(cat, cl.get("route"))

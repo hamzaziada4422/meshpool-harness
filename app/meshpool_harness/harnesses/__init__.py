@@ -12,22 +12,22 @@ from pathlib import Path
 from meshpool_harness import config as C
 
 BUILTIN = [
-    {"id": "meshpool-code", "name": "Meshpool Code", "mode": "code", "type": "builtin", "default": True,
+    {"id": "meshpool-code", "name": "meshpool code", "mode": "code", "type": "builtin", "default": True,
      "models": "meshpool", "tagline": "Coding in your project: more fixes solved, for less, than Codex CLI",
      "description": ("Best for coding in your project. On SWE-bench Verified it solved 18 of 20 tasks at $0.008 "
                      "each, more and cheaper than Codex CLI on the same model. Edits code, runs commands and tests, "
                      "and uses a browser, your connected apps and skills.")},
-    {"id": "meshpool-work", "name": "Meshpool Work", "mode": "cowork", "type": "builtin", "models": "meshpool",
+    {"id": "meshpool-work", "name": "meshpool work", "mode": "cowork", "type": "builtin", "models": "meshpool",
      "tagline": "Word, Excel, PowerPoint and PDF, checked before you get them",
      "description": ("Best for documents, spreadsheets, decks, data and research. Passed all 7 tasks in our office "
                      "run, from a live-formula workbook to editing a contract in place. Every deck and workbook is "
-                     "checked against Meshpool's design and formula rules before it reaches you.")},
+                     "checked against meshpool's design and formula rules before it reaches you.")},
 ]
 PI = {"id": "pi", "name": "Pi", "mode": "code", "type": "pi", "models": "meshpool",
       "tagline": "Quick, low-cost code fixes",
       "description": ("Best for quick, low-cost coding. A small open-source coding agent: 19 of 20 SWE-bench "
                       "Verified tasks at $0.007 each in our run.")}
-AUTO = {"id": "meshpool-auto", "name": "Meshpool Auto", "mode": "any", "type": "auto", "models": "meshpool",
+AUTO = {"id": "meshpool-auto", "name": "meshpool auto", "mode": "any", "type": "auto", "models": "meshpool",
         "tagline": "Picks the best agent per task: quality first, then cost and speed",
         "description": ("Best when you are not sure. For each task it takes the agent with the best benchmark "
                         "quality for that kind of work, then the cheapest and fastest of the equally good ones, "
@@ -35,7 +35,7 @@ AUTO = {"id": "meshpool-auto", "name": "Meshpool Auto", "mode": "any", "type": "
 # The official Codex agent, over the Agent Client Protocol. It is a harness (which agent runs); the provider of the
 # thread's model decides the credentials it runs on (see credentials() below).
 CODEX_ACP = "@agentclientprotocol/codex-acp@2.6.0"
-NODE_NOTE = "It needs Node.js: install it first (the Meshpool app does not include this agent)."
+NODE_NOTE = "It needs Node.js: install it first (the meshpool app does not include this agent)."
 # Codex: the same official agent on the Meshpool key, another API key (its own config in the Meshpool data folder
 # points it at that endpoint) or the user's ChatGPT sign-in (Codex's own login in ~/.codex).
 CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models": "meshpool", "login": "codex",
@@ -47,7 +47,7 @@ CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models"
          # (acp.ACPAgent._sandbox_note: office conversions and page pictures go through meshpool's office tools)
          "no_soffice_in": ["ask", "edits"],
          "tagline": "Terminal and command-line work, on GPT models",
-         "description": ("Best for terminal and command-line work. OpenAI's open-source Codex agent, on your Meshpool "
+         "description": ("Best for terminal and command-line work. OpenAI's open-source Codex agent, on your meshpool "
                          "key, another API key or your ChatGPT sign-in. It edits files in your project without "
                          "asking and asks before anything outside it; Undo reverses its changes.")}
 # Thread files and settings saved by older versions name these ids: agents Meshpool no longer has open in
@@ -63,7 +63,7 @@ CODEX_CLI = "@openai/codex@0.171.0"         # only its `login` is used; pinned l
 OPENCODE = {"id": "opencode", "name": "OpenCode", "mode": "code", "type": "acp", "models": "meshpool",
             "command": "npx", "args": ["-y", OPENCODE_PKG, "acp"], "share_mcp": True, "install": NODE_NOTE,
             "tagline": "The open-source coding agent, with its own tools and plans",
-            "description": ("OpenCode, the popular open-source coding agent, on your Meshpool key, another API key or "
+            "description": ("OpenCode, the popular open-source coding agent, on your meshpool key, another API key or "
                             "your ChatGPT sign-in. Uses your connected apps and skills.")}
 # Claude Code, over ACP through the Claude agent adapter. It runs under the user's own Claude Code sign-in on this
 # computer (`claude`); Meshpool never reads that sign-in, only starts the agent, and the agent talks to Anthropic as
@@ -74,7 +74,7 @@ CLAUDE_AGENT = {"id": "claude-agent", "name": "Claude Code", "mode": "code", "ty
                 "install": NODE_NOTE,
                 "tagline": "Anthropic's coding agent, on your own Claude Code sign-in",
                 "description": ("Anthropic's Claude Code agent, started the way you run it in a terminal: it uses "
-                                "the Claude Code sign-in already on this computer, never an API key from Meshpool.")}
+                                "the Claude Code sign-in already on this computer, never an API key from meshpool.")}
 RESERVED = {"meshpool-code", "meshpool-work", "hermes", "pi", "meshpool-auto", "codex", "opencode", "claude-agent",
             *LEGACY}
 ID_RE = r"[A-Za-z0-9_.-]{1,60}"
@@ -164,10 +164,10 @@ def codex_sandbox_failure(text: str, platform: str | None = None) -> str | None:
     win = (platform or sys.platform).startswith("win")
     return ("Codex could not start its own sandbox on this computer" + (" (Windows file permissions block it)" if win else
             " (it needs bubblewrap and user namespaces, which are not available here)") + ". Its commands did not run. "
-            + ("Switch this chat to Full access to run Codex without its sandbox, or use the Meshpool agent: the command sandbox "
+            + ("Switch this chat to Full access to run Codex without its sandbox, or use the meshpool agent: the command sandbox "
                "is not available on Windows either, so approvals and Undo are the safety net." if win else
-               "Switch this chat to Full access to run Codex without its sandbox (Meshpool's Undo still covers the edits), "
-               "or use the Meshpool agent, which runs commands in its own sandbox."))
+               "Switch this chat to Full access to run Codex without its sandbox (meshpool's Undo still covers the edits), "
+               "or use the meshpool agent, which runs commands in its own sandbox."))
 
 
 def prepare_codex(model: str | None = None, chat: str = "") -> dict:
@@ -190,7 +190,7 @@ def prepare_codex(model: str | None = None, chat: str = "") -> dict:
     fsio.atomic_write_text(home / "config.toml",
         f"model = {q(model)}\nmodel_provider = \"meshpool\"\nmodel_context_window = 128000\n"
         "\n"
-        f"[model_providers.meshpool]\nname = \"Meshpool\"\nbase_url = {q(base)}\nenv_key = \"MESHPOOL_API_KEY\"\n"
+        f"[model_providers.meshpool]\nname = \"meshpool\"\nbase_url = {q(base)}\nenv_key = \"MESHPOOL_API_KEY\"\n"
         f"{extra}wire_api = \"responses\"\nrequest_max_retries = 6\nstream_max_retries = 6\n", fsync=False)
     return {"CODEX_HOME": str(home)}
 
@@ -229,7 +229,7 @@ def prepare_opencode(model: str | None = None, chat: str = "") -> dict:
     # Asking hands every edit, command and fetch to Meshpool, which applies the user's mode (and blocks in Plan).
     cfg = {"$schema": "https://opencode.ai/config.json", "autoupdate": False, "share": "disabled",
            "permission": {"edit": "ask", "bash": "ask", "webfetch": "ask"},
-           "provider": {"meshpool": {"npm": "@ai-sdk/openai-compatible", "name": "Meshpool",
+           "provider": {"meshpool": {"npm": "@ai-sdk/openai-compatible", "name": "meshpool",
                                      "options": {"baseURL": base, "apiKey": "{env:" + key_env + "}"},
                                      "models": {bare: {"name": bare}}}},
            "model": f"meshpool/{bare}"}
@@ -385,7 +385,7 @@ def unsupported(hid: str) -> str:
     from meshpool_harness import bundled
     if hid in NOT_SHIPPED and bundled.packaged():
         name = next((h["name"] for h in (CODEX, OPENCODE, CLAUDE_AGENT) if h["id"] == hid), hid)
-        return f"{name} is not part of the Meshpool app."
+        return f"{name} is not part of the meshpool app."
     return ""
 
 
@@ -651,9 +651,9 @@ def login(which: str) -> dict:
     import time
     from meshpool_harness import fsio
     if which == "codex" and unsupported("codex"):      # Codex's sign-in is not part of the packaged app
-        raise ValueError("Signing in with ChatGPT needs Codex, which is not part of the Meshpool app. Use the Meshpool "
+        raise ValueError("Signing in with ChatGPT needs Codex, which is not part of the meshpool app. Use the meshpool "
                          "API key or another API key, or sign in once with `codex login` from a terminal "
-                         "(npm install -g @openai/codex): Meshpool then uses that sign-in.")
+                         "(npm install -g @openai/codex): meshpool then uses that sign-in.")
     if which == "codex":
         if not shutil.which("npx"):
             raise ValueError("Signing in with ChatGPT needs Node.js (npx), which was not found. Install Node.js, or use "
@@ -782,7 +782,7 @@ def remove(hid: str) -> None:
 # provider per thread; sign-up chooses the default one (MH_PROVIDER):
 #   meshpool  the Meshpool key                  custom   another OpenAI-compatible key and URL
 #   chatgpt   the user's ChatGPT sign-in
-PROVIDER_NAMES = {"meshpool": "Meshpool API key", "custom": "Another API key", "chatgpt": "ChatGPT subscription"}
+PROVIDER_NAMES = {"meshpool": "meshpool API key", "custom": "Another API key", "chatgpt": "ChatGPT subscription"}
 LOGINS = {"chatgpt": "codex"}   # provider -> the official sign-in it uses
 SIGNIN_PROVIDERS = tuple(LOGINS)
 

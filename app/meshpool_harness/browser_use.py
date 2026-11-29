@@ -28,16 +28,16 @@ MODES = ("meshpool", "installed", "attach")
 DEFAULT_CDP_URL = "http://127.0.0.1:9222"
 
 MODE_INFO = [
-    {"id": "meshpool", "name": "Meshpool's browser",
-     "desc": "A browser that Meshpool owns. You see it in the Browser panel inside Meshpool. Sign-ins you make in it "
+    {"id": "meshpool", "name": "meshpool's browser",
+     "desc": "A browser that meshpool owns. You see it in the Browser panel inside meshpool. Sign-ins you make in it "
              "are kept for next time. Your own browser and its sign-ins are never touched."},
     {"id": "installed", "name": "My installed Chrome, Edge or Brave",
-     "desc": "Uses the browser program installed on this computer, but with a profile folder that belongs to Meshpool. "
+     "desc": "Uses the browser program installed on this computer, but with a profile folder that belongs to meshpool. "
              "It is your browser engine, not your everyday profile: Chrome does not allow automation of the everyday "
-             "profile, so you sign in once in the Meshpool window and it is kept."},
+             "profile, so you sign in once in the meshpool window and it is kept."},
     {"id": "attach", "name": "A browser I started myself",
      "desc": "Connects to a Chrome, Edge or Brave you started with --remote-debugging-port (and its own "
-             "--user-data-dir). Meshpool then works in that window and leaves it open."},
+             "--user-data-dir). meshpool then works in that window and leaves it open."},
 ]
 
 # (key, label, mac app folder + program, windows relative path, linux program names)
@@ -309,10 +309,10 @@ def installed_missing_message() -> str:
     exe, want = setting("MH_BROWSER_EXE"), setting("MH_BROWSER_APP").lower()
     if exe:
         return (f"Browser use is set to your installed browser, but {exe} does not exist. Fix the path, or switch "
-                "Settings > Capabilities > Browser for browser use back to Meshpool's browser.")
+                "Settings > Capabilities > Browser for browser use back to meshpool's browser.")
     what = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "brave": "Brave"}.get(want, "Google Chrome, Microsoft Edge or Brave")
     return (f"Browser use is set to your installed browser, but {what} was not found on this computer. Install it, or "
-            "choose Meshpool's browser under Settings > Capabilities > Browser for browser use (nothing is opened in the meantime).")
+            "choose meshpool's browser under Settings > Capabilities > Browser for browser use (nothing is opened in the meantime).")
 
 
 # ---------- attach ----------------------------------------------------------------------------------------------------
@@ -320,8 +320,8 @@ def installed_missing_message() -> str:
 def attach_hint(url: str) -> str:
     port = url.rsplit(":", 1)[-1].split("/")[0] if url.count(":") >= 2 else "9222"
     return (f"Start your browser with --remote-debugging-port={port} and a profile folder of its own, for example "
-            f"chrome --remote-debugging-port={port} --user-data-dir=<a folder for Meshpool>. Chrome 136 and later "
-            "ignore the debugging port on the everyday profile, so --user-data-dir is required. Or choose Meshpool's "
+            f"chrome --remote-debugging-port={port} --user-data-dir=<a folder for meshpool>. Chrome 136 and later "
+            "ignore the debugging port on the everyday profile, so --user-data-dir is required. Or choose meshpool's "
             "browser under Settings > Capabilities > Browser for browser use.")
 
 

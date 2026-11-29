@@ -1047,7 +1047,7 @@ def still_true(fid: str) -> dict:
 
 # ---------- export -------------------------------------------------------------------------------------------------------------
 def export_markdown() -> str:
-    out = ["# What Meshpool knows about you", ""]
+    out = ["# What meshpool knows about you", ""]
     active = [f for f in load() if f["status"] == "active"]
     for cat in CATEGORIES:
         fs = [f for f in active if f["category"] == cat]

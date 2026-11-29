@@ -77,7 +77,7 @@ def test_kinds_agents_models_and_when(home):
     _turn("k2", now, spec="code.debug", harness="meshpool-code")
     d = YW.build(1)
     assert d["kinds"][0] == {"label": "Slides", "count": 3}
-    assert {a["name"] for a in d["agents"]} == {"Meshpool Work", "Meshpool Code"}
+    assert {a["name"] for a in d["agents"]} == {"meshpool work", "meshpool code"}
     assert {m["name"] for m in d["models"]} == {"mA", "mB"}
     assert d["when"]["busiest_weekday"] and d["when"]["busiest_hour"] is not None
     assert sum(d["when"]["hour"]) == 4 and sum(d["when"]["weekday"]) == 4

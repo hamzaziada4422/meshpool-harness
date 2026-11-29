@@ -9,8 +9,9 @@ async function loadAccount() {
   paintDots();
 }
 const firstName = () => S.acct?.first_name || "";
-// The product name as people see it: always "meshpool", also in names that come from the server ("Meshpool Work").
-const lowBrand = s => typeof s === "string" ? s.replace(/\bMeshpool\b/g, "meshpool") : s;
+// The product name as people see it: always "meshpool", also in names that come from the server or an older chat
+// ("Meshpool Work" and "meshpool Work" read "meshpool work").
+const lowBrand = s => typeof s === "string" ? s.replace(/\b[Mm]eshpool (Code|Work|Auto)\b/g, (m, w) => "meshpool " + w.toLowerCase()).replace(/\bMeshpool\b/g, "meshpool") : s;
 // The dots that say "something needs you": on the Code button, on Scheduled, and on the toggle of a hidden sidebar.
 function paintDots() {
   const a = S.acct || {}, code = $("#modeCode");
@@ -196,7 +197,7 @@ async function loadThreads() {
 }
 async function loadHarnesses() { const r = await api("/api/harnesses"); S.harnesses = (r.harnesses || []).map(h => ({...h, name: lowBrand(h.name)})); S.defaults = r.defaults; S.hInfo = r; }
 async function loadSkills() { try { S.skills = (await api("/api/skills")).skills; } catch (e) { S.skills = []; } }
-const harness = id => S.harnesses.find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool Code", models: "meshpool"};
+const harness = id => S.harnesses.find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
 // ChatGPT sign-in runs Codex's login, which the installed app does not carry (server: codex row has `unsupported`)
 const chatgptSignInGone = () => { const c = (S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
 const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "").split(/[\\/]/).filter(Boolean).pop() || p;

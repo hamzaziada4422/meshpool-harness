@@ -579,7 +579,7 @@ class _Stdio:
                     raise Cancelled(self.cancel_why.get(rid) or "cancelled")
                 if not self.alive:
                     if self.reader_error:
-                        raise MCPError(f"Meshpool stopped reading the server's replies ({self.reader_error})")
+                        raise MCPError(f"meshpool stopped reading the server's replies ({self.reader_error})")
                     raise MCPError(self._exit_reason())
                 left = end - time.time()
                 if left <= 0:
