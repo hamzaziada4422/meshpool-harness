@@ -19,6 +19,18 @@ class Abort(RuntimeError):
     """A guard ends the run (the loop stops; any other tool exception is reported to the model)."""
 
 
+def _default_path() -> Path:
+    """The source tree in a checkout. In the installed app, the user's runs/logs folder: writing next to the code
+    there changed the signed Meshpool.app, and macOS then saw a broken seal (0.0.23 release smoke check)."""
+    try:
+        from meshpool_harness import bundled, config
+        if bundled.packaged():
+            return config.runs_dir() / "logs" / "failures.csv"
+    except Exception:       # noqa: BLE001 - logging must never stop a run
+        return FAILURES
+    return FAILURES
+
+
 def log_failure(ctx: dict, category: str, caught: bool, detail: str = ""):
     """Append one row to the failure catalog. Logging must never stop a run: in an app the package folder can be
     read-only, so any file error is ignored. MH_FAILURES_LOG moves the file; MH_FAILURES_LOG=off disables it."""
@@ -26,8 +38,9 @@ def log_failure(ctx: dict, category: str, caught: bool, detail: str = ""):
     dest = os.environ.get("MH_FAILURES_LOG")
     if dest == "off":
         return
-    path = Path(dest) if dest else FAILURES
+    path = Path(dest) if dest else _default_path()
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         new = not path.exists()
         with path.open("a", newline="", encoding="utf-8", errors="replace") as f:
             w = csv.DictWriter(f, fieldnames=FIELDS)
