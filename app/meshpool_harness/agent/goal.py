@@ -107,6 +107,45 @@ def budgets(**over) -> dict:
     return out
 
 
+# ---------- automatic goals (0.0.21) ---------------------------------------------------------------------------------
+# A bigger ask runs as a goal on its own: a rubric, turns until an independent check passes, an honest report. The
+# rule is narrow on purpose (a wrong guess costs turns): a request that ends with a list of three or more steps, or
+# one that says plainly it wants the whole thing ("end to end", "until the tests pass", "build an app"). Never a
+# question or a short message. MH_AUTO_GOAL=0 turns it off.
+AUTO_CAPS = {"turns": 12, "checks": 4, "hours": 1.0}
+_AUTO_CUES = re.compile(
+    r"\b(?:end[- ]to[- ]end|from scratch|keep (?:going|working) until|until (?:it|they|all|every)\b[^.\n]{0,40}?"
+    r"\b(?:pass(?:es)?|works?|green)\b|make (?:all|every) (?:of )?(?:the )?tests? pass|"
+    r"build (?:me )?(?:a|an|the|my)\b[^.\n]{0,60}?\b(?:app|application|website|site|service|tool|game|dashboard|"
+    r"api|backend|frontend|cli|extension|bot|plugin)s?\b)", re.I)
+_ASK_Q = re.compile(r"^\s*(?:explain|describe|compare|what|why|how|where|which|who|when)\b", re.I)
+
+
+def auto_reason(text) -> str:
+    """Why this message should run as a goal ("a request with 4 steps", "it says end-to-end"), or "" (a normal turn)."""
+    if _setting("MH_AUTO_GOAL") in ("0", "off", "false", "no"):
+        return ""
+    t = str(text or "").split("\n\n\u200b")[0].strip()
+    if len(t) < 60 or t.startswith("/") or _ASK_Q.search(t):
+        return ""
+    from meshpool_harness.core import finishing as FIN
+    items = FIN._last_list(t)
+    if t.rstrip().endswith(("?", "\uff1f", "\u061f")) and not items:
+        return ""
+    if len(items) >= 3 and len(t.split()) >= 20:
+        return f"a request with {len(items)} steps"
+    m = _AUTO_CUES.search(t)
+    if m and len(t.split()) >= 12:
+        return f"it asks for \"{m.group(0).strip()[:40]}\""
+    return ""
+
+
+def auto_budgets() -> dict:
+    """An automatic goal's budgets: the user's, capped (AUTO_CAPS), so a wrong guess stays cheap."""
+    b = budgets()
+    return {k: min(float(b[k]) if k == "hours" else int(b[k]), v) for k, v in AUTO_CAPS.items()}
+
+
 # ---------- the state file -------------------------------------------------------------------------------------------
 def path(sdir) -> Path:
     return Path(sdir) / "goal.json"

@@ -1484,6 +1484,8 @@ class Session:
         if q and not interrupt and text.strip():
             self.agent.reply(q["id"], text)              # typed in the message box: the answer to the open question
             return {"queued": False, "answered": q["id"]}
+        if not interrupt and not images and self._auto_goal(text):
+            return {"queued": False, "goal": True}
         token, queued_as, n = None, "", 0
         with self.lock:
             if getattr(self, "state", "idle") not in _BUSY:
@@ -2666,7 +2668,23 @@ class Session:
         self._goal_ping()
         self._goal_kick()
 
-    def set_goal(self, text: str, bar=None, **budgets):
+    def _auto_goal(self, text: str) -> bool:
+        """0.0.21: a bigger ask, typed into an idle chat with no goal, runs as a goal (goal.auto_reason). Not in plan
+        mode, not for a scheduled run, never while a turn runs (the message joins that turn instead)."""
+        try:
+            if getattr(self, "state", "idle") in _BUSY or getattr(self, "_system_send", False) or self.scheduled:
+                return False
+            if getattr(self.agent, "plan", False) or (self.gs and self.gs.get("status") in GL.OPEN):
+                return False
+            why = GL.auto_reason(text)
+        except Exception:  # noqa: BLE001 - a normal turn when in doubt
+            return False
+        if not why:
+            return False
+        self.set_goal(text, auto=why, **GL.auto_budgets())
+        return True
+
+    def set_goal(self, text: str, bar=None, auto: str = "", **budgets):
         """/goal: a goal and a bar. A rubric is drafted first and shown for edits; it freezes on its own after 60 s
         or when the user presses Start, then meshpool works turn after turn until an independent check says the bar
         is met, a budget runs out, it is stuck, or it needs the user. An empty text clears the goal, even mid-turn."""
@@ -2690,16 +2708,25 @@ class Session:
                 self.emit({"type": "status", "goal": True, "text": "Goal cleared."})
             return
         st = GL.new(text, self._goal_mode(), bar=bar, **budgets)
+        if auto:                                     # started by meshpool, not by /goal: no wait for edits
+            st["auto"], st["budgets"]["freeze_s"] = auto, 0
         self.gs, self.goal = st, text
         write_meta(self.id, goal=text)
         self._goal_save()
         if goal_turn_running:
             self.stop()                              # the old goal's turn ends: the new goal starts from its rubric
         self._goal_ping()
-        self.emit({"type": "status", "goal": True,
-                   "text": f"Goal set: {text}. meshpool writes a rubric to check the work against first; work starts "
-                           f"when it is frozen (in {st['budgets']['freeze_s']} s, or press Start). Press Stop or clear "
-                           "the goal to end it."})
+        if auto:
+            self.emit({"type": "status", "goal": True, "auto": True,
+                       "text": f"This is a bigger job ({auto}), so meshpool works on it as a goal: it writes a rubric, "
+                               f"works until an independent check passes (at most {st['budgets']['turns']} turns) and "
+                               "reports. Clear the goal to make it a normal message. Settings: MH_AUTO_GOAL=0 turns "
+                               "this off."})
+        else:
+            self.emit({"type": "status", "goal": True,
+                       "text": f"Goal set: {text}. meshpool writes a rubric to check the work against first; work "
+                               f"starts when it is frozen (in {st['budgets']['freeze_s']} s, or press Start). Press "
+                               "Stop or clear the goal to end it."})
         threading.Thread(target=self._goal_draft, args=(st,), daemon=True, name="meshpool-goal-draft").start()
 
     def _goal_task_for(self, st: dict):
