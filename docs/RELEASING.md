@@ -24,6 +24,8 @@
 
    Commit `winres.json` and `rsrc_windows_amd64.syso` together.
 
+   **Release notes:** `packaging/release-notes.md` holds only this release, kept short; it becomes the release page. Move the previous release's section to the top of [RELEASE_HISTORY.md](RELEASE_HISTORY.md). To change the page of a release that is already public, run the Release workflow on main with `notes`: it updates the text only.
+
 3. **Build** the Windows installer and the Mac dmgs (see [BUILDING.md](BUILDING.md)). For a code-only update on a Mac that already has the app trees, run `packaging/mac/repack.sh`.
 
 4. **Test** each build:

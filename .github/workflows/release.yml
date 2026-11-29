@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: "Build only: windows (2x minutes, shakes out packaging first), mac (10x), linux, or both (all platforms). Publishing needs both. linux-publish: build Linux and attach it to the current version's public release (main only). probe: only report which macOS runners this repository is given. installer-test: compile the real Windows installer script with a stand-in payload of the real size and install it silently (about 10 minutes, not 40)."
+        description: "Build only: windows (2x minutes, shakes out packaging first), mac (10x), linux, or both (all platforms). Publishing needs both. linux-publish: build Linux and attach it to the current version's public release (main only). probe: only report which macOS runners this repository is given. installer-test: compile the real Windows installer script with a stand-in payload of the real size and install it silently (about 10 minutes, not 40). notes: refresh only the text of the current version's public release page from packaging/release-notes.md (main only, about a minute; no build, no files change)."
         type: choice
-        options: [windows, mac, linux, both, linux-publish, probe, installer-test]
+        options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes]
         default: windows
 
 permissions:
@@ -29,6 +29,28 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  notes:
+    # The release page's text only: no build, and the published files and checksums stay exactly as they are.
+    if: github.event_name == 'workflow_dispatch' && inputs.platforms == 'notes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh the release page
+        run: |
+          set -euo pipefail
+          VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
+          TAG="v$VER"
+          gh release view "$TAG" --json isDraft -q .isDraft | grep -qx false || { echo "::error::$TAG is not a public release"; exit 1; }
+          before=$(gh release view "$TAG" --json assets -q '[.assets[] | .name + " " + (.size|tostring)] | sort | join(",")')
+          gh release edit "$TAG" --notes-file packaging/release-notes.md
+          after=$(gh release view "$TAG" --json assets -q '[.assets[] | .name + " " + (.size|tostring)] | sort | join(",")')
+          [ "$before" = "$after" ] || { echo "::error::the release files changed"; exit 1; }
+          gh release view "$TAG" --json body -q .body > page.md
+          python3 -c "import sys; a, b = (open(f, encoding='utf-8').read().replace(chr(13), '').strip() for f in sys.argv[1:]); sys.exit(a != b)" page.md packaging/release-notes.md \
+            || { echo "::error::the release page does not show packaging/release-notes.md"; exit 1; }
+          echo "$TAG page updated; its files are unchanged"
+
   installer-test:
     # Finds out which part of the Windows installer misbehaves, in minutes: an empty installer, the real script with a
     # small payload, and the real script as released (stub with an archive appended) with a small payload.

@@ -105,7 +105,7 @@ _README_SUITES = {
     "SpreadsheetBench (public sample)": ("0.0.18", "mp-work", [f"{_R18}/sb018/results.jsonl"], None),
     "OfficeBench (public sample)": ("0.0.18", "mp-work", [f"{_R18}/ob018/results.jsonl"], None),
 }
-# the same suite's row in packaging/release-notes.md's 0.0.16 table, and in docs/results/release018/README.md
+# the same suite's row in docs/RELEASE_HISTORY.md's 0.0.16 table, and in docs/results/release018/README.md
 _NOTES16 = {"SWE-bench Verified (SymPy)": "SWE-bench Verified, SymPy", "Coding tasks, dev set": "v2_dev code",
             "Coding tasks, eval set": "v2_eval + build", "Data analysis (DABench)": "Work: DABench",
             "Office-7: Word, Excel, PowerPoint, PDF": "Office-7 (decks"}
@@ -142,7 +142,7 @@ def _readme_codex_table_matches_the_raw_rows(readme):
         if len(cells) == 5 and " vs " in cells[2] and cells[2][0].isdigit():
             shown[cells[1]] = cells[2:]
     assert set(shown) == set(_README_SUITES), shown
-    notes16 = (REPO / "packaging" / "release-notes.md").read_text(encoding="utf-8").split("**New in 0.0.16**", 1)[1]
+    notes16 = (REPO / "docs" / "RELEASE_HISTORY.md").read_text(encoding="utf-8").split("**New in 0.0.16**", 1)[1]
     r18 = (REPO / _R18 / "README.md").read_text(encoding="utf-8")
     sum_a = sum_b = total = 0
     costs, losses, slower = [], [], []
