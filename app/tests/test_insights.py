@@ -447,6 +447,7 @@ def test_settings_view_lists_every_type_with_rates():
 
 
 def test_api_cards_and_act_round_trip(monkeypatch):
+    monkeypatch.setattr(I.time, "time", lambda: NOW + 3600)        # the API reads the clock; the corpus is at NOW
     use(monkeypatch, corp(weekly(4)))
     code, body = API.handle_get("/api/insights", "where=home")
     assert code == 200 and len(body["cards"]) == 1

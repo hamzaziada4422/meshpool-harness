@@ -82,7 +82,8 @@ def test_the_terminal_app_runs_in_the_foreground_and_gives_the_shell_back(tmp_pa
     """The real terminal app from an interactive zsh, as a person types it (packaging/cli_pty_smoke.py, the same check
     the release builds run on the downloads): its prompt, /exit and Ctrl+C twice, exit code 0, the shell answers."""
     launcher = tmp_path / "meshpool"
-    launcher.write_text(f"#!/bin/bash\nexport PYTHONPATH={APP}\nexec {sys.executable} -P -m meshpool_harness \"$@\"\n")
+    safe_path = " -P" if sys.version_info >= (3, 11) else ""          # -P is new in 3.11
+    launcher.write_text(f"#!/bin/bash\nexport PYTHONPATH={APP}\nexec {sys.executable}{safe_path} -m meshpool_harness \"$@\"\n")
     launcher.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST")}
     try:

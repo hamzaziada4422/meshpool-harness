@@ -165,33 +165,27 @@ def _sub_sessions():
 
 def schema(max_children: int) -> dict:
     task = {"type": "object", "properties": {
-        "goal": {"type": "string", "description": "What this sub-agent should accomplish. Be specific and "
-                 "self-contained: it knows nothing about this conversation."},
-        "context": {"type": "string", "description": "Background this sub-agent needs: file paths, error messages, "
-                    "constraints, the language and tone of the result. Each sub-agent sees only its own context."},
+        "goal": {"type": "string", "description": "What this sub-agent should do, specific and self-contained."},
+        "context": {"type": "string", "description": "Background it needs: file paths, errors, constraints, the "
+                    "language and tone of the result."},
         "output_schema": {"type": "object", "description": "Optional JSON Schema the final answer must match "
                           "(the sub-agent then replies with JSON only)."},
-        "agent": {"type": "string", "description": "Optional: the name of a saved sub-agent (listed under Saved "
-                  "sub-agents in your instructions). It brings its own instructions and may narrow the tools "
-                  "and pick the model."},
+        "agent": {"type": "string", "description": "Optional: a saved sub-agent's name (see Saved sub-agents in "
+                  "your instructions)."},
         "id": {"type": "string", "description": "Optional short name for this task, for depends_on."},
         "depends_on": {"type": "array", "items": {"type": "string"}, "description": "Optional: ids of tasks that "
-                       "must finish first. This task starts after them, sees their changes in the project and gets "
-                       "their reports. If one of them fails, this task is not started."},
-        "done_when": {"type": "string", "description": "Optional shell command that exits 0 when this task is done "
-                      "(for example the tests it must make pass). It runs when the sub-agent reports; if it fails, "
-                      "the sub-agent gets one more try with its output."}},
+                       "must finish first; this one then gets their reports and sees their changes."},
+        "done_when": {"type": "string", "description": "Optional shell command that exits 0 when this task is done, "
+                      "such as its tests. A failure gives the sub-agent one more try."}},
         "required": ["goal"]}
     return {"type": "function", "function": {"name": "delegate_task", "description": (
-        "Hand self-contained parts of a job to sub-agents that work at the same time, each in a fresh context with "
-        "your tools and permissions; only each one's final report comes back. Use it for independent parts: "
-        "researching several companies or sources, reviewing several files, trying alternatives. Do not use it "
-        "for a single quick step or for work that needs the user (sub-agents cannot ask questions). "
+        "Hand self-contained parts of a job to sub-agents, each in a fresh context with your tools and "
+        "permissions; only each one's final report comes back. Use it for independent parts (several sources, "
+        "several files, alternatives), not for one quick step or work that needs the user. "
         f"Up to {max_children} tasks per call; the call returns when all have reported. For steps that build on "
-        "each other, give tasks an id and depends_on: independent ones run at once, the rest in order, and a task "
-        "whose step failed is skipped so you can replan. Sub-agents know nothing of "
-        "this chat, so put everything they need in goal and context. Their reports are their own account: check "
-        "important claims (a file, a link) before you rely on them."),
+        "each other, use id and depends_on; a task whose dependency failed is skipped so you can replan. "
+        "Sub-agents know nothing of this chat, so put everything they need in goal and context. Their reports are "
+        "their own account: check important claims (a file, a link) before you rely on them."),
         "parameters": {"type": "object", "properties": {
             "tasks": {"type": "array", "minItems": 1, "items": task,
                       "description": f"The tasks, up to {max_children}."}}, "required": ["tasks"]}}}
