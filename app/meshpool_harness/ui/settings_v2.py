@@ -16,7 +16,7 @@ from meshpool_harness import assistant as AS
 from meshpool_harness import config as C
 from meshpool_harness.core import http as _mhttp
 
-BILLING_URL = "https://meshpool.ai"          # where keys and accounts are managed
+BILLING_URL = "https://meshpool.ai/auth/signin"    # where keys, billing and accounts are managed (never the chat site)
 
 # ---------- profile ----------------------------------------------------------------------------------------------------
 PROFILE_KEYS = ("name", "address", "language", "plan_first")
@@ -245,6 +245,32 @@ def usage_by_day(days: int = 30) -> list[dict]:
     return sorted(buckets.values(), key=lambda r: r["day"], reverse=True)[:days]
 
 
+def today_spend(now: float | None = None) -> dict:
+    """What today's model calls on this computer cost, from the call ledger (local day): {day, cost, calls,
+    unpriced_calls}. The running total under the message box (U-C3). Only known prices are added: a call without a
+    price counts in unpriced_calls, never as $0. No network call."""
+    from meshpool_harness.core import usage as U
+    now = time.time() if now is None else now
+    lt = time.localtime(now)
+    start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+    U.flush()
+    out = {"day": time.strftime("%Y-%m-%d", lt), "cost": 0.0, "calls": 0, "unpriced_calls": 0}
+    for r in U.read_records(since=start):
+        try:
+            ts = float(r.get("ts") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not start <= ts <= now + 60:
+            continue
+        out["calls"] += 1
+        if r.get("cost") is None:
+            out["unpriced_calls"] += 1
+        else:
+            out["cost"] += float(r["cost"])
+    out["cost"] = round(out["cost"], 6)
+    return out
+
+
 # ---------- data ----------------------------------------------------------------------------------------------------------
 def data_info() -> dict:
     """The data folder, its history size, and the counts the sidebar shows: "chats" are the Chats list and "code" the
@@ -263,7 +289,8 @@ def data_info() -> dict:
             pass
     rows = A.listing()
     code = sum(1 for r in rows if is_code_session(r))
-    return {"folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size}
+    return {"folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size,
+            "keep_days": _int_setting("MH_KEEP_DAYS"), "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB")}
 
 
 def export_zip() -> bytes:
@@ -287,6 +314,220 @@ def export_zip() -> bytes:
                 if f.is_file() and "knowledge" not in f.parts:
                     z.write(f, "projects/" + str(f.relative_to(proot)))
     return buf.getvalue()
+
+
+# ---------- storage: what each part takes, and freeing space (P2) -------------------------------------------------------
+# Nothing here deletes on its own: every action runs because the user confirmed it in Settings, Your data, or set a
+# limit there (Keep chat files for N days, Undo history limit), which also asked first.
+WINDOW_CACHE_DIRS = {"Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
+                     "GrShaderCache", "GraphiteDawnCache", "ShaderCache", "CacheStorage", "ScriptCache", "Crashpad"}
+
+
+def _du(p: Path) -> int:
+    """Bytes under p, links not followed; unreadable parts count as 0."""
+    total = 0
+    try:
+        if p.is_symlink():
+            return 0
+        if p.is_file():
+            return p.stat().st_size
+    except OSError:
+        return 0
+    for dirpath, dirnames, filenames in os.walk(p, onerror=lambda e: None):
+        for f in filenames:
+            try:
+                fp = os.path.join(dirpath, f)
+                if not os.path.islink(fp):
+                    total += os.stat(fp).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _checkpoints_root() -> Path:
+    return C.runs_dir() / "checkpoints"
+
+
+def _window_profile() -> Path:
+    return C.runs_dir() / "window-profile"
+
+
+def _window_cache_dirs() -> list[Path]:
+    root = _window_profile()
+    out = []
+    if root.is_dir():
+        for dirpath, dirnames, _ in os.walk(root, onerror=lambda e: None):
+            for d in list(dirnames):
+                if d in WINDOW_CACHE_DIRS:
+                    out.append(Path(dirpath) / d)
+                    dirnames.remove(d)              # its own sub-folders are part of it
+    return out
+
+
+def storage() -> dict:
+    """What each part of meshpool's data folder takes on disk: {folder, total, parts[{id, name, desc, bytes, free}]}.
+    `free` is what the matching action can delete (the window keeps its settings, only its cache goes)."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.agent.core import SESSIONS
+    home = C.home()
+    cache = sum(_du(d) for d in _window_cache_dirs())
+    parts = [
+        {"id": "sessions", "name": "Chat history", "bytes": _du(SESSIONS),
+         "desc": "Every chat's messages and steps. Delete chats you no longer need to free this."},
+        {"id": "chat_files", "name": "Files of chats without a folder", "bytes": _du(PS.chats_root()),
+         "desc": "What chats started without a folder made. Each folder goes with its chat."},
+        {"id": "checkpoints", "name": "Undo history", "bytes": _du(_checkpoints_root()),
+         "desc": "Saved copies of files meshpool changed, so Undo can take a change back."},
+        {"id": "window", "name": "Window profile", "bytes": _du(_window_profile()), "free": cache,
+         "desc": "The app window's own browser data. Only its cache can be cleared; your settings in it stay."},
+    ]
+    total = _du(home)
+    known = sum(p["bytes"] for p in parts if _inside(home, p["id"]))
+    parts.append({"id": "other", "name": "Everything else", "bytes": max(0, total - known),
+                  "desc": "Settings, memory, projects, logs and engines' own data. Not cleared from here."})
+    return {"folder": str(home), "total": total, "parts": parts, "keep_days": _int_setting("MH_KEEP_DAYS"),
+            "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB")}
+
+
+def _inside(home: Path, pid: str) -> bool:
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.agent.core import SESSIONS
+    p = {"sessions": SESSIONS, "chat_files": PS.chats_root(), "checkpoints": _checkpoints_root(),
+         "window": _window_profile()}[pid]
+    try:
+        p.resolve().relative_to(home.resolve())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _int_setting(k: str) -> int:
+    try:
+        return max(0, int(float(os.environ.get(k) or C.read().get(k) or 0)))
+    except ValueError:
+        return 0
+
+
+def _live_stores() -> tuple[set, set]:
+    """(checkpoint stores of open chats, the shared folders they use): never cleared while a chat holds them."""
+    from meshpool_harness.ui import agent_api as A
+    stores, shared = set(), set()
+    for sid, s in list(A.LIVE.items()):
+        stores.add(str((A.SESSIONS / sid / "checkpoints").resolve()))
+        cp = getattr(s, "cp", None)
+        if cp is not None and getattr(cp, "shared", None):
+            shared.add(str(Path(cp.shared).resolve()))
+    return stores, shared
+
+
+def _clear_store(d: Path, live: tuple[set, set]) -> int:
+    """Delete one folder's saved copies and the Undo lists of the chats that used it. Returns the bytes freed, 0 when
+    an open chat uses it (left alone). Each chat keeps its turn counter and the copies Undo itself put aside."""
+    stores, shared = live
+    if str(d.resolve()) in shared:
+        return 0
+    try:
+        reg = json.loads((d / "chats.json").read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        reg = {}
+    if any(str(Path(sp).resolve()) in stores for sp in reg):
+        return 0
+    size = _du(d)
+    for sp in reg:
+        for name in ("turns.json", "turns.json.bak"):
+            try:
+                (Path(sp) / name).unlink()
+            except OSError:
+                pass
+    shutil.rmtree(d, ignore_errors=True)
+    return size
+
+
+def _stores_oldest_first() -> list[Path]:
+    root = _checkpoints_root()
+    if not root.is_dir():
+        return []
+
+    def last_used(d: Path) -> float:
+        try:
+            reg = json.loads((d / "chats.json").read_text(encoding="utf-8")) or {}
+            return max([float(v.get("time") or 0) for v in reg.values() if isinstance(v, dict)] or [d.stat().st_mtime])
+        except (OSError, ValueError):
+            try:
+                return d.stat().st_mtime
+            except OSError:
+                return 0.0
+    return sorted((d for d in root.iterdir() if d.is_dir()), key=last_used)
+
+
+def clear_checkpoints() -> int:
+    """Settings, Free up space, Undo history: clears the saved copies of every folder no open chat is using."""
+    live = _live_stores()
+    return sum(_clear_store(d, live) for d in _stores_oldest_first())
+
+
+def prune_checkpoints(limit_mb: int | None = None) -> int:
+    """The Undo history limit: past it, the oldest folders' saved copies go until the total is under it. 0 or unset:
+    nothing is deleted. Returns the bytes freed."""
+    limit = _int_setting("MH_CHECKPOINT_MAX_MB") if limit_mb is None else max(0, int(limit_mb))
+    if limit < 1:
+        return 0
+    total, freed, live = _du(_checkpoints_root()), 0, _live_stores()
+    for d in _stores_oldest_first():
+        if total - freed <= limit * 1024 * 1024:
+            break
+        freed += _clear_store(d, live)
+    return freed
+
+
+def clear_window_cache() -> int:
+    """The app window's cache folders (pictures, scripts, shader caches). Its local storage and cookies stay."""
+    freed = 0
+    for d in _window_cache_dirs():
+        n = _du(d)
+        shutil.rmtree(d, ignore_errors=True)
+        freed += n - (_du(d) if d.exists() else 0)
+    return freed
+
+
+def free_space(parts: list, days: int = 0) -> dict:
+    """Run the actions the user ticked and confirmed: old_chats (with days), checkpoints, window. {freed, deleted}."""
+    from meshpool_harness.ui import agent_api as A
+    parts = [str(p) for p in (parts or [])]
+    unknown = set(parts) - {"old_chats", "checkpoints", "window"}
+    if unknown or not parts:
+        raise ValueError("Choose what to delete.")
+    before = storage()["total"]
+    deleted = 0
+    if "old_chats" in parts:
+        if int(days or 0) < 1:
+            raise ValueError("Choose how old a chat must be to delete it.")
+        deleted = len(A.prune_old_chats(int(days)))
+    if "checkpoints" in parts:
+        clear_checkpoints()
+    if "window" in parts:
+        clear_window_cache()
+    after = storage()
+    return {"freed": max(0, before - after["total"]), "deleted": deleted, **after}
+
+
+def set_keep_days(days: int) -> dict:
+    """Keep chat files for N days (0: keep everything). Saved, and applied at once to chats already that old."""
+    from meshpool_harness.ui import agent_api as A
+    days = max(0, int(days or 0))
+    C.write({"MH_KEEP_DAYS": str(days)})
+    os.environ["MH_KEEP_DAYS"] = str(days)
+    gone = A.prune_old_chats(days) if days else []
+    return {"deleted": len(gone), **storage()}
+
+
+def set_checkpoint_limit(mb: int) -> dict:
+    """The Undo history limit in MB (0: no limit). Saved, and applied at once."""
+    mb = max(0, int(mb or 0))
+    C.write({"MH_CHECKPOINT_MAX_MB": str(mb)})
+    os.environ["MH_CHECKPOINT_MAX_MB"] = str(mb)
+    freed = prune_checkpoints(mb) if mb else 0
+    return {"freed": freed, **storage()}
 
 
 def clear_chats() -> int:

@@ -10,14 +10,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 src = open(os.path.join(HERE, "mock_llm.py"), encoding="utf-8").read()
 
 RULE = '''    if "stream long" in u and "stopped your previous request" not in u:
-        wf = "write_file" if "write_file" in names else ("write" if "write" in names else None)
-        sh = "bash" if "bash" in names else ("terminal" if "terminal" in names else None)
-        if step == 0 and wf:
-            return ("tool", wf, {"path": "notes-1.md", "content": "# Notes\\n\\nfirst file\\n"})
-        if step == 1 and sh:
-            return ("tool", sh, {"command": "echo checking && sleep 1 && echo ok"})
-        if step == 2 and wf:
-            return ("tool", wf, {"path": "notes-2.md", "content": "# More notes\\n\\nsecond file\\n"})
+        # the tools this chat offers (mock_llm._write and _run), never assumed names
+        if step == 0 and _write(names, "notes-1.md", "x")[0] == "tool":
+            return _write(names, "notes-1.md", "# Notes\\n\\nfirst file\\n")
+        if step == 1 and _run(names, "true"):
+            return _run(names, "echo checking && sleep 1 && echo ok")
+        if step == 2 and _write(names, "notes-2.md", "x")[0] == "tool":
+            return _write(names, "notes-2.md", "# More notes\\n\\nsecond file\\n")
         para = ("Here is what I found. The pool keeps a **short list** of options and `routes` each task to the best one. "
                 "Costs stay low because cached tokens are reused, and the answer below is long on purpose so the page has to "
                 "keep growing while it streams. ")
@@ -30,13 +29,11 @@ RULE = '''    if "stream long" in u and "stopped your previous request" not in u
 # "make previews": copies a deck, a workbook and a PDF from $MOCK_PREVIEW_DIR into the project, writes page.html, and
 # answers with an html and an svg code block (testkit/ux_previews.js drives the in-app previews with it).
 RULE2 = '''    if "make previews" in u and "stopped your previous request" not in u:
-        wf = "write_file" if "write_file" in names else ("write" if "write" in names else None)
-        sh = "bash" if "bash" in names else ("terminal" if "terminal" in names else None)
         d = os.environ.get("MOCK_PREVIEW_DIR", "")
-        if step == 0 and sh and d:
-            return ("tool", sh, {"command": "cp " + d + "/deck.pptx " + d + "/model.xlsx " + d + "/report.pdf . && echo copied"})
-        if step == 1 and wf:
-            return ("tool", wf, {"path": "page.html", "content": "<h1>Made page</h1>"})
+        if step == 0 and d and _run(names, "true"):
+            return _run(names, "cp " + d + "/deck.pptx " + d + "/model.xlsx " + d + "/report.pdf . && echo copied")
+        if step == 1 and _write(names, "page.html", "x")[0] == "tool":
+            return _write(names, "page.html", "<h1>Made page</h1>")
         return ("text", "Made the files.\\n\\n```html\\n<h1 style=\\"font-family:sans-serif\\">Snippet page</h1><button onclick=\\"this.textContent='ran'\\">Go</button>\\n```\\n\\n```svg\\n<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"160\\" height=\\"90\\"><rect width=\\"160\\" height=\\"90\\" fill=\\"#1F6FD0\\"/></svg>\\n```\\n")
 '''
 anchor = '    if "the goal of this chat" in u and "goal test" in u:'

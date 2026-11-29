@@ -151,7 +151,7 @@ def context_breakdown(agent) -> list[tuple[str, int]]:
 # ---------------------------------------------------------------- /export and /copy
 def transcript(agent) -> str:
     """The conversation as Markdown: your messages, the replies, and each tool call with a short result."""
-    lines = [f"# {getattr(agent, 'title', '') or 'Meshpool session'}", "",
+    lines = [f"# {getattr(agent, 'title', '') or 'meshpool session'}", "",
              f"Folder: {getattr(agent, 'root', '')}  ", f"Exported: {time.strftime('%Y-%m-%d %H:%M')}", ""]
     for m in (getattr(agent, "messages", []) or [])[1:]:
         role, c = m.get("role"), m.get("content")
@@ -163,7 +163,7 @@ def transcript(agent) -> str:
             lines += ["## You", "", text, ""]
         elif role == "assistant":
             if text:
-                lines += ["## Meshpool", "", text, ""]
+                lines += ["## meshpool", "", text, ""]
             for tc in m.get("tool_calls") or []:
                 fn = tc.get("function") or {}
                 lines += [f"- Tool `{fn.get('name', '')}`: `{str(fn.get('arguments', ''))[:200]}`"]

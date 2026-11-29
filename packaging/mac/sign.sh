@@ -151,11 +151,11 @@ check_dmgs() {
       echo "sign.sh: $NAME.dmg is not accepted as a Notarized Developer ID"; exit 1; }
     MNT="$W/mnt-$a"; rm -rf "$MNT"; mkdir -p "$MNT"
     hdiutil attach "$DMG" -nobrowse -quiet -mountpoint "$MNT"
-    spctl -a -vvv "$MNT/Meshpool.app" 2>&1 | tee "$W/spctl-$NAME-app.txt"
+    spctl -a -vvv "$MNT/meshpool.app" 2>&1 | tee "$W/spctl-$NAME-app.txt"
     ok=0; grep -q "source=Notarized Developer ID" "$W/spctl-$NAME-app.txt" && ok=1
-    xcrun stapler validate "$MNT/Meshpool.app" || ok=0
+    xcrun stapler validate "$MNT/meshpool.app" || ok=0
     hdiutil detach "$MNT" -quiet || true
-    [ "$ok" = 1 ] || { echo "sign.sh: Meshpool.app in $NAME.dmg is not accepted as a Notarized Developer ID"; exit 1; }
+    [ "$ok" = 1 ] || { echo "sign.sh: meshpool.app in $NAME.dmg is not accepted as a Notarized Developer ID"; exit 1; }
   done
 }
 

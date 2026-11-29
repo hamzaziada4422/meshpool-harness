@@ -99,7 +99,7 @@ def reminder(todos: list, tail: str = "") -> str:
     if cur < 0:
         return ""
     done = [_short(t["content"], 40) for t in todos if t.get("status") == "completed"][-3:]
-    line = f"Plan: step {cur + 1} of {len(todos)} — {_short(todos[cur]['content'], 90)}."
+    line = f"Plan: step {cur + 1} of {len(todos)}: {_short(todos[cur]['content'], 90)}."
     if done:
         line += " Done so far: " + "; ".join(done) + "."
     return line + (" " + tail if tail else "")

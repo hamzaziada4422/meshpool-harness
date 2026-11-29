@@ -132,14 +132,14 @@ def _skills(out: list):
         return
     names: dict[str, Path] = {}
     for d in sorted(base.iterdir()):
-        if not d.is_dir() or d.name.startswith("."):
+        if not d.is_dir() or d.name.startswith(".") or SK.junk_name(d.name):
             continue
         f = d / "SKILL.md"
         if not f.is_file():
             out.append(_p("warning", d, "has no SKILL.md, so it is not a skill"))
             continue
         try:
-            text = f.read_text(encoding="utf-8", errors="replace")
+            text = SK.clean(f.read_text(encoding="utf-8", errors="replace"))
         except OSError as e:
             out.append(_p("error", f, f"cannot be read: {e}"))
             continue
@@ -177,7 +177,7 @@ def _agents(root, out: list):
     for d in SA.folders(root):
         if not d.is_dir():
             continue
-        for f in sorted(d.glob("*.md")):
+        for f in sorted(x for x in d.glob("*.md") if not SK.junk_name(x.name)):   # not macOS ._x files
             try:
                 meta, body = SK.parse(f.read_text(encoding="utf-8", errors="replace"))
             except OSError as e:

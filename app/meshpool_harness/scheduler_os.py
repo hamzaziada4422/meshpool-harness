@@ -140,7 +140,7 @@ def _uninstall(run, platform, home) -> str:
         lines = [x for x in old if TAG not in x]
         if len(lines) != len(old):                       # only when meshpool's line is there: nothing else changes
             run(["crontab", "-"], input="\n".join(lines) + ("\n" if lines else ""))
-    return "Removed. Scheduled tasks run only while Meshpool is open."
+    return "Removed. Scheduled tasks run only while meshpool is open."
 
 
 def installed(run=_run, platform: str | None = None, home: Path | None = None) -> bool:

@@ -490,7 +490,7 @@ def logo(depth: int) -> list[str]:
 
 def header(st: Style, width: int, version: str, model: str, provider: str, cwd: str) -> list[str]:
     """Mark on the left, three lines of text beside it: name and version, model and provider, folder."""
-    text = [st.bold("Meshpool") + " " + st.dim("v" + version), st.dim(f"{model} · {provider}"), st.dim(cwd)]
+    text = [st.bold("meshpool") + " " + st.dim("v" + version), st.dim(f"{model} · {provider}"), st.dim(cwd)]
     if width < 40:
         return [clip(t, width) for t in text]
     mark = logo(st.depth)

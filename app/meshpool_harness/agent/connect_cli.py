@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from meshpool_harness import mcp_apps as CN
 
-PAGE = ("<!doctype html><meta charset=utf-8><title>Meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
+PAGE = ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
         "sans-serif;display:grid;place-items:center;height:90vh\"><div style=\"max-width:460px\"><h2>{title}</h2>"
         "<p>{msg}</p></div>")
 

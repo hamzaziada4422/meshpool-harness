@@ -161,12 +161,12 @@ COMMANDS = {"run-due", "scheduler", "route", "run", "work", "ui", "check", "inst
 def _agent_parser():
     ap = argparse.ArgumentParser(
         prog="meshpool", formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="Meshpool coding agent. Run it in a project folder: `meshpool` for a session, "
+        description="meshpool coding agent. Run it in a project folder: `meshpool` for a session, "
                     "`meshpool -p \"...\"` for one answer.",
         epilog="other commands (meshpool <command> -h for options):\n"
                "  setup            the first-run walkthrough: key, folder, permissions, your skills\n"
                "  import           bring your old chats and sessions (ChatGPT, Claude, Claude Code, Codex) and context\n"
-               "  login            save your Meshpool API key\n"
+               "  login            save your meshpool API key\n"
                "  check            show settings and installed tools (--live sends one tiny model call)\n"
                "  doctor           find problems in settings, hooks, rules, MCP servers, skills and sub-agents\n"
                "  completion       print a shell completion script (bash, zsh or fish)\n"
@@ -174,9 +174,9 @@ def _agent_parser():
                "  mcp              list, test and switch MCP servers\n"
                "  acp              serve the agent over the Agent Client Protocol (Zed, JetBrains, other apps)\n"
                "  work             fetch a task from GitHub, Jira, a URL or a file, run it, report back\n"
-               "  run / route      run or preview Meshpool's task engines (decks, spreadsheets, data, code)\n"
+               "  run / route      run or preview meshpool's task engines (decks, spreadsheets, data, code)\n"
                "  worktree         isolated copies: list, diff, merge or discard (see --worktree)\n"
-               "  ui / app         open the Meshpool web app or desktop app\n"
+               "  ui / app         open the meshpool web app or desktop app\n"
                "  install-browser  install the optional browser engine")
     ap.add_argument("request", nargs="?", help="first request for an interactive session")
     ap.add_argument("-p", "--print", dest="prompt", help="answer one request, print the reply and exit")
@@ -624,7 +624,7 @@ def _main(argv=None):
     if argv[0] == "permissions":
         return _permissions_cmd(argv[1:])
     if argv[0] == "acp":
-        ap = argparse.ArgumentParser(prog="meshpool acp", description="Serve the Meshpool agent over ACP on stdio.")
+        ap = argparse.ArgumentParser(prog="meshpool acp", description="Serve the meshpool agent over ACP on stdio.")
         ap.add_argument("--profile", choices=["code", "work"], default="code")
         ap.add_argument("--auto", action="store_true", help="allow edits and commands without asking the client")
         a = ap.parse_args(argv[1:])
@@ -678,8 +678,8 @@ def _main(argv=None):
         from meshpool_harness import scheduler_os as SO
         sub_cmd = argv[1] if len(argv) > 1 else ""
         if sub_cmd == "status":
-            print("Installed: scheduled tasks also run while Meshpool is closed." if SO.installed()
-                  else "Not installed: scheduled tasks run only while Meshpool is open.")
+            print("Installed: scheduled tasks also run while meshpool is closed." if SO.installed()
+                  else "Not installed: scheduled tasks run only while meshpool is open.")
             return 0
         if sub_cmd not in ("install", "uninstall"):
             print("Usage: meshpool scheduler install | uninstall | status")
@@ -716,7 +716,7 @@ def _main(argv=None):
         return 0 if onboard.context_step(Style(_enable_ansi())) else 1
     if argv[0] == "login":
         if any(x in ("-h", "--help") for x in argv[1:]):
-            print("usage: meshpool login\n\nAsk for your Meshpool API key and save it in the settings file.")
+            print("usage: meshpool login\n\nAsk for your meshpool API key and save it in the settings file.")
             return 0
         from meshpool_harness.agent.tui import ask_key
         return 0 if ask_key(force=True) else 1
@@ -752,7 +752,7 @@ def _main(argv=None):
     w.add_argument("--out", default="./mh_out")
     w.add_argument("--report", action="store_true", help="post the outcome back to the source")
     w.add_argument("--json", action="store_true", help="print the result as JSON")
-    u = sub.add_parser("ui", help="open the Meshpool web app")
+    u = sub.add_parser("ui", help="open the meshpool web app")
     u.add_argument("--port", type=int, default=int(os.environ.get("MH_UI_PORT", "8765")))
     u.add_argument("--no-browser", action="store_true")
     ck = sub.add_parser("check", help="show settings and installed tools; --live sends one tiny model call")
@@ -895,7 +895,7 @@ def _check(live: bool) -> int:
     print(f"Endpoint      : {base}")
     print(f"Model         : {os.environ.get('MH_MODEL', 'deepseek-v4.1-flash')}")
     kn = PV.key_name()
-    for_ = "" if kn == "Meshpool" else f" for {kn}"        # the key belongs to the endpoint above, not to Meshpool
+    for_ = "" if kn == "meshpool" else f" for {kn}"        # the key belongs to the endpoint above, not to meshpool
     print(f"API key       : {'set' + for_ + ' (ends ' + key[-4:] + ')' if key else 'not set' + for_}")
     names = [_safe(lambda p=p: PV.name(p), p) for p, ok in ready.items() if ok]
     r = ping() if live and usable else None          # the live test first: "ready" is never claimed when it fails
@@ -910,7 +910,7 @@ def _check(live: bool) -> int:
             from meshpool_harness import office_runtime
             if not office_runtime.is_packaged():
                 detail = ("not included in this terminal install. Decks are not rendered for review and workbook "
-                          "formulas are not recalculated; the Meshpool desktop app (or the Linux download) has it.")
+                          "formulas are not recalculated; the meshpool desktop app (or the Linux download) has it.")
         print(f"  [{'ok' if row['ok'] else '--'}] {row['name']:<15} {detail}")
         if not row["ok"]:
             print(f"       {row['fix']}")

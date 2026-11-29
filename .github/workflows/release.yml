@@ -272,10 +272,14 @@ jobs:
         run: |
           set -euo pipefail
           VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
+          # this step's own calls of the app's python3 (smoke.py, tool_health.py ...) are not the app: like the
+          # launchers, they must not write bytecode into it, or the signature check at the end fails for them. The
+          # app's processes set this themselves; the agent's shell gets PYTHONPYCACHEPREFIX instead (config.user_env).
+          export PYTHONDONTWRITEBYTECODE=1
           f=${{ matrix.dmg }}
           T=$(mktemp -d)
           MNT=$(hdiutil attach -nobrowse -readonly "dist-src/out/$f.dmg" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
-          ditto "$MNT/Meshpool.app" "$T/Meshpool.app"
+          ditto "$MNT/meshpool.app" "$T/Meshpool.app"      # the image holds meshpool.app (packaging/mac/repack.sh)
           for try in 1 2 3 4; do
             if hdiutil detach -quiet "$MNT"; then break; fi
             if [ "$try" = 4 ]; then hdiutil detach -force "$MNT"; else sleep $((try * 5)); fi
@@ -295,6 +299,11 @@ jobs:
           mkdir -p "$T/bin" && ln -sf "$R/meshpool" "$T/bin/meshpool"
           PATH="$T/bin:$PATH" "$R/python/bin/python3" packaging/cli_pty_smoke.py --cmd meshpool
           PATH="$T/bin:$PATH" "$R/python/bin/python3" packaging/cli_pty_smoke.py --cmd meshpool --slow-rc
+          # the app never writes into its own folder (audit 0.0.21, B1): after everything above ran the copied app
+          # (chats, the agent's shell, MCP servers, the terminal command), its signature must still verify. Without
+          # the Developer ID secrets the app is ad hoc-signed (repack.sh), so the check means something either way.
+          codesign --verify --deep --strict "$T/Meshpool.app" || {
+            echo "the smoke test wrote into the app:"; codesign --verify --deep --strict -vvvv "$T/Meshpool.app" 2>&1 | head -40; exit 1; }
           rm -rf "$T"
       - uses: actions/upload-artifact@v4
         with:
@@ -575,6 +584,9 @@ jobs:
           rm -rf deps/download-cache
           M=dist-src/app-linux/Meshpool
           "$M/python/bin/python3" -m compileall -q -j0 "$M/app" >/dev/null || true     # faster first start
+          # the standard library and site-packages too: the runtime is copied without bytecode, and the app never
+          # writes bytecode into its own folder (PYTHONDONTWRITEBYTECODE in packaging/linux/meshpool)
+          "$M/python/bin/python3" -m compileall -q -j0 -x 'tests?/|test_' "$M/python/lib" >/dev/null || true
           "$M/python/bin/python3" packaging/verify_lo_prune.py "$M/app/vendor/libreoffice/program/soffice"
           python3 packaging/lo_deps_check.py "$M/app/vendor/libreoffice" linux
       - name: Pack

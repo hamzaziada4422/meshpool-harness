@@ -28,16 +28,16 @@ MODES = ("meshpool", "installed", "attach")
 DEFAULT_CDP_URL = "http://127.0.0.1:9222"
 
 MODE_INFO = [
-    {"id": "meshpool", "name": "Meshpool's browser",
-     "desc": "A browser that Meshpool owns. You see it in the Browser panel inside Meshpool. Sign-ins you make in it "
+    {"id": "meshpool", "name": "meshpool's browser",
+     "desc": "A browser that meshpool owns. You see it in the Browser panel inside meshpool. Sign-ins you make in it "
              "are kept for next time. Your own browser and its sign-ins are never touched."},
     {"id": "installed", "name": "My installed Chrome, Edge or Brave",
-     "desc": "Uses the browser program installed on this computer, but with a profile folder that belongs to Meshpool. "
+     "desc": "Uses the browser program installed on this computer, but with a profile folder that belongs to meshpool. "
              "It is your browser engine, not your everyday profile: Chrome does not allow automation of the everyday "
-             "profile, so you sign in once in the Meshpool window and it is kept."},
+             "profile, so you sign in once in the meshpool window and it is kept."},
     {"id": "attach", "name": "A browser I started myself",
      "desc": "Connects to a Chrome, Edge or Brave you started with --remote-debugging-port (and its own "
-             "--user-data-dir). Meshpool then works in that window and leaves it open."},
+             "--user-data-dir). meshpool then works in that window and leaves it open."},
 ]
 
 # (key, label, mac app folder + program, windows relative path, linux program names)
@@ -249,8 +249,10 @@ def launch_chromium(pw, headless: bool = True, user_data_dir=None, **kw):
         except Exception as e:  # noqa: BLE001 - the next one may work (missing libraries, another revision)
             last = e
             tried.append((opts.get("executable_path") or "Playwright's own Chromium (channel chromium)", e))
-    if last is not None and "xecutable doesn't exist" not in str(last) and "channel" in str(last).lower():
-        # a Playwright older than the "chromium" channel name: its default is the full browser
+    if last is not None and _UNKNOWN_CHANNEL.search(str(last)):
+        # a Playwright older than the "chromium" channel name: its default is the full browser. Only on that error:
+        # in a newer Playwright the default for a hidden browser is the headless shell, which the app does not ship
+        # (any other error that merely mentioned "channel" used to land here and asked for it, audit 0.0.21 B7)
         LAST_LAUNCH.clear()
         if user_data_dir is not None:
             return pw.chromium.launch_persistent_context(str(user_data_dir), headless=headless, **kw)
@@ -262,12 +264,35 @@ class ChromiumNotStarted(RuntimeError):
     """No Chromium could be started. The message names every program tried, why each failed, and what to do."""
 
 
+_UNKNOWN_CHANNEL = re.compile(r"unsupported\b.*\bchannel|channel\b.*\b(?:not supported|unsupported|unknown)", re.I)
+_INSTALL_ADVICE = re.compile(r"(?:python3? -m |npx )?playwright install(?:\s+--?[\w-]+)*(?:\s+chromium[\w-]*)?", re.I)
+
+
+def install_advice() -> str:
+    """What a person should do when the browser engine is missing, in meshpool's words (never Playwright's)."""
+    return "reinstall meshpool" if _bundled_browsers() else "run `meshpool install-browser`"
+
+
+def plain_error(e) -> str:
+    """A Playwright error as people see it: without its boxed advice, its call log and any "playwright install"
+    (they cannot run that inside the app; audit 0.0.21 B7)."""
+    keep = []
+    for line in str(e).splitlines():
+        t = line.strip()
+        if t.startswith("Call log"):
+            break
+        if not t or t.startswith(("╔", "║", "╚", "=")) or "Looks like Playwright" in t or "download new browsers" in t:
+            continue
+        keep.append(_INSTALL_ADVICE.sub(install_advice(), re.sub(r"^BrowserType\.\w+:\s*", "", t)))
+    return " ".join(keep)[:600] or type(e).__name__
+
+
 def _why(e) -> str:
     """The first plain line of a Playwright error (its stack and its boxed install advice left out)."""
     for line in str(e).splitlines():
         line = line.strip()
         if line and not line.startswith(("╔", "║", "╚", "Call log", "=")):
-            return re.sub(r"^BrowserType\.\w+:\s*", "", line)[:300]
+            return _INSTALL_ADVICE.sub(install_advice(), re.sub(r"^BrowserType\.\w+:\s*", "", line))[:300]
     return type(e).__name__
 
 
@@ -309,10 +334,10 @@ def installed_missing_message() -> str:
     exe, want = setting("MH_BROWSER_EXE"), setting("MH_BROWSER_APP").lower()
     if exe:
         return (f"Browser use is set to your installed browser, but {exe} does not exist. Fix the path, or switch "
-                "Settings > Capabilities > Browser for browser use back to Meshpool's browser.")
+                "Settings, Capabilities, Browser for browser use back to meshpool's browser.")
     what = {"chrome": "Google Chrome", "edge": "Microsoft Edge", "brave": "Brave"}.get(want, "Google Chrome, Microsoft Edge or Brave")
     return (f"Browser use is set to your installed browser, but {what} was not found on this computer. Install it, or "
-            "choose Meshpool's browser under Settings > Capabilities > Browser for browser use (nothing is opened in the meantime).")
+            "choose meshpool's browser in Settings, Capabilities, Browser for browser use (nothing is opened in the meantime).")
 
 
 # ---------- attach ----------------------------------------------------------------------------------------------------
@@ -320,9 +345,9 @@ def installed_missing_message() -> str:
 def attach_hint(url: str) -> str:
     port = url.rsplit(":", 1)[-1].split("/")[0] if url.count(":") >= 2 else "9222"
     return (f"Start your browser with --remote-debugging-port={port} and a profile folder of its own, for example "
-            f"chrome --remote-debugging-port={port} --user-data-dir=<a folder for Meshpool>. Chrome 136 and later "
-            "ignore the debugging port on the everyday profile, so --user-data-dir is required. Or choose Meshpool's "
-            "browser under Settings > Capabilities > Browser for browser use.")
+            f"chrome --remote-debugging-port={port} --user-data-dir=<a folder for meshpool>. Chrome 136 and later "
+            "ignore the debugging port on the everyday profile, so --user-data-dir is required. Or choose meshpool's "
+            "browser in Settings, Capabilities, Browser for browser use.")
 
 
 def probe_cdp(url: str, timeout: float = 2.0) -> str:

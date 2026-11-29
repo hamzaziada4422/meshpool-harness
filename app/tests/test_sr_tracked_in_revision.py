@@ -62,9 +62,9 @@ def test_edit_inside_an_earlier_insertion_keeps_it(tmp_path, monkeypatch):
     assert view(out, accept=False) == "Domestic flights are economy class. Business class is never allowed. Receipts are required."
     revs = revisions(out)
     assert ("del", "Tom Becker") in revs and revs.count(("ins", "Priya Shah")) == 2      # split around the new text
-    assert ("del", "Meshpool") in revs and ("ins", "Meshpool") in revs
+    assert ("del", "meshpool") in revs and ("ins", "meshpool") in revs
     ins = [e for e in body(out).iter(f"{W}ins") if e.get(f"{W}author") == "Priya Shah"]
-    assert any(d.get(f"{W}author") == "Meshpool" for e in ins for d in e.iter(f"{W}del"))   # deleted inside Priya's
+    assert any(d.get(f"{W}author") == "meshpool" for e in ins for d in e.iter(f"{W}del"))   # deleted inside Priya's
 
 
 def test_a_phrase_from_plain_text_into_an_insertion(tmp_path, monkeypatch):

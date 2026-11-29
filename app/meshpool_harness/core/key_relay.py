@@ -78,7 +78,7 @@ class _Handler(BaseHTTPRequestHandler):
         base, key = PV.key_base(), PV.key()
         kind, ver = PV.key_kind(), PV.key_api_version()
         if not key:
-            return self._error(401, "No API key is set in Meshpool.", "authentication_error")
+            return self._error(401, "No API key is set in meshpool.", "authentication_error")
         model = str(body.get("model") or "")
         url, out, headers = EP.chat_request(base, key, body, kind=kind, api_version=ver)
         req = urllib.request.Request(url, data=json.dumps(out).encode(), method="POST",

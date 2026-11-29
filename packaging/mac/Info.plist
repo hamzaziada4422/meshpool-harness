@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Meshpool</string>
-  <key>CFBundleDisplayName</key><string>Meshpool</string>
+  <key>CFBundleName</key><string>meshpool</string>
+  <key>CFBundleDisplayName</key><string>meshpool</string>
   <key>CFBundleIdentifier</key><string>ai.meshpool.desktop</string>
   <key>CFBundleExecutable</key><string>Meshpool</string>
   <key>CFBundleIconFile</key><string>Meshpool</string>
@@ -15,10 +15,10 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>Meshpool agents control other apps when you ask them to.</string>
-  <key>NSDesktopFolderUsageDescription</key><string>Meshpool agents read and write files in folders you choose.</string>
-  <key>NSDocumentsFolderUsageDescription</key><string>Meshpool agents read and write files in folders you choose.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>Meshpool agents read and write files in folders you choose.</string>
-  <key>NSHumanReadableCopyright</key><string>Copyright 2026 Meshpool.</string>
+  <key>NSAppleEventsUsageDescription</key><string>meshpool agents control other apps when you ask them to.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>meshpool agents read and write files in folders you choose.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>meshpool agents read and write files in folders you choose.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>meshpool agents read and write files in folders you choose.</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright 2026 meshpool.</string>
 </dict>
 </plist>

@@ -218,14 +218,14 @@ def test_source_checkout_leaves_path_alone(app, monkeypatch):
 def test_codex_and_opencode_are_not_offered_in_the_packaged_app(app, monkeypatch):
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)   # npx exists on the PATH
     for hid in ("codex", "opencode"):
-        assert "not part of the Meshpool app" in harnesses.unsupported(hid)
+        assert "not part of the meshpool app" in harnesses.unsupported(hid)
         h = next(h for h in harnesses.load_all() if h["id"] == hid)
         assert h["available"] is False and h["hidden"] is True
         assert "Reinstall" not in json.dumps(h) and h["install"] == ""
     from meshpool_harness.harnesses.acp import ACPAgent, ACPError
-    with pytest.raises(ACPError, match="not part of the Meshpool app"):
+    with pytest.raises(ACPError, match="not part of the meshpool app"):
         ACPAgent(dict(harnesses.CODEX, builtin=True), str(app))._start()
-    with pytest.raises(ValueError, match="not part of the Meshpool app"):
+    with pytest.raises(ValueError, match="not part of the meshpool app"):
         harnesses.login("codex")
 
 

@@ -484,7 +484,7 @@ def install(apps: list[str] | None = None, confirm=lambda cmd: False) -> list[st
     out += sideload(man, apps)
     out.append("Next: keep meshpool running (it serves the panel at " + base_url() + "/office/taskpane.html), "
                "restart " + ", ".join(LABEL[x] for x in apps) + ", and click meshpool on the Home tab.")
-    out.append("Office on the web: Home > Add-ins > More add-ins > Upload My Add-in, and choose " + str(man) + ".")
+    out.append("Office on the web: Home, Add-ins, More add-ins, Upload My Add-in, then choose " + str(man) + ".")
     return out
 
 

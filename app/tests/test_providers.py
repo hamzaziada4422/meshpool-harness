@@ -238,7 +238,7 @@ def test_a_chat_from_an_agent_meshpool_no_longer_has_continues_in_meshpool_code(
     assert [m["role"] for m in s.agent.messages[1:]] == ["user", "assistant"]   # the conversation goes on
     assert s.agent.title == "Fix the parser" and getattr(s.agent, "model", None) is None   # not the old model
     texts = [e.get("text") for e in s.events]
-    assert "fix the parser" in texts and any("continues in Meshpool Code" in (t or "") for t in texts)
+    assert "fix the parser" in texts and any("continues in meshpool code" in (t or "") for t in texts)
     saved = json.loads((sessions / "old-1" / "session.json").read_text())
     assert saved["harness"] == "meshpool-code" and len(saved["messages"]) == 2   # opens normally from now on
 

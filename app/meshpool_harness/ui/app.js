@@ -39,6 +39,9 @@ function routeMenu(anchor) {
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
 const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.");
+// Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
+// to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
+const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
 function fmtCost(x) { x = Number(x) || 0; return x > 0 && x < 0.01 ? "<$0.01" : "$" + x.toFixed(2); }
 function fmtDur(s) {
   s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
@@ -83,14 +86,20 @@ function termShellPicker() {
 const PROV_PREFIX = ["chatgpt"];
 function provOf(id) { const [h, ...r] = String(id || "").split(":"); return r.length && PROV_PREFIX.includes(h) ? h : "key"; }
 function bareModel(id) { const p = provOf(id); return p === "key" ? String(id || "") : String(id).slice(p.length + 1); }
-function modelLabel(id, list) {                 // the name, plus the id when another model in the list shares it
-  // F-20: the same model name from two providers or endpoints also shows where it comes from
+// Where a model comes from, in words: "Anthropic" for "anthropic/claude-haiku-4.5", "ChatGPT" for a ChatGPT model.
+function modelSource(id, list) {
+  if (provOf(id) === "chatgpt") return "ChatGPT";
+  const m = (list || []).find(x => (x.id || x) === id) || {}, b = bareModel(id), head = b.includes("/") ? b.split("/")[0] : "";
+  return m.provider || (head ? modelName(head) : "your endpoint");
+}
+function modelLabel(id, list) {                 // the pretty name; where it comes from only when another model shares it
+  // F-20: the same model name from two providers or endpoints also shows where it comes from. U-S4: never the raw id
+  // ("anthropic/claude-haiku-4.5"), always the pretty name and the source in words.
   const n = modelName(id), same = (list || []).filter(m => modelName(m.id || m) === n);
   if (same.length < 2) return n;
-  const label = `${n} · ${bareModel(id)}`;
-  const twin = same.some(m => (m.id || m) !== id && `${modelName(m.id || m)} · ${bareModel(m.id || m)}` === label);
-  const src = provOf(id) === "key" ? ((list || []).find(m => (m.id || m) === id) || {}).provider || "your endpoint" : provOf(id);
-  return twin ? `${label} (${src})` : label;
+  const label = `${n} · ${modelSource(id, list)}`;
+  const twins = same.filter(m => `${modelName(m.id || m)} · ${modelSource(m.id || m, list)}` === label);
+  return twins.length > 1 ? `${label} ${twins.findIndex(m => (m.id || m) === id) + 1}` : label;
 }
 function modelName(id) {
   const known = {deepseek: "DeepSeek", gpt: "GPT", qwen: "Qwen", glm: "GLM", kimi: "Kimi", llama: "Llama", mistral: "Mistral", grok: "Grok", openai: "OpenAI", minimax: "MiniMax"};
@@ -203,7 +212,7 @@ async function api(path, opts = {}) {
   let j = null, unread = false; try { const t = await r.text(); if (t) j = JSON.parse(t); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
-    if (j && typeof j.error === "string" && j.error.trim()) throw new Error(j.error);   // the server's own plain words
+    if (j && typeof j.error === "string" && j.error.trim()) { const er = new Error(j.error); if (typeof j.detail === "string" && j.detail.trim()) er.detail = j.detail; throw er; }   // the server's own plain words; its technical text for a Details toggle
     if (r.status === 403) throw new Error("This page lost its connection to meshpool. Reload the window.");
     if (r.status === 404) throw new Error("meshpool does not know this request: the window may be from an older version. Reload the window.");
     throw new Error(`meshpool's background service failed on this request and sent no explanation (status ${r.status}). Try again; if it keeps happening, quit and reopen meshpool.`);
@@ -212,6 +221,20 @@ async function api(path, opts = {}) {
   return j;
 }
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body || {})});
+// An error for the page: its plain words, and the technical text (exception, file, module) folded under "Details"
+// when the server sent one (errors.friendly_error). Python's own words are never the sentence a person reads.
+function errHtml(e, detail) {
+  const msg = typeof e === "string" ? e : (e && e.message) || "";
+  const more = detail !== undefined ? detail : (e && e.detail) || "";
+  return esc(msg) + (more ? ` <details class="notedet"><summary>Details</summary><div>${esc(more).replace(/\n/g, "<br>")}</div></details>` : "");
+}
+// "1 skill could not be read: name", with why under Details. Skills, and the Plugins page's skills tab (B2).
+function skillProblemsHtml(list) {
+  const pb = list || [];
+  if (!pb.length) return "";
+  const head = `${pb.length} skill${pb.length > 1 ? "s" : ""} could not be read: ${pb.map(p => p.name).join(", ")}. Chats work without ${pb.length > 1 ? "them" : "it"}. Fix or remove ${pb.length > 1 ? "their" : "its"} SKILL.md.`;
+  return errHtml(head, pb.map(p => `${p.path}: ${p.reason}${p.detail ? " (" + p.detail + ")" : ""}`).join("\n"));
+}
 // Shorten at a word boundary with an ellipsis (the full text stays in the tooltip).
 function clip(s, n) { if (s.length <= n) return s; const c = s.slice(0, n); const i = c.lastIndexOf(" "); return (i > n * 0.6 ? c.slice(0, i) : c).replace(/[,;:.]$/, "") + "…"; }
 
@@ -647,6 +670,13 @@ function cfg() { // the settings that apply to the next message: the open thread
   if (v) return {harness: v.harness?.id, model: v.model, mode: v.mode, plan: v.plan, style: v.style, effort: v.effort, busy: ["working", "waiting"].includes(v.state), starting: v.state === "starting"};
   return {harness: S.draft.harness, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: S.draft.style, effort: S.draft.effort || "", busy: false};
 }
+// S4: the whole home folder as a chat's folder together with Full access lets meshpool change or delete any of the
+// user's files without asking. Both together get a warning: next to the message box and in Settings, Permissions.
+const HOME_FULL_WARN = "Full access on your whole home folder: meshpool can change or delete any of your files without asking.";
+const samePath = (a, b) => !!a && !!b && String(a).replace(/[\\/]+$/, "").toLowerCase() === String(b).replace(/[\\/]+$/, "").toLowerCase();
+// homeScoped(root): that folder is the home folder. homeScoped(): the home folder is one of the folders meshpool works in.
+function homeScoped(root) { const h = S.settings?.user_home; return root === undefined ? (S.projects || []).some(p => samePath(p.path, h)) : samePath(root, h); }
+function homeFullRisk() { return cfg().mode === "auto" && homeScoped(curRoot()); }
 async function chooseDraftFolder() {
   const path = await browseFolder(S.draft.project || "");
   if (!path) return;
@@ -666,6 +696,7 @@ async function setMode(m) {
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/mode`, {mode: m, since: 1e9}); S.cur.view.mode = m; } catch (e) { return toast(e.message); } }
   else S.draft.mode = m;                       // this draft only: the default for later chats is the saved setting
   renderBar();
+  if (m === "auto" && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
 }
 async function setModel(id) {
   if (S.cur) { try { await post(`/api/agent/${S.cur.id}/model`, {model: id, since: 1e9}); S.cur.view.model = id; } catch (e) { return toast(e.message); } }
@@ -1061,7 +1092,7 @@ function modelPop(anchor) {
     const shown = (TABS.find(t => t[0] === tab) || TABS[0])[2];
     const q = $("#mq").value.trim().toLowerCase();
     const hit = m => !q || m.id.toLowerCase().includes(q) || modelName(m.id).toLowerCase().includes(q) || (m.provider || "").toLowerCase().includes(q);
-    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol" title="${esc(m.id)}">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">default</span>` : ""}${(m.caps || []).map(x => ` <span class="cap">${esc(x)}</span>`).join("")}${note ? `<span class="od">${esc(note)}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
+    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">default</span>` : ""}${(m.caps || []).map(x => ` <span class="cap">${esc(x)}</span>`).join("")}${note ? `<span class="od">${esc(note)}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
     let html = "";
     if (own.length) html += `<div class="grp">${esc(h.name)} on ${esc(h.runs_on || "its account")}</div>` + own.filter(m => !q || (m.name || m.id).toLowerCase().includes(q)).map(m => `<button class="opt" data-own="${esc(m.id)}"><span class="ol">${esc(m.name)}</span>${m.id === c.model || bareModel(c.model) === m.id ? `<span class="on">${ICON.check}</span>` : ""}</button>`).join("");
     const favs = M.models.filter(m => M.favorites.includes(m.id) && hit(m) && shown.includes(provOf(m.id)));
@@ -1434,7 +1465,7 @@ function logEv(cur, ev) {
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
-  try { mdRender(cur.live, cur.liveText); }
+  try { mdRender(cur.live, hideCtx(cur.liveText)); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
 function flushThought(cur) { const td = cur.thoughtScroll; if (td) { cur.thoughtScroll = null; if (td.isConnected) td.scrollTop = td.scrollHeight; } }
@@ -1494,14 +1525,27 @@ function workTick(cur) {
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
   waitNote(quiet >= 20 && !cur.down && !cur.retrying ? quiet : 0, stuck, quiet >= 90);   // the service-down line already says what it waits for
 }
-// The service-down line in plain words: no "model endpoint", no error name, no attempt count.
+// The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
+// host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
-  const t = String(ev.text || "");
-  if (ev.down === false) return t.replace(/^The model endpoint\b/, "The AI service");
+  const t = String(ev.text || ""), h = String(ev.host || "").trim();
+  if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
+  const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);
-  if (m) return `The AI service is not answering. Trying again in ${m[1]} s.`;
-  if (/Another chat/.test(t)) return "The AI service is not answering. Another chat is already checking it; this one carries on when it is back.";
-  return t.replace(/The model endpoint isn't answering[^.]*\./, "The AI service is not answering.").replace(/\bmodel endpoint\b/g, "AI service");
+  if (m) return `${lead} Trying again in ${m[1]} s.`;
+  if (/Another chat/.test(t)) return `${lead} Another chat is already checking it; this one carries on when it is back.`;
+  return t.replace(/The model endpoint isn't answering[^.]*\./, lead).replace(/\bmodel endpoint\b/g, "AI service");
+}
+// The outage line's actions: Retry now (check the service at once, not after the wait), Stop, and Open Settings to
+// switch to another provider.
+const DOWN_ACTS = `<span class="dacts"> <button class="linkbtn" type="button" data-dretry="1">Retry now</button> <button class="linkbtn" type="button" data-dstop="1">Stop</button> <button class="linkbtn" type="button" data-dset="1">Open Settings</button></span>`;
+function bindDownActs(cur, el) {
+  $("[data-dstop]", el)?.addEventListener("click", () => stopNow());
+  $("[data-dset]", el)?.addEventListener("click", () => openSettings("general"));
+  $("[data-dretry]", el)?.addEventListener("click", async () => {
+    const dn = $(".dn", el); if (dn) setTxt(dn, String(dn.textContent || "").replace(/ Trying again in \d+ s\.$/, "") + " Checking now.");
+    try { await post(`/api/agent/${cur.id}/probe`, {since: 1e9}); } catch (e) { toast(e.message, 5000); }
+  });
 }
 // Try again: the server stops the turn, waits for it to end, and runs the last message again in place of that
 // attempt, so the message shows once and no "Stopped." line is left (it was a stop, then a second send).
@@ -1774,13 +1818,30 @@ function groupFails(g) {
 function bumpGroup(g, done) {
   if (done) g.dataset.done = "1";
   const n = $$(".tool", g).length; const fails = groupFails(g);
-  $(".wl", g).textContent = `${n} step${n === 1 ? "" : "s"}${fails ? `, ${fails} had a problem` : ""}`;
-  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
+  $(".wl", g).textContent = g.dataset.allbad ? (n === 1 ? "1 step, it did not work" : `${n} steps, none worked`) : `${n} step${n === 1 ? "" : "s"}${fails ? `, ${fails} had a problem` : ""}`;
+  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
+}
+// B9: every step of the turn failed. The answer gets a warning above it ("None of the steps worked") and the turn's
+// steps open, so a confident "I created hello.py" over failed steps never reads as success.
+function stepsFailed(cur, ev) {
+  const col = colEl();
+  for (let n = col.lastElementChild; n; n = n.previousElementSibling) {
+    if (n.classList.contains("msg-user") && !n.classList.contains("steer")) break;
+    if (n.classList.contains("work")) { n.dataset.allbad = "1"; bumpGroup(n, true); }
+    if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
+      const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
+      w.innerHTML = `${ICON.warn}<span>${esc(ev.text || "None of the steps worked")}</span>`;
+      n.before(w); n.classList.add("allbad");
+    }
+  }
 }
 function closeGroup() { const g = S.cur.group; if (inCol(g)) bumpGroup(g, true); S.cur.group = null; }
 const GOAL_NEXT = "Continue working toward the goal.";
 const RESUME_NEXT = "Continue where you left off.";
-const stripGoal = t => String(t || "").replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
+// U-C4: the hidden context a message carries after a zero-width space ("Today is ...", the rules) is never shown,
+// even when a model echoes it into its reply (the server strips it from the saved reply too: assistant.strip_hidden).
+const hideCtx = t => String(t || "").replace(/\n*\u200b(?:Today is |\[Meshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, "");
+const stripGoal = t => hideCtx(t).replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
 const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming/;   // old transcripts have no retry flag
 const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
@@ -1924,7 +1985,7 @@ function applyEvRaw(ev) {
       });
       scrollConv(true); break; }
     case "approval_done": { for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st && /approval|waiting/i.test(st.textContent)) { st.textContent = ""; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.prun || TOOL_RUN[nm] || TOOL_LABEL[nm] || nm; } }
-      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/\?$/, ""); } if (a) a.outerHTML = `<div class="note">— ${ev.closed ? "Closed when meshpool restarted." : ev.decision === "stopped" ? "Stopped before running." : ev.decision === "timeout" ? "No answer in time." : ev.reason ? esc(ev.reason) : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? `Denied. Your note: ${esc(d.dataset.note)}` : "Denied.") : ev.decision === "save" ? "Allowed, and saved for this folder." : ev.decision === "always" || /always|session/.test(ev.decision) ? "Allowed for this chat." : "Allowed."}</div>`;
+      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/\?$/, ""); } if (a) a.outerHTML = `<div class="note">${ev.closed ? "Closed when meshpool restarted." : ev.decision === "stopped" ? "Stopped before running." : ev.decision === "timeout" ? "No answer in time." : ev.reason ? esc(ev.reason) : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? `Denied. Your note: ${esc(d.dataset.note)}` : "Denied.") : ev.decision === "save" ? "Allowed, and saved for this folder." : ev.decision === "always" || /always|session/.test(ev.decision) ? "Allowed for this chat." : "Allowed."}</div>`;
         const g = d.previousElementSibling; if (g?.classList.contains("work") && d === col.lastElementChild) { $(".rows", g).appendChild(d); cur.group = g; } } break; }
     case "thought": {
       if (ev.final && cur.thoughtLive) {      // the saved copy of what streamed live: add only what this page missed
@@ -1968,7 +2029,7 @@ function applyEvRaw(ev) {
         // transcript, on the line's tooltip and in the Session panel's Agent section.
         const why = ev.auto && ev.auto.reason ? String(ev.auto.reason) : "";
         if (/^Using meshpool\b/i.test(ev.text || "") && !ev.back && !ev.handoff) { sessionSoon(); break; }   // meshpool's own agent: nothing to announce
-        if (chatMode()) { sessionSoon(); break; }        // Chat mode: no engine names in the thread ("Using Codex", "Use meshpool Code instead")
+        if (chatMode()) { sessionSoon(); break; }        // Chat mode: no engine names in the thread ("Using Codex", "Use meshpool code instead")
         const un = add(`<span${why ? ` title="${esc(why)}"` : ""}>${esc(lowBrand(ev.text))}</span>` + (ev.back ? ` <button class="linkbtn" data-back="1">Use ${esc(lowBrand(ev.back.name))} instead</button>` : ""), "note using");
         $("[data-back]", un)?.addEventListener("click", async () => {   // one click back to the mode's own agent, history kept
           try { const v = await post(`/api/agent/${cur.id}/harness`, {harness: ev.back.harness, since: 1e9}); cur.view.harness = v.harness || harness(ev.back.harness); $("[data-back]", un)?.remove(); renderBar();
@@ -1993,8 +2054,8 @@ function applyEvRaw(ev) {
         if (!ev.down && !cur.downEl) break;              // "answering again" belongs to the chat that showed it was down
         if (ev.down) $("#waitNote")?.remove();
         const dw = downWords(ev);                         // one plain line, updated in place, with Stop while it is down
-        if (cur.downEl) { setTxt($(".dn", cur.downEl), dw); if (!ev.down) { $("[data-dstop]", cur.downEl)?.remove(); cur.downEl.className = cur.downEl.className.replace(" retry", ""); } }
-        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? ` <button class="linkbtn" type="button" data-dstop="1">Stop</button>` : ""}`, ev.down ? "note retry" : "note"); $("[data-dstop]", cur.downEl)?.addEventListener("click", () => stopNow()); }
+        if (cur.downEl) { setTxt($(".dn", cur.downEl), dw); if (!ev.down) { $(".dacts", cur.downEl)?.remove(); cur.downEl.className = cur.downEl.className.replace(" retry", ""); } }
+        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
@@ -2010,7 +2071,8 @@ function applyEvRaw(ev) {
     case "error": { endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
-      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (/settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings("general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text)); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
+      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", plainDetail(ev.detail)), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings("general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -2035,6 +2097,7 @@ function applyEvRaw(ev) {
       }
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
+    case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": {
       endLook(cur, "");
       if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = "";      // the check is over: the status line does not keep its words
@@ -2043,6 +2106,8 @@ function applyEvRaw(ev) {
       closeGroup();
       $$(".work[data-done]", col).forEach(g => bumpGroup(g));      // the reply is in: count the problems it reports
       if (ev.synthetic) break;                  // a turn that never ran (or one cut short by a restart): no footer, no Build this plan
+      if (ev.session && cur.view) cur.view.usage = ev.session;          // the chat's running total (U-C3)
+      loadToday();
       const u = ev.turn || {};
       const foot = add("", "turnfoot"); if (u.calls) foot.title = `${u.calls} model call${u.calls === 1 ? "" : "s"} · ${fmt(u.in)} tokens in · ${fmt(u.out)} out`;
       cur.lastFoot = foot;
@@ -3239,7 +3304,7 @@ async function renderSection(sec) {
       ${M.error ? `<div class="res bad">${esc(M.error)}</div>` : ""}<ul class="rows2" id="sml"></ul>`;
     const draw = () => {
       const q = $("#smq").value.trim().toLowerCase();
-      $("#sml").innerHTML = M.models.filter(m => !q || m.id.toLowerCase().includes(q)).map(m => `<li><span class="tg"><b title="${esc(m.id)}">${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + m.caps.join(", ") : ""}</small></span>
+      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + m.caps.join(", ") : ""}</small></span>
         ${m.id === M.default ? `<span class="badge modified">Default</span>` : `<button class="btn" data-def="${esc(m.id)}">Make default</button>`}
         <button class="iconbtn" data-fav="${esc(m.id)}" title="Favorite" style="color:${M.favorites.includes(m.id) ? "var(--warn)" : "var(--ink-3)"}">${ICON.star}</button></li>`).join("") || `<li class="pnote">No models.</li>`;
       // A refused change says why; it used to end in an unhandled promise rejection and nothing on screen.
@@ -3273,39 +3338,10 @@ async function renderSection(sec) {
     b.innerHTML = `${close}<div id="impAgents"></div><div id="impBox"></div>`;
     importPanel($("#impAgents", b));
     await contextPanel($("#impBox", b));
-  } else if (sec === "scheduled") {
-    const draw = a => {
-      const proj = S.projects.map(p => `<option value="${esc(p.path)}">${esc(p.name)}</option>`).join("");
-      b.innerHTML = `${close}<h3>Scheduled tasks</h3><p class="lead">Work that runs by itself: a morning news brief, a weekly pipeline report, a reminder. Each run opens a new chat and notifies you when it is done. Tasks run while meshpool is open on this computer. You can also ask any agent to schedule something.</p>
-        <ul class="rows2">${a.tasks.map(t => `<li><span class="tg"><b>${esc(t.name)}</b><small>${esc(t.describe)} · ${t.kind === "code" ? "Code" : "Work"}</small><small class="clip2">${esc(t.prompt)}</small></span>
-          <label class="switch" title="On or off"><input type="checkbox" data-ton="${esc(t.id)}" ${t.enabled ? "checked" : ""} aria-label="Run ${esc(t.name)}"><span></span></label>
-          <button class="btn" data-trun="${esc(t.id)}">Run now</button>${t.last_thread ? `<button class="btn" data-topen="${esc(t.last_thread)}">Last run</button>` : ""}<button class="iconbtn" data-tdel="${esc(t.id)}" aria-label="Delete">${ICON.x}</button></li>`).join("") || `<li class="pnote">No scheduled tasks yet.</li>`}</ul>
-        <h3 style="font-size:16px;margin:16px 0 4px">New scheduled task</h3>
-        <div class="sform">
-          <input id="tsName" placeholder="Name, for example Morning AI news" spellcheck="false">
-          <textarea id="tsPrompt" rows="3" placeholder="What should it do? For example: Find the 5 most important AI infrastructure news stories from the last 24 hours and summarize each in two sentences with links."></textarea>
-          <div class="srow"><select id="tsWhen" aria-label="How often"><option value="daily">Every day</option><option value="weekdays">Every weekday</option><option value="weekly">Every week</option><option value="hourly">Every hour</option><option value="once">Once</option><option value="cron">Custom (cron)</option></select>
-          <input id="tsCron" aria-label="Cron expression" placeholder="30 8 * * 1-5" spellcheck="false" style="max-width:150px">
-          <select id="tsDay" aria-label="Day">${["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map(d => `<option value="${d}">${d[0].toUpperCase() + d.slice(1)}</option>`).join("")}</select>
-          <input id="tsTime" aria-label="Time" type="time" value="08:30"><input id="tsAt" aria-label="Date and time" type="datetime-local">
-          <select id="tsKind" aria-label="Mode"><option value="cowork">Work</option><option value="code">Code</option></select>
-          <select id="tsFolder" aria-label="Folder"><option value="">Default folder</option>${proj}</select></div>
-          <button class="btn primary" id="tsAdd">Add task</button></div><div class="res" id="tsRes"></div>`;
-      done();
-      const sync = () => { const w = $("#tsWhen").value; $("#tsDay").hidden = w !== "weekly"; $("#tsTime").hidden = !["daily", "weekdays", "weekly"].includes(w); $("#tsAt").hidden = w !== "once"; $("#tsCron").hidden = w !== "cron"; };
-      $("#tsWhen").onchange = sync; $("#tsFolder").onchange = sync; sync();
-      const act = async body => { try { draw(await post("/api/assistant", body)); } catch (e) { RES("tsRes").className = "res bad"; RES("tsRes").textContent = e.message; } };
-      $("#tsAdd").onclick = () => !$("#tsPrompt").value.trim() ? (RES("tsRes").className = "res bad", RES("tsRes").textContent = "Write what the task should do.", $("#tsPrompt").focus()) : act({action: "task_add", name: $("#tsName").value.trim(), prompt: $("#tsPrompt").value.trim(), when: $("#tsWhen").value, day: $("#tsDay").value, time: $("#tsTime").value, at: $("#tsAt").value, kind: $("#tsKind").value, folder: $("#tsFolder").value, cron: $("#tsCron").value.trim()});
-      $$("[data-ton]", b).forEach(x => x.onchange = () => act({action: "task_update", id: x.dataset.ton, enabled: x.checked}));
-      $$("[data-tdel]", b).forEach(x => x.onclick = async () => { if (await ask({title: "Delete this scheduled task?", text: "It won't run again. Chats from earlier runs stay.", ok: "Delete task", danger: true})) act({action: "task_delete", id: x.dataset.tdel}); });
-      $$("[data-trun]", b).forEach(x => x.onclick = async () => { try { const r = await post("/api/assistant", {action: "task_run", id: x.dataset.trun}); $(".scrim")?.remove(); await loadThreads(); openThread(r.thread); } catch (e) { toast(e.message); } });
-      $$("[data-topen]", b).forEach(x => x.onclick = () => { $(".scrim")?.remove(); openThread(x.dataset.topen); });
-    };
-    draw(await api("/api/assistant")); return;
   } else if (sec === "about") {
     const a = await api("/api/about");
     b.innerHTML = `${close}<img class="logo" src="${logoSrc()}" alt="meshpool" style="height:30px;margin-bottom:12px"><h3>meshpool ${esc(a.version)}${/^0\./.test(a.version) ? " beta" : ""}</h3>
-      <p class="lead">Made by ${esc(a.author)}. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <a href="https://github.com/hamzaziada4422/meshpool-harness/releases" target="_blank" rel="noopener">All releases</a> · <button class="linkbtn" id="aboutReport">Report a problem</button></p>
+      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutReport">Report a problem</button></p>
       <div class="updbox" id="updBox"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="updCheck">Check for updates</button><span class="res" id="updRes" style="margin:0"></span></div><div id="updMore"></div></div>
       <details style="margin-top:16px"><summary class="linkbtn" style="display:inline">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
     $("#aboutReport").onclick = () => reportProblem();
@@ -3426,6 +3462,7 @@ async function renderSection(sec) {
     await loadSkills();
     b.innerHTML = `${close}<h3>Skills</h3><p class="lead">Skills are instructions the agent loads when a task matches, or when you type <code>$name</code> in the message box. They use the same SKILL.md format as Codex and Hermes, and meshpool shares them with every agent.</p>
       <div class="dropzone" id="skDrop" tabindex="0" role="button">Drop a skill folder, a .zip or a SKILL.md here, or click to choose files<input type="file" id="skFile" multiple hidden></div>
+      <div class="res bad" id="skBad" role="status" hidden></div>
       <ul class="rows2" id="skl"></ul>
       <details><summary class="btn" style="display:inline-block">Write a new skill</summary>
         <div style="margin-top:12px"><label class="field"><span>Name</span><input id="skName" placeholder="e.g. release-notes"></label>
@@ -3435,7 +3472,9 @@ async function renderSection(sec) {
       <div class="res" id="skRes"></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="skImp">Import from other apps</button><button class="btn" id="skOpen">Browse the skills folder</button></div><div id="skImpBox" style="margin-top:8px"></div>`;
     $("#skImp").onclick = () => importPanel($("#skImpBox"), r => { if (r) renderSection("skills"); });
     const drawSk = () => {
-      $("#skl").innerHTML = S.skills.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      const bad = $("#skBad"), pb = S.skillProblems || [];       // B2: a skill that could not be read is named, not hidden
+      if (bad) { bad.hidden = !pb.length; bad.innerHTML = skillProblemsHtml(pb); }
+      $("#skl").innerHTML =S.skills.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
       $$("#skl input[data-id]").forEach(i => i.onchange = () => skillAct({action: "toggle", id: i.dataset.id, on: i.checked}));
       $$("#skl [data-rm]").forEach(x => x.onclick = async () => { if (await ask({title: "Remove this skill?", text: "Its folder is deleted from your skills folder. This can't be undone.", ok: "Remove skill", danger: true})) skillAct({action: "remove", id: x.dataset.rm}); });
       $$("#skl [data-edit]").forEach(x => x.onclick = async () => {
@@ -3448,7 +3487,7 @@ async function renderSection(sec) {
         $("textarea", ed).focus();
       });
     };
-    const skillAct = async body => { try { const r = await post("/api/skills", body); S.skills = r.skills; drawSk(); RES("skRes").className = "res ok"; RES("skRes").textContent = body.action === "upload" ? "Added." : body.action === "create" ? "Created." : body.action === "update" ? "Saved." : "";
+    const skillAct = async body => { try { const r = await post("/api/skills", body); S.skills = r.skills; S.skillProblems = r.problems || []; drawSk(); RES("skRes").className = "res ok"; RES("skRes").textContent = body.action === "upload" ? "Added." : body.action === "create" ? "Created." : body.action === "update" ? "Saved." : "";
       const rk = Object.entries(r.risks || {}); if (rk.length) { RES("skRes").className = "res bad"; RES("skRes").textContent = "Added. Check these before you use them: " + rk.map(([n, l]) => `${n}: ${l.slice(0, 4).join("; ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`).join(" | "); } } catch (e) { RES("skRes").className = "res bad"; RES("skRes").textContent = e.message; } };
     drawSk();
     const upload = async (files, paths) => {
@@ -3520,12 +3559,16 @@ async function renderSection(sec) {
         <h3 style="font-size:16px;margin:4px 0 4px">When meshpool asks you</h3>
         <p class="lead">${fullOn ? "New chats start in Full access: meshpool edits files and runs commands without asking, including deleting, using the internet and installing. Undo keeps every file change." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
         <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
+        ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
         <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
         <ul class="rows2">${r.rows.map(x => `<li><span class="dot ${x.ok === true ? "" : "wait"}" style="margin-top:8px;${x.ok === true ? "background:var(--add)" : ""}"></span><span class="tg"><b>${esc(x.name)}</b><small>${x.ok === true ? "Allowed. " : x.ok === false ? "Not allowed yet. " : ""}${esc(x.why)}</small></span>${x.ok === true || r.platform !== "darwin" ? "" : `<button class="btn" data-perm="${esc(x.id)}">${x.ok === false ? "Allow" : "Open settings"}</button>`}</li>`).join("")}</ul>
         <h3 style="font-size:16px;margin:16px 0 8px">Folders meshpool works in</h3>
         <ul class="rows2">${S.projects.map(p => `<li><span class="tg"><b>${esc(p.name)}</b><small title="${esc(p.managed ? "" : p.path)}">${esc(p.managed ? "GitHub" : homePath(p.path))}</small></span><button class="iconbtn" data-rmp="${esc(p.path)}" aria-label="Remove">${ICON.x}</button></li>`).join("") || `<li class="pnote">No folders yet.</li>`}</ul>
         <button class="btn" id="addP">${ICON.folder} Add a folder</button>
+        <h3 style="font-size:16px;margin:16px 0 4px">Chats without a folder</h3>
+        <p class="lead" id="permChats">A chat you start without a folder works in a private folder of its own, inside meshpool's data folder${r.chats_folder ? ` (${esc(homePath(r.chats_folder))})` : ""}. Its files stay there until you delete the chat. You can also open them from Progress, at the top of the chat.</p>
+        <button class="btn" id="permChatsOpen">${ICON.folder} Browse chat files</button>
         <div id="rulesBox"></div>`;
       done();
       $$("[data-perm]", b).forEach(x => x.onclick = () => draw({id: x.dataset.perm}));
@@ -3540,6 +3583,8 @@ async function renderSection(sec) {
       $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
       drawRules($("#rulesBox", b));                    // the one rules panel: allow, ask, deny and per-folder rules
       $("#addP").onclick = async () => { await pickProject(); await loadProjects(); draw(); };
+      $("#permChatsOpen", b).onclick = () => { closeSettings(); openHomeFolder("chats"); };
+      $("#permRiskAsk", b)?.addEventListener("click", () => { $("#permAuto", b).value = "1"; $("#permAuto", b).dispatchEvent(new Event("change")); });
     };
     await draw(); return;
   } else if (sec === "usage") {
@@ -3555,7 +3600,7 @@ async function renderSection(sec) {
       <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div></div>
       ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those are estimated.</p>` : ""}
       ${gw.map(g => `<p class="pnote">Model calls running: ${g.inflight} of ${g.limit} on ${esc(g.endpoint)}${g.waiting ? `, ${g.waiting} waiting` : ""}</p>`).join("")}
-      <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td title="${esc(m)}">${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
+      <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td>${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
       <h3 style="font-size:16px;margin:16px 0 8px">By source</h3><table class="t"><tr><th>Source</th><th>Calls</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${srcRows.map(n => { const r = bySrc[n]; return `<tr><td>${esc(n)}</td><td class="n">${fmt(r.calls)}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`; }).join("")}</table>`;
   } else if (sec === "terminal") {
     const c = S.settings.cli || {};
@@ -3589,7 +3634,7 @@ async function renderSection(sec) {
   } else if (sec === "advanced") {
     const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
-    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY"].includes(x.key));
+    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB"].includes(x.key));   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
       ${keys.map(x => CH[x.key] ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(x.help)}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
@@ -3601,13 +3646,16 @@ async function renderSection(sec) {
 }
 
 /* ================================== first run ================================== */
-// Three steps when the model step is shown; two when Meshpool already had a key, so a fresh start says step 1.
-const onbSteps = n => { const t = store("onbFull") ? 3 : 2, k = n - 3 + t; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
+// Two steps when the model step is shown; one (and no step line) when meshpool already had a key. Importing from other
+// apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
+const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
-const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 20% cheaper."],
+const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
   ["custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
+// meshpool's own pages: a new user signs up for a key, an accepted key is topped up after signing in, and the prices.
+const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";
 function showOnboarding() {
   if ($("#onb")) return;
   store("onbFull", 1);
@@ -3617,7 +3665,7 @@ function showOnboarding() {
     ${onbSteps(1)}<h1>Choose what meshpool runs on</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
     <div class="scope prov" role="radiogroup" aria-label="What meshpool runs on">${PROVIDERS.filter(p => p[0] !== "chatgpt" || !chatgptSignInGone()).map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
     <div id="oKeyBox">
-      <p class="credit" id="oCredit">No key yet? <a href="https://meshpool.ai" target="_blank" rel="noopener">Get one at meshpool.ai</a></p>
+      <p class="credit" id="oCredit">No key yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">Sign up at meshpool.ai</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
       <label class="field" id="oBaseF" style="max-width:none" hidden><span>Provider address (base URL)</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
       <label class="field" id="oModelF" style="max-width:none" hidden><span>Model</span><input id="oModel" spellcheck="false" placeholder="gpt-4.1-mini"></label>
       <label class="field" style="max-width:none"><span>API key</span><span class="keyrow"><input id="oKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="oShow" type="button">Show</button></span></label>
@@ -3632,7 +3680,7 @@ function showOnboarding() {
   const sub = () => SIGNIN[prov] && (S.harnesses || []).find(h => h.id === SIGNIN[prov].harness);
   const drawSub = () => {
     const h = sub(); const name = SIGNIN[prov]?.name || "";
-    const what = " meshpool Code, meshpool Work, Pi, Hermes and Codex all run on it.";
+    const what = " meshpool code, meshpool work, Pi, Hermes and Codex all run on it.";
     $("#oSign").hidden = !h || h.signed_in || h.available === false;
     $("#oSubTxt").textContent = !h ? "Loading…" : h.available === false ? (h.unsupported ? `Signing in with ${name} needs Codex, which is not part of the meshpool app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
       : (h.signed_in ? `You are signed in to ${name} on this computer. Usage comes out of your plan.` : `Sign in with your ${name} account. Usage comes out of your plan, not an API key.`) + what;
@@ -3664,7 +3712,7 @@ function showOnboarding() {
     const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = "Signed in."; return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
     setTimeout(tick, 3000);
   };
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o); };
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o, {keyOk: prov === "meshpool"}); };
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = "Sign in first."; return; }
@@ -3703,8 +3751,8 @@ async function contextPanel(box, opts = {}) {
     <p class="muted">It all stays on this computer.</p>
     <ol class="ctx-steps">
       <li><b>Bring in chats from ChatGPT or Claude (export file)</b>
-        <div class="ctx-acts">${links.map(l => `<button class="btn" data-ext="${esc(l.url)}">1. Get your ${esc(l.name)} export</button>`).join("")}</div>
-        <div class="dropzone" id="ctxDrop" tabindex="0" role="button">2. Drop the export file here<input type="file" id="ctxZip" accept=".zip" hidden></div></li>
+        <div class="ctx-acts">${links.map(l => `<button class="btn" data-ext="${esc(l.url)}">Get your ${esc(l.name)} export</button>`).join("")}</div>
+        <div class="dropzone" id="ctxDrop" tabindex="0" role="button">Then drop the export file here<input type="file" id="ctxZip" accept=".zip" hidden></div></li>
       ${srcs.length ? `<li><b>On this computer</b>
         ${srcs.map(([k, v]) => `<span class="ctx-src"><span>${esc(v.name)} <small class="muted">${n(v.found)} session${v.found === 1 ? "" : "s"}</small></span><button class="btn" data-local="${esc(k)}" ${v.imported >= v.found ? "disabled" : ""}>${v.imported >= v.found ? "Imported" : "Import"}</button></span>`).join("")}</li>` : ""}
       <li><b>What an assistant knows about you</b>
@@ -3760,7 +3808,7 @@ async function contextPanel(box, opts = {}) {
    Nothing in a plugin runs at install; its MCP servers stay off until the user turns each one on. */
 async function drawPlugins(b, close) {
   let d;
-  try { d = await api("/api/plugins"); } catch (e) { b.innerHTML = `${close}<h3>Plugins</h3><div class="res bad">${esc(e.message)}</div>`; return; }
+  try { d = await api("/api/plugins"); } catch (e) { b.innerHTML = `${close}<h3>Plugin bundles</h3><div class="res bad">${esc(e.message)}</div>`; return; }
   const say = (text, bad) => { RES("plRes").className = "res " + (bad ? "bad" : "ok"); RES("plRes").textContent = text; };
   const act = async body => { try { const r = await post("/api/plugins", body); await loadSkills(); render(r); return r; } catch (e) { say(e.message, true); return null; } };
   const installed = r => { if (!r?.installed?.length) return; const p = r.installed; const sv = p.reduce((n, x) => n + x.servers.length, 0); say(`Installed ${p.map(x => x.name).join(", ")}: ${p.reduce((n, x) => n + x.skills.length, 0)} skills${sv ? `, ${sv} MCP server${sv === 1 ? "" : "s"} (off until you turn them on)` : ""}.` + p.flatMap(x => x.notes).map(n => " " + n).join("")); };
@@ -3769,7 +3817,7 @@ async function drawPlugins(b, close) {
   const plugin = p => `<li><label class="switch"><input type="checkbox" data-pi="${esc(p.name)}" ${p.enabled ? "checked" : ""} aria-label="Use ${esc(p.name)}"><span></span></label><span class="tg"><b>${esc(p.name)}</b>${p.version ? ` <span class="badge modified">${esc(p.version)}</span>` : ""}<small>${esc(p.description)}</small>${p.skills.length ? `<small>Skills: ${p.skills.map(s => "$" + esc(s)).join(", ")}</small>` : ""}${(p.server_status || []).map(server).join("")}<small>From ${esc(p.source)}</small></span><button class="iconbtn" data-pr="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">${ICON.x}</button></li>`;
   const render = v => {
     d = v;
-    b.innerHTML = `${close}<h3>Plugins</h3><p class="lead">A plugin bundles skills, MCP servers and instructions for one kind of work, in the plugin format coding agents share. Nothing in a plugin runs when you install it, and its MCP servers stay off until you turn them on.</p>
+    b.innerHTML = `${close}<h3>Plugin bundles</h3><p class="lead">A plugin bundles skills, MCP servers and instructions for one kind of work, in the plugin format coding agents share. Nothing in a plugin runs when you install it, and its MCP servers stay off until you turn them on.</p>
       <h3 style="font-size:16px;margin:16px 0 4px">Built in</h3><ul class="rows2">${d.catalog.map(group).join("")}</ul>
       <h3 style="font-size:16px;margin:16px 0 4px">Installed</h3><ul class="rows2">${d.plugins.map(plugin).join("") || `<li class="pnote">No plugins installed yet.</li>`}</ul>
       <div class="keyrow"><input id="plSrc" placeholder="Folder, .zip, git URL or marketplace.json" spellcheck="false"><button class="btn primary" id="plAdd">Install</button></div>
@@ -3861,8 +3909,14 @@ async function importPanel(box, onDone) {
   };
 }
 
-/* Permissions up front: one step on first launch (and once after an update) that asks for everything at once. */
-function permStep(host) {
+/* Where meshpool can work: the last onboarding step (and, once after an update, a step of its own). "Start without a
+   folder" is chosen from the start, as the safest choice; the whole home folder comes last, quieter, with its risk said
+   (CXO U-OB5, U-OB6). macOS permissions are not asked for here, all at once: the Mac asks for each one the first time
+   its feature needs it (folders when an agent opens them, Screen Recording and Accessibility when computer use starts,
+   Automation when an agent controls another app), and Settings, Permissions lists them (U-OB7). Importing from other
+   apps is one optional link, not a step (U-OB9). opts.keyOk: a meshpool key was just accepted (U-OB3). */
+const SCOPE_LATER = "Add your own folders any time from the sidebar.";
+function permStep(host, opts = {}) {
   const o = host || Object.assign(document.createElement("div"), {className: "onb", id: "onb"});
   if (!host) { if ($("#onb")) return; document.body.appendChild(o); }
   store("permsAsked", 1); store("onbStep", 2);
@@ -3870,57 +3924,69 @@ function permStep(host) {
   let card = $("#onbPerm", o);
   if (!card) { card = document.createElement("div"); card.className = "onb-card"; card.id = "onbPerm"; o.appendChild(card); }
   card.hidden = false;
+  const mine = () => S.pj.filter(q => q.link?.type === "folder" && q.pinned);
+  let chosen = mine().length ? "pick" : "later";
+  const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings → Permissions.</p>
-    <div class="scope" role="radiogroup" aria-label="Where meshpool can work">
-      <button class="scopeopt" data-scope="pick" role="radio"><b>Folders I choose</b><small>Add one or more folders now.</small></button>
-      <button class="scopeopt" data-scope="home" role="radio"><b>My whole home folder</b><small>Documents, Desktop, Downloads and everything else in your user folder.</small></button>
-      <button class="scopeopt" data-scope="later" role="radio"><b>Start without a folder</b><small>Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.</small></button>
+    ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
+    ${opts.keyOk ? `<p class="credit" id="oKeyOk">Key accepted. <a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit or manage your account at meshpool.ai</a></p>` : ""}
+    <div class="scope rows" role="radiogroup" aria-label="Where meshpool can work">
+      ${opt("later", "Start without a folder", "Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.")}
+      ${opt("pick", "Folders I choose", "Add one or more folders now.")}
+      ${opt("home", "My whole home folder", "Documents, Desktop, Downloads and everything else in your user folder.", `<small class="risk">Agents can read and change all of it.</small>`)}
     </div><div class="res" id="oScope"></div>
-    <div id="oPermH"><h3 class="onb-h">What meshpool can do</h3>
-    <ul class="rows2" id="oPerms"></ul></div></div>
-    <div class="onb-go"><button class="bigbtn" id="oAll">Allow all</button><button class="btn" id="oDone">Continue</button></div>`;
-  const draw = async body => {
+    <div id="oPermH" hidden><h3 class="onb-h">What meshpool can do</h3>
+    <ul class="rows2" id="oPerms"></ul></div>
+    ${mac ? `<p class="credit" id="oPermLater">Your Mac asks for each permission the first time a feature needs it, such as screen access for computer use. You can see them all in Settings, Permissions.</p>` : ""}</div>
+    <div class="onb-go"><button class="bigbtn" id="oDone">Start using meshpool</button><span class="sp"></span><button class="linkbtn" id="oImp">Import (optional)</button></div>`;
+  const draw = async () => {           // Windows and Linux: what is set up, to read; nothing is asked for here
+    if (mac) return;
     try {
-      const r = await post("/api/permissions", body || {});
+      const r = await post("/api/permissions", {});
       const rows = r.rows.filter(x => x.id !== "automation");
-      $("#oPerms", card).innerHTML = rows.map(x => `<li><span class="tg"><b>${esc(x.name)}</b><small>${esc(x.why)}</small></span>${x.ok ? `<span class="badge added">Allowed</span>` : mac || x.id === "notifications" ? `<button class="btn" data-p="${esc(x.id)}">${x.id === "disk" ? "Open settings" : "Allow"}</button>` : `<span class="badge">Not found</span>`}</li>`).join("") || (r.note ? `<li class="pnote">${esc(r.note)}</li>` : "");
-      $$("[data-p]", card).forEach(x => x.onclick = () => draw({id: x.dataset.p}));
-      const needs = rows.some(x => !x.ok && (mac || x.id === "notifications"));
-      $("#oAll", card).hidden = !needs; $("#oPermH", card).hidden = !rows.length && !r.note;
-      $("#oDone", card).className = needs ? "btn" : "bigbtn";
+      $("#oPerms", card).innerHTML = rows.map(x => `<li><span class="tg"><b>${esc(x.name)}</b><small>${esc(x.why)}</small></span>${x.ok ? `<span class="badge added">Allowed</span>` : `<span class="badge">Not found</span>`}</li>`).join("") || (r.note ? `<li class="pnote">${esc(r.note)}</li>` : "");
+      $("#oPermH", card).hidden = !rows.length && !r.note;
     } catch (e) { /* the step still works without the list */ }
   };
+  const mark = id => { chosen = id; $$("[data-scope]", card).forEach(y => y.setAttribute("aria-checked", String(y.dataset.scope === id))); };
   $$("[data-scope]", card).forEach(x => x.onclick = async () => {
-    $$("[data-scope]", card).forEach(y => y.setAttribute("aria-checked", "false"));      // selected only once it has happened
-    const res = $("#oScope", card);
+    const res = $("#oScope", card), was = chosen;
     try {
       if (x.dataset.scope === "pick") {     // the folder becomes a project: in the sidebar, the picker, and new chats work in it
         const r = await pickProject({project: true, noHome: true}), p = r?.pid && S.pj.find(q => q.id === r.pid);
         if (p) { newThread(); }
-        const mine = S.pj.filter(q => q.link?.type === "folder" && q.pinned);
-        x.setAttribute("aria-checked", String(mine.length > 0));
-        res.className = mine.length ? "res ok" : "res"; res.textContent = mine.length ? `Added ${mine.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : mine[0].name}. Add more any time with Add a folder in the sidebar.` : "No folder added yet.";
+        const m = mine();
+        mark(m.length ? "pick" : was);      // a closed picker leaves the earlier choice selected
+        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? `Added ${m.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : m[0].name}. Add more any time with Add a folder in the sidebar.` : "No folder added yet.";
       }
-      else if (x.dataset.scope === "home") { const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); x.setAttribute("aria-checked", "true"); res.className = "res ok"; res.textContent = "meshpool can work anywhere in your home folder. It asks before deleting files, using the internet or installing anything."; }
-      else { x.setAttribute("aria-checked", "true"); res.className = "res"; res.textContent = "Add your own folders any time from the sidebar."; }
-      if (mac && x.dataset.scope !== "later") draw({id: "folders"});
+      else if (x.dataset.scope === "home") {
+        const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); mark("home"); res.className = "res ok"; res.textContent = "meshpool can work anywhere in your home folder. It asks before deleting files, using the internet or installing anything.";
+        if (mac) post("/api/permissions", {id: "folders"}).catch(() => {});      // the feature is used now: the Mac asks for those folders once
+      }
+      else { mark("later"); res.className = "res"; res.textContent = SCOPE_LATER; }
     } catch (e) { res.className = "res bad"; res.textContent = e.message; }
+    // a short window: the line under the choices is never left under the body's faded edge (only the body scrolls)
+    const bd = res.closest(".onb-body"), over = bd ? res.getBoundingClientRect().bottom + 16 - bd.getBoundingClientRect().bottom : 0;
+    if (over > 0) bd.scrollTop += over;
   });
-  $("#oAll", card).onclick = async () => { $("#oAll", card).disabled = true; await draw({id: "all"}); $("#oAll", card).disabled = false; $("#oAll", card).textContent = "Ask again"; };
-  if (window._permVis) document.removeEventListener("visibilitychange", window._permVis);
-  window._permVis = () => { if (!document.hidden && $("#onbPerm")) draw(); };
-  document.addEventListener("visibilitychange", window._permVis);
-  $("#oDone", card).onclick = () => setupStep(o, card);
-  if (!S.projects.length) { $("#oScope", card).className = "res"; $("#oScope", card).textContent = "Click Folders I choose to pick a folder now. You can add more any time from the sidebar."; }   // nothing looks chosen until a folder is added
+  $("#oDone", card).onclick = () => endOnboarding(o);
+  $("#oImp", card).onclick = () => setupStep(o, card);
   draw();
 }
 
+/* The end of onboarding, from the last step or from the import page. */
+function endOnboarding(o) {
+  store("onbDone", 1); store("onbFull", 0); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});
+  o.remove(); renderBar(); renderHero();
+}
+
+/* Import (optional): skills, tools and notes from other apps on this computer, past chats, and what another assistant
+   knows about you. Opened from the onboarding link; not a numbered step. */
 function setupStep(o, prev) {
   prev?.remove();
   const card = document.createElement("div"); card.className = "onb-card"; card.id = "onbSetup"; o.appendChild(card);
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(3)}<h1>Bring your setup</h1><p>Optional. You can skip this. Nothing from other apps is copied unless you tick it.</p>
+    <h1>Import (optional)</h1><p>Nothing from other apps is copied unless you tick it.</p>
     <div id="oImport"></div>
     <div id="oContext"></div>
     <label class="switchrow" id="oLocalRow" hidden><input type="checkbox" id="oLocal"> <span id="oLocalTxt"></span></label></div>
@@ -3931,12 +3997,12 @@ function setupStep(o, prev) {
   api("/api/import-chats").then(l => { found = l; const n = Object.values(l).filter(v => v.default).reduce((a, v) => a + v.found - v.imported, 0); if (n) { $("#oLocalTxt", card).textContent = `Copy my past chats from ${Object.values(l).filter(v => v.default).map(v => v.name).join(" and ")} into meshpool (${n.toLocaleString()} chat${n === 1 ? "" : "s"})`; $("#oLocalRow", card).hidden = false; } }).catch(() => {});
   store("onbStep", 3);
   $("#oFinish", card).onclick = async () => {
-    store("onbDone", 1); store("onbFull", 0); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});        // ticked items are imported on the way out; no extra click
+    store("onbDone", 1); store("onbFull", 0);         // ticked items are imported on the way out; no extra click
     const box = $("#oImport", card);
     const srcs = Object.entries(found).filter(([, v]) => v.default).map(([k]) => k);
     if (srcs.length && $("#oLocal", card)?.checked && !$("#oLocalRow", card).hidden) { try { const r = await post("/api/import-chats", {sources: srcs}); if (r.imported) toast(`${r.imported.toLocaleString()} chat${r.imported === 1 ? "" : "s"} imported.`, 9000, {label: "Open", fn: () => openThread(r.ids[0])}); await loadThreads(); } catch (e) { /* the page can import later */ } }
     if (box?._import && !box.dataset.done && $$("[data-key]", box).some(x => x.checked)) { $("#oFinish", card).disabled = true; $("#oFinish", card).textContent = "Importing…"; await box._import(); }
-    o.remove(); renderBar(); renderHero();
+    endOnboarding(o);
   };
 }
 
@@ -4116,6 +4182,7 @@ async function restartApp(bootBefore) {
   window.addEventListener("focus", officePairs);
   window.addEventListener("focus", () => { if (!document.hidden) S.spTick?.(); });     // back from an editor: the Session panel shows its edits
   document.addEventListener("visibilitychange", () => { if (document.hidden) return; S.spTick?.(); thT = Date.now(); Promise.resolve(loadThreads()).catch(() => {}); wakeFrame(); const c = S.cur; if (c && !c.stage) { clearTimeout(c.pollT); c.quiet = 0; poll(); } });
+  loadToday();          // the running total under the message box (U-C3)
   S.booted = true;      // start-up is over: the first chat (or a new one) is open; the UI tests wait for this
 })();
 

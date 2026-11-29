@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Meshpool
+Name=meshpool
 Comment=One desktop agent for code, documents, spreadsheets, decks and research
 Exec=__EXEC__
 Icon=__ICON__

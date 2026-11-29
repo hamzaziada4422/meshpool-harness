@@ -26,7 +26,7 @@ MAX_NAME, MAX_INSTRUCTION, MAX_SAMPLE, MAX_CUSTOM = 40, 2000, 6000, 40
 
 PRESETS: list[dict] = [
     {"id": "normal", "name": "Normal", "preset": True, "instruction": "",
-     "desc": "No extra instruction. Meshpool answers the way it usually does."},
+     "desc": "No extra instruction. meshpool answers the way it usually does."},
     {"id": "concise", "name": "Concise", "preset": True,
      "desc": "Shorter, direct answers.",
      "instruction": "Keep replies short and direct. Lead with the answer or the result, then add only the detail that "
@@ -106,7 +106,7 @@ def _check(name: str, instruction: str) -> tuple[str, str]:
     if len(name) > MAX_NAME:
         raise ValueError(f"Keep the name under {MAX_NAME} characters.")
     if not instruction:
-        raise ValueError("Write the instruction: how should Meshpool write in this style?")
+        raise ValueError("Write the instruction: how should meshpool write in this style?")
     if len(instruction) > MAX_INSTRUCTION:
         raise ValueError(f"Keep the instruction under {MAX_INSTRUCTION} characters.")
     return name, instruction
@@ -249,7 +249,7 @@ def from_sample(sample: str, client=None, model: str | None = None) -> dict:
     out = _ask(sample, client, model)
     if not out:
         return {"instruction": sample[:MAX_INSTRUCTION], "generated": False,
-                "message": "Meshpool could not turn the sample into instructions just now, so your text is kept as "
+                "message": "meshpool could not turn the sample into instructions just now, so your text is kept as "
                            "the instructions. Edit it, or try again."}
     return {"instruction": out[:MAX_INSTRUCTION], "generated": True,
             "message": "Made from your sample. Read it and change anything that is off."}

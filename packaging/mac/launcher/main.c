@@ -18,7 +18,7 @@
 typedef int (*py_main_fn)(int, char **);
 
 static void fail(const char *what) {
-    fprintf(stderr, "Meshpool could not start: %s\n", what);
+    fprintf(stderr, "meshpool could not start: %s\n", what);
     exit(1);
 }
 

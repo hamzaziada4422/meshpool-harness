@@ -34,7 +34,7 @@ def is_image(p: Path) -> bool:
 _SLOTS = threading.BoundedSemaphore(max(1, (os.cpu_count() or 2) // 2))
 PDF_PAGES = 80                           # pages read per call when the caller does not name pages
 _CACHE_MAX = 300                         # files kept in the cache folder
-_NOT_CACHED = ("Could not read", "Meshpool cannot read", "[Meshpool] ")
+_NOT_CACHED = ("Could not read", "meshpool cannot read", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
 READER_VERSION = 19
@@ -150,7 +150,7 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         return (f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
                 f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
     if ext in {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".mp4", ".mov", ".mkv", ".avi", ".webm"}:
-        return (f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). Meshpool does not transcribe "
+        return (f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). meshpool does not transcribe "
                 "media yet; ask for a transcript file, or describe what you need from it.")
     if ext in IMAGE_EXT:
         from meshpool_harness import ocr
@@ -180,7 +180,7 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             kw["ocr_mode"] = ocr
         out = fn(p, **kw)
     except ImportError as e:
-        return f"Meshpool cannot read {ext} files in this install ({e})."
+        return f"meshpool cannot read {ext} files in this install ({e})."
     except Exception as e:  # noqa: BLE001  damaged or unusual files
         if ext in OOXML and _opens(p):             # the reader's limit, not a broken file (Daniel, 0.0.18: "could not
             return (f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")

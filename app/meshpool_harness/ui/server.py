@@ -70,6 +70,19 @@ def app_url(port: int) -> str:
     return f"http://127.0.0.1:{int(port)}/?k={LAUNCH_KEY}"
 
 
+def show_launch_link(out=None) -> bool:
+    """The keyed link (?k=) is printed only to an interactive terminal, never into a log file or a pipe that other
+    processes can read (audit 0.0.21, B8). MESHPOOL_PRINT_LAUNCH_URL=1 prints it anyway, for test scripts that start
+    the app and read its output."""
+    if os.environ.get("MESHPOOL_PRINT_LAUNCH_URL") == "1":
+        return True
+    out = sys.stdout if out is None else out
+    try:
+        return bool(out is not None and out.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
 # Keys of the addresses the app hands to a browser or a window. The address ends up where other processes can read
 # it (the browser's command line, the window process's arguments, the browser history), so its key opens the page
 # once; the page then has its session cookie. A second load within ONCE_GRACE_S (a webview that loads twice) works.
@@ -148,7 +161,7 @@ def get_settings() -> dict:
     from meshpool_harness import settings_api as SA
     fields = SA.values()
     from meshpool_harness.ui import desktop as Dk
-    return {"path": str(C.config_path()), "fields": fields, "system": C.system_check(),
+    return {"path": str(C.config_path()), "fields": fields, "system": C.system_check(probe=False),
             "desktop": DESKTOP, "home": str(C.home()), "cli": Dk.cli_status(),
             "default_project": str(Dk.default_project()),
             "native": NATIVE[0], "platform": sys.platform, "shells": W.shells(), "terminal": PT.info(), "user_home": str(Path.home()),
@@ -241,6 +254,24 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
             "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
 
 
+def _key_refused(which: str, base: str, key: str) -> str:
+    """A refused key (401) in first-run setup, in two short sentences for the choice the user made (CXO U-OB4): the
+    meshpool key never names another provider's address, and another provider's never names meshpool's."""
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import endpoint as EP
+    owner = EP.key_owner(key)
+    label = EP.CAPS.get(owner, {}).get("label", owner.title()) if owner else ""
+    art = "an" if label[:1].lower() in "aeiou" else "a"
+    if which == "meshpool":
+        if label:
+            return f"This looks like {art} {label} key. Choose Another API key for it, or paste your meshpool key."
+        return "meshpool did not accept this key. Check that you pasted all of it and that it has not expired."
+    host = PV.host(base) or "This provider"
+    if label and EP.detect(base) != owner:
+        return f"This looks like {art} {label} key, so {host} refused it. Use {label}'s address, or that provider's key."
+    return f"{host} did not accept this key. Check that it is the key for this provider and that you pasted all of it."
+
+
 def onboard(body: dict) -> dict:
     """First-run key setup in one step: check the key (the typed address normalised, the /v1 variant tried when the
     first answers 404), and only when it works write the key, the address, the model and the provider in ONE write."""
@@ -266,7 +297,9 @@ def onboard(body: dict) -> dict:
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok"):
-        return {"ok": False, "detail": r.get("detail") or "The check failed.", "endpoint": used}
+        detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
+        return {"ok": False, "detail": detail or r.get("detail") or "The check failed.", "endpoint": used,
+                "status": r.get("status", 0)}
     vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" else "",   # default: no saved address
             **HR.provider_values(which)}
     if which == "custom":
@@ -401,8 +434,62 @@ class _Body(dict):
         raise MissingField(key)
 
 
+_POST_ROUTES: list = []                  # [(exact paths, compiled patterns)], read once from the code (post_routes)
+_NOT_FOUND = {"not found", "Not found."}  # the routers' own "no such route" answers (not "that chat does not exist")
+
+
+def post_routes() -> tuple[frozenset, tuple]:
+    """(exact paths, patterns) the app answers on POST, read once from the string constants of its POST routers:
+    Handler.do_POST, the area modules behind routes_extra (handle_post, or handle for the ones that switch on the
+    method) and company_api. Read from the compiled code, not the source, so it holds in an app shipped as .pyc only.
+    A GET to one of these that no GET route takes is answered 405 with Allow: POST instead of 404 (B11)."""
+    if _POST_ROUTES:
+        return _POST_ROUTES[0]
+    import importlib
+    import types
+
+    def consts(code, out):
+        for c in code.co_consts:
+            if isinstance(c, str) and c.startswith("/api/"):
+                out.add(c)
+            elif isinstance(c, types.CodeType):
+                consts(c, out)
+        return out
+
+    found: set = set()
+    consts(Handler.do_POST.__code__, found)
+    from meshpool_harness.ui import routes_extra as RX
+    mods = {mod for _p, mod in RX.AREAS} | {"company_api"}
+    for mod in sorted(mods):
+        try:
+            m = importlib.import_module("meshpool_harness.ui." + mod)
+        except Exception:  # noqa: BLE001 - an area missing from this install: its routes are 404 either way
+            continue
+        fn = getattr(m, "handle_post", None) or getattr(m, "handle", None)
+        if fn is not None and hasattr(fn, "__code__"):
+            consts(fn.__code__, found)
+    exact, pats = set(), []
+    for s in found:
+        if re.search(r"[(\[\\?*+|]", s):
+            try:
+                pats.append(re.compile(s))
+            except re.error:
+                pass
+        else:
+            exact.add(s)
+    _POST_ROUTES.append((frozenset(exact), tuple(pats)))
+    return _POST_ROUTES[0]
+
+
+def post_only(path: str) -> bool:
+    """Whether path is one the app answers on POST (post_routes)."""
+    exact, pats = post_routes()
+    return path in exact or any(p.fullmatch(path) for p in pats)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "Meshpool"
+    ANSWER_405 = True                   # a GET to a POST route says so (405, Allow: POST); the Office listener does not
 
     def setup(self):
         # A connection that sends nothing (a browser preconnect, a stuck client) must not hold its thread until the app
@@ -444,6 +531,18 @@ class Handler(BaseHTTPRequestHandler):
                 and port == self.server.server_address[1])
 
     def _send(self, code: int, body, ctype="application/json; charset=utf-8", extra=None):
+        if code == 404 and self.ANSWER_405 and self.command in ("GET", "HEAD") and isinstance(body, dict) \
+                and body.get("error") in _NOT_FOUND:
+            try:
+                path = urlparse(self.path).path
+                # "not found" is the routers' last line; "Not found." is that in the area modules, but in do_GET it
+                # also answers a chat or project that does not exist, which is a real 404
+                miss = body["error"] == "not found" or path.startswith(EXTRA_PREFIXES + ("/api/company",))
+                if miss and post_only(path):           # a POST route asked for with GET: say which method it takes (B11)
+                    code, body = 405, {"error": f"{path} takes POST, not GET."}
+                    extra = {**(extra or {}), "Allow": "POST"}
+            except Exception:  # noqa: BLE001 - the 404 still goes out
+                pass
         data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -479,7 +578,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return None
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
 
     def _company(self, u):
         from meshpool_harness.ui import company_api as CO
@@ -488,7 +587,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError, zipfile.BadZipFile) as e:
             return self._send(400, {"error": _client_error(e)})
         except Exception as e:  # noqa: BLE001 - keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
 
     def _event_stream(self, sid: str, since: int):
         """Server-Sent Events for one chat: a JSON view of whatever is new, about 30 times a second at most, until the
@@ -677,7 +776,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001 - e.g. the chat's folder is gone: the page polls instead
-                return self._send(500, {"error": _unexpected(e)})
+                return self._send(500, _unexpected_body(e))
         if u.path == "/api/preview":                  # a file's preview: JSON, or one page as PNG (an <img> cannot send the header)
             q = parse_qs(u.query)
             if q.get("t", [""])[0] != TOKEN and self.headers.get("X-Meshpool-Token") != TOKEN:
@@ -765,8 +864,10 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/projects":
                 return self._send(200, {"projects": W.projects(), "default": str(_default_project())})
             if u.path in ("/api/profile", "/api/capabilities", "/api/spend", "/api/data", "/api/browser-use",
-                          "/api/computer-status"):
+                          "/api/computer-status", "/api/spend/today"):
                 from meshpool_harness.ui import settings_v2 as SV
+                if u.path == "/api/spend/today":
+                    return self._send(200, SV.today_spend())
                 if u.path == "/api/browser-use":
                     return self._send(200, SV.browser_use())
                 if u.path == "/api/computer-status":
@@ -794,7 +895,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, fp.read_bytes(), ctype, {"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff"})
             if u.path == "/api/skills":
                 from meshpool_harness import skills as SK
-                return self._send(200, {"skills": SK.load_all(), "folder": str(SK.folder())})
+                return self._send(200, SK.view())
             if u.path == "/api/plugins":
                 from meshpool_harness import plugins as PL
                 return self._send(200, PL.api_view())
@@ -884,7 +985,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
         return self._send(404, {"error": "not found"})
 
     def _chat_of(self, u):
@@ -1177,7 +1278,7 @@ class Handler(BaseHTTPRequestHandler):
                 C.load_into_env(override=True)
                 t0 = time.time()
                 try:
-                    rows = WEB.search("Meshpool AI", 5)
+                    rows = WEB.search("meshpool AI", 5)
                     return self._send(200, {"ok": True, "count": len(rows), "seconds": round(time.time() - t0, 1),
                                             "first": rows[0]["title"] if rows else ""})
                 except WEB.WebError as e:
@@ -1194,8 +1295,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {**fn(PR.user_path(), kind, rule), "path": str(PR.user_path())})
             if u.path == "/api/permissions":
                 from meshpool_harness.ui.desktop import permissions, request_permission
+                from meshpool_harness import project_store as _PS
                 b = self._json()
-                return self._send(200, request_permission(b["id"]) if b.get("id") else permissions())
+                r = request_permission(b["id"]) if b.get("id") else permissions()
+                return self._send(200, {**r, "chats_folder": str(_PS.chats_root())})   # where chats without a folder keep files
             if u.path == "/api/install-cli":
                 from meshpool_harness.ui.desktop import install_cli
                 return self._send(200, install_cli(admin=True))
@@ -1250,6 +1353,14 @@ class Handler(BaseHTTPRequestHandler):
                                             "data": base64.b64encode(SV.export_zip()).decode()})
                 if b.get("action") == "clear_chats":
                     return self._send(200, {"deleted": SV.clear_chats()})
+                if b.get("action") == "sizes":                     # Free up space: what each part takes
+                    return self._send(200, SV.storage())
+                if b.get("action") == "free":                      # only what the user ticked and confirmed
+                    return self._send(200, SV.free_space(b.get("parts") or [], int(b.get("days") or 0)))
+                if b.get("action") == "keep_days":
+                    return self._send(200, SV.set_keep_days(int(b.get("days") or 0)))
+                if b.get("action") == "checkpoint_limit":
+                    return self._send(200, SV.set_checkpoint_limit(int(b.get("mb") or 0)))
                 raise ValueError("Unknown action.")
             if u.path == "/api/pj":
                 from meshpool_harness import project_store as PS
@@ -1453,7 +1564,7 @@ class Handler(BaseHTTPRequestHandler):
                 s, b = A.get(m.group(1)), self._json()
                 s.reply(b.get("question_id", ""), b.get("answers"))
                 return self._send(200, s.view(int(b.get("since", 10**9))))
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(send|stop|answer|mode|compact|grade|take_back|retry)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(send|stop|answer|mode|compact|grade|take_back|retry|probe)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
         except MissingField as e:                 # the request lacks a field: say which, as a bad request
@@ -1474,7 +1585,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             return None                    # the page went away mid-answer; nothing left to tell it
         except Exception as e:  # keep the app alive, show the cause
-            return self._send(500, {"error": _unexpected(e)})
+            return self._send(500, _unexpected_body(e))
         return self._send(404, {"error": "not found"})
 
 
@@ -1497,13 +1608,16 @@ def _open_web(url: str) -> bool:
         BA.open_signin(url)
         return True
     except Exception as e:  # noqa: BLE001 - no browser engine here: the last resort is the system browser
-        print(f"  The in-app browser could not start ({e}); opening the sign-in page in the system browser.")
+        from meshpool_harness import browser_use as BU
+        print(f"  The in-app browser could not start ({BU.plain_error(e)}); opening the sign-in page in the system "
+              "browser.")
     webbrowser.open(url)
     return False
 
 
 from meshpool_harness.errors import plain as _client_error  # noqa: E402  (the terminal says the same)
-from meshpool_harness.errors import unexpected as _unexpected  # noqa: E402  (a 500: plain words, never a bare class name)
+from meshpool_harness.errors import unexpected as _unexpected  # noqa: E402,F401  (a 500: plain words, never a bare class name)
+from meshpool_harness.errors import unexpected_body as _unexpected_body  # noqa: E402  (plain words, the detail for Details)
 
 
 def _preview_error(q: dict, e: BaseException) -> str:
@@ -1628,8 +1742,10 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         on_ready(port)
     print("")
     print("  meshpool is running.")
-    if desktop:                                     # the window opens itself; this output goes to app.log, which
-        print(f"  Address: http://127.0.0.1:{port}/")   # any local process may read: no launch key in it
+    if desktop or not show_launch_link():           # app.log, a redirected log: any local process may read it, so
+        print(f"  Address: http://127.0.0.1:{port}/")   # no launch key in it (audit 0.0.21, B8)
+        if not desktop:
+            print("  The private link that opens it is shown only when meshpool runs in a terminal.")
     else:
         print(f"  Open {url} in your browser if it did not open by itself.")
     print(f"  Settings file: {C.config_path()}")
@@ -1661,6 +1777,7 @@ class OfficeHandler(Handler):
     approval, read settings) with the session token the user allowed in the app. Nothing else of the app is reachable
     here, and what the panel can ask for is narrowed (_json)."""
     timeout = 60                                      # an idle or half-open connection never holds a thread for good
+    ANSWER_405 = False                                # only the panel's few routes exist here: the rest stay 404
     _FILES = re.compile(r"/office/(taskpane\.html|taskpane\.js|taskpane\.css|compat\.js|commands\.html|help\.html|"
                         r"icon-(16|32|64|80)\.png)")
     _GET = re.compile(r"/api/agent/[\w-]+|/api/settings")

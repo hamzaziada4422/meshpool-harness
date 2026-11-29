@@ -29,7 +29,7 @@ start() {  # port home extra-env...
   # Strip every credential from the environment (any provider or cloud account the tester has): a subscription
   # harness (Codex) would otherwise sign in with the tester's own account and make real, paid calls.
   local unset=(); for v in $(env | cut -d= -f1 | grep -E '^(CLAUDE_|ANTHROPIC_|OPENAI_|CODEX_|AWS_|GH_|GITHUB_|GOOGLE_|AZURE_|GEMINI_)'); do unset+=(-u "$v"); done
-  (cd "$R/app" && env "${unset[@]}" HOME="$Q/fakehome" MESHPOOL_HOME="$home" MH_BROWSER_HEADLESS=1 "$@" \
+  (cd "$R/app" && env "${unset[@]}" HOME="$Q/fakehome" MESHPOOL_HOME="$home" MH_BROWSER_HEADLESS=1 MESHPOOL_PRINT_LAUNCH_URL=1 "$@" \
      nohup "$PY" -m meshpool_harness ui --port "$port" --no-browser > "$OUT/app-$port.log" 2>&1 & echo $! >> "$PIDS")
 }
 start 8799 "$OUT/home-main" MH_ALLOW_PRIVATE_FETCH=1;   # stop_check fetches a slow local page

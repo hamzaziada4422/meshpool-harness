@@ -34,9 +34,11 @@ for a in $ARCHS; do
   # The oldest macOS the app opens on: 11 on Apple silicon and on Intel (MIN_MACOS in packaging/build_all.py)
   MIN=11.0
   sed -e "s/@VERSION_NUM@/$NUM/g" -e "s/@VERSION@/$VER/g" -e "s/@MIN_MACOS@/$MIN/g" "$REPO/packaging/mac/Info.plist" > "$APP/Contents/Info.plist"
-  for d in meshpool_harness engines profiles vendor/hermes/acp_adapter; do
+  for d in app/meshpool_harness app/engines app/profiles app/vendor/hermes/acp_adapter python/lib/python3.12; do
+    # python/lib/python3.12 is the standard library and site-packages: build_all.py copies the runtime without any
+    # bytecode, and the app may never write it at run time (its folder is signed; audit 0.0.21, B1)
     PYTHONPATH= "$PY" -m compileall -q -j0 --invalidation-mode unchecked-hash -x 'tests?/|test_' \
-      -s "$R" -p /Applications/Meshpool.app/Contents/Resources "$R/app/$d" >/dev/null 2>&1
+      -s "$R" -p /Applications/meshpool.app/Contents/Resources "$R/$d" >/dev/null 2>&1
   done
   xattr -cr "$APP"
 done
@@ -52,14 +54,17 @@ for a in $ARCHS; do
   # A broken signature must stop the release: the auto-updater refuses an app that fails this exact check.
   codesign --verify --deep --strict "$APP" || { echo "repack.sh: $APP fails codesign --verify --deep --strict"; exit 1; }
   echo "signature ok ($a) $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-  ST="$W/stage-$a"; rm -rf "$ST"; mkdir -p "$ST"; ditto "$APP" "$ST/Meshpool.app"; ln -s /Applications "$ST/Applications"
+  # The disk image holds meshpool.app: the name people see in Finder and Applications. The build tree keeps
+  # Meshpool.app. An installed copy keeps its own name when it updates: the updater takes any .app from the image and
+  # puts it where the old one is (autoupdate.stage_mac and mac_helper_script).
+  ST="$W/stage-$a"; rm -rf "$ST"; mkdir -p "$ST"; ditto "$APP" "$ST/meshpool.app"; ln -s /Applications "$ST/Applications"
   SIZE_MB=$(( $(du -sm "$ST" | cut -f1) * 12 / 10 + 200 ))
   NAME=Meshpool; [ $a = x64 ] && NAME=Meshpool-Intel
   rm -f "$W/$NAME-udzo.dmg"
   # hdiutil sometimes fails with "Resource busy" on a loaded machine; try again before giving up
   ok=; for try in 1 2 3 4; do
     # an explicit size: hdiutil's own estimate for ~50,000 files can come out too small ("No space left on device")
-    hdiutil create -quiet -volname Meshpool -srcfolder "$ST" -ov -format UDZO -size "${SIZE_MB}m" "$W/$NAME-udzo.dmg" && { ok=1; break; }
+    hdiutil create -quiet -volname meshpool -srcfolder "$ST" -ov -format UDZO -size "${SIZE_MB}m" "$W/$NAME-udzo.dmg" && { ok=1; break; }
     echo "hdiutil create failed (attempt $try), retrying"; sleep $((try * 10))
   done
   [ -n "$ok" ] || exit 1

@@ -130,19 +130,33 @@ def _show_running(url: str) -> bool:
         return False
 
 
+def scrub_app_log(log: Path) -> None:
+    """Once per install: older builds wrote the one-time access link (http://127.0.0.1:PORT/?k=...) into app.log,
+    which any local process may read (audit 0.0.21, B8). Those lines go before anything new is written."""
+    from meshpool_harness.logfiles import scrub_lines
+    mark = log.with_name(".app-log-keys-removed")
+    try:
+        if not mark.exists() and scrub_lines(log) >= 0:
+            mark.write_text("1\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _log_to_file() -> None:
-    """An app started from Finder or the Start menu has no console. Keep a log in the data folder."""
+    """An app started from Finder or the Start menu has no console. Keep a log in the data folder, each line with
+    its time."""
+    log = C.runs_dir() / "app.log"
+    scrub_app_log(log)
     try:
         if sys.stdout is not None and sys.stdout.isatty():
             return
     except (AttributeError, ValueError):
         pass
-    log = C.runs_dir() / "app.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     try:
         from meshpool_harness.logfiles import PipedLog, RotatingFile   # H-23: the app log rotates by size while it runs
         if os.name != "nt":
-            f = PipedLog(log)                  # native output (fd 1 and 2) goes through the same rotating file
+            f = PipedLog(log, stamp=True)      # native output (fd 1 and 2) goes through the same rotating file
             sys.stdout = sys.stderr = f.sink
             try:
                 os.dup2(f.fileno(), 1)
@@ -151,7 +165,7 @@ def _log_to_file() -> None:
                 pass
             f.release()
         else:
-            sys.stdout = sys.stderr = RotatingFile(log)
+            sys.stdout = sys.stderr = RotatingFile(log, stamp=True)
     except OSError:
         return
 
@@ -193,6 +207,7 @@ def _bundled_tools() -> None:
     # Node or Git the customer installed (meshpool_harness/bundled.py).
     from meshpool_harness import bundled
     bundled.use_bundled_tools()
+    bundled.keep_bytecode_out_of_the_app()            # helpers on the app's Python never write into it (B1)
     os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(bundled.browsers_dir() if bundled.packaged() else C.home() / "browsers"))
 
 
@@ -213,7 +228,7 @@ def _native_window(url: str) -> bool:
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         dark = _prefers_dark()
         from meshpool_harness.ui.window import window_size
-        win = webview.create_window("Meshpool", url, background_color="#0B131F" if dark else "#F5F8FC",
+        win = webview.create_window("meshpool", url, background_color="#0B131F" if dark else "#F5F8FC",
                                     text_select=True, **window_size(webview))
         WINDOW[0] = win
         kw = {"gui": gui, "private_mode": False, "storage_path": str(C.runs_dir() / "webview")}
@@ -285,7 +300,7 @@ def _focus_windows() -> bool:
     try:
         import ctypes
         u = ctypes.windll.user32
-        h = u.FindWindowW(None, "Meshpool")
+        h = u.FindWindowW(None, "meshpool")
         if not h:
             return False
         u.ShowWindow(h, 9)                             # SW_RESTORE
@@ -369,7 +384,7 @@ def run() -> int:
     t.start()
     try:
         if not ready.wait(60):
-            print("The Meshpool server did not start. See the lines above.")
+            print("The meshpool server did not start. See the lines above.")
             return 1
         url = SV.open_url(box["port"])                 # a one-time key: only this window gets the API token
         if os.name == "nt":
@@ -415,7 +430,7 @@ def choose_folder(start: str = "") -> str:
     try:
         if sys.platform == "darwin":
             q = str(start).replace("\\", "\\\\").replace('"', '\\"')
-            script = (f'POSIX path of (choose folder with prompt "Choose a project folder for Meshpool" '
+            script = (f'POSIX path of (choose folder with prompt "Choose a project folder for meshpool" '
                       f'default location (POSIX file "{q}"))')
             r = subprocess.run(["osascript", "-e", "activate", "-e", script], capture_output=True, text=True,
                                timeout=600)
@@ -423,7 +438,7 @@ def choose_folder(start: str = "") -> str:
         if os.name == "nt":
             ps = ("Add-Type -AssemblyName System.Windows.Forms;"
                   "$f = New-Object System.Windows.Forms.FolderBrowserDialog;"
-                  "$f.Description = 'Choose a project folder for Meshpool';"
+                  "$f.Description = 'Choose a project folder for meshpool';"
                   "$f.SelectedPath = $env:MESHPOOL_PICK_START;"
                   "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true};"
                   "if ($f.ShowDialog($owner) -eq 'OK') { Write-Output $f.SelectedPath }")
@@ -444,7 +459,7 @@ def choose_folder(start: str = "") -> str:
 
 
 def default_project() -> Path:
-    return Path.home() / "Meshpool Projects"
+    return C.default_projects()       # ~/meshpool projects, or the ~/Meshpool Projects an older install made
 
 
 def show_in_folder(path: Path) -> None:
@@ -533,7 +548,7 @@ def install_cli(admin: bool = False) -> dict:
     if not cli or not Path(cli).exists():
         raise ValueError("The terminal command is only available in the installed app.")
     if sys.platform == "darwin" and (cli.startswith("/Volumes/") or "/AppTranslocation/" in cli):
-        raise ValueError("Drag Meshpool to your Applications folder first, open it from there, then try again.")
+        raise ValueError("Drag meshpool to your Applications folder first, open it from there, then try again.")
     if os.name == "nt":
         import ctypes
         import winreg
@@ -572,7 +587,7 @@ def install_cli(admin: bool = False) -> dict:
     bindir.mkdir(parents=True, exist_ok=True)
     _link(bindir / "meshpool", cli)
     added = []
-    line = 'export PATH="$HOME/.local/bin:$PATH"  # added by Meshpool'
+    line = 'export PATH="$HOME/.local/bin:$PATH"  # added by meshpool'
     shell = Path(os.environ.get("SHELL") or ("/bin/zsh" if sys.platform == "darwin" else "")).name
     mine = {"zsh": (".zshrc",), "bash": (".bashrc",)}.get(shell, ())       # only the user's own shell's start-up file
     for rc in (Path.home() / n for n in mine):
@@ -708,7 +723,7 @@ def _win_register_aumid() -> bool:
     try:
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, WIN_AUMID_KEY) as k:
-            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Meshpool")
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "meshpool")
             ico = C.APP.parent / "Meshpool.ico"
             if ico.is_file():
                 winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, str(ico))
@@ -719,7 +734,7 @@ def _win_register_aumid() -> bool:
 
 def notify(title: str, body: str = "") -> None:
     """A desktop notification (best effort; never raises). macOS: only in Meshpool.app's own name (_mac_notify)."""
-    title, body = (title or "Meshpool")[:120], (body or "")[:240]
+    title, body = (title or "meshpool")[:120], (body or "")[:240]
     try:
         if sys.platform == "darwin":
             _mac_notify(title, body)
@@ -754,13 +769,13 @@ def permissions() -> dict:
             {"id": "accessibility", "name": "Accessibility", "ok": safe(_mac_ax, False),
              "why": "Lets computer use click, type and use the keyboard in other apps."},
             {"id": "screen", "name": "Screen Recording", "ok": safe(_mac_screen, False),
-             "why": "Lets computer use see the screen. macOS asks you to reopen Meshpool after you allow it."},
+             "why": "Lets computer use see the screen. macOS asks you to reopen meshpool after you allow it."},
             {"id": "disk", "name": "Full Disk Access", "ok": _mac_disk(),
              "why": "Optional. Lets agents read files in protected places such as Mail, Messages and other apps' data."},
             {"id": "automation", "name": "Automation", "ok": None,
              "why": "macOS asks the first time an agent controls another app (for example Finder or Chrome). Allow it then."},
         ]
-        note = "Meshpool asks macOS for these in its own name, so they appear as Meshpool in System Settings."
+        note = "meshpool asks macOS for these in its own name, so they appear as meshpool in System Settings."
     elif os.name == "nt":
         from meshpool_harness.config import find_bash
         rows = [{"id": "shell", "name": "Bash shell", "ok": bool(find_bash()),
@@ -776,7 +791,7 @@ def permissions() -> dict:
 def request_permission(pid: str) -> dict:
     if sys.platform != "darwin":
         if pid in ("notifications", "all"):
-            notify("Meshpool notifications are on", "You will hear from Meshpool when long tasks finish.")
+            notify("meshpool notifications are on", "You will hear from meshpool when long tasks finish.")
         return permissions()
     if pid == "all":                                  # ask for everything macOS lets an app request in one go
         for one in ("folders", "notifications", "accessibility", "screen"):
@@ -789,7 +804,7 @@ def request_permission(pid: str) -> dict:
         if pid == "folders":
             _mac_folders(True)
         elif pid == "notifications":
-            notify("Meshpool notifications are on", "You will hear from Meshpool when long tasks finish.")
+            notify("meshpool notifications are on", "You will hear from meshpool when long tasks finish.")
         elif pid == "accessibility":
             if not _mac_ax(True):
                 subprocess.Popen(["open", _PANES["accessibility"]])

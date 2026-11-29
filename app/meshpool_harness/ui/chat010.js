@@ -7,10 +7,10 @@
 /* ---------- composer: X-ray and incognito ---------- */
 const inc010 = () => !!(S.cur ? S.cur.view?.incognito : S.draft.incognito);
 window.cbar010 = function () {
-  const xr = `<button class="pill icon" id="xrayBtn" data-tip="What the agent will see" data-tip-pos="above" aria-haspopup="dialog" aria-label="What the agent will see">${ICON.eye}</button>`;
+  const xr = `<button class="pill icon" id="xrayBtn" data-tip="Preview what the agent will see" data-tip-pos="above" aria-haspopup="dialog" aria-label="Preview what the agent will see">${ICON.eye}</button>`;
   const ic = S.cur
-    ? (inc010() ? `<span class="pill incog-pill" data-tip="Incognito: nothing from this chat is remembered" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
-    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on" : "Incognito chat"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="Incognito chat">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
+    ? (inc010() ? `<span class="pill incog-pill" tabindex="0" role="note" aria-label="Incognito: nothing from this chat is remembered" data-tip="Incognito: nothing from this chat is remembered" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
+    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: nothing is remembered" : "Incognito chat: nothing is remembered"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="Incognito chat">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
   return xr + ic;
 };
 window.cbar010bind = function () {
@@ -101,7 +101,7 @@ async function checkThis010(btn) {
    Drawn from the receipt's own fields the way receipts.py line() writes it now, so a chat saved by an older version
    reads the same: "3 min 45 s · <$0.01 · DeepSeek V4.1 Flash, chosen for documents". The saved text is the fallback. */
 function receiptBits010(ev, withWho = true) {
-  if (!("secs" in ev) && !("model" in ev)) return String(ev.text || "").split(" · ").filter(b => withWho || !/chosen for|^(Codex|Claude|Gemini|OpenCode|Pi|meshpool Code)\b| on [A-Z]/.test(b));
+  if (!("secs" in ev) && !("model" in ev)) return String(ev.text || "").split(" · ").filter(b => withWho || !/chosen for|^(Codex|Claude|Gemini|OpenCode|Pi|meshpool [Cc]ode)\b| on [A-Z]/.test(b));
   const bits = [], unp = Number(ev.unpriced_calls) || 0, tok = (Number(ev.tokens_in) || 0) + (Number(ev.tokens_out) || 0);
   if (ev.secs != null) bits.push(fmtDur(ev.secs));
   if (ev.cost != null) bits.push(fmtCost(ev.cost) + (unp ? ` + ${unp} unpriced call${unp === 1 ? "" : "s"}` : ""));
@@ -140,7 +140,7 @@ function ev010(ev) {
       mdRender(c.lastAi, t); c.lastText = t;
     }
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
-    under010(`<details class="chkline"><summary>${ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
+    under010(`<details class="chkline${ev.warn ? " warn" : ""}"><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
   if (ev.type === "task_receipt") {
     // "cost not known (unpriced model)" on every reply said nothing new: it moves to the line's tooltip.

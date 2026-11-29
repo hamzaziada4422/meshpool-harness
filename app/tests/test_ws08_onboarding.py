@@ -21,7 +21,7 @@ def test_onboarding_text_matches_the_app():
     assert "Open it from the chat's Files panel" not in js
     assert "Each chat keeps its files in its own folder; open it" not in js
     assert js.count('"Add your own folders any time from the sidebar."') == 1       # the preselected "Folders I choose" has its own line
-    assert 'data-scope="later"' in js
+    assert 'opt("later", "Start without a folder"' in js        # the cards are drawn by opt(id, ...) since the CXO pass (U-OB5)
 
 
 class _Session:

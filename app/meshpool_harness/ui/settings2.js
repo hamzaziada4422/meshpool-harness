@@ -9,14 +9,16 @@ const SET_NAV = [
   [["account", "Account", "user", ["profile"]], ["billing", "Billing", "card", ["billing"]], ["usage", "Usage", "bolt", ["usage"]]],
   [["appearance", "Appearance", "palette", ["appearance"]], ["personal", "Your meshpool", "brain", ["personal", "styles", "import"]], ["caps", "Capabilities", "tool", ["caps", "suggest", "web"]],
    ["notify", "Notifications", "bell", ["notify"]], ["permissions", "Permissions", "lock", ["permissions"]], ["privacy", "Privacy", "shield", ["data"]]],
-  [["plugins", "Plugins", "plug", ["connectors", "skills", "plugins", "mcp", "office"]], ["scheduled", "Scheduled tasks", "clock", ["scheduled"]],
+  // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each kind
+  // up, so it is "Plugin settings". Scheduled tasks has one page, the sidebar's; this entry opens it.
+  [["plugins", "Plugin settings", "plug", ["connectors", "skills", "plugins", "mcp", "office"]], ["scheduled", "Scheduled tasks", "clock", ["scheduled"]],
    ["company", "Company and brand", "stack", ["company"]], ["about", "About and updates", "help", ["about"]]],
 ];
 // The technical pages sit together under "Advanced" in the list, closed until someone opens it or searches for them.
 const SET_ADV = [["models", "Models and providers", "cpu", ["general", "models", "harnesses"]], ["code", "Code", "codebr", ["terminal", "advanced"]]];
 const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV].map(([k, lb, , subs]) => [k, lb, subs]);       // kept for company.js and old callers
 const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugins", mcp: "Custom tools", general: "Connection", models: "Models", harnesses: "Agents",
+  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Connection", models: "Models", harnesses: "Agents",
   usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
   about: "About and updates", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
 // company.js adds "Company and brand" to this list, as it did before.
@@ -25,7 +27,7 @@ const SECTIONS = Object.entries(SET_NAMES);
 // "ask before" found nothing and "ask" found Scheduled tasks (UX audit 0.0.18). A query matches when each of its words
 // starts a word of a page's name or keywords.
 const SET_WORDS = {permissions: "permission permissions folder folders allow ask before approval approvals approve rules deny access sandbox asking prompts questions commands run without full never auto",
-  data: "data export delete history privacy retention",
+  data: "data export delete history privacy retention space storage disk free up clean cleanup keep days checkpoints undo cache size",
   general: "api key keys connection endpoint base url provider",
   models: "model models favorite default provider endpoint key api",
   harnesses: "agent agents codex pi hermes sign in login",
@@ -66,8 +68,11 @@ function markSettings(sec) {
   try { history.replaceState(null, "", "#settings/" + g[0]); } catch (e) { /* file or sandboxed frames */ }
 }
 function closeSettings() { $(".scrim:not(.dlg-scrim):not(.srch-scrim)")?.remove(); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
+// Settings entries whose one home is a page of the app (U-N1): they open that page, never a second copy of it.
+const SET_PAGES = {scheduled: "scheduled"};
 function openSettings(sec = "profile") {
   closePop(); closeCtx(); closeSearch?.();
+  if (SET_PAGES[sec]) { closeSettings(); goPage(SET_PAGES[sec]); return; }
   $(".scrim:not(.dlg-scrim)")?.remove();
   if (!SECTIONS.some(x => x[0] === sec)) sec = groupOfSection(sec)[2].find(k => SECTIONS.some(x => x[0] === k)) || "profile";     // a group id (#settings/privacy) opens its first page
   const g0 = groupOfSection(sec);
@@ -84,7 +89,7 @@ function openSettings(sec = "profile") {
   sc.addEventListener("mousedown", e => { if (e.target === sc) closeSettings(); });
   $(".mx", sc).onclick = closeSettings;
   $$(".mnav [data-g]", sc).forEach(b => b.onclick = () => renderSection(b.dataset.hit || b.dataset.first));
-  $("#apiKeys", sc).onclick = () => openExternal(S.acct?.keys_url || "https://meshpool.ai");
+  $("#apiKeys", sc).onclick = () => openExternal(S.acct?.keys_url || ACCOUNT_URL);
   $("#mnavq", sc).oninput = e => {
     const q = e.target.value.trim().toLowerCase();
     $$(".mnav [data-g]", sc).forEach(b => {
@@ -180,7 +185,8 @@ async function providerPage(b, close) {
   b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
     ${found.length ? `<h4 class="sr-h first">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
     <h4 class="sr-h ${found.length ? "" : "first"}">Connection</h4>
-    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b title="${esc(dm)}">${esc(modelName(dm))}</b> on ${esc(cur.host || PV_host(cur.base_url))}.` : "No default model chosen yet."}</div>
+    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b> on ${esc(cur.host || PV_host(cur.base_url))}.` : "No default model chosen yet."}</div>
+    ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
     <label class="field"><span>Provider</span><select id="pvKind"><option value="">Detect from the address</option>${cat.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select><small id="pvKindNote">Pick one to see what to paste, or paste an address and meshpool recognises it.</small></label>
     <label class="field"><span>Base URL</span><input id="pvBase" spellcheck="false" autocomplete="off" value="${esc(st.base)}" placeholder="https://api.example.com/v1"><small>The address of your model service. It usually ends in /v1.</small></label>
     <div id="pvAz" hidden><label class="field"><span id="pvDepLbl">Deployment name</span><input id="pvDep" spellcheck="false" autocomplete="off" placeholder="the name you gave the model in Azure" value="${esc(st.dep)}"><small>Azure runs your own named deployments. Type the deployment name exactly as it appears in Azure AI Foundry, Deployments (not the model's own name).</small></label>
@@ -209,10 +215,10 @@ async function providerPage(b, close) {
   const drawModels = () => {
     const box = $("#pvModels", b); box.hidden = !st.models;
     if (!st.models) return;
-    const q = st.q.toLowerCase(), list = st.models.filter(m => !q || (m.id + " " + (m.name || "")).toLowerCase().includes(q));
+    const q = st.q.toLowerCase(), list = st.models.filter(m => !q || (m.id + " " + pvModelName(m)).toLowerCase().includes(q));
     box.innerHTML = st.models.length
       ? `<h4 class="sr-h">Default model</h4><p class="lead small">Pick the model new chats start with. You can change it per chat later.</p><label class="gsearch full">${ICON.search}<input id="pvQ" placeholder="Search ${st.models.length} models" value="${esc(st.q)}" autocomplete="off" aria-label="Search models"></label>
-         <div class="pvlist" role="radiogroup" aria-label="Default model">${list.map(m => `<button class="pvm" role="radio" aria-checked="${m.id === st.picked}" data-m="${esc(m.id)}"><span>${esc(m.name || m.id)}${m.name && m.name !== m.id ? `<small>${esc(m.id)}</small>` : ""}</span>${m.context ? `<em>${m.context >= 1000 ? Math.round(m.context / 1000) + "K" : m.context}</em>` : ""}${m.id === st.picked ? `<i class="vchk">${ICON.check}</i>` : ""}</button>`).join("") || `<div class="pnote">No models match.</div>`}</div>`
+         <div class="pvlist" role="radiogroup" aria-label="Default model">${list.map(m => `<button class="pvm" role="radio" aria-checked="${m.id === st.picked}" data-m="${esc(m.id)}"><span>${esc(pvModelName(m))}</span>${m.context ? `<em>${m.context >= 1000 ? Math.round(m.context / 1000) + "K" : m.context}</em>` : ""}${m.id === st.picked ? `<i class="vchk">${ICON.check}</i>` : ""}</button>`).join("") || `<div class="pnote">No models match.</div>`}</div>`
       : `<h4 class="sr-h">Default model</h4><p class="lead small">This endpoint connected but doesn't list its models. Type the name of the one to use.</p><label class="field"><span>Model name</span><input id="pvTyped" spellcheck="false" autocomplete="off" placeholder="for example gpt-4o" value="${esc(st.typed)}"></label>`;
     $("#pvQ", box)?.addEventListener("input", e => { const pos = e.target.selectionStart; st.q = e.target.value; drawModels(); const i = $("#pvQ", box); i.focus(); i.setSelectionRange(pos, pos); });
     $$("[data-m]", box).forEach(x => x.onclick = () => { st.picked = x.dataset.m; drawModels(); gate(); });
@@ -256,7 +262,7 @@ async function providerPage(b, close) {
     try {
       await post("/api/provider/save", {base_url: st.base, ...(key() ? {api_key: key()} : {}), wire: st.wire, default_model: model, allow_custom: !st.models?.length || st.models.length === 1 && st.models[0].id === st.dep, api_version: st.version, kind: st.kind || st.seen, ...adv(), ...(st.env ? {env: st.env, confirm_env} : {})});
       await loadSettings(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
-      toast("Saved. New chats use " + model + "."); providerPage(b, close);
+      toast("Saved. New chats use " + modelName(model) + "."); providerPage(b, close);
     } catch (err) { say("pvSaveRes", "bad", err.message); btn.disabled = false; }
   };
   const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
@@ -321,6 +327,14 @@ async function stylesPage(b, close) {
   };
   draw();
 }
+// A model as the list shows it: the endpoint's own display name when it gives one that is not an id, else the pretty
+// name made from the id. Never the raw provider-prefixed id (U-S4).
+const pvModelName = m => m.name && m.name !== m.id && !/^[\w.-]+\/[\w.:-]+$/.test(m.name) ? m.name : modelName(m.id);
+// Your data (P2): how long chat files stay, and the Undo history limit. 0 is the default: nothing is deleted.
+const KEEP_DAYS = [[0, "Keep everything"], [30, "30 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"]];
+const CP_LIMITS = [[0, "No limit"], [1024, "1 GB"], [2048, "2 GB"], [5120, "5 GB"], [10240, "10 GB"]];
+const dayWord = n => n >= 365 && n % 365 === 0 ? (n === 365 ? "1 year" : `${n / 365} years`) : `${n} day${n === 1 ? "" : "s"}`;
+const fmtBytes = n => { n = Number(n) || 0; return n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(n ? 1 : 0, Math.round(n / 1024)) + " KB"; };
 const PV_host = u => { try { return new URL(u).host; } catch (e) { return String(u || ""); } };
 
 (() => {
@@ -340,6 +354,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
   };
 
   renderSection = async function (sec) {
+    if (SET_PAGES[sec]) { closeSettings(); goPage(SET_PAGES[sec]); return; }
     markSettings(sec);
     const b = $("#mbody"); if (!b) return;
     const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
@@ -405,21 +420,56 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       }
       $$("[data-go]", b).forEach(x => x.onclick = () => renderSection(x.dataset.go));
     } else if (sec === "billing") {
-      const sp = await api("/api/spend").catch(() => ({billing_url: "https://meshpool.ai"}));
+      const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
       b.innerHTML = `${close}<h3>Plan and billing</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
         <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>meshpool account</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
           <div class="row"><button class="btn primary" id="bOpen">Open your account</button><button class="btn" id="bUsage">See usage</button></div></div>`;
-      $("#bOpen").onclick = () => openExternal(sp.billing_url || "https://meshpool.ai");
+      $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       $("#bUsage").onclick = () => renderSection("usage");
     } else if (sec === "data") {
       const d = await api("/api/data");
       b.innerHTML = `${close}<h3>Your data</h3><p class="lead">Chats, memory, projects and settings are stored on this computer. Only what you send to the model service leaves it.</p>
         <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>Where it is</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">Browse the folder</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.clock}</span><h3>Keep chat files</h3></div>
+          ${setRow("Keep chat files for", "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
+          ${setRow("Undo history limit", "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
+        <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Free up space</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">Show what takes space</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.upload}</span><h3>Export</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">Export my data</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Delete chats</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">Delete all chats</button></div></div><div class="res" id="dRes"></div>`;
       $("#dOpen").onclick = () => openHomeFolder("");
+      // Keep chat files for N days and the Undo history limit: setting one deletes data from then on, so it asks first.
+      const limitSel = (id, cur, msg, act, key) => { const sel = $("#" + id); let was = String(cur); sel.onchange = async () => {
+        const v = +sel.value;
+        if (v > 0 && !await ask(msg(v))) { sel.value = was; return; }
+        try { const r = await post("/api/data", {action: act, [key]: v}); was = sel.value; res("dRes", "ok", v ? (r.deleted ? `Saved. ${r.deleted} older chat${r.deleted === 1 ? " was" : "s were"} deleted.` : r.freed ? `Saved. ${fmtBytes(r.freed)} freed.` : "Saved.") : "Saved. Nothing is deleted automatically."); if (r.deleted) await loadThreads(); }
+        catch (e) { sel.value = was; res("dRes", "bad", e.message); } }; };
+      limitSel("dKeep", d.keep_days || 0, v => ({title: `Delete chats older than ${dayWord(v)}?`, text: `Chats not used for ${dayWord(v)} are deleted with their files, now and once a day from now on. Pinned and open chats stay. This can't be undone.`, ok: `Keep ${dayWord(v)}`, cancel: "Keep everything", danger: true}), "keep_days", "days");
+      limitSel("dCpMax", d.checkpoint_max_mb || 0, v => ({title: `Limit Undo history to ${fmtBytes(v * 1048576)}?`, text: "When it grows past this, the oldest saved copies are deleted, now and once a day from now on. Undo can no longer take back those changes. Open chats keep theirs.", ok: "Set the limit", cancel: "No limit", danger: true}), "checkpoint_limit", "mb");
+      // Free up space: what each part takes, tick what to delete, confirm, and only that goes.
+      const space = async () => {
+        const box = $("#dSpace"); if (!box) return;
+        const fb = $("#dFree"); if (fb) { fb.disabled = true; fb.textContent = "Measuring…"; }
+        let st; try { st = await post("/api/data", {action: "sizes"}); } catch (e) { if (fb) { fb.disabled = false; fb.textContent = "Show what takes space"; } return res("dRes", "bad", e.message); }
+        const by = Object.fromEntries(st.parts.map(p => [p.id, p]));
+        const act = {sessions: ["old_chats", `Delete chats not used for ${selOpts("dOld", KEEP_DAYS.filter(k => k[0]).map(([v, l]) => [String(v), l]), "90")}`], checkpoints: ["checkpoints", "Clear Undo history"], window: ["window", `Clear the cache${by.window?.free ? ` (${fmtBytes(by.window.free)})` : ""}`]};
+        box.innerHTML = `<div class="chd"><span class="ci">${ICON.trash}</span><h3>Free up space</h3></div><p class="muted">${fmtBytes(st.total)} in all, in ${esc(homePath(st.folder))}. Tick what to delete. Nothing is deleted until you confirm.</p>
+          <ul class="rows2" id="dParts">${st.parts.map(p => `<li data-part="${esc(p.id)}"><span class="tg"><b>${esc(p.name)}</b><small>${esc(p.desc)}</small>${act[p.id] ? `<label class="switchrow"><input type="checkbox" data-free="${act[p.id][0]}" ${p.id === "window" && !p.free ? "disabled" : ""}> ${act[p.id][1]}</label>` : ""}</span><span class="cs">${fmtBytes(p.bytes)}</span></li>`).join("")}</ul>
+          <div class="row"><button class="btn danger" id="dFreeGo" disabled>Delete selected</button></div>`;
+        const ticks = () => $$("[data-free]:checked", box).map(x => x.dataset.free);
+        $$("[data-free]", box).forEach(x => x.onchange = () => { $("#dFreeGo").disabled = !ticks().length; });
+        $("#dOld", box).onclick = e => e.stopPropagation();
+        $("#dFreeGo").onclick = async () => {
+          const parts = ticks(), days = +($("#dOld", box)?.value || 0); if (!parts.length) return;
+          const words = {old_chats: `Chats not used for ${dayWord(days)}, with their files. Pinned and open chats stay.`, checkpoints: "Undo history of chats that are not open. Undo can no longer take back those changes.", window: "The app window's cache. Your settings in it stay."};
+          if (!await ask({title: "Delete these?", text: "This can't be undone.", list: parts.map(p => words[p]), ok: "Delete", cancel: "Keep them", danger: true})) return;
+          $("#dFreeGo").disabled = true;
+          try { const r = await post("/api/data", {action: "free", parts, days}); if (r.deleted) await loadThreads(); res("dRes", "ok", `Done. ${fmtBytes(r.freed)} freed${r.deleted ? `, ${r.deleted} chat${r.deleted === 1 ? "" : "s"} deleted` : ""}.`); space(); }
+          catch (e) { res("dRes", "bad", e.message); $("#dFreeGo").disabled = false; }
+        };
+      };
+      $("#dFree").onclick = space;
       $("#dExport").onclick = async () => {
         try { const r = await post("/api/data", {action: "export"}); const a = Object.assign(document.createElement("a"), {href: "data:application/zip;base64," + r.data, download: r.name}); document.body.appendChild(a); a.click(); a.remove(); res("dRes", "ok", "Exported. Check your downloads."); }
         catch (e) { res("dRes", "bad", e.message); }

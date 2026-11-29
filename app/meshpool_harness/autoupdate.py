@@ -162,6 +162,9 @@ def _read_result() -> dict | None:
         r = fsio.read_json(udir() / "result.json")
     except fsio.CorruptFile:
         return None
+    if isinstance(r, dict) and isinstance(r.get("message"), str):
+        # the helper that wrote this was made by the version before, which may still say "Meshpool"
+        r = dict(r, message=re.sub(r"\bMeshpool\b", "meshpool", r["message"]))
     return r if isinstance(r, dict) else None
 
 
@@ -213,7 +216,7 @@ def _resolve_installing(st: dict) -> None:
     tag = st.get("tag") or ""
     if tag and U._key(MH.__version__) >= U._key(tag):
         _cleanup(st)
-        _go("idle", tag="", **_ENTRY, need_installer=None)
+        _go("idle", **{**_ENTRY, "tag": tag, "latest": st.get("latest") or tag.lstrip("v")}, need_installer=None)
         return
     r = _read_result() or {}
     msg = (r.get("message") or "").strip() or "The update did not finish."
@@ -388,6 +391,14 @@ def _sweep() -> None:
         pass
 
 
+def release_tag(v: dict) -> str:
+    """The release tag that goes with "latest" in state.json: the check's own tag, else v plus the version. An empty
+    tag next to a version (audit 0.0.21, R3: "tag": "" while latest was 0.0.21) left the page and the logs unable to
+    name the release."""
+    latest = str(v.get("latest") or "")
+    return str(v.get("tag") or "") or (("v" + latest) if latest and not latest.startswith("v") else latest)
+
+
 def _drop(st: dict, to: str = "idle", **fields) -> None:
     """Delete an entry's files and leave it: ready, installing or failed -> ``to`` (idle by default)."""
     _cleanup(st)
@@ -404,7 +415,7 @@ def _drop(st: dict, to: str = "idle", **fields) -> None:
 def _withdraw(st: dict) -> None:
     """The release is not published any more: delete it and tell the user why."""
     latest = st.get("latest") or (st.get("tag") or "").lstrip("v")
-    msg = f"Meshpool {latest} was withdrawn by its maintainers, so it was not installed."
+    msg = f"meshpool {latest} was withdrawn by its maintainers, so it was not installed."
     _cleanup(st)
     _go("withdrawn", **{**_ENTRY, "error": msg, "message": msg, "withdrawn_at": time.time()})
     _sweep()
@@ -532,12 +543,12 @@ def verify_staged_mac(staged: Path, current: Path, v: dict) -> None:
     """Refuse a staged app that is not the signed Meshpool of this release. Raises UpdateError."""
     r = _run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(staged)])
     if r.returncode:
-        raise UpdateError("The new Meshpool app failed its code-signature check, so it was not installed.")
+        raise UpdateError("The new meshpool app failed its code-signature check, so it was not installed.")
     try:
         new_info = _plist(staged)
         cur_id = _plist(current).get("CFBundleIdentifier") or MAC_BUNDLE_ID
     except (OSError, ValueError) as e:
-        raise UpdateError("The new Meshpool app is not readable, so it was not installed.") from e
+        raise UpdateError("The new meshpool app is not readable, so it was not installed.") from e
     if new_info.get("CFBundleIdentifier") != cur_id:
         raise UpdateError("The new app has a different bundle identifier from this one, so it was not installed.")
     if U._ver(str(new_info.get("CFBundleShortVersionString", ""))) != U._ver(v["tag"]):
@@ -546,7 +557,7 @@ def verify_staged_mac(staged: Path, current: Path, v: dict) -> None:
         raise UpdateError("The new app is not newer than this one, so it was not installed.")
     exe = new_info.get("CFBundleExecutable") or "Meshpool"
     if not (staged / "Contents" / "MacOS" / exe).is_file():
-        raise UpdateError("The new Meshpool app has no program inside, so it was not installed.")
+        raise UpdateError("The new meshpool app has no program inside, so it was not installed.")
     cur_team, new_team = _team(current), _team(staged)
     if cur_team and new_team != cur_team:
         raise UpdateError("The new app is signed by a different developer than this one, so it was not installed.")
@@ -554,7 +565,7 @@ def verify_staged_mac(staged: Path, current: Path, v: dict) -> None:
     # itself only ad hoc signed cannot get one, so for it the checks above and the SHA-256 are what protect it.
     if _run(["/usr/sbin/spctl", "-a", "-t", "exec", "-vv", str(current)]).returncode == 0:
         if _run(["/usr/sbin/spctl", "-a", "-t", "exec", "-vv", str(staged)]).returncode:
-            raise UpdateError("macOS does not accept the new Meshpool app (Gatekeeper), so it was not installed.")
+            raise UpdateError("macOS does not accept the new meshpool app (Gatekeeper), so it was not installed.")
 
 
 def stage_mac(dmg: Path, v: dict, bundle: Path, work: Path) -> dict:
@@ -573,7 +584,7 @@ def stage_mac(dmg: Path, v: dict, bundle: Path, work: Path) -> dict:
     try:
         app = next((p for p in sorted(mnt.glob("*.app"))), None)
         if not app:
-            raise UpdateError("The disk image has no Meshpool app inside.")
+            raise UpdateError("The disk image has no meshpool app inside.")
         staged = stage_root / app.name
         if _run(["/usr/bin/ditto", str(app), str(staged)]).returncode:
             raise UpdateError("Could not copy the new app (is the disk full?).")
@@ -600,7 +611,7 @@ def mac_helper_script(pid: int, old_app: str, new_app: str, stage_root: str, bac
             raise UpdateError("A folder name has a line break in it, so the update cannot be installed.")
     q = shlex.quote
     return f"""#!/bin/bash
-# Meshpool update helper, written by the app for one update. It waits for Meshpool to quit, swaps the app, and opens it.
+# meshpool update helper, written by the app for one update. It waits for meshpool to quit, swaps the app, and opens it.
 PID={int(pid)}
 OLD={q(old_app)}
 NEW={q(new_app)}
@@ -618,11 +629,11 @@ sh_user() {{ /bin/bash -c "$1" >> "$LOG" 2>&1; }}
 run() {{ if [ "$NEED_ADMIN" = 1 ]; then priv "$1"; else sh_user "$1"; fi; }}
 Q_OLD=$(printf '%q' "$OLD"); Q_NEW=$(printf '%q' "$NEW"); Q_BAK=$(printf '%q' "$BAK")
 
-say "waiting for Meshpool (pid $PID) to quit"
+say "waiting for meshpool (pid $PID) to quit"
 n=0
 while kill -0 "$PID" 2>/dev/null; do
   n=$((n + 1))
-  if [ "$n" -gt 240 ]; then say "Meshpool did not quit in time; update left for next time"; finish false "Meshpool did not close, so the update was not installed."; exit 1; fi
+  if [ "$n" -gt 240 ]; then say "meshpool did not quit in time; update left for next time"; finish false "meshpool did not close, so the update was not installed."; exit 1; fi
   sleep 0.5
 done
 
@@ -637,7 +648,7 @@ say "swapping $OLD"
 if ! run "rm -rf $Q_BAK && mv $Q_OLD $Q_BAK && {{ mv $Q_NEW $Q_OLD || {{ mv $Q_BAK $Q_OLD; exit 5; }}; }}"; then
   say "swap failed or was cancelled; rolled back"
   [ -d "$OLD" ] || run "mv $Q_BAK $Q_OLD"
-  finish false "Meshpool could not be updated (permission was not given). It will ask again at the next update."
+  finish false "meshpool could not be updated (permission was not given). It will ask again at the next update."
   open "$OLD"; exit 4
 fi
 # a quarantine flag would make macOS show the first-open warning again: remove it only when it is there
@@ -653,13 +664,13 @@ done
 if [ "$ok" = 1 ]; then
   say "new app is running; removing the old copy"
   run "rm -rf $Q_BAK"; rm -rf "$STAGE"
-  finish true "Meshpool was updated."
+  finish true "meshpool was updated."
   exit 0
 fi
 say "new app did not start; rolling back to the old one"
 run "rm -rf $Q_OLD.failed; mv $Q_OLD $Q_OLD.failed && mv $Q_BAK $Q_OLD; rm -rf $Q_OLD.failed"
 rm -rf "$STAGE"
-finish false "The new Meshpool did not start, so the old one was put back."
+finish false "The new meshpool did not start, so the old one was put back."
 open "$OLD"
 exit 6
 """
@@ -690,22 +701,22 @@ $result = {_ps(result)}
 function Say($m) {{ Add-Content -LiteralPath $log -Value ("{{0}} {{1}}" -f (Get-Date -Format s), $m) }}
 function Finish($ok, $msg) {{ Set-Content -LiteralPath $result -Value (ConvertTo-Json @{{ok = $ok; message = $msg}}) }}
 try {{
-  Say "waiting for Meshpool (pid $appPid) to quit"
+  Say "waiting for meshpool (pid $appPid) to quit"
   $p = Get-Process -Id $appPid -ErrorAction SilentlyContinue
   if ($p) {{ $null = $p.WaitForExit(120000) }}
-  if (Get-Process -Id $appPid -ErrorAction SilentlyContinue) {{ throw 'Meshpool did not close in time' }}
+  if (Get-Process -Id $appPid -ErrorAction SilentlyContinue) {{ throw 'meshpool did not close in time' }}
   if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLower() -ne $want) {{ throw 'The installer changed after it was checked' }}
   $sig = (Get-AuthenticodeSignature -LiteralPath $installer).Status.ToString()
   if ($sig -eq 'HashMismatch' -or $sig -eq 'NotTrusted') {{ throw "The installer's signature is not valid ($sig)" }}
   Say "running the installer silently into $dir"
   $run = Start-Process -FilePath $installer -ArgumentList '/S', ('/D=' + $dir) -Wait -PassThru
   if ($run.ExitCode -ne 0) {{ throw "The installer stopped with code $($run.ExitCode)" }}
-  Finish $true 'Meshpool was updated.'
+  Finish $true 'meshpool was updated.'
 }} catch {{
   Say ("failed: " + $_.Exception.Message)
-  Finish $false ("Meshpool could not be updated: " + $_.Exception.Message)
+  Finish $false ("meshpool could not be updated: " + $_.Exception.Message)
 }}
-Say 'starting Meshpool'
+Say 'starting meshpool'
 Start-Process -FilePath $exe
 """
 
@@ -793,7 +804,7 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
         return
     if k == "mac-app" and (mac_bundle() is None or "AppTranslocation" in str(mac_bundle())
                            or str(mac_bundle()).startswith("/Volumes/")):
-        raise UpdateError("Move Meshpool to your Applications folder and open it from there, then it can update itself.")
+        raise UpdateError("Move meshpool to your Applications folder and open it from there, then it can update itself.")
     sums = U._sums(v)
     ctx["sums_fp"] = _fp(sums)
     if sums is None:
@@ -898,7 +909,7 @@ def tick(force: bool = True, manual: bool = False) -> dict:
             return status()
         if state == "withdrawn" and now - float(s.get("withdrawn_at") or 0) < CONFIRM_FRESH:
             return status()
-        _go("uptodate", **{**_ENTRY, "tag": "", "latest": v.get("latest", "")})
+        _go("uptodate", **{**_ENTRY, "tag": release_tag(v), "latest": v.get("latest", "")})
         _sweep()
         return status()
     if state == "ready":
@@ -937,7 +948,7 @@ def manual_install(v: dict) -> dict | None:
     st = s.get("state")
     if st == "ready" and s.get("tag") == v["tag"]:
         if _intact(s):
-            return {"ok": True, "action": "ready", "message": f"Meshpool {v['latest']} is ready. Restart to update."}
+            return {"ok": True, "action": "ready", "message": f"meshpool {v['latest']} is ready. Restart to update."}
         _drop(s)
         st = "idle"
     if st == "installing":
@@ -954,7 +965,7 @@ def manual_install(v: dict) -> dict | None:
         return {"ok": True, "action": "downloading", "message": "The update is downloading in the background."}
     threading.Thread(target=pipeline, args=(v, True, True), daemon=True).start()
     return {"ok": True, "action": "downloading",
-            "message": f"Downloading Meshpool {v['latest']} in the background. Meshpool will say when it is ready."}
+            "message": f"Downloading meshpool {v['latest']} in the background. meshpool will say when it is ready."}
 
 
 # ------------------------------------------------------------------ apply
@@ -983,7 +994,7 @@ def launch_helper(st: dict) -> dict:
     if st["mode"] == "mac-swap":
         staged, bundle = Path(st["staged"]), Path(st["bundle"])
         if not bundle.is_dir():
-            return {"ok": False, "error": "The Meshpool app to update is no longer where it was."}
+            return {"ok": False, "error": "The meshpool app to update is no longer where it was."}
         try:
             verify_staged_mac(staged, bundle, {"tag": st["tag"]})     # again, just before it is used
             text = mac_helper_script(os.getpid(), str(bundle), str(staged), st["stage_root"],

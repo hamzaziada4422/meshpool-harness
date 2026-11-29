@@ -74,9 +74,77 @@ def slug(name: str) -> str:
     return "skill-" + hashlib.sha1(raw.encode("utf-8", "surrogatepass")).hexdigest()[:8]
 
 
+def junk_name(name: str) -> bool:
+    """macOS metadata that is never a skill, agent, command or rule: AppleDouble "._x" files (Finder writes one next
+    to every file it copies to an exFAT or network drive, or into a zip or tar), "__MACOSX" folders and .DS_Store.
+    A "._SKILL.md" is binary and starts with a NUL byte; read as front matter it failed every chat (B2)."""
+    return name.startswith("._") or name in ("__MACOSX", ".DS_Store")
+
+
+def junk_path(path, base=None) -> bool:
+    """junk_name for any part of path (below base when given)."""
+    p = Path(path)
+    if base is not None:
+        try:
+            p = p.relative_to(base)
+        except ValueError:
+            pass
+    return any(junk_name(part) for part in p.parts)
+
+
+def _ignore_junk(_dir, names) -> set:
+    """shutil.copytree's ignore: a copied or mirrored skill never carries ._x files or __MACOSX folders."""
+    return {n for n in names if junk_name(n)}
+
+
+def clean(text: str) -> str:
+    """Text for a YAML parser: no NUL bytes (PyYAML refuses the whole document for one: "unacceptable character
+    #x0000"), and no byte order mark."""
+    return str(text or "").replace("\x00", "").lstrip("﻿")
+
+
+# Skill folders that could not be read, for Settings, Skills ("1 skill could not be read: name"). Each is logged once.
+_PROBLEMS: dict = {}
+_LOGGED: set = set()
+
+
+def _note_problem(sid: str, path: str, reason: str, detail: str = "") -> None:
+    _PROBLEMS[path] = {"id": sid, "name": sid, "path": path, "reason": reason, "detail": detail}
+    if (path, detail) not in _LOGGED:
+        _LOGGED.add((path, detail))
+        import sys
+        print(f"  Skipped the skill {sid} ({path}): {reason}" + (f" [{detail}]" if detail else ""), file=sys.stderr)
+
+
+def problems() -> list[dict]:
+    """The skills skipped because their SKILL.md could not be read: [{id, name, path, reason, detail}]."""
+    base = str(folder())
+    return [dict(v) for k, v in sorted(_PROBLEMS.items()) if k.startswith(base)]
+
+
+def front_ok(text: str) -> tuple[bool, str]:
+    """(True, "") when the front matter is absent or valid YAML, else (False, what the parser said)."""
+    text = clean(text)
+    if not text.startswith("---"):
+        return True, ""
+    end = text.find("\n---", 3)
+    if end == -1:
+        return True, ""
+    try:
+        import yaml
+        yaml.load(text[3:end], Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+    except ImportError:
+        return True, ""
+    except Exception as e:  # noqa: BLE001 - any parser error: the caller decides
+        return False, f"{type(e).__name__}: {str(e).splitlines()[0][:200] if str(e) else ''}"
+    return True, ""
+
+
 def parse(text: str) -> tuple[dict, str]:
     """Front matter and body. Each key: value line is read as text; where the front matter is valid YAML, its string
-    values (quoted, escaped, folded or block) replace the raw text."""
+    values (quoted, escaped, folded or block) replace the raw text. Never raises: a NUL byte or broken YAML falls
+    back to the line-by-line reading."""
+    text = clean(text)
     meta, body = {}, text
     if text.startswith("---"):
         end = text.find("\n---", 3)
@@ -100,6 +168,7 @@ def parse(text: str) -> tuple[dict, str]:
 
 def _front_list(text: str, *keys: str) -> list[str]:
     """A front-matter value that may be a list: a YAML list, [a, b], or a comma or space separated line."""
+    text = clean(text)
     if not text.startswith("---"):
         return []
     end = text.find("\n---", 3)
@@ -176,7 +245,7 @@ def _install_dir(src: Path, target: Path) -> None:
     """Copy a skill folder next to its place and swap it in, so a reader never sees half a skill (M17-03)."""
     tmp = target.with_name(f".{target.name}.{os.getpid()}.new")
     shutil.rmtree(tmp, ignore_errors=True)
-    shutil.copytree(src, tmp, copy_function=shutil.copyfile)
+    shutil.copytree(src, tmp, copy_function=shutil.copyfile, ignore=_ignore_junk)
     old = target.with_name(f".{target.name}.{os.getpid()}.old")
     try:
         if target.exists():
@@ -223,7 +292,7 @@ def ensure_defaults():
             # 2.2 wrote "1" after installing its three defaults; anything newer is offered once
             done = set(v) if isinstance(v, list) else {"code-review", "pull-request", "research-brief"}
         _refresh_unedited_defaults(src, dst)
-        new = [d for d in src.iterdir() if d.is_dir() and d.name not in done]
+        new = [d for d in src.iterdir() if d.is_dir() and d.name not in done and not junk_name(d.name)]
         for d in new:
             if not (dst / d.name).exists():
                 _install_dir(d, dst / d.name)
@@ -257,17 +326,28 @@ def load_all(include_disabled: bool = True) -> list[dict]:
     out = []
     base = folder()
     try:
-        names = sorted((e.name for e in os.scandir(base) if e.is_dir() and not e.name.startswith(".")),
+        names = sorted((e.name for e in os.scandir(base) if e.is_dir() and not e.name.startswith(".")
+                        and not junk_name(e.name)),
                        key=os.path.normcase)              # the order sorted(Path) gave (no case on Windows)
     except OSError:
         names = []
     for name in names:
         d = os.path.join(base, name)
         f = os.path.join(d, "SKILL.md")
+        if not os.path.isfile(f):                     # no SKILL.md (or not a file): not a skill
+            _ROWS.pop(d, None)
+            _PROBLEMS.pop(f, None)
+            continue
         try:
             row = _skill_row(d, f)
-        except OSError:                               # no SKILL.md (or not a file): not a skill
+        except Exception as e:  # noqa: BLE001 - one bad skill is skipped and named in Settings, never a failed chat
+            _ROWS.pop(d, None)
+            if os.path.isfile(f):
+                from meshpool_harness.errors import friendly_error
+                why = getattr(e, "reason", "") or friendly_error(e)[0] or "It could not be read."
+                _note_problem(name, f, why, getattr(e, "detail", "") or friendly_error(e)[1])
             continue
+        _PROBLEMS.pop(f, None)
         row["enabled"] = row["id"] not in off
         if include_disabled or row["enabled"]:
             out.append(row)
@@ -297,6 +377,12 @@ def _copy(row: dict) -> dict:
     return {k: (list(v) if isinstance(v, list) else v) for k, v in row.items()}
 
 
+class _Unreadable(ValueError):
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(reason)
+        self.reason, self.detail = reason, detail
+
+
 def _skill_row(d: str, f: str) -> dict:
     """A skill folder's row (enabled not set). OSError when it has no SKILL.md file."""
     import time
@@ -309,10 +395,15 @@ def _skill_row(d: str, f: str) -> dict:
         _ROWS.pop(d, None)
         raise OSError(f"no SKILL.md in {d}")
     d, f = Path(d), Path(f)
-    raw = f.read_text(encoding="utf-8", errors="replace")
+    raw = clean(f.read_text(encoding="utf-8", errors="replace"))
     meta, _body = parse(raw)
+    ok, why = front_ok(raw)
+    if not ok and not meta.get("description"):        # neither YAML nor plain key: value lines: nothing to show the agent
+        raise _Unreadable("Its front matter is not valid, so meshpool could not read its name and description.", why)
     files, subdirs = [], []
     for p in d.rglob("*"):
+        if junk_path(p, d):                          # ._x and __MACOSX: Finder's metadata, never part of the skill
+            continue
         if p.is_dir():
             subdirs.append(p)                        # a file added in there changes that folder's time
         elif p.is_file() and p.name != "SKILL.md":
@@ -537,6 +628,8 @@ def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
     loose: dict[str, list[tuple[str, bytes]]] = {}
     for name, data in files:
         name = name.replace("\\", "/").lstrip("/")
+        if junk_path(name):                                  # ._SKILL.md, __MACOSX/...: Finder's metadata
+            continue
         if name.lower().endswith((".zip", ".skill")):
             added += _from_zip(data)
         elif name.endswith("SKILL.md") and "/" not in name:
@@ -591,7 +684,7 @@ def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
 
 def _from_zip(data: bytes) -> list[str]:
     z = zipfile.ZipFile(io.BytesIO(data))
-    names = [n for n in z.namelist() if not n.endswith("/") and "__MACOSX" not in n]
+    names = [n for n in z.namelist() if not n.endswith("/") and not junk_path(n)]   # no __MACOSX, no ._x
     roots = sorted({n.rsplit("/SKILL.md", 1)[0] if "/" in n else "" for n in names if n.endswith("SKILL.md")})
     out = []
     for root in roots:
@@ -689,8 +782,14 @@ def sync_to(dst: Path, only: set | None = None):
         if t.exists() and not (t / ".from-meshpool").exists():
             continue                                # the harness has its own skill with this name: keep it
         shutil.rmtree(t, ignore_errors=True)
-        shutil.copytree(src, t, copy_function=shutil.copyfile)
+        shutil.copytree(src, t, copy_function=shutil.copyfile, ignore=_ignore_junk)
         (t / ".from-meshpool").write_text("1", encoding="utf-8")
+
+
+def view() -> dict:
+    """The Skills page's data: every skill, the folder, and the skills that could not be read (named in a notice)."""
+    rows = load_all()
+    return {"skills": rows, "folder": str(folder()), "problems": problems()}
 
 
 def api_action(body: dict) -> dict:
@@ -707,8 +806,8 @@ def api_action(body: dict) -> dict:
     elif act == "upload":
         import base64
         got = add_files([(f["name"], base64.b64decode(f["data"])) for f in body.get("files") or []])
-        return {"skills": load_all(), "folder": str(folder()),
+        return {**view(),
                 "risks": {s["name"]: s["risks"] for s in got if s.get("risks")}}   # lines to look at before use
     elif act == "open":                       # the page shows the folder in its own file tree
         folder().mkdir(parents=True, exist_ok=True)
-    return {"skills": load_all(), "folder": str(folder())}
+    return view()

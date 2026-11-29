@@ -100,7 +100,7 @@ def known_roots() -> list[Path]:
     roots = [Path(r["path"]) for r in projects()]
     d = default_project()
     try:
-        d.mkdir(parents=True, exist_ok=True)       # the built-in "Meshpool Projects" folder is always usable
+        d.mkdir(parents=True, exist_ok=True)       # the built-in projects folder is always usable
         roots.append(d)
     except OSError:
         pass
@@ -174,7 +174,9 @@ def models(refresh: bool = False) -> dict:
         rows, err = _MODELS["rows"], ""
     elif not key and not (_EP.caps(kind)["keyless"] or _PV.keyless_ok(base)):
         rows, err = [], "Add your API key to see your models."
-    elif not _EP.caps(kind)["lists"]:               # Azure and Perplexity have no list to read: the chosen model shows
+    elif _PV.key_problem(key):                      # a masked or mangled key: the same words as the agent and the test
+        rows, err = [], _PV.key_problem(key)
+    elif not _EP.caps(kind)["lists"]:              # Azure and Perplexity have no list to read: the chosen model shows
         rows, err = [], ""
     else:
         rows, err = [], ""
@@ -208,7 +210,10 @@ def models(refresh: bool = False) -> dict:
         except urllib.error.HTTPError as e:
             err = "Could not list models. " + _EP.explain(e.code, e.read(200_000), kind=kind, host=_PV.host(base), key=key)
         except Exception as e:  # noqa: BLE001
-            err = f"Could not list models: {_mhttp.explain(e, base)}"
+            from meshpool_harness.errors import friendly_error
+            said = _mhttp.explain(e, base)
+            plain, _detail = friendly_error(said)     # never Python's own words (a codec or parser message)
+            err = f"Could not list models: {plain}" if plain == said else "Could not list models. " + plain
     from meshpool_harness import providers as PV
     dprov, dbare = PV.split(default)
     ids = {r["id"] for r in rows}
@@ -741,7 +746,7 @@ def git_action(root: str, body: dict) -> dict:
                 raise ValueError("Nothing is staged. Stage some files first, or use Commit all.")
         else:
             _git(r, "add", "-A", "--", ".")      # this project's folder only, not the rest of a larger repository
-        _git(r, "-c", "user.name=" + (_git(r, "config", "user.name", check=False).strip() or "Meshpool"),
+        _git(r, "-c", "user.name=" + (_git(r, "config", "user.name", check=False).strip() or "meshpool"),
              "-c", "user.email=" + (_git(r, "config", "user.email", check=False).strip() or "meshpool@localhost"),
              "commit", "-m", msg)
     elif act == "push":

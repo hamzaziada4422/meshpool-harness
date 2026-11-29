@@ -1,12 +1,18 @@
 #!/bin/bash
-# The meshpool terminal command, using the Python inside Meshpool.app.
+# The meshpool terminal command, using the Python inside meshpool.app.
 SOURCE="${BASH_SOURCE[0]}"
 while [ -L "$SOURCE" ]; do
   DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"; SOURCE="$(readlink "$SOURCE")"
   [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
 done
 RES="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-export MESHPOOL_HOME="${MESHPOOL_HOME:-$HOME/Library/Application Support/Meshpool}"
+# The data folder: "meshpool", or the "Meshpool" an older install made (the app picks it the same way:
+# config.kept_or_new). ls, not -d: a Mac disk ignores case, so -d would find either spelling.
+if [ -z "${MESHPOOL_HOME:-}" ]; then
+  AS="$HOME/Library/Application Support"
+  if ls -1 "$AS" 2>/dev/null | grep -qx Meshpool; then MESHPOOL_HOME="$AS/Meshpool"; else MESHPOOL_HOME="$AS/meshpool"; fi
+fi
+export MESHPOOL_HOME
 export PATH="$RES/python/bin:$PATH"
 export PYTHONPATH="$RES/app" PYTHONUTF8=1 PYTHONNOUSERSITE=1 PYTHONIOENCODING=utf-8
 export PYTHONDONTWRITEBYTECODE=1   # bytecode is precompiled inside the app; never write into it

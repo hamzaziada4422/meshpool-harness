@@ -772,14 +772,16 @@ def test_a_file_dropped_on_the_conversation_is_attached(page):
 # ---------------------------------------------------------------------------------------------------- UX-30
 def test_onboarding_counts_its_steps_and_keeps_the_logo_still(page):
     """UX-30: with the key already set, onboarding opened on "Step 2 of 3", and the logo moved about 10 px from one step
-    to the next because each card was centred on its own height. It now reads "Step 1 of 2" and every step starts at
-    the same top, so the logo does not move."""
-    got = page.evaluate("""() => { try { localStorage.removeItem('mp_onbFull'); } catch (e) {} const o = document.createElement('div'); o.className = 'onb'; o.id = 'onbT'; document.body.appendChild(o);
-        const card = h => { o.innerHTML = `<div class="onb-card"><img class="logo mlogo" src="${logoSrc()}" alt="" width="164" height="40">${onbSteps(2)}<div style="height:${h}px"></div></div>`;
-            return [Math.round(o.querySelector('.logo').getBoundingClientRect().top), o.querySelector('.onb-steps small').textContent]; };
-        const a = card(200), b = card(520); o.remove(); return {a, b}; }""")
-    assert got["a"][1] == "Step 1 of 2", got
-    assert got["a"][0] == got["b"][0], got
+    to the next because each card was centred on its own height. Every step starts at the same top, so the logo does not
+    move. Since the CXO pass (U-OB9) importing is an optional link, not a step: the full first run reads "Step 1 of 2"
+    and "Step 2 of 2", and with the key already set the folder step is the only one and draws no step line."""
+    got = page.evaluate("""() => { const o = document.createElement('div'); o.className = 'onb'; o.id = 'onbT'; document.body.appendChild(o);
+        const card = (n, h) => { o.innerHTML = `<div class="onb-card"><img class="logo mlogo" src="${logoSrc()}" alt="" width="164" height="40">${onbSteps(n)}<div style="height:${h}px"></div></div>`;
+            return [Math.round(o.querySelector('.logo').getBoundingClientRect().top), o.querySelector('.onb-steps small')?.textContent || '']; };
+        store('onbFull', 1); const a = card(1, 200), b = card(2, 520);
+        store('onbFull', 0); const c = card(2, 200); o.remove(); return {a, b, c}; }""")
+    assert got["a"][1] == "Step 1 of 2" and got["b"][1] == "Step 2 of 2" and got["c"][1] == "", got
+    assert got["a"][0] == got["b"][0] == got["c"][0], got
     assert page.errors == [], page.errors
 
 

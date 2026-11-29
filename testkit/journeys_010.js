@@ -6,7 +6,11 @@
 const {chromium} = require("playwright");
 const [MAIN, HEAVY, EMPTY, UPG] = process.argv.slice(2).map(p => `http://127.0.0.1:${p}`);
 const res = []; const ck = (n, ok, d = "") => { res.push(!!ok); console.log((ok ? "PASS " : "FAIL ") + n + (ok ? "" : " -> " + String(d).slice(0, 200))); };
-const tok = async B => (await (await fetch(B + "/")).text()).match(/token: "([^"]+)"/)[1];
+// The page carries the API token only with the launch key the app printed ("Open http://127.0.0.1:PORT/?k=KEY"):
+// set MESHPOOL_UI_KEY or MESHPOOL_UI_URL, or start the app with MH_UI_OPEN_PAGE=1 for a test run (testkit/ui_token.py).
+const uiKey = () => process.env.MESHPOOL_UI_KEY || ((process.env.MESHPOOL_UI_URL || "").match(/\?k=([\w-]+)/) || [])[1] || "";
+const pageToken = async B => { const m = (await (await fetch(B + "/" + (uiKey() ? "?k=" + uiKey() : ""))).text()).match(/token: "([^"]+)"/); if (!m) throw new Error(B + " refused its page: set MESHPOOL_UI_URL to the address the app printed, or start it with MH_UI_OPEN_PAGE=1."); return m[1]; };
+const tok = pageToken;
 const mk = async B => { const T = await tok(B); return async (p, body) => { const r = await fetch(B + p, {method: body ? "POST" : "GET", headers: {"X-Meshpool-Token": T, "Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined}); const t = await r.text(); try { return JSON.parse(t); } catch (e) { return t; } }; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function onboard(p) { for (let i = 0; i < 5; i++) { const c = await p.$('button:has-text("Continue"), button:has-text("Start using Meshpool")'); if (!c) break; await c.click(); await p.waitForTimeout(500); } }

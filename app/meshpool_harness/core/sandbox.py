@@ -226,6 +226,12 @@ def _writable(root: Path, offline: bool = False) -> list[str]:
                  str(home / ".local"), str(home / ".meshpool"), str(home / ".config" / "pip"),
                  str(home / ".pnpm-store")]
     cands += _git_dirs(root)
+    try:                    # where Python keeps bytecode for the agent's shell (macOS: ~/Library/Caches, not ~/.cache)
+        from meshpool_harness import config as C
+        if C.packaged():
+            cands.append(str(C.pycache_dir()))
+    except Exception:  # noqa: BLE001
+        pass
     extra = os.environ.get("MH_SANDBOX_WRITE", "")
     cands += [x for x in extra.split(os.pathsep) if x]
     return [c for c in dict.fromkeys(cands) if os.path.isdir(c)]

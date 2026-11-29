@@ -195,7 +195,7 @@ def test_C_02_home_is_the_user_data_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(C.sys, "platform", "linux")
     assert C.home() == tmp_path / "xdg" / "meshpool"
     monkeypatch.setattr(C.sys, "platform", "darwin")
-    assert C.home() == tmp_path / "Library" / "Application Support" / "Meshpool"
+    assert C.home() == tmp_path / "Library" / "Application Support" / "meshpool"     # a new install: lowercase
     monkeypatch.setattr(C.sys, "platform", "linux")
     h = C.ensure_home()
     assert (h / "meshpool.config").exists() and (h / "mcp.json").exists()

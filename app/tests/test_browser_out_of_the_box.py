@@ -83,7 +83,7 @@ def test_the_packaged_app_never_installs_anything(monkeypatch):
     ran = []
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: ran.append(a))
     monkeypatch.setattr("meshpool_harness.bundled.packaged", lambda: True)
-    with pytest.raises(BM.ToolFailed, match="Reinstall Meshpool"):
+    with pytest.raises(BM.ToolFailed, match="Reinstall meshpool"):
         BM.load_playwright()
     assert ran == []
 

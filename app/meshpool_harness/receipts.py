@@ -66,7 +66,9 @@ def _harness_name(hid: str) -> str:
         name = H.get(hid).get("name") or hid
     except Exception:  # noqa: BLE001
         name = hid
-    return re.sub(r"\bMeshpool\b", "meshpool", str(name))    # the brand is lowercase wherever people read it
+    # the brand is lowercase wherever people read it, also in a name an older chat saved ("Meshpool Work")
+    name = re.sub(r"\b[Mm]eshpool (Code|Work|Auto)\b", lambda m: "meshpool " + m.group(1).lower(), str(name))
+    return re.sub(r"\bMeshpool\b", "meshpool", name)
 
 
 def _reason_from_events(chat_id: str) -> str:

@@ -6,6 +6,10 @@ const fs = require("fs");
 const path = require("path");
 const [port, proj, shots] = process.argv.slice(2);
 const B = `http://127.0.0.1:${port}`;
+// The page carries the API token only with the launch key the app printed ("Open http://127.0.0.1:PORT/?k=KEY"):
+// set MESHPOOL_UI_KEY or MESHPOOL_UI_URL, or start the app with MH_UI_OPEN_PAGE=1 for a test run (testkit/ui_token.py).
+const uiKey = () => process.env.MESHPOOL_UI_KEY || ((process.env.MESHPOOL_UI_URL || "").match(/\?k=([\w-]+)/) || [])[1] || "";
+const pageToken = async B => { const m = (await (await fetch(B + "/" + (uiKey() ? "?k=" + uiKey() : ""))).text()).match(/token: "([^"]+)"/); if (!m) throw new Error(B + " refused its page: set MESHPOOL_UI_URL to the address the app printed, or start it with MH_UI_OPEN_PAGE=1."); return m[1]; };
 const results = [];
 const check = (name, ok, detail = "") => { results.push(ok); console.log((ok ? "PASS " : "FAIL ") + name + (!ok && detail ? "  -> " + detail : "")); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +41,7 @@ const files = {
   // a 1x1 PNG
   fs.writeFileSync(path.join(proj, "assets/dot.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
 
-  const html = await (await fetch(B + "/")).text(); const TOK = html.match(/token: "([^"]+)"/)[1];
+  const TOK = await pageToken(B);
   const call = async (p, body) => (await fetch(B + p, {method: body ? "POST" : "GET", headers: {"X-Meshpool-Token": TOK, "Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined})).json();
   await call("/api/projects", {action: "add", path: proj});
   const v = await call("/api/agent", {workdir: proj, harness: "meshpool-code", kind: "code", mode: "auto"});

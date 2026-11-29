@@ -9,8 +9,9 @@ async function loadAccount() {
   paintDots();
 }
 const firstName = () => S.acct?.first_name || "";
-// The product name as people see it: always "meshpool", also in names that come from the server ("Meshpool Work").
-const lowBrand = s => typeof s === "string" ? s.replace(/\bMeshpool\b/g, "meshpool") : s;
+// The product name as people see it: always "meshpool", also in names that come from the server or an older chat
+// ("Meshpool Work" and "meshpool Work" read "meshpool work").
+const lowBrand = s => typeof s === "string" ? s.replace(/\b[Mm]eshpool (Code|Work|Auto)\b/g, (m, w) => "meshpool " + w.toLowerCase()).replace(/\bMeshpool\b/g, "meshpool") : s;
 // The dots that say "something needs you": on the Code button, on Scheduled, and on the toggle of a hidden sidebar.
 function paintDots() {
   const a = S.acct || {}, code = $("#modeCode");
@@ -59,6 +60,7 @@ function shell() {
           <input type="file" id="fileIn" multiple hidden>
         </div>
         <div class="selrow" id="selrow"></div>
+        <div class="risknote" id="riskNote" role="alert" hidden></div>
         <div class="hintline" id="hintline"><span class="hl-status" id="statusSlot"></span><span class="hl-hint" id="hintTxt"></span></div>
       </div>
     </main>
@@ -195,15 +197,15 @@ async function loadThreads() {
   if (t && t.title && t.title !== S.cur.view.title && !$("#ttl[contenteditable=true]")) { S.cur.view.title = t.title; renderTop(); }
 }
 async function loadHarnesses() { const r = await api("/api/harnesses"); S.harnesses = (r.harnesses || []).map(h => ({...h, name: lowBrand(h.name)})); S.defaults = r.defaults; S.hInfo = r; }
-async function loadSkills() { try { S.skills = (await api("/api/skills")).skills; } catch (e) { S.skills = []; } }
-const harness = id => S.harnesses.find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool Code", models: "meshpool"};
+async function loadSkills() { try { const r = await api("/api/skills"); S.skills = r.skills; S.skillProblems = r.problems || []; } catch (e) { S.skills = []; S.skillProblems = []; } }
+const harness = id => S.harnesses.find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
 // ChatGPT sign-in runs Codex's login, which the installed app does not carry (server: codex row has `unsupported`)
 const chatgptSignInGone = () => { const c = (S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
 const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "").split(/[\\/]/).filter(Boolean).pop() || p;
 
 /* ================================== sidebar ================================== */
 const NAV = {
-  chat: [["new", "New", "plus"], ["search", "Search", "search"], ["projects", "Projects", "stack"], ["artifacts", "Artifacts", "cube"], ["scheduled", "Scheduled", "clock"], ["memory", "Memory", "brain"], ["work", "Your work", "star"], ["plugins", "Plugins", "plug"]],
+  chat: [["new", "New", "plus"], ["search", "Search", "search"], ["projects", "Projects", "stack"], ["artifacts", "Artifacts", "cube"], ["scheduled", "Scheduled", "clock"], ["memory", "Memory", "brain"], ["work", "Recap", "star"], ["plugins", "Plugins", "plug"]],
   code: [["new", "New", "plus"], ["search", "Search", "search"], ["artifacts", "Artifacts", "cube"], ["plugins", "Plugins", "plug"], ["more", "More", "more"]],
 };
 // A chat's state as the sidebar draws it: running (a pool blue dot that fades), waiting for you (amber), finished and unread (pool blue).
@@ -509,7 +511,7 @@ function appsMenu(e) {
   ctxMenu({type: "click", currentTarget: e.currentTarget}, [
     {head: "meshpool on this computer"},
     {label: "Install the command line tool", icon: ICON.term, fn: async () => { try { const r = await post("/api/install-cli", {}); toast(r.message || "Installed. Open a new terminal and type meshpool.", 5000); } catch (err) { toast(err.message, 5000); } }},
-    {label: "Download meshpool apps", icon: ICON.dl, fn: () => openExternal(a.billing_url || "https://meshpool.ai")},
+    {label: "Download meshpool apps", icon: ICON.dl, fn: () => openExternal("https://meshpool.ai")},
     {label: "Check for updates", icon: ICON.refresh, fn: () => openSettings("about")},
     ...(MP.desktop && !S.settings?.native ? [{sep: true}, {label: "Quit meshpool", icon: ICON.logout, fn: () => post("/api/quit").then(() => document.body.innerHTML = `<div class="onb"><div class="onb-card"><h1>meshpool has stopped</h1><p>You can close this window.</p></div></div>`)}] : []),
   ], {cls: "acctmenu", up: true});
@@ -576,7 +578,7 @@ function renderTop() {
     <span id="branchChip">${v && curMode() !== "cowork" && !v.scratch ? (S.branchHTML || {})[root] || "" : ""}</span>
     <span class="sp"></span>
     ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${open ? "Hide" : "Show"} progress" aria-pressed="${open}" data-tip="${open ? "Hide" : "Show"} progress" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="Export chat" data-tip="Copy or save this chat" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>Export</span></button>` : ""}
-    ${!v && !onPage && !onProject ? `<button class="tbtn" id="flagBtn" data-tip="Report a problem" data-tip-pos="below" aria-label="Report a problem">${ICON.flag}</button>` : ""}`;
+    ${!v && !onPage && !onProject ? `<button class="tbtn" id="flagBtn" data-tip="Opens a problem report in your browser" data-tip-pos="below" aria-label="Report a problem: opens a form in your browser">${ICON.flag}<span>Report a problem</span></button>` : ""}`;
   if (!setHTML($("#topbar"), topHTML, true)) { renderBranch(); return; }      // nothing changed: leave the header alone
   const on = (id, fn) => { const b = $("#" + id); if (b) b.onclick = fn; };      // onclick: a kept button is bound once
   on("showSide", toggleSide);

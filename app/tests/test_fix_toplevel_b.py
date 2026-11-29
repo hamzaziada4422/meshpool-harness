@@ -76,8 +76,8 @@ def test_tick_does_not_consume_the_update_result(updates, monkeypatch):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"ok": True, "message": "Meshpool was updated."}), encoding="utf-8")
     monkeypatch.setattr(AU.U, "check", lambda force=True, timeout=None: {"ok": False, "error": "x"})
-    assert AU.tick()["last_result"]["message"] == "Meshpool was updated."
-    assert AU.status(consume=True)["last_result"]["message"] == "Meshpool was updated."   # the page still sees it
+    assert AU.tick()["last_result"]["message"] == "meshpool was updated."
+    assert AU.status(consume=True)["last_result"]["message"] == "meshpool was updated."   # the page still sees it
     assert AU.status(consume=True)["last_result"] is None                                   # and only once
 
 

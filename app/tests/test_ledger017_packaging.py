@@ -134,7 +134,7 @@ def test_an_engine_started_for_a_chat_records_into_that_chats_turn(ck_home, monk
 def test_readme_beta_note_names_the_current_version():
     """PA-packaging-04: the README's beta note says the version __init__.py ships, not an old one."""
     from meshpool_harness import __version__
-    m = re.search(r"Meshpool is a beta \(currently ([0-9][^)]*)\)", _text("README.md"))
+    m = re.search(r"[Mm]eshpool is a beta \(currently ([0-9][^)]*)\)", _text("README.md"))
     assert m and m.group(1) == __version__
 
 

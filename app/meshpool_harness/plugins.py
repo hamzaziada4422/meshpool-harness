@@ -44,7 +44,7 @@ FINANCE_KIT = ["finance-buy-side-deal-analysis", "finance-trading-comps", "finan
                "finance-valuation-method-selection", "finance-research-method"]
 BUILTIN = [
     {"id": "finance-kit", "name": "Finance kit", "prefix": None, "skills": FINANCE_KIT,
-     "source": "Meshpool", "license": "Apache-2.0",
+     "source": "meshpool", "license": "Apache-2.0",
      "description": "Buy-side valuation work: deal analysis, trading comps, precedent transactions, spreading and "
                     "three-statement models, DCF, method selection and weighting, and an assumption book where every "
                     "input has a driver and a source."},
@@ -212,14 +212,16 @@ def _skill_dirs(root: Path, m: dict) -> list[Path]:
         if (base / "SKILL.md").is_file():
             out.append(base)
         elif base.is_dir():
-            out += sorted(d for d in base.iterdir() if d.is_dir() and (d / "SKILL.md").is_file())
+            out += sorted(d for d in base.iterdir() if d.is_dir() and not SK.junk_name(d.name)
+                          and (d / "SKILL.md").is_file())
     return out
 
 
 def _command_files(root: Path, m: dict) -> list[Path]:
     out = []
     for base in _paths(root, m.get("commands"), "commands"):
-        out += [base] if base.is_file() else sorted(p for p in base.rglob("*.md") if p.is_file())
+        out += [base] if base.is_file() else sorted(p for p in base.rglob("*.md") if p.is_file()
+                                                    and not SK.junk_path(p, base))   # no ._x or __MACOSX
     return [p for p in out if not p.is_symlink()]
 
 
@@ -593,7 +595,7 @@ def _plugin_hooks(pdir: Path, m: dict, name: str, notes: list) -> str:
                     row["timeout"] = h["timeout"]
                 out.setdefault(ev, []).append(row)
     if unknown:
-        notes.append("Skipped hook events Meshpool does not have: " + ", ".join(sorted(unknown)) + ".")
+        notes.append("Skipped hook events meshpool does not have: " + ", ".join(sorted(unknown)) + ".")
     if not out:
         return ""
     # Written switched off (<plugin>.json.off): like its MCP servers, nothing of a plugin runs until the user switches
@@ -638,7 +640,7 @@ def _install_parts(pdir: Path, m: dict, name: str, source: str, skills: list, se
         hooks_path = _plugin_hooks(pdir, m, name, notes)
     for skipped in ("agents",):
         if (pdir / skipped).exists() or m.get(skipped):
-            notes.append(f"Skipped {skipped}: Meshpool does not run plugin {skipped}.")
+            notes.append(f"Skipped {skipped}: meshpool does not run plugin {skipped}.")
     rec = {"name": name, "version": str(m.get("version") or ""), "description": str(m.get("description") or ""),
            "source": source, "installed": time.strftime("%Y-%m-%d %H:%M"), "dir": str(pdir), "skills": skills,
            "servers": servers, "notes": notes}

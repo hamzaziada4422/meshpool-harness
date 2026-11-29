@@ -317,7 +317,7 @@ def _refresh(d: dict) -> dict:
         cur = _read()
     except NotSignedIn:
         if _peek() is None:
-            raise NotSignedIn("You signed out of ChatGPT while Meshpool was refreshing it. "
+            raise NotSignedIn("You signed out of ChatGPT while meshpool was refreshing it. "
                               "Sign in again: Settings, Account, Runs on.")
         raise
     if cur["tokens"]["refresh_token"] != sent:

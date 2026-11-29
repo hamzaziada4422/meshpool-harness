@@ -138,11 +138,13 @@ def test_pf04_a_start_without_the_model_step_says_step_1(tmp_path):
         pytest.skip("node is not installed: the read checks passed")
     probe = tmp_path / "probe.js"
     probe.write_text("let full = null; const store = k => k === 'onbFull' ? full : null;\n" + src + "\n"
-                     "const say = h => h.match(/<small>(.*?)<\\/small>/)[1] + ' ' + (h.match(/class=\"on\"/g) || []).length;\n"
-                     "console.log([say(onbSteps(2)), say(onbSteps(3))].join('|'));\n"
-                     "full = 1; console.log([say(onbSteps(1)), say(onbSteps(2)), say(onbSteps(3))].join('|'));\n")
+                     "const say = h => h ? h.match(/<small>(.*?)<\\/small>/)[1] + ' ' + (h.match(/class=\"on\"/g) || []).length : '-';\n"
+                     "console.log([say(onbSteps(2))].join('|'));\n"
+                     "full = 1; console.log([say(onbSteps(1)), say(onbSteps(2))].join('|'));\n")
     out = subprocess.run([node, str(probe)], capture_output=True, text=True, timeout=30).stdout.splitlines()
-    assert out == ["Step 1 of 2 1|Step 2 of 2 2", "Step 1 of 3 1|Step 2 of 3 2|Step 3 of 3 3"]
+    # CXO U-OB9: importing is an optional link, not step 3. The full first run has two steps; without the model step
+    # the folder step is the only one and draws no step line.
+    assert out == ["-", "Step 1 of 2 1|Step 2 of 2 2"]
 
 
 # ---------- PF-05: systemd-inhibit that exits at once stayed a zombie child for the whole turn ----------------------

@@ -194,7 +194,7 @@ def test_mac_screenshot_without_permission_warns_and_says_where_to_fix_it(mac, m
     mac.Q.screen_ok = False
     res = CU.screenshot()                      # the picture is still returned (the probe only warns), with the way to fix it
     assert calls and res[1]["type"] == "image"
-    assert "may show only the wallpaper" in res[0]["text"] and "System Settings > Privacy & Security" in res[0]["text"]
+    assert "may show only the wallpaper" in res[0]["text"] and "System Settings, Privacy & Security" in res[0]["text"]
     mac.Q.screen_ok = True
     assert "Warning" not in CU.screenshot()[0]["text"]
     _fake_screencapture(monkeypatch, rc=1)
@@ -411,8 +411,8 @@ def test_status_macos(monkeypatch):
     st = CU.computer_status("darwin")
     assert not st["ready"]
     by = {i["name"]: i for i in st["items"]}
-    assert by["Screen Recording"]["ok"] is False and "System Settings > Privacy & Security > Screen Recording" in by["Screen Recording"]["fix"]
-    assert "System Settings > Privacy & Security > Accessibility" in by["Accessibility"]["fix"]
+    assert by["Screen Recording"]["ok"] is False and "System Settings, Privacy & Security, Screen Recording" in by["Screen Recording"]["fix"]
+    assert "System Settings, Privacy & Security, Accessibility" in by["Accessibility"]["fix"]
     monkeypatch.setattr(CU, "_mac_screen_access", lambda: None)                   # cannot tell: reported, never "ok"
     monkeypatch.setattr(CU, "_mac_accessibility", lambda: True)
     st = CU.computer_status("darwin")

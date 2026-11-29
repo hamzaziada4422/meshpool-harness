@@ -407,6 +407,13 @@ def outside(raw: str) -> tuple[str, str]:
     engine, URL or status code. Keys never reach either part."""
     t = str(raw or "").strip()
     if not t or not is_raw(t):
+        try:                                       # Python's own words without a class name (a YAML or codec message)
+            from meshpool_harness.errors import friendly_error
+            plain, detail = friendly_error(t)
+            if detail:
+                return plain, _redact(detail)
+        except Exception:  # noqa: BLE001
+            pass
         return t, ""
     code = _code_of(t)
     low = t.lower()

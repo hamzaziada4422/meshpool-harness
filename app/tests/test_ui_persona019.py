@@ -363,12 +363,17 @@ def test_folder_picker_has_new_folder_and_starts_in_documents(app, page):
     page.keyboard.press("Escape")
 
 
-def test_onboarding_does_not_preselect_start_without_a_folder(app, page):
-    """Onboarding preselected "Start without a folder", so choosing a folder took two clicks and a confirm. (Round 2: it no
-    longer marks "Folders I choose" either before a folder is added: see test_round2_019.py.) One click on it opens the list."""
-    page.evaluate("() => { S.projects = []; permStep(); }")
+def test_onboarding_preselects_start_without_a_folder_and_one_click_picks_a_folder(app, page):
+    """Onboarding once preselected "Start without a folder" in a way that made choosing a folder take two clicks and a
+    confirm, so the preselection was dropped. The CXO audit (U-OB5) asked for it back: no card looked selected while
+    Continue was enabled. "Start without a folder" is selected from the start again, and one click on "Folders I choose"
+    still opens the folder list at once."""
+    page.evaluate("() => { S.projects = []; S.pj = []; window.__picked = 0; window.__pp = pickProject; window.pickProject = async () => { __picked++; return null; }; permStep(); }")
     page.wait_for_selector("#onbPerm [data-scope=pick]")
-    assert page.get_attribute("[data-scope=later]", "aria-checked") != "true"
+    assert page.get_attribute("[data-scope=later]", "aria-checked") == "true"
+    page.click("#onbPerm [data-scope=pick]")
+    page.wait_for_function("() => window.__picked === 1")
+    page.evaluate("() => { window.pickProject = window.__pp; document.querySelector('#onb').remove(); }")
 
 
 # ------------------------------------------------------------------------------------------------------ item 10, 16
@@ -481,7 +486,7 @@ def test_your_work_lists_each_file_once_newest_first_and_the_usage_is_behind_a_f
     page.wait_for_selector(".mw-file")
     got = page.evaluate("""() => ({files: [...document.querySelectorAll('.mw-file')].map(b => b.querySelector('b').textContent), tag: document.querySelector('.mw-file').tagName,
         first: document.querySelector('.mw-sec h2').textContent, usageOpen: document.querySelector('.mw-usage').open, dir: document.querySelector('.mw-file .mw-dir').textContent})""")
-    assert got["files"] == ["Deck.pptx", "Memo.docx"] and got["tag"] == "BUTTON" and got["first"] == "Your files" and not got["usageOpen"] and got["dir"] == "in out", got
+    assert got["files"] == ["Deck.pptx", "Memo.docx"] and got["tag"] == "BUTTON" and got["first"] == "Files from this period" and not got["usageOpen"] and got["dir"] == "in out", got
     page.click(".mw-file >> nth=1")
     page.wait_for_selector("#pvp:not([hidden])")
     assert page.evaluate("() => PVX.path") == "Memo.docx"

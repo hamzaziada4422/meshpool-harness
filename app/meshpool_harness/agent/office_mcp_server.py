@@ -739,7 +739,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 elif op in ("tracked_replace", "tracked_delete", "tracked_insert_after"):
                     n, mine = 0, set()                      # every place, like replace_text (insert_after: the first)
                     while n < 1000 and _tracked(_docx_paragraphs(doc), op, o.get("find", ""),
-                                                o.get("replace", o.get("text", "")), o.get("author") or "Meshpool", mine):
+                                                o.get("replace", o.get("text", "")), o.get("author") or "meshpool", mine):
                         n += 1
                         if op == "tracked_insert_after":
                             break
@@ -753,7 +753,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     if not hit:
                         errors.append(f"comment anchor not found: {o.get('find', '')[:40]!r}")
                         continue
-                    doc.add_comment(hit.runs, text=o.get("text", ""), author=o.get("author") or "Meshpool")
+                    doc.add_comment(hit.runs, text=o.get("text", ""), author=o.get("author") or "meshpool")
                     done.append("added a comment")
                 else:
                     errors.append(f"unknown op {op!r} (replace_text, tracked_replace, tracked_delete, "
@@ -834,7 +834,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     ws.append(o.get("values") or [])
                     done.append(f"row added to {ws.title}")
                 elif op == "add_comment":
-                    ws[o["cell"]].comment = Comment(o.get("text", ""), o.get("author") or "Meshpool")
+                    ws[o["cell"]].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
                     done.append(f"comment on {ws.title}!{o['cell']}")
                 else:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
@@ -1360,7 +1360,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     exe = _soffice()
     if not exe:
         from meshpool_harness import office_runtime
-        return (f"Converting Office files needs Meshpool's LibreOffice, which is not available: "
+        return (f"Converting Office files needs meshpool's LibreOffice, which is not available: "
                 f"{office_runtime.missing_reason()}. Or build the file directly with make_pdf, make_document, "
                 "make_deck or make_spreadsheet."), True
     # A throwaway profile: LibreOffice already open on this computer (or a second conversion at the same time) holds

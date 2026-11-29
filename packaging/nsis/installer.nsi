@@ -1,30 +1,32 @@
 Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
-Name "Meshpool"
+Name "meshpool"
 OutFile "Meshpool Setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\Meshpool"
+; New installs go to a lowercase folder. An existing install keeps its folder: InstallDirRegKey below reads it, and
+; the in-app update passes it with /D (NTFS ignores case, so "Meshpool" and "meshpool" are the same folder anyway).
+InstallDir "$LOCALAPPDATA\Programs\meshpool"
 InstallDirRegKey HKCU "Software\Meshpool" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
 ; The version placeholders are filled in by packaging/build_all.py from app/meshpool_harness/__init__.py.
-BrandingText "Meshpool @VERSION@@BETA@"
+BrandingText "meshpool @VERSION@@BETA@"
 VIProductVersion "@VERSION_NUM@.0"
-VIAddVersionKey "ProductName" "Meshpool"
-VIAddVersionKey "FileDescription" "Meshpool Setup"
+VIAddVersionKey "ProductName" "meshpool"
+VIAddVersionKey "FileDescription" "meshpool setup"
 VIAddVersionKey "FileVersion" "@VERSION@"
 VIAddVersionKey "ProductVersion" "@VERSION@"
-VIAddVersionKey "CompanyName" "Meshpool"
-VIAddVersionKey "LegalCopyright" "Copyright 2026 Meshpool."
+VIAddVersionKey "CompanyName" "meshpool"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 meshpool."
 
 !define MUI_ICON "Meshpool\Meshpool.ico"
 !define MUI_UNICON "Meshpool\Meshpool.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Install Meshpool"
-!define MUI_WELCOMEPAGE_TEXT "Meshpool is a coding and cowork agent that runs on your computer with your Meshpool API key.$\r$\n$\r$\nEverything is included: the app, the Meshpool Code, Meshpool Work, Pi and Hermes agents (LibreOffice is inside, nothing downloads later; Codex and OpenCode run on demand and download when first used), browser use, computer use, Office files, connectors for GitHub, Jira, Linear, Notion and more, and the meshpool command for your terminal. Nothing else to install, and no administrator rights needed."
+!define MUI_WELCOMEPAGE_TITLE "Install meshpool"
+!define MUI_WELCOMEPAGE_TEXT "meshpool is a coding and cowork agent that runs on your computer with your meshpool API key.$\r$\n$\r$\nEverything is included: the app, the meshpool code, meshpool work, Pi and Hermes agents (LibreOffice is inside, nothing downloads later; Codex and OpenCode run on demand and download when first used), browser use, computer use, Office files, connectors for GitHub, Jira, Linear, Notion and more, and the meshpool command for your terminal. Nothing else to install, and no administrator rights needed."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Meshpool.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Open Meshpool now"
+!define MUI_FINISHPAGE_RUN_TEXT "Open meshpool now"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -92,7 +94,7 @@ FunctionEnd
     Rename "$INSTDIR\${N}.old" "$INSTDIR\${N}"
 !macroend
 
-Section "Meshpool" SecMain
+Section "meshpool" SecMain
   InitPluginsDir
   File "/oname=$PLUGINSDIR\winsetup.ps1" "winsetup.ps1"
   ; close a running copy (the app and everything it started from this folder) so its files can be replaced
@@ -115,13 +117,13 @@ Section "Meshpool" SecMain
     ; makensis run out of memory. 7-Zip's 7zr.exe (LGPL, see THIRD_PARTY_NOTICES.md) unpacks them straight from
     ; this file, so nothing is copied to a temporary folder first.
     File "/oname=$PLUGINSDIR\7zr.exe" "7zr.exe"
-    DetailPrint "Unpacking Meshpool. This takes a minute or two."
+    DetailPrint "Unpacking meshpool. This takes a minute or two."
     nsExec::ExecToLog '"$PLUGINSDIR\7zr.exe" x -y -bso0 -bsp0 -t7z "-o$INSTDIR.new" "$EXEPATH"'
     Pop $0
     StrCmp $0 "0" unpacked
     StrCmp $0 "1" unpacked        ; 1 is a warning only, for example the signature a signed installer carries after the archive
       RMDir /r "$INSTDIR.new"
-      MessageBox MB_OK|MB_ICONSTOP "Meshpool could not be unpacked (code $0). The disk may be full. Nothing was changed." /SD IDOK
+      MessageBox MB_OK|MB_ICONSTOP "meshpool could not be unpacked (code $0). The disk may be full. Nothing was changed." /SD IDOK
       Abort
     unpacked:
   !else
@@ -164,7 +166,7 @@ Section "Meshpool" SecMain
     !insertmacro MP_ROLLBACK bin
     !insertmacro MP_ROLLBACK uv
     RMDir /r "$INSTDIR.new"
-    MessageBox MB_OK|MB_ICONSTOP "Meshpool could not be updated: a file in $INSTDIR is in use or the disk is full. The previous version was kept." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated: a file in $INSTDIR is in use or the disk is full. The previous version was kept." /SD IDOK
     Abort
   swap_done:
   ; The uninstaller is written and signed on the build machine (packaging/nsis/uninstaller.nsi) and shipped here, so
@@ -175,10 +177,20 @@ Section "Meshpool" SecMain
   !else
     WriteUninstaller "$INSTDIR\Uninstall Meshpool.exe"
   !endif
-  CreateShortcut "$SMPROGRAMS\Meshpool.lnk" "$INSTDIR\Meshpool.exe" "" "$INSTDIR\Meshpool.ico"
-  ; a silent install is an update (or a managed install): it must not bring back a Desktop shortcut the user deleted
-  ${IfNot} ${Silent}
-    CreateShortcut "$DESKTOP\Meshpool.lnk" "$INSTDIR\Meshpool.exe" "" "$INSTDIR\Meshpool.ico"
+  ; The shortcuts are named "meshpool". Each old one is deleted first (Delete ignores case, so it also takes an older
+  ; "Meshpool.lnk"): a file that is overwritten keeps its old spelling, and an update would still show "Meshpool".
+  Delete "$SMPROGRAMS\meshpool.lnk"
+  CreateShortcut "$SMPROGRAMS\meshpool.lnk" "$INSTDIR\Meshpool.exe" "" "$INSTDIR\Meshpool.ico"
+  ; a silent install is an update (or a managed install): it must not bring back a Desktop shortcut the user deleted,
+  ; so it only renames one that is there
+  ${If} ${Silent}
+    ${If} ${FileExists} "$DESKTOP\meshpool.lnk"
+      Delete "$DESKTOP\meshpool.lnk"
+      CreateShortcut "$DESKTOP\meshpool.lnk" "$INSTDIR\Meshpool.exe" "" "$INSTDIR\Meshpool.ico"
+    ${EndIf}
+  ${Else}
+    Delete "$DESKTOP\meshpool.lnk"
+    CreateShortcut "$DESKTOP\meshpool.lnk" "$INSTDIR\Meshpool.exe" "" "$INSTDIR\Meshpool.ico"
   ${EndIf}
   WriteRegStr HKCU "Software\Meshpool" "InstallDir" "$INSTDIR"
   ; the meshpool terminal command: only its own folder goes on the user's PATH, first. Windows tries .EXE before .CMD
@@ -186,17 +198,17 @@ Section "Meshpool" SecMain
   ; unexpanded %LOCALAPPDATA% spelling of it) opened the app for `meshpool`: winsetup.ps1 takes every such folder off.
   !insertmacro WinSetup "" "$INSTDIR\bin" "$INSTDIR"
   !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\Meshpool"
-  WriteRegStr HKCU "${UNINST}" "DisplayName" "Meshpool"
+  WriteRegStr HKCU "${UNINST}" "DisplayName" "meshpool"
   WriteRegStr HKCU "${UNINST}" "DisplayVersion" "@VERSION@"
-  WriteRegStr HKCU "${UNINST}" "Publisher" "Meshpool"
+  WriteRegStr HKCU "${UNINST}" "Publisher" "meshpool"
   WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\Meshpool.ico"
   WriteRegStr HKCU "${UNINST}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\Uninstall Meshpool.exe"'
   WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
-  ; Meshpool's AppUserModelID (ui/desktop.py WIN_AUMID): toasts sent with it show as "Meshpool", not "Windows
+  ; meshpool's AppUserModelID (ui/desktop.py WIN_AUMID): toasts sent with it show as "meshpool", not "Windows
   ; PowerShell". The app writes the same key at run time; an unregistered ID makes Windows drop the toast.
-  WriteRegStr HKCU "Software\Classes\AppUserModelId\Meshpool.Desktop" "DisplayName" "Meshpool"
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\Meshpool.Desktop" "DisplayName" "meshpool"
   WriteRegStr HKCU "Software\Classes\AppUserModelId\Meshpool.Desktop" "IconUri" "$INSTDIR\Meshpool.ico"
 SectionEnd
 
@@ -211,8 +223,8 @@ Section "Uninstall"
   ; gets the folder in an environment variable, so a folder name with an apostrophe is safe (PA-packaging-20: an
   ; inline PowerShell command with '$INSTDIR\' in quotes broke on one).
   !insertmacro WinSetup "$INSTDIR" "" ""
-  Delete "$SMPROGRAMS\Meshpool.lnk"
-  Delete "$DESKTOP\Meshpool.lnk"
+  Delete "$SMPROGRAMS\meshpool.lnk"
+  Delete "$DESKTOP\meshpool.lnk"
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\runtime"
   RMDir /r "$INSTDIR\git"

@@ -100,7 +100,7 @@ def agent_token(agent) -> int:
     return f() if callable(f) else 0
 
 
-_NET_RE = re.compile(r"Couldn't reach the model|model service had a problem|model is busy|HTTP 0|HTTP 5\d\d|HTTP 429|"
+_NET_RE = re.compile(r"Couldn't reach the model|Can't reach |model service had a problem|model is busy|HTTP 0|HTTP 5\d\d|HTTP 429|"
                      r"rate.?limit|too many requests|(?:code|status)\W{0,3}429\b|overloaded",
                      re.I)                          # an outage or a key whose slots are full: wait it out
 
@@ -130,7 +130,7 @@ RESUME_TRIES = 5
 
 _KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 _STEP_FILE = re.compile(r"[\w][\w ()+-]*\.(?:xlsx|xlsm|xls|csv|tsv|docx|doc|pptx|ppt|pdf|md|txt|html?|json|png|jpe?g|"
                         r"svg|py|js|ts)\b", re.I)
@@ -531,9 +531,10 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False) -> 
         if title and title != meta.get("title"):
             write_meta(sid, title=title, auto_title=True)
             return title
-        if not title and reset and meta.get("auto_title") and meta.get("title"):
+        rt = meta.get("reply_title") or ""            # the title the first reply gave (_title_after_reply)
+        if not title and reset and meta.get("auto_title") and meta.get("title") and meta["title"] != rt:
             # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
-            write_meta(sid, title="", auto_title=False)        # the view shows the first message's title again
+            write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
             return ""
     except Exception:  # noqa: BLE001 - a title is never worth breaking the turn
         pass
@@ -578,6 +579,60 @@ def nice_title(text: str) -> str:
                 else t[:48]                            # a file name is kept whole
         t = cut.rstrip(" ,;:") + ("…" if cut != t else "")
     return t[0].upper() + t[1:]
+
+
+_WORD = re.compile(r"[^\W_]+")
+# How a reply often opens before it says anything: "Sure!", "Of course,", "Here's", "Got it."
+_REPLY_OPENER = re.compile(r"^(?:sure(?: thing)?|of course|okay|ok|got it|certainly|absolutely|great|no problem|alright|"
+                           r"all right|yes|done|thanks|thank you|happy to help|here(?:['’]s| is| are)|below is|"
+                           r"(?:hi|hello|hey)(?: there)?)\b[\s,.!:;-]*", re.I)
+
+
+def thin_message(text: str) -> bool:
+    """A first message too short to name a chat ("Ok", "hi", "yes please"): fewer than three words once greetings and
+    skill names are out."""
+    t = nice_title(text)
+    return t == "New chat" or len(_WORD.findall(t)) < 3
+
+
+def reply_title(first: str, reply: str) -> str:
+    """The chat's title once its first reply is in (CXO U-H4). A first message that says what the chat is about keeps
+    its title (returns ""). A thin one ("Ok") is named from the reply: its first heading, else its first sentence that
+    is not a question or a greeting, without "Sure, here is". "" when the reply has no such line either."""
+    if not thin_message(first):
+        return ""
+    text = re.sub(r"```.*?```", " ", str(reply or ""), flags=re.S)
+    head = re.search(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", text, re.M)
+    cands = [head.group(1)] if head else []
+    for para in [p for p in re.split(r"\n\s*\n", text) if p.strip()][:3]:
+        line = re.sub(r"^\s*(?:[-*+>]|\d+[.)])\s+", "", para.strip().splitlines()[0])
+        cands += re.split(r"(?<=[.!?])\s+", line)[:4]
+    for c in cands:
+        c = re.sub(r"[*_`]+|\[([^\]]*)\]\([^)]*\)", lambda m: m.group(1) or "", c).strip()
+        if not c or c.rstrip().endswith("?"):
+            continue
+        for _ in range(3):
+            c = _REPLY_OPENER.sub("", c, count=1).strip()
+        t = nice_title(c) if c else ""
+        if t and t != "New chat" and len(_WORD.findall(t)) >= 2:
+            return t
+    return ""
+
+
+def dedupe_titles(rows: list) -> list:
+    """Chats with the same title read "Ok", "Ok (2)", "Ok (3)" in the list, oldest first, so Recents never shows two
+    rows that look the same (CXO U-H4). A name the user gave is left as it is."""
+    seen: dict[str, list] = {}
+    for r in rows:
+        if not r.get("renamed") and r.get("title"):
+            seen.setdefault(str(r["title"]).strip().lower(), []).append(r)
+    for group in seen.values():
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda r: (float(r.get("created") or 0), str(r.get("id"))))
+        for n, r in enumerate(group[1:], start=2):
+            r["title"] = f"{r['title']} ({n})"
+    return rows
 
 
 # Chats running a turn, by folder. Undo compares the folder before and after a turn, so it cannot tell this chat's
@@ -1012,6 +1067,11 @@ class Session:
             plain, raw = ET.outside(str(ev.get("text") or ""))
             if raw:
                 ev = dict(ev, text=plain, detail=raw)
+        if t == "assistant" and ("\u200b" in str(ev.get("text") or "") or "Today is " in str(ev.get("text") or "")):
+            from meshpool_harness import assistant as _AS     # U-C4: an echo of the hidden context is never shown
+            clean = _AS.strip_hidden(str(ev["text"]))
+            if clean != ev["text"]:
+                ev = dict(ev, text=clean)
         if t == "assistant" and "<" in str(ev.get("text") or ""):
             # tool markup the model wrote as text (Maya, round 3: "<invoke_placeholder> </invoke_placeholder>" three
             # times in a reply, kept in the transcript): never shown, never saved as the reply
@@ -1112,6 +1172,18 @@ class Session:
         except Exception:  # noqa: BLE001
             pass
         return False
+
+    def _turn_steps_all_failed(self) -> int:
+        """How many steps this turn ran when every one of them failed, else 0. A step the user denied, an ask_user
+        card and a step a later one redid ("retried") are not failures (B9, 0.0.21 audit)."""
+        with self.lock:
+            evs = list(self.events)
+        start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
+        retried = {i for e in evs[start:] if e.get("type") == "steps_retried" for i in e.get("ids") or []}
+        ends = [e for e in evs[start:] if e.get("type") == "tool_end" and e.get("name") != "ask_user"]
+        if not ends or any(e.get("ok") or e.get("denied") or e.get("id") in retried for e in ends):
+            return 0
+        return len(ends)
 
     def _mark_retried_steps(self):
         """Before a turn_end: the failed steps of this turn that a later step redid (the same file worked on and the
@@ -1930,6 +2002,19 @@ class Session:
         run = getattr(self, "_ck_run", "")
         if getattr(self, "_ck_stop", None):
             self._ck_stop.set()
+        try:
+            all_failed = self._turn_steps_all_failed()
+        except Exception:  # noqa: BLE001 - a label never breaks a turn
+            all_failed = 0
+        if all_failed:
+            # B9: the answer must not look like success over steps that all failed. The page puts a warning on the
+            # answer and opens the steps; the done check below says it instead of "all good".
+            n = all_failed
+            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked"})
+            self.emit({"type": "checks_line", "warn": True, "text": "Checked · none of the steps worked",
+                       "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
+                                   "answer says was done did not happen. Open the steps to see what went wrong."),
+                       "items": []})
         if run:
             try:
                 from meshpool_harness import checks as CK
@@ -1947,7 +2032,7 @@ class Session:
                                  if e.get("type") == "assistant" and not e.get("look")
                                  and str(e.get("text") or "").strip()), "")
                 short, full = CK.footer(look, sm, reply=[said, str(ll["line"]) if look else ""])
-                if short:
+                if short and not all_failed:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
@@ -2002,6 +2087,7 @@ class Session:
                             AR.register(str(root / o["path"]), self.id, incognito=self.incognito)
                         except Exception:  # noqa: BLE001 - one file the registry refuses never skips the title
                             pass
+                self._title_after_reply()
                 self._retitle(None, evs)
         except Exception:  # noqa: BLE001
             pass
@@ -2440,6 +2526,29 @@ class Session:
             self._retitle(turns)
         except Exception:  # noqa: BLE001
             pass
+
+    def _title_after_reply(self) -> str:
+        """Once, after the first reply: a chat whose first message was too thin to name it ("Ok") is named from that
+        reply (reply_title). Never over a name the user gave or a title already set; a file the chat makes later
+        still renames it (_retitle). Returns the new title, or ""."""
+        if self.incognito:
+            return ""
+        try:
+            meta = read_meta(self.id)
+            if meta.get("renamed") or meta.get("title") or meta.get("reply_titled"):
+                return ""
+            with self.lock:
+                first = next((str(e.get("text") or "") for e in self.events if e.get("type") == "user"), "")
+                reply = next((str(e.get("text") or "") for e in self.events if e.get("type") == "assistant"
+                              and not e.get("look") and str(e.get("text") or "").strip()), "")
+            if not reply:
+                return ""
+            title = reply_title(getattr(self.agent, "title", "") or first, reply)
+            named = {"title": title, "auto_title": True, "reply_title": title} if title else {}
+            write_meta(self.id, reply_titled=True, **named)
+            return title
+        except Exception:  # noqa: BLE001 - a title is never worth breaking the turn
+            return ""
 
     def _retitle(self, turns: list | None = None, evs: list | None = None, reset: bool = False) -> str:
         """Name the chat after what it made, from every turn's checkpoint (the files really added) and this turn's
@@ -3983,6 +4092,9 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         return dict(s.view(since), taken=s.take_back())
     if act == "retry":                              # Try again: stop, then the last message again, shown once
         return dict(s.view(since), sent=s.retry())
+    if act == "probe":                              # Retry now, on the outage line: check the endpoint at once
+        from meshpool_harness.core import gateway as GW
+        return dict(s.view(since), probed=GW.probe_now())
     if act == "stop":
         s.stop()
     elif act == "grade":
@@ -4106,6 +4218,7 @@ def list_dirty() -> None:
 def _decorate(r: dict, m: dict, legacy: dict, live_pids: set) -> dict:
     r["title"] = m.get("title") or r["title"]
     r["pinned"], r["archived"] = bool(m.get("pinned")), bool(m.get("archived"))
+    r["renamed"] = bool(m.get("renamed"))         # a name the user gave: never given a "(2)" in the list
     r["unread"] = bool(m.get("unread")) and r.get("state") not in ("working", "waiting")
     r["scheduled"] = bool(m.get("scheduled"))
     r["pr"] = m.get("pr") or None                 # the pull request last seen for this session (the row's icon and card)
@@ -4153,7 +4266,8 @@ def _disk_rows() -> tuple:
                 if not isinstance(d, dict) or not isinstance(d.get("id"), str) or not d["id"]:
                     continue
                 row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"), "workdir": d.get("workdir"),
-                       "updated": d.get("updated", 0), "state": "saved", "kind": d.get("kind") or "code",
+                       "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
+                       "kind": d.get("kind") or "code",
                        "harness": HR.LEGACY.get(d.get("harness") or "", d.get("harness") or "meshpool-code"),
                        "model": d.get("model"),
                        "imported": (d.get("imported") or {}).get("source", "")}
@@ -4198,10 +4312,12 @@ def listing() -> list:
             continue
         r = {"id": sid, "title": nice_title(s.agent.title or "New chat"), "workdir": s.workdir,
              "updated": time.time() if s.state != "idle" else rows.get(sid, {}).get("updated", time.time()),
-             "state": s.state, "kind": s.kind, "harness": s.harness["id"]}
+             "state": s.state, "kind": s.kind, "harness": s.harness["id"],
+             "created": getattr(s.agent, "created", 0) or 0}
         rows[sid] = _decorate(r, m, legacy, live_pids)
         rows[sid].pop("_m", None)
-    return sorted(rows.values(), key=lambda r: -r["updated"])        # P-07: no cap; the page asks for a window (limit, offset)
+    # P-07: no cap; the page asks for a window (limit, offset)
+    return dedupe_titles(sorted(rows.values(), key=lambda r: -r["updated"]))
 
 
 def listing_page(limit: int = 0, offset: int = 0) -> dict:
@@ -4530,7 +4646,8 @@ def mcp_info() -> dict:
         err = ""
     except ValueError as e:
         servers, err = [], f"mcp.json is not valid JSON: {e}"
-    return {"path": str(path), "text": text, "servers": servers, "error": err}
+    # the helper processes running now (one per shared server, not one per chat): for a debug view and bug reports
+    return {"path": str(path), "text": text, "servers": servers, "error": err, "running": M.live_processes()}
 
 
 def _test_server(name: str, spec: dict) -> dict | None:
@@ -4740,6 +4857,11 @@ def scheduler_loop():
             last_prune = time.time()
             try:
                 prune_old_chats()
+            except Exception:  # noqa: BLE001
+                pass
+            try:                                       # the Undo history limit, when the user set one (P2)
+                from meshpool_harness.ui import settings_v2 as _SV
+                _SV.prune_checkpoints()
             except Exception:  # noqa: BLE001
                 pass
         try:

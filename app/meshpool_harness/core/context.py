@@ -350,10 +350,11 @@ def window(model: str, base: str | None = None, key: str = "", probe_endpoint: b
     return window_info(model, base, key, probe_endpoint)[0]
 
 
-def describe(model: str | None = None, base: str | None = None, key: str = "") -> str:
-    """"context 1,000k (from provider), working set 120k" for the status line, `meshpool check` and Settings."""
+def describe(model: str | None = None, base: str | None = None, key: str = "", probe_endpoint=True) -> str:
+    """"context 1,000k (from provider), working set 120k" for the status line, `meshpool check` and Settings.
+    probe_endpoint="cache": only what the endpoint already said, with no network call (Settings opens on this, B12)."""
     model = model or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
-    win, src = window_info(model, base, key)
+    win, src = window_info(model, base, key, probe_endpoint)
     where = {"override": "your setting", "learned": "learned from the server", "provider": "from provider",
              "profile": "from the profile", "table": "from the model table", "default": "assumed"}[src]
     k = lambda n: f"{n / 1000:,.0f}k" if n >= 10_000 else f"{n:,}"          # noqa: E731
@@ -538,7 +539,7 @@ def is_small(win: int) -> bool:
 
 
 def notice(model: str, win: int) -> str:
-    return (f"Small context window: {model or 'this model'} holds about {win:,} tokens, so Meshpool trims tool output, "
+    return (f"Small context window: {model or 'this model'} holds about {win:,} tokens, so meshpool trims tool output, "
             f"shortens its instructions and summarizes earlier steps sooner. Set MESHPOOL_CONTEXT_WINDOW if that is wrong.")
 
 

@@ -19,7 +19,29 @@ def load_all() -> dict:
     import copy
 
     from meshpool_harness import fsio
-    return {p.stem: copy.deepcopy(fsio.parse_cached(p, _yaml, "profile-yaml")) for p in DIR.glob("*.yaml")}
+    out = {}
+    for p in sorted(DIR.glob("*.yaml")):
+        if p.name.startswith("._"):          # macOS AppleDouble metadata (a tar or zip made on a Mac): binary, not YAML
+            continue
+        try:
+            doc = fsio.parse_cached(p, _yaml, "profile-yaml")
+        except Exception as e:  # noqa: BLE001 - one bad profile is skipped, never every model request (B2)
+            _skipped(p, e)
+            continue
+        if isinstance(doc, dict):
+            out[p.stem] = copy.deepcopy(doc)
+    return out
+
+
+_SKIPPED: set = set()
+
+
+def _skipped(p: Path, e: BaseException) -> None:
+    if str(p) not in _SKIPPED:
+        _SKIPPED.add(str(p))
+        import sys
+        print(f"  Skipped the model profile {p.name}: {type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}",
+              file=sys.stderr)
 
 
 def for_model(model: str, override: str | None = None) -> dict:

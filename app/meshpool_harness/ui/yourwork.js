@@ -1,4 +1,4 @@
-/* "Your work" page and the project brief. Two self-contained modules; the shell calls
+/* The Recap page (it was "Your work") and the project brief. Two self-contained modules; the shell calls
      MeshYourWork.render(container)       a Reflect-style look back: 1, 3, 6 or 12 months, ending in real next steps
      MeshBrief.render(container, pid)     a project's living brief, with Catch me up
    They use the shell's helpers when present (api, esc, MP.token) and its CSS variables, so light and dark just work. */
@@ -79,7 +79,7 @@
     const maxH = Math.max(1, ...w.hour);
     const sec = (title, inner, extra = "") => inner ? `<section class="mw-sec ${extra}"><h2>${title}</h2>${inner}</section>` : "";
     const dirOf = g => (g.path.includes("/") ? g.path.slice(0, g.path.lastIndexOf("/")) : (g.root || "").split(/[\\/]/).filter(Boolean).pop() || "");
-    const files = d.gallery.length ? `<section class="mw-sec mw-files"><h2>Your files</h2><div class="mw-gal">${d.gallery.slice(0, 40).map((g, i) => `<button type="button" class="mw-file" data-mw-file="${i}" title="${esc(g.root + "/" + g.path)}"><b>${esc(g.name)}</b><small>${esc(g.type)} · ${day(g.updated)}</small><small class="mw-dir">in ${esc(dirOf(g))}</small></button>`).join("")}</div></section>` : `<section class="mw-sec mw-files"><h2>Your files</h2><p class="mw-note">Files meshpool makes for you show up here, newest first. Click one to open it.</p></section>`;
+    const files = d.gallery.length ? `<section class="mw-sec mw-files"><h2>Files from this period</h2><p class="mw-note">Every file meshpool made, from all your chats, is in <button class="linkbtn" id="mwArt">Artifacts</button>.</p><div class="mw-gal">${d.gallery.slice(0, 40).map((g, i) => `<button type="button" class="mw-file" data-mw-file="${i}" title="${esc(g.root + "/" + g.path)}"><b>${esc(g.name)}</b><small>${esc(g.type)} · ${day(g.updated)}</small><small class="mw-dir">in ${esc(dirOf(g))}</small></button>`).join("")}</div></section>` : `<section class="mw-sec mw-files"><h2>Files from this period</h2><p class="mw-note">Files meshpool makes in this period show up here, newest first. Every file is also in <button class="linkbtn" id="mwArt">Artifacts</button>.</p></section>`;
     box.innerHTML = files + `<details class="mw-usage"><summary>Usage and habits</summary>
       <div class="mw-stats">
         <div class="mw-stat"><b>${num(t.chats)}</b><span>chats</span></div>
@@ -90,7 +90,7 @@
       ${sec("What you worked on", d.topics.length ? `<div class="mw-chips">${d.topics.map(x => `<span class="mw-chip">${esc(x.topic)}<b>${x.chats}</b></span>`).join("")}</div>` : "")}
       <div class="mw-cols">
         ${sec("What you asked for", d.kinds.length ? bars(d.kinds, k => k.label, k => k.count) : `<p class="mw-note">Kinds of work show once meshpool has routed a few requests.</p>`)}
-        ${sec("Agents", d.agents.length ? bars(d.agents, a => a.name, a => a.chats) + (d.models.length ? `<p class="mw-note">Models: ${d.models.map(m => `${esc(m.name)} (${m.chats})`).join(", ")}</p>` : "") : "")}
+        ${sec("Agents", d.agents.length ? bars(d.agents, a => a.name, a => a.chats) + (d.models.length ? `<p class="mw-note">Models: ${d.models.map(m => `${esc(typeof window.modelName === "function" ? window.modelName(m.name) : m.name)} (${m.chats})`).join(", ")}</p>` : "") : "")}
       </div>
       ${sec("When you work", `<div class="mw-hours" role="img" aria-label="Requests by hour of the day">${w.hour.map((n, h) => `<span class="${h === w.busiest_hour ? "top" : ""}" style="height:${Math.round(100 * n / maxH)}%" title="${hourLabel(h)}: ${n}"></span>`).join("")}</div>
         <div class="mw-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
@@ -104,6 +104,7 @@
       ${sec("Worth doing next", d.suggestions.length ? d.suggestions.map((s, i) => `<div class="mw-sug"><div><b>${esc(s.title)}</b><span>${esc(s.detail)}</span></div>${actionButton(s, i)}</div>`).join("") : `<p class="mw-note">No repeated pattern worth a change yet. meshpool stays quiet when it has nothing real to suggest.</p>`)}
       <section class="mw-sec"><h2>Share a recap</h2><div class="mw-recap"><div><button class="btn" id="mwRecap">Preview recap image</button><p class="mw-note">Drawn on your computer from counts and categories only. No chat text, file names or memory.</p></div><div id="mwPrev"></div></div></section>
       <p class="mw-note">${esc(d.privacy)}</p>`;
+    const art = box.querySelector("#mwArt"); if (art) art.onclick = () => typeof window.goPage === "function" && window.goPage("artifacts");
     box.querySelectorAll("[data-mw-file]").forEach(b => b.onclick = () => { const g = d.gallery[+b.dataset.mwFile]; if (g && typeof window.openPreview === "function") window.openPreview(g.root, g.path); });
     box.querySelectorAll("[data-mw-act]").forEach(b => b.onclick = () => {
       const s = d.suggestions[+b.dataset.mwAct];
@@ -137,8 +138,8 @@
   window.MeshYourWork = {
     render(container) {
       css();
-      container.innerHTML = `<div class="gal mw"><header class="gh"><h1>Your work</h1></header>
-        <p class="mw-sub">Your last months of work. Private, on this computer.</p>
+      container.innerHTML = `<div class="gal mw"><header class="gh"><h1>Recap</h1></header>
+        <p class="mw-sub">A look back at your last months: what you worked on, how you used meshpool and what to try next. Private, on this computer.</p>
         <div class="gbar"><div class="gtabs" role="tablist">${RANGES.map(([n, l]) => `<button role="tab" data-mw-range="${n}" aria-selected="${n === state.range}">${l}</button>`).join("")}</div></div>
         <div id="mwBody"></div></div>`;
       const box = container.querySelector("#mwBody");

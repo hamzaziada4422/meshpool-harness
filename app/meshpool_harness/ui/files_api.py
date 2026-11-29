@@ -446,7 +446,7 @@ def save(body: dict) -> dict:
     root, p = safe(root_s, rel)
     lexical = root / str(rel).replace("\\", "/")
     if lexical.is_symlink():                                 # never write through a link, even one that stays inside
-        raise ValueError("That file is a link, so Meshpool will not write to it.")
+        raise ValueError("That file is a link, so meshpool will not write to it.")
     text = body.get("text")
     if not isinstance(text, str):
         raise ValueError("Nothing to save.")
@@ -525,12 +525,12 @@ def reveal(body: dict) -> dict:
 
 def home_info() -> dict:
     home = C.home()
-    sk = home / "skills"
-    try:
-        sk.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pass
-    return {"home": str(home.resolve()), "skills": "skills"}
+    for sub in ("skills", "chats"):                  # chats: the private folders of chats started without a folder
+        try:
+            (home / sub).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+    return {"home": str(home.resolve()), "skills": "skills", "chats": "chats"}
 
 
 # ---------------------------------------------------------------------------------------------------- http glue

@@ -73,6 +73,9 @@ FIELDS = [
     ("MH_KEEP_DAYS", "Keep chats for (days)", "0", "Chats not touched for this many days are deleted, with their "
      "private folders; pinned and open chats are kept. 0 keeps every chat. Whole days, 1 or more. Checked when "
      "meshpool starts and once a day."),
+    ("MH_CHECKPOINT_MAX_MB", "Undo history limit (MB)", "0", "When the saved copies Undo uses pass this size, the oldest "
+     "are deleted (never those of an open chat), and Undo can no longer take back those older changes. 0: no limit, "
+     "nothing is deleted. Checked when meshpool starts and once a day."),
     ("MH_FETCH_ALLOW", "Web pages: only these sites", "", "Comma-separated domains (example.com covers its subdomains). "
      "When set, agents read web pages only from these sites. Empty: any public site."),
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
@@ -84,7 +87,7 @@ FIELDS = [
      "Off: no hook runs."),
     ("MH_ONBOARDED", "Setup finished", "0", "Set when the first-run steps are done."),
     ("MH_AUTO_SUBSCRIPTIONS", "Let Auto use your ChatGPT subscription", "0",
-     "On: meshpool Auto may pick an agent on your ChatGPT sign-in when you did not choose it as the provider (it "
+     "On: meshpool auto may pick an agent on your ChatGPT sign-in when you did not choose it as the provider (it "
      "uses that plan's limits). Off: Auto stays on the provider you chose."),
     ("MH_AUTO_GOAL", "Bigger asks run as a goal", "1", "On: a request that ends with a list of three or more steps, "
      "each an instruction such as add, fix or write, runs as a goal: a rubric, turns until an independent check "
@@ -197,13 +200,39 @@ def runs_dir() -> Path:
     return Path(os.environ["MH_RUNS_DIR"]) if os.environ.get("MH_RUNS_DIR") else home() / "runs"
 
 
+def kept_or_new(parent: Path, new: str, old: str) -> Path:
+    """parent/new for a new install; parent/old when an existing install already has a folder spelled `old` there.
+
+    The product name is lowercase, so new installs get lowercase folders ("meshpool", "meshpool projects"). A folder an
+    existing install made ("Meshpool", "Meshpool Projects") is kept and never renamed: chat records, projects.json,
+    project links, folder permissions and outside tools (Codex trust, git worktrees) hold absolute paths under it, and
+    the app compares them as resolved paths. macOS keeps a path's case in Path.resolve(), so after a case-only rename
+    every stored path would stop matching by string, even though it still opens the same files on a case-insensitive
+    disk. Only the exact spelling on disk counts (os.listdir): on a case-insensitive disk "meshpool" exists whenever
+    "Meshpool" does, so an exists() check cannot tell them apart. When both exist (a case-sensitive disk), the old one
+    holds the data and wins. The launchers and terminal commands (packaging/) pick the folder the same way."""
+    try:
+        names = set(os.listdir(parent))
+    except OSError:
+        names = set()
+    return parent / (old if old in names else new)
+
+
 def user_home_default() -> Path:
-    """The per-user data folder the desktop apps use."""
+    """The per-user data folder the desktop apps use: lowercase "meshpool" on a new install, the folder an older
+    install made otherwise (kept_or_new)."""
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Meshpool"
+        return kept_or_new(Path.home() / "Library" / "Application Support", "meshpool", "Meshpool")
     if os.name == "nt":
-        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Meshpool"
+        return kept_or_new(Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming"), "meshpool",
+                           "Meshpool")
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "meshpool"
+
+
+def default_projects() -> Path:
+    """The folder for the user's work that the app offers and always allows: ~/meshpool projects on a new install,
+    the ~/Meshpool Projects an older install made otherwise (kept_or_new)."""
+    return kept_or_new(Path.home(), "meshpool projects", "Meshpool Projects")
 
 
 # What lives in the data folder. An older layout kept it in the source tree (or, on Linux, under ~/.config).
@@ -296,6 +325,10 @@ def _upgrade_mcp(path: Path) -> None:
             cur = servers.get(name)
             if isinstance(cur, dict) and cur.get("disabled") and cur.get("command") in ("npx", "uvx"):
                 del servers[name]
+                changed = True
+        from meshpool_harness import mcp_library as _L      # the ones still on: one exact version each (audit P4)
+        for name in _L.PINNED:
+            if _L.pin(name, servers.get(name)):
                 changed = True
         if changed:                                    # the default servers first, in their order
             order = {k: servers[k] for k in new if k in servers}
@@ -724,8 +757,9 @@ def find_bash() -> str | None:
     return None
 
 
-def system_check() -> list[dict]:
-    """What is installed, and what each missing piece limits."""
+def system_check(probe: bool = True) -> list[dict]:
+    """What is installed, and what each missing piece limits. probe=False (Settings): no network call; the context
+    window row says what the endpoint already told this process, so the page opens without waiting on it (B12)."""
     rows = [{"name": "Python", "ok": sys.version_info >= (3, 10), "detail": sys.version.split()[0],
              "fix": "Install Python 3.10 or newer."}]
     rows.append({"name": "Shell", "ok": bool(find_bash()), "detail": find_bash() or "not found",
@@ -786,7 +820,8 @@ def system_check() -> list[dict]:
         from meshpool_harness.core import context as _ctx
         # Shown in Settings: plain words, not "context 1,000k (from provider); older steps are summarized above 120k".
         plain = re.sub(r"^context (\S+) \(([^)]+)\); older steps are summarized above (\S+) tokens$",
-                       r"Up to \1 tokens per chat (\2). Past \3, older steps are summed up to make room.", _ctx.describe())
+                       r"Up to \1 tokens per chat (\2). Past \3, older steps are summed up to make room.",
+                       _ctx.describe(probe_endpoint=True if probe else "cache"))
         rows.append({"name": "Context window", "optional": True, "ok": True, "detail": plain,
                      "fix": "Set MESHPOOL_CONTEXT_WINDOW (tokens) if this is wrong for your model."})
     except Exception:  # noqa: BLE001 - a check must report, not crash
@@ -878,14 +913,118 @@ def msys_lang(env: dict, nt: bool | None = None, locale_name=_windows_locale_nam
     return env
 
 
+def cache_dir(env: dict | None = None, platform: str | None = None) -> Path:
+    """meshpool's per-user cache folder, never inside the app: macOS ~/Library/Caches/meshpool, Windows
+    %LOCALAPPDATA%\\meshpool\\cache, else $XDG_CACHE_HOME/meshpool (~/.cache/meshpool)."""
+    env = os.environ if env is None else env
+    plat = platform or sys.platform
+    home_dir = Path(env.get("HOME") or Path.home())
+    if plat == "darwin":
+        return home_dir / "Library" / "Caches" / "meshpool"
+    if plat.startswith("win"):
+        base = env.get("LOCALAPPDATA") or str(home_dir / "AppData" / "Local")
+        return Path(base) / "meshpool" / "cache"
+    return Path(env.get("XDG_CACHE_HOME") or home_dir / ".cache") / "meshpool"
+
+
+def pycache_dir(env: dict | None = None, platform: str | None = None) -> Path:
+    """Where Python run from the agent's shell keeps its bytecode (PYTHONPYCACHEPREFIX): the app's own folder is
+    signed (macOS checks every file in it), so nothing may ever be written there (audit 0.0.21, B1)."""
+    return cache_dir(env, platform) / "pycache"
+
+
+def bundled_python_dirs() -> list[str]:
+    """The folders of the app's own Python that hold programs: python/bin (macOS, Linux), runtime and runtime/Scripts
+    (Windows). Only those that exist."""
+    root = APP.parent
+    cands = [root / "python" / "bin", root / "runtime", root / "runtime" / "Scripts"]
+    if sys.executable:
+        cands.append(Path(sys.executable).parent)
+    return list(dict.fromkeys(str(p) for p in cands if p.is_dir()))
+
+
+_SHIM: dict = {}
+
+
+def bundled_python() -> str:
+    """The app's own python3 (the launcher hands it over as MESHPOOL_PYTHON; else the running interpreter)."""
+    py = os.environ.get("MESHPOOL_PYTHON") or ""
+    return py if py and os.path.isfile(py) else (sys.executable or "")
+
+
+def python_shim_dir(env: dict | None = None) -> str:
+    """A folder in the user's cache with `python3` and `python` programs that start the app's own Python, or "" when
+    it cannot be made (Windows, an unwritable cache). The agent's shell gets this folder first on PATH instead of the
+    app's python/bin, so `python3` still has the app's packages (openpyxl, python-pptx, pandas: the office skills need
+    them) while pip, pytest and ruff are the user's own and nothing the shell runs can write into the signed app.
+    The program also turns off pip installs outside a virtual environment, which would write into the app."""
+    if os.name == "nt":
+        return ""
+    py = bundled_python()
+    if not py:
+        return ""
+    d = cache_dir(env) / "bin"
+    body = ("#!/bin/sh\n# meshpool's own Python for the agent's shell. Made by meshpool; it is made again when missing.\n"
+            "PIP_REQUIRE_VIRTUALENV=1; export PIP_REQUIRE_VIRTUALENV\n"
+            f"exec '{py}' \"$@\"\n")
+    if _SHIM.get(str(d)) == body and all((d / n).is_file() for n in ("python3", "python")):
+        return str(d)
+    if "'" in py:
+        return ""
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        for n in ("python3", "python"):
+            p = d / n
+            try:
+                same = p.read_text(encoding="utf-8") == body
+            except OSError:
+                same = False
+            if not same:
+                tmp = d / f".{n}.{os.getpid()}.tmp"
+                tmp.write_text(body, encoding="utf-8")
+                tmp.chmod(0o755)
+                os.replace(tmp, p)
+            elif not os.access(p, os.X_OK):
+                p.chmod(0o755)
+    except OSError:
+        return ""
+    _SHIM[str(d)] = body
+    return str(d)
+
+
+def user_path(path: str, env: dict | None = None) -> str:
+    """PATH for the agent's shell in the app: the app's own python folders are taken out, the python3 program in the
+    user's cache (python_shim_dir) goes first, and only when that cannot be made do the app's folders come back, last."""
+    own = set(bundled_python_dirs())
+    parts = [p for p in dict.fromkeys((path or "").split(os.pathsep)) if p and p not in own]
+    shim = python_shim_dir(env)
+    if shim:
+        return os.pathsep.join([shim] + [p for p in parts if p != shim])
+    if os.name == "nt":                     # no signed bundle on Windows: the app's runtime stays where it was
+        return path
+    return os.pathsep.join(parts + [p for p in bundled_python_dirs() if p not in parts])
+
+
 def user_env(base: dict | None = None) -> dict:
     """Environment for the user's own commands (the agent's shell, the terminal panel). Inside the app, drop the
     variables that point Python at Meshpool's bundled runtime, so the user's python3, pip and tools behave as in
-    their own terminal."""
+    their own terminal. Bytecode goes to the user's cache (PYTHONPYCACHEPREFIX) whichever Python runs, so even the
+    app's own Python called by its full path never writes into the signed app (B1), and the app's python/bin is not
+    first on PATH (user_path)."""
     env = scrub_env(dict(os.environ if base is None else base))
     if packaged():
         for k in ("PYTHONHOME", "PYTHONPATH", "PYTHONNOUSERSITE", "PYTHONPYCACHEPREFIX", "PYTHONDONTWRITEBYTECODE",
                   "PYTHONEXECUTABLE", "__PYVENV_LAUNCHER__"):
             env.pop(k, None)
+        env["PYTHONPYCACHEPREFIX"] = str(pycache_dir(env))
+        try:                                # made now, so the command sandbox lets Python write there (sandbox.py)
+            os.makedirs(env["PYTHONPYCACHEPREFIX"], exist_ok=True)
+        except OSError:
+            pass
+        if "PATH" in env or os.name != "nt":
+            env["PATH"] = user_path(env.get("PATH", ""), env)
+        shim = python_shim_dir(env)
+        if shim and env.get("MESHPOOL_PYTHON"):
+            env["MESHPOOL_PYTHON"] = str(Path(shim) / "python3")
     return env
 
