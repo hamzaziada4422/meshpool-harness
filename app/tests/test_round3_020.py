@@ -304,17 +304,21 @@ def test_the_status_line_does_not_keep_checking_it_as_after_the_turn(app, page):
 def test_chat_mode_puts_the_agent_choice_under_advanced_as_other_agents(app, page):
     page.evaluate("() => { S.mode = 'chat'; newThread(); }")
     page.wait_for_timeout(300)
+    # CXO U-M1: the agent choice and the effort sit together behind the one "Advanced" entry of the model menu
     page.click("#mPill")
     page.wait_for_selector("#ctx")
     txt = page.inner_text("#ctx")
-    assert "Advanced" in txt and "Other agents" in txt and "Harness" not in txt, txt
-    assert txt.index("Advanced") < txt.index("Other agents")
+    assert "Advanced" in txt and "Other agents" not in txt and "Harness" not in txt, txt
+    page.click("#ctx .mi:has-text('Advanced')")
+    txt = page.inner_text("#ctx")
+    assert "Other agents" in txt and "Harness" not in txt, txt
     page.keyboard.press("Escape")
     page.evaluate("() => { S.mode = 'code'; newThread(); }")
     page.wait_for_timeout(300)
     page.click("#mPill")
     page.wait_for_selector("#ctx")
-    assert "Harness" in page.inner_text("#ctx")                                # Code mode is unchanged
+    page.click("#ctx .mi:has-text('Advanced')")
+    assert "Harness" in page.inner_text("#ctx")                                # Code mode keeps its word
     page.keyboard.press("Escape")
     page.evaluate("() => { S.mode = 'chat'; newThread(); }")
 
