@@ -35,7 +35,8 @@ _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-Za-
 
 
 def plain(b: bytes) -> str:
-    return _ANSI.sub("", b.decode("utf-8", "replace"))
+    t = re.sub(r"\x1b\[(\d*)C", lambda m: " " * int(m.group(1) or 1), b.decode("utf-8", "replace"))
+    return _ANSI.sub("", t)
 
 
 class Shell:

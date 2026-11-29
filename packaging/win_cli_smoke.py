@@ -25,6 +25,16 @@ from pathlib import Path
 
 READY = "Describe a task"
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r")
+_FORWARD = re.compile(r"\x1b\[(\d*)C")
+
+
+def plain(text: str) -> str:
+    """The text a person sees: ConPTY often moves the cursor (ESC[nC) where a line has spaces."""
+    return _ANSI.sub("", _FORWARD.sub(lambda m: " " * int(m.group(1) or 1), text))
+
+
+def ready(text: str) -> bool:
+    return READY.replace(" ", "") in re.sub(r"\s", "", plain(text))
 
 
 def new_terminal_path() -> str:
@@ -59,7 +69,7 @@ def console_run(argv: list, env: dict, cwd: str) -> list:
     p = PtyProcess.spawn(argv, cwd=cwd, env=env, dimensions=(30, 120))
     buf, errs, end = "", [], time.time() + 120
     try:
-        while time.time() < end and READY not in _ANSI.sub("", buf):
+        while time.time() < end and not ready(buf):
             try:
                 d = p.read(65536)
             except EOFError:
@@ -70,8 +80,8 @@ def console_run(argv: list, env: dict, cwd: str) -> list:
                 break
             else:
                 time.sleep(0.05)
-        text = _ANSI.sub("", buf)
-        if READY not in text:
+        text = plain(buf)
+        if not ready(buf):
             return [f"{' '.join(argv)}: no prompt from the terminal app: {text[-1500:]}"]
         time.sleep(1.5)
         p.write("/exit\r")

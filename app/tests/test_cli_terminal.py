@@ -161,3 +161,75 @@ def test_a_masked_key_from_the_shell_is_named_as_such(monkeypatch, tmp_path):
 def test_real_keys_never_look_masked(key):
     from meshpool_harness import providers as PV
     assert PV.key_problem(key) == ""
+
+
+# ---------- the Windows console check's own logic (packaging/win_cli_smoke.py), with a stand-in for pywinpty --------
+class _FakePty:
+    """Speaks like pywinpty's PtyProcess: the app's screen comes in pieces, with ConPTY's cursor moves for spaces."""
+
+    def __init__(self, screen, code=0, ends=True):
+        self.chunks, self.code, self.ends, self.alive, self.exitstatus = list(screen), code, ends, True, None
+        self.written = []
+
+    def read(self, n):
+        if self.chunks:
+            return self.chunks.pop(0)
+        if not self.alive:
+            raise EOFError
+        return ""
+
+    def isalive(self):
+        return self.alive
+
+    def write(self, s):
+        self.written.append(s)
+        if s == "/exit\r" and self.ends:
+            self.alive, self.exitstatus = False, self.code
+
+    def terminate(self, force=False):
+        self.alive = False
+
+
+def _win_smoke(monkeypatch, pty):
+    import importlib
+    import types
+    sys.path.insert(0, str(ROOT / "packaging"))
+    try:
+        W = importlib.import_module("win_cli_smoke")
+    finally:
+        sys.path.pop(0)
+    monkeypatch.setitem(sys.modules, "winpty", types.SimpleNamespace(
+        PtyProcess=types.SimpleNamespace(spawn=lambda *a, **k: pty)))
+    monkeypatch.setattr(W.time, "sleep", lambda s: None)
+    return W
+
+
+def test_the_windows_console_check_sees_the_prompt_through_conpty_and_needs_exit_code_0(monkeypatch):
+    screen = ["\x1b[?25l\x1b[2J", "  Meshpool v0.0.21\r\n  Describe\x1b[1Ca\x1b[1Ctask, or type /help\r\n", "❯ "]
+    pty = _FakePty(screen)
+    W = _win_smoke(monkeypatch, pty)
+    assert W.console_run(["cmd.exe", "/d", "/c", "meshpool"], {}, ".") == []
+    assert pty.written == ["/exit\r"]
+    bad = _FakePty(screen, code=3)
+    W = _win_smoke(monkeypatch, bad)
+    assert "exit code 3" in " ".join(W.console_run(["cmd.exe"], {}, "."))
+    silent = _FakePty(["Meshpool.exe started the desktop app"], ends=False)
+    silent.alive = False
+    W = _win_smoke(monkeypatch, silent)
+    assert "no prompt" in " ".join(W.console_run(["cmd.exe"], {}, "."))
+
+
+def test_the_windows_check_reads_what_cmd_and_powershell_would_run(monkeypatch):
+    import subprocess as sp
+    W = _win_smoke(monkeypatch, _FakePty([]))
+    seen = []
+
+    def fake_run(argv, **kw):
+        seen.append(argv)
+        if argv[0] == "where.exe":
+            return sp.CompletedProcess(argv, 0, "C:\\M\\bin\\meshpool.cmd\r\nC:\\Old\\Meshpool.exe\r\n", "")
+        return sp.CompletedProcess(argv, 0, "C:\\M\\bin\\meshpool.cmd\r\n", "")
+    monkeypatch.setattr(W.subprocess, "run", fake_run)
+    got = W.resolve({"PATH": "x"}, "MeshPool")
+    assert got == {"cmd (where.exe)": "C:\\M\\bin\\meshpool.cmd", "PowerShell (Get-Command)": "C:\\M\\bin\\meshpool.cmd"}
+    assert seen[0] == ["where.exe", "MeshPool"] and "Get-Command MeshPool" in seen[1][-1]
