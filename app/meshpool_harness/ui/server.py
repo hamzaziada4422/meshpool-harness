@@ -1510,7 +1510,9 @@ def _open_web(url: str) -> bool:
         BA.open_signin(url)
         return True
     except Exception as e:  # noqa: BLE001 - no browser engine here: the last resort is the system browser
-        print(f"  The in-app browser could not start ({e}); opening the sign-in page in the system browser.")
+        from meshpool_harness import browser_use as BU
+        print(f"  The in-app browser could not start ({BU.plain_error(e)}); opening the sign-in page in the system "
+              "browser.")
     webbrowser.open(url)
     return False
 
