@@ -10,12 +10,17 @@ APP="$T/Meshpool.app/Contents"; PY="$APP/Resources/python/bin/python3"
 "$PY" "${MOCK:-$(dirname "$0")/../../testkit/mock_llm.py}" 8912 "$T/mock.jsonl" > "$T/mock.log" 2>&1 &
 MOCK=$!
 printf 'MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:8912/v1\n' > "$T/home/meshpool.config"
-MESHPOOL_HOME="$T/home" PYTHONPATH="$APP/Resources/app" "$APP/MacOS/Meshpool" -m meshpool_harness ui --no-browser --port 8791 > "$T/ui.log" 2>&1 &
+# MH_UI_OPEN_PAGE=1 (tests only): the page and its token load without the launch key, which 0.0.21 refuses on a bare
+# GET / and may not print to a log that is not a terminal (audit B10)
+MH_UI_OPEN_PAGE=1 MESHPOOL_HOME="$T/home" PYTHONPATH="$APP/Resources/app" "$APP/MacOS/Meshpool" -m meshpool_harness ui --no-browser --port 8791 > "$T/ui.log" 2>&1 &
 UI=$!
 for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8791/healthz && break; sleep 1; done
-KEY=$(sed -n 's/.*?k=\([A-Za-z0-9_-]*\).*/\1/p' "$T/ui.log" | head -1)   # the launch key the app prints at startup
-TOK=$(curl -s "http://127.0.0.1:8791/?k=$KEY" | sed -n 's/.*token: "\([^"]*\)".*/\1/p')
+KEY=$(sed -n 's/.*?k=\([A-Za-z0-9_-]*\).*/\1/p' "$T/ui.log" | head -1)   # the launch key, when the app printed one
+TOK=$(curl -s "http://127.0.0.1:8791/${KEY:+?k=$KEY}" | sed -n 's/.*token: "\([^"]*\)".*/\1/p')
 H="X-Meshpool-Token: $TOK"; J="Content-Type: application/json"
+FAILS=0
+fail() { echo "  FAIL: $*"; FAILS=$((FAILS + 1)); }
+[ -n "$TOK" ] || fail "no API token from the app page (see $T/ui.log)"
 echo "harnesses: $(curl -s -H "$H" http://127.0.0.1:8791/api/harnesses | "$PY" -c 'import json,sys;print([(h["id"],h["available"]) for h in json.load(sys.stdin)["harnesses"]])')"
 echo "models: $(curl -s -H "$H" http://127.0.0.1:8791/api/models | "$PY" -c 'import json,sys;d=json.load(sys.stdin);print(len(d["models"]), d.get("error"))')"
 echo "connectors: $(curl -s -H "$H" http://127.0.0.1:8791/api/connectors | "$PY" -c 'import json,sys;print([c["id"] for c in json.load(sys.stdin)["connectors"]])')"
@@ -36,18 +41,24 @@ txt=[e["text"][:70] for e in ev if e["type"]=="assistant" and e.get("text")]
 err=[e["text"][:200] for e in ev if e["type"]=="error"]
 print("  model:",v["model"],"| tools:",tools,"| reply:",txt[-1:] ,"| errors:",err)'
   echo "  hello.py: $(cat "$T/proj/hello.py" 2>/dev/null || echo missing)"
+  grep -q "hello from meshpool" "$T/proj/hello.py" 2>/dev/null || fail "$1 did not write hello.py"
 }
-cp "$V4/report.pdf" "$T/proj/report.pdf"; cp "$V4/model.pbix" "$T/proj/model.pbix"
+# The document and OCR fixtures: the build folder's own copies when it has them, else made here (audit B10: the
+# 0.0.21 run had none, so every read printed "not found" and nothing failed)
+"$PY" "$(dirname "$0")/../../testkit/make_doc_fixtures.py" "$T/proj" > /dev/null || fail "could not make the document fixtures"
+for f in report.pdf model.pbix scan.pdf ru.png; do [ -f "$V4/$f" ] && cp "$V4/$f" "$T/proj/$f"; [ -f "$T/proj/$f" ] || fail "fixture $f is missing"; done
 docs() {  # harness: read a PDF and a Power BI file
   ID=$(curl -s -H "$H" -H "$J" -d "{\"workdir\":\"$T/proj\",\"harness\":\"$1\",\"mode\":\"auto\"}" http://127.0.0.1:8791/api/agent | "$PY" -c 'import json,sys;print(json.load(sys.stdin)["id"])')
   sleep 3; curl -s -H "$H" -H "$J" -d '{"text":"read the pdf"}' http://127.0.0.1:8791/api/agent/$ID/send > /dev/null
   for i in $(seq 1 90); do st=$(curl -s -H "$H" "http://127.0.0.1:8791/api/agent/$ID?since=100000" | "$PY" -c 'import json,sys;print(json.load(sys.stdin)["state"])'); [ "$st" = idle ] && [ $i -gt 2 ] && break; sleep 1; done
   curl -s -H "$H" "http://127.0.0.1:8791/api/agent/$ID?since=0" | "$PY" -c '
 import json,sys
+ok = 0
 for e in json.load(sys.stdin)["events"]:
-    if e["type"]=="tool_end": print("  ", e["name"], "->", str(e.get("output"))[:110].replace(chr(10)," "))'
+    if e["type"]=="tool_end":
+        ok += bool(e.get("ok")); print("  ", e["name"], "->", str(e.get("output"))[:110].replace(chr(10)," "))
+sys.exit(0 if ok else 1)' || fail "$1 read no document (no step worked)"
 }
-cp "$V4/scan.pdf" "$T/proj/scan.pdf"; cp "$V4/ru.png" "$T/proj/ru.png"
 echo "OCR (scanned PDF, Russian image) in the app's Python:"
 PYTHONPATH="$APP/Resources/app" MESHPOOL_HOME="$T/home" "$PY" -c "
 import time; from meshpool_harness import docread as D
@@ -100,3 +111,5 @@ sleep 95; curl -s -H "$H" http://127.0.0.1:8791/api/agent | "$PY" -c "import jso
 echo "models the mock saw: $(cut -d'"' -f4 "$T/mock.jsonl" | sort | uniq -c | tr '\n' ' ')"
 kill $UI $MOCK 2>/dev/null; sleep 1; pkill -f "$T/Meshpool.app" 2>/dev/null
 tail -3 "$T/home/runs/harness-logs/pi.log" 2>/dev/null
+echo "failures: $FAILS"
+exit $FAILS

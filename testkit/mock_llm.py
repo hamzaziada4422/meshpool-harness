@@ -16,14 +16,42 @@ LANDING_FIXED = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"
                  "<div style=\"max-width:100%\">Fresh bouquets every morning</div></body></html>\n")
 
 
+# The mock picks every tool from the list the request offers, never a name it assumes. 0.0.21 audit (B10): it called
+# write and bash, which meshpool Code (exec_command) and Auto (shell, apply_patch) do not have, and every step failed.
+def _run(names, cmd):
+    """A shell command in the tool set this chat offers: exec_command (meshpool Code), shell (Codex style, Auto),
+    bash or terminal (Hermes). None when no command tool is offered."""
+    if "exec_command" in names:
+        return ("tool", "exec_command", {"cmd": cmd})
+    if "shell" in names:
+        return ("tool", "shell", {"command": ["bash", "-lc", cmd]})
+    if "bash" in names:
+        return ("tool", "bash", {"command": cmd})
+    if "terminal" in names:
+        return ("tool", "terminal", {"command": cmd})
+    return None
+
+
 def _write(names, path, content):
-    """A file write in the tool set this chat offers: write_file (classic), apply_patch (Codex-style lanes) or write."""
+    """A file write in the tool set this chat offers: write_file (classic), apply_patch (Codex-style lanes), write,
+    or a command tool (a here-document). A plain reply that says so when none is offered."""
     if "write_file" in names:
         return ("tool", "write_file", {"path": path, "content": content})
     if "apply_patch" in names:
         body = "".join("+" + ln + "\n" for ln in content.splitlines())
         return ("tool", "apply_patch", {"input": f"*** Begin Patch\n*** Add File: {path}\n{body}*** End Patch\n"})
-    return ("tool", "write", {"path": path, "content": content})
+    if "write" in names:
+        return ("tool", "write", {"path": path, "content": content})
+    run = _run(names, f"cat > '{path}' <<'MOCK_EOF'\n{content}{'' if content.endswith(chr(10)) else chr(10)}MOCK_EOF")
+    return run or ("text", f"I could not write {path}: no tool that writes files was offered.")
+
+
+def _read(names, path):
+    """A file read in the tool set this chat offers, or None."""
+    for n in ("read_file", "read"):
+        if n in names:
+            return ("tool", n, {"path": path})
+    return None
 
 
 GOAL_RUBRIC = {"criteria": [
@@ -128,10 +156,8 @@ def plan(messages, tools):
         step = len([m for m in messages[lu + 1:] if m["role"] == "tool"])
         review = "look at what you made" in lt
         page = LANDING_FIXED if review else LANDING_BUGGY
-        if step == 0 and "exec_command" in names and not names & {"write_file", "apply_patch", "write"}:
-            return ("tool", "exec_command", {"cmd": "cat > index.html <<'EOF'\n" + page + "EOF"})   # a Code chat
         if step == 0:
-            return _write(names, "index.html", page)
+            return _write(names, "index.html", page)            # a Code chat: exec_command and a here-document
         return ("text", "Fixed the wide banner and the script error. The landing page is index.html."
                 if review else "Made the landing page: index.html.")
     if "big job demo" in str(messages[-1].get("content", "")).lower() or any("big job demo" in str(m.get("content", "")).lower() for m in messages if m["role"] == "user"):
@@ -209,22 +235,12 @@ def plan(messages, tools):
         return ("text", "Fetched the slow page.")
     if "count slowly" in u:                               # a command that prints over a few seconds (live output)
         cmd = "for i in 1 2 3 4 5 6; do echo tick $i; sleep 1; done"
-        if step == 0 and "bash" in names:
-            return ("tool", "bash", {"command": cmd})
-        if step == 0 and "exec_command" in names:          # a Code chat since 0.0.16
-            return ("tool", "exec_command", {"cmd": cmd})
-        if step == 0 and "shell" in names:                 # a Code chat: Codex's shell tool
-            return ("tool", "shell", {"command": ["bash", "-lc", cmd]})
+        if step == 0 and _run(names, cmd):                 # exec_command, shell, bash or terminal: what is offered
+            return _run(names, cmd)
         return ("text", "Counted.")
     if "long task" in u and "stopped your previous request" not in u:
-        if step == 0 and "bash" in names:
-            return ("tool", "bash", {"command": "sleep 25; echo slept"})
-        if step == 0 and "terminal" in names:
-            return ("tool", "terminal", {"command": "sleep 25; echo slept"})
-        if step == 0 and "shell" in names:
-            return ("tool", "shell", {"command": ["bash", "-lc", "sleep 25; echo slept"]})
-        if step == 0 and "exec_command" in names:        # Codex 0.171 replica: every code chat since 0.0.16
-            return ("tool", "exec_command", {"cmd": "sleep 25; echo slept"})
+        if step == 0 and _run(names, "sleep 25; echo slept"):
+            return _run(names, "sleep 25; echo slept")
         return ("text", "Long task finished.")
     if "say hello in french" in u:                      # a skill's instructions reached the model (Pi, ACP agents)
         return ("text", "Bonjour! (the claude-skill instructions were applied)")
@@ -255,14 +271,14 @@ def plan(messages, tools):
             return ("tool", sc, {})
         return ("text", "Computer use: " + (done[-1]["content"][:300] if done else "no computer tool"))
     if "read the pdf" in u:
-        if "exec_command" in names and not names & {"read", "read_file"}:
+        if not _read(names, "report.pdf") and _run(names, "true"):
             # Codex 0.171 replica (every code chat since 0.0.16): no document reader, so its one command tool reads it
             if step == 0:
-                return ("tool", "exec_command", {"cmd": "python3 -c \"import re; d=open('report.pdf','rb').read(); "
-                                                        "print('Pages:', len(re.findall(rb'/Type\\s*/Page\\b', d)))\""})
+                return _run(names, "python3 -c \"import re; d=open('report.pdf','rb').read(); "
+                                   "print('Pages:', len(re.findall(rb'/Type\\s*/Page\\b', d)))\"")
             return ("text", "Read: " + done[-1]["content"][-120:].replace("\n", " "))
-        if step == 0:
-            return ("tool", "read_file" if "read_file" in names else "read", {"path": "report.pdf"})
+        if step == 0 and _read(names, "report.pdf"):
+            return _read(names, "report.pdf")
         rd = next((n for n in names if n.endswith("read_document")), None)
         if rd and step <= 3 and not any("Page" in m["content"] or "page" in m["content"] for m in done[1:]):
             return ("tool", rd, {"path": "model.pbix" if step == 1 else "report.pdf"})
@@ -274,28 +290,23 @@ def plan(messages, tools):
     if "think out loud" in u:                             # streamed reasoning_content before the answer
         return ("text", "THINK:I should answer briefly.|Done thinking.")
     if "hello" in u:
-        if "exec_command" in names and not names & {"apply_patch", "write_file", "write", "bash"}:
+        if "exec_command" in names and not names & {"apply_patch", "write_file", "write"}:
             # Codex 0.171 replica (every code chat since 0.0.16): one command tool writes and runs the file
             if step == 0:
                 return ("tool", "exec_command", {"cmd": "printf \"print('hello from meshpool')\\n\" > hello.py && "
                                                         "(python3 hello.py || python hello.py)"})
             return ("text", "I created **hello.py** and ran it. Output:\n```\n" + done[-1]["content"][-60:] + "\n```")
-        codex = "apply_patch" in names and "write_file" not in names      # Codex-style lane: apply_patch + shell
-        if step == 0:
-            if codex:
-                return ("tool", "apply_patch", {"input": "*** Begin Patch\n*** Add File: hello.py\n+print('hello from meshpool')\n*** End Patch\n"})
-            return ("tool", "write_file" if "write_file" in names else "write", {"path": "hello.py", "content": "print('hello from meshpool')\n"})
+        if step == 0:                                    # write_file, apply_patch, write or a command tool
+            return _write(names, "hello.py", "print('hello from meshpool')\n")
         if step == 1:
-            if codex and "shell" in names:
-                return ("tool", "shell", {"command": ["bash", "-lc", "python3 hello.py || python hello.py"]})
-            sh = "bash" if "bash" in names else "terminal" if "terminal" in names else "bash"   # Hermes: terminal
-            return ("tool", sh, {"command": "python3 hello.py || python hello.py"})
+            run = _run(names, "python3 hello.py || python hello.py")     # exec_command, shell, bash or terminal
+            if run:
+                return run
+            return ("text", "I created **hello.py**, but no tool to run commands was offered, so I did not run it.")
         return ("text", "I created **hello.py** and ran it. Output:\n```\n" + done[-1]["content"][-60:] + "\n```")
     if "finish" in u or "harness" in u:                 # one-shot harness engines: call finish
-        if step == 0 and "bash" in names:
-            return ("tool", "bash", {"command": "echo 42"})
-        if step == 0 and "exec_command" in names and "finish" not in names:
-            return ("tool", "exec_command", {"cmd": "echo 42"})
+        if step == 0 and _run(names, "echo 42") and ("finish" not in names or "bash" in names):
+            return _run(names, "echo 42")
         if "finish" in names:
             return ("tool", "finish", {"answer": "The answer is 42.", "evidence": ["echo 42"]})
         return ("text", "The answer is 42.")
@@ -365,4 +376,5 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush()
 
 
-ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+if __name__ == "__main__":                       # importable: a test can ask plan() which tool it would call
+    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
