@@ -203,7 +203,7 @@ def check_goals(tasks) -> list[dict]:
             tasks = json.loads(tasks)
         except ValueError:
             tasks = [{"goal": tasks}]
-    rows, seen = [], set()
+    rows, seen, seen_ids = [], set(), set()
     for t in tasks or []:
         t = {"goal": t} if isinstance(t, str) else t
         if not isinstance(t, dict):
@@ -231,10 +231,14 @@ def check_goals(tasks) -> list[dict]:
                "title": str(t.get("title") or goal.splitlines()[0])[:80],
                "agent": str(t.get("agent") or "").strip(),         # a saved sub-agent by name (agents/*.md)
                "id": str(t.get("id") or "").strip()[:60],
-               "depends_on": [str(d).strip() for d in deps if str(d).strip()],
+               "depends_on": [str(d).strip()[:60] for d in deps if str(d).strip()],
                "done_when": str(t.get("done_when") or "").strip()[:2000]}
         key = json.dumps([row["goal"], row["context"], row["schema"], row["agent"], row["id"], row["depends_on"],
                           row["done_when"]], sort_keys=True, default=str)
+        if row["id"]:
+            if row["id"] in seen_ids:
+                raise ValueError(f"Two tasks have the id {row['id']!r}. Give each task its own id.")
+            seen_ids.add(row["id"])
         if key in seen:                                 # an identical request in the same batch runs once
             continue
         seen.add(key)
@@ -614,7 +618,7 @@ class Delegation:
                 rec["status"], rec["exit"] = "failed", "error"
             else:
                 rec["status"], rec["exit"] = "completed", "completed"
-            if row.get("done_when") and rec["status"] == "completed" and not stopped:
+            if row.get("done_when") and rec["status"] == "completed" and rec.get("exit") == "completed" and not stopped:
                 reply = self._done_check(a, row, rec, reply, cfg_steps0)
             if not reply.strip():                         # stopped or failed: what it had written so far
                 reply = next((m.get("content") for m in reversed(a.messages) if m.get("role") == "assistant"
@@ -645,36 +649,62 @@ class Delegation:
                 rec["steps"] = sum(1 for m in a.messages if m.get("role") == "assistant")
         return self._entry(sid, rec)
 
-    def _run_check(self, a, cmd: str):
+    def _halted(self, a, rec) -> bool:
+        return bool(self.stopped or rec.get("stop") or getattr(a, "_stop", False))
+
+    def _run_check(self, a, cmd: str, rec: dict):
         """(passed, output) for a done check run as the sub-agent's own command (its folder, its permissions: a
-        sub-agent cannot ask, so a command that needs a yes is not run). passed is None when it could not run."""
+        sub-agent cannot ask, so a command that needs a yes is not run). passed is None when it did not run or was
+        stopped: Stop or the time limit is never a failed check."""
+        from meshpool_harness.agent import core as K
+        if self._halted(a, rec):
+            return None, "not run: the sub-agents were stopped"
         if "bash" not in a._tool_names():
             return None, "not run: sub-agents here cannot run commands (Settings, sub-agent access)"
-        out = str(a._run_tool({"id": f"done-check-{uuid.uuid4().hex[:6]}", "type": "function",
-                               "function": {"name": "bash", "arguments": json.dumps({"command": cmd})}}) or "")
+        try:
+            out = str(a._run_tool({"id": f"done-check-{uuid.uuid4().hex[:6]}", "type": "function",
+                                   "function": {"name": "bash", "arguments": json.dumps({"command": cmd})}}) or "")
+        except K.Interrupted:
+            return None, "not run: the sub-agents were stopped"
+        if self._halted(a, rec):
+            return None, "not finished: the sub-agents were stopped while it ran"
         m = re.search(r"\[exit (-?\d+)\]", out)
         if not m:
-            return None, "not run: " + out.strip()[:600]
+            return None, ("not run: a sub-agent cannot ask for approval, and this command needs it (the user can run "
+                          "it, or turn on Settings, Sub-agents approve their own actions)")
         return m.group(1) == "0", out.strip()[-1500:]
 
     def _done_check(self, a, row: dict, rec: dict, reply: str, steps0: int) -> str:
-        """The task's done_when command after its report; one more try with the output when it fails."""
-        passed, out = self._run_check(a, row["done_when"])
-        tries = 0
+        """The task's done_when command after its report; one more try with the output when it fails. A task with
+        an output schema keeps its reply as JSON: the result goes in done_check, never into the reply."""
+        passed, out = self._run_check(a, row["done_when"], rec)
+        runs = 0 if out.startswith("not run") else 1
         used = sum(1 for m in a.messages if m.get("role") == "assistant")
-        if passed is False and used < steps0 and not (self.stopped or rec.get("stop")):
-            tries = 1
+        if passed is False and used < steps0 and not self._halted(a, rec):
             a.max_steps = steps0 - used
-            reply = a.send("The done check for this task failed. Command: " + row["done_when"] + "\nOutput:\n"
-                           + out[-3000:] + "\nFix it so the command exits 0, then report again.") or reply
-            if not (a._stop or rec.get("stop")):
-                passed, out = self._run_check(a, row["done_when"])
-        rec["done_check"] = {"command": row["done_when"], "passed": passed, "tries": tries + 1, "output": out[-600:]}
+            fixed = a.send("The done check for this task failed. Command: " + row["done_when"] + "\nOutput:\n"
+                           + out[-3000:] + "\nFix it so the command exits 0, then report again."
+                           + (" Your reply must still be only JSON matching the output schema." if row["schema"]
+                              else "")) or ""
+            if fixed.strip():
+                reply = fixed
+                if row["schema"]:                         # the new reply answers to the contract too
+                    errs = self._check(reply, row["schema"])
+                    rec["schema_valid"], rec["schema_errors"] = not errs, errs
+            if not self._halted(a, rec):
+                passed, out = self._run_check(a, row["done_when"], rec)
+                runs += 0 if out.startswith("not") else 1
+            else:
+                passed, out = None, "not finished: the sub-agents were stopped"
+        rec["done_check"] = {"command": row["done_when"], "passed": passed, "tries": runs, "output": out[-600:]}
         if passed is False:
             rec["status"], rec["exit"] = "failed", "done_check_failed"
-            reply = (reply or "").rstrip() + ("\n\nDone check FAILED (" + row["done_when"] + "):\n" + out[-800:])
-        elif passed is None:
-            reply = (reply or "").rstrip() + "\n\nDone check " + out[:300]
+        if row["schema"]:
+            return reply
+        if passed is False:
+            return (reply or "").rstrip() + ("\n\nDone check FAILED (" + row["done_when"] + "):\n" + out[-800:])
+        if passed is None:
+            return (reply or "").rstrip() + "\n\nDone check " + out[:300]
         return reply
 
     @staticmethod
@@ -802,7 +832,7 @@ class Delegation:
                     deps = [ids[d] for d in self.rows[i].get("depends_on") or []]
                     bad = [d for d in deps if not _finished(by_index.get(d))]
                     if bad or self.stopped:
-                        e = self._skipped(i, bad, by_index)
+                        e = self._skipped(i, [] if self.stopped else bad, by_index)   # a stop is not a failure
                         by_index[i] = e
                         results.append(e)
                     else:
@@ -816,8 +846,8 @@ class Delegation:
                 self._apply(got)                         # the next steps see these changes in the project
                 for e in got:
                     by_index[e["task_index"]] = e
-                results += got
                 futs = []
+                results += got
         except BaseException:                            # Ctrl+C in the terminal agent: stop them all, wait, go on
             self.stop_all("Stop")
             while True:
@@ -827,7 +857,14 @@ class Delegation:
                 except BaseException:  # noqa: BLE001 - a second Ctrl+C while they stop: keep waiting (about 1 s)
                     continue
             self.why = "Ctrl+C"
-            self.partial = self._result(results + [f.result() for f in futs if f.done() and not f.exception()])
+            got = {e["task_index"]: e for e in results}
+            for f in futs:
+                if f.done() and not f.exception():
+                    got.setdefault(f.result()["task_index"], f.result())
+            for i in range(len(self.rows)):               # steps of later waves never started: say so
+                if i not in got and not any(r.get("index") == i for r in self.children.values()):
+                    got[i] = self._skipped(i, [], {})
+            self.partial = self._result(list(got.values()))
             self._drop_copies()                           # unapplied work stays on its branch
             raise
         finally:
@@ -842,7 +879,9 @@ class Delegation:
             out["note"] = f"The sub-agents were stopped by {self.why}; unfinished parts report what they had."
         skipped = [r for r in results if r["status"] == "skipped"]
         failed = [r for r in results if r["status"] in ("failed", "error") or r.get("changes_applied") is False]
-        if skipped or (failed and any(r.get("depends_on") for r in self.rows)):
+        if skipped and not failed and getattr(self, "why", ""):
+            pass                                          # only a stop: the note above says so
+        elif skipped or (failed and any(r.get("depends_on") for r in self.rows)):
             out["note"] = ((out.get("note") or "") + f" {len(failed)} step(s) did not finish and {len(skipped)} step(s) "
                            "that depend on them were not started. Replan: fix what failed (the reports say why), then "
                            "call delegate_task again with the steps that are left, or do them yourself.").strip()
@@ -859,9 +898,10 @@ class Delegation:
         else:
             text = "Not started: the sub-agents were stopped."
         self.parent.emit({"type": "subagent", "delegation": self.id, "sid": sid, "index": index,
-                          "count": len(self.rows), "title": row["title"], "kind": "done", "status": "skipped",
-                          "text": text[:160]})
-        return {"task_index": index, "subagent_id": sid, "goal": row["goal"][:200], "status": "skipped",
+                          "count": len(self.rows), "title": row["title"], "kind": "done",
+                          "status": "skipped" if bad else "interrupted", "text": text[:160]})
+        return {"task_index": index, "subagent_id": sid, "goal": row["goal"][:200],
+                "status": "skipped" if bad else "interrupted",
                 "exit_reason": "dependency_failed" if bad else "interrupted", "summary": text, "truncated": False,
                 "duration_seconds": 0.0, "steps": 0, "tokens": {"input": 0, "output": 0}, "files_written": [],
                 "tool_trace": []}
@@ -877,8 +917,9 @@ class Delegation:
 
 def _finished(e: dict | None) -> bool:
     """A step its dependents can build on: it reported normally, its done check did not fail, its changes applied."""
+    dc = e.get("done_check") if e else None
     return bool(e) and e["status"] == "completed" and e.get("exit_reason") == "completed" \
-        and (e.get("done_check") or {}).get("passed") is not False and e.get("changes_applied") is not False
+        and (dc is None or dc.get("passed") is True) and e.get("changes_applied") is not False
 
 
 def _why_unfinished(e: dict | None) -> str:
@@ -888,6 +929,8 @@ def _why_unfinished(e: dict | None) -> str:
         return "finished, but its changes could not be applied"
     if (e.get("done_check") or {}).get("passed") is False:
         return "failed its done check"
+    if e.get("done_check") and e["done_check"].get("passed") is None:
+        return "could not be checked (its done check " + str(e["done_check"].get("output") or "")[:120] + ")"
     return f"ended as {e['status']} ({e.get('exit_reason')})"
 
 

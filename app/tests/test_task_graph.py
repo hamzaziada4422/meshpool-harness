@@ -161,3 +161,62 @@ def test_a_done_check_that_cannot_run_is_noted_not_failed(monkeypatch, _env):
     out, ok = D.run_tool(a, {"tasks": [{"goal": "Read the code and list modules", "done_when": "true"}]})
     r = _data(out)["results"][0]
     assert r["status"] == "completed" and r["done_check"]["passed"] is None and "cannot run commands" in r["done_check"]["output"]
+
+
+# ---------- second review of step 2 ----------------------------------------------------------------------------------
+def test_stop_while_a_done_check_runs_is_not_a_failed_check(monkeypatch, _env):
+    _fake(monkeypatch, lambda b: _msg("report written"))
+    a = K.Agent(str(_env), mode="auto")
+    box = {}
+    orig = D.Delegation._run_check
+
+    def stop_during(self, ag, cmd, rec):
+        self.stop_all("Stop")                        # Stop lands while the check runs
+        return orig(self, ag, cmd, rec)
+    monkeypatch.setattr(D.Delegation, "_run_check", stop_during)
+    out, ok = D.run_tool(a, {"tasks": [{"goal": "Run the long build and report", "id": "b", "done_when": "sleep 5"},
+                                       {"goal": "Write the release notes after it", "depends_on": ["b"]}]})
+    r = _data(out)["results"]
+    assert r[0]["status"] == "completed" and r[0]["done_check"]["passed"] is None
+    assert "stopped" in r[0]["done_check"]["output"] and "FAILED" not in out
+    assert r[1]["status"] == "interrupted"            # a stop, not a failure to replan
+    assert "Replan" not in out
+
+
+def test_a_schema_task_keeps_its_json_reply_with_a_done_check(monkeypatch, _env):
+    monkeypatch.setenv("MH_SUBAGENT_ACCESS", "read")          # the check cannot run: nothing is added to the JSON
+    _fake(monkeypatch, lambda b: _msg('{"count": 3}'))
+    a = K.Agent(str(_env), mode="auto")
+    out, _ = D.run_tool(a, {"tasks": [{"goal": "Count the modules in src and answer in JSON",
+                                       "output_schema": {"type": "object", "required": ["count"],
+                                                         "properties": {"count": {"type": "integer"}}},
+                                       "done_when": "true"}]})
+    r = _data(out)["results"][0]
+    assert r["schema_valid"] is True and r["done_check"]["passed"] is None
+    assert "Done check" not in out.split("```json")[0]                        # the reply stays the JSON alone
+
+
+def test_a_check_that_needs_approval_holds_the_next_step_and_says_why(monkeypatch, _env):
+    started = []
+
+    def child(body):
+        started.append(_goal(body)[:20])
+        return _msg("done")
+    _fake(monkeypatch, child)
+    a = K.Agent(str(_env), mode="ask", approve=lambda *x: ("no", ""))
+    out, _ = D.run_tool(a, {"tasks": [{"goal": "Fix the failing unit tests", "id": "fix", "done_when": "rm -rf build"},
+                                      {"goal": "Write the changelog entry for it", "depends_on": ["fix"]}]})
+    r = _data(out)["results"]
+    assert r[0]["done_check"]["passed"] is None and "cannot ask for approval" in r[0]["done_check"]["output"]
+    assert r[1]["status"] == "skipped" and "could not be checked" in out
+    assert "Write the changelog" not in " ".join(started)
+    assert "user denied" not in out.lower()
+
+
+def test_two_identical_tasks_with_one_id_are_refused_and_long_ids_match():
+    with pytest.raises(ValueError, match="Two tasks"):
+        D.check_goals([{"goal": "Write the parser module", "id": "p"}, {"goal": "Write the parser module", "id": "p"}])
+    long = "x" * 80
+    rows = D.check_goals([{"goal": "Write the parser module", "id": long},
+                          {"goal": "Write the lexer module", "depends_on": [long]}])
+    assert D.waves(rows) == [[0], [1]]
