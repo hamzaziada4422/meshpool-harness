@@ -15,7 +15,7 @@ from pathlib import Path
 from meshpool_harness import config as C
 from meshpool_harness.agent import brand as B
 
-KEY_URL = "https://meshpool.ai"
+KEY_URL = "https://meshpool.ai/auth/signup"          # new users sign up there and create a key
 STEPS = 3
 
 
@@ -171,7 +171,7 @@ def _key_step(st, header: bool, n: int | None, custom: bool) -> bool:
         os.environ["MH_API_VERSION"] = ver if kind in ("azure-classic", "azure-foundry") else ""
         _p()
     else:
-        _p(f"  No key yet? Get one at {st.blue(KEY_URL)} and run every model 20% cheaper.")
+        _p(f"  No key yet? Sign up at {st.blue(KEY_URL)}. Every model runs 10 to 20% below provider list prices.")
         _p(st.dim("  Press Enter with nothing typed to open it."))
         _p()
     reset = {}
@@ -313,7 +313,7 @@ def provider_step(st, n: int = 1) -> bool:
     sign-in also works."""
     _step(st, n, "Choose how Meshpool runs", "You can change this any time with `meshpool setup`.")
     from meshpool_harness import harnesses as HR
-    opts = [("meshpool", "Meshpool API key", "recommended: every model on one key, 20% cheaper"),
+    opts = [("meshpool", "Meshpool API key", "recommended: every model on one key, 10 to 20% below provider list prices"),
             ("custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider"),
             ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for Meshpool's agents, "
                                                 "Pi, Hermes and Codex")]

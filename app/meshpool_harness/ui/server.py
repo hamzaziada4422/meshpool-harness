@@ -241,6 +241,24 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
             "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
 
 
+def _key_refused(which: str, base: str, key: str) -> str:
+    """A refused key (401) in first-run setup, in two short sentences for the choice the user made (CXO U-OB4): the
+    meshpool key never names another provider's address, and another provider's never names meshpool's."""
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import endpoint as EP
+    owner = EP.key_owner(key)
+    label = EP.CAPS.get(owner, {}).get("label", owner.title()) if owner else ""
+    art = "an" if label[:1].lower() in "aeiou" else "a"
+    if which == "meshpool":
+        if label:
+            return f"This looks like {art} {label} key. Choose Another API key for it, or paste your meshpool key."
+        return "meshpool did not accept this key. Check that you pasted all of it and that it has not expired."
+    host = PV.host(base) or "This provider"
+    if label and EP.detect(base) != owner:
+        return f"This looks like {art} {label} key, so {host} refused it. Use {label}'s address, or that provider's key."
+    return f"{host} did not accept this key. Check that it is the key for this provider and that you pasted all of it."
+
+
 def onboard(body: dict) -> dict:
     """First-run key setup in one step: check the key (the typed address normalised, the /v1 variant tried when the
     first answers 404), and only when it works write the key, the address, the model and the provider in ONE write."""
@@ -266,7 +284,9 @@ def onboard(body: dict) -> dict:
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok"):
-        return {"ok": False, "detail": r.get("detail") or "The check failed.", "endpoint": used}
+        detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
+        return {"ok": False, "detail": detail or r.get("detail") or "The check failed.", "endpoint": used,
+                "status": r.get("status", 0)}
     vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" else "",   # default: no saved address
             **HR.provider_values(which)}
     if which == "custom":

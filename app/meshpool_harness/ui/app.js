@@ -3601,13 +3601,16 @@ async function renderSection(sec) {
 }
 
 /* ================================== first run ================================== */
-// Three steps when the model step is shown; two when Meshpool already had a key, so a fresh start says step 1.
-const onbSteps = n => { const t = store("onbFull") ? 3 : 2, k = n - 3 + t; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
+// Two steps when the model step is shown; one (and no step line) when meshpool already had a key. Importing from other
+// apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
+const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
-const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 20% cheaper."],
+const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
   ["custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
+// meshpool's own pages: a new user signs up for a key, an accepted key is topped up after signing in, and the prices.
+const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";
 function showOnboarding() {
   if ($("#onb")) return;
   store("onbFull", 1);
@@ -3617,7 +3620,7 @@ function showOnboarding() {
     ${onbSteps(1)}<h1>Choose what meshpool runs on</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
     <div class="scope prov" role="radiogroup" aria-label="What meshpool runs on">${PROVIDERS.filter(p => p[0] !== "chatgpt" || !chatgptSignInGone()).map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
     <div id="oKeyBox">
-      <p class="credit" id="oCredit">No key yet? <a href="https://meshpool.ai" target="_blank" rel="noopener">Get one at meshpool.ai</a></p>
+      <p class="credit" id="oCredit">No key yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">Sign up at meshpool.ai</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
       <label class="field" id="oBaseF" style="max-width:none" hidden><span>Provider address (base URL)</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
       <label class="field" id="oModelF" style="max-width:none" hidden><span>Model</span><input id="oModel" spellcheck="false" placeholder="gpt-4.1-mini"></label>
       <label class="field" style="max-width:none"><span>API key</span><span class="keyrow"><input id="oKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="oShow" type="button">Show</button></span></label>
@@ -3664,7 +3667,7 @@ function showOnboarding() {
     const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = "Signed in."; return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
     setTimeout(tick, 3000);
   };
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o); };
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o, {keyOk: prov === "meshpool"}); };
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = "Sign in first."; return; }
@@ -3703,8 +3706,8 @@ async function contextPanel(box, opts = {}) {
     <p class="muted">It all stays on this computer.</p>
     <ol class="ctx-steps">
       <li><b>Bring in chats from ChatGPT or Claude (export file)</b>
-        <div class="ctx-acts">${links.map(l => `<button class="btn" data-ext="${esc(l.url)}">1. Get your ${esc(l.name)} export</button>`).join("")}</div>
-        <div class="dropzone" id="ctxDrop" tabindex="0" role="button">2. Drop the export file here<input type="file" id="ctxZip" accept=".zip" hidden></div></li>
+        <div class="ctx-acts">${links.map(l => `<button class="btn" data-ext="${esc(l.url)}">Get your ${esc(l.name)} export</button>`).join("")}</div>
+        <div class="dropzone" id="ctxDrop" tabindex="0" role="button">Then drop the export file here<input type="file" id="ctxZip" accept=".zip" hidden></div></li>
       ${srcs.length ? `<li><b>On this computer</b>
         ${srcs.map(([k, v]) => `<span class="ctx-src"><span>${esc(v.name)} <small class="muted">${n(v.found)} session${v.found === 1 ? "" : "s"}</small></span><button class="btn" data-local="${esc(k)}" ${v.imported >= v.found ? "disabled" : ""}>${v.imported >= v.found ? "Imported" : "Import"}</button></span>`).join("")}</li>` : ""}
       <li><b>What an assistant knows about you</b>
@@ -3861,8 +3864,14 @@ async function importPanel(box, onDone) {
   };
 }
 
-/* Permissions up front: one step on first launch (and once after an update) that asks for everything at once. */
-function permStep(host) {
+/* Where meshpool can work: the last onboarding step (and, once after an update, a step of its own). "Start without a
+   folder" is chosen from the start, as the safest choice; the whole home folder comes last, quieter, with its risk said
+   (CXO U-OB5, U-OB6). macOS permissions are not asked for here, all at once: the Mac asks for each one the first time
+   its feature needs it (folders when an agent opens them, Screen Recording and Accessibility when computer use starts,
+   Automation when an agent controls another app), and Settings, Permissions lists them (U-OB7). Importing from other
+   apps is one optional link, not a step (U-OB9). opts.keyOk: a meshpool key was just accepted (U-OB3). */
+const SCOPE_LATER = "Add your own folders any time from the sidebar.";
+function permStep(host, opts = {}) {
   const o = host || Object.assign(document.createElement("div"), {className: "onb", id: "onb"});
   if (!host) { if ($("#onb")) return; document.body.appendChild(o); }
   store("permsAsked", 1); store("onbStep", 2);
@@ -3870,57 +3879,67 @@ function permStep(host) {
   let card = $("#onbPerm", o);
   if (!card) { card = document.createElement("div"); card.className = "onb-card"; card.id = "onbPerm"; o.appendChild(card); }
   card.hidden = false;
+  const mine = () => S.pj.filter(q => q.link?.type === "folder" && q.pinned);
+  let chosen = mine().length ? "pick" : "later";
+  const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings → Permissions.</p>
-    <div class="scope" role="radiogroup" aria-label="Where meshpool can work">
-      <button class="scopeopt" data-scope="pick" role="radio"><b>Folders I choose</b><small>Add one or more folders now.</small></button>
-      <button class="scopeopt" data-scope="home" role="radio"><b>My whole home folder</b><small>Documents, Desktop, Downloads and everything else in your user folder.</small></button>
-      <button class="scopeopt" data-scope="later" role="radio"><b>Start without a folder</b><small>Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.</small></button>
+    ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
+    ${opts.keyOk ? `<p class="credit" id="oKeyOk">Key accepted. <a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit or manage your account at meshpool.ai</a></p>` : ""}
+    <div class="scope rows" role="radiogroup" aria-label="Where meshpool can work">
+      ${opt("later", "Start without a folder", "Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.")}
+      ${opt("pick", "Folders I choose", "Add one or more folders now.")}
+      ${opt("home", "My whole home folder", "Documents, Desktop, Downloads and everything else in your user folder.", `<small class="risk">Agents can read and change all of it.</small>`)}
     </div><div class="res" id="oScope"></div>
-    <div id="oPermH"><h3 class="onb-h">What meshpool can do</h3>
-    <ul class="rows2" id="oPerms"></ul></div></div>
-    <div class="onb-go"><button class="bigbtn" id="oAll">Allow all</button><button class="btn" id="oDone">Continue</button></div>`;
-  const draw = async body => {
+    <div id="oPermH" hidden><h3 class="onb-h">What meshpool can do</h3>
+    <ul class="rows2" id="oPerms"></ul></div>
+    ${mac ? `<p class="credit" id="oPermLater">Your Mac asks for each permission the first time a feature needs it, such as screen access for computer use. You can see them all in Settings, Permissions.</p>` : ""}</div>
+    <div class="onb-go"><button class="bigbtn" id="oDone">Start using meshpool</button><span class="sp"></span><button class="linkbtn" id="oImp">Import (optional)</button></div>`;
+  const draw = async () => {           // Windows and Linux: what is set up, to read; nothing is asked for here
+    if (mac) return;
     try {
-      const r = await post("/api/permissions", body || {});
+      const r = await post("/api/permissions", {});
       const rows = r.rows.filter(x => x.id !== "automation");
-      $("#oPerms", card).innerHTML = rows.map(x => `<li><span class="tg"><b>${esc(x.name)}</b><small>${esc(x.why)}</small></span>${x.ok ? `<span class="badge added">Allowed</span>` : mac || x.id === "notifications" ? `<button class="btn" data-p="${esc(x.id)}">${x.id === "disk" ? "Open settings" : "Allow"}</button>` : `<span class="badge">Not found</span>`}</li>`).join("") || (r.note ? `<li class="pnote">${esc(r.note)}</li>` : "");
-      $$("[data-p]", card).forEach(x => x.onclick = () => draw({id: x.dataset.p}));
-      const needs = rows.some(x => !x.ok && (mac || x.id === "notifications"));
-      $("#oAll", card).hidden = !needs; $("#oPermH", card).hidden = !rows.length && !r.note;
-      $("#oDone", card).className = needs ? "btn" : "bigbtn";
+      $("#oPerms", card).innerHTML = rows.map(x => `<li><span class="tg"><b>${esc(x.name)}</b><small>${esc(x.why)}</small></span>${x.ok ? `<span class="badge added">Allowed</span>` : `<span class="badge">Not found</span>`}</li>`).join("") || (r.note ? `<li class="pnote">${esc(r.note)}</li>` : "");
+      $("#oPermH", card).hidden = !rows.length && !r.note;
     } catch (e) { /* the step still works without the list */ }
   };
+  const mark = id => { chosen = id; $$("[data-scope]", card).forEach(y => y.setAttribute("aria-checked", String(y.dataset.scope === id))); };
   $$("[data-scope]", card).forEach(x => x.onclick = async () => {
-    $$("[data-scope]", card).forEach(y => y.setAttribute("aria-checked", "false"));      // selected only once it has happened
-    const res = $("#oScope", card);
+    const res = $("#oScope", card), was = chosen;
     try {
       if (x.dataset.scope === "pick") {     // the folder becomes a project: in the sidebar, the picker, and new chats work in it
         const r = await pickProject({project: true, noHome: true}), p = r?.pid && S.pj.find(q => q.id === r.pid);
         if (p) { newThread(); }
-        const mine = S.pj.filter(q => q.link?.type === "folder" && q.pinned);
-        x.setAttribute("aria-checked", String(mine.length > 0));
-        res.className = mine.length ? "res ok" : "res"; res.textContent = mine.length ? `Added ${mine.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : mine[0].name}. Add more any time with Add a folder in the sidebar.` : "No folder added yet.";
+        const m = mine();
+        mark(m.length ? "pick" : was);      // a closed picker leaves the earlier choice selected
+        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? `Added ${m.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : m[0].name}. Add more any time with Add a folder in the sidebar.` : "No folder added yet.";
       }
-      else if (x.dataset.scope === "home") { const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); x.setAttribute("aria-checked", "true"); res.className = "res ok"; res.textContent = "meshpool can work anywhere in your home folder. It asks before deleting files, using the internet or installing anything."; }
-      else { x.setAttribute("aria-checked", "true"); res.className = "res"; res.textContent = "Add your own folders any time from the sidebar."; }
-      if (mac && x.dataset.scope !== "later") draw({id: "folders"});
+      else if (x.dataset.scope === "home") {
+        const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); mark("home"); res.className = "res ok"; res.textContent = "meshpool can work anywhere in your home folder. It asks before deleting files, using the internet or installing anything.";
+        if (mac) post("/api/permissions", {id: "folders"}).catch(() => {});      // the feature is used now: the Mac asks for those folders once
+      }
+      else { mark("later"); res.className = "res"; res.textContent = SCOPE_LATER; }
     } catch (e) { res.className = "res bad"; res.textContent = e.message; }
+    res.scrollIntoView?.({block: "nearest"});      // a short window: the line under the choices is never left under the fold
   });
-  $("#oAll", card).onclick = async () => { $("#oAll", card).disabled = true; await draw({id: "all"}); $("#oAll", card).disabled = false; $("#oAll", card).textContent = "Ask again"; };
-  if (window._permVis) document.removeEventListener("visibilitychange", window._permVis);
-  window._permVis = () => { if (!document.hidden && $("#onbPerm")) draw(); };
-  document.addEventListener("visibilitychange", window._permVis);
-  $("#oDone", card).onclick = () => setupStep(o, card);
-  if (!S.projects.length) { $("#oScope", card).className = "res"; $("#oScope", card).textContent = "Click Folders I choose to pick a folder now. You can add more any time from the sidebar."; }   // nothing looks chosen until a folder is added
+  $("#oDone", card).onclick = () => endOnboarding(o);
+  $("#oImp", card).onclick = () => setupStep(o, card);
   draw();
 }
 
+/* The end of onboarding, from the last step or from the import page. */
+function endOnboarding(o) {
+  store("onbDone", 1); store("onbFull", 0); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});
+  o.remove(); renderBar(); renderHero();
+}
+
+/* Import (optional): skills, tools and notes from other apps on this computer, past chats, and what another assistant
+   knows about you. Opened from the onboarding link; not a numbered step. */
 function setupStep(o, prev) {
   prev?.remove();
   const card = document.createElement("div"); card.className = "onb-card"; card.id = "onbSetup"; o.appendChild(card);
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(3)}<h1>Bring your setup</h1><p>Optional. You can skip this. Nothing from other apps is copied unless you tick it.</p>
+    <h1>Import (optional)</h1><p>Nothing from other apps is copied unless you tick it.</p>
     <div id="oImport"></div>
     <div id="oContext"></div>
     <label class="switchrow" id="oLocalRow" hidden><input type="checkbox" id="oLocal"> <span id="oLocalTxt"></span></label></div>
@@ -3931,12 +3950,12 @@ function setupStep(o, prev) {
   api("/api/import-chats").then(l => { found = l; const n = Object.values(l).filter(v => v.default).reduce((a, v) => a + v.found - v.imported, 0); if (n) { $("#oLocalTxt", card).textContent = `Copy my past chats from ${Object.values(l).filter(v => v.default).map(v => v.name).join(" and ")} into meshpool (${n.toLocaleString()} chat${n === 1 ? "" : "s"})`; $("#oLocalRow", card).hidden = false; } }).catch(() => {});
   store("onbStep", 3);
   $("#oFinish", card).onclick = async () => {
-    store("onbDone", 1); store("onbFull", 0); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});        // ticked items are imported on the way out; no extra click
+    store("onbDone", 1); store("onbFull", 0);         // ticked items are imported on the way out; no extra click
     const box = $("#oImport", card);
     const srcs = Object.entries(found).filter(([, v]) => v.default).map(([k]) => k);
     if (srcs.length && $("#oLocal", card)?.checked && !$("#oLocalRow", card).hidden) { try { const r = await post("/api/import-chats", {sources: srcs}); if (r.imported) toast(`${r.imported.toLocaleString()} chat${r.imported === 1 ? "" : "s"} imported.`, 9000, {label: "Open", fn: () => openThread(r.ids[0])}); await loadThreads(); } catch (e) { /* the page can import later */ } }
     if (box?._import && !box.dataset.done && $$("[data-key]", box).some(x => x.checked)) { $("#oFinish", card).disabled = true; $("#oFinish", card).textContent = "Importing…"; await box._import(); }
-    o.remove(); renderBar(); renderHero();
+    endOnboarding(o);
   };
 }
 

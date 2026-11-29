@@ -213,7 +213,7 @@ def test_onboarding_steps_2_and_3_are_readable_in_both_themes(app, page, theme, 
     page.wait_for_selector("#onbPerm:not([hidden])")
     page.wait_for_timeout(600)
     assert page.evaluate("() => __low(document.querySelector('#onb'))") == []
-    page.click("#oDone")
+    page.click("#oImp")             # CXO U-OB9: the import page is an optional link now, not step 3
     page.wait_for_selector("#onbSetup")
     page.wait_for_timeout(800)
     page.evaluate("""() => { const b = document.createElement('div'); b.id = 'tallimport'; b.style.cssText = 'height:1400px'; b.textContent = 'Agents on this computer';
@@ -231,7 +231,7 @@ def test_onboarding_step_3_buttons_are_reachable_without_scrolling_and_cover_no_
     page.set_viewport_size({"width": 1024, "height": 700})
     page.evaluate("() => { permStep(); }")
     page.wait_for_selector("#onbPerm:not([hidden])")
-    page.click("#oDone")
+    page.click("#oImp")             # CXO U-OB9: the import page is an optional link now, not step 3
     page.wait_for_selector("#onbSetup")
     page.wait_for_timeout(600)
     page.evaluate("""() => { const b = document.querySelector('#onbSetup .onb-body'); for (let i = 0; i < 12; i++) { const s = document.createElement('section'); s.className = 'tallrow';

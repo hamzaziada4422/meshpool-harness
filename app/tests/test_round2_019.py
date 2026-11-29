@@ -339,17 +339,19 @@ def test_permissions_has_no_linux_line():
 
 # ------------------------------------------------------------------------------------------------------ item 8
 def test_onboarding_marks_a_folder_choice_only_when_it_happened(app, page):
-    """"Folders I choose" looked selected before anything was added, and stayed selected after a cancelled picker."""
+    """"Folders I choose" looked selected before anything was added, and stayed selected after a cancelled picker. Since
+    the CXO audit (U-OB5) "Start without a folder" is selected from the start, so the order and the first state changed:
+    a cancelled picker leaves it selected, and "Folders I choose" is marked only once a folder was added."""
     page.evaluate("() => { S.projects = []; S.pj = []; permStep(); }")
     page.wait_for_selector("#onbPerm [data-scope=pick]")
-    state = "() => [...document.querySelectorAll('#onbPerm [data-scope]')].map(b => b.getAttribute('aria-checked'))"
-    assert "true" not in page.evaluate(state), page.evaluate(state)
+    state = "() => [...document.querySelectorAll('#onbPerm [data-scope]')].map(b => b.dataset.scope + ':' + b.getAttribute('aria-checked'))"
+    assert page.evaluate(state) == ["later:true", "pick:false", "home:false"], page.evaluate(state)
     page.evaluate("() => { window.pickProject = async () => null; }")          # the person closes the folder picker
     page.click("#onbPerm [data-scope=pick]")
     page.wait_for_function("() => document.querySelector('#oScope').textContent.includes('No folder added yet')")
-    assert "true" not in page.evaluate(state), page.evaluate(state)
+    assert page.evaluate(state) == ["later:true", "pick:false", "home:false"], page.evaluate(state)
     page.click("#onbPerm [data-scope=later]")
-    assert page.evaluate(state) == ["false", "false", "true"], page.evaluate(state)
+    assert page.evaluate(state) == ["later:true", "pick:false", "home:false"], page.evaluate(state)
     assert page.errors == [], page.errors
 
 
