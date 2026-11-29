@@ -1618,6 +1618,25 @@ def _prose_before_call(text: str) -> str:
 
 
 ACT_NUDGE = "[Meshpool] You said you would do that. Do it now with the tools, or say why you can't."
+# B9 (0.0.21 audit): "I created hello.py and ran it" over two steps that both failed (unknown tool 'write'). When every
+# step of a turn failed and the reply says the work is done, the model is told once, in the same turn.
+FAILED_STEPS_NUDGE = ("[Meshpool] Every tool call in this turn failed (see the errors above), but your reply says the "
+                      "work is done. Read the errors and do the work with the tools you have, or tell the user plainly "
+                      "that it did not work.")
+_SAYS_DONE = re.compile(
+    r"\bI(?:'ve| have)?\s+(?:now\s+|just\s+)?(?:created|made|wrote|written|added|updated|fixed|ran|built|saved|"
+    r"installed|changed|edited|completed|finished|set up|generated|deleted|removed|renamed|moved)\b"
+    r"|\b(?:is|are|has been|have been|was|were)\s+(?:now\s+)?(?:created|done|ready|saved|updated|fixed|completed|"
+    r"written|added|installed|in place)\b|\bsuccessfully\b|\ball done\b|^\s*done[.!]", re.I | re.M)
+_SAYS_FAILED = re.compile(
+    r"\b(?:could not|couldn't|can't|cannot|unable|didn't work|did not work|wasn't able|was not able|failed|fails|"
+    r"error|errors|not available|unknown tool|went wrong|did not run|didn't run)\b", re.I)
+
+
+def claims_done(final: str) -> bool:
+    """True when a reply says work was done ("I created hello.py and ran it") and does not say that something failed."""
+    t = re.sub(r"[*_`]", "", str(final or ""))
+    return bool(_SAYS_DONE.search(t)) and not _SAYS_FAILED.search(t)
 
 # Round 4 (Maya, Lina): follow-up turns ended on "the tool I use to edit your page wasn't available just now" and "none
 # of my file tools were available this turn", with no call, though the request offered 24 or 25 tools. The cause was
@@ -4647,6 +4666,7 @@ class Agent:
                   "trace0": len(getattr(self, "trace", []))})
         g["msg0_obj"] = self.messages[g["msg0"]] if self.messages else None
         self._last_g, self._last_final = g, ""
+        self._turn_steps = []                         # each step of this turn: True when it worked (or was denied)
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
             _LK.drop_look_images(self.messages[:-1])
@@ -5029,6 +5049,12 @@ class Agent:
                                 + "\n- ".join(missing) + "\nDo it now. If it is done, not needed, or needs the "
                                 "user, say so in one line and end your turn.")})
                             continue
+                    steps = list(getattr(self, "_turn_steps", None) or [])
+                    if (steps and not any(steps) and not g.get("fail_nudged") and not self.plan and not tools_off
+                            and not self._pace_wrapped and claims_done(final)):
+                        g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
+                        self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
+                        continue
                     from meshpool_harness.core import textcalls as _TCM
                     if not getattr(self, "reports_to_agent", False) and _TCM.malformed_reply(final):
                         # Priya, round 3: the answer was a raw shell command, a link, a machine path and "30000".
@@ -5146,6 +5172,7 @@ class Agent:
             self._repair("Not run: the turn ended on an error before this call ran. Run it again if still needed.")
             self.unfinished = True                   # the next message picks the task up where it stopped
             msg = raw = str(e)
+            down_err = False
             if "endpoint could not take this request" in msg:
                 head = msg.split(" (HTTP", 1)[0]         # already says what to do; keep only the status
                 code = re.search(r"HTTP \d+", msg)
@@ -5162,6 +5189,13 @@ class Agent:
                            msg):                     # it answered, but not with a reply: not a network problem
                 from meshpool_harness.core import errtext as ET
                 msg = ET.explain(raw, **self._error_where())
+            elif isinstance(e, _EndpointDown) and not self._recover_off():
+                # B5 (0.0.21 audit): name the endpoint, say how long it waited, and offer the way out (the page adds
+                # Try again and Open Settings from the event's "again" and "settings")
+                waited = max(1, int(round((getattr(self, "_down_budget", 0) or 0) / 60)))
+                msg = (f"Can't reach {self._endpoint_host()}. It did not answer for {waited} min. Try again, or switch "
+                       "to another provider in Settings.")
+                down_err = True
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
                 msg = (f"Couldn't reach the model endpoint ({self._endpoint_host()}). Check the network and the "
@@ -5197,7 +5231,8 @@ class Agent:
                 kept = cut.rstrip() + "\n\n(This reply was cut off: the connection dropped.)"
                 self.messages.append({"role": "assistant", "content": kept})
                 self.emit({"type": "assistant", "text": kept, "streamed": False, "has_tools": False})
-            self.emit({"type": "error", "text": msg})
+            self.emit({"type": "error", "text": msg,
+                       **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err else {})})
             try:
                 from meshpool_harness.agent import extras as EXF
                 EXF.run_hooks(self.root, "StopFailure", {"error": msg[:2000]}, timeout=15)
@@ -6717,6 +6752,7 @@ class Agent:
         ctx_shrinks, rc_tried = 0, False
         self._ctx_tighten = 1.0
         attempt, recoveries, swapped, auth_tries = -1, 0, False, 0
+        self._down_spent = 0.0                             # time this call spent waiting out an outage (all recoveries)
         # Rate limits are waited out on their own clock, not counted as failed attempts: a long task that hits the
         # key's limit carries on when the limit resets instead of ending the turn after a few minutes.
         rl_waited, rl_budget, rl_told = 0.0, _rate_limit_budget(), -1e9
@@ -7332,14 +7368,46 @@ class Agent:
         except Exception:  # noqa: BLE001
             return "the configured address"
 
-    def _await_endpoint(self, h, base: str, key: str, model: str) -> bool:
-        """Wait, shared with every other chat on this endpoint, until it answers a probe again: up to
-        MH_RECOVER_MIN minutes (30). False when it did not come back in time, or recovery is off. A run nobody watches
-        (`meshpool -p`) sets recover_min to 0 unless MH_RECOVER_MIN says otherwise: a script gets the failure now."""
+    def _watched(self) -> bool:
+        """Someone is in this chat (the app or the terminal), not a scheduled or unattended run."""
+        live = getattr(self, "interactive", False)
+        try:
+            return bool(live() if callable(live) else live)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _recover_budget(self) -> float:
+        """Seconds one model call may spend waiting for the endpoint, across all its recoveries. MH_RECOVER_MIN (or
+        recover_min) sets it for every run. Otherwise a chat someone is in waits MH_RECOVER_INTERACTIVE_MIN (3) in
+        total and then says it cannot reach the endpoint, with Try again and Settings; a scheduled or unattended run
+        keeps the long wait (30), since nobody is there to retry (B5: a chat stayed "working" for 30 min)."""
         mins = os.environ.get("MH_RECOVER_MIN") or getattr(self, "recover_min", None)
-        budget = max(0.0, float(30 if mins is None else mins) * 60)   # 0: one probe, no waiting
-        return h.wait_until_up(lambda: self._wait(self._probe, base, key, model), self._sleep, self.emit, budget,
-                               self._check_stop)
+        if mins is None:
+            mins = (os.environ.get("MH_RECOVER_INTERACTIVE_MIN") or 3) if self._watched() else 30
+        try:
+            return max(0.0, float(mins) * 60)
+        except ValueError:
+            return 30 * 60.0
+
+    def _await_endpoint(self, h, base: str, key: str, model: str) -> bool:
+        """Wait, shared with every other chat on this endpoint, until it answers a probe again, for what is left of
+        _recover_budget (3 min in a chat, 30 for a run nobody watches). False when it did not come back in time, or
+        recovery is off. A `meshpool -p` run sets recover_min to 0 unless MH_RECOVER_MIN says otherwise: a script
+        gets the failure now. The status lines carry the endpoint's host, so the page can name it."""
+        total = self._recover_budget()
+        self._down_budget = total
+        spent = float(getattr(self, "_down_spent", 0.0) or 0.0)
+        budget = total if spent < 1.0 else max(0.0, total - spent)   # 0: one probe, no waiting
+        host = self._endpoint_host()
+
+        def emit(ev):
+            self.emit({**ev, "host": host} if isinstance(ev, dict) and "down" in ev else ev)
+        t0 = time.time()
+        try:
+            return h.wait_until_up(lambda: self._wait(self._probe, base, key, model), self._sleep, emit, budget,
+                                   self._check_stop)
+        finally:
+            self._down_spent = spent + (time.time() - t0)
 
     def _sleep(self, s: float):
         end = time.time() + s
@@ -8512,6 +8580,8 @@ class Agent:
             except Exception:  # noqa: BLE001
                 pass
         self._open_calls.pop(cid, None)
+        if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
+            self._turn_steps.append(bool(ok) or bool(denied))
         from meshpool_harness.redact import redact
         from meshpool_harness.errors import tool_card    # the card: a raw exception in plain words (model text as is)
         self.emit({"type": "tool_end", "id": cid, "name": name, "ok": ok, "denied": denied,   # shown: secrets hidden

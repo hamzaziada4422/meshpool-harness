@@ -1434,7 +1434,7 @@ function logEv(cur, ev) {
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
-  try { mdRender(cur.live, cur.liveText); }
+  try { mdRender(cur.live, hideCtx(cur.liveText)); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
 function flushThought(cur) { const td = cur.thoughtScroll; if (td) { cur.thoughtScroll = null; if (td.isConnected) td.scrollTop = td.scrollHeight; } }
@@ -1494,14 +1494,27 @@ function workTick(cur) {
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
   waitNote(quiet >= 20 && !cur.down && !cur.retrying ? quiet : 0, stuck, quiet >= 90);   // the service-down line already says what it waits for
 }
-// The service-down line in plain words: no "model endpoint", no error name, no attempt count.
+// The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
+// host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
-  const t = String(ev.text || "");
-  if (ev.down === false) return t.replace(/^The model endpoint\b/, "The AI service");
+  const t = String(ev.text || ""), h = String(ev.host || "").trim();
+  if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
+  const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);
-  if (m) return `The AI service is not answering. Trying again in ${m[1]} s.`;
-  if (/Another chat/.test(t)) return "The AI service is not answering. Another chat is already checking it; this one carries on when it is back.";
-  return t.replace(/The model endpoint isn't answering[^.]*\./, "The AI service is not answering.").replace(/\bmodel endpoint\b/g, "AI service");
+  if (m) return `${lead} Trying again in ${m[1]} s.`;
+  if (/Another chat/.test(t)) return `${lead} Another chat is already checking it; this one carries on when it is back.`;
+  return t.replace(/The model endpoint isn't answering[^.]*\./, lead).replace(/\bmodel endpoint\b/g, "AI service");
+}
+// The outage line's actions: Retry now (check the service at once, not after the wait), Stop, and Open Settings to
+// switch to another provider.
+const DOWN_ACTS = `<span class="dacts"> <button class="linkbtn" type="button" data-dretry="1">Retry now</button> <button class="linkbtn" type="button" data-dstop="1">Stop</button> <button class="linkbtn" type="button" data-dset="1">Open Settings</button></span>`;
+function bindDownActs(cur, el) {
+  $("[data-dstop]", el)?.addEventListener("click", () => stopNow());
+  $("[data-dset]", el)?.addEventListener("click", () => openSettings("general"));
+  $("[data-dretry]", el)?.addEventListener("click", async () => {
+    const dn = $(".dn", el); if (dn) setTxt(dn, String(dn.textContent || "").replace(/ Trying again in \d+ s\.$/, "") + " Checking now.");
+    try { await post(`/api/agent/${cur.id}/probe`, {since: 1e9}); } catch (e) { toast(e.message, 5000); }
+  });
 }
 // Try again: the server stops the turn, waits for it to end, and runs the last message again in place of that
 // attempt, so the message shows once and no "Stopped." line is left (it was a stop, then a second send).
@@ -1774,13 +1787,30 @@ function groupFails(g) {
 function bumpGroup(g, done) {
   if (done) g.dataset.done = "1";
   const n = $$(".tool", g).length; const fails = groupFails(g);
-  $(".wl", g).textContent = `${n} step${n === 1 ? "" : "s"}${fails ? `, ${fails} had a problem` : ""}`;
-  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
+  $(".wl", g).textContent = g.dataset.allbad ? (n === 1 ? "1 step, it did not work" : `${n} steps, none worked`) : `${n} step${n === 1 ? "" : "s"}${fails ? `, ${fails} had a problem` : ""}`;
+  if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
+}
+// B9: every step of the turn failed. The answer gets a warning above it ("None of the steps worked") and the turn's
+// steps open, so a confident "I created hello.py" over failed steps never reads as success.
+function stepsFailed(cur, ev) {
+  const col = colEl();
+  for (let n = col.lastElementChild; n; n = n.previousElementSibling) {
+    if (n.classList.contains("msg-user") && !n.classList.contains("steer")) break;
+    if (n.classList.contains("work")) { n.dataset.allbad = "1"; bumpGroup(n, true); }
+    if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
+      const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
+      w.innerHTML = `${ICON.warn}<span>${esc(ev.text || "None of the steps worked")}</span>`;
+      n.before(w); n.classList.add("allbad");
+    }
+  }
 }
 function closeGroup() { const g = S.cur.group; if (inCol(g)) bumpGroup(g, true); S.cur.group = null; }
 const GOAL_NEXT = "Continue working toward the goal.";
 const RESUME_NEXT = "Continue where you left off.";
-const stripGoal = t => String(t || "").replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
+// U-C4: the hidden context a message carries after a zero-width space ("Today is ...", the rules) is never shown,
+// even when a model echoes it into its reply (the server strips it from the saved reply too: assistant.strip_hidden).
+const hideCtx = t => String(t || "").replace(/\n*\u200b(?:Today is |\[Meshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, "");
+const stripGoal = t => hideCtx(t).replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
 const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming/;   // old transcripts have no retry flag
 const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
@@ -1993,8 +2023,8 @@ function applyEvRaw(ev) {
         if (!ev.down && !cur.downEl) break;              // "answering again" belongs to the chat that showed it was down
         if (ev.down) $("#waitNote")?.remove();
         const dw = downWords(ev);                         // one plain line, updated in place, with Stop while it is down
-        if (cur.downEl) { setTxt($(".dn", cur.downEl), dw); if (!ev.down) { $("[data-dstop]", cur.downEl)?.remove(); cur.downEl.className = cur.downEl.className.replace(" retry", ""); } }
-        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? ` <button class="linkbtn" type="button" data-dstop="1">Stop</button>` : ""}`, ev.down ? "note retry" : "note"); $("[data-dstop]", cur.downEl)?.addEventListener("click", () => stopNow()); }
+        if (cur.downEl) { setTxt($(".dn", cur.downEl), dw); if (!ev.down) { $(".dacts", cur.downEl)?.remove(); cur.downEl.className = cur.downEl.className.replace(" retry", ""); } }
+        else { cur.downEl = add(`<span class="dn">${esc(dw)}</span>${ev.down ? DOWN_ACTS : ""}`, ev.down ? "note retry" : "note"); bindDownActs(cur, cur.downEl); }
         cur.down = !!ev.down; if (!ev.down) cur.downEl = null;
         break; }
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
@@ -2010,7 +2040,7 @@ function applyEvRaw(ev) {
     case "error": { endLook(cur, String(ev.text || "").split("\n")[0].slice(0, 120)); closeGroup();
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
-      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (/settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings("general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text)); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings("general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text)); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -2035,6 +2065,7 @@ function applyEvRaw(ev) {
       }
       $$(".work", col).forEach(g => bumpGroup(g));
       break; }
+    case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": {
       endLook(cur, "");
       if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = "";      // the check is over: the status line does not keep its words
