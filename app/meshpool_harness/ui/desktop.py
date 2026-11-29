@@ -165,7 +165,7 @@ def _mac_environment() -> None:
     try:
         shell = os.environ.get("SHELL") or "/bin/zsh"
         r = subprocess.run([shell, "-ilc", 'printf "__MP__%s" "$PATH"'], capture_output=True, text=True,
-                           timeout=6, stdin=subprocess.DEVNULL)
+                           timeout=6, stdin=subprocess.DEVNULL, start_new_session=True)   # never the terminal's (mcp.py)
         login = r.stdout.rsplit("__MP__", 1)[-1].strip() if "__MP__" in r.stdout else ""
     except (OSError, subprocess.TimeoutExpired):
         login = ""
@@ -499,8 +499,10 @@ def cli_status() -> dict:
                 cur = winreg.QueryValueEx(k, "Path")[0]
         except OSError:
             cur = ""
+        from meshpool_harness import winpath as WP
         d = str(Path(cli).parent)
-        installed = d.lower() in [x.strip().lower() for x in cur.split(";")]
+        # installed only when nothing before bin answers `meshpool` (an install folder with Meshpool.exe would)
+        installed = not WP.clashes(cur, d, os.path.isfile)
     else:
         want = os.path.realpath(cli)
         cands = [Path("/usr/local/bin/meshpool"), Path("/opt/homebrew/bin/meshpool"),
@@ -535,15 +537,18 @@ def install_cli(admin: bool = False) -> dict:
     if os.name == "nt":
         import ctypes
         import winreg
+        from meshpool_harness import winpath as WP
         d = str(Path(cli).parent)
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
             try:
                 cur, kind = winreg.QueryValueEx(k, "Path")
             except OSError:
                 cur, kind = "", winreg.REG_EXPAND_SZ
-            parts = [x for x in cur.split(";") if x]
-            if d.lower() not in [x.lower() for x in parts]:
-                winreg.SetValueEx(k, "Path", 0, kind, ";".join(parts + [d]))
+            # bin first, and no folder before it that answers `meshpool` with Meshpool.exe (winpath.py)
+            new = WP.fix(cur, d, os.path.isfile, remove=[str(Path(d).parent)])
+            if new != cur:
+                winreg.SetValueEx(k, "Path", 0, kind if kind in (winreg.REG_SZ, winreg.REG_EXPAND_SZ)
+                                  else winreg.REG_EXPAND_SZ, new)
         ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, None)
         return {"ok": True, "message": "Done. Open a new terminal, go to a project folder and type: meshpool"}
     # 1. A folder every terminal already has on its PATH (macOS lists /usr/local/bin in /etc/paths), so the command

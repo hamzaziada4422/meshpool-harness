@@ -244,3 +244,21 @@ def test_no_link_is_left_pointing_at_a_pruned_file(tmp_path):
     assert (fw / "libmerged.link").is_symlink() and (fw / "libmerged.link").exists()
     dangling = [p for p in tmp_path.rglob("*") if p.is_symlink() and not p.exists()]
     assert dangling == []
+
+
+def test_unresolved_imports_names_what_neither_the_app_nor_windows_has(tmp_path):
+    """0.0.20 shipped no Visual C++ runtime beside soffice.exe; the build machines have one installed, so no smoke test
+    saw it. The build now stops on any DLL LibreOffice needs at start that the app does not carry and Windows lacks."""
+    prog = tmp_path / "program"
+    prog.mkdir()
+    (prog / "soffice.exe").write_bytes(fake_pe(["kernel32.dll", "mergedlo.dll", "vcruntime140.dll",
+                                                 "api-ms-win-crt-runtime-l1-1-0.dll"]))
+    (prog / "mergedlo.dll").write_bytes(fake_pe(["user32.dll", "msvcp140.dll"]))
+    (prog / "python-core" / "lib").mkdir(parents=True)
+    (prog / "python-core" / "lib" / "_ssl.pyd").write_bytes(fake_pe(["python312.dll"]))
+    (prog / "python312.dll").write_bytes(fake_pe(["kernel32.dll"]))           # shipped elsewhere in the tree: fine
+    assert LP.unresolved_imports(tmp_path) == [("program/mergedlo.dll", "msvcp140.dll"),
+                                               ("program/soffice.exe", "vcruntime140.dll")]
+    for n in ("vcruntime140.dll", "msvcp140.dll"):
+        (prog / n).write_bytes(fake_pe(["kernel32.dll"]))
+    assert LP.unresolved_imports(tmp_path) == []

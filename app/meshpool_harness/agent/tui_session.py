@@ -159,6 +159,15 @@ class TermFrontend:
             while s.state in ("working", "waiting"):
                 s.changed.wait(0.25)
 
+    def _wait_goal(self):
+        """The message started an automatic goal: wait while it drafts its rubric and works, as for a turn (Ctrl+C
+        stops it: before it starts it does not start, after that it pauses, as Stop in the app)."""
+        from meshpool_harness.agent import goal as GL
+        s = self.s
+        with s.changed:
+            while (s.gs and s.gs.get("status") in GL.ACTIVE) or s.state in ("working", "waiting"):
+                s.changed.wait(0.25)
+
     def send(self, text: str, images: list | None = None):
         s, term = self.s, self.term
         term.stopping = term.failed = False
@@ -170,8 +179,8 @@ class TermFrontend:
         self._ev0 = len(getattr(s, "events", []) or [])
         term.turn_begin()
         try:
-            s.send(text, images)
-            self._wait()
+            r = s.send(text, images) or {}
+            self._wait_goal() if r.get("goal") else self._wait()
         except KeyboardInterrupt:
             term.turn_finish()
             term.p(term.st.amber("\n  Stopped."))
@@ -529,8 +538,24 @@ class SharedCommands:
         if not self._need_shared():
             return
         t = self.term
+        words = (arg or "").split()
+        chat_only = "chat" in [w.lower() for w in words]
+        arg = " ".join(w for w in words if w.lower() != "chat")
         n = self._turn_pick(arg, "Undo from which turn?")
         if n is None:
+            return
+        if chat_only:                            # the conversation only: the files stay as they are (as in the app)
+            i = t.choose(f"Take turn {n} and everything after it out of the conversation? Files stay as they are.",
+                         [], ["Take back", "Cancel"], sel=1)
+            if i == 0:
+                from meshpool_harness import chats
+                try:
+                    chats.session_action(self.s.id, "revert", {"turn": n, "what": "chat"})
+                except ValueError as e:
+                    t.p(t.st.amber(f"  {e}"))
+                    return
+                self._rebind()
+                t.p(t.st.dim(f"  The conversation is back to before turn {n}; files are unchanged."))
             return
         turns_before = self.s.cp.turns() if self.s.cp else []
         d = self.s.cp.diff(n)
@@ -544,6 +569,15 @@ class SharedCommands:
                 title = next((x.get("title") for x in turns_before if x.get("n") == n), "") or ""
                 t.p(t.st.dim(f"  The conversation is back to before turn {n}" + (f" ({title})" if title else "")
                              + "."))
+
+    def cmd_retry(self, arg):
+        """Try again: the last message once more, in place of the last answer (files stay as they are)."""
+        if not self._need_shared():
+            return
+        try:
+            self.front.run(self.s.retry)
+        except ValueError as e:
+            self.term.p(self.term.st.amber(f"  {e}"))
 
     def cmd_grade(self, arg):
         if not self._need_shared():

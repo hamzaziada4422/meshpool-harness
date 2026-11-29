@@ -1444,6 +1444,7 @@ class Session:
             raise ValueError("Type a message first.")
         if self.scheduled and not getattr(self, "_system_send", False):           # the person has taken over: someone is here now (M18-06)
             self.scheduled = None
+        typed = text                                 # what the user wrote, before attachments are added (auto goals)
         if files:                                    # saved first: if it fails, nothing was emitted or started
             text = self._save_files(text, files)
         if images:
@@ -1484,6 +1485,8 @@ class Session:
         if q and not interrupt and text.strip():
             self.agent.reply(q["id"], text)              # typed in the message box: the answer to the open question
             return {"queued": False, "answered": q["id"]}
+        if not interrupt and not images and self._auto_goal(typed, text):
+            return {"queued": False, "goal": True}
         token, queued_as, n = None, "", 0
         with self.lock:
             if getattr(self, "state", "idle") not in _BUSY:
@@ -2666,7 +2669,42 @@ class Session:
         self._goal_ping()
         self._goal_kick()
 
-    def set_goal(self, text: str, bar=None, **budgets):
+    def _auto_goal(self, typed: str, full: str) -> bool:
+        """0.0.21: a bigger ask (goal.auto_reason, on the text as typed), sent to an idle chat with no goal, runs as a
+        goal. Never in plan mode, for a one-shot run (meshpool -p), a scheduled run, an ACP agent, or while a turn runs
+        (the message joins that turn). A message sent while an automatic goal's rubric is drafted joins its first turn.
+        Decided under the chat's lock, so two messages at once cannot both start one."""
+        if getattr(self, "_auto_skip", False):           # the goal was cleared before it started: a normal message
+            self._auto_skip = False
+            return False
+        try:
+            with self.lock:
+                if getattr(self, "state", "idle") in _BUSY or getattr(self, "_system_send", False) or self.scheduled:
+                    return False
+                gs = self.gs
+                if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
+                    gs["first"] = (gs.get("first") or gs["goal"]) + "\n\n" + full     # with the request it follows
+                    self._goal_save()
+                    self.emit({"type": "queued", "text": full, "n": 1})
+                    return True
+                if gs and gs.get("status") in GL.OPEN:
+                    return False
+                if getattr(self, "plan", False) or getattr(self.agent, "plan", False):
+                    return False
+                if getattr(self.agent, "headless", False) or getattr(self, "auto_resume", True) is False:
+                    return False
+                if (getattr(self, "harness", None) or {}).get("type") == "acp":
+                    return False
+                why = GL.auto_reason(typed)
+                if not why:
+                    return False
+                self.set_goal(typed, auto=why, first=full, **GL.auto_budgets())
+                return True
+        except Exception:  # noqa: BLE001 - a normal turn when in doubt
+            return False
+
+    def set_goal(self, text: str, bar=None, auto: str = "", first: str | None = None, resend: bool = True,
+                 **budgets):
         """/goal: a goal and a bar. A rubric is drafted first and shown for edits; it freezes on its own after 60 s
         or when the user presses Start, then meshpool works turn after turn until an independent check says the bar
         is met, a budget runs out, it is stuck, or it needs the user. An empty text clears the goal, even mid-turn."""
@@ -2679,7 +2717,10 @@ class Session:
         if not text:
             self.goal = ""
             write_meta(self.id, goal="")
+            again = None
             if old is not None and old.get("status") in GL.OPEN:
+                if old.get("auto") and not old.get("turns") and old.get("status") in ("drafting", "review"):
+                    again = old.get("first") or old.get("goal")   # meshpool's own guess, undone: the message as sent
                 old.update(status="cleared", reason="you cleared it", resume_at=0.0, ended=time.time())
                 self._goal_save()
             self._goal_hold(False)
@@ -2688,18 +2729,33 @@ class Session:
             if had:
                 self._goal_ping()
                 self.emit({"type": "status", "goal": True, "text": "Goal cleared."})
+            if again and resend:
+                self._auto_skip = True
+                self.send(again)
+            elif again:
+                self.emit({"type": "status", "goal": True, "text": "Stopped before it started: the message was not sent."})
             return
         st = GL.new(text, self._goal_mode(), bar=bar, **budgets)
+        if auto:                                     # started by meshpool, not by /goal: no wait for edits
+            st["auto"], st["budgets"]["freeze_s"] = auto, 0
+            st["first"] = first or text              # the whole message (attachments too) for the first turn
         self.gs, self.goal = st, text
         write_meta(self.id, goal=text)
         self._goal_save()
         if goal_turn_running:
             self.stop()                              # the old goal's turn ends: the new goal starts from its rubric
         self._goal_ping()
-        self.emit({"type": "status", "goal": True,
-                   "text": f"Goal set: {text}. meshpool writes a rubric to check the work against first; work starts "
-                           f"when it is frozen (in {st['budgets']['freeze_s']} s, or press Start). Press Stop or clear "
-                           "the goal to end it."})
+        if auto:
+            self.emit({"type": "status", "goal": True, "auto": True,
+                       "text": f"This is a bigger job ({auto}), so meshpool works on it as a goal: it writes a rubric, "
+                               f"works until an independent check passes (at most {st['budgets']['turns']} turns) and "
+                               "reports. Clear the goal before it starts to send it as a normal message instead; after "
+                               "that, clearing it stops the work. Settings: MH_AUTO_GOAL=0 turns this off."})
+        else:
+            self.emit({"type": "status", "goal": True,
+                       "text": f"Goal set: {text}. meshpool writes a rubric to check the work against first; work "
+                               f"starts when it is frozen (in {st['budgets']['freeze_s']} s, or press Start). Press "
+                               "Stop or clear the goal to end it."})
         threading.Thread(target=self._goal_draft, args=(st,), daemon=True, name="meshpool-goal-draft").start()
 
     def _goal_task_for(self, st: dict):
@@ -2796,7 +2852,8 @@ class Session:
         if token is None:
             return False
         try:
-            self._start_turn(st["goal"] if not st.get("turns") else GOAL_NEXT, None, token, cont=bool(st.get("turns")))
+            first = st.get("first") or st["goal"]     # an automatic goal: the message exactly as the user sent it
+            self._start_turn(first if not st.get("turns") else GOAL_NEXT, None, token, cont=bool(st.get("turns")))
         except Exception:  # noqa: BLE001
             self._end_turn(token, True)
             return False
@@ -3380,6 +3437,9 @@ class Session:
         return CR.fork(self.id, CR.message_for_event(self, int(event_index)), session=self)
 
     def stop(self):
+        gs = self.gs
+        if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
+            self.set_goal("", resend=False)          # Stop before an automatic goal started: it does not start
         with self.lock:
             self._stop_req = True                    # checked before the agent starts: its own flag resets then
             if getattr(self, "state", "idle") in _BUSY:

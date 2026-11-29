@@ -107,6 +107,53 @@ def budgets(**over) -> dict:
     return out
 
 
+# ---------- automatic goals (0.0.21) ---------------------------------------------------------------------------------
+# A bigger ask runs as a goal on its own: a rubric, turns until an independent check passes, an honest report. The
+# rule is narrow on purpose (a wrong guess costs turns): a request that ends with a list of three or more steps, each
+# an instruction (it starts with a verb such as add, write, fix). A phrase alone ("end to end", "from scratch", "build
+# an app") is not enough: "Run the end-to-end tests" and "Don't rewrite it from scratch" are ordinary requests. Never a
+# question, a short message, a command, a bug report's steps to reproduce, a list of errors, or a list in a code block.
+# MH_AUTO_GOAL=0 turns it off.
+AUTO_CAPS = {"turns": 12, "checks": 4, "hours": 1.0}
+_STEP_VERBS = frozenset("""add adapt build bump change clean configure connect convert create delete deploy design document
+draft enable export extract fix generate implement improve install integrate make merge migrate move optimise optimize
+port prepare publish refactor remove rename replace rewrite run set setup ship split support test translate update
+upgrade validate wire write""".split())
+_NOT_A_JOB = re.compile(r"\b(?:steps? to reproduce|expected (?:result|behaviou?r)|actual (?:result|behaviou?r)|"
+                        r"traceback|stack ?trace|(?:i|we) (?:get|got|see|saw) (?:this|these|the following) errors?)\b", re.I)
+_FENCE = re.compile(r"```.*?(?:```|$)", re.S)
+
+
+def auto_reason(text) -> str:
+    """Why this message should run as a goal ("a request with 4 steps"), or "" (a normal turn). text: the user's
+    message as typed, before attachments and notes are added."""
+    if _setting("MH_AUTO_GOAL") in ("0", "off", "false", "no"):
+        return ""
+    t = _FENCE.sub(" ", str(text or "").split("\n\n\u200b")[0]).strip()
+    if len(t) < 60 or t.startswith("/") or _NOT_A_JOB.search(t):
+        return ""
+    from meshpool_harness.core import finishing as FIN
+    if FIN.is_question(t):
+        return ""
+    items = FIN._last_list(t)
+    if len(items) < 3 or len(t.split()) < 20:
+        return ""
+    if not all((re.findall(r"[A-Za-z]+", it) or [""])[0].lower() in _STEP_VERBS for it in items):
+        return ""                                     # a list of things, errors or notes, not of jobs
+    return f"a request with {len(items)} steps"
+
+
+def auto_budgets() -> dict:
+    """An automatic goal's budgets: the user's, capped (AUTO_CAPS), so a wrong guess stays cheap. A budget the user
+    set to 0 (no limit) gets the cap."""
+    b = budgets()
+    out = {}
+    for k, cap in AUTO_CAPS.items():
+        v = float(b[k]) if k == "hours" else int(b[k])
+        out[k] = min(v, cap) if v > 0 else cap
+    return out
+
+
 # ---------- the state file -------------------------------------------------------------------------------------------
 def path(sdir) -> Path:
     return Path(sdir) / "goal.json"

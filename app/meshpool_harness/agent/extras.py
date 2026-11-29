@@ -486,6 +486,17 @@ def review_prompt(arg: str = "") -> str:
             "and when, and a concrete fix. Say plainly if you found nothing serious. Do not edit any file.")
 
 
+def qa_prompt(arg: str = "") -> str:
+    """/qa [where]: a UI and UX pass with the browser tools (the same request as the app's /qa)."""
+    where = str(arg or "").strip() or "the app in this project"
+    return (f"Do a UI and UX pass of {where}. If it is not running, start it the way its README or package.json says. "
+            "Open it with the browser tools and click through every page and control at desktop width (1280x800) and "
+            "phone width (390x844), in light and dark mode if it has both. Take a screenshot of each problem. Report "
+            "issues most severe first: what you saw, the screenshot, the likely cause (file:line) and the fix. Look for "
+            "broken flows, console errors, overlapping or cut-off elements, poor contrast, small tap targets, missing "
+            "empty, loading and error states, and unclear wording. Do not change any files.")
+
+
 def simplify_prompt(arg: str = "") -> str:
     """/simplify [what]: make changed code simpler, with the same behaviour."""
     target = str(arg or "").strip()

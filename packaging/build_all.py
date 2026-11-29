@@ -154,6 +154,11 @@ def libreoffice(app_dir: Path, plat: str):
     bt.fetch_libreoffice(LO_KEY[plat], CACHE, dest)
     full = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file() and not f.is_symlink()) // 1_000_000
     _lo_prune().prune(dest, "win" if plat == "win" else "linux" if plat == "linux" else "mac")
+    if plat == "win":           # every DLL LibreOffice needs at start is in the app or in Windows
+        bad = _lo_prune().unresolved_imports(dest)
+        if bad:
+            sys.exit("build_all: LibreOffice for Windows needs DLLs that are neither in the app nor in Windows: "
+                     + ", ".join(sorted({d for _f, d in bad})) + f" (first: {bad[0][0]})")
     mb = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file() and not f.is_symlink()) // 1_000_000
     print(f"build_all: LibreOffice {bt.LO_VERSION} for {plat}: {full} MB unpacked, {mb} MB after pruning")
 

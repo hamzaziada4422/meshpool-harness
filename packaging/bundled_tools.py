@@ -322,6 +322,61 @@ def collect_msi_fonts(out: Path, dest: Path) -> int:
     return n
 
 
+# The Visual C++ runtime LibreOffice's DLLs import (lo_prune.unresolved_imports). Windows does not ship it.
+VC_RUNTIME = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll")
+_VC_KEY = re.compile(r"^Path = ((vcruntime140|vcruntime140_1|msvcp140|msvcp140_1|msvcp140_2)\.dll_amd64\.\S+)$")
+
+
+def _seven_zip() -> str | None:
+    for c in (shutil.which("7z"), shutil.which("7zz"), r"C:\Program Files\7-Zip\7z.exe"):
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+def pe_machine(path: Path) -> int:
+    """The machine field of a Windows binary's header (0x8664 x64, 0xAA64 ARM64, 0x14C x86), or 0."""
+    try:
+        with open(path, "rb") as f:
+            b = f.read(4096)
+        pe = int.from_bytes(b[0x3C:0x40], "little")
+        if b[:2] != b"MZ" or b[pe:pe + 4] != b"PE\0\0":
+            return 0
+        return int.from_bytes(b[pe + 4:pe + 6], "little")
+    except (OSError, ValueError):
+        return 0
+
+
+def msi_vc_runtime(msi: Path, program: Path) -> list[str]:
+    """Put the x64 Visual C++ runtime from the LibreOffice MSI beside soffice.exe. The MSI installs it into System64
+    in an x64 and an ARM64 copy under the same names (the ARM64 one later), so an unpack by name keeps the ARM64 one.
+    The cabinet names each copy by its File key (msvcp140.dll_amd64.<id>): 7-Zip takes exactly the x64 ones, and
+    each is checked to be an x64 binary. The bytes are the pinned MSI's (its sha256 is checked before this)."""
+    seven = _seven_zip()
+    if not seven:
+        raise BundleError("need 7-Zip (7z) to take the x64 Visual C++ runtime out of the LibreOffice MSI")
+    r = subprocess.run([seven, "l", "-slt", str(msi)], capture_output=True, text=True, timeout=600)
+    keys = {}
+    for line in r.stdout.splitlines():
+        m = _VC_KEY.match(line.strip())
+        if m:
+            keys[m.group(2).lower() + ".dll"] = m.group(1)
+    missing = [n for n in VC_RUNTIME if n not in keys]
+    if missing:
+        raise BundleError(f"the LibreOffice MSI has no x64 copy of {', '.join(missing)}")
+    tmp = Path(tempfile.mkdtemp(prefix="lo-vc-", dir=str(program.parent)))
+    try:
+        _run([seven, "e", "-y", "-bso0", "-bsp0", str(msi), f"-o{tmp}", *[keys[n] for n in VC_RUNTIME]])
+        for n in VC_RUNTIME:
+            src = tmp / keys[n]
+            if pe_machine(src) != 0x8664:
+                raise BundleError(f"{n} from the LibreOffice MSI is not an x64 file (machine {pe_machine(src):#x})")
+            shutil.copy2(src, program / n)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return list(VC_RUNTIME)
+
+
 def extract(archive: Path, dest: Path, key: str) -> Path:
     """Unpack a pinned download into dest so that dest/LO_EXE[key] exists. macOS: copy LibreOffice.app out of the dmg.
     Windows: msiexec /a (administrative extract). Non-Windows hosts use msiextract or 7z for the msi."""
@@ -370,9 +425,9 @@ def extract(archive: Path, dest: Path, key: str) -> Path:
                 if root == out and item.name.lower() in _MSI_WINDOWS_FOLDERS:
                     continue
                 shutil.move(str(item), str(dest / item.name))
-            # System64 holds the Visual C++ runtime twice under the same names, an x64 and an ARM64 copy, and the
-            # ARM64 one is unpacked last: copying it next to soffice.exe would stop LibreOffice starting on x64. The
-            # app uses the runtime Windows has, as the Windows builds always did (this copy never ran there).
+            # The Visual C++ runtime: the x64 copies, by File key (System64 has an ARM64 copy under the same names)
+            vc = msi_vc_runtime(archive, dest / "program")
+            print(f"  Visual C++ runtime (x64) beside soffice.exe: {', '.join(vc)}", flush=True)
             # The fonts (Carlito, Liberation, Caladea ...) go to Windows' Fonts folder (FontsFolder in the MSI's
             # Directory table), so they are not in LibreOffice's folder: no Carlito to measure Calibri with. They go
             # where LibreOffice keeps them on the other platforms, share/fonts/truetype; lo_prune drops the spare ones.

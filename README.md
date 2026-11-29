@@ -16,7 +16,7 @@
 Meshpool runs on your own computer. It does research, writing, analysis, spreadsheets, decks and code with any model on the Meshpool endpoint, your own OpenAI-compatible key, or the ChatGPT plan you already pay for.
 
 > [!NOTE]
-> **Meshpool is a beta (currently 0.0.20).** Some things will break. When one does, Meshpool shows what went wrong in the chat, and **Report this** (or the **Beta** badge) opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+> **Meshpool is a beta (currently 0.0.21).** Some things will break. When one does, Meshpool shows what went wrong in the chat, and **Report this** (or the **Beta** badge) opens a GitHub issue with your version and system filled in. Your chats and files are never included.
 
 ## What Meshpool does
 
@@ -132,6 +132,32 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 - **meshpool in Excel, PowerPoint and Word** (new, not yet checked in real Office): a panel on the Home tab that answers about your selection and inserts the answer ([setup](docs/setup/office-add-in.md)).
 - **You stay in control:** Enter adds to the task, Interrupt redirects it, Esc stops, and Undo reverses any reply. Settings, Permissions sets when meshpool asks you: only for risky actions (the default), before every command and change, or never.
 - **For scripts and your own setup:** one-shot runs with JSON output ([terminal](docs/setup/terminal.md)), [hooks](docs/setup/hooks.md), [skills](docs/setup/skills.md) and [sub-agents](docs/setup/sub-agents.md).
+
+## Use meshpool in other apps
+
+`meshpool acp` runs the meshpool agent over the Agent Client Protocol, so an editor that hosts ACP agents can use it in its own chat panel. It uses your meshpool sign-in and settings. Run `meshpool setup` once first. None of these three apps has been checked with meshpool yet; the settings below follow each app's own documentation.
+
+- **Zed.** In settings.json:
+
+  ```json
+  "agent_servers": {"meshpool": {"command": "meshpool", "args": ["acp"]}}
+  ```
+
+- **JetBrains IDEs** (AI Assistant). In the AI Chat menu choose Add Custom Agent, which opens `~/.jetbrains/acp.json`, and add:
+
+  ```json
+  {"agent_servers": {"meshpool": {"command": "meshpool", "args": ["acp"]}}}
+  ```
+
+- **T3 Code.** Settings, Providers, Add provider, Show more, Local ACP command. Enter `meshpool` as the command, `acp` as the one argument, and meshpool as the name.
+
+If the app cannot find `meshpool`, give the full path: where the installer put it on macOS and Linux (usually `~/.local/bin/meshpool`), `%LOCALAPPDATA%\Programs\Meshpool\bin\meshpool.cmd` on Windows. Add `--profile work` for the Work agent, or `--auto` to let it run without asking for each edit and command.
+
+## What's next
+
+- Check `meshpool acp` in Zed, JetBrains and T3 Code on real computers.
+- Check the `meshpool` terminal command in macOS Terminal and iTerm, and in Windows Terminal, PowerShell and Command Prompt, on real computers. The release build checks it on a pseudo-terminal and through Windows ConPTY.
+- Close more of the gaps between the terminal app and the desktop app: the Git, pull request and CI panels, Office previews, a view of background tasks, `@file` completion and pasted images.
 
 ## For developers
 

@@ -205,8 +205,17 @@ def test_the_windows_unpack_keeps_carlito_and_leaves_windows_folders_out_of_the_
     """Release 0.0.20, second Windows failure: msiexec /a puts LibreOffice's folders straight in TARGETDIR, so moving
     everything in it took Fonts/ into the app too, and no font was left to find ("0 files"). The Windows folders stay
     out of the app, and Carlito ends in share/fonts/truetype. The System64 runtime holds an x64 and an ARM64 copy under
-    the same names (the ARM64 one is unpacked last), so it is never copied next to soffice.exe."""
+    the same names (the ARM64 one is unpacked last), so it is never copied next to soffice.exe: the x64 copy comes
+    from the MSI by its File key (msi_vc_runtime)."""
     bt = _load("mp_bundled_tools", ROOT / "packaging" / "bundled_tools.py")
+    vc_calls = []
+
+    def fake_vc(msi, program):
+        vc_calls.append((msi, program))
+        for n in bt.VC_RUNTIME:
+            (program / n).write_text("x64 copy from the MSI by File key")
+        return list(bt.VC_RUNTIME)
+    monkeypatch.setattr(bt, "msi_vc_runtime", fake_vc)
 
     def fake_unpack(cmd, timeout=1800):
         out = Path(next(a for a in cmd if a.startswith("TARGETDIR=")).split("=", 1)[1]) if cmd[0] == "msiexec" \
@@ -232,4 +241,63 @@ def test_the_windows_unpack_keeps_carlito_and_leaves_windows_folders_out_of_the_
     assert sorted(p.name for p in dest.iterdir()) == ["NOTICE", "program", "share"]
     assert sorted(p.name for p in (dest / "share" / "fonts" / "truetype").iterdir()) == \
         ["Carlito-Regular.ttf", "LiberationSans-Regular.ttf"]
-    assert not (dest / "program" / "vcruntime140.dll").exists()
+    assert vc_calls == [(tmp_path / "lo.msi", dest / "program")]
+    assert (dest / "program" / "vcruntime140.dll").read_text() == "x64 copy from the MSI by File key"
+
+
+def _pe_header(machine: int) -> bytes:
+    b = bytearray(512)
+    b[:2] = b"MZ"
+    b[0x3C:0x40] = (0x80).to_bytes(4, "little")
+    b[0x80:0x84] = b"PE\0\0"
+    b[0x84:0x86] = machine.to_bytes(2, "little")
+    return bytes(b)
+
+
+def _fake_7z(bt, monkeypatch, tmp_path, machine_of):
+    """A 7-Zip that lists x64, ARM64 and x86 copies of the runtime by File key and extracts what it is asked for."""
+    import subprocess as sp
+    keys = [f"{n}_{arch}.ID" for n in bt.VC_RUNTIME for arch in ("amd64", "arm64", "x86")]
+    monkeypatch.setattr(bt, "_seven_zip", lambda: "/usr/bin/7z")
+    real_run = sp.run
+
+    def fake_list(cmd, **kw):
+        if cmd[:2] == ["/usr/bin/7z", "l"]:
+            return sp.CompletedProcess(cmd, 0, "".join(f"Path = {k}\nSize = 1\n\n" for k in keys), "")
+        return real_run(cmd, **kw)
+    monkeypatch.setattr(bt.subprocess, "run", fake_list)
+    asked = []
+
+    def fake_extract(cmd, timeout=1800):
+        out = Path(next(a for a in cmd if a.startswith("-o"))[2:])
+        for k in cmd[cmd.index(next(a for a in cmd if a.startswith("-o"))) + 1:]:
+            asked.append(k)
+            (out / k).write_bytes(_pe_header(machine_of(k)))
+    monkeypatch.setattr(bt, "_run", fake_extract)
+    return asked
+
+
+def test_the_runtime_is_the_x64_copy_taken_by_its_file_key(tmp_path, monkeypatch):
+    bt = _load("mp_bundled_tools", ROOT / "packaging" / "bundled_tools.py")
+    asked = _fake_7z(bt, monkeypatch, tmp_path, lambda k: 0x8664 if "_amd64." in k else 0xAA64)
+    program = tmp_path / "lo" / "program"
+    program.mkdir(parents=True)
+    assert bt.msi_vc_runtime(tmp_path / "lo.msi", program) == list(bt.VC_RUNTIME)
+    assert asked and all("_amd64." in k for k in asked) and len(asked) == 5
+    assert all(bt.pe_machine(program / n) == 0x8664 for n in bt.VC_RUNTIME)
+
+
+def test_a_runtime_copy_that_is_not_x64_stops_the_build(tmp_path, monkeypatch):
+    bt = _load("mp_bundled_tools", ROOT / "packaging" / "bundled_tools.py")
+    _fake_7z(bt, monkeypatch, tmp_path, lambda k: 0xAA64)          # a damaged or mislabelled MSI
+    program = tmp_path / "lo" / "program"
+    program.mkdir(parents=True)
+    with pytest.raises(bt.BundleError, match="not an x64 file"):
+        bt.msi_vc_runtime(tmp_path / "lo.msi", program)
+
+
+def test_no_7zip_is_a_clear_build_error(tmp_path, monkeypatch):
+    bt = _load("mp_bundled_tools", ROOT / "packaging" / "bundled_tools.py")
+    monkeypatch.setattr(bt, "_seven_zip", lambda: None)
+    with pytest.raises(bt.BundleError, match="7-Zip"):
+        bt.msi_vc_runtime(tmp_path / "lo.msi", tmp_path)

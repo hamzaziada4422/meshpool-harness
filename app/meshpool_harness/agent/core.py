@@ -1644,6 +1644,11 @@ def tools_nudge(names: list) -> str:
     shown = ", ".join(names[:30]) + (f" and {len(names) - 30} more" if len(names) > 30 else "")
     return f"[Meshpool] Your tools are available: {shown}. Use them to do the change."
 
+CAP_NUDGE = ("[Meshpool] You said a tool is missing for this. Call get_capability with the need in a few words: it "
+             "finds a connector, skill or tool that does it, adds one, or builds a small one. Then carry on with the task. "
+             "If nothing can do it, say so in one line.")
+
+from meshpool_harness.core import finishing as _FIN  # noqa: E402
 _DESTRUCTIVE = PR.DESTRUCTIVE                   # shared with re-check on edit (core/tools.py _recheckable)
 
 
@@ -3899,7 +3904,8 @@ class Agent:
                         and not (getattr(self, "chat_mode", False)                 # Chat mode keeps the reader
                                  and x["function"]["name"].endswith("__read_document")))]
               if self.mcp else [])             # a Code chat gets the office tools once a message asks for a file
-        out = (T.schemas(names) + self._lazy_apply(ms))[:128]    # no endpoint takes more than 128 tools
+        shown = self._lazy_apply(ms)
+        out = (T.schemas(names) + shown + self._run_code_schema(shown, names))[:128]   # no endpoint takes more than 128
         defn = getattr(self, "_as_agent", None)
         if defn and defn.get("tools"):            # meshpool --agent NAME: only the tools its definition names
             from meshpool_harness.agent import subagents as SA
@@ -3907,6 +3913,17 @@ class Agent:
             self._only_names = keep
             out = [x for x in out if x["function"]["name"] in keep]
         return out
+
+    def _run_code_schema(self, shown: list, names: list) -> list:
+        """[run_code] (agent/codemode.py) when this chat offers MCP tools and may run commands; it can call exactly
+        the MCP tools shown here. Last in the list, so the cached prefix of the request stays the same."""
+        self._run_code_tools = []
+        if not shown or not self.mcp or "bash" not in names or \
+                os.environ.get("MH_CODE_MODE", "1") in ("0", "off", "false", "no"):
+            return []
+        from meshpool_harness.agent import codemode as CM
+        self._run_code_tools = shown
+        return [CM.schema(CM.catalog(self.mcp, shown))]
 
     def as_agent(self, name: str) -> dict:
         """Work as one of the user's saved sub-agents for this session: its instructions, tools and model."""
@@ -4124,6 +4141,20 @@ class Agent:
         if hit:
             self.capability_on = True
         return hit
+
+    def _cap_missing_in_reply(self, final: str) -> str:
+        """The reply's missing-capability signal while the task is open, whether or not the capability tools are on
+        yet; turns them on (0.0.21: the loop then asks for get_capability in the same turn)."""
+        if _cap_mode() in ("0", "off", "false", "no"):
+            return ""
+        if not getattr(self, "capability_on", False):
+            return self._cap_signal(final, "reply")
+        try:
+            from meshpool_harness import capability_get as CG
+            todos = getattr(self, "_todos", None) or []
+            return CG.missing_signal(final, "reply", not todos or any(i.get("status") != "completed" for i in todos))
+        except Exception:  # noqa: BLE001 - never breaks a step
+            return ""
 
     def _saved_tool_result(self, name: str, ok: bool, out: str) -> None:
         """A saved MCP tool that fails is marked failing and the user is told; a later success clears it. Never
@@ -4345,9 +4376,9 @@ class Agent:
             text = cmd
         elif os.environ.get("MH_NO_COMMANDS") == "1":
             pass
-        elif isinstance(text, str) and re.match(r"^/(review|simplify)(\s|$)", text):
-            name, _, rest = text[1:].partition(" ")       # built in: /review [quick|deep] [--max N], /simplify
-            text = EX.review_prompt(rest) if name == "review" else EX.simplify_prompt(rest)
+        elif isinstance(text, str) and re.match(r"^/(review|simplify|qa)(\s|$)", text):
+            name, _, rest = text[1:].partition(" ")       # built in: /review [quick|deep] [--max N], /simplify, /qa
+            text = {"review": EX.review_prompt, "qa": EX.qa_prompt}.get(name, EX.simplify_prompt)(rest)
         elif isinstance(text, str) and text.startswith("/mcp__") and getattr(self, "mcp", None) is not None \
                 and hasattr(self.mcp, "expand_prompt"):
             try:                                          # /mcp__server__prompt: a connected app's ready-made request
@@ -4602,6 +4633,7 @@ class Agent:
         g.update({"msg0": max(0, len(self.messages) - 1), "t0": time.time(), "cmd0": len(self.ws.commands),
                   "after_plan": bool(getattr(self, "_prev_plan", False)), "grade_rounds": 0,
                   "trace0": len(getattr(self, "trace", []))})
+        g["msg0_obj"] = self.messages[g["msg0"]] if self.messages else None
         self._last_g, self._last_final = g, ""
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
@@ -4929,6 +4961,16 @@ class Agent:
                             final = done
                             break
                     if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
+                            and not cx and not getattr(self, "goal_active", False) and self._turn_ask_is_own(g)
+                            and not _FIN.is_question(getattr(self, "_asked_text", ""))
+                            and "get_capability" not in self._turn_tools(g)
+                            and self._cap_missing_in_reply(final) and self._cap_offered()):
+                        # 0.0.21: "I don't have a tool for Jira" mid-task: find or add one now, in this turn, instead
+                        # of ending it and offering get_capability only from the next message
+                        g["tools_nudged"] = len(self.messages)    # one "missing tool" nudge per turn, of either kind
+                        self.messages.append({"role": "user", "content": CAP_NUDGE})
+                        continue
+                    if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
                             and claims_no_tools(final)):
                         try:
                             offered = [t["function"]["name"] for t in self.tool_schemas()]
@@ -4962,6 +5004,19 @@ class Agent:
                             self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                             final = done
                             break
+                    if (not self.plan and not tools_off and not cx and not self._pace_wrapped
+                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
+                            and not any(g.get(k) for k in ("finish_nudged", "todo_nudged", "tools_nudged", "act_nudged",
+                                                           "promise_n", "malformed_nudged"))
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)):
+                        missing = _FIN.unaddressed(getattr(self, "_asked_text", ""), self._turn_said(g), self.root)
+                        if missing:                     # 0.0.21: a reply that ends the turn with part of the ask
+                            g["finish_nudged"] = len(self.messages)    # untouched: once per turn, then it ends
+                            self.messages.append({"role": "user", "content": (
+                                "[Meshpool] Part of the request has no trace in your work yet:\n- "
+                                + "\n- ".join(missing) + "\nDo it now. If it is done, not needed, or needs the "
+                                "user, say so in one line and end your turn.")})
+                            continue
                     from meshpool_harness.core import textcalls as _TCM
                     if not getattr(self, "reports_to_agent", False) and _TCM.malformed_reply(final):
                         # Priya, round 3: the answer was a raw shell command, a link, a machine path and "30000".
@@ -5214,6 +5269,34 @@ class Agent:
 
     def _tool_msgs_since(self, start: int) -> int:
         return sum(1 for m in self.messages[start:] if m.get("role") == "tool")
+
+    def _turn_said(self, g) -> str:
+        """This turn's replies and tool-call arguments as one text (paths written included), for the finish check.
+        Every reply in full and each call's first 8000 characters: one big file written last must not push the
+        turn's earlier work out of the text (a 60,000-character tail did)."""
+        parts = []
+        for m in self.messages[g.get("msg0", 0) + 1:]:
+            if m.get("role") == "assistant":
+                c = m.get("content")
+                parts.append(c if isinstance(c, str) else json.dumps(c, ensure_ascii=False) if c else "")
+                parts += [str((tc.get("function") or {}).get("arguments") or "")[:8000] for tc in m.get("tool_calls") or []]
+        return "\n".join(parts)
+
+    def _turn_tools(self, g) -> set:
+        """Names of the tools this turn called."""
+        return {str((tc.get("function") or {}).get("name") or "") for m in self.messages[g.get("msg0", 0) + 1:]
+                if m.get("role") == "assistant" for tc in m.get("tool_calls") or []}
+
+    def _turn_ask_is_own(self, g) -> bool:
+        """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
+        including a turn that resume_steers began) and the turn's first message is still where it was (a compaction
+        moves it). The finish checks read _asked_text, which a steer does not change: after "thanks, now run the
+        tests" the earlier list was pushed again although it was done."""
+        i = g.get("msg0", 0)
+        if i >= len(self.messages) or self.messages[i] is not g.get("msg0_obj", self.messages[i]):
+            return False
+        return not any(str(m.get("content") or "").startswith("[Added by the user")
+                       for m in self.messages[i:] if m.get("role") == "user" and isinstance(m.get("content"), str))
 
     def _tools_offered(self) -> bool:
         """True when this request offers the model any tool."""
@@ -7772,6 +7855,10 @@ class Agent:
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
+        if name == "run_code":                 # a program: allowed or asked for exactly as the same code run with python3
+            code = str(args.get("code") or "")  # through bash (each MCP call inside it is checked again, on its own)
+            return self._permit("bash", {"command": "python3 - <<'MESHPOOL_RUN_CODE'\n" + code + "\nMESHPOOL_RUN_CODE"},
+                                True)
         own_name, own_args = name, args
         if name in ("shell", "exec_command"):
             key = "command" if name == "shell" else "cmd"
@@ -8177,6 +8264,9 @@ class Agent:
                             "smaller edits.")
         elif name == MA.FIND and not self.plan:
             pass                                       # connected-tool lookup (mcp_assist): no schema to validate
+        elif name == "run_code" and not self.plan and getattr(self, "_run_code_tools", None):
+            if not isinstance(args.get("code"), str) or not args["code"].strip():   # its schema is made per chat
+                bad = ToolError("run_code needs code: the Python program to run.")
         elif not is_mcp:
             try:
                 args = validate(name, raw, self._tool_names() + (
@@ -8241,6 +8331,9 @@ class Agent:
             elif name == "delegate_task":
                 from meshpool_harness.agent import delegate as DL
                 out, ok = DL.run_tool(self, args)      # not _wait: on Stop it returns the finished reports
+            elif name == "run_code":
+                from meshpool_harness.agent import codemode as CM
+                out, ok = CM.run(self, args.get("code"), args.get("timeout"), getattr(self, "_run_code_tools", None))
             elif is_mcp and name.endswith("run_subtasks"):
                 out, err = self._run_subtasks(name, args)
                 ok = not err

@@ -41,6 +41,7 @@ COMMANDS = [
     ("grade", "", "have an independent reviewer check the last piece of work"),
     ("review", "[quick|deep] [--max N] [what]", "review the current changes for bugs, ranked by severity"),
     ("simplify", "[what]", "make the changed code simpler without changing what it does"),
+    ("qa", "[where]", "a UI and UX pass of the app with the browser tools, at desktop and phone width"),
     ("status", "", "model, folder, access mode, usage"),
     ("auto", "[ask|accept-edits|full-access]", "set what the agent may do without asking"),
     ("plan", "[on|off|file]", "plan mode: read and plan, change nothing; file shows where the last plan was saved"),
@@ -48,7 +49,8 @@ COMMANDS = [
     ("style", "[id]", "pick how the agent writes"),
     ("agent", "[id]", "switch the agent for this chat"),
     ("mode", "code|work", "switch this chat between Code and Work"),
-    ("undo", "[turn]", "undo the file changes of a turn and everything after it"),
+    ("undo", "[turn] [chat]", "undo a turn and everything after it; with chat: the conversation only, files stay"),
+    ("retry", "", "send your last message again, in place of the last answer"),
     ("diff", "[turn]", "show what a turn (or the whole chat) changed"),
     ("rewind", "[turn]", "undo to a turn and edit its message"),
     ("attach", "PATH...", "send files or pictures with your next message"),
@@ -366,6 +368,7 @@ class Terminal:
                             self.typeahead.append(k)
                             if self._typed_exit():
                                 break
+                            self._typed_steer()       # a plain line and Enter: added to the running task
                     self.typeahead.extend(keys.pending)    # keys read together with the last one
                     keys.pending = []
                 if self.stopping:                     # /exit typed: the turn is stopping, the keys wait for the prompt
@@ -391,6 +394,42 @@ class Terminal:
         if "".join(reversed(line)).strip() not in ("/exit", "/quit", "/q"):
             return False
         self._esc_pressed()
+        return True
+
+    def _typed_steer(self) -> bool:
+        """A plain line typed while the agent works, ended with Enter, goes to the running task now (as in the app),
+        not to the next prompt. A /command, an arrow or another key that is not text keeps the line for the prompt."""
+        keys, steer = self.typeahead, getattr(self, "on_steer", None)
+        if not steer or not keys or keys[-1] != "enter":
+            return False
+        start = len(keys) - 1
+        while start > 0 and keys[start - 1] != "enter":
+            start -= 1
+        line: list = []
+        for k in keys[start:-1]:
+            if isinstance(k, tuple) and len(k) == 2 and k[0] == "paste":
+                line.append(str(k[1]))
+            elif k == "backspace":
+                if line:
+                    line[-1] = line[-1][:-1]
+                    if not line[-1]:
+                        line.pop()
+            elif isinstance(k, str) and len(k) == 1:
+                line.append(k)
+            else:
+                return False
+        text = "".join(line).strip()
+        if not text or text.startswith("/"):
+            return False
+        del keys[start:]
+        try:
+            how = steer(text)
+        except Exception as e:  # noqa: BLE001 - the line is not lost: it waits for the prompt
+            keys.extend(list(text) + ["enter"])
+            self.p(self.st.amber(f"  Could not add it to the running task ({e}); it waits for the prompt."))
+            return False
+        self.p(self.st.dim("  \u21b3 " + ("Queued: it runs when this task ends: " if how == "queued" else
+                                         "Added to the running task: ") + text[:100]))
         return True
 
     def _kb(self):
@@ -590,7 +629,8 @@ class Terminal:
             elif ev.get("kind") == "tool":
                 self.p(st.dim(f"{tag}: {ev.get('tool', '')} {str(ev.get('text') or '')[:70]}"))
             elif ev.get("kind") == "done":
-                self.agents = max(0, self.agents - 1)
+                if ev.get("status") != "skipped":            # a skipped step (task graph) never started
+                    self.agents = max(0, self.agents - 1)
                 self.p(st.dim(f"{tag}: {ev.get('text') or ev.get('status', '')}"))
         elif t == "status":
             self.p(st.dim("  " + ev["text"]))
@@ -1489,6 +1529,7 @@ class Session(SharedCommands):
         term.agent = agent
         term.on_mode = self.set_mode
         term.on_esc = agent.stop if hasattr(agent, "stop") else None
+        term.on_steer = self.steer
         term.refresh_facts(agent)
 
     # -- sending
@@ -1521,6 +1562,16 @@ class Session(SharedCommands):
             term.turn_finish()
             term.refresh_facts(agent)
             term.set_title(getattr(agent, "title", "") or "")
+
+    def steer(self, text: str) -> str:
+        """A line typed while the agent works: "added" to the running task, or "queued" for when it ends."""
+        if self.s is not None:
+            r = self.s.send(text) or {}
+            return "added" if r.get("added") else "queued"
+        if hasattr(self.agent, "steer"):
+            self.agent.steer(text)
+            return "added"
+        raise ValueError("this agent cannot take a message while it works")
 
     def set_mode(self, mode: str):
         if self.s is not None:
@@ -1793,6 +1844,9 @@ class Session(SharedCommands):
 
     def cmd_simplify(self, arg):
         self.send(("/simplify " + arg).strip())
+
+    def cmd_qa(self, arg):
+        self.send(("/qa " + arg).strip())               # the agent expands it, as /review
 
     def cmd_init(self, arg):
         self.send("Look at this project (layout, languages, how to install, build, run and test it, and its "
