@@ -109,41 +109,49 @@ def budgets(**over) -> dict:
 
 # ---------- automatic goals (0.0.21) ---------------------------------------------------------------------------------
 # A bigger ask runs as a goal on its own: a rubric, turns until an independent check passes, an honest report. The
-# rule is narrow on purpose (a wrong guess costs turns): a request that ends with a list of three or more steps, or
-# one that says plainly it wants the whole thing ("end to end", "until the tests pass", "build an app"). Never a
-# question or a short message. MH_AUTO_GOAL=0 turns it off.
+# rule is narrow on purpose (a wrong guess costs turns): a request that ends with a list of three or more steps, each
+# an instruction (it starts with a verb such as add, write, fix). A phrase alone ("end to end", "from scratch", "build
+# an app") is not enough: "Run the end-to-end tests" and "Don't rewrite it from scratch" are ordinary requests. Never a
+# question, a short message, a command, a bug report's steps to reproduce, a list of errors, or a list in a code block.
+# MH_AUTO_GOAL=0 turns it off.
 AUTO_CAPS = {"turns": 12, "checks": 4, "hours": 1.0}
-_AUTO_CUES = re.compile(
-    r"\b(?:end[- ]to[- ]end|from scratch|keep (?:going|working) until|until (?:it|they|all|every)\b[^.\n]{0,40}?"
-    r"\b(?:pass(?:es)?|works?|green)\b|make (?:all|every) (?:of )?(?:the )?tests? pass|"
-    r"build (?:me )?(?:a|an|the|my)\b[^.\n]{0,60}?\b(?:app|application|website|site|service|tool|game|dashboard|"
-    r"api|backend|frontend|cli|extension|bot|plugin)s?\b)", re.I)
-_ASK_Q = re.compile(r"^\s*(?:explain|describe|compare|what|why|how|where|which|who|when)\b", re.I)
+_STEP_VERBS = frozenset("""add adapt build bump change clean configure connect convert create delete deploy design document
+draft enable export extract fix generate implement improve install integrate make merge migrate move optimise optimize
+port prepare publish refactor remove rename replace rewrite run set setup ship split support test translate update
+upgrade validate wire write""".split())
+_NOT_A_JOB = re.compile(r"\b(?:steps? to reproduce|expected (?:result|behaviou?r)|actual (?:result|behaviou?r)|"
+                        r"traceback|stack ?trace|(?:i|we) (?:get|got|see|saw) (?:this|these|the following) errors?)\b", re.I)
+_FENCE = re.compile(r"```.*?(?:```|$)", re.S)
 
 
 def auto_reason(text) -> str:
-    """Why this message should run as a goal ("a request with 4 steps", "it says end-to-end"), or "" (a normal turn)."""
+    """Why this message should run as a goal ("a request with 4 steps"), or "" (a normal turn). text: the user's
+    message as typed, before attachments and notes are added."""
     if _setting("MH_AUTO_GOAL") in ("0", "off", "false", "no"):
         return ""
-    t = str(text or "").split("\n\n\u200b")[0].strip()
-    if len(t) < 60 or t.startswith("/") or _ASK_Q.search(t):
+    t = _FENCE.sub(" ", str(text or "").split("\n\n\u200b")[0]).strip()
+    if len(t) < 60 or t.startswith("/") or _NOT_A_JOB.search(t):
         return ""
     from meshpool_harness.core import finishing as FIN
-    items = FIN._last_list(t)
-    if t.rstrip().endswith(("?", "\uff1f", "\u061f")) and not items:
+    if FIN.is_question(t):
         return ""
-    if len(items) >= 3 and len(t.split()) >= 20:
-        return f"a request with {len(items)} steps"
-    m = _AUTO_CUES.search(t)
-    if m and len(t.split()) >= 12:
-        return f"it asks for \"{m.group(0).strip()[:40]}\""
-    return ""
+    items = FIN._last_list(t)
+    if len(items) < 3 or len(t.split()) < 20:
+        return ""
+    if not all((re.findall(r"[A-Za-z]+", it) or [""])[0].lower() in _STEP_VERBS for it in items):
+        return ""                                     # a list of things, errors or notes, not of jobs
+    return f"a request with {len(items)} steps"
 
 
 def auto_budgets() -> dict:
-    """An automatic goal's budgets: the user's, capped (AUTO_CAPS), so a wrong guess stays cheap."""
+    """An automatic goal's budgets: the user's, capped (AUTO_CAPS), so a wrong guess stays cheap. A budget the user
+    set to 0 (no limit) gets the cap."""
     b = budgets()
-    return {k: min(float(b[k]) if k == "hours" else int(b[k]), v) for k, v in AUTO_CAPS.items()}
+    out = {}
+    for k, cap in AUTO_CAPS.items():
+        v = float(b[k]) if k == "hours" else int(b[k])
+        out[k] = min(v, cap) if v > 0 else cap
+    return out
 
 
 # ---------- the state file -------------------------------------------------------------------------------------------

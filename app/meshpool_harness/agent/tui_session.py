@@ -159,6 +159,15 @@ class TermFrontend:
             while s.state in ("working", "waiting"):
                 s.changed.wait(0.25)
 
+    def _wait_goal(self):
+        """The message started an automatic goal: wait while it drafts its rubric and works, as for a turn (Ctrl+C
+        stops it: before it starts it does not start, after that it pauses, as Stop in the app)."""
+        from meshpool_harness.agent import goal as GL
+        s = self.s
+        with s.changed:
+            while (s.gs and s.gs.get("status") in GL.ACTIVE) or s.state in ("working", "waiting"):
+                s.changed.wait(0.25)
+
     def send(self, text: str, images: list | None = None):
         s, term = self.s, self.term
         term.stopping = term.failed = False
@@ -170,8 +179,8 @@ class TermFrontend:
         self._ev0 = len(getattr(s, "events", []) or [])
         term.turn_begin()
         try:
-            s.send(text, images)
-            self._wait()
+            r = s.send(text, images) or {}
+            self._wait_goal() if r.get("goal") else self._wait()
         except KeyboardInterrupt:
             term.turn_finish()
             term.p(term.st.amber("\n  Stopped."))
