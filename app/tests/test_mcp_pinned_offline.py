@@ -57,8 +57,8 @@ def test_the_old_default_servers_are_pinned_to_one_version(home):
     })
     C._upgrade_mcp(p)
     s = json.loads(p.read_text())["mcpServers"]
-    assert s["memory"]["args"] == ["-y", "@modelcontextprotocol/server-memory@0.6.2"]
-    assert s["sequential-thinking"]["args"] == ["-y", "@modelcontextprotocol/server-sequential-thinking@0.6.2"]
+    assert s["memory"]["args"] == ["-y", "@modelcontextprotocol/server-memory@2.2.2"]
+    assert s["sequential-thinking"]["args"] == ["-y", "@modelcontextprotocol/server-sequential-thinking@2.2.0"]
     assert s["filesystem"]["args"] == ["-y", "@modelcontextprotocol/server-filesystem@2.3.0", "/Users/a"]
     assert s["fetch"]["args"] == ["--exclude-newer", L.EXCLUDE_NEWER, "mcp-server-fetch==2026.11.11"]
     assert s["mine"]["args"] == ["-y", "@modelcontextprotocol/server-memory@0.5.0"]       # not one of the defaults
@@ -120,7 +120,7 @@ def _starts(f: Path) -> int:
 @posix
 def test_offline_a_server_is_marked_unavailable_and_not_started_again(home, monkeypatch):
     starts = _fake_npx(home, monkeypatch, "cat >&2 <<'EOF'\n" + NPM_OFFLINE + "EOF\nexit 1\n")
-    p = _write_mcp(home, {"memory": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory@0.6.2"]}})
+    p = _write_mcp(home, {"memory": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory@2.2.2"]}})
     m = M.Manager(roots=[str(home)], path=p).start(timeout=20, lazy=False)
     try:
         row = next(r for r in m.status() if r["name"] == "memory")
@@ -149,7 +149,7 @@ def test_a_runner_that_keeps_retrying_offline_is_not_waited_for(home, monkeypatc
                                           "ETIMEDOUT' >&2\nnpm_warn() { :; }\necho 'npm warn network ETIMEDOUT' >&2\n"
                                           "sleep 30\n")
     p = _write_mcp(home, {"sequential-thinking": {"command": "npx",
-                                                  "args": ["-y", "@modelcontextprotocol/server-sequential-thinking@0.6.2"]}})
+                                                  "args": ["-y", "@modelcontextprotocol/server-sequential-thinking@2.2.0"]}})
     t0 = time.time()
     m = M.Manager(roots=[str(home)], path=p).start(timeout=20, lazy=False)
     try:

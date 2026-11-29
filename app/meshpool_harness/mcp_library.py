@@ -38,13 +38,13 @@ def _uvx_pinned(pkg: str, version: str, *args: str) -> dict:
 
 # The servers older meshpool versions wrote into mcp.json themselves, switched on, as unpinned `npx -y pkg` and `uvx pkg`:
 # each start fetched whatever was newest from the network (audit 0.0.21, P4). config._upgrade_mcp pins them here, so
-# nothing floats. fetch and filesystem are the versions VERIFIED below names; memory and sequential-thinking are the
-# last release of the 0.6 line. testkit/connectors_live.py --pinned starts each one against the real registries.
+# nothing floats. fetch and filesystem are the versions VERIFIED below names; memory and sequential-thinking are their
+# current releases on npm (checked 29 Nov 2026). testkit/connectors_live.py --pinned starts each one against the real registries.
 PINNED = {
     "fetch": ("uvx", "mcp-server-fetch", "2026.11.11"),
     "filesystem": ("npx", "@modelcontextprotocol/server-filesystem", "2.3.0"),
-    "memory": ("npx", "@modelcontextprotocol/server-memory", "0.6.2"),
-    "sequential-thinking": ("npx", "@modelcontextprotocol/server-sequential-thinking", "0.6.2"),
+    "memory": ("npx", "@modelcontextprotocol/server-memory", "2.2.2"),
+    "sequential-thinking": ("npx", "@modelcontextprotocol/server-sequential-thinking", "2.2.0"),
 }
 
 
