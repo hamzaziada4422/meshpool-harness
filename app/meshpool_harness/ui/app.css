@@ -20,7 +20,7 @@
    Type: 12 / 13 / 14 / 16 / 20 / 28. Space: 4 / 8 / 12 / 16 / 24 / 32. Radii: 6 / 8 / 12 / 16. */
 :root{
   --bg:#FBFBFB; --side:#F3F3F3; --surface:#FFFFFF; --raise:#FFFFFF;
-  --hover:#ECECEC; --sel:#E2E2E2; --sel-ring:rgba(0,0,0,.06); --fill:#F0F0F0;
+  --hover:#ECECEC; --hover-raise:#ECECEC; --sel:#E2E2E2; --sel-ring:rgba(0,0,0,.06); --fill:#F0F0F0;
   --ink:#171717; --ink-2:#454545; --ink-3:#686868;
   --line:#E0E0E0; --line-2:#EAEAEA; --line-3:#CBCBCB;
   --pool:#1F6FD0; --pool-btn:#1F6FD0; --pool-ink:#FFFFFF; --pool-text:#1559B0; --pool-soft:#E9F1FC; --focus:#1F6FD0;
@@ -39,7 +39,7 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#141415; --side:#0f0f10; --surface:#19191b; --raise:#232325;
-  --hover:#232325; --sel:#2c2c2f; --sel-ring:rgba(237,237,237,.06); --fill:#1e1e20;
+  --hover:#232325; --hover-raise:#2e2e31; --sel:#2c2c2f; --sel-ring:rgba(237,237,237,.06); --fill:#1e1e20;
   --ink:#EDEDED; --ink-2:#a1a1a6; --ink-3:#8e8e94;
   --line:rgba(237,237,237,.08); --line-2:rgba(237,237,237,.06); --line-3:rgba(237,237,237,.16);
   --pool:#237DE0; --pool-btn:#237DE0; --pool-ink:#FFFFFF; --pool-text:#6BAAF0; --pool-soft:#1B2E45; --focus:#5AA2EE;
@@ -51,7 +51,7 @@
 }}
 :root[data-theme="dark"]{
   --bg:#141415; --side:#0f0f10; --surface:#19191b; --raise:#232325;
-  --hover:#232325; --sel:#2c2c2f; --sel-ring:rgba(237,237,237,.06); --fill:#1e1e20;
+  --hover:#232325; --hover-raise:#2e2e31; --sel:#2c2c2f; --sel-ring:rgba(237,237,237,.06); --fill:#1e1e20;
   --ink:#EDEDED; --ink-2:#a1a1a6; --ink-3:#8e8e94;
   --line:rgba(237,237,237,.08); --line-2:rgba(237,237,237,.06); --line-3:rgba(237,237,237,.16);
   --pool:#237DE0; --pool-btn:#237DE0; --pool-ink:#FFFFFF; --pool-text:#6BAAF0; --pool-soft:#1B2E45; --focus:#5AA2EE;
@@ -243,40 +243,51 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .jumpdown{position:absolute;right:24px;bottom:12px;z-index:5;border:1px solid var(--line);background:var(--raise);color:var(--ink-2);border-radius:var(--r-m);padding:4px 12px;font-size:var(--fs-s);box-shadow:var(--shadow);cursor:pointer}
 .jumpdown[hidden]{display:none}
 
-.qcard{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-l);padding:16px 16px 12px;margin:16px 0;box-shadow:var(--shadow-s,0 1px 2px rgba(0,0,0,.04))}
+/* The question card: a header per question, its answers as one list (a radio or checkbox on the left, the number key
+   on the right), and a footer with the send button. Chosen rows take the accent's soft fill; nothing else changes. */
+.qcard{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-l);margin:16px 0;box-shadow:var(--shadow-s,0 1px 2px rgba(0,0,0,.04));overflow:hidden}
 .qcard.done .qin{animation:mp-fade var(--t-menu) var(--ease) both}
-.qcard .qq{border:0;margin:0 0 16px;padding:0;min-width:0}
-.qcard legend{padding:0;margin:0 0 8px;display:flex;flex-direction:column;gap:4px;float:none;width:100%}
-.qcard .qchip{font-size:var(--fs-xs);font-weight:500;letter-spacing:.02em;color:var(--ink-3);text-transform:none}
-.qcard .qtext{font-size:var(--fs-m);font-weight:500;color:var(--ink);line-height:1.45}
-.qcard .qhint{font-size:var(--fs-xs);color:var(--ink-3)}
-.qopts{display:flex;flex-direction:column;gap:8px}
-.qopt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-m);padding:12px;color:var(--ink);cursor:pointer;font:inherit;min-height:44px;transition:background-color var(--t-hover) var(--ease),border-color var(--t-hover) var(--ease)}
+.qcard .qq{border:0;margin:16px 16px 0;padding:0;min-width:0}
+.qcard .qq+.qq{margin-top:24px}
+.qcard legend{padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:4px;float:none;width:100%}
+.qcard .qchip{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);font-weight:500;color:var(--ink-3);line-height:16px}
+.qcard .qchip:empty{display:none}
+.qcard .qof{font-weight:400;margin-left:auto}
+.qcard .qtext{font-size:var(--fs-l);font-weight:600;color:var(--ink);line-height:1.4}
+.qcard .qhint{font-size:var(--fs-s);color:var(--ink-3)}
+.qopts{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-m);overflow:hidden;background:var(--surface)}
+.qopt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-top:1px solid var(--line-2);background:none;border-radius:0;padding:8px 12px;color:var(--ink);cursor:pointer;font:inherit;min-height:44px;transition:background-color var(--t-hover) var(--ease)}
+.qopt:first-child{border-top:0}
 .qopt:hover{background:var(--hover)}
-.qopt[aria-checked="true"]{border-color:var(--pool);background:var(--pool-soft)}
-.qopt:focus-visible,.qopt:focus-within{outline:2px solid var(--focus);outline-offset:1px}
-.qopt .qk{flex:none;width:24px;height:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:var(--fs-xs);font-weight:500;color:var(--ink-3);background:var(--fill);transition:background-color var(--t-hover) var(--ease),color var(--t-hover) var(--ease)}
-.qopt[aria-checked="true"] .qk{background:var(--pool);color:#fff}
-.qopt .qbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.qopt .ql{font-weight:500;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.qopt .qrec{font-size:var(--fs-xs);font-weight:400;color:var(--ink-3)}
-.qopt .qd{font-size:var(--fs-s);color:var(--ink-2)}
-.qopt .qck{flex:none;color:var(--pool-text);opacity:0;transition:opacity var(--t-hover) var(--ease)}
-.qopt[aria-checked="true"] .qck{opacity:1}
+.qopt[aria-checked="true"]{background:var(--pool-soft)}
+.qopt:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--focus)}
+.kbdnav .qother:focus-within{box-shadow:inset 0 0 0 2px var(--focus)}
+.qopt .qind{flex:none;width:16px;height:16px;border:1.5px solid var(--line-3);border-radius:50%;display:inline-grid;place-items:center;color:var(--pool-ink);background:var(--surface);transition:background-color var(--t-hover) var(--ease),border-color var(--t-hover) var(--ease)}
+.qopt .qind svg{opacity:0}
+.qq[data-multi="1"] .qopt .qind{border-radius:4px}
+.qopt[aria-checked="true"] .qind{border-color:var(--pool);background:var(--pool)}
+.qq[data-multi="1"] .qopt[aria-checked="true"] .qind svg{opacity:1}
+.qq[data-multi="0"] .qopt[aria-checked="true"] .qind{box-shadow:inset 0 0 0 3px var(--surface)}
+.qopt .qbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:2px 0}
+.qopt .ql{font-weight:500;display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:20px}
+.qopt .qrec{font-size:var(--fs-xs);font-weight:500;line-height:16px;color:var(--pool-text);background:var(--pool-soft);border-radius:999px;padding:2px 8px}
+.qopt[aria-checked="true"] .qrec{background:var(--surface)}
+.qopt .qd{font-size:var(--fs-s);color:var(--ink-2);line-height:1.45}
+.qopt .qk{flex:none;min-width:20px;height:20px;padding:0 4px;border:1px solid var(--line);border-radius:var(--r-s);display:inline-grid;place-items:center;font:500 var(--fs-xs)/1 var(--body);color:var(--ink-3);background:var(--bg)}
 .qother input{width:100%;border:0;background:transparent;color:var(--ink);font:inherit;padding:2px 0;outline:0}
 .qother input::placeholder{color:var(--ink-3)}
-.qcard .qfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:2px}
+.qcard .qfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:12px 16px;border-top:1px solid var(--line-2);background:var(--bg)}
 .qcard .qnote{font-size:var(--fs-xs);color:var(--ink-3)}
-.qcard .qsend{margin-left:auto}
+.qcard .qsend{margin-left:auto;min-height:32px;padding:4px 16px}
 .qcard button:disabled,.qcard input:disabled{opacity:.55;cursor:default}
-.qcard .qopt,.qcard .qopt:hover,.qcard .qopt:active{transform:none;box-shadow:none}
-.qcard.done{border-color:transparent;background:none;box-shadow:none;padding:2px 0;margin:8px 0}
+.qcard .qopt,.qcard .qopt:hover,.qcard .qopt:active{transform:none}
+.qcard.done{border-color:transparent;background:none;box-shadow:none;padding:2px 0;margin:8px 0;overflow:visible}
 .qcard.done .qa{display:flex;align-items:center;gap:8px;font-size:var(--fs-s);color:var(--ink-3);white-space:nowrap;overflow:hidden;margin:2px 0}
-.qcard.done .qa .qtext{font-size:var(--fs-s);font-weight:400;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.qcard.done .qa .qtext{font-size:var(--fs-s);font-weight:400;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;line-height:1.5}
 .qcard.done .qa b{font-weight:500;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}
 .qcard.done .qa b::before{content:"·";margin-right:8px;color:var(--ink-3);font-weight:400}
 .qcard.done .qck{color:var(--ink-3);flex:none;width:16px;height:16px}
-@media (prefers-reduced-motion:reduce){.qopt,.qopt .qk,.qopt .qck,.qcard{transition:none}}
+@media (prefers-reduced-motion:reduce){.qopt,.qopt .qind,.qcard{transition:none}}
 .docprev{border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);padding:12px 16px;max-height:260px;overflow:auto;font-size:var(--fs-s);margin:8px 0}
 .appr .docprev{border:0;border-radius:4px;background:var(--fill);margin:0 0 12px}
 .docprev h1{font-size:var(--fs-l);margin:4px 0}.docprev h2{font-size:var(--fs-m);margin:8px 0}.docprev table{border-collapse:collapse}.docprev td,.docprev th{border:1px solid var(--line);padding:4px 8px}
@@ -327,6 +338,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .hintline{max-width:var(--colw,760px);margin:4px auto 0;text-align:center;font-size:var(--fs-xs);color:var(--ink-3);min-height:20px;line-height:20px;height:20px;overflow:hidden}
 
 /* ---------- popovers and menus ---------- */
+/* Menus sit on --raise, which in dark is the page's hover grey: rows inside them hover one step lighter. */
+.ctx,.pop,.routemenu{--hover:var(--hover-raise)}
 .pop{position:fixed;z-index:50;background:var(--raise);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--shadow);min-width:min(240px,calc(100vw - 16px));max-width:min(420px,calc(100vw - 16px));max-height:min(460px,70vh);display:flex;flex-direction:column;overflow:hidden}
 .pop .ph{padding:8px;border-bottom:1px solid var(--line-2)}
 .pop .ph input{width:100%;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);outline:none}
@@ -906,7 +919,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .ctx{padding:4px;min-width:200px;max-width:min(320px,calc(100vw - 16px));max-height:min(420px,70vh);overflow:auto;animation:mp-pop var(--t-menu) var(--ease) both;transform-origin:top left}
 .ctx .mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;border-radius:var(--r-s);padding:8px;font-size:var(--fs-s);color:var(--ink);cursor:pointer}
 .ctx .mi:hover,.ctx .mi:focus{background:var(--hover);outline:none}
-.ctx .mi:focus-visible{box-shadow:inset 0 0 0 2px var(--focus)}
+.ctx .mi:focus-visible{box-shadow:none}
 .ctx .mi.danger{color:var(--del)}.ctx .mi.danger:hover,.ctx .mi.danger:focus{background:var(--del-bg)}
 .ctx .mi-i{width:16px;height:16px;display:inline-grid;place-items:center;color:var(--ink-3);flex:none}
 .ctx .mi.danger .mi-i{color:inherit}
