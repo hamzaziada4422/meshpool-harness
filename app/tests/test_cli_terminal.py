@@ -1,0 +1,163 @@
+"""0.0.21: the meshpool terminal command must work on Mac, Windows and Linux.
+
+macOS: `meshpool` in Terminal stopped at once ("zsh: suspended (tty output)  meshpool"), then the shell lost the terminal
+("zsh: error on TTY read: Input/output error") and the window closed. The terminal app read the user's login
+environment (agent/mcp.py, for MCP servers) with `$SHELL -ilc ...` as an ordinary child of the terminal's foreground
+job. An interactive zsh opens /dev/tty and puts its own jobs in the terminal's foreground; when it was killed by the
+time limit (a slow .zshrc) or left a job behind, meshpool was a background job and the terminal stopped it.
+
+Windows: `meshpool` or `MeshPool` could open the desktop app: a folder with Meshpool.exe before bin on the user's Path
+(Windows tries .EXE before .CMD in each folder, ignoring case), which the installer did not take off unless it matched
+the install folder exactly as stored (winpath.py, packaging/nsis/winsetup.ps1).
+
+Also: the message for a masked key named Settings when the bad key was one the user's shell exported (it wins over
+the saved key, and the desktop app has no shell environment)."""
+import os
+import pty
+import select
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "app"
+needs_zsh = pytest.mark.skipif(not shutil.which("zsh") or os.name == "nt", reason="needs zsh (macOS's shell)")
+
+
+def _foreground_job(cmd: str, env: dict, secs: float = 60) -> str:
+    """Run cmd as a foreground job of a real interactive zsh on a pseudo-terminal; what the terminal showed."""
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve(shutil.which("zsh"), ["zsh", "-f", "-i"], {**env, "PS1": "SHELL-READY> "})
+    out, sent, end = b"", False, time.time() + secs
+    try:
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.2)
+            if r:
+                try:
+                    d = os.read(fd, 65536)
+                except OSError:
+                    break
+                out += d
+            if not sent and b"SHELL-READY>" in out:
+                os.write(fd, cmd.encode() + b"\n")
+                sent = True
+            if sent and (b"PROBE-DONE" in out or b"suspended" in out):
+                time.sleep(0.5)
+                break
+    finally:
+        os.kill(pid, 9)
+        os.waitpid(pid, 0)
+    return out.decode("utf-8", "replace")
+
+
+@needs_zsh
+def test_reading_the_login_environment_never_takes_the_terminal(tmp_path):
+    """The probe shell meets a .zshrc slower than its time limit (it is killed mid-job): meshpool must still own the
+    terminal afterwards. Before the fix: the terminal's foreground was the killed probe's job."""
+    zd = tmp_path / "zd"
+    zd.mkdir()
+    (zd / ".zshrc").write_text("sleep 30\n")
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import os, sys\nsys.path.insert(0, %r)\nfrom meshpool_harness.agent import mcp\nmcp._read_login_env()\n"
+        "fd = sys.stdin.fileno()\nprint('FG-OK' if os.tcgetpgrp(fd) == os.getpgrp() else 'FG-LOST')\n"
+        "print('PROBE-DONE', flush=True)\n" % str(APP))
+    env = {**os.environ, "SHELL": shutil.which("zsh"), "ZDOTDIR": str(zd), "MH_LOGIN_ENV_S": "2"}
+    env.pop("MESHPOOL_RESOLVING_ENV", None)
+    env.pop("MH_LOGIN_ENV", None)
+    try:
+        out = _foreground_job(f"{sys.executable} {probe}", env)
+    finally:
+        subprocess.run(["pkill", "-f", "sleep 30"], capture_output=True)
+    assert "FG-OK" in out and "suspended" not in out, out[-1500:]
+
+
+@needs_zsh
+def test_the_terminal_app_runs_in_the_foreground_and_gives_the_shell_back(tmp_path):
+    """The real terminal app from an interactive zsh, as a person types it (packaging/cli_pty_smoke.py, the same check
+    the release builds run on the downloads): its prompt, /exit and Ctrl+C twice, exit code 0, the shell answers."""
+    launcher = tmp_path / "meshpool"
+    launcher.write_text(f"#!/bin/bash\nexport PYTHONPATH={APP}\nexec {sys.executable} -P -m meshpool_harness \"$@\"\n")
+    launcher.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST")}
+    try:
+        r = subprocess.run([sys.executable, str(ROOT / "packaging" / "cli_pty_smoke.py"), "--cmd", str(launcher),
+                            "--slow-rc"], capture_output=True, text=True, timeout=300, env=env, stdin=subprocess.DEVNULL)
+    finally:
+        subprocess.run(["pkill", "-f", "sleep 30"], capture_output=True)
+    assert r.returncode == 0 and "cli smoke: PASSED" in r.stdout, r.stdout[-3000:] + r.stderr[-1000:]
+
+
+# ---------- Windows: the user's Path (winpath.py) --------------------------------------------------------------------
+ENV = {"LOCALAPPDATA": r"C:\Users\ana\AppData\Local", "USERPROFILE": r"C:\Users\ana"}
+INST = r"C:\Users\ana\AppData\Local\Programs\Meshpool"
+BIN = INST + r"\bin"
+FILES = {(INST + r"\Meshpool.exe").lower(), r"c:\users\ana\old-meshpool\meshpool.exe", (BIN + r"\meshpool.cmd").lower()}
+
+
+def _exists(f):                                       # Windows file names ignore case
+    return f.lower() in FILES
+
+
+def test_bin_goes_first_and_every_folder_that_answers_meshpool_before_it_goes():
+    from meshpool_harness import winpath as W
+    cur = (r"C:\Windows\system32;%LOCALAPPDATA%\Programs\Meshpool\;C:\Users\ana\old-meshpool;C:\tools;"
+           r"%LOCALAPPDATA%\Programs\Meshpool\bin")
+    assert W.clashes(cur, BIN, _exists, ENV) == [r"%LOCALAPPDATA%\Programs\Meshpool" + "\\", r"C:\Users\ana\old-meshpool"]
+    new = W.fix(cur, BIN, _exists, env=ENV)
+    assert new == BIN + r";C:\Windows\system32;C:\tools"
+    assert W.clashes(new, BIN, _exists, ENV) == []
+    assert W.fix(new, BIN, _exists, env=ENV) == new              # stable: a second run changes nothing
+
+
+def test_case_quotes_and_slashes_do_not_hide_a_clash():
+    from meshpool_harness import winpath as W
+    cur = r'"c:/users/ana/APPDATA/local/programs/meshpool";' + BIN.upper()
+    assert W.clashes(cur, BIN, _exists, ENV) == ['"c:/users/ana/APPDATA/local/programs/meshpool"']
+    assert W.fix(cur, BIN, _exists, env=ENV) == BIN
+
+
+def test_bin_missing_is_a_clash_and_other_folders_keep_their_spelling():
+    from meshpool_harness import winpath as W
+    assert W.clashes(r"C:\tools", BIN, _exists, ENV) == ["(bin is not on Path)"]
+    assert W.fix(r"%USERPROFILE%\go\bin;C:\tools", BIN, _exists, env=ENV) == BIN + r";%USERPROFILE%\go\bin;C:\tools"
+
+
+def test_the_installer_script_follows_the_same_rules():
+    ps = (ROOT / "packaging" / "nsis" / "winsetup.ps1").read_text(encoding="utf-8")
+    assert all(ord(c) < 128 for c in ps)                           # Windows PowerShell reads it in the ANSI code page
+    assert "ExpandEnvironmentVariables" in ps and "function AnswersMeshpool" in ps
+    assert '@(".com", ".exe", ".bat")' in ps and "$parts = @($AddPath) + $parts" in ps
+
+
+def test_the_release_builds_check_the_terminal_command_on_every_platform():
+    wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert wf.count("packaging/cli_pty_smoke.py") >= 4            # Mac (twice), Linux root, Linux user
+    assert "packaging/win_cli_smoke.py" in wf and "old-meshpool" in wf
+
+
+# ---------- the masked-key message names where the key came from -----------------------------------------------------
+def test_a_masked_key_from_the_shell_is_named_as_such(monkeypatch, tmp_path):
+    from meshpool_harness import config as C
+    from meshpool_harness import providers as PV
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "meshpool.config").write_text("MESHPOOL_API_KEY=mp-realkey-1234567890abcdef\n")
+    monkeypatch.setenv("MESHPOOL_HOME", str(home))
+    monkeypatch.setattr(C, "_INJECTED", set())
+    monkeypatch.setenv("MESHPOOL_API_KEY", "mp-43Ux7\u2022\u2022\u2022\u2022\u2022")
+    msg = PV.key_problem(PV.key())
+    assert "MESHPOOL_API_KEY" in msg and "shell" in msg and "Settings" not in msg
+    monkeypatch.delenv("MESHPOOL_API_KEY")
+    assert PV.key_problem(PV.key()) == ""                         # the saved key is fine
+
+
+@pytest.mark.parametrize("key", ["sk-proj-AbC123_def-456", "mp-realkey-1234567890abcdef", "sk-ant-api03-xyz_ABC-123"])
+def test_real_keys_never_look_masked(key):
+    from meshpool_harness import providers as PV
+    assert PV.key_problem(key) == ""

@@ -181,8 +181,9 @@ Section "Meshpool" SecMain
     CreateShortcut "$DESKTOP\Meshpool.lnk" "$INSTDIR\Meshpool.exe" "" "$INSTDIR\Meshpool.ico"
   ${EndIf}
   WriteRegStr HKCU "Software\Meshpool" "InstallDir" "$INSTDIR"
-  ; the meshpool terminal command: only its own folder goes on the user's PATH. With the install folder itself on
-  ; PATH, `meshpool` would start Meshpool.exe (Windows tries .EXE before .CMD), so an older entry for it is removed.
+  ; the meshpool terminal command: only its own folder goes on the user's PATH, first. Windows tries .EXE before .CMD
+  ; in each Path folder, so any folder in front of bin with Meshpool.exe (this install folder, an older install, an
+  ; unexpanded %LOCALAPPDATA% spelling of it) opened the app for `meshpool`: winsetup.ps1 takes every such folder off.
   !insertmacro WinSetup "" "$INSTDIR\bin" "$INSTDIR"
   !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\Meshpool"
   WriteRegStr HKCU "${UNINST}" "DisplayName" "Meshpool"

@@ -337,12 +337,35 @@ def key_problem(k: str | None) -> str:
     bad = sorted({ch for ch in k if ord(ch) > 126 or ord(ch) < 33})
     if not bad:
         return ""
+    var = _shell_key_var(k)
     if set(bad) & set("\u2022\u25cf\u2026\u00b7*"):
+        if var:
+            return (f"The API key in {var}, set in your shell's environment, looks masked (it contains \u2022 or "
+                    "\u2026): it was copied as shown, not the key itself. A key set in the shell is used before the "
+                    f"saved one, so the desktop app (which has no shell environment) can still work. Fix or remove "
+                    f"{var} where your shell sets it (for example ~/.zshrc or ~/.zprofile), or unset it.")
         return ("The API key looks masked (it contains \u2022 or \u2026), so it was copied as shown, not the key "
                 "itself. Copy the full key with your provider's Copy button, then paste it in Settings, Endpoint and "
                 "key.")
+    if var:
+        return (f"The API key in {var}, set in your shell's environment, contains characters a key never has ("
+                + " ".join(repr(c) for c in bad[:4]) + f"). Fix or remove {var} where your shell sets it.")
     return ("The API key contains characters a key never has (" + " ".join(repr(c) for c in bad[:4]) + "). Paste it "
             "again in Settings, Endpoint and key, straight from your provider.")
+
+
+def _shell_key_var(k: str) -> str:
+    """The environment variable this key came from when the shell set it (it wins over the saved key), else ""."""
+    try:
+        if _shell("MESHPOOL_API_KEY").strip() == k:
+            return "MESHPOOL_API_KEY"
+        if not _file("MESHPOOL_API_KEY"):
+            for var in ("OPENAI_API_KEY", "AZURE_OPENAI_API_KEY"):
+                if (os.environ.get(var) or "").strip() == k:
+                    return var
+    except Exception:  # noqa: BLE001 - the message falls back to the general one
+        pass
+    return ""
 
 
 def key_name() -> str:
