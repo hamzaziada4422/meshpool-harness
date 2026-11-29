@@ -64,6 +64,19 @@ def goal_plan(messages, names):
 def goal_demo(messages, names, step):
     lu = max(i for i, m in enumerate(messages) if m["role"] == "user")
     u = str(messages[lu]["content"]).lower()
+    if "goal ask demo" in u:                      # a goal turn that asks the user first (ask_user), then works
+        if step == 0 and not any(m["role"] == "tool" and "answered" in str(m.get("content", "")) for m in messages):
+            if "ask_user" not in names:
+                return ("text", "I need to know the launch date and the owner before I write the plan.\nGOAL: NEEDS YOU: "
+                                "What is the launch date, and who owns the launch?")
+            return ("tool", "ask_user", {"questions": [{"header": "Date", "question": "When is the launch?",
+                                                        "options": [{"label": "12 March", "recommended": True}, {"label": "1 April"}]},
+                                                       {"header": "Owner", "question": "Who owns the launch?",
+                                                        "options": [{"label": "Dana", "recommended": True}, {"label": "Sam"}]}]})
+        if step <= 1:
+            return _write(names, "plan.md", "# Launch plan\nLaunch: 12 March. Owner: Dana.\n- Risk: supplier delay\n"
+                                            "- Risk: budget\n- Risk: hiring\n")
+        return ("text", "Finished plan.md.\nGOAL: READY")
     if "goal demo" not in u:
         return None
     if step == 0:

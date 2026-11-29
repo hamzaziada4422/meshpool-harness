@@ -207,7 +207,7 @@
 .lp-l{overflow:auto;padding:8px;min-height:40px;flex:1}
 .lp .grp{padding:8px 8px 4px;font-size:var(--fs-xs);color:var(--ink-3)}
 .lp-i{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:none;border-radius:var(--r-m);padding:4px 8px;color:var(--ink);font-size:var(--fs-m);text-align:left;cursor:pointer}
-.lp-i:hover,.lp-i.act{background:var(--hover)}.lp-i:focus-visible{outline:none;background:var(--hover)}
+.lp-i.act{background:var(--hover)}.lp-i:focus-visible{outline:none}
 .lp-ic{display:inline-grid;color:var(--ink-2);flex:none}.lp-ic svg{width:16px;height:16px}
 .lp-t{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lp-t small{color:var(--ink-3);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis}
 .lp-ck{color:var(--pool-text);display:inline-grid}

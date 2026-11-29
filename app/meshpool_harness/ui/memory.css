@@ -204,6 +204,10 @@
 .goalcard .gc-meta,.goalcard .gc-hist{font-family:var(--mono);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;color:var(--ink-3)}
 .goalcard .gc-q,.goalcard .gc-rs,.goalcard .gc-help{margin:8px 0 0;color:var(--ink-2)}
 .goalcard .gc-q{color:var(--ink)}
+.goalcard .gc-ans{display:flex;gap:8px;margin-top:8px}
+.goalcard .gc-ansin{flex:1;min-width:0;border:1px solid var(--line-3);border-radius:var(--r-m);padding:4px 12px;min-height:32px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-s)}
+.goalcard .gc-ansin:focus{outline:none;border-color:var(--focus)}
+.goalcard .gc-ans .btn{min-height:32px;padding:4px 12px;font-size:var(--fs-s);white-space:nowrap}
 .goalcard .gc-crit{margin-top:8px}
 .goalcard .gc-crit summary{cursor:pointer;color:var(--ink-2);min-height:24px;display:flex;align-items:center}
 .goalcard .gc-crit summary:focus-visible{outline:2px solid var(--pool-text);outline-offset:2px;border-radius:4px}

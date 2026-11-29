@@ -24,6 +24,7 @@ function routeMenu(anchor) {
   m._close = shut;
   setTimeout(() => { if (m.isConnected) document.addEventListener("mousedown", close); }, 0);
   m.addEventListener("keydown", e => { if (e.key === "Escape") shut(); });
+  m.addEventListener("mousemove", e => { const b = e.target.closest("button"); if (b && document.activeElement !== b) b.focus({preventScroll: true}); });
   m.querySelectorAll("button").forEach(b => b.onclick = async () => {
     shut();
     const c = S.cur; if (!c) return;
@@ -545,7 +546,8 @@ function browseFolder(start, opts = {}) {
       $("#fbSel", sc).textContent = off ? "Click a folder to choose it" : `Selected: ${nm}`;
       b.disabled = off; b.textContent = off ? "Choose a folder" : isHome ? "Use the whole home folder" : `Use ${nm}`;
     };
-    const mark = n => { const it = items(); if (!it.length) return; act = Math.max(0, Math.min(it.length - 1, n)); it.forEach((b, k) => b.classList.toggle("act", k === act)); it[act].scrollIntoView({block: "nearest"}); };
+    const mark = (n, quiet) => { const it = items(); if (!it.length) return; act = Math.max(0, Math.min(it.length - 1, n)); it.forEach((b, k) => b.classList.toggle("act", k === act)); if (!quiet) it[act].scrollIntoView({block: "nearest"}); };
+    $("#fbList", sc)?.addEventListener("mousemove", e => { const b = e.target.closest("button"); const i = b ? items().indexOf(b) : -1; if (i >= 0 && i !== act) mark(i, true); });
     // New folder: the name is typed in the row at the bottom (same size as before, so the dialog does not change shape);
     // Enter makes the folder in the folder shown and goes into it, Esc puts the row back.
     const newMode = on => { $("#fbNewIn", sc).hidden = !on; $("#fbSel", sc).hidden = on; $("[data-a='1']", sc).hidden = on; $("#fbNew", sc).textContent = on ? "Create" : "New folder"; if (on) { $("#fbNewIn", sc).value = ""; $("#fbNewIn", sc).focus(); } else $("#fbList", sc).focus(); };
@@ -964,6 +966,13 @@ function openPop(anchor, html, {above = true, width} = {}) {
   closePop();
   const p = document.createElement("div"); p.className = "pop"; p.id = "pop"; p.innerHTML = html; if (width) p.style.width = Math.min(width, innerWidth - 16) + "px";
   document.body.appendChild(p);
+  // One highlighted row: the pointer moves the same .act the arrow keys move, so a hovered row and a keyboard row are
+  // never shaded together.
+  p.addEventListener("mousemove", e => {
+    const b = e.target.closest(".opt"); if (!b || b.classList.contains("act") || b.disabled) return;
+    $$(".opt.act", p).forEach(x => x.classList.toggle("act", false)); b.classList.add("act");
+    if (p.classList.contains("inline")) S.popAct = $$(".opt", p).indexOf(b);
+  });
   p._place = () => {
     const r = anchor.getBoundingClientRect();
     p.style.left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, r.left)) + "px";

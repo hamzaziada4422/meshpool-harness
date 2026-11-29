@@ -2,6 +2,11 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.22**
+- **Questions during a goal can be answered.** When a goal needed you after its rubric was set, its questions came as plain text with nowhere to answer. The agent now asks with a question card you can answer in the chat, and a goal paused on a question has an answer box on its card.
+- **Question cards look cleaner.** The options are one list with a radio button or checkbox, the number key to pick each, and a small "Recommended" tag.
+- **Menus and dropdowns.** Only one row is ever highlighted: the pointer and the arrow keys move the same highlight. In dark mode a hovered menu row is now visible, and the dropdowns in Settings share one chevron.
+
 **New in 0.0.21**
 - **The `meshpool` terminal command works again on Mac, Windows and Linux.** On a Mac, typing `meshpool` in Terminal stopped it at once ("zsh: suspended (tty output)"), then the shell lost the terminal and the window closed. meshpool read your login environment with an interactive shell that took over the terminal; when that shell was slow (a slow .zshrc) or left a job behind, the terminal stopped meshpool. That shell now runs without a terminal of its own. On Windows, `meshpool` or `MeshPool` could open the desktop app instead of the terminal app when an older install folder was still on your Path. The installer and the app now put the command folder first and take off every folder that would answer `meshpool`, however it is spelled. When a key set in your shell is not valid, the message now names the variable and says where to fix it.
 - **meshpool finishes the whole ask.** When a reply would end the turn while part of a list of things you asked for has not been touched, or while a file you asked for was never made, meshpool is asked once to finish it. When it says a tool is missing, it looks for one in the same turn instead of waiting for your next message. `MH_FINISH_CHECK=0` turns the check off.

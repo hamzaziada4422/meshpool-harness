@@ -42,3 +42,34 @@ def test_native_selects_share_one_chevron_in_each_theme():
     rule = r"select:not\(\[multiple\]\):not\(\[size\]\)"
     assert "appearance:none" in _block(rule, css) and "%23686868" in _block(rule, css)
     assert css.count("%238e8e94") == 2                                # dark by choice, and dark by the system
+
+
+# ---------- one highlighted row in a menu, in the real page ------------------------------------------------------------
+from test_ux018 import app, page  # noqa: E402,F401  (the app and a page on it)
+
+SHADED = """sel => [...document.querySelectorAll(sel)].filter(e => { const c = getComputedStyle(e).backgroundColor;
+    return c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent'; }).length"""
+
+
+def test_a_hovered_row_and_the_keyboard_row_are_never_shaded_together(page):
+    """A searchable list opened with its first row highlighted showed a second shaded row under the pointer. The
+    pointer now moves the one highlight the arrow keys move; the same holds in the menus after an arrow key."""
+    page.evaluate("""() => listPop({anchor: document.querySelector('#mPill') || document.body, placeholder: 'Search', groups: [{label: 'Recent',
+        items: [{label: 'One'}, {label: 'Two'}, {label: 'Three'}]}]})""")
+    page.wait_for_selector("#pop .lp-i")
+    page.hover("#pop .lp-i >> nth=2")
+    page.wait_for_timeout(250)
+    assert page.evaluate(SHADED, "#pop .lp-i") == 1
+    assert page.evaluate("() => document.querySelectorAll('#pop .lp-i')[2].classList.contains('act')")
+    page.keyboard.press("ArrowUp")                     # the keyboard goes on from the row the pointer chose
+    page.wait_for_timeout(250)
+    assert page.evaluate("() => document.querySelectorAll('#pop .lp-i')[1].classList.contains('act')")
+    assert page.evaluate(SHADED, "#pop .lp-i") == 1
+    page.keyboard.press("Escape")
+    page.evaluate("() => permMenu(document.querySelector('#aPill'))")
+    page.wait_for_selector("#ctx .mi")
+    page.hover("#ctx .mi.sel")                         # the checked row (it also carries the composer's .sel class)
+    page.keyboard.press("ArrowDown")                   # the pointer rests on the first row, the keyboard moves on
+    page.wait_for_timeout(250)
+    assert page.evaluate(SHADED, "#ctx .mi") == 1
+    assert page.errors == [], page.errors

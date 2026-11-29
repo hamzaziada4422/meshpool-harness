@@ -16,7 +16,7 @@
 Meshpool runs on your own computer, with any model on the Meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
-> **Meshpool is a beta (currently 0.0.21).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+> **Meshpool is a beta (currently 0.0.22).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
 
 ## Install
 

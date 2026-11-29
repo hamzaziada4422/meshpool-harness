@@ -1,15 +1,9 @@
 One desktop agent for code, documents, spreadsheets, decks and research, on any model. This is a beta: when something breaks, click **Report this** next to the error.
 
-**New in 0.0.21**
-- **The `meshpool` terminal command works again on Mac, Windows and Linux.** On a Mac it no longer stops with "suspended (tty output)". On Windows, `meshpool` (however it is capitalised) opens the terminal app, not the desktop app.
-- **meshpool finishes the whole ask**, and finds a missing tool in the same turn.
-- **Bigger jobs run as a task graph:** steps that depend on each other, run in parallel where they can, each with a check that must pass.
-- **A clear list of steps runs as a goal on its own.** Turn it off in Settings, Features.
-- **Code mode for connected apps:** a short program calls your MCP tools in one step, with the usual approvals.
-- **In the terminal app:** `/retry`, typing while the agent works, `/undo [turn] chat` and `/qa`.
-- **Windows:** LibreOffice starts without the Visual C++ runtime installed.
-
-Not yet checked on a real machine: the terminal command in macOS Terminal and iTerm, and in Windows Terminal, PowerShell and Command Prompt; `meshpool acp` in Zed, JetBrains and T3 Code.
+**New in 0.0.22**
+- **Questions during a goal can be answered.** When a goal needed you after its rubric was set, its questions came as plain text with nowhere to answer. The agent now asks with a question card you can answer in the chat, and a goal paused on a question has an answer box on its card.
+- **Question cards look cleaner.** The options are one list with a radio button or checkbox, the number key to pick each, and a small "Recommended" tag.
+- **Menus and dropdowns.** Only one row is ever highlighted: the pointer and the arrow keys move the same highlight. In dark mode a hovered menu row is now visible, and the dropdowns in Settings share one chevron.
 
 **Install**
 

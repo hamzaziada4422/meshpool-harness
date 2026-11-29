@@ -169,3 +169,38 @@ def test_a_goal_end_to_end_rubric_work_check_below_the_bar_more_work_met(make_pa
     pg.wait_for_function("() => document.querySelector('#goalCard') && document.querySelector('#goalCard').innerText.includes('Met')",
                          timeout=30000)
     assert not pg.errors
+
+
+def test_a_question_asked_during_a_goal_can_be_answered_in_the_chat(make_page, app):  # noqa: F811
+    """0.0.22: after the rubric, the goal's first turn asked the user questions, and there was nowhere to answer them.
+    The agent's question card must arrive live in the chat, answerable, and the answer must carry the goal on."""
+    pg = make_page()
+    pg.evaluate("p => { S.draft.project = p; S.draft.mode = 'auto'; renderHero(); }", app["proj"])
+    pg.fill("#input", "/goal goal ask demo: write the launch plan in plan.md")
+    pg.press("#input", "Enter")
+    pg.wait_for_function("() => document.querySelector('#goalCard .gc-edit li')", timeout=60000)
+    pg.click("#goalCard [data-gc=start]")
+    try:
+        pg.wait_for_function("() => document.querySelector('.qcard:not(.done)')", timeout=60000)
+    except Exception:  # noqa: BLE001
+        st = pg.evaluate("() => ({gs: S.cur && S.cur.view && S.cur.view.goal_state, text: document.querySelector('#col').innerText.slice(-1500)})")
+        pytest.fail("no live question card in the chat: " + json.dumps(st)[:3000])
+    assert pg.evaluate("() => !document.querySelector('.qcard:not(.done) .qsend').disabled")
+    pg.click(".qcard:not(.done) .qsend")
+    pg.wait_for_function("() => S.cur && S.cur.view && S.cur.view.goal_state && S.cur.view.goal_state.status === 'met'",
+                         timeout=120000)
+    assert not pg.errors
+
+
+def test_a_goal_paused_on_a_question_has_a_place_to_answer_it(make_page):  # noqa: F811
+    """0.0.22: a goal paused with "it needs you" showed its question as plain text; nothing said where to answer. The
+    card now has an answer box, and the answer is sent as a message (which carries the goal on)."""
+    pg = make_page()
+    _show(pg, _state(status="paused", reason="it needs you", question="What is the launch date, and who owns it?"))
+    box = pg.locator("#goalCard .gc-ans")
+    assert box.count() == 1 and box.locator("button").inner_text() == "Answer and continue"
+    pg.evaluate("() => { window.__sent = []; window.sendNow = () => window.__sent.push(document.getElementById('input').value); }")
+    pg.fill("#goalCard .gc-ansin", "12 March, Dana")
+    pg.click("#goalCard .gc-ans button")
+    assert pg.evaluate("window.__sent") == ["12 March, Dana"]
+    assert not pg.errors

@@ -347,7 +347,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .pop .pl{overflow:auto;padding:4px}
 .pop .grp{padding:8px 8px 4px;font-size:var(--fs-xs);font-weight:500;color:var(--ink-3)}
 .opt{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;border-radius:var(--r-s);padding:8px;color:var(--ink)}
-.opt:hover,.opt.act{background:var(--hover)}
+.opt.act{background:var(--hover)}
 .opt .od{display:block;font-size:var(--fs-xs);color:var(--ink-3);white-space:normal}
 .opt .ol{flex:1;min-width:0}
 .opt .on{color:var(--pool-text)}
@@ -358,7 +358,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .pop .pf{border-top:1px solid var(--line-2);padding:4px}
 .ctx{position:fixed;z-index:55;background:var(--raise);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--shadow);padding:4px;min-width:170px}
 .ctx button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:var(--r-s);padding:8px 12px;font-size:var(--fs-s);color:var(--ink)}
-.ctx button:hover{background:var(--hover)}
+.ctx button:focus{background:var(--hover)}
 .ctx button.danger{color:var(--del)}
 .toasts{position:fixed;bottom:150px;right:24px;z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto}
 .toast{background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:var(--r-m);font-size:var(--fs-s);z-index:70;box-shadow:var(--shadow);display:flex;align-items:center;gap:12px}
@@ -575,7 +575,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 #fbIn{width:100%;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);font-size:var(--fs-s);margin-bottom:8px}
 .fblist{list-style:none;margin:0 0 12px;padding:0;height:300px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m)}
 .fblist button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:8px 12px;text-align:left;color:var(--ink);cursor:pointer}
-.fblist button:hover{background:var(--hover)}.fblist button.act{background:var(--sel)}
+.fblist button.act{background:var(--sel)}
 .fblist svg{width:16px;height:16px;flex:none;color:var(--ink-3)}
 .fblist button[data-up] svg{transform:rotate(90deg)}
 .fbsel{margin-right:auto;font-size:var(--fs-xs);color:var(--ink-3);align-self:center}
@@ -788,7 +788,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .routemenu{position:absolute;top:28px;left:0;z-index:30;background:var(--bg,#fff);border:1px solid var(--line,#e5e7eb);
   border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:4px;display:grid;grid-template-columns:1fr 1fr;width:440px}
 .routemenu button{all:unset;color:var(--ink);cursor:pointer;padding:8px 12px;border-radius:7px;display:flex;flex-direction:column;gap:2px}
-.routemenu button:hover,.routemenu button:focus-visible{background:var(--hover)}
+.routemenu button:focus{background:var(--hover);outline:none}
 .routemenu b{font-size:var(--fs-s);font-weight:600}.routemenu small{color:var(--ink-3);font-size:var(--fs-xs)}
 
 /* the review receipt after a turn that changed files */
@@ -918,9 +918,10 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 /* menus */
 .ctx{padding:4px;min-width:200px;max-width:min(320px,calc(100vw - 16px));max-height:min(420px,70vh);overflow:auto;animation:mp-pop var(--t-menu) var(--ease) both;transform-origin:top left}
 .ctx .mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;border-radius:var(--r-s);padding:8px;font-size:var(--fs-s);color:var(--ink);cursor:pointer}
-.ctx .mi:hover,.ctx .mi:focus{background:var(--hover);outline:none}
+.ctx .mi:focus{background:var(--hover);outline:none}
+.ctx .mi.sel:not(:focus){background:none}   /* the composer's .sel:hover chip rule must not shade a checked menu row */
 .ctx .mi:focus-visible{box-shadow:none}
-.ctx .mi.danger{color:var(--del)}.ctx .mi.danger:hover,.ctx .mi.danger:focus{background:var(--del-bg)}
+.ctx .mi.danger{color:var(--del)}.ctx .mi.danger:focus{background:var(--del-bg)}
 .ctx .mi-i{width:16px;height:16px;display:inline-grid;place-items:center;color:var(--ink-3);flex:none}
 .ctx .mi.danger .mi-i{color:inherit}
 .ctx .ml{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
