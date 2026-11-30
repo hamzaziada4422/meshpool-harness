@@ -376,7 +376,7 @@ def stats_visual_h(part, w) -> float:
     k = len(_stat_items(part))
     if _visual_stats(part) == "progress":
         return k * PROGRESS_ROW
-    cols = k if k <= 4 else -(-k // 2)
+    cols = k if k <= 3 or (w - 0.3 * (k - 1)) / k >= 1.5 else -(-k // 2)
     tw = (w - 0.3 * (cols - 1)) / cols
     return -(-k // cols) * (min(RING_MAX, tw * 0.72) + 0.75)
 
@@ -408,7 +408,7 @@ def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
                 _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w * sh_, 0.16, f"ov_ProgressFill{i}_{j + 1}",
                        fill=TC.ACCENT_1)
         return
-    cols = k if k <= 4 else -(-k // 2)
+    cols = k if k <= 3 or (w - 0.3 * (k - 1)) / k >= 1.5 else -(-k // 2)
     rows = -(-k // cols)
     gap = 0.3
     tw = (w - gap * (cols - 1)) / cols
@@ -420,7 +420,9 @@ def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
         ty = y + r_ * th + max(0.0, (th - d - 0.7) / 2)
         CF.ring(ctx, sl, n, _share(it), cx, ty + d / 2, d, f"ov_Ring{i}_{j + 1}")
         val = _plain(it.get("value", ""))
-        vs = max(14, min(32, int(d * 72 * 0.22)))
+        vs = max(10, min(32, int(d * 72 * 0.2)))
+        while vs > 10 and R._need_w(val, vs, True) > d * 0.62:     # the figure fits inside the ring's hole
+            vs -= 1
         tb = R._box(sl, cx - d * 0.42, ty + d * 0.3, d * 0.84, d * 0.4, f"ov_role_numeral_Ring{i}_{j + 1}",
                     MSO_ANCHOR.MIDDLE)
         R._write(tb, [{"text": val, "size": vs, "bold": True, "heading": True, "numbers": False,

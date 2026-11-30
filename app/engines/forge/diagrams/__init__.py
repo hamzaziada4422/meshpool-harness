@@ -244,7 +244,7 @@ register("matrix3x3", p_matrix3, ("items", "cells"), _matrix_check, min_h=3.0, a
 
 
 # ------------------------------------------------------------------ the other diagram modules register themselves
-from . import layers, radial, tree, gantt  # noqa: E402,F401
+from . import layers, radial, tree, gantt, sizing  # noqa: E402,F401
 
 
 # ------------------------------------------------------------------ cases: logo, big figure, one line per company

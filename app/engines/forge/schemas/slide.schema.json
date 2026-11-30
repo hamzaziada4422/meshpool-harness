@@ -90,6 +90,21 @@
         },
         "highlight": {
           "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "column",
+            "line"
+          ],
+          "description": "combo: the series drawn as a line on its own axis"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
         }
       }
     },
@@ -110,7 +125,11 @@
             "stacked_column",
             "stacked_bar",
             "pct_stacked_column",
+            "pct_stacked_bar",
             "line",
+            "area",
+            "stacked_area",
+            "pct_stacked_area",
             "combo",
             "waterfall",
             "marimekko",
@@ -122,7 +141,8 @@
             "tornado",
             "pie",
             "doughnut"
-          ]
+          ],
+          "description": "gantt, harvey_balls and matrix_2x2 are diagrams, not charts: the renderer rejects them here and names the archetype or part to use"
         },
         "categories": {
           "type": "array",
@@ -167,7 +187,7 @@
           "items": {
             "type": "number"
           },
-          "description": "scatter/bubble x values; marimekko widths"
+          "description": "scatter x values; marimekko column widths (units produced, market size)"
         },
         "size": {
           "type": "array",
@@ -194,6 +214,333 @@
                 "maxLength": 40
               }
             }
+          }
+        },
+        "prov": {
+          "$ref": "#/$defs/prov"
+        },
+        "title": {
+          "type": "string"
+        },
+        "alt": {
+          "type": "string"
+        },
+        "style": {
+          "enum": [
+            "classic",
+            "focus"
+          ],
+          "description": "focus: one accent1 series on grey context, 14 pt labels where they fit, the CAGR as a straight arrow"
+        },
+        "legend": {
+          "type": "boolean"
+        },
+        "focus_series": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "descriptors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "target": {
+          "type": "number"
+        },
+        "target_label": {
+          "type": "string"
+        },
+        "delta": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "to": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "series": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 30
+            }
+          }
+        },
+        "deltas": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "series": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 30
+              },
+              "format": {
+                "enum": [
+                  "pct",
+                  "abs",
+                  "multiple"
+                ]
+              },
+              "implied": {
+                "type": "boolean",
+                "description": "drawn dashed: an implied or planned difference"
+              }
+            }
+          }
+        },
+        "cagr": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/cagr"
+            },
+            {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "$ref": "#/$defs/cagr"
+              }
+            }
+          ]
+        },
+        "level_delta": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "from": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "to": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "series": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "from_series": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "to_series": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "format": {
+              "enum": [
+                "pct",
+                "abs",
+                "multiple"
+              ]
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 30
+            }
+          }
+        },
+        "value_line": {
+          "type": "object",
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {
+              "type": "number"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 30
+            }
+          }
+        },
+        "brackets": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "series": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 30
+              }
+            }
+          }
+        },
+        "totals": {
+          "type": "boolean",
+          "description": "stack totals above stacked columns (on by default with two or more series)"
+        },
+        "axis": {
+          "enum": [
+            "%",
+            "unit"
+          ],
+          "description": "marimekko: shares of each column (%) or values per unit with 'x' widths"
+        },
+        "average": {
+          "type": "boolean",
+          "description": "marimekko unit axis: the weighted average line"
+        },
+        "center": {
+          "type": "string",
+          "description": "doughnut: the text in its hole"
+        },
+        "hole": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 90
+        },
+        "stacked": {
+          "type": "boolean",
+          "description": "combo: stack the column series"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "x",
+              "y"
+            ],
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "size": {
+                "type": "number"
+              },
+              "label": {
+                "type": "string"
+              },
+              "focus": {
+                "type": "boolean"
+              },
+              "muted": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "x_range": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "y_range": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "x_major": {
+          "type": "number"
+        },
+        "y_major": {
+          "type": "number"
+        },
+        "x_cross": {
+          "type": "number"
+        },
+        "y_cross": {
+          "type": "number"
+        },
+        "x_title": {
+          "type": "string"
+        },
+        "marker": {
+          "type": "object"
+        },
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object"
           }
         }
       }
@@ -265,6 +612,44 @@
       "required": [
         "label"
       ]
+    },
+    "cagr": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "to": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "series": {
+          "type": [
+            "string",
+            "integer"
+          ]
+        },
+        "style": {
+          "enum": [
+            "elbow",
+            "arrow"
+          ]
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 30
+        }
+      }
     }
   },
   "properties": {
@@ -281,7 +666,7 @@
     },
     "archetype": {
       "type": "string",
-      "description": "a name from engine-spec.md archetype library (P15); diagrams: risk_matrix, matrix_3x3, gantt, issue_tree, org_chart, cycle, hub_spoke, pyramid, funnel; built-in layouts: layout (with 'layout' and 'slots')"
+      "description": "a name from engine-spec.md archetype library (P15); diagrams: risk_matrix, matrix_3x3, gantt, issue_tree, org_chart, cycle, hub_spoke, pyramid, funnel, market_sizing (tam_sam_som), venn; built-in layouts: layout (with 'layout' and 'slots')"
     },
     "title": {
       "type": "string",
@@ -628,6 +1013,91 @@
     "item": {
       "type": "string",
       "description": "library: the private library item id (local only)"
+    },
+    "unit": {
+      "type": "string",
+      "description": "market_sizing: the tiers' unit, e.g. '$bn', 'EGP bn'"
+    },
+    "form": {
+      "enum": [
+        "circles",
+        "bars"
+      ],
+      "description": "market_sizing: nested circles (default) or nested bars"
+    },
+    "tiers": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 4,
+      "description": "market_sizing, largest first",
+      "items": {
+        "type": "object",
+        "required": [
+          "label",
+          "value",
+          "basis"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "basis": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      }
+    },
+    "sets": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "description": "venn",
+      "items": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "prov": {
+            "$ref": "#/$defs/prov"
+          }
+        }
+      }
+    },
+    "overlap": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "prov": {
+          "$ref": "#/$defs/prov"
+        }
+      }
     }
   }
 }

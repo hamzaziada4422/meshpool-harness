@@ -73,6 +73,7 @@ pptx:
     min_dense_pt: 10            # dense archetypes: the reference sets matrix and heat-table body at 10 pt
     dense_archetypes: [challenge_matrix, text_matrix, table_focus, table_highlight, exhibit_argument, grid,
                        risk_matrix, matrix_3x3, gantt, issue_tree, org_chart, cycle, hub_spoke, pyramid, funnel,
+                       market_sizing, tam_sam_som, venn,
                        library, layout, cases]
                                 # diagram archetypes draw a grid part (diagrams/): their labels take the grid's floor
     overflow_tolerance_in: 0.04
@@ -152,6 +153,9 @@ pptx:
       hub_spoke: 110
       pyramid: 100
       funnel: 90
+      market_sizing: 125        # three tiers, each a name, a value, a share and a basis line, plus the side column
+      tam_sam_som: 125
+      venn: 80                  # 2-3 sets of a title and a short line, the overlap's title
       cases: 80
       library: 120              # a library layout: its slot texts plus the side column
       layout: 120               # a built-in layout: its slot texts plus the side column
@@ -198,6 +202,9 @@ pptx:
           hub_spoke: 95
           pyramid: 85
           funnel: 75
+          market_sizing: 110
+          tam_sam_som: 110
+          venn: 70
           cases: 70
           library: 100
           layout: 100
@@ -243,6 +250,9 @@ pptx:
           hub_spoke: 60
           pyramid: 55
           funnel: 50
+          market_sizing: 80
+          tam_sam_som: 80
+          venn: 45
           cases: 45
           library: 60
           layout: 60
