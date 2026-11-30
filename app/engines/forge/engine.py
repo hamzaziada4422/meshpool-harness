@@ -356,6 +356,10 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     from engines.forge.notes import QA_KEY
     slides = [{k: v for k, v in s.items() if k != QA_KEY} if isinstance(s, dict) else s for s in slides]
     which = revise_slides_asked(task, len(slides), slides, slides_given)
+    from engines.forge.diagrams.sizing import set_form       # "make the funnel look better" on a sizing slide:
+    for n in which:                                          # nested circles, even if the rewrite does not come back
+        if 0 < n <= len(slides) and isinstance(slides[n - 1], dict):
+            set_form(slides[n - 1], task, keep=True)
     start = Path(workdir) / ".revise-from"
     start.mkdir(parents=True, exist_ok=True)
     for name in ("facts.json", "storyline.json"):

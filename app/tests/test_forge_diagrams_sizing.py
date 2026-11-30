@@ -70,8 +70,10 @@ def test_market_sizing_draws_numbers_basis_and_computed_shares(tmp_path):
         assert t in text
     circles = [sh for sh in sl.shapes if sh.name.startswith("ov_SizingCircle")]
     assert len(circles) == 3
-    fills = [sh.fill.fore_color.theme_color for sh in circles]
-    assert fills.count(TC.ACCENT_1) == 1 and fills[-1] == TC.ACCENT_1     # one accent tier: the SOM
+    fills = [(sh.fill.fore_color.theme_color, sh.fill.fore_color.brightness) for sh in circles]
+    assert all(c == TC.ACCENT_1 for c, _ in fills)                       # one family: the accent and its tints
+    assert [b == 0 for _, b in fills] == [False, False, True]             # one accent tier: the SOM
+    assert fills[0][1] > fills[1][1] > 0                                  # lightest outside, never a gray
     assert circles[0].width > circles[1].width > circles[2].width
     assert any(sh.name == "ov_SizingScale1" for sh in sl.shapes)           # 22 of 1900 cannot be drawn to scale
     prov = json.loads((tmp_path / "d.provenance.json").read_text())

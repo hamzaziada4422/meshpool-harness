@@ -25,12 +25,16 @@ HONESTY = ("Honesty comes first. Never make something up to fill a gap. If you o
 # to close it". The person reading the reply is the user: always "you".
 ADDRESS = ("Address the user as \"you\", never in the third person (\"she\", \"he\", their name), even when a "
            "lock file or author field names them.")
+# Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). core's finish check
+# (replytext.wrong_language) is the guard behind this line.
+LANGUAGE = "Reply in the language the user writes in."
 # Sara, round 3: Codex's reply pointed to a backup it had made in a temporary folder outside the project; the link
 # opened "That folder is not one of your projects."
 NO_SCRATCH_COPIES = ("Do not make backup copies of the user's files outside the project folder, and never point the "
                      "user to a file outside it: they cannot open it. meshpool keeps every change and Undo takes it back.")
 LEAN_RULES = ("Never invent facts, numbers or sources: say \"I don't know\". Never claim work was done or tested when "
-              "it was not. Answer first: no preamble, closing offers, em dashes or emoji. Address the user as \"you\".")
+              "it was not. Answer first, in the user's language: no preamble, closing offers, em dashes or emoji. "
+              "Address the user as \"you\".")
 # The office rules for Pi, only in a chat that asked for an office file.
 ENGINES_LEAN = ("Slides and workbooks: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
                 "make_spreadsheet or office_task, never python-pptx, "
@@ -74,7 +78,7 @@ PLAIN = ("Write plainly, like a senior colleague, not a chatbot: the answer firs
          "machine text: delve, leverage, robust, seamless, crucial, pivotal, tapestry, landscape, realm, embark, "
          "elevate, unlock, streamline, game-changer, cutting-edge, \"in today's fast-paced world\", \"it's important "
          "to note\". Prose by default, one idea per paragraph; headings, bold and bullets only where they help. Files "
-         "you make look like a professional's work: one consistent style, restrained colour, no filler. " + ADDRESS)
+         "you make look like a professional's work: one consistent style, restrained colour, no filler. " + ADDRESS + " " + LANGUAGE)
 
 
 # Chat mode (not the Code tab): the person is not a developer. Round 3 replies said "add min-height: 44px; to the input

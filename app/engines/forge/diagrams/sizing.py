@@ -1,6 +1,8 @@
 """Market sizing (TAM, SAM, SOM) and Venn diagrams, drawn with preset shapes in theme slots.
 
-Market sizing: nested circles sharing one bottom point (or nested bars, "form": "bars"), one accent tier, and for
+Market sizing: nested circles sharing one bottom point (the default; nested bars only when "form": "bars", which
+build sets only when the request asks for bars), the focus tier in the accent and the others in tints of it (never a
+gray), and for
 every tier a row beside the circles: its name, its value large, the basis line that says what the number counts,
 and its share of the tier above it (computed from the values: "12% of SAM"). Circle areas follow the values when
 the bands between them stay readable; when a tier is too small to show to scale the rings are spaced evenly and a
@@ -108,15 +110,81 @@ def _sizing_check(p, i) -> list[str]:
 
 
 def _fills(k, focus):
-    greys = [TC.BACKGROUND_2, TC.ACCENT_5, TC.ACCENT_6][: k - 1]
-    out, g = [], 0
+    """(theme colour, brightness) per tier: the focus tier in the accent at full strength, the others in tints of the
+    same accent, lightest outside (no gray: a live revision drew the SAM bar in the rule gray, and the user had asked
+    for no gray). One accent tier; every tier reads as part of one family."""
+    others = [j for j in range(k) if j != focus]
+    out = []
     for j in range(k):
         if j == focus:
-            out.append(TC.ACCENT_1)
+            out.append((TC.ACCENT_1, 0.0))
         else:
-            out.append(greys[min(g, len(greys) - 1)])
-            g += 1
+            g = others.index(j)
+            step = 0.26 / max(1, len(others) - 1)
+            out.append((TC.ACCENT_1, round(0.86 - step * g, 2)))
     return out
+
+
+def _fill(shp, f):
+    """Paint a shape with a (theme colour, brightness) tier fill."""
+    shp.fill.solid()
+    shp.fill.fore_color.theme_color = f[0]
+    if f[1]:
+        shp.fill.fore_color.brightness = f[1]
+    return shp
+
+
+def _on(f):
+    """The text colour on a tier fill: white on the full accent, the text colour on a tint."""
+    return TC.BACKGROUND_1 if not f[1] else TC.TEXT_1
+
+
+# ------------------------------------------------------------------ which form: circles unless bars are asked for
+_BARS = re.compile(r"(?i)\b(?:bars?|bar charts?|columns?)\b")
+_NOT_BARS = re.compile(r"(?i)\b(?:no|not|never|without|instead of|rather than|replace|drop|lose|get rid of|"
+                       r"away from)\s+(?:(?:the|any|those|these|as|with|using)\s+)?(?:\w+\s+)?(?:bars?|bar charts?|"
+                       r"columns?)\b")
+_CIRCLES = re.compile(r"(?i)\b(?:circles?|circular|bubbles?|concentric|venn|think[- ]?cell|mckinsey|bcg|bain|"
+                      r"consult\w*|look(?:s|ing)? (?:better|nicer|good|great|professional|cleaner|sharper|plain|"
+                      r"boring|bad|off|cheap)|better[- ]looking|prettier|nicer|polish\w*|more professional|elegant|"
+                      r"ugly|boring)\b")
+
+
+def form_asked(text: str) -> str:
+    """"circles" when the request asks for circles or a better look ("make the funnel look better", "like
+    think-cell"), "bars" when it asks for bars, else ""."""
+    t = str(text or "")
+    if _CIRCLES.search(t):
+        return "circles"
+    if _BARS.search(t) and not _NOT_BARS.search(t):
+        return "bars"
+    return ""
+
+
+def set_form(slide, request: str, keep: bool = False) -> int:
+    """Set "form" on every market_sizing part (or slide) of a spec: circles, the default, unless the request asks
+    for bars. keep: a revision keeps the slide's form unless the follow-up asks for one (a real run drew plain bars
+    nobody asked for; "make the funnel look better" turns them into circles). Returns how many it changed."""
+    want = form_asked(request)
+    n = 0
+
+    def walk(node):
+        nonlocal n
+        if isinstance(node, dict):
+            if node.get("type") in ("market_sizing", "tam_sam_som") or node.get("archetype") in (
+                    "market_sizing", "tam_sam_som"):
+                old = str(node.get("form") or "circles").lower()
+                new = want or (old if keep else "circles")
+                if new != old or "form" not in node:
+                    n += new != old
+                    node["form"] = new
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(slide)
+    return n
 
 
 def _fracs(vals, k):
@@ -154,14 +222,14 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
     rs = [D * f / 2 for f in fr]
     for j in range(k):
         r = rs[j]
-        shp = P._shape(sl, MSO_SHAPE.OVAL, cx - r, bottom - 2 * r, 2 * r, 2 * r, f"ov_SizingCircle{i}_{j + 1}",
-                       fill=fills[j], line=TC.BACKGROUND_1 if j else TC.ACCENT_5, weight=1.5 if j else 0.75)
+        shp = _fill(P._shape(sl, MSO_SHAPE.OVAL, cx - r, bottom - 2 * r, 2 * r, 2 * r, f"ov_SizingCircle{i}_{j + 1}",
+                             line=TC.BACKGROUND_1 if j else None, weight=1.5), fills[j])
         # the tier's short name in its band (the ring between this circle's top and the next one's)
         top = bottom - 2 * r
         nxt = bottom - 2 * rs[j + 1] if j + 1 < k else bottom
         band = (top, nxt) if j + 1 < k else (top + r * 0.55, bottom - r * 0.55)
         lab = P._plain(ts[j].get("label") or "")
-        fg = TC.BACKGROUND_1 if fills[j] in (TC.ACCENT_1, TC.ACCENT_6, TC.TEXT_2) else TC.TEXT_1
+        fg = _on(fills[j])
         size = R.bump(14) if j == k - 1 else R.bump(13)
         if lab and band[1] - band[0] >= R._pitch(size) / 72 + 0.06:
             oval_text(ctx, n, shp, [{"text": lab, "size": size, "bold": True, "numbers": False, "color": fg,
@@ -273,8 +341,8 @@ def _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus):
         # a bar too short for its label carries it beside the bar, as think-cell does
         bw = min(w, max(0.12, scaled))
         inside = bw >= need
-        fg = TC.BACKGROUND_1 if fills[j] in (TC.ACCENT_1, TC.ACCENT_6, TC.TEXT_2) else TC.TEXT_1
-        bar = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry, bw, bh, f"ov_SizingBar{i}_{j + 1}", fill=fills[j])
+        fg = _on(fills[j])
+        bar = _fill(P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry, bw, bh, f"ov_SizingBar{i}_{j + 1}"), fills[j])
         tx = [{"text": f"**{shown[j]}**  {lab}", "size": R.bump(14), "numbers": False,
                "color": fg if inside else TC.TEXT_1, "prov": t.get("prov")}]
         if inside:

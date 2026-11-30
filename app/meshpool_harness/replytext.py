@@ -128,3 +128,116 @@ class DeltaDashes:
     def flush(self) -> str:
         h, self.held = self.held, ""
         return h
+
+
+# ------------------------------------------------------------------ the reply's language
+# Phase 3 (a real run, DeepSeek V4.1 Flash, Nov 2026): the user wrote in English ("I don't want any gray text ever,
+# and make the funnel look better") and the final reply came back in Chinese. A system prompt line asks for the user's
+# language; this check is the guard behind it. It is a character count, no model call: the user's messages are mostly
+# in one script (Latin, Chinese or Japanese, Korean, Cyrillic, Arabic ...), the reply is mostly in another, and the
+# user did not ask for that language. Code, links and paths are not counted; one CJK character counts as a short word.
+_SCRIPTS = (
+    ("latin", re.compile(r"[A-Za-zÀ-ɏ]")),
+    ("han", re.compile(r"[㐀-䶿一-鿿豈-﫿]")),
+    ("kana", re.compile(r"[぀-ヿㇰ-ㇿ]")),
+    ("hangul", re.compile(r"[ᄀ-ᇿ㄰-㆏가-힯]")),
+    ("cyrillic", re.compile(r"[Ѐ-ӿ]")),
+    ("arabic", re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")),
+    ("hebrew", re.compile(r"[֐-׿]")),
+    ("greek", re.compile(r"[Ͱ-Ͽ]")),
+    ("devanagari", re.compile(r"[ऀ-ॿ]")),
+    ("thai", re.compile(r"[฀-๿]")),
+)
+_WIDE = {"han": 3, "kana": 3, "hangul": 3}           # one character carries about a short word
+_NOISE = re.compile(r"https?://\S+|www\.\S+|\S*[/\\]\S*|\S+\.(?:pptx|xlsx|docx|pdf|csv|md|txt|json|png|py|js|html)\b|"
+                    r"[\w.+-]+@[\w-]+\.[\w.]+", re.I)
+# the user's own words that ask for the other language (or a translation): then the reply is meant to be in it
+_ASKS = {
+    "han": r"chinese|mandarin|cantonese|中文|汉语|漢語|普通话|简体|繁體|翻译|翻譯",
+    "kana": r"japanese|日本語|にほんご",
+    "hangul": r"korean|한국어",
+    "cyrillic": r"russian|ukrainian|bulgarian|serbian|kazakh|cyrillic|по-русски|русск",
+    "arabic": r"arabic|farsi|persian|urdu|العربية|بالعربي",
+    "hebrew": r"hebrew|עברית",
+    "greek": r"greek|ελληνικά",
+    "devanagari": r"hindi|marathi|nepali|sanskrit|हिन्दी|हिंदी",
+    "thai": r"\bthai\b|ภาษาไทย",
+    "latin": r"english|french|spanish|german|italian|portuguese|dutch|turkish|indonesian|malay|vietnamese|polish|"
+             r"swedish|romanized|pinyin|romaji|英文|英语|英語|영어|по-английски|английск|إنجليزي|بالإنجليزية",
+}
+_TRANSLATE = re.compile(r"(?i)translat|traduc|übersetz|翻译|翻譯|번역|перевед|перевод|ترجم")
+_EN = re.compile(r"(?i)\b(?:the|and|with|this|that|please|make|what|how|you|my|is|are|of|to|for|it|don't|can)\b")
+NAMES = {"han": "Chinese", "kana": "Japanese", "hangul": "Korean", "cyrillic": "Cyrillic script",
+         "arabic": "Arabic script", "hebrew": "Hebrew", "greek": "Greek", "devanagari": "Devanagari script",
+         "thai": "Thai", "latin": "Latin script"}
+
+
+def _counted(text: str) -> str:
+    t = _FENCE.sub(" ", str(text or ""))
+    t = _INLINE.sub(" ", t)
+    return _NOISE.sub(" ", t)
+
+
+def scripts(text: str) -> dict:
+    """{script: weight} of the prose in text (code, links, paths and e-mail addresses left out). Kana and Han are one
+    family ("cjk" reads as Japanese when kana is there)."""
+    t = _counted(text)
+    out: dict = {}
+    for name, rx in _SCRIPTS:
+        n = len(rx.findall(t))
+        if n:
+            out[name] = n * _WIDE.get(name, 1)
+    if "kana" in out and "han" in out:                  # Japanese writes Han too: one script for the comparison
+        out["kana"] += out.pop("han")
+    return out
+
+
+def _main(w: dict, total_min: float) -> tuple[str, float]:
+    total = sum(w.values())
+    if total < total_min:
+        return "", 0.0
+    name = max(w, key=w.get)
+    return name, w[name] / total
+
+
+def language_name(texts, script: str) -> str:
+    """The user's language in words: "English" for English prose, else the script's name ("Chinese", "Korean")."""
+    if script == "latin":
+        joined = " ".join(str(t or "") for t in texts)
+        return "English" if len(set(m.lower() for m in _EN.findall(joined))) >= 3 else "the language of their messages"
+    return NAMES.get(script, "the language of their messages")
+
+
+def wrong_language(user_texts, reply: str) -> tuple[str, str] | None:
+    """(the user's language, the reply's language) when the reply is mostly in another script than the user's own
+    messages, and the user did not ask for that language or a translation; else None. user_texts: the user's messages
+    in this chat (newest last). Cheap: a count of character classes."""
+    texts = [str(t or "") for t in (user_texts or []) if str(t or "").strip()]
+    body = str(reply or "").strip()
+    if not texts or not body or body[:1] in "{[":       # a machine answer (JSON) is not prose
+        return None
+    uw: dict = {}
+    for t in texts[-6:]:
+        for k, v in scripts(t).items():
+            uw[k] = uw.get(k, 0) + v
+    us, ushare = _main(uw, 8)
+    rw = scripts(body)
+    rs, rshare = _main(rw, 24)
+    if not us or not rs or us == rs or ushare < 0.7 or rshare < 0.55:
+        return None
+    if uw.get(rs, 0) / max(1, sum(uw.values())) >= 0.15:   # the user writes some of it too: a mixed chat
+        return None
+    asked = " ".join(texts)
+    if _TRANSLATE.search(asked) or re.search(r"(?i)" + _ASKS.get(rs, r"(?!x)x"), asked):
+        return None
+    said = language_name([body], rs)
+    return language_name(texts, us), (said if said != "the language of their messages" else NAMES.get(rs, rs))
+
+
+def language_nudge(user_lang: str, reply_lang: str) -> str:
+    """The one finish note that asks for the reply again in the user's language."""
+    if user_lang == "the language of their messages":
+        return (f"[meshpool] Your reply is in {reply_lang}, not in the language the user writes in. Write the same "
+                "reply again in the user's language. Keep its content, numbers and file names as they are.")
+    return (f"[meshpool] The user writes in {user_lang}, and your reply is in {reply_lang}. Write the same reply "
+            f"again in {user_lang}. Keep its content, numbers and file names as they are.")

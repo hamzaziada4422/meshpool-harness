@@ -30,12 +30,19 @@ _RULES = {
         r"|\b" + _GRAY + r"\s+" + _TEXT + r"\b[^.!?\n]{0,30}?\b(?:never|not allowed|not ok(?:ay)?|at all|ever|"
         r"no more|anywhere|must go|has to go)\b"
         r"|\b(?:all|every|any)\s+(?:of\s+)?(?:the\s+)?" + _TEXT + r"\s+(?:(?:should|must|has to|have to|needs? to)\s+be\s+)?"
-        r"(?:black|dark)\b[^.!?\n]{0,20}?\bnot\s+" + _GRAY + r"\b", re.I),
+        r"(?:black|dark)\b[^.!?\n]{0,20}?\bnot\s+" + _GRAY + r"\b"
+        # phase 3: "no gray", "I don't want any grey anywhere", "no gray boxes": gray of any kind, text included
+        r"|\b(?:no|never|don'?t|do not|without|stop|avoid|ban|lose|drop|remove|get rid of)"
+        r"(?:\s+(?:want|wanna|use|using|like|any|more|have|need|see|show|put|add|anything|i|we|the|of|to|really|"
+        r"ever))*\s+" + _GRAY + r"\b(?!\s*-?\s*(?:areas?|hairs?|haired|matter|beards?|literature|zones?|markets?)\b)"
+        r"(?=\s*(?:$|[.!?,;)]|(?:anywhere|ever|at all|please|in|on|colou?rs?|tones?|shades?|fills?|boxes|bars?|"
+        r"shapes?|backgrounds?|panels?)\b))", re.I),
 }
 # What each rule means, said to the agent and to the engine. Plain words, no rule codes.
 RULE_TEXT = {
     "no_gray_text": ("No gray or grey text anywhere, ever: every word is near-black, white on a dark fill, or a strong "
-                     "colour. Source lines, footnotes, captions and labels too."),
+                     "colour. Source lines, footnotes, captions and labels too. No gray fill behind text either: use a "
+                     "tint of the accent colour."),
 }
 # The line make_deck adds to the engine's request (engines/forge/requested.py parse() reads it).
 REQUEST_TEXT = {
