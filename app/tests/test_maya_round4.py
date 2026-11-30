@@ -98,7 +98,7 @@ def test_a_reply_that_says_its_tool_is_unavailable_is_sent_back_once_with_the_to
     notes = [m["content"] for m in seen[-1]
              if m.get("role") == "user" and "Your tools are available" in str(m.get("content"))]
     assert len(notes) == 1, _text(seen[-1])[-800:]
-    assert notes[0].startswith("[Meshpool] Your tools are available: ")
+    assert notes[0].startswith("[meshpool] Your tools are available: ")
     assert notes[0].endswith("Use them to do the change.")
     assert "read_file" in notes[0], notes[0]
 

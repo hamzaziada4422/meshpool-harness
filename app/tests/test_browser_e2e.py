@@ -126,7 +126,7 @@ def test_screenshot_is_a_png(srv, site, dirs):
     assert not failed and "Screenshot of" in text
     png = base64.b64decode(srv.call_with_images("browser_screenshot", {"full_page": True})[1][0]["data"])
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 2000
-    shots = list((dirs[1] / "Meshpool outputs" / "screenshots").glob("browser-*.png"))
+    shots = list((dirs[1] / "meshpool outputs" / "screenshots").glob("browser-*.png"))   # U1: lowercase
     assert shots and shots[0].stat().st_size > 2000          # saved in the project, where the user finds it
 
 

@@ -23,11 +23,11 @@ import re
 
 FIND = "mcp_find_tools"
 
-FAIL_HINT = ("\n[Meshpool] This call FAILED. Read the message: if it names a missing or wrong argument, a step to do "
+FAIL_HINT = ("\n[meshpool] This call FAILED. Read the message: if it names a missing or wrong argument, a step to do "
              "first, or a format, fix that and call again. If it looks temporary (timeout, 5xx, rate limit, try "
              "again), call it again unchanged, up to 3 times. Do not report this as done or give up before you "
              "have tried a corrected call or another tool.")
-SOFT_HINT = ("\n[Meshpool] This result reports a failure even though the call did not error. Treat it as failed: "
+SOFT_HINT = ("\n[meshpool] This result reports a failure even though the call did not error. Treat it as failed: "
              "fix what it names and call again; do not count this step as done.")
 _ERR_START = re.compile(r"^\s*(?:error|err|failed|failure|exception|fatal)\s*[:!]", re.I)
 _NEXT_KEYS = ("next_cursor", "nextCursor", "next_page_token", "nextPageToken", "next_page", "nextPage", "next_token",
@@ -107,19 +107,19 @@ def page_hint(text: str) -> str:
     for k in _NEXT_KEYS:
         v = d.get(k)
         if v not in (None, "", False, 0, [], {}):
-            return (f"\n[Meshpool] This is not the last page: {k}={json.dumps(v)}. Call the same tool again passing "
+            return (f"\n[meshpool] This is not the last page: {k}={json.dumps(v)}. Call the same tool again passing "
                     f"that value to get the next page, and go on until a page comes back without {k}. Only then "
                     "summarise, count or conclude.")
     if d.get("has_more") is True or d.get("hasMore") is True or d.get("truncated") is True:
-        return "\n[Meshpool] The result says there is more. Fetch the rest before you summarise, count or conclude."
+        return "\n[meshpool] The result says there is more. Fetch the rest before you summarise, count or conclude."
     return ""
 
 
-LAST_PAGE = ("\n[Meshpool] That was the last page: there is no next page. You now have everything this tool lists. Do "
+LAST_PAGE = ("\n[meshpool] That was the last page: there is no next page. You now have everything this tool lists. Do "
              "not call it again to look for more.")
 
 
-REPEAT = ("\n[Meshpool] You already made this exact call earlier in this task and it succeeded. If it creates or "
+REPEAT = ("\n[meshpool] You already made this exact call earlier in this task and it succeeded. If it creates or "
           "changes something, it may now be done twice (a duplicate booking, invoice or message). Do not repeat it; "
           "to check, read with a list or get tool, and tell the user if a duplicate was made.")
 _READ = re.compile(r"(?:^|[_\-.])(?:get|list|find|search|query|read|lookup|look|fetch|show|describe|check|count|"
@@ -157,7 +157,7 @@ def _empty_listing(d) -> bool:
     return bool(lists) and all(not v for v in lists)
 
 
-SAME_NOTE = ("\n[Meshpool] This tool has now returned the same result {n} times in a row. It has nothing new to give: "
+SAME_NOTE = ("\n[meshpool] This tool has now returned the same result {n} times in a row. It has nothing new to give: "
              "stop calling it, do not try more cursors or pages, and continue the task with what you already have.")
 
 

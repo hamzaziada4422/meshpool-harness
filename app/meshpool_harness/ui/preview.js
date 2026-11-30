@@ -387,7 +387,7 @@ const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods)
 // when the turn's file list arrives (checkpoint), it fills the same row.
 // A file an engine keeps for its build and checks (qa.json, slides.json, deck.provenance.json...), not the user's
 // deliverable: left out of the cards and the "files changed" count (server side: workbench.is_build_file).
-const pvBuildFile = p => { p = String(p || "").replace(/\\/g, "/"); return /\.provenance\.json$/i.test(p) || /(^|\/)Meshpool outputs\/(.+\/)?[^/]+\.(json|jsonl|log|run|py)$/i.test(p); };
+const pvBuildFile = p => { p = String(p || "").replace(/\\/g, "/"); return /\.provenance\.json$/i.test(p) || /(^|\/)meshpool outputs\/(.+\/)?[^/]+\.(json|jsonl|log|run|py)$/i.test(p); };
 // A line that arrives under the reply (the receipt, the checks, next-step chips: .after010) goes below the file cards, never
 // between the footer and them: it pushed the card away from under the pointer. Moved in the same task it is added, so no
 // frame is drawn with it above the cards.

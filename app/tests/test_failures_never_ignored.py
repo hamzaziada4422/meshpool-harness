@@ -215,7 +215,7 @@ def test_a_done_reply_over_a_check_that_did_not_run_is_sent_back_once(tmp_path):
                                                         "LibreOffice did not start."}])
     out = a.send("make the deck")
     assert out.startswith("I made deck.pptx. The slides were not checked")
-    notes = [t for t in _texts(sent[-1]) if t.startswith("[Meshpool] Your reply says the work is done")]
+    notes = [t for t in _texts(sent[-1]) if t.startswith("[meshpool] Your reply says the work is done")]
     assert len(notes) == 1, _texts(sent[-1])
     assert "not checked: how the slides look when drawn in deck.pptx (LibreOffice did not start)" in notes[0]
     assert "Do not tell the user to ignore it" in notes[0]
@@ -235,7 +235,7 @@ def test_a_reply_that_says_to_ignore_a_failure_is_sent_back(tmp_path, reply):
                        {"role": "assistant", "content": "deck.pptx is made. Its slides were not checked as drawn, "
                                                         "because LibreOffice did not start."}])
     a.send("make the deck")
-    notes = [t for t in _texts(sent[-1]) if t.startswith("[Meshpool] Your reply tells the user to ignore a failure")]
+    notes = [t for t in _texts(sent[-1]) if t.startswith("[meshpool] Your reply tells the user to ignore a failure")]
     assert len(notes) == 1, _texts(sent[-1])
 
 
@@ -264,7 +264,7 @@ def test_a_failed_office_step_counts_until_the_same_tool_works():
     items = core.unchecked_items(fails)
     assert items[0] == "convert_document failed: LibreOffice could not convert deck.pptx: source file could not be loaded"
     assert core.unchecked_nudge(items, "I converted the deck to PDF and it is ready.").startswith(
-        "[Meshpool] Your reply says the work is done, but in this turn a step failed")
+        "[meshpool] Your reply says the work is done, but in this turn a step failed")
     assert core.unchecked_nudge(items, "The PDF could not be made: LibreOffice could not open the deck.") == ""
     core._note_office_step(fails, "mcp__meshpool-office__convert_document", True, "Saved deck.pdf")
     assert "mcp__meshpool-office__convert_document" not in fails

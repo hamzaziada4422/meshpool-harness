@@ -534,10 +534,17 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         const k = sp.key, days = sp.days || [];
         const pct = k.available && k.budget ? Math.min(100, Math.round(100 * k.spent / k.budget)) : null;
         const money = fmtCost;
+        // N3: each day's cost from the price table, and what the key itself was charged that day where the gateway
+        // said (it counts the key's use on every device). U6: what the same calls cost less than at list prices.
+        const dayLine = d => [`${fmt(d.in + d.out)} tokens`, `${d.calls} call${d.calls === 1 ? "" : "s"}`,
+          d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
+          d.key_cost != null ? `${money(d.key_cost)} on the key` : ""].filter(Boolean).join(" · ");
+        const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0);
         const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spent on your meshpool key</h3></div>
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : `<p class="muted">Your model service doesn’t report spending, or no meshpool key is saved. Your account page has the full picture.</p>`}
-          ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${fmt(d.in + d.out)} tokens · ${d.calls} call${d.calls === 1 ? "" : "s"}</span></li>`).join("")}</ul>` : ""}</div>`;
+          ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
+          ${saved > 0 ? `<p class="muted" id="spSaved">Saved ${money(saved)} vs provider list prices in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known.</p>` : ""}</div>`;
         const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card);
       } catch (e) { /* the page below still works */ }
     } else {

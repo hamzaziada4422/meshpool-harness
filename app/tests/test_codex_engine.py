@@ -405,7 +405,7 @@ def test_no_review_mutation_or_plan_rounds_and_no_verify_nudge(tmp_path, monkeyp
     assert a.send(long_task) == "Done."
     assert len(a.bodies) == 4
     first_user = a.bodies[0]["messages"][1]["content"]
-    assert "todo_write" not in first_user and "needs a plan" not in first_user and "[Meshpool]" not in "".join(
+    assert "todo_write" not in first_user and "needs a plan" not in first_user and "[meshpool]" not in "".join(
         str(m.get("content")) for m in a.messages if m["role"] == "user")
 
 
@@ -416,7 +416,7 @@ def test_the_loop_guard_and_compaction_still_work_in_codex_style(tmp_path, monke
             + [{"role": "assistant", "content": "ok"}])
     a.send("go")
     outs = [m["content"] for m in a.messages if m["role"] == "tool"]
-    assert "same" in outs[0] and outs[2].startswith("[Meshpool] Not run: you already made this call")
+    assert "same" in outs[0] and outs[2].startswith("[meshpool] Not run: you already made this call")
     assert "read_file" not in outs[2]                                      # it must not name a tool that is not there
     big = "z" * 200
     a.messages += [{"role": "tool", "tool_call_id": "t", "content": big * 100}] * 30

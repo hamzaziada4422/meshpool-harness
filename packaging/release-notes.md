@@ -16,4 +16,4 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 | Windows 10 or 11 | Meshpool-Setup.exe |
 | Linux, 64-bit (glibc 2.35 or later) | Meshpool-Linux-x64.tar.gz |
 
-meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once. On first launch, paste your Meshpool API key ([meshpool.ai](https://meshpool.ai)) or sign in with ChatGPT. Step-by-step help with pictures: [setup guide](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md). Every earlier release: [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md).
+meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once. On first launch, paste your meshpool API key ([meshpool.ai](https://meshpool.ai)) or sign in with ChatGPT. Step-by-step help with pictures: [setup guide](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md). Every earlier release: [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md).

@@ -129,7 +129,7 @@ def labels(caps) -> str:
     return " and ".join(names) if len(names) < 3 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-EDIT_NOTE = (SEP + "[Meshpool] To change a file that exists, use edit_office_file (it keeps the formatting and "
+EDIT_NOTE = (SEP + "[meshpool] To change a file that exists, use edit_office_file (it keeps the formatting and "
              "formulas), add_slides for new slides in an existing deck, or edit it directly with openpyxl, "
              "python-docx or python-pptx. Do not rebuild it with "
              "make_spreadsheet, make_deck or office_task.")
@@ -137,7 +137,7 @@ EDIT_NOTE = (SEP + "[Meshpool] To change a file that exists, use edit_office_fil
 
 # The same for office direct (a lean Work chat), where edit_office_file and the engines are not offered: SpreadsheetBench
 # on 38f57ffb, sb-374-31 got EDIT_NOTE, which named tools the turn did not have.
-EDIT_NOTE_DIRECT = (SEP + "[Meshpool] Change the existing file in place with openpyxl, python-docx or python-pptx, "
+EDIT_NOTE_DIRECT = (SEP + "[meshpool] Change the existing file in place with openpyxl, python-docx or python-pptx, "
                     "keeping its sheets, styles and formulas, and do exactly what was asked to every row or cell it "
                     "applies to. Keep the years, dates and labels the request names as literal values in formulas: "
                     "never put TODAY(), NOW() or YEAR(TODAY()) in place of a year it states. "
@@ -172,7 +172,7 @@ def note(caps, harness: dict | None = None, direct: bool = False) -> str:
         if "presentation" in caps else ""
     if direct:
         how = "; ".join(f"{CAPS[c][0]}: {DIRECT[c]}" for c in caps)
-        return (SEP + f"[Meshpool] The user asks for {labels(caps)}. Write "
+        return (SEP + f"[meshpool] The user asks for {labels(caps)}. Write "
                 + ("these files" if len(caps) > 1 else "this file")
                 + f" yourself ({how}) in the project folder under the exact name the user gave, check it once "
                 "(reopen it; recalculate through LibreOffice headless only when computed values are asked for) "
@@ -180,7 +180,7 @@ def note(caps, harness: dict | None = None, direct: bool = False) -> str:
                 "you cannot, or hand over code to paste. For open details pick sensible defaults and say which. Fix "
                 "real defects only." + pic + " If the message does not ask for a new file, ignore this note.")
     how = "; ".join(f"{CAPS[c][0]}: {CAPS[c][1]}" for c in caps)
-    return (SEP + f"[Meshpool] The user asks for {labels(caps)}. Make "
+    return (SEP + f"[meshpool] The user asks for {labels(caps)}. Make "
             + ("these files" if len(caps) > 1 else "this file")
             + f" with the office tools ({how}), save in the project folder under the name the user gave, check it, "
             "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "

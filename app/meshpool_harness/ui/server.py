@@ -320,17 +320,19 @@ def onboard(body: dict) -> dict:
     if which == "custom" and not model:
         return {"ok": False, "detail": "Enter a model the provider serves."}
     r, used = {"ok": False, "detail": ""}, base
+    spend: dict = {}
     for cand in PS._candidates(base):
         vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": cand}
         if model:
             vals["MH_MODEL"] = model
         r, used = test_connection(vals, fresh=True), cand
+        spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         return {"ok": False, "detail": detail or r.get("detail") or "The check failed.", "endpoint": used,
-                "status": r.get("status", 0)}
+                "status": r.get("status", 0), "no_credit": _no_credit(r)}
     vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" else "",   # default: no saved address
             **HR.provider_values(which)}
     if which == "custom":
@@ -344,7 +346,16 @@ def onboard(body: dict) -> dict:
         vals["MH_SUBAGENT_MODEL"] = ""                   # named a model of the old endpoint
     C.write(vals)
     HR.apply_env(vals)
-    return {"ok": True, "base_url": used}
+    return {"ok": True, "base_url": used, **({"spend": spend} if spend else {})}
+
+
+_NO_CREDIT = re.compile(r"insufficient (?:credit|balance|funds|quota)|out of credit|no credit|wallet is empty|"
+                        r"budget has been exceeded|exceeded ?budget|add credit", re.I)
+
+
+def _no_credit(r: dict) -> bool:
+    """U4: the key check failed because the account has no credit left (402, or the gateway's words for it)."""
+    return r.get("status") == 402 or bool(_NO_CREDIT.search(str(r.get("detail") or "")))
 
 
 def save_upload(name: str, data: bytes) -> dict:

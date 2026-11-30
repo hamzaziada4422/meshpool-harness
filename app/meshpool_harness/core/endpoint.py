@@ -565,7 +565,9 @@ def explain(status: int, body=None, *, kind: str = "generic", host: str = "", mo
                    "elsewhere check the plan's limits and balance." if az else
                    "Wait a minute and try again, and check your plan's limits and balance.")
     elif status == 402:
-        out = [f"{who} says the account is out of credit (402). Add credit with the provider."]
+        out = [f"{who} says the account is out of credit (402). " + (   # U4: where meshpool's credit is added
+            "Add credit at meshpool.ai/auth/signin." if (host or "").endswith("meshpool.ai") else
+            "Add credit with the provider.")]
     elif status >= 500 or status == 0:
         out = [f"{who} had a problem on its side ({status or 'no answer'}). Try again in a moment."]
     elif 300 <= status < 400 and "did not send your key" in msg:

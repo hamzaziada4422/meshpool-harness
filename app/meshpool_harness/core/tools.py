@@ -2524,13 +2524,13 @@ class Workspace:
             self._known().pop(str(p), None)
             return ""
         rel = os.path.relpath(p, self.root)
-        return (f"[exit 0]\n[Meshpool] {rel} is unchanged since {where}; its full text is already in this "
+        return (f"[exit 0]\n[meshpool] {rel} is unchanged since {where}; its full text is already in this "
                 "conversation above, so it was not printed again. Use it from there (or read a line range if you "
                 "need exact text for an edit).")
 
     def _remember_cat(self, script: str, cwd, out: str) -> None:
         p = self._cat_target(script, cwd)
-        if p is None or not str(out).startswith("[exit 0]") or "[Meshpool]" in str(out)[:200]:
+        if p is None or not str(out).startswith("[exit 0]") or "[meshpool]" in str(out)[:200].lower():
             return
         try:
             text = p.read_text(encoding="utf-8", errors="replace")

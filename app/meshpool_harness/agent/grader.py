@@ -120,7 +120,7 @@ def clean_text(c) -> str:
     if isinstance(c, list):
         c = " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
     t = str(c or "").split("\n\n​")[0]
-    t = re.split(r"\n\n\[Meshpool\]|\n+<(?:reproduction|environment_snapshot|repo_map|repo-map)\b", t)[0]
+    t = re.split(r"\n\n\[[Mm]eshpool\]|\n+<(?:reproduction|environment_snapshot|repo_map|repo-map)\b", t)[0]
     return t.strip()
 
 
@@ -132,7 +132,7 @@ def requests(messages: list, start: int, before: int = 2) -> list[str]:
             continue
         raw = m.get("content")
         txt = clean_text(raw)
-        if txt.startswith(("[Independent review]", "[Meshpool]", "[meshpool]")) or not txt:
+        if txt.startswith(("[Independent review]", "[meshpool]", "[Meshpool]")) or not txt:
             continue
         if txt.startswith("[Added by the user while you were working]"):
             txt = txt.replace("[Added by the user while you were working]", "(added while it worked)", 1).strip()
@@ -182,7 +182,7 @@ def files_changed(root, since: float, turn_files=(), limit: int = 60) -> list[st
 def _skip_dir(parent: str, name: str) -> bool:
     """Folders nobody reviews: caches and vendored code, and the picture renders the viewing tools make."""
     return (name in _IGNORE_DIRS or name.endswith(".egg-info")
-            or (name == "views" and os.path.basename(parent) == "Meshpool outputs"))
+            or (name == "views" and os.path.basename(parent).lower() == "meshpool outputs"))
 
 
 def large(info: dict) -> str:

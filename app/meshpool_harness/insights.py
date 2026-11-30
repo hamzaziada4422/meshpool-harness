@@ -198,7 +198,7 @@ def chat_record(sid: str, meta: dict | None = None, sess: dict | None = None) ->
             reply = _text_of(m.get("content"))                 # the last thing said: what a next-step chip must relate to
         if m.get("role") == "user":
             t = _text_of(m.get("content"))
-            if t and not AUTO_TEXT.match(t) and not t.startswith(("[Meshpool]", "[meshpool]")):
+            if t and not AUTO_TEXT.match(t) and not t.startswith(("[meshpool]", "[Meshpool]")):
                 texts.append(t)
         elif m.get("role") == "assistant":
             for c in m.get("tool_calls") or []:

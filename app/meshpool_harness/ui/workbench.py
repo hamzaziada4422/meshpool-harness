@@ -164,6 +164,7 @@ def models(refresh: bool = False) -> dict:
     C.load_into_env(override=True)
     from meshpool_harness import providers as _PV
     from meshpool_harness.core import endpoint as _EP
+    from meshpool_harness.core import modelcaps as _MC
     base, key, _src = _PV.endpoint_pair()           # the saved endpoint, or the environment pair when none is saved
     kind = _PV.key_kind()
     cache_key = base + "|" + key[-6:]
@@ -200,9 +201,12 @@ def models(refresh: bool = False) -> dict:
                     caps.append("vision")
                 if re.search(r"reason|thinking|-r1\b|o1|o3|o4|deepseek-r|qwq", mid, re.I) or meta.get("reasoning"):
                     caps.append("reasoning")
-                rows.append({"id": mid, "name": meta.get("name") or mid,
+                nm = meta.get("name") if meta.get("name") and meta.get("name") != mid else ""
+                dn = _MC.display_name(mid)            # N3: meshpool's gateway gives name == id; the table names them
+                rows.append({"id": mid, "name": nm or dn or mid, **({"display": dn} if dn else {}),
                              "provider": _provider_of(mid, meta.get("owned_by", "")),
-                             "context": meta.get("context_length") or meta.get("context_window"), "caps": caps})
+                             "context": meta.get("context_length") or meta.get("context_window")
+                             or meta.get("max_input_tokens"), "caps": caps})
             rows.sort(key=lambda r: (r["provider"].lower(), r["id"].lower()))
             if _PV.is_azure(base) and "/openai/v1" not in base:      # Azure lists base models, not your deployments
                 rows = []
@@ -218,7 +222,7 @@ def models(refresh: bool = False) -> dict:
     dprov, dbare = PV.split(default)
     ids = {r["id"] for r in rows}
     if dprov == "key" and dbare not in ids and (key or PV.keyless_ok(base)):
-        rows = [{"id": dbare, "name": dbare, "provider": _provider_of(dbare, ""), "caps": [],
+        rows = [{"id": dbare, "name": _MC.display_name(dbare) or dbare, "display": _MC.display_name(dbare), "provider": _provider_of(dbare, ""), "caps": [],
                  "context": None, "configured": True}] + rows
     # One section per provider (the key endpoint and ChatGPT), ready or with what to set up.
     groups = PV.groups(rows, err, refresh=refresh)
@@ -964,7 +968,8 @@ def term_stop_all() -> None:
 
 # ======================================== usage ===================================================================
 _LEGACY_MODEL = "unknown (before usage tracking)"
-_BUCKET_KEYS = ("in", "cached", "out", "calls", "cost", "unpriced_calls", "unreported_calls", "cache_write", "reasoning")
+_BUCKET_KEYS = ("in", "cached", "out", "calls", "cost", "unpriced_calls", "unreported_calls", "cache_write", "reasoning",
+                "saved", "list_calls")
 
 
 def usage(since: float = 0) -> dict:
@@ -976,7 +981,7 @@ def usage(since: float = 0) -> dict:
     U.flush()
     recs = [r for r in U.read_records(since=since) if isinstance(r, dict)]
     s = U.summarize(recs)
-    total = {k: s[k] for k in _BUCKET_KEYS}
+    total = {k: s.get(k, 0) for k in _BUCKET_KEYS}
     by_model = {m: {**b, "threads": 0} for m, b in s["by_model"].items()}
     chats_of: dict[str, set] = {}
     last: dict[str, float] = {}
@@ -1645,6 +1650,11 @@ def _found_in_events(evs, root: Path, found: dict) -> None:
 BUILD_SUFFIXES = {".json", ".jsonl", ".log", ".run", ".py"}
 
 
+def _in_outputs(parts) -> bool:
+    """A path part is meshpool's own outputs folder: "Meshpool outputs" (older versions) or "meshpool outputs" (U1)."""
+    return any(str(x).lower() == "meshpool outputs" for x in parts)
+
+
 def is_build_file(rel: str) -> bool:
     """A file an engine keeps for its own build and checks, not the user's deliverable: the JSON, logs and scripts in
     a "Meshpool outputs/<job>" folder (qa.json, clarity.json, facts.json, slides.json, frame.json...) and any
@@ -1652,7 +1662,7 @@ def is_build_file(rel: str) -> bool:
     p = Path(str(rel).replace("\\", "/"))
     if p.name.lower().endswith(".provenance.json"):
         return True
-    return "Meshpool outputs" in p.parts[:-1] and p.suffix.lower() in BUILD_SUFFIXES
+    return _in_outputs(p.parts[:-1]) and p.suffix.lower() in BUILD_SUFFIXES
 
 
 _SHA1_MEMO: dict = {}
@@ -1697,7 +1707,7 @@ def own_changes(turns: list, root) -> list:
             parts = rel.replace("\\", "/").split("/")
             if root is not None and c.get("status") != "deleted" and rel and not _exists(root, rel):
                 continue      # made, then deleted (memo_check.pdf, Daniel 0.0.18): a card that leads nowhere
-            if root is not None and c.get("status") == "added" and "Meshpool outputs" in parts[:-1]:
+            if root is not None and c.get("status") == "added" and _in_outputs(parts[:-1]):
                 try:
                     st = (root / rel).stat()
                     mk = (str(root), rel, st.st_mtime_ns, st.st_size)
@@ -1708,7 +1718,7 @@ def own_changes(turns: list, root) -> list:
                 else:
                     mine = _sha1_file(root / rel)
                     twins = [root / parts[-1], *sorted(root.glob("*/" + parts[-1]))[:20]]
-                    twin = bool(mine) and any(q.is_file() and "Meshpool outputs" not in q.parts[len(root.parts):]
+                    twin = bool(mine) and any(q.is_file() and not _in_outputs(q.parts[len(root.parts):])
                                               and _sha1_file(q) == mine for q in twins)
                     if mk is not None:
                         if len(_OWN_MEMO) > 2000:
@@ -1748,7 +1758,7 @@ def _one_card_each(changed: list) -> list:
         return str(c.get("path") or "").replace("\\", "/").split("/")
 
     def in_job(c):
-        return "Meshpool outputs" in parts(c)[:-1]
+        return _in_outputs(parts(c)[:-1])
     own = {parts(c)[-1].lower() for c in changed if c.get("status") != "deleted" and not in_job(c)}
     last_job = {}
     for i, c in enumerate(changed):

@@ -58,7 +58,9 @@ def to_request(body: dict, cache: bool | None = None) -> dict:
     pending, nsyn = [], 0                            # ids made up for tool calls that came without one
     for m in body.get("messages") or []:
         role = m.get("role")
-        if role == "system":
+        if role == "system" and msgs:                 # a note mid-conversation stays where it is, as user text
+            push("user", [{"type": "text", "text": _text_of(m.get("content")) or "(empty)"}])
+        elif role == "system":
             system.append(_text_of(m.get("content")))
         elif role == "tool":
             c = m.get("content")

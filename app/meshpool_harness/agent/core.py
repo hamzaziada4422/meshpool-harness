@@ -646,7 +646,7 @@ def _image_in_newest_ask(messages: list) -> bool:
         c = m.get("content")
         text = c if isinstance(c, str) else " ".join(str(p.get("text") or "") for p in c or []
                                                        if isinstance(p, dict) and p.get("type") == "text")
-        if text.startswith(("Image returned by", "[Meshpool]", "[meshpool]")):
+        if text.startswith(("Image returned by", "[meshpool]", "[Meshpool]")):
             continue                                    # attached by a tool (_attach_images) or a harness note
         return isinstance(c, list) and any(isinstance(p, dict) and p.get("type") == "image_url" for p in c)
     return False
@@ -688,7 +688,7 @@ def _lighten(messages: list) -> None:
 
 
 STOPPED_MARK = "(Stopped by the user before this reply was finished.)"
-RESUME_NOTE = ("\n\n\u200b[Meshpool] Your previous turn was cut off by an error (such as a rate limit or a lost "
+RESUME_NOTE = ("\n\n\u200b[meshpool] Your previous turn was cut off by an error (such as a rate limit or a lost "
                "connection) before you finished. Unless this message asks for something else, pick the task up exactly "
                "where it stopped: the tool calls and results above are what was already done, so do not redo finished "
                "steps or start over.")
@@ -1618,10 +1618,10 @@ def _prose_before_call(text: str) -> str:
     return t[:m.start()].rstrip() if m and t[:m.start()].strip() else t
 
 
-ACT_NUDGE = "[Meshpool] You said you would do that. Do it now with the tools, or say why you can't."
+ACT_NUDGE = "[meshpool] You said you would do that. Do it now with the tools, or say why you can't."
 # B9 (0.0.21 audit): "I created hello.py and ran it" over two steps that both failed (unknown tool 'write'). When every
 # step of a turn failed and the reply says the work is done, the model is told once, in the same turn.
-FAILED_STEPS_NUDGE = ("[Meshpool] Every tool call in this turn failed (see the errors above), but your reply says the "
+FAILED_STEPS_NUDGE = ("[meshpool] Every tool call in this turn failed (see the errors above), but your reply says the "
                       "work is done. Read the errors and do the work with the tools you have, or tell the user plainly "
                       "that it did not work.")
 _SAYS_DONE = re.compile(
@@ -1644,10 +1644,10 @@ def claims_done(final: str) -> bool:
 # A failed step or a check that could not run is never something to ignore: when the reply says the work is done (or
 # tells the user to ignore a failure) over such a step or check, the model is told once, in the same turn, to fix or
 # retry it, or to say plainly what did not run and why. MH_FINISH_CHECK=0 turns it off, like the other finish checks.
-UNCHECKED_NUDGE = ("[Meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
+UNCHECKED_NUDGE = ("[meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
                    "or run it again, do that now. If not, say plainly in your answer which step failed or which check "
                    "did not run, and why. Do not tell the user to ignore it, and do not say the file was checked.")
-IGNORE_NUDGE = ("[Meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
+IGNORE_NUDGE = ("[meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
                 "run is never something to ignore. In this turn {what}:\n- {items}\nFix it or run it again if you can. "
                 "If not, say plainly what failed or did not run, why, and what it means for the result.")
 _OFFICE_STEP = re.compile(r"(?:^|__)(?:convert_document|check_deck|check_workbook|check_document|make_deck|add_slides|"
@@ -1731,9 +1731,9 @@ def tools_nudge(names: list) -> str:
     """The note that answers a "tool unavailable" reply: the tools offered, by name, and the job."""
     names = list(dict.fromkeys(str(n) for n in names if n))
     shown = ", ".join(names[:30]) + (f" and {len(names) - 30} more" if len(names) > 30 else "")
-    return f"[Meshpool] Your tools are available: {shown}. Use them to do the change."
+    return f"[meshpool] Your tools are available: {shown}. Use them to do the change."
 
-CAP_NUDGE = ("[Meshpool] You said a tool is missing for this. Call get_capability with the need in a few words: it "
+CAP_NUDGE = ("[meshpool] You said a tool is missing for this. Call get_capability with the need in a few words: it "
              "finds a connector, skill or tool that does it, adds one, or builds a small one. Then carry on with the task. "
              "If nothing can do it, say so in one line.")
 
@@ -2477,7 +2477,8 @@ def _command_detail(name: str, args: dict) -> str:
 
 
 _WALK_SKIP = frozenset({".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".mypy_cache", ".pytest_cache",
-                        ".ruff_cache", ".tox", "dist", "build", ".next", "target", "Meshpool outputs"})
+                        ".ruff_cache", ".tox", "dist", "build", ".next", "target", "Meshpool outputs",
+                        "meshpool outputs"})
 
 
 def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
@@ -2708,7 +2709,7 @@ def _volatile_date_miss(asked: str, root, since: float) -> str:
     try:
         import openpyxl
         for f in _recent_office(root, since, ".xlsx"):
-            if "Meshpool outputs" in f.parts:
+            if any(x.lower() == "meshpool outputs" for x in f.parts):
                 continue
             wb = openpyxl.load_workbook(f, read_only=True)
             try:
@@ -3171,10 +3172,10 @@ def _requirements(text: str) -> int:
     return sum(1 for p in parts if _REQ.search(p))
 
 
-REQ_NOTE = ("\n\n\u200b[Meshpool] Before you finish, list each rule the request states, one line each, and next to it "
+REQ_NOTE = ("\n\n\u200b[meshpool] Before you finish, list each rule the request states, one line each, and next to it "
             "the check (command and output) that shows it holds. Test the edge cases the request names, and if the input "
             "could be large, time it on a large input too. A rule you did not check is not done.")
-KEEP_NOTE = ("\n\n\u200b[Meshpool] This request says existing behaviour must stay the same. Before your first edit, run "
+KEEP_NOTE = ("\n\n\u200b[meshpool] This request says existing behaviour must stay the same. Before your first edit, run "
              "the current code and save its exact output; after your edits, run it again and compare line by line.")
 
 # Office tools that build or change a file from what the model sends: called with nothing, they are failed back to the
@@ -4433,7 +4434,7 @@ class Agent:
                 if getattr(self, "_pace_wrapped", False):
                     self._pace_wrapped = False
                     self.messages.append({"role": "user", "content": (
-                        "[Meshpool] The user added a request, so this is no longer a quick question: the time limit "
+                        "[meshpool] The user added a request, so this is no longer a quick question: the time limit "
                         "and the rule against creating or changing files no longer apply. Do what they asked.")})
             body = "[Added by the user while you were working] " + text
             if images:
@@ -4690,7 +4691,7 @@ class Agent:
         for c in calls:
             self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": note})
         self.messages.append({"role": "user", "content": (
-            "[Meshpool] You are repeating yourself, so this turn ends now. Do not call any tool. In plain words: say what "
+            "[meshpool] You are repeating yourself, so this turn ends now. Do not call any tool. In plain words: say what "
             "is done, what is not, and what you would try next.")})
         self._finish, self._no_tools = None, True
         try:
@@ -4888,11 +4889,14 @@ class Agent:
                 if "<memory-context>" in content:
                     from meshpool_harness.assistant import scrub
                     content = scrub(content)
+                if "eshpool]" in content:              # N5: a note the model quoted back is not part of its reply
+                    from meshpool_harness.assistant import strip_notes
+                    content = strip_notes(content) or content    # a reply that is only the note stays a reply
                 if (not calls and not content.strip() and not said and cut_off and msg.get("reasoning_content")
                         and not g.get("think_cont")):
                     g["think_cont"] = True              # the output budget went on thinking: ask for the answer once
                     self.messages.append({"role": "user", "content": (
-                        "[Meshpool] Your reply ran out of output space while you were thinking, before any answer. "
+                        "[meshpool] Your reply ran out of output space while you were thinking, before any answer. "
                         "Give your answer now, briefly, without more deliberation.")})
                     continue
                 if not calls and not content.strip() and not said and g.get("made"):
@@ -4931,7 +4935,7 @@ class Agent:
                         g["cont"] = g.get("cont", 0) + 1   # a long reply cut off mid-way: let it continue
                         said = final
                         self.messages.append({"role": "user", "content": (
-                            "[Meshpool] Your reply was cut off at the output limit. Continue exactly where it "
+                            "[meshpool] Your reply was cut off at the output limit. Continue exactly where it "
                             "stopped, without repeating anything.")})
                         continue
                     if self.has_steers():           # the user added something while this reply was written
@@ -4942,7 +4946,7 @@ class Agent:
                         from meshpool_harness.core.finishing import scope_report
                         rep = scope_report(self.ws, done="reply")
                         if rep:
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + rep})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
                         _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
@@ -4964,7 +4968,7 @@ class Agent:
                         if bad and not any(c.get("code") == 0 and checks(c) for c in cmds[bad[-1] + 1:]):
                             g["office_check_nudged"] = True
                             self.messages.append({"role": "user", "content": (
-                                "[Meshpool] Your own check failed and no check has passed "
+                                "[meshpool] Your own check failed and no check has passed "
                                 "since. The job is not done: change the file so it does what the request asks, save "
                                 "it and check again. If the request really cannot be met, say exactly why in one line.")})
                             continue
@@ -4986,7 +4990,7 @@ class Agent:
                                     done.add(key)
                                     break
                         if miss:
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -4996,7 +5000,7 @@ class Agent:
                         miss = _docx_hidden_text_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
                         if miss:
                             g["office_checks"].add("hidden")
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -5004,7 +5008,7 @@ class Agent:
                         miss = _pptx_orphan_slides_miss(self.root, g.get("t0", 0))     # deleted slides left in the file
                         if miss:
                             g["office_checks"].add("orphan")
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
@@ -5014,7 +5018,7 @@ class Agent:
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
                         last = after[-1]
                         self.messages.append({"role": "user", "content": (
-                            f"[Meshpool] The last check after your change failed (exit {last['code']}): "
+                            f"[meshpool] The last check after your change failed (exit {last['code']}): "
                             f"`{last['cmd'][:120]}`. The task is not done. Fix the cause and run it again, or, if that "
                             "failure is expected or unrelated, say exactly why in one line.")})
                         continue
@@ -5050,7 +5054,7 @@ class Agent:
                         g["todo_nudged"] = True     # once per request: finish the list, or say why not
                         where = (_PLAN.reminder(self._todos) + "\n") if self._plan_needed else ""
                         self.messages.append({"role": "user", "content": (
-                            "[Meshpool] " + where + "These items on your todo list are not completed:\n- "
+                            "[meshpool] " + where + "These items on your todo list are not completed:\n- "
                             + "\n- ".join(left[:12])
                             + "\nComplete them now, or mark them completed if they are done. If one is not needed or "
                             "you need the user's answer, say so briefly and end your turn.")})
@@ -5093,7 +5097,7 @@ class Agent:
                         g["promise_n"] = g.get("promise_n", 0) + 1   # E2E-AUTONOMY: a promise or a permission question
                         g["push_at"] = len(self.messages)
                         self.messages.append({"role": "user", "content": (     # mid-task is not a finished turn
-                            "[Meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
+                            "[meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
                             "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
                             "not ask permission for work you were given. If you are truly finished or truly blocked, "
                             "say so plainly, without promising more.")})
@@ -5121,7 +5125,7 @@ class Agent:
                         if missing:                     # 0.0.21: a reply that ends the turn with part of the ask
                             g["finish_nudged"] = len(self.messages)    # untouched: once per turn, then it ends
                             self.messages.append({"role": "user", "content": (
-                                "[Meshpool] Part of the request has no trace in your work yet:\n- "
+                                "[meshpool] Part of the request has no trace in your work yet:\n- "
                                 + "\n- ".join(missing) + "\nDo it now. If it is done, not needed, or needs the "
                                 "user, say so in one line and end your turn.")})
                             continue
@@ -5229,15 +5233,15 @@ class Agent:
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
                 note = self._refusal_escalation(g) or self._budget_escalation(g, turn) or step_note
                 if note:
-                    self.messages.append({"role": "user", "content": "[Meshpool] " + note})
+                    self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if V3 and not cx:
                     note = self._v3_notes(step, calls, g)
                     if note:
-                        self.messages.append({"role": "user", "content": "[Meshpool] " + note})
+                        self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if self._plan_needed:
                     note = self._plan_note(calls, g)
                     if note:
-                        self.messages.append({"role": "user", "content": "[Meshpool] " + note})
+                        self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if self._loop_tripped(g):
                     final = self._break_loop([], g, turn)
                     break
@@ -5403,13 +5407,13 @@ class Agent:
         c["n"] = c.get("n", 0) + 1
         url = str(args.get("url", "")) if isinstance(args, dict) else ""
         if name == "fetch_url" and re.search(r"(?:google|bing|duckduckgo|yahoo|baidu|yandex)\.[a-z.]+/(?:search|html|\?q=)|[?&]q=", url, re.I):
-            return ("\n[Meshpool] That was a search engine page. Do not fetch search result pages (and do not page through "
+            return ("\n[meshpool] That was a search engine page. Do not fetch search result pages (and do not page through "
                     "them): use web_search for searching and fetch_url only for a page you want to read.")
         if c["n"] == 8:
-            return ("\n[Meshpool] That is 8 lookups this turn. Unless a specific fact you need is still missing, stop "
+            return ("\n[meshpool] That is 8 lookups this turn. Unless a specific fact you need is still missing, stop "
                     "researching now and write the deliverable from what you have, sized to what was asked.")
         if c["n"] >= 16 and c["n"] % 4 == 0:
-            return (f"\n[Meshpool] {c['n']} lookups this turn is far more than this request needs. Stop researching. "
+            return (f"\n[meshpool] {c['n']} lookups this turn is far more than this request needs. Stop researching. "
                     "Write the answer or file now with what you already have, and say what you could not confirm.")
         return ""
 
@@ -5599,7 +5603,7 @@ class Agent:
         self._plan_needed = _PLAN.needed(route, text, self.plan)
         if not self._plan_needed:
             return
-        line = "\n\n[Meshpool] " + _PLAN.instruction()
+        line = "\n\n[meshpool] " + _PLAN.instruction()
         if isinstance(last, str):
             self.messages[-1]["content"] = last + line
         elif isinstance(last, list):
@@ -5657,7 +5661,8 @@ class Agent:
     _LOOP_EXACT = 3      # the same call, with no file changed since, is refused from its 3rd run
     _LOOP_SHAPE = 5      # the same call with only numbers changed (od -c | sed -n '8,9p', '9,10p', ...): from the 5th
 
-    _REFUSED = ("[Meshpool] Not run", "[Meshpool] Shell checks stopped", "Skipped: this is the same command")
+    _REFUSED = ("[meshpool] Not run", "[meshpool] Shell checks stopped", "Skipped: this is the same command",
+                "[Meshpool] Not run", "[Meshpool] Shell checks stopped")     # the capitalized notes of older chats
     _FAILED = re.compile(r"(?:ERROR: |\[exit [1-9]\d*\]"
                          r"|Chunk ID: \w+\nWall time: [^\n]*\nProcess exited with code (?!0\n))")   # exec_command
 
@@ -5677,7 +5682,7 @@ class Agent:
                 cap = 2
             if cap and seen[short] > cap:
                 g["rseq"] = g.get("rseq", 0) + 1          # a refusal like the others: the refused-streak guard counts it
-                return (f"[Meshpool] Not run: {short} already ran {cap} times for this request. Fix what it reported "
+                return (f"[meshpool] Not run: {short} already ran {cap} times for this request. Fix what it reported "
                         "and answer, or answer now if it found nothing to fix.")
         hist = ""
         try:
@@ -5754,7 +5759,7 @@ class Agent:
                     g["refused"] = g.get("refused", 0) + 1
                     shown = ("what the command printed" if name in T.CODEX_TOOLS or name == "exec_command"
                              else "what read_file shows")
-                    return ("[Meshpool] Not run: you already made this call (or the same call with only numbers "
+                    return ("[meshpool] Not run: you already made this call (or the same call with only numbers "
                             f"changed) {len(runs)} times and no file has changed since, so the result would be the "
                             f"same. The file contents are exactly {shown} (plain text, no hidden "
                             "characters unless a tool says so). Act on what you have: make the change, run your "
@@ -5827,7 +5832,7 @@ class Agent:
             if wf[1]:
                 st["n"] += 1
                 if st["n"] > 8:
-                    return (f"[Meshpool] Not done: you have edited {wf[0]} {st['n'] - 1} times with tiny changes and nothing "
+                    return (f"[meshpool] Not done: you have edited {wf[0]} {st['n'] - 1} times with tiny changes and nothing "
                             "else changed. Run the real check or answer; no more edits to this file this turn.")
             else:
                 st["n"] = 0
@@ -5843,7 +5848,7 @@ class Agent:
                 del runs[:-12]
                 more = (" You have asked this " + str(len(prev) + 1) + " times. Change your approach: edit, run the "
                         "tests, or answer with what you have." if len(prev) >= 4 else "")
-                return ("[Meshpool] Not run: you already ran this; the result is unchanged and no file changed since. "
+                return ("[meshpool] Not run: you already ran this; the result is unchanged and no file changed since. "
                         "It was: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
         if nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0" \
                 and not self._POLL.search(str(f.get("arguments", ""))):
@@ -5865,7 +5870,7 @@ class Agent:
                     n3 or
                     (len(ks) >= 5 and ks[-1] != key and ks[-2] == ks[-4] == key and ks[-1] == ks[-3] == ks[-5])):
                 g["refused"] = g.get("refused", 0) + 1
-                return ("[Meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
+                return ("[meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
                         "has just run again and again, and no file changed in between. Running it once more changes "
                         "nothing. Do something different, or answer with what you have.")
         if os.environ.get("MH_REPEAT_WINDOW") == "1":
@@ -5876,7 +5881,7 @@ class Agent:
                  and len({r[1] for r in runs[-3:]}) == 1)
         if stuck:
             g["refused"] = g.get("refused", 0) + 1
-            return ("[Meshpool] Not run: this exact call has run three times with the same result. Running it again "
+            return ("[meshpool] Not run: this exact call has run three times with the same result. Running it again "
                     "changes nothing. Change the command or the files first, or finish and tell the user what is "
                     "blocking you.")
         sh = (nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0"
@@ -5888,17 +5893,17 @@ class Agent:
             # killed with no project file changed since: a changed input or fixed code may well run now
             killed = [r for r in runs if r[0] == key and len(r) > 6 and r[6] and r[5] == sig]
             if len(killed) >= 2 and not any(e["p"].poll() is None for e in list((self.ws.__dict__.get("_bg") or {}).values())):
-                return ("[Meshpool] Not run: this command was killed twice already (exit 137 or 124: it ran out of memory "
+                return ("[meshpool] Not run: this command was killed twice already (exit 137 or 124: it ran out of memory "
                         "or time). Running it again will not change that. Use a smaller input, a shorter timeout, or "
                         "another approach.")
             same = [r for r in runs if r[0] == key and len(r) > 5 and r[5] == sig]
             sq = g.get("sseq") or {}
             if not any(e["p"].poll() is None for e in list(bg.values())):
                 if len(same) >= 2 and len({r[1] for r in same}) == 1:
-                    return ("[Meshpool] Not run: you already ran this command; the result is unchanged and no project file "
+                    return ("[meshpool] Not run: you already ran this command; the result is unchanged and no project file "
                             "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
                 if sq.get("sig") == sig and sq.get("n", 0) >= 10:
-                    return ("[Meshpool] Shell checks stopped for this turn: ten runs in a row gave the same result and no "
+                    return ("[meshpool] Shell checks stopped for this turn: ten runs in a row gave the same result and no "
                             "project file changed. Give your best answer from what you have, and say what is unresolved.")
         # exec_command fingerprints the tree before and after it runs, and this guard did the same around it: four
         # walks of up to 4,000 files per command. The guard's walk is handed to _run_tool and _run_tool's back.
@@ -5914,12 +5919,12 @@ class Agent:
                                 r"failed|not found", str(out)))
         if os.environ.get("MH_FAILURE_HINT") == "1" and failed and \
                 any(r[0] == key and r[1] == h and r[2] == edits for r in runs):
-            out = str(out) + ("\n[Meshpool] The same call failed the same way again. Do not repeat it: narrow it (one "
+            out = str(out) + ("\n[meshpool] The same call failed the same way again. Do not repeat it: narrow it (one "
                               "case, a shorter timeout), print what it is waiting on, or change the code first.")
         wnote = ""
         nwr = g.get("wl", {}).get(wf[0], {}).get("n", 0) if wf else 0
         if wf and wf[1] and nwr > 4:
-            wnote = (f"\n[Meshpool] You have edited {wf[0]} {nwr} times with tiny changes and nothing else "
+            wnote = (f"\n[meshpool] You have edited {wf[0]} {nwr} times with tiny changes and nothing else "
                      "changed; stop editing it and run the real check, or answer.")
         if wf:
             for k, v in g.get("wl", {}).items():
@@ -5938,7 +5943,7 @@ class Agent:
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
             if sq["n"] >= 6:
-                wnote += "\n[Meshpool] Your checks keep giving the same result; change approach or answer."
+                wnote += "\n[meshpool] Your checks keep giving the same result; change approach or answer."
             sig = sig2
         out = str(out) + wnote if wnote else out
         # a kill by memory or time: the exit code, bash's "1234 Killed" line or the tool's own timeout note; not the
@@ -5997,10 +6002,10 @@ class Agent:
         n = g["shape_n"]
         if wrap > 0 and n >= wrap and not g.get("hard_wrap"):
             g["hard_wrap"] = True
-            return (f"\n[Meshpool] You have run this command {n} times with only its numbers changed and no file "
+            return (f"\n[meshpool] You have run this command {n} times with only its numbers changed and no file "
                     "changed. Tools are off now: answer with what the runs showed.")
         if nudge > 0 and n == nudge:
-            return (f"\n[Meshpool] This is the {n}th run of the same command with only its numbers changed, and no file "
+            return (f"\n[meshpool] This is the {n}th run of the same command with only its numbers changed, and no file "
                     "changed in between. More sizes will not change the conclusion: decide from what you have, then "
                     "finish or make the next change.")
         return ""
@@ -6050,7 +6055,7 @@ class Agent:
         if len(looks) < cap or len(looks) != len(after) or any(c.get("code") not in (0, None) for c in after):
             return ""
         g["verify_capped"] = True
-        return (f"\n[Meshpool] The file is saved and your last {len(after)} checks passed. Stop checking: answer now, "
+        return (f"\n[meshpool] The file is saved and your last {len(after)} checks passed. Stop checking: answer now, "
                 "unless a check showed a real defect in the file.")
 
     def _cycle_note(self, c: dict, g: dict) -> str:
@@ -6075,7 +6080,7 @@ class Agent:
         if len(failed) < limit:
             return ""
         g["cycle_done"] = True
-        return (f"\n[Meshpool] The check still fails after {len(failed)} rounds of edits. Stop patching: read the "
+        return (f"\n[meshpool] The check still fails after {len(failed)} rounds of edits. Stop patching: read the "
                 "failing test and the code it runs, find the root cause, then make one fix that addresses it.")
 
     def _scratch_rewrite_note(self, c: dict, g: dict) -> str:
@@ -6098,7 +6103,7 @@ class Agent:
             path = m.group(1) or m.group(2)
             seen[path] = seen.get(path, 0) + 1
             if seen[path] == 3:
-                note = (f"\n[Meshpool] You have written {path} 3 times and the project code has not changed since. "
+                note = (f"\n[meshpool] You have written {path} 3 times and the project code has not changed since. "
                         "The check is not the problem to solve: keep this script, fix the project code it tests, and "
                         "run the same script again after the edit.")
         return note
@@ -6283,7 +6288,7 @@ class Agent:
         big = [n for n, im in shots if len(str(im.get("data") or "")) > cap]
         shots = [(n, im) for n, im in shots if len(str(im.get("data") or "")) <= cap]
         if big:
-            self.messages.append({"role": "user", "content": "[Meshpool] The image from " + ", ".join(sorted(set(big)))
+            self.messages.append({"role": "user", "content": "[meshpool] The image from " + ", ".join(sorted(set(big)))
                                   + " was too large for the model endpoint and was left out, so you did not see it. "
                                   "Ask the tool for a smaller image (a region, a lower resolution or a JPEG) or go on "
                                   "without it."})
@@ -6898,7 +6903,8 @@ class Agent:
                                                 on_abandon=lambda: tok.__setitem__("abort", True))
                 usage.record(body["model"], (resp or {}).get("usage"), base="" if wire == "chatgpt" else base,
                              source=self._src(), task=task, reservation=res,
-                             request_chars=_context_size(body["messages"]), reply_chars=_reply_chars(resp))
+                             request_chars=_context_size(body["messages"]), reply_chars=_reply_chars(resp),
+                             extra=usage.key_spend_extra(resp, key))
                 self._key_ok = key                         # this key has been accepted: a later 401 may be spurious
                 bad = _bad_reply(resp)
                 if bad:                                # a 200 that carries no reply: retry or report, never "(no reply)"
@@ -7238,7 +7244,7 @@ class Agent:
                 with self._inbox_lock:                # call and its result
                     self._inbox.append((note, []))
             else:
-                self.messages.append({"role": "user", "content": "\u200b[Meshpool] " + note})
+                self.messages.append({"role": "user", "content": "\u200b[meshpool] " + note})
                 self.messages.append({"role": "assistant", "content": "Understood."})
                 self.save()
             try:
@@ -7297,7 +7303,8 @@ class Agent:
                 resp, _s = self._wait(self._post_slotted, h, slot, base, key, body, False, tok,
                                       on_abandon=lambda: tok.__setitem__("abort", True))
                 usage.record(model, resp.get("usage"), base=base, source=source, task=task, reservation=res,
-                             request_chars=len(system) + ulen, reply_chars=_reply_chars(resp))
+                             request_chars=len(system) + ulen, reply_chars=_reply_chars(resp),
+                             extra=usage.key_spend_extra(resp, key))
                 break
             except RuntimeError as e:
                 if not _adapt_params(body, str(e)):
@@ -7368,7 +7375,7 @@ class Agent:
             if not alive:
                 return ""
             self.emit({"type": "status", "text": "Checked the tests against deliberately broken code."})
-            return ("[Meshpool] Your tests pass, but they also pass when the code under test is deliberately broken "
+            return ("[meshpool] Your tests pass, but they also pass when the code under test is deliberately broken "
                     "in these ways, so they would not catch these bugs:\n" + MU.format_survivors(alive, 8)
                     + "\nAdd assertions that fail for each of these changes (exact values at the boundaries, each "
                     "branch, error paths), run them against the real code, and make sure they still pass there. A change "
@@ -7593,6 +7600,12 @@ class Agent:
             with _urlopen(req, first, sink) as r:
                 if not aux:
                     self.last_request_id = _request_id(getattr(r, "headers", None))
+                ks = usage.key_spend_of(getattr(r, "headers", None))     # N3: the key's running spend, for the ledger
+
+                def _tag(d):
+                    if ks is not None and isinstance(d, dict):
+                        d["_key_spend"] = ks
+                    return d
                 if stream or _MC.is_local(base):
                     _MC.observe_first_byte(base, _bare, time.time() - t_sent)   # remembered: the next wait is 3x it
                 thinking = []                            # one "Thinking…" status per call, before any text
@@ -7641,11 +7654,11 @@ class Agent:
                     for ev_name, ev_data in ST.iter_sse(lines(), data_idle=first, check=check):
                         asm.feed(ev_name, ev_data)
                     flush_thought()
-                    return asm.result(), got_text
+                    return _tag(asm.result()), got_text
                 if not anthropic and stream:
                     res = sse_to_chat(lines(), on_text=on_text, on_reasoning=on_reasoning, data_idle=first, check=check)
                     flush_thought()
-                    return res, got_text
+                    return _tag(res), got_text
                 raw_body = ST.read_body(r, first)
                 try:
                     data = json.loads(raw_body.decode("utf-8", "replace"))
@@ -7654,10 +7667,10 @@ class Agent:
                         e = data.get("error") if isinstance(data, dict) else None
                         e = (e.get("message") if isinstance(e, dict) else e) or raw_body[:200].decode("utf-8", "replace")
                         raise RuntimeError(f"HTTP 200: the endpoint answered without a model reply: {str(e)[:200]}")
-                    return (AW.from_response(data) if anthropic and isinstance(data, dict) else data), False
+                    return _tag(AW.from_response(data) if anthropic and isinstance(data, dict) else data), False
                 except ValueError:                       # a gateway that streams anyway, or sends an error page
                     if raw_body.lstrip().startswith(b"data:"):
-                        return sse_to_chat(raw_body.splitlines(keepends=True)), False
+                        return _tag(sse_to_chat(raw_body.splitlines(keepends=True))), False
                     raise RuntimeError(f"HTTP 0: the endpoint sent an unreadable reply ({raw_body[:80]!r})")
         except RuntimeError:
             if got_text:                             # a reply cut short after some text: the retry starts clean
@@ -8433,7 +8446,7 @@ class Agent:
             k = name + ":" + str(raw)[:500]
             rep[k] = rep.get(k, 0) + 1
             if rep[k] > 10:                         # 0.0.13: a loop one call at a time (379 memory_view calls once)
-                return ("[Meshpool] This exact call was already made more than 10 times this turn and was not run. "
+                return ("[meshpool] This exact call was already made more than 10 times this turn and was not run. "
                         "Stop calling it. Write the deliverable now from what you have, with your assumptions listed.")
         bad = None                                 # validate first: the card shows the arguments that will run
         if cut:
@@ -8559,7 +8572,7 @@ class Agent:
                 out = SK.instructions(str(args.get("name", "")).lstrip("$"), str(args.get("arguments") or ""))
                 self._skill_limits(str(args.get("name", "")).lstrip("$"))
                 if E2E and not str(out).startswith("ERROR"):    # a skill's "ask the user" is not a reason to stop
-                    out += ("\n\n[Meshpool] Where this skill says to ask the user: ask (ask_user) only if you cannot "
+                    out += ("\n\n[meshpool] Where this skill says to ask the user: ask (ask_user) only if you cannot "
                             "go on without the answer. Otherwise assume a sensible default, do the work, and list the "
                             "assumption in your reply. Size the work to the request: one deliverable unless more were "
                             "asked for, no extra plan or tracker files, research only as deep as the request needs.")

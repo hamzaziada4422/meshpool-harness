@@ -171,7 +171,7 @@ def _request_chars(messages) -> int:
 
 def _tell_retry(text: str) -> None:
     import sys
-    print(f"[Meshpool] {text}", file=sys.stderr, flush=True)
+    print(f"[meshpool] {text}", file=sys.stderr, flush=True)
 
 
 _PROBE_GUARD = threading.Lock()

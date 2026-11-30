@@ -43,7 +43,7 @@ jobs:
           TAG="v$VER"
           gh release view "$TAG" --json isDraft -q .isDraft | grep -qx false || { echo "::error::$TAG is not a public release"; exit 1; }
           before=$(gh release view "$TAG" --json assets -q '[.assets[] | .name + " " + (.size|tostring)] | sort | join(",")')
-          gh release edit "$TAG" --notes-file packaging/release-notes.md
+          gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
           after=$(gh release view "$TAG" --json assets -q '[.assets[] | .name + " " + (.size|tostring)] | sort | join(",")')
           [ "$before" = "$after" ] || { echo "::error::the release files changed"; exit 1; }
           gh release view "$TAG" --json body -q .body > page.md
@@ -666,7 +666,7 @@ jobs:
           gh release view "$TAG" --json isDraft -q .isDraft | grep -qx false || { echo "::error::$TAG is not a public release"; exit 1; }
           (cd built && sha256sum -c Meshpool-Linux-x64.tar.gz.sha256)
           gh release upload "$TAG" built/Meshpool-Linux-x64.tar.gz built/Meshpool-Linux-x64.tar.gz.sha256 --clobber
-          gh release edit "$TAG" --notes-file packaging/release-notes.md
+          gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
           mkdir -p check && gh release download "$TAG" --dir check --pattern 'Meshpool-Linux-x64.tar.gz*'
           (cd check && sha256sum -c Meshpool-Linux-x64.tar.gz.sha256)
           gh release view "$TAG" --json assets -q '.assets[].name' | sort
@@ -741,13 +741,13 @@ jobs:
           if gh release view "$TAG" --json isDraft -q .isDraft 2>/dev/null | grep -qx false \
              && gh release view "$TAG" --json assets -q '.assets[].name' | grep -qx SHA256SUMS.txt; then
             echo "$TAG is already public: updating the release page only, its files stay as published."
-            gh release edit "$TAG" --notes-file packaging/release-notes.md
+            gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
             exit 0
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Meshpool $VER beta" --notes-file packaging/release-notes.md
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
           fi
-          gh release edit "$TAG" --notes-file packaging/release-notes.md
+          gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
           gh release upload "$TAG" dist/Meshpool.dmg dist/Meshpool-Intel.dmg dist/Meshpool-Setup.exe ${LINUX[@]/#/dist/} dist/Meshpool-src.tar.gz dist/update-manifest.json dist/SHA256SUMS.txt --clobber
           # every file is up and matches the checksums before anyone can see the release
           gh release view "$TAG" --json assets -q '.assets[].name' | sort > uploaded.txt
