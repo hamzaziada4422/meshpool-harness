@@ -62,6 +62,8 @@ def resolve() -> tuple[str | None, str]:
         return override, "MH_SOFFICE"
     hit = _bundled_exe()
     if hit:
+        from meshpool_harness import lo_run
+        lo_run.mac_gate(hit)       # macOS: a download's quarantine flag taken off the bundled copy, once per process
         return hit, "bundled"
     if not is_packaged() and os.environ.get("MH_ALLOW_SYSTEM_SOFFICE") == "1":
         hit = _system_copy()
@@ -79,6 +81,8 @@ def describe() -> dict:
     path, source = resolve()
     if path:
         note = {"bundled": "the copy that ships with meshpool", "MH_SOFFICE": "set by MH_SOFFICE"}.get(source, source)
+        from meshpool_harness import lo_run
+        note = lo_run.blocked_reason(path) or note
         return {"path": path, "source": source, "note": note}
     if is_packaged():
         return {"path": None, "source": "", "note": "missing from this install (meshpool never uses a LibreOffice "

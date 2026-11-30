@@ -21,7 +21,7 @@ RECALC_TIMEOUT_S = 180
 def recalc(xlsx_path: str, out_dir: str | None = None) -> str:
     """Round-trip through LibreOffice headless so every formula gets a computed cached value. Without out_dir the copy
     goes to a scratch folder the caller removes (recalc_values does it for you); it is also removed at exit."""
-    from engines.forge.common import _run_tree, convert_cached, convert_keep, convert_key
+    from engines.forge.common import convert_cached, convert_keep, convert_key
     from meshpool_harness.office_runtime import Unavailable, find_soffice
     soffice = find_soffice()
     if not soffice:
@@ -44,13 +44,15 @@ def recalc(xlsx_path: str, out_dir: str | None = None) -> str:
         convert_keep(key, made)
         return str(made)
     t0 = time.time()
+    from meshpool_harness.lo_run import RunFailed, run_soffice
     with tempfile.TemporaryDirectory() as profile:
-        # its own process group, killed whole on a timeout: soffice.bin outlives a plain kill of soffice
-        r = _run_tree([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--calc",
-                       "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out), xlsx_path],
-                      RECALC_TIMEOUT_S)
+        # its own process group, killed whole on a timeout (soffice.bin outlives a plain kill of soffice), in the
+        # clean environment, a slow first start tried once more
+        r = run_soffice([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--calc",
+                         "--norestore", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out), xlsx_path],
+                        RECALC_TIMEOUT_S)
     if r.returncode:
-        raise subprocess.CalledProcessError(r.returncode, r.args, r.stdout, r.stderr)
+        raise RunFailed(r, soffice)
     if dest.exists() and dest.stat().st_mtime >= t0 - 2:     # this run wrote it
         convert_keep(key, dest)
     return str(dest)
@@ -206,8 +208,11 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
         wb_v = None                                  # no LibreOffice: structure checks only
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError, OSError) as e:
         wb_v = None                                  # recalculation failed: structure checks, and say so
+        why = (getattr(e, "reason", "") or
+               (f"LibreOffice took longer than {int(e.timeout)} seconds" if isinstance(e, subprocess.TimeoutExpired)
+                else f"LibreOffice could not start: {e}" if isinstance(e, OSError) else type(e).__name__))
         issues.append({"check": "recalc_failed", "cell": "",
-                       "detail": f"Could not recalculate the workbook to check its values ({type(e).__name__}); "
+                       "detail": f"Could not recalculate the workbook to check its values ({why}); "
                                  "formulas and structure were checked, values were not."})
     n_formula = n_numeric_const = n_ph = 0
     for si, ws in enumerate(wb_f.worksheets):

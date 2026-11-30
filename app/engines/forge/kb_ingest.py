@@ -173,7 +173,8 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
     def convert(batch, tmp, limit):
         cmd = [soffice, "--headless", f"-env:UserInstallation={(Path(tmp) / 'profile').as_uri()}", "--convert-to", "pdf",
                "--outdir", tmp] + [str(f) for f in batch]
-        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        from meshpool_harness.lo_run import soffice_env
+        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=soffice_env(),
                              **({} if os.name == "nt" else {"start_new_session": True}))
         try:
             p.wait(timeout=limit)

@@ -144,7 +144,8 @@ def kill_all_soffice() -> None:
     for pr in list(_LIVE):
         _kill_tree(pr)
     try:
-        from meshpool_harness import lo_session
+        from meshpool_harness import lo_run, lo_session
+        lo_run.kill_live()
         lo_session.kill_all()
     except Exception:  # noqa: BLE001
         pass
@@ -261,10 +262,14 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
     t0 = time.time()
     with tempfile.TemporaryDirectory() as profile:
         _profile_fonts(Path(profile))
-        r = _run_tree([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--convert-to", to,
-                       "--outdir", str(out_dir), str(src)], timeout)
+        # the clean environment (no PYTHONHOME of the app's own Python), its own process group, a slow first start
+        # tried once more (lo_run.run_soffice)
+        from meshpool_harness import lo_run
+        r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless",
+                                "--norestore", "--convert-to", to, "--outdir", str(out_dir), str(src)], timeout)
     if not out.exists():
-        raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: {(r.stderr or r.stdout)[-400:]}")
+        raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: "
+                           f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")
     if r.returncode == 0 and out.stat().st_mtime >= t0 - 2:   # this run wrote it (not a file left from before)
         convert_keep(key, out)
     return out

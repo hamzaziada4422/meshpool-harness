@@ -88,18 +88,21 @@ def _recalculated(path, timeout: float):
     """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
     try:
         import openpyxl
-        from meshpool_harness import lo_session, office_runtime
+        from meshpool_harness import lo_run, lo_session, office_runtime
         exe = office_runtime.find_soffice()
         if not exe:
             return None
         tmp = tempfile.mkdtemp(prefix="mp-recalc-")
         made = lo_session.convert(exe, str(path), "xlsx", tmp, max(1, timeout), recalc=True)
         if made is None:
-            import subprocess
-            kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
             prof = Path(tmp) / "lo-profile"
-            subprocess.run([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc", "--convert-to", "xlsx",
-                            "--outdir", str(Path(tmp) / "out"), str(path)], capture_output=True, timeout=max(1, timeout), **kw)
+            try:                         # clean environment, own process group, a slow first start tried again
+                lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",
+                                            "--norestore", "--convert-to", "xlsx", "--outdir", str(Path(tmp) / "out"),
+                                            str(path)], max(1, timeout))
+            except Exception:  # noqa: BLE001 - a timeout: no values, and no scratch folder left behind
+                shutil.rmtree(tmp, ignore_errors=True)
+                return None
             made = Path(tmp) / "out" / (Path(path).stem + ".xlsx")
         if not made or not Path(made).is_file():
             shutil.rmtree(tmp, ignore_errors=True)
