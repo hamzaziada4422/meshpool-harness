@@ -705,7 +705,11 @@ jobs:
     # without running a step. publish and mac-arm64-attach then say the app was not started on Apple silicon; a leg
     # that ran and failed keeps the app out of the release. Nothing here is retried.
     needs: [mac-plan, mac]
-    if: always() && needs.mac.result == 'success'
+    # only where its result decides something (a release, or replacing the Intel stand-in): a build-only trial would just
+    # show GitHub's capacity cancellations as a red run
+    if: >-
+      always() && needs.mac.result == 'success' &&
+      (github.event_name == 'release' || inputs.platforms == 'both' || inputs.platforms == 'mac-arm64-publish')
     strategy:
       fail-fast: false
       matrix:

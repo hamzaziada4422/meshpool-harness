@@ -52,6 +52,7 @@ def test_the_apple_silicon_app_is_started_on_apple_silicon_and_nothing_is_retrie
     wf = _wf()
     job = wf["jobs"]["mac-arm64-smoke"]
     assert job["strategy"]["matrix"]["runner"] == ["macos-26", "macos-15"] and job["continue-on-error"] is True
+    assert "inputs.platforms == 'both'" in job["if"] and "inputs.platforms == 'mac'" not in job["if"]
     assert "packaging/mac/smoke_dmg.sh" in _run("mac-arm64-smoke") and '[ "$(uname -m)" = arm64 ]' in _run("mac-arm64-smoke")
     assert "mac-arm64-retry" not in wf["jobs"]
     assert "dispatches" not in WF.read_text(encoding="utf-8")          # the workflow never starts itself again
