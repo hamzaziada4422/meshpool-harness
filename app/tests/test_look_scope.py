@@ -117,7 +117,7 @@ def test_the_reviewer_and_the_builder_are_told_what_this_turn_asked_for():
 
 
 # ---------- 1b. a problem outside the request is one line for the user, never a fix for the builder ------------------------
-def test_an_out_of_scope_problem_reaches_the_user_as_one_offer_not_the_builder(proj, tmp_path, monkeypatch):
+def test_an_out_of_scope_problem_reaches_the_user_as_one_line_not_the_builder(proj, tmp_path, monkeypatch):
     first = dict(verdict([("the page scrolls sideways", "banner", "blocker")]),
                  also_noticed="the footer text repeats on every page")
     second = dict(verdict(), also_noticed="the footer text repeats on every page")
@@ -128,7 +128,7 @@ def test_an_out_of_scope_problem_reaches_the_user_as_one_offer_not_the_builder(p
     assert "sideways" in text_of(reviews(a)[0])
     assert not any("footer text repeats" in body_text(b) for b in both.b_bodies), "never sent to the builder"
     assert "footer text repeats" not in text_of(reviews(a)[0])
-    assert final.rstrip().endswith("I also noticed the footer text repeats on every page, want me to fix it?"), final
+    assert final.rstrip().endswith("I also noticed the footer text repeats on every page. I left it as it is: you did not ask for it."), final
     assert final.count("I also noticed") == 1
 
 
@@ -139,7 +139,7 @@ def test_a_problem_the_reviewer_marks_as_outside_the_request_is_not_a_fix(proj, 
     a, _ = agent(proj)
     final = a.send(ASK)
     assert "logo looks dated" not in text_of(reviews(a)[0])
-    assert "I also noticed the logo looks dated, want me to fix it?" in final
+    assert "I also noticed the logo looks dated. I left it as it is: you did not ask for it." in final
     d = LR.normalize_verdict(v, ASK, "web", PERSONA)
     assert [p["what"] for p in d["problems"]] == ["the page scrolls sideways"] and d["also"] == "the logo looks dated"
 
@@ -154,7 +154,7 @@ def test_a_pass_with_complaints_sends_no_fix_list_and_says_nothing_is_open(proj,
     assert reviews(a) == [] and len(both.b_bodies) == 2
     assert "minor things left" not in final and "Still open" not in final and "still open" not in final
     assert "Checked as a shopper on her phone: found nothing to fix." in final, final
-    assert final.rstrip().endswith("I also noticed the headline could be punchier, want me to fix it?"), final
+    assert final.rstrip().endswith("I also noticed the headline could be punchier. I left it as it is: you did not ask for it."), final
 
 
 def test_a_verdict_with_no_problems_is_a_pass_whatever_it_says(proj, tmp_path, monkeypatch):
@@ -335,6 +335,6 @@ def test_the_checked_line_ends_with_the_offer_on_its_own_line():
                                         _v(PERSONA, [], ok=True, also="the footer repeats on seven slides")]}
     line = LR.summary_line("web", st)
     assert line.split("\n\n") == ["Checked as a shopper on her phone: fixed 1 thing: the page scrolls sideways. Nothing left open.",
-                                  "I also noticed the footer repeats on seven slides, want me to fix it?"]
+                                  "I also noticed the footer repeats on seven slides. I left it as it is: you did not ask for it."]
     st["evals"][1]["also"] = "the footer is a"                                # a fragment is not offered
     assert "\n\n" not in LR.summary_line("web", st)
