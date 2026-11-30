@@ -39,6 +39,21 @@ def test_failure_log_survives_read_only_location(tmp_path, monkeypatch):
     log_failure({"task_id": "t"}, "time_cap", False, "x")          # must not raise
 
 
+def test_installed_app_logs_failures_outside_its_own_folder(tmp_path, monkeypatch):
+    """0.0.23 release smoke check: failures.csv next to the code changed the signed Meshpool.app (broken seal)."""
+    from meshpool_harness import bundled
+    from meshpool_harness.core import guards
+    monkeypatch.delenv("MH_FAILURES_LOG", raising=False)
+    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.setattr(guards, "FAILURES", tmp_path / "pkg" / "failures.csv")
+    monkeypatch.setattr(bundled, "packaged", lambda: True)
+    guards.log_failure({"task_id": "t"}, "time_cap", False, "x")
+    assert (tmp_path / "runs" / "logs" / "failures.csv").read_text(encoding="utf-8").count("time_cap") == 1
+    assert not (tmp_path / "pkg").exists()
+    monkeypatch.setattr(bundled, "packaged", lambda: False)      # a checkout keeps its old place
+    assert guards._default_path() == tmp_path / "pkg" / "failures.csv"
+
+
 def test_run_dir_deleted_mid_task_does_not_crash(tmp_path):
     """A task that runs `git clean -fdx` removes .run; the next command must still work (seen on sphinx-10449)."""
     import shutil
