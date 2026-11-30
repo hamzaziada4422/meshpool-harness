@@ -40,6 +40,8 @@ from __future__ import annotations
 
 import re
 
+from pptx.oxml.ns import qn
+
 from .common import failure as F
 
 EMU = 914400
@@ -125,12 +127,15 @@ def _bars(gf) -> list[tuple]:
     out = []
     if stacked:                                           # one bar per category: the whole stack
         pct = grouping.get("val") == "percentStacked"
-        for j in range(len(cats)):
+        sp0 = series[0]._element.find(qn("c:spPr"))
+        hidden = sp0 is not None and sp0.find(qn("a:noFill")) is not None   # a waterfall's invisible base: the
+        for j in range(len(cats)):                                          # bar starts where it ends (p3 battery)
             tot = sum(max(0.0, se.values[j] or 0.0) for se in series if j < len(se.values))
             if tot <= 0:
                 continue
+            lo = max(0.0, series[0].values[j] or 0.0) if hidden and j < len(series[0].values) else 0.0
             x0 = px + band * j + (band - group) / 2
-            out.append((x0, yv(1.0 if pct else tot), x0 + group, yv(0.0), str(cats[j])))
+            out.append((x0, yv(1.0 if pct else tot), x0 + group, yv(lo), str(cats[j])))
         return out
     for k, se in enumerate(series):
         for j, v in enumerate(se.values):

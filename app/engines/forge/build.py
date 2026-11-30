@@ -340,12 +340,16 @@ def story_variety(slides: list, brief: str = "") -> list[str]:
 
 
 _AGENDA_RE = re.compile(r"(?i)\bagenda\b|\btable of contents\b|\bcontents (?:slide|page)\b")
+_NO_AGENDA_RE = re.compile(r"(?i)\b(?:no|without(?: an?| the)?|skip(?:ping)?(?: the)?|drop(?: the)?|not? (?:need|want)(?: an?"
+                           r"| the)?)\s+(?:[\w-]+\s+(?:or|and|nor)\s+)?(?:agenda|table of contents|contents (?:slide|page))\b")
 
 
 def wants_agenda(brief: str, slides_wanted: int, insert: bool = False) -> bool:
     """An agenda after the cover: when the brief asks for one, and by default in any deck of 10 slides or more (the
     reader of a long deck needs the map). Never when slides are added to a deck the user already has."""
-    return not insert and (bool(_AGENDA_RE.search(brief or "")) or slides_wanted >= 10)
+    if insert or _NO_AGENDA_RE.search(brief or ""):        # p3 battery: "One chart slide only, no agenda or closing
+        return False                                       # slides" matched "agenda" and built an agenda page anyway
+    return bool(_AGENDA_RE.search(brief or "")) and slides_wanted >= 2 or slides_wanted >= 10
 
 
 def add_agenda(plan: list) -> list:

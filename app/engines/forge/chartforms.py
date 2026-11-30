@@ -610,7 +610,22 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             continue
         j0, j1 = min(j0, j1), max(j0, j1)
         tot = sum(G.value_at(j, br.get("series")) or 0.0 for j in range(j0, j1 + 1))
-        lab = R._txt(br.get("label") or "") or fmt_num(tot, G.dec, G.usfx)
+        if j1 - j0 + 1 == G.k and G.k >= 3 and all(R._PERIOD.match(cv) for cv in cats):
+            # the sum of every year on the chart is no figure anyone reads ("380" over 2021-2025 revenue), and its
+            # bracket ran into the CAGR arrow over the same columns (p3 battery)
+            P.notes.append("a sum bracket over every period was left out: a total across all the years is not a figure")
+            continue
+        given = R._txt(br.get("label") or "")
+        said = re.search(r"\d[\d,]*(?:\.\d+)?", given) if "%" not in str(c.get("unit") or "") else None
+        if said and re.match(r"\s*%", given[said.end():]):
+            said = None                                    # "57% of MENA": a share, not the run's sum
+        if said and tot and abs(float(said.group(0).replace(",", "")) - abs(tot)) > max(0.006 * abs(tot), 0.05 + 0.5 * 10 ** -G.dec):
+            # "$32.8bn" (Saudi Arabia + UAE) over a run that also held Rest of MENA: the bracket would say a sum its
+            # columns do not add up to (p3 battery Mekko deck)
+            P.notes.append(f"a sum bracket labelled {given!r} was left out: its columns add up to "
+                           f"{fmt_num(tot, G.dec, G.usfx)}")
+            continue
+        lab = given or fmt_num(tot, G.dec, G.usfx)
         _plan_elbow(P, G, obs, j0, j1, br.get("series"), lab, size, prov, dashed=False, arrow=False)
     # CAGR arrows (columns and lines: categories are periods)
     cg = c.get("cagr")
@@ -1537,16 +1552,34 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
     allv = [v for col in vals for v in col]
     dec, usfx, u = _dec_usfx(c, allv + tots)
     unit_axis = str(c.get("axis") or "%").strip() not in ("%", "pct", "percent")
+    if unit_axis and tots and all(abs(t - 100) <= 0.6 for t in tots):
+        unit_axis = False      # shares that make 100 in every column: a % Mekko ("Ø 100%" over it said nothing)
     xs = [float(v) for v in c["x"]] if isinstance(c.get("x"), list) and len(c["x"]) == k else tots
     xdec = R._decimals(xs)
     prov = _prov(ctx, c)
     lsize = R.T["label"] if style_of(c) != "focus" else 14
     small = max(9, lsize - 1)
-    pal = palette(c) + [TC.ACCENT_2, TC.BACKGROUND_2]
+    # one colour per series, never repeated: a seventh series took the first one's navy and a sixth the card's own
+    # pale fill, so "Local & social sellers" read as Amazon and "Shein" had no swatch (p3 battery Mekko)
+    pal = list(dict.fromkeys(palette(c) + [TC.ACCENT_2, TC.ACCENT_6, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5,
+                                           TC.TEXT_2, TC.ACCENT_1]))
+    if len(series) > len(pal):                            # the smallest series together, as "Other"
+        order = sorted(range(len(series)), key=lambda i: -sum(_num(v) or 0.0 for v in series[i].get("values") or []))
+        keep, rest = sorted(order[:len(pal) - 1]), order[len(pal) - 1:]
+        other = {"name": "Other", "values": [sum((_num(series[i]["values"][j]) or 0.0) if j < len(series[i]["values"])
+                                                 else 0.0 for i in rest) for j in range(k)]}
+        series = [series[i] for i in keep] + [other]
+        vals = [[_num(se["values"][j]) or 0.0 if j < len(se["values"]) else 0.0 for se in series] for j in range(k)]
     # frame: axis labels on the left, totals above, category names and the legend below
     ax_w = 0.55
     top = _lh(lsize) + 0.1
-    leg_h = 0.34
+    leg_rows, cur_ = 1, x + ax_w                            # the legend wraps onto more rows, never off the page
+    for se in series:                                       # (p3 battery: three of six keys ran past the edge)
+        iw = 0.33 + _txt_w(R._txt(se.get("name")), small) + 0.1
+        if cur_ + iw > x + w and cur_ > x + ax_w:
+            leg_rows, cur_ = leg_rows + 1, x + ax_w
+        cur_ += iw + 0.25
+    leg_h = 0.34 * leg_rows
     name_h = 2 * _lh(lsize) + 0.08
     avg_w = 0.0
     avg = None
@@ -1638,8 +1671,10 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
     ly = y + h - leg_h + 0.06
     for i, se in enumerate(series):
         nm = R._txt(se.get("name"))
-        R._fill(sl, lx, ly + 0.04, 0.27, 0.2, pal[i % len(pal)], f"ov_MekkoKey{i + 1}")
         tw = _txt_w(nm, small) + 0.1
+        if lx + 0.33 + tw > x + w and lx > pl:
+            lx, ly = pl, ly + 0.34
+        R._fill(sl, lx, ly + 0.04, 0.27, 0.2, pal[i % len(pal)], f"ov_MekkoKey{i + 1}")
         tb = R._box(sl, lx + 0.33, ly, tw, 0.28, f"ov_MekkoKeyName{i + 1}", MSO_ANCHOR.MIDDLE)
         tb.text_frame.word_wrap = False
         R._write(tb, [{"text": nm, "size": small, "numbers": False}])

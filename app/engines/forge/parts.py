@@ -1403,6 +1403,11 @@ def words_only_to_argument(s: dict) -> dict | None:
                 band.insert(0, {"text": _txt(p.get("lead") or p.get("text")), "prov": p.get("prov")})
             continue
         lead = p.get("lead") or p.get("heading") or p.get("title") or ""
+        head = _txt(p.get("heading") or "").strip()
+        if head and p.get("lead") and head.lower() not in _txt(p["lead"]).lower():
+            # the heading is part of what the block says: "CEO" over "Sara" kept only "Sara", and the team slide
+            # lost every role (p3 battery)
+            lead = f"**{head}: {_txt(p['lead']).replace('**', '').strip()}**"
         bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in p.get("bullets") or []]
         if p.get("text"):
             bullets.insert(0, {"text": _txt(p["text"]), "prov": p.get("prov")})

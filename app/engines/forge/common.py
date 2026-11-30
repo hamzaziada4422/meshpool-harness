@@ -466,7 +466,9 @@ def open_pptx(path):
 # ------------------------------------------------------------------ numbers
 # One extractor for every number check: the renderer records numbers with it (provenance) and P13 / P14 and the
 # pre-render fact check read numbers with it, so what was recorded is exactly what is checked.
-NUM = re.compile(r"(?<![\w.])[-+]?\$?\(?\d[\d,]*(?:\.\d+)?\)?\s?(?:%|pp|x|bn|b|m|mm|k|million|billion|thousand)?(?![\w])", re.I)
+# A comma groups thousands only before three digits: "40,46,52,60,70" is five figures (p3 battery: the user's own
+# series read as 4,046,526,070, so every figure on the chart slide was called illustrative), "1,200,000" is one.
+NUM = re.compile(r"(?<![\w.])[-+]?\$?\(?(?:\d{1,3}(?:,\d{3})+(?![\d])|\d+)(?:\.\d+)?\)?\s?(?:%|pp|x|bn|b|m|mm|k|million|billion|thousand)?(?![\w])", re.I)
 
 
 _RANGE_TAIL = re.compile(r"\s*(?:-|\u2013|to)\s*\$?\d[\d,]*(?:\.\d+)?\s?(%|pp|x|bn|mm|million|billion|thousand)(?![\w])", re.I)

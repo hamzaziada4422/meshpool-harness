@@ -68,6 +68,26 @@ SEQ = re.compile(r"(?i)^\W*(\*\*)?\s*(step\s*\d|phase\s*\d|stage\s*\d|wave\s*\d|
 MAX_ICONS = 4                     # rules.yaml icons.max_per_slide
 
 
+_ROLE = (r"(?:C[EFOTMPRDIH]O|Chief [A-Z][\w ]{2,30} Officer|(?:Co-?)?[Ff]ounder|Chair(?:man|woman|person)?|President|"
+         r"VP(?: of)? [A-Z][\w ]{2,24}|Head of [A-Z][\w ]{2,24}|Managing (?:Director|Partner)|(?:General )?Partner|"
+         r"General Manager|Director(?: of [A-Z][\w ]{2,24})?)")
+_NAME = r"([A-Z][\w'.-]+(?: [A-Z][\w'.-]+){0,2})"
+_PERSON = (re.compile(r"^(" + _ROLE + r")\s*[:,\u2013\u2014-]\s*" + _NAME + r"$"),        # "CEO: Sara", "CTO - Omar"
+           re.compile(r"^" + _NAME + r"\s*[:,\u2013\u2014-]\s*(" + _ROLE + r")$"),        # "Sara, CEO"
+           re.compile(r"^" + _NAME + r"\s*\((" + _ROLE + r")\)$"),                       # "Sara (CEO)"
+           re.compile(r"^(" + _ROLE + r")\s+" + _NAME + r"$"))                              # "CEO Sara"
+
+
+def person(lead) -> tuple[str, str] | None:
+    """(name, role) when a block's lead names one person and their role ("CEO: Sara", "Sara, CEO"), else None."""
+    t = plain(lead).strip(" .")
+    for k, rx in enumerate(_PERSON):
+        m = rx.match(t)
+        if m:
+            return (m.group(2), m.group(1)) if k in (0, 3) else (m.group(1), m.group(2))
+    return None
+
+
 def plain(t) -> str:
     return re.sub(r"\*\*|\^\w+", "", "" if t is None else str(t)).strip()
 
@@ -166,6 +186,9 @@ def _col_blocks(it, z, figure):
     if lead:                                              # the column's lead: bold, the one weight step
         out.append({"text": lead, "size": R.ARGUMENT["intro"] + SIZES[z][0], "bold": True, "numbers": False,
                     "prov": it.get("prov")})
+    if it.get("role"):                                    # a person's role, under their name, in the accent
+        out.append({"text": it["role"], "size": R.ARGUMENT["bullet"] + SIZES[z][1], "bold": True, "numbers": False,
+                    "color": TC.ACCENT_1, "space_before": 2})
     for b in it["bullets"]:
         out.append({"text": b["text"], "size": R.ARGUMENT["bullet"] + SIZES[z][1], "bullet": True,
                     "space_before": 4, "prov": b.get("prov")})
@@ -253,7 +276,11 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
     icons = item_icons(items)
     if mode == "icons" and sum(1 for i in icons if i) < k:
         mode = "badges" if sum(1 for i in icons if i) < 2 else "icons"   # one shared look per slide
-    mark_h = {"figures": 0.95, "process": 0.62, "icons": 0.72, "badges": 0.62}[mode]
+    who = [person(it["lead"]) for it in items]
+    if k >= 2 and all(who) and mode != "process":        # a team: each person under their initials, name then role
+        mode = "people"                                   # (p3 battery: "CEO Sara ..." came out as 1-4 in navy
+        items = [dict(it, lead=nm, role=rl) for it, (nm, rl) in zip(items, who)]   # dots, roles lost)
+    mark_h = {"figures": 0.95, "process": 0.62, "icons": 0.72, "badges": 0.62, "people": 1.6}[mode]
     best = None
     for z in range(len(SIZES) if k <= 4 else 2):          # five narrow columns grow one step at most
         need = max(R._need(_col_blocks(it, z, f), w) for it, f, (_, w) in zip(items, figs, cols))
@@ -296,8 +323,17 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
                 for b_ in g[1][1:]:
                     b_["space_before"] = 4
         body_h = min(room, max(body_h, fixed + mid_need() + 0.04))   # the bands hold what the leads grew to
+    if mode == "people":                                  # a short team row sits in the body's optical middle
+        y += max(0.0, (avail - mark_h - body_h) * 0.45)
     for j, (it, (x, w)) in enumerate(zip(items, cols)):
-        if mode == "figures":
+        if mode == "people":
+            d = 1.3
+            nm = plain(it["lead"])
+            ini = "".join(p_[0] for p_ in nm.split()[:2]).upper()
+            b = R._fill(sl, x, y, d, d, TC.TEXT_2, f"ov_Avatar{j + 1}", MSO_SHAPE.OVAL)
+            R._shape_text(b, [{"text": ini, "size": 24, "bold": True, "numbers": False, "color": TC.BACKGROUND_1,
+                               "align": PP_ALIGN.CENTER}], ctx, n, (x, y, d, d), MSO_ANCHOR.MIDDLE)
+        elif mode == "figures":
             val, cap = figs[j]
             R._write(R._box(sl, x, y, w, 0.62, f"role_numeral_Figure{j + 1}", MSO_ANCHOR.BOTTOM),
                      [{"text": val, "size": 34 if R.DENSITY["mode"] != "present" else 40, "bold": True,

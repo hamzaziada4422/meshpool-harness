@@ -1,0 +1,186 @@
+"""Fixes from the phase 3 battery: real Work-mode turns on deepseek-v4.1-flash with the slide library on, each slide
+rendered and looked at."""
+from meshpool_harness.agent import core as A
+
+
+def test_a_research_promise_with_no_call_is_a_promise():
+    """Item 1, first turn: "I'll research credible figures for Egypt's SME lending market first, then build the
+    slide." was the whole reply, no tool ran and no deck was made, and the turn ended as if done."""
+    assert A._announces_action("I'll research credible figures for Egypt's SME lending market first, then build "
+                               "the slide.")
+    assert A._announces_action("I will gather the market data and size the segments.")
+    assert A._announces_action("Let me put together the numbers.")
+    assert not A._announces_action("If you want, I'll research more sources.")
+    assert not A._announces_action("Would you like me to gather more data?")
+
+
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import pytest  # noqa: E402
+from pptx import Presentation  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from engines.forge import build as B  # noqa: E402
+from engines.forge import chartforms as CF  # noqa: E402
+from engines.forge import compose as CO  # noqa: E402
+from engines.forge import grounded as GR  # noqa: E402
+from engines.forge import parts as PT  # noqa: E402
+from engines.forge import render as R  # noqa: E402
+from engines.forge.common import numbers  # noqa: E402
+from meshpool_harness import capabilities as CAP  # noqa: E402
+from meshpool_harness.office_intent import deck_followup  # noqa: E402
+
+
+def test_adding_a_mark_to_the_built_slide_is_a_revision():
+    """Item 3, second turn: "add a percentage bracket for the total change" went to make_deck, which left
+    "revenue-waterfall-2024-2025 (2).pptx" beside the deck. New slides are still add_slides."""
+    assert deck_followup("add a percentage bracket for the total change", "deck.pptx")
+    assert deck_followup("show the CAGR on the chart", "deck.pptx")
+    assert not deck_followup("add a slide on pricing", "deck.pptx")
+    assert not deck_followup("add two slides about hiring", "deck.pptx")
+
+
+def test_no_agenda_means_no_agenda():
+    """Item 7: "One chart slide only, no agenda or closing slides" matched "agenda" and built an agenda page."""
+    assert not B.wants_agenda("One chart slide only, no agenda or closing slides", 1)
+    assert not B.wants_agenda("Add an agenda", 1)                 # one slide has nothing to list
+    assert B.wants_agenda("Start with an agenda", 6)
+    assert not B.wants_agenda("no cover or agenda please", 12)
+
+
+def test_a_one_slide_ask_says_slides_1_to_the_agent():
+    """Items 4 and 5: "Make a timeline slide ..." and "Make a Mekko slide ..." came back as three slides: the agent
+    passed slides 2 ("title + the slide")."""
+    n = CAP.note(["presentation"], asked="Make a timeline slide of a 12-month product launch with 5 milestones")
+    assert "slides 1" in n and "no cover" in n
+    assert "slides 1" not in CAP.note(["presentation"], asked="Make a 5-slide deck on why a bank should lend")
+
+
+def test_two_slides_asked_is_two_slides(tmp_path, monkeypatch):
+    """The engine raised slides 2 to 3 (a cover, the slide and a closing page nobody asked for)."""
+    from engines.forge import engine as EN
+    seen = {}
+
+    def fake_build(brief, out, n, **kw):
+        seen["n"] = n
+        raise RuntimeError("stop")
+    monkeypatch.setattr(B, "build", fake_build)
+    with pytest.raises(RuntimeError):
+        EN.solve("A title slide and a timeline slide of a launch", workdir=str(tmp_path), task_id="t",
+                 options={"slides": 2})
+    assert seen["n"] == 2
+
+
+def test_a_comma_list_is_several_figures():
+    """Item 7: "Retail 40,46,52,60,70" read as one number, 4,046,526,070, so the user's own chart was 'illustrative'."""
+    assert [v for _, v, _ in numbers("Retail 40,46,52,60,70; SME 10,14")] == [40, 46, 52, 60, 70, 10, 14]
+    assert [v for _, v, _ in numbers("1,200,000 and $3,400.5m")] == [1200000, 3400.5]
+
+
+def _bridge(extra=""):
+    return {"archetype": "waterfall_bridge", "title": "Price and volume added $40m to lift revenue 25% to $150m",
+            "chart": {"kind": "waterfall", "categories": ["2024 revenue", "Price", "Volume", "Mix", "FX",
+                                                         "2025 revenue"],
+                      "series": [{"name": "Revenue", "values": [120, 18, 22, -6, -4, 150]}], "unit": "$m"},
+            "takeaway": {"text": "Mix and FX gave back $10m" + extra}, "bullets": ["Price added $18m"],
+            "source": {"text": "Revenue bridge"}}
+
+
+def test_the_users_own_figures_and_their_arithmetic_are_not_illustrative():
+    """Item 3: the user's bridge had its "$40m" (price + volume), "$10m" and "25%" flagged, and the slide said
+    "Illustrative figures, not from a file you gave or a cited source" about the user's numbers."""
+    req = "Make a waterfall slide that bridges 2024 revenue of 120 to 2025 revenue of 150: price +18, volume +22, " \
+          "mix -6, FX -4"
+    assert GR.label_unsourced([_bridge()], req, req) == []
+    assert GR.label_unsourced([_bridge(", and **$97m** came from pricing")], req, req) == [1]
+
+
+def test_a_waterfall_draws_its_difference_and_short_steps_label_outside(tmp_path):
+    """Item 3: the total change asked for ("delta") was not drawn, yet the reply said a bracket spans the bars; and
+    "-6" inside a 0.1 in bar crossed both its edges."""
+    s = _bridge()
+    s["chart"]["delta"] = {"from": "2024 revenue", "to": "2025 revenue"}
+    out = tmp_path / "w.pptx"
+    R.render([s], str(out))
+    sl = Presentation(str(out)).slides[0]
+    names = {sh.name: sh for sh in sl.shapes}
+    assert names["ov_DeltaLabel"].text_frame.text == "+25%"
+    assert {"ov_BridgeLabel4", "ov_BridgeLabel5"} <= set(names)
+    assert names["ov_BridgeLabel4"].text_frame.text == "−6"
+    ch = next(sh.chart for sh in sl.shapes if sh.has_chart)
+    xml = ch._chartSpace.xml
+    assert xml.count('<c:delete val="1"/>') >= 4                   # the short steps' own labels are gone
+    order = [sh.name for sh in sl.shapes]                          # the pill is drawn over its run, not under it
+    assert order.index("ov_DeltaLabel") > order.index("ov_DeltaArrow2")
+
+
+def test_sum_brackets_that_say_nothing_or_the_wrong_sum_are_left_out(tmp_path):
+    """Item 7: a "380" bracket summed five years of revenue and ran into the CAGR arrow. Item 4: "$32.8bn" (two
+    countries) bracketed three bars that add up to 50.3."""
+    yrs = {"archetype": "column_trend", "title": "Revenue grew every year",
+           "chart": {"kind": "stacked_column", "categories": ["2021", "2022", "2023", "2024", "2025"],
+                     "series": [{"name": "Retail", "values": [40, 46, 52, 60, 70]},
+                                {"name": "SME", "values": [10, 14, 20, 28, 40]}], "unit": "$m",
+                     "brackets": [{"from": "2021", "to": "2025"}]},
+           "takeaway": {"text": "Growth held"}, "bullets": ["SME grew fastest"]}
+    bars = {"archetype": "bar_takeaway", "title": "Two Gulf markets hold 57% of spend",
+            "chart": {"kind": "bar", "categories": ["Saudi Arabia", "Rest of MENA", "UAE", "Egypt"],
+                      "series": [{"name": "Spend", "values": [21.3, 17.5, 11.5, 7.5]}], "unit": "$bn",
+                      "brackets": [{"from": "Saudi Arabia", "to": "UAE", "label": "$32.8bn, 57% of MENA"}]},
+            "takeaway": {"text": "Two markets"}, "bullets": ["Saudi leads"]}
+    out = tmp_path / "b.pptx"
+    R.render([yrs, bars], str(out))
+    for sl in Presentation(str(out)).slides:
+        assert not [sh.name for sh in sl.shapes if sh.name.startswith("ov_BracketLabel")]
+
+
+def test_a_words_only_grid_keeps_each_heading_and_a_team_gets_people():
+    """Item 6: parts headed CEO, CTO, CFO, COO with the names as leads came out as navy dots numbered 1 to 4 and no
+    role anywhere, while the reply said each role sat above its name."""
+    s = {"archetype": "grid", "title": "Four founders", "parts": [
+        {"type": "text", "heading": r, "lead": f"**{nm}**", "bullets": [f"Owns {r}"]}
+        for r, nm in (("CEO", "Sara"), ("CTO", "Omar"), ("CFO", "Lina"), ("COO", "Karim"))]}
+    arg = PT.words_only_to_argument(s)
+    assert [CO.plain(b["text"]) for b in arg["blocks"]] == ["CEO: Sara", "CTO: Omar", "CFO: Lina", "COO: Karim"]
+    assert CO.person("CEO: Sara") == ("Sara", "CEO") and CO.person("Sara (CTO)") == ("Sara", "CTO")
+    assert CO.person("Pricing: Prices rose") is None
+
+
+def test_a_team_slide_draws_initials_names_and_roles(tmp_path):
+    s = {"archetype": "grid", "title": "Four founders each own one decision", "parts": [
+        {"type": "text", "heading": r, "lead": f"**{nm}**", "bullets": [f"Owns the {w}"]}
+        for r, nm, w in (("CEO", "Sara", "product"), ("CTO", "Omar", "technology"), ("CFO", "Lina", "money"),
+                         ("COO", "Karim", "operations"))]}
+    out = tmp_path / "t.pptx"
+    R.render([s], str(out))
+    sl = Presentation(str(out)).slides[0]
+    avatars = sorted((sh.name, sh.text_frame.text) for sh in sl.shapes if sh.name.startswith("ov_Avatar"))
+    assert [t for _, t in avatars] == ["S", "O", "L", "K"]
+    text = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+    assert all(r in text for r in ("CEO", "CTO", "CFO", "COO")) and "Karim" in text
+    assert not [sh for sh in sl.shapes if sh.name.startswith("ov_Badge")]
+
+
+def test_a_share_mekko_has_no_100_average_and_its_legend_stays_on_the_page(tmp_path):
+    """Item 4: "Ø 100%" over a Mekko of shares, three of six legend keys past the slide edge, and a seventh series
+    in the first one's colour."""
+    names = ["Amazon", "noon (incl. Namshi)", "Jarir & Extra (omnichannel)", "Jumia",
+             "Trendyol & other local champions", "Shein & other cross-border", "Local & social sellers"]
+    vals = [[26, 28, 14, 16], [20, 25, 12, 10], [13, 0, 0, 0], [0, 0, 9, 0], [0, 0, 0, 21], [22, 20, 35, 32],
+            [19, 27, 30, 21]]
+    s = {"archetype": "chart_takeaway", "title": "Amazon and noon take half of Gulf online spend",
+         "chart": {"kind": "marimekko", "axis": "unit", "categories": ["Saudi Arabia", "UAE", "Egypt", "Rest"],
+                   "series": [{"name": nm, "values": v} for nm, v in zip(names, vals)], "unit": "%",
+                   "x": [21.3, 11.5, 7.5, 17.5]},
+         "takeaway": {"text": "Half the market"}, "bullets": ["Cross-border leads Egypt"]}
+    out = tmp_path / "m.pptx"
+    R.render([s], str(out))
+    prs = Presentation(str(out))
+    sl = prs.slides[0]
+    assert not [sh for sh in sl.shapes if sh.name.startswith("ov_MekkoAverage")]
+    keys = [sh for sh in sl.shapes if sh.name.startswith("ov_MekkoKey")]
+    assert len([k for k in keys if not k.name.startswith("ov_MekkoKeyName")]) == 7
+    assert all(k.left + k.width <= prs.slide_width for k in keys)
+    fills = [k.fill.fore_color.theme_color for k in keys if not k.name.startswith("ov_MekkoKeyName")]
+    assert len(set(fills)) == len(fills)

@@ -156,7 +156,22 @@ DIRECT = {
 }
 
 
-def note(caps, harness: dict | None = None, direct: bool = False) -> str:
+def one_slide_note(asked: str) -> str:
+    """For a message that asks for one slide ("Make a timeline slide of ..."): the deck is that slide alone. p3
+    battery: the agent passed slides 2 "title + the slide", and the user got a cover, the slide and a closing page."""
+    try:
+        from meshpool_harness.office_intent import _ONE_SLIDE
+        from engines.forge.brief import one_slide
+    except Exception:  # noqa: BLE001 - engines not shipped
+        return ""
+    t = str(asked or "").split(SEP)[0]
+    if not (_ONE_SLIDE.search(t) and one_slide(t)):
+        return ""
+    return (" The user asks for one slide: call make_deck with slides 1. That one slide is the whole file, with no "
+            "cover, agenda or closing slide.")
+
+
+def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:
     """The hidden note that goes with a message asking for a file: the agent can make it, with which tools, and must
     not answer that it cannot. direct: the agent writes the file itself (office direct), so the note names the
     library, not an engine tool it may not have (office3 xlsx_budget: 27 calls spent looking for make_spreadsheet)."""
@@ -186,7 +201,8 @@ def note(caps, harness: dict | None = None, direct: bool = False) -> str:
             "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "
             "the recommended defaults (make_deck: brief_ok=true; make_deck and make_spreadsheet: save_as with the "
             "user's file name) and say which; ask at most one question, only if "
-            "it changes the whole file. Fix real defects only; rebuild at most once." + pic + " If the message does "
+            "it changes the whole file. Fix real defects only; rebuild at most once." + pic
+            + (one_slide_note(asked) if "presentation" in caps else "") + " If the message does "
             "not ask for a new file, ignore this note.")
 
 

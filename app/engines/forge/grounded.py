@@ -334,6 +334,35 @@ def source_named(text: str, known: Known) -> bool:
     return sum(1 for w in words if known.word_ok(w)) >= 0.6 * len(words)
 
 
+def _derived(seen: list, known: Known, extra: list, rounds: int = 3) -> set[int]:
+    """The figures (indexes into seen) that are arithmetic on the slide's given figures: a sum or a difference of two
+    of them, then of those, and a percentage (a share or a growth rate) of two of those (p3 battery: the user's own
+    bridge 120, +18, +22, -6, -4 had its "$40m" from price and volume and its "+25%" flagged, and the slide said
+    "Illustrative figures, not from a file you gave" about the user's numbers). Only figures on the same slide
+    combine, and only a figure written as a percentage can be a ratio, so a figure nothing gives stays unsourced."""
+    def pct(raw, u):
+        return "%" in str(raw) or str(u) in ("%", "pp")
+    good = {i for i, (raw, v, u) in enumerate(seen) if known.number_ok(raw, v, u, extra)}
+
+    def hit(i, pool):
+        raw, v, u = seen[i]
+        m = re.search(r"\.(\d+)", str(raw))
+        half = 0.5 * 10 ** -(len(m.group(1)) if m else 0) + 1e-9      # "36%" is 40 of 110 rounded
+        return any(abs(c - k) <= max(half * (c / abs(v) if v else 1.0), 0.006 * k)
+                   for c in candidates(abs(v), u) for k in pool)
+    for _ in range(rounds):
+        vals = sorted({abs(seen[i][1]) for i in good if seen[i][1] and not pct(seen[i][0], seen[i][2])})[:40]
+        sums = {x for i, a in enumerate(vals) for b in vals[i + 1:] for x in (a + b, b - a) if x > 0}
+        ratios = {x for i, a in enumerate(vals) for b in vals[i + 1:]
+                  for x in (a / b * 100, (b / a - 1) * 100, (1 - a / b) * 100) if x > 0}
+        grown = {i for i, (raw, v, u) in enumerate(seen) if i not in good and v
+                 and hit(i, ratios if pct(raw, u) else sums)}
+        if not grown:
+            break
+        good |= grown
+    return good
+
+
 def label_unsourced(slides: list, corpus: str, request: str = "", when: _dt.date | None = None) -> list[int]:
     """For a deck with no source file: the slides (1-based) whose figures nothing gives get the ILLUSTRATIVE footnote,
     and their invented source line becomes "Illustrative figures". Returns those slides."""
@@ -343,14 +372,14 @@ def label_unsourced(slides: list, corpus: str, request: str = "", when: _dt.date
         if not isinstance(s, dict) or s.get("fixed"):
             continue
         extra = _calc_values(s)
-        bad = []
+        seen = []                                     # (raw, value, unit) of every figure the slide shows
         for item, unit in _visible(s):
             if unit is None:
-                for raw, v, u in numbers(item, _PAGE_IGNORE):
-                    if not known.number_ok(raw, v, u, extra):
-                        bad.append(raw)
-            elif not known.number_ok(f"{item:g}", float(item), unit, extra):
-                bad.append(f"{item:g}")
+                seen += [(raw, v, u) for raw, v, u in numbers(item, _PAGE_IGNORE)]
+            else:
+                seen.append((f"{item:g}", float(item), unit))
+        good = _derived(seen, known, extra)
+        bad = [raw for i, (raw, v, u) in enumerate(seen) if i not in good]
         if not bad:                                   # every figure is given: the slide stays as written
             continue
         src = s.get("source")

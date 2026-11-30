@@ -1588,7 +1588,12 @@ _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review
              r"use|go|do|put|insert|append|merge|split|resize|format|style|draw|count|measure|compute|calculate|"
              r"re-?check|recheck|finish|start|begin|continue|swap|restore|upload|send|patch|implement|rewrite|correct|"
              r"adjust|modify|revise|refactor|rework|tweak|handle|commit|stage|revert|rebase|stash|reset|trim|sort|"
-             r"dedupe|normali[sz]e|bump|pin|wire|thread|extend|introduce)")
+             r"dedupe|normali[sz]e|bump|pin|wire|thread|extend|introduce|"
+             # p3 battery: "I'll research credible figures for Egypt's SME lending market first, then build the
+             # slide." ended the first turn with no call and no deck: research and planning verbs are promises too
+             r"research|gather|collect|compile|investigate|explore|dig|pull|source|prepare|assemble|analy[sz]e|"
+             r"estimate|size|model|sketch|plan|outline|design|lay|map|scope|structure|get|pick|choose|work|query|"
+             r"browse|study|look\s+up|put\s+together|set\s+up)")
 _ACT_PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|next,? I(?:'ll| will)|now I(?:'ll| will))"
                           r"\s+(?:(?:now|first|then|quickly|also|just|next|go ahead and|go and|start by)\s+){0,2}"
                           + _ACT_VERB + r"\b", re.I)

@@ -1588,15 +1588,18 @@ def _wf_totals(vals: list) -> tuple[set, float]:
     return tot, run
 
 
-def _wf_connectors(ch, sl, vals, spans, x, y, w, h) -> None:
+def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict | None:
     """think-cell's bridge: a thin line at the running total from each bar to the next, so a step reads as the
     move between two totals (a floating step with no connector read as unfinished: blind review). The plot area is
-    fixed so each bar's place is known; only for bridges that stay above zero."""
+    fixed so each bar's place is known; only for bridges that stay above zero. room: inches kept free above the
+    highest bar (a difference bracket over the bridge). Returns the plot geometry, or None."""
     ends = [e for sp in spans for e in sp]
     if not ends or min(ends) < 0 or len(vals) < 2:
-        return
+        return None
     va = ch.value_axis
     M = max(ends) * 1.1 or 1.0
+    if room and max(ends) > 0:
+        M = max(M, max(ends) / max(0.35, 1 - room / (h * PLOT_FR[3])))
     va.minimum_scale, va.maximum_scale = 0, M
     pa = ch._chartSpace.find(".//" + qn("c:plotArea"))
     lay = pa.find(qn("c:layout"))
@@ -1628,6 +1631,74 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h) -> None:
         ln.name = f"ov_BridgeLine{j + 1}"
         ln.line.color.theme_color = TC.TEXT_1
         ln.line.width = Pt(1.0)                           # visible: faint connectors read as unfinished
+    return {"px": px, "py": py, "pw": pw, "ph": ph, "M": M, "band": band, "half": half, "run": run,
+            "y": lambda v: py + ph * (1 - v / M), "cx": lambda j: px + band * (j + 0.5)}
+
+
+WF_LABEL_MIN = 0.27   # a bar shorter than this (inches) carries its label outside it: "-6" inside a 0.1 in bar
+                      # crossed both its edges (p3 battery waterfall)
+
+
+def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> list:
+    """Steps too short for their label inside: the label sits just above a rise and just below a fall, in text
+    colour, and the bar's own label is removed. Returns the (x0, y0, x1, y1) of the labels placed."""
+    from .chartforms import _txt_w
+    totals, _ = _wf_totals(vals)
+    _, above, below = plot.series
+    placed = []
+    for j, v in enumerate(vals):
+        lo, hi = spans[j]
+        if j in totals or (hi - lo) / G["M"] * G["ph"] >= WF_LABEL_MIN:
+            continue
+        txt = ("+" if v >= 0 else "\u2212") + f"{abs(v):,.{dec}f}{usfx}"
+        for se in (above, below):
+            dl = se.points[j].data_label._get_or_add_dLbl()
+            for e in [e for e in dl if not e.tag.endswith("}idx")]:
+                dl.remove(e)                               # <c:dLbl><c:idx/><c:delete val="1"/>: no label here
+            dl.append(dl.makeelement(qn("c:delete"), {"val": "1"}))
+        tw = max(2 * G["half"], _txt_w(txt, T["label"]) + 0.12)
+        yy = G["y"](hi) - 0.27 if v >= 0 else G["y"](lo) + 0.03
+        tb = _box(sl, G["cx"](j) - tw / 2, yy, tw, 0.24, f"ov_BridgeLabel{j + 1}",
+                  MSO_ANCHOR.BOTTOM if v >= 0 else MSO_ANCHOR.TOP)
+        tb.text_frame.word_wrap = False
+        _write(tb, [{"text": txt, "size": T["label"], "numbers": False, "color": TC.TEXT_1,
+                     "align": PP_ALIGN.CENTER, "line_spacing": 1.0}])
+        ctx.track(n, txt, prov)
+        placed.append((G["cx"](j) - tw / 2, yy, G["cx"](j) + tw / 2, yy + 0.24))
+    return placed
+
+
+def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
+    """The total change over the bridge, think-cell's difference arrow: a leg up from the start total, a run over
+    every bar and label between, a leg down with its head onto the end total, and the change in a white pill on the
+    run ("+25%", or the label given). Without it the reply said "a bracket now spans the two revenue bars" over a
+    slide that had none (p3 battery)."""
+    from . import chartforms as CF
+    ds = [d for d in ([c["delta"]] if isinstance(c.get("delta"), dict) else []) + CF._as_list(c.get("deltas"))
+          if isinstance(d, dict)]
+    if not ds:
+        return
+    d = ds[0]
+    cats = [str(v) for v in c["categories"]]
+    j0 = CF._cat_index(cats, d.get("from", 0))
+    j1 = CF._cat_index(cats, d.get("to", len(cats) - 1))
+    if j0 is None or j1 is None or j0 == j1:
+        c.setdefault("_notes", []).append("the bridge's difference arrow needs two different bars")
+        return
+    j0, j1 = min(j0, j1), max(j0, j1)
+    a, b = G["run"][j0], G["run"][j1]
+    fmt = str(d.get("format") or "pct").lower()
+    lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""))
+    tops = [G["y"](max(G["run"][j], G["run"][j - 1] if j else 0)) for j in range(j0, j1 + 1)]
+    tops += [y0 for x0, y0, x1, y1 in labels if G["cx"](j0) - G["half"] <= (x0 + x1) / 2 <= G["cx"](j1) + G["half"]]
+    yr = min(tops) - 0.32
+    x0, x1 = G["cx"](j0), G["cx"](j1)
+    ya, yb = G["y"](a) - 0.06, G["y"](b) - 0.06
+    CF._line(sl, x0, ya, x0, yr, "ov_DeltaArrow1", TC.TEXT_1, CF.DIFF_PT)
+    CF._line(sl, x0, yr, x1, yr, "ov_DeltaArrow2", TC.TEXT_1, CF.DIFF_PT)
+    ex, ey = head_chevron(sl, x1, yr, x1, yb, TC.TEXT_1, size=0.15, name="ov_Head_Delta")
+    CF._line(sl, x1, yr, ex, ey, "ov_DeltaArrow3", TC.TEXT_1, CF.DIFF_PT)
+    CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, "ov_DeltaLabel", prov, T["label"])
 
 
 def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
@@ -1794,7 +1865,13 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]   # navy, the accent, grey: never three blues
     if kind == "waterfall":
         _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl])
-        _wf_connectors(ch, sl, vals, spans, x, y, w, h)
+        want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas"))
+        G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
+        if G is not None:
+            prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]
+            placed = _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov)
+            if want_delta:
+                _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, placed, prov)
         _alt(gf, c.get("alt") or f"waterfall chart of {series[0]['name']} ({c.get('unit', '')})")
         return gf
     for i, s in enumerate(plot.series):
@@ -5256,6 +5333,39 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks}
 
 
+def _labels_over_lines(shapes, order: list) -> list:
+    """A label drawn over a line stays over it: a pill on a difference run or a CAGR arrow starts above the line it
+    sits on, so the sort by top put it under the line and LibreOffice struck "+25%" through (p3 battery). Each
+    shape with text moves to just after the last line drawn before it that it overlaps."""
+    E = 9144                                               # 0.01 in
+
+    def box(sh):
+        if None in (sh.left, sh.top, sh.width, sh.height):
+            return None
+        return sh.left / E, sh.top / E, (sh.left + sh.width) / E, (sh.top + sh.height) / E
+
+    lines = [i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp")]
+    if not lines:
+        return order
+    order = list(order)
+    for j in reversed(range(len(shapes))):                 # last first: labels moved past one line keep their order
+        sh = shapes[j]
+        if not (sh.has_text_frame and sh.text_frame.text.strip()):
+            continue
+        b = box(sh)
+        if b is None:
+            continue
+        under = [i for i in lines if i < j and (lb := box(shapes[i])) is not None
+                 and lb[0] <= b[2] and b[0] <= lb[2] and lb[1] <= b[3] and b[1] <= lb[3]]
+        if not under:
+            continue
+        last = max(order.index(i) for i in under)
+        if order.index(j) < last:
+            order.remove(j)
+            order.insert(last, j)                          # after the removal, `last` is just past that line
+    return order
+
+
 def _reading_order(prs) -> None:
     """Screen readers and the tab order follow the shape tree, so it runs top to bottom (P18). A stable sort on each
     shape's top edge: a panel or band starts above the text drawn on it, so it stays behind that text; shapes with
@@ -5278,6 +5388,7 @@ def _reading_order(prs) -> None:
                     behind.add(i)
         rank = [0 if i in behind else 1 if title[i] else 2 for i in range(len(shapes))]
         order = sorted(range(len(shapes)), key=lambda i: (rank[i], tops[i] if rank[i] == 2 else 0, i))
+        order = _labels_over_lines(shapes, order)
         if order == list(range(len(shapes))):
             continue
         anchor = shapes[-1]._element.getnext()           # extLst (if any) stays last

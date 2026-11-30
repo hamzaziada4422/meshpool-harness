@@ -2277,7 +2277,7 @@ class Session:
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 if caps and not codex_office:           # a file the agent can make: say so, with the tools for it
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.note(caps, self.harness, direct=self._office_direct(text))
+                    body += CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work

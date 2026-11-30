@@ -284,11 +284,17 @@ _REVISE_ASK = re.compile(
     r"(?:does|do)(?:n'?t| not) (?:look|make sense|add up|match|reconcile|fit|line up|align)|"
     r"(?:numbers?|figures?|maths?|totals?|values?) (?:are|is) (?:wrong|off|inconsistent)|"
     r"overlap\w*|misalign\w*|cut off|too (?:big|small|busy|dense|small|long|much|many|wide|narrow|light|dark)|"
-    r"think-?cell|mckinsey|bigger|smaller|wider|narrower|bolder|lighter|darker|ugly|messy|cramped)\b", re.I)
+    r"think-?cell|mckinsey|bigger|smaller|wider|narrower|bolder|lighter|darker|ugly|messy|cramped|"
+    # p3 battery: "add a percentage bracket for the total change" went to make_deck and left "deck (2).pptx" beside
+    # the deck, with no bracket drawn: adding a mark to the built slide is a revision too
+    r"add|insert|include|show|put|label|annotate|highlight|mark)\b", re.I)
 _REVISE_THING = re.compile(
     r"\b(?:slides?|decks?|funnel|charts?|titles?|text|fonts?|colou?rs?|arrows?|bars?|circles?|labels?|numbers?|"
     r"figures?|layout|bands?|tiers?|TAM|SAM|SOM|legend|axis|footnotes?|sources?|take-?away|spacing|alignment|"
-    r"gr[ae]y|it|this|that|everything|look)\b", re.I)
+    r"gr[ae]y|it|this|that|everything|look|brackets?|percent(?:age)?s?|totals?|change|differences?|deltas?|cagr|"
+    r"growth|arrows?|callouts?|gantt|milestones?|icons?|names?|roles?|units?|segments?|series)\b", re.I)
+# New slides for the deck ("add a slide on pricing", "add two slides about hiring") are add_slides, not a revision.
+_ADD_SLIDES = re.compile(r"\b(?:add|insert|include|append)\b(?:\W+[\w&'-]+){0,3}?\W+slides?\b(?![\s-]*\d)", re.I)
 _QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|does|do|can you explain)\b[^.!]*\?\s*$",
                             re.I)
 
@@ -304,6 +310,8 @@ def deck_followup(text: str, deck) -> bool:
         return False
     if styled_deliverable(t) and not re.search(r"\b(?:the|this|that|my|same)\s+(?:[\w-]+\s+)?(?:slide|deck)\b", t, re.I):
         return False                                       # "make a new deck on pricing": a new deliverable
+    if _ADD_SLIDES.search(t) and not re.search(r"\b(?:to|on|in) (?:the |this |that )?slides?\b", t, re.I):
+        return False
     return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
 
 

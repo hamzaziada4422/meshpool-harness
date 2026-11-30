@@ -554,7 +554,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # One slide asked for ("Make a slide that shows the TAM, SAM and SOM"): that slide alone, no cover and no closing
     # slide around it. Release report, Nov 2026: a live build of it planned a cover and two content slides.
     one = slides == 1 and not fixed
-    wanted = 1 if one else max(slides, len(fixed) + 3)
+    # the count asked for is the count (P16): a floor of 3 turned "slides: 2" into a cover, the slide and a closing
+    # page nobody asked for (p3 battery, timeline and Mekko); the floor stays only for decks with computed pages
+    wanted = 1 if one else max(slides, len(fixed) + 3) if fixed else slides
     brief_text = _brief(task, workdir, files)
     if one:
         brief_text += "\n\nOne slide only: no cover slide and no closing slide."
