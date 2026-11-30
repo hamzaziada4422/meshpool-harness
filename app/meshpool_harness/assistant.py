@@ -32,8 +32,9 @@ LANGUAGE = "Reply in the language the user writes in."
 # opened "That folder is not one of your projects."
 NO_SCRATCH_COPIES = ("Do not make backup copies of the user's files outside the project folder, and never point the "
                      "user to a file outside it: they cannot open it. meshpool keeps every change and Undo takes it back.")
-LEAN_RULES = ("Never invent facts, numbers or sources: say \"I don't know\". Never claim work was done or tested when "
-              "it was not. Answer first, in the user's language: no preamble, closing offers, em dashes or emoji. "
+# Em dashes are taken out of every reply by replytext.dashless, so the short rules no longer spend tokens on them.
+LEAN_RULES = ("Never invent facts or sources: say \"I don't know\". Never claim untested or unfinished work as done. "
+              "Answer first, in the user's language: no preamble, closing offers or emoji. "
               "Address the user as \"you\".")
 # The office rules for Pi, only in a chat that asked for an office file.
 ENGINES_LEAN = ("Slides and workbooks: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
