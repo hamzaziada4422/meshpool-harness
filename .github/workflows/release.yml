@@ -47,11 +47,14 @@ jobs:
           TAG="v$VER"
           gh release view "$TAG" --json isDraft -q .isDraft | grep -qx false || { echo "::error::$TAG is not a public release"; exit 1; }
           before=$(gh release view "$TAG" --json assets -q '[.assets[] | .name + " " + (.size|tostring)] | sort | join(",")')
-          gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
+          # while Meshpool.dmg is still the Intel app (no Apple silicon runner yet), the page keeps saying so
+          cp packaging/release-notes.md notes.md
+          gh release view "$TAG" --json body -q .body | { grep '^\*\*Apple silicon Macs:\*\*' || true; } | sed 's/^/\n/' >> notes.md
+          gh release edit "$TAG" --title "meshpool $VER beta" --notes-file notes.md
           after=$(gh release view "$TAG" --json assets -q '[.assets[] | .name + " " + (.size|tostring)] | sort | join(",")')
           [ "$before" = "$after" ] || { echo "::error::the release files changed"; exit 1; }
           gh release view "$TAG" --json body -q .body > page.md
-          python3 -c "import sys; a, b = (open(f, encoding='utf-8').read().replace(chr(13), '').strip() for f in sys.argv[1:]); sys.exit(a != b)" page.md packaging/release-notes.md \
+          python3 -c "import sys; a, b = (open(f, encoding='utf-8').read().replace(chr(13), '').strip() for f in sys.argv[1:]); sys.exit(a != b)" page.md notes.md \
             || { echo "::error::the release page does not show packaging/release-notes.md"; exit 1; }
           echo "$TAG page updated; its files are unchanged"
 
@@ -850,8 +853,9 @@ jobs:
           jq -r '.assets[] | select(.name != "SHA256SUMS.txt" and (.name | endswith(".sha256") | not)) | "\(.digest | ltrimstr("sha256:"))  \(.name)"' rel.json | sort -k2 > published.txt
           sort -k2 SHA256SUMS.txt | diff - published.txt
           mkdir -p check && gh release download "$TAG" --dir check --pattern SHA256SUMS.txt && cmp check/SHA256SUMS.txt SHA256SUMS.txt
-          # the release page loses the Rosetta note that publish added
-          gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
+          # the release page keeps its text and loses only the Rosetta note that publish added
+          jq -r .body rel.json | { grep -v '^\*\*Apple silicon Macs:\*\*' || true; } > notes.md
+          gh release edit "$TAG" --notes-file notes.md
           echo "$TAG now has the native Apple silicon app (sha256 $new)."
           echo "attached=yes" >> "$GITHUB_OUTPUT"
 
