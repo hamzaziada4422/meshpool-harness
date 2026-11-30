@@ -242,9 +242,12 @@ def test_public_notes_are_current_and_linked(tmp_path):
     assert not re.search(r"_s\d+", low)
 
 
-def test_offered_layouts_render_clean(tmp_path):
+def test_offered_layouts_render_clean(tmp_path, monkeypatch):
     """The layouts offered to the model pass the layout rules on the render (testkit/forge_layout_gate.py wrote the
-    list); the held-back ones still render when a deck names them, but the storyline and the tools never offer them."""
+    list); the held-back ones still render when a deck names them, but the storyline and the tools never offer them.
+    Drawn with no slide library: the gate measures the engine's own layouts (a library chart style changes a chart's
+    gap, which is measured on a deck that has one)."""
+    monkeypatch.setenv("MESHPOOL_BUILTIN_KB", "off")
     import importlib.util
     from engines.forge.common import find_soffice
     if not find_soffice():

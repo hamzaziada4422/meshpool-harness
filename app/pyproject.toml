@@ -40,6 +40,8 @@ include = ["meshpool_harness*", "engines*", "defaults", "profiles"]
        "*.ttf", "*.gz"]
 "defaults" = ["**/*"]
 "profiles" = ["*"]
+# the built-in slide library (think-cell material, see its NOTICE.md): pptx, sqlite index, icons (svg, png, emf)
+"engines.forge" = ["data/slide-library/**/*"]
 
 [tool.setuptools.exclude-package-data]
 "defaults" = ["**/__pycache__/*", "**/*.pyc"]
