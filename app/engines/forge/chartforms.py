@@ -613,9 +613,11 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_elbow(P, G, obs, j0, j1, br.get("series"), lab, size, prov, dashed=False, arrow=False)
     # CAGR arrows (columns and lines: categories are periods)
     cg = c.get("cagr")
-    if cg is None and style == "focus" and G.ns == 1 and G.kind == "column" and G.k >= 3 and \
-            all(R._PERIOD.match(cv) for cv in cats):
+    periods = G.k >= 3 and all(R._PERIOD.match(cv) for cv in cats)
+    if cg is None and style == "focus" and G.ns == 1 and G.kind == "column" and periods:
         cg = True                                          # a run of periods gets its growth rate, as before
+    if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:
+        cg = True                                          # stacked periods: the CAGR of the totals, the consulting grammar
     specs = [] if cg is False else ([{}] if cg is True else _as_list(cg))
     for sp in specs if vert else []:
         if not isinstance(sp, dict):
@@ -988,6 +990,15 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             gap = max(STACK_GAP, gap)
             plot.overlap = 100
         plot.gap_width = gap
+    preset = False
+    try:                                                  # the user's slide library: a chart preset of this kind styles
+        from .library import style_chart                  # it (series colours as theme slots, gap); the numbers, format
+        preset = bool(style_chart(sl, gf, kind, nser))     # and labels stay the deck's own. Before the layout, so the
+    except Exception:                                     # noqa: BLE001 - annotations use the preset's gap
+        preset = False
+    if preset and gap is not None:
+        gap = plot.gap_width
+        c["_gap"] = gap / 100
     gapf = (gap if gap is not None else 0) / 100
     va = ch.value_axis
     va.has_major_gridlines = False
@@ -1071,6 +1082,11 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     focus_i = _focus_series(c, series)
     for i, s in enumerate(plot.series):
         col = pal[(i - focus_i) % len(pal)] if style_of(c) == "focus" else pal[i % len(pal)]
+        if preset and kind != "line":
+            try:                                          # keep the preset's colour; labels read on it
+                col = s.format.fill.fore_color.theme_color
+            except (AttributeError, TypeError, ValueError):
+                pass
         if kind == "line":
             s.format.line.color.theme_color = col
             s.format.line.width = Pt(2)
@@ -1078,8 +1094,9 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             s.marker.format.fill.solid()
             s.marker.format.fill.fore_color.theme_color = col
         else:
-            s.format.fill.solid()
-            s.format.fill.fore_color.theme_color = col
+            if not preset:
+                s.format.fill.solid()
+                s.format.fill.fore_color.theme_color = col
             if stacked or kind in AREAS:
                 s.format.line.color.theme_color = TC.BACKGROUND_1      # white separators
                 s.format.line.width = Pt(0.75)
