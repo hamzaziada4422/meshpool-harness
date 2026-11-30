@@ -104,21 +104,40 @@ def park_idle(now: float | None = None) -> int:
     return n
 
 
+_LAUNCHER_RX = re.compile(r"openhands_launch\.py")
+_SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell", "pwsh.exe", "powershell.exe", "bash.exe"}
+
+
 def only_helpers(proc) -> bool:
-    """Every process the agent started is one of its MCP servers (or their children): nothing of the user's runs."""
+    """Every process the agent started is one of its MCP servers (or their children): nothing of the user's runs.
+    OpenHands runs under uvx (uvx, then its launcher) and keeps one shell open for its terminal: the launcher is
+    looked into, and its shell counts as idle while nothing runs in it."""
     try:
         import psutil
-        kids = psutil.Process(proc.pid).children()
+        return _only_helpers(psutil.Process(proc.pid), False)
     except ImportError:
         return False
     except Exception:  # noqa: BLE001 - it is gone already
         return True
-    for k in kids:
+
+
+def _only_helpers(p, launcher: bool) -> bool:
+    import psutil
+    for k in p.children():
         try:
             if k.status() == psutil.STATUS_ZOMBIE:
                 continue
-            if not _HELPER_RX.search(" ".join(k.cmdline())):
-                return False
+            cl = " ".join(k.cmdline())
+            if _HELPER_RX.search(cl):
+                continue
+            if _LAUNCHER_RX.search(cl):
+                if not _only_helpers(k, True):
+                    return False
+                continue
+            if launcher and k.name().lower() in _SHELLS and not [c for c in k.children()
+                                                                 if c.status() != psutil.STATUS_ZOMBIE]:
+                continue                       # OpenHands' terminal, with no command running in it
+            return False
         except psutil.Error:
             continue
     return True
@@ -204,6 +223,8 @@ def _text_of(content) -> str:
     return "\n".join(x for x in out if x)
 
 
+_OH_RESULT = re.compile(r"Tool: [\w.-]+\nResult:\n")
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 PLAN_BLOCKED = {"edit", "execute", "delete", "move"}      # ACP tool kinds that change something
 ACP_KIND = {"execute": "bash", "read": "read_file", "edit": "edit", "search": "grep", "fetch": "fetch_url",
             "delete": "delete", "move": "move"}
@@ -494,7 +515,7 @@ class ACPAgent:
             return False
         m = self.manifest
         from meshpool_harness.harnesses import unsupported
-        if m.get("builtin") and unsupported(m.get("id", "")):    # Codex, OpenCode: not part of the packaged app
+        if m.get("builtin") and unsupported(m.get("id", "")):    # Claude Code, or the app's own npx/uvx is missing
             raise ACPError(unsupported(m["id"]))
         extra = {}                             # this chat's own provider settings: never a file another chat rewrites
         if m.get("prepare") == "hermes":
@@ -506,8 +527,16 @@ class ACPAgent:
         elif m.get("prepare") == "opencode":
             from meshpool_harness.harnesses import prepare_opencode
             extra = prepare_opencode(self.model, self.id) or {}
+        elif m.get("prepare") == "openhands":
+            from meshpool_harness.harnesses import prepare_openhands
+            extra = prepare_openhands(self.model, self.id, getattr(self, "effort", "")) or {}
+            self._prepared_for = (self.model, getattr(self, "effort", ""))
         cmd = m.get("command", "")
-        exe = shutil.which(cmd) or (cmd if Path(cmd).exists() else None)
+        if m.get("builtin"):
+            from meshpool_harness.harnesses import runner   # the packaged app: its own npx and uvx, never the system's
+            exe = runner(cmd)
+        else:
+            exe = shutil.which(cmd) or (cmd if Path(cmd).exists() else None)
         if not exe:
             raise ACPError(f"{m.get('name', 'This harness')} is not installed (command '{cmd}' not found). "
                            + (m.get("install") or ""))
@@ -531,23 +560,54 @@ class ACPAgent:
                 pass
         from meshpool_harness.logfiles import RotatingFile      # H-23: rotates by size while the harness runs
         self._err = RotatingFile(log_dir / f"{m.get('id', 'acp')}.log")
+        try:
+            self._log_from = (log_dir / f"{m.get('id', 'acp')}.log").stat().st_size   # this start's lines only
+        except OSError:
+            self._log_from = 0
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = subprocess.Popen([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.root), env=env, **kw)
         self._alive = True
         self._last_msg = time.time()
-        threading.Thread(target=self._pump_stderr, args=(self._p, self._err), daemon=True).start()
+        self._err_thread = threading.Thread(target=self._pump_stderr, args=(self._p, self._err), daemon=True)
+        self._err_thread.start()
         threading.Thread(target=self._reader, args=(self._p,), daemon=True).start()
         try:
             return self._handshake(m)
-        except BaseException:                  # a failed or timed-out handshake must not leave a half-started process
+        except BaseException as e:             # a failed or timed-out handshake must not leave a half-started process
             dead, self._p = self._p, None
             _kill_tree(dead)
             try:
                 dead.kill()
             except Exception:  # noqa: BLE001
                 pass
+            if isinstance(e, ACPError) and not isinstance(e, ACPStopped):
+                why = self._install_failed(cmd)
+                if why:
+                    raise ACPError(why) from None
             raise
+
+    def _install_failed(self, cmd: str) -> str:
+        """An agent installed on first use (npx, uvx) whose download failed: what to tell the user, else ""."""
+        from meshpool_harness.agent import mcp as M
+        th = getattr(self, "_err_thread", None)
+        if th is not None:
+            th.join(3)                         # the runner's last lines reach the log after it exits
+        try:
+            p = C.runs_dir() / "harness-logs" / f"{self.manifest.get('id', 'acp')}.log"
+            with open(p, "rb") as f:
+                f.seek(0, 2)
+                end = f.tell()
+                start = getattr(self, "_log_from", 0)
+                f.seek(max(start if start <= end else 0, end - 16000))
+                tail = f.read().decode("utf-8", "replace")
+        except OSError:
+            return ""
+        if not M.download_failed({"command": cmd}, tail):
+            return ""
+        name = self.manifest.get("name", "This agent")
+        return (f"{name} could not be downloaded. It installs on first use and needs the internet that one time. "
+                "Check your connection or proxy, then send your message again.")
 
     def _handshake(self, m) -> bool:
         init = self._request("initialize", {
@@ -652,10 +712,12 @@ class ACPAgent:
             raise ACPStall(STALL_TEXT)
         raise ACPStopped("stopped")
 
-    @staticmethod
-    def _idle_s() -> float:
+    def _idle_s(self=None) -> float:
+        """How long a turn may go without a message from the agent before it counts as hung: MH_ACP_IDLE_S, else the
+        agent's own limit ("idle_s": OpenHands sends nothing while a sub-agent works), else 300 s."""
         try:
-            return float(os.environ.get("MH_ACP_IDLE_S") or C.read().get("MH_ACP_IDLE_S") or 300)
+            return float(os.environ.get("MH_ACP_IDLE_S") or C.read().get("MH_ACP_IDLE_S")
+                         or (getattr(self, "manifest", None) or {}).get("idle_s") or 300)
         except (TypeError, ValueError, OSError):
             return 300.0
 
@@ -731,9 +793,50 @@ class ACPAgent:
             except ACPError:
                 pass
 
+    SAFE_ACTIONS = {"TaskTrackerAction", "ThinkAction", "FinishAction"}   # OpenHands actions that change nothing
+
+    def _batch_call(self, tc: dict) -> tuple[dict, bool]:
+        """OpenHands asks once for the actions it is about to run ("Confirm Agent Actions", no detail): they are the
+        tool calls it announced and meshpool has not let through yet. Returns the request as if it named them (one
+        call: its own kind, title and input; several: execute if any runs a command, else edit if any edits) and
+        whether every one only reads."""
+        seen = self.__dict__.setdefault("_confirmed", set())
+        pend = [self._tools[t] for t in list(self._open_tools) if t in self._tools and t not in seen]
+        seen.update(t.get("toolCallId") for t in pend)
+        if not pend:
+            return tc, True                    # a lone think or finish step: OpenHands itself never asks for those
+
+        def safe(u):
+            raw = u.get("rawInput") if isinstance(u.get("rawInput"), dict) else {}
+            return u.get("kind") in ("read", "search", "think") or raw.get("kind") in self.SAFE_ACTIONS
+        if len(pend) == 1:
+            u = pend[0]
+            return {**tc, "kind": u.get("kind") or "other", "title": u.get("title") or tc.get("title"),
+                    "rawInput": u.get("rawInput"), "content": u.get("content")}, safe(u)
+        kinds = [u.get("kind") for u in pend]
+        kind = "execute" if "execute" in kinds else "edit" if "edit" in kinds else \
+            next((k for k in kinds if k in PLAN_BLOCKED), None) or "other"
+        cmds = [_command_of(u.get("rawInput")) for u in pend if u.get("kind") == "execute"]
+        title = "; ".join(str(u.get("title") or u.get("kind") or "") for u in pend)[:300]
+        content = [c for u in pend for c in (u.get("content") or [])]
+        return {**tc, "kind": kind, "title": title, "rawInput": {"command": " && ".join(c for c in cmds if c)}
+                if cmds else (pend[0].get("rawInput")), "content": content}, all(safe(u) for u in pend)
+
     def _permission(self, p: dict) -> dict:
-        options = p.get("options") or []
+        m = getattr(self, "manifest", None) or {}
+        hide = set(m.get("hide_options") or ())
+        options = [o for o in p.get("options") or [] if o.get("optionId") not in hide]
         tc = p.get("toolCall") or {}
+        if m.get("batch_permission") and str(tc.get("toolCallId", "")).startswith("confirmation-"):
+            tc, reads_only = self._batch_call(tc)
+            first = next((o for o in options if o.get("kind") == "allow_once"), None)
+            if reads_only and first:           # reading, searching or a to-do list: never a card, even in Plan
+                return {"outcome": "selected", "optionId": first["optionId"]}
+        out = self._permission_for(options, tc)
+        to = (m.get("option_map") or {}).get(out.get("optionId"))
+        return dict(out, optionId=to) if to else out
+
+    def _permission_for(self, options: list, tc: dict) -> dict:
         allow = next((o for o in options if o.get("kind") == "allow_once"), None) or \
             next((o for o in options if str(o.get("kind", "")).startswith("allow")), None)
         reject = next((o for o in options if o.get("kind") == "reject_once"), None) or \
@@ -794,6 +897,7 @@ class ACPAgent:
             return
         u = (msg.get("params") or {}).get("update") or {}
         kind = u.get("sessionUpdate")
+        self._metrics((msg.get("params") or {}).get("_meta"))
         if self._replaying and kind not in ("usage_update", "session_info_update"):
             return                                 # session/load replays old turns: already in the saved thread
         if kind == "agent_message_chunk":
@@ -808,14 +912,15 @@ class ACPAgent:
                 self._emit({"type": "text_delta", "text": t})
         elif kind == "agent_thought_chunk":
             c = u.get("content") or {}
-            if c.get("type") == "text" and c.get("text"):
+            if c.get("type") == "text" and c.get("text") and not c["text"].startswith("System Prompt:"):
+                # (OpenHands sends its whole system prompt as the first thought of a session)
                 self._emit({"type": "thought", "text": c["text"]})
         elif kind == "tool_call":
             self._turn_tools = getattr(self, "_turn_tools", 0) + 1
             self._flush_text(has_tools=True)
             tid = u.get("toolCallId") or uuid.uuid4().hex
             self._tools[tid] = u
-            name, summary = _label(u)
+            name, summary = self._mcp_label(*_label(u))
             self._open_tools[tid] = name
             self._emit({"type": "tool_start", "id": tid, "name": name, "summary": summary,
                         "mcp": False, "diff": _diff_of(u.get("content"))})
@@ -846,6 +951,54 @@ class ACPAgent:
         elif kind == "session_info_update" and u.get("title"):
             self.title = self.title or str(u["title"])[:80]
 
+    def _metrics(self, meta) -> None:
+        """OpenHands reports the session's running totals (tokens, cost) on every update, under _meta (its ACP library
+        nests them in "field_meta"). Kept as the latest totals; _prompt turns the growth over a prompt into that
+        prompt's usage. Totals seen while a reopened session replays are the starting point, never counted again."""
+        if not isinstance(meta, dict):
+            return
+        mt = (meta.get("field_meta") if isinstance(meta.get("field_meta"), dict) else meta).get("openhands.dev/metrics")
+        if not isinstance(mt, dict):
+            return
+        try:
+            now = {k: max(0.0, float(mt.get(k) or 0)) for k in ("input_tokens", "output_tokens", "cache_read_tokens",
+                                                                  "cost")}
+        except (TypeError, ValueError):
+            return
+        base = getattr(self, "_oh_base", None)
+        if base is not None and now["input_tokens"] < base.get("input_tokens", 0):
+            # a new session (the old one could not be reopened): its totals start again from zero
+            self._oh_base, self._cost_now, self._cost_seen = {k: 0.0 for k in now}, 0.0, 0.0
+        self._oh_now = now
+        if self._replaying or getattr(self, "_oh_base", None) is None:
+            self._oh_base = dict(now)
+            self._cost_now = self._cost_seen = max(self._cost_now, now["cost"])
+        else:
+            self._cost_now = max(self._cost_now, now["cost"])
+
+    def _metrics_usage(self) -> dict | None:
+        """The usage of the prompt that just ended, from OpenHands' running totals (None when it sent none)."""
+        now, base = getattr(self, "_oh_now", None), getattr(self, "_oh_base", None)
+        if not now or base is None:
+            return None
+        d = {k: max(0.0, now[k] - base.get(k, 0.0)) for k in now}
+        self._oh_base = dict(now)
+        if not (d["input_tokens"] or d["output_tokens"]):
+            return None
+        cached = int(d["cache_read_tokens"])
+        # OpenHands' input count includes the cached part (OpenAI's prompt_tokens); ACP's inputTokens does not
+        return {"inputTokens": max(0, int(d["input_tokens"]) - cached), "cachedReadTokens": cached,
+                "outputTokens": int(d["output_tokens"])}
+
+    def _mcp_label(self, name: str, summary: str) -> tuple[str, str]:
+        """OpenHands names an MCP tool "<server>_<tool>" (meshpool-web_web_fetch): shown as the tool, with the server
+        before its arguments, like the other agents' MCP steps."""
+        for srv in getattr(self, "_mcp_names", None) or ():
+            if srv and name.startswith(srv + "_") and len(name) > len(srv) + 1:
+                return name[len(srv) + 1:], (srv.replace("-", " ").replace("_", " ") + (": " + summary if summary
+                                                                                         else ""))
+        return name, summary
+
     def _close_open_tools(self):
         """The turn is over: a tool card that never got a final status must not stay 'running'."""
         for tid, name in list(self._open_tools.items()):
@@ -858,9 +1011,15 @@ class ACPAgent:
         out = _text_of(u.get("content"))
         if not out.strip() or re.fullmatch(r"\s*\[terminal [^\]]*\]\s*", out):
             out = u.get("_term_out") or _raw_text(u.get("rawOutput")) or ""
+        m = _OH_RESULT.match(out)
+        if m:                                  # OpenHands: "Tool: terminal\nResult:\n" and the shell's colour codes
+            out = _ANSI.sub("", out[m.end():])
+            obs = (u.get("rawOutput") or {}).get("observation") if isinstance(u.get("rawOutput"), dict) else None
+            if isinstance(obs, dict) and isinstance(obs.get("exit_code"), int) and obs["exit_code"] > 0:
+                u = dict(u, _term_exit=obs["exit_code"])         # a command that failed is not shown as done
         if u.get("_term_exit") not in (None, 0):
             u = dict(u, status="failed")
-        self._emit({"type": "tool_end", "id": tid, "name": _label(u)[0], "ok": u.get("status") != "failed",
+        self._emit({"type": "tool_end", "id": tid, "name": self._mcp_label(*_label(u))[0], "ok": u.get("status") != "failed",
                     "denied": False, "output": out[:6000]})
 
     def _flush_text(self, has_tools=False):
@@ -999,6 +1158,10 @@ class ACPAgent:
                 pass
 
     def _ensure_session(self):
+        if self.manifest.get("model_in_config") and self._p and self._p.poll() is None and \
+                getattr(self, "_prepared_for", None) not in (None, (self.model, getattr(self, "effort", ""))):
+            self.close()                       # the chat's model or effort changed: start again on the new settings,
+                                               # reopening the same session (below)
         if self.acp_session and self.office_on and self._session_office != self._office_kind() \
                 and self.manifest.get("office", True) \
                 and self._p and self._p.poll() is None:
@@ -1022,6 +1185,7 @@ class ACPAgent:
             mcp.append(office_server([str(self.root)]))
             office = True
         self._session_office = self._office_kind() if office else ""
+        self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
         if self.loaded_from and self.capabilities.get("loadSession"):
             try:
                 self._replaying = True
@@ -1103,6 +1267,11 @@ class ACPAgent:
     def _apply_model(self):
         from meshpool_harness import providers as PV
         bare = PV.split(self.model)[1] if self.model else ""
+        if self.manifest.get("model_in_config"):
+            # OpenHands reads the model from the settings file meshpool wrote for this start (prepare_openhands);
+            # a new model or effort restarts it on the next message (_ensure_session)
+            self.model_now = bare or PV.configured_model()
+            return
         if not (bare and bare != "default" and self.acp_session):
             return                             # "default": the harness's own account picks the model
         now = getattr(self, "model_now", None) or ""
@@ -1362,6 +1531,10 @@ class ACPAgent:
         """One session/prompt. The token usage a harness reports with its answer (ACP PromptResponse.usage, e.g.
         Codex) goes into the turn's and the chat's usage, so the usage ledger counts outside harnesses too."""
         r = self._request("session/prompt", {"sessionId": self.acp_session, "prompt": prompt})
+        if isinstance(r, dict) and not r.get("usage"):
+            mu = self._metrics_usage()                   # OpenHands: from its running totals
+            if mu:
+                r = dict(r, usage=mu)
         u = r.get("usage") if isinstance(r, dict) else None
         if isinstance(u, dict):
             def n(*keys):

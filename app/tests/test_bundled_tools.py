@@ -215,18 +215,51 @@ def test_source_checkout_leaves_path_alone(app, monkeypatch):
     assert __import__("os").environ["PATH"] == "/usr/bin"
 
 
-def test_codex_and_opencode_are_not_offered_in_the_packaged_app(app, monkeypatch):
-    monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)   # npx exists on the PATH
-    for hid in ("codex", "opencode"):
-        assert "not part of the meshpool app" in harnesses.unsupported(hid)
-        h = next(h for h in harnesses.load_all() if h["id"] == hid)
-        assert h["available"] is False and h["hidden"] is True
-        assert "Reinstall" not in json.dumps(h) and h["install"] == ""
+def test_packaged_app_runs_codex_opencode_and_openhands_with_its_own_npx_and_uvx(app, monkeypatch):
+    """Codex, OpenCode and OpenHands are offered in the app: installed on first use by the app's own npx and uvx,
+    never by a copy found on the computer. Without them the agent is listed as unavailable, with a plain reason."""
+    monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)   # the customer's npx
+    from meshpool_harness.harnesses.acp import ACPAgent, ACPError
+    rows = {h["id"]: h for h in harnesses.load_all()}
+    for hid, what in (("codex", "Node.js"), ("opencode", "Node.js"), ("openhands", "uv")):
+        assert rows[hid]["available"] is False and not rows[hid].get("hidden")
+        assert f"needs the {what} that comes with meshpool" in rows[hid]["unsupported"]
+    with pytest.raises(ACPError, match="needs the Node.js that comes with meshpool"):
+        ACPAgent(dict(harnesses.CODEX, builtin=True), str(app))._start()
+    with pytest.raises(ValueError, match="needs the Node.js that comes with meshpool"):
+        harnesses.login("codex")
+    npx = _file(app.parent / "node" / "bin" / "npx")
+    uvx = _file(app.parent / "uv" / "uvx")
+    rows = {h["id"]: h for h in harnesses.load_all()}
+    for hid in ("codex", "opencode", "openhands"):
+        assert rows[hid]["available"] is True and not rows[hid].get("unsupported") and not rows[hid].get("hidden")
+        assert harnesses.unsupported(hid) == ""
+    assert harnesses.runner("npx") == str(npx) and harnesses.runner("uvx") == str(uvx) == bundled.bundled_uvx()
+    assert harnesses.npx() == str(npx)                                    # the ChatGPT sign-in too
+    started = []
+
+    class Stop(Exception):
+        pass
+
+    def popen(cmd, *a, **k):
+        started.append(cmd)
+        raise Stop
+    monkeypatch.setattr("subprocess.Popen", popen)
+    for h in (harnesses.CODEX, harnesses.OPENHANDS):
+        with pytest.raises(Stop):
+            ACPAgent(dict(h, builtin=True), str(app))._start()
+    assert started[0][0] == str(npx) and started[1][0] == str(uvx)
+
+
+def test_claude_code_stays_out_of_the_packaged_app(app, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)
+    _file(app.parent / "node" / "bin" / "npx")
+    assert "not part of the meshpool app" in harnesses.unsupported("claude-agent")
+    h = next(h for h in harnesses.load_all() if h["id"] == "claude-agent")
+    assert h["available"] is False and h["hidden"] is True and h["install"] == ""
     from meshpool_harness.harnesses.acp import ACPAgent, ACPError
     with pytest.raises(ACPError, match="not part of the meshpool app"):
-        ACPAgent(dict(harnesses.CODEX, builtin=True), str(app))._start()
-    with pytest.raises(ValueError, match="not part of the meshpool app"):
-        harnesses.login("codex")
+        ACPAgent(dict(harnesses.CLAUDE_AGENT, builtin=True), str(app))._start()
 
 
 def test_source_checkout_keeps_npx_for_codex_and_opencode(app, monkeypatch):
@@ -326,16 +359,20 @@ def test_publish_step_still_attaches_files_to_a_release_published_by_hand():
 
 
 def test_auto_routing_never_picks_codex_or_opencode_in_the_packaged_app(app, monkeypatch, tmp_path):
-    """Auto is the product: even when the benchmark table ranks Codex and OpenCode first, a packaged app skips them."""
+    """Auto never starts a download the user did not choose: even when the benchmark table ranks Codex and OpenCode
+    first, the packaged app leaves them (and OpenHands) to be picked by hand."""
     from meshpool_harness import harness_router as HRT
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
-    table = {"categories": {"general": {"keywords": [], "scores": {"codex": 99, "opencode": 98, "meshpool-code": 50,
+    table = {"categories": {"general": {"keywords": [], "scores": {"codex": 99, "opencode": 98, "openhands": 97, "meshpool-code": 50,
                                                                    "meshpool-work": 50}}}}
     monkeypatch.setattr(HRT, "table", lambda: table)
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)
+    _file(app.parent / "node" / "bin" / "npx")                     # they can run: Auto still leaves them to the user
+    _file(app.parent / "uv" / "uvx")
+    assert next(h for h in harnesses.load_all() if h["id"] == "codex")["available"] is True
     r = HRT.route("fix the failing test", "code")
     assert r["harness"] in ("meshpool-code", "meshpool-work")
-    assert all(x["harness"] not in ("codex", "opencode") for x in r["ranking"])
+    assert all(x["harness"] not in ("codex", "opencode", "openhands") for x in r["ranking"])
 
 
 def test_convert_document_opens_a_pdf_as_text_for_word_and_refuses_what_cannot_work(tmp_path, monkeypatch):

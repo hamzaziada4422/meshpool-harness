@@ -1,9 +1,10 @@
 """The programs Meshpool ships inside its installers, and how the installed app finds them.
 
 Rule: in the packaged app (config.packaged(), or a frozen build) meshpool uses ONLY its own copy of Node.js, uv, Git, Pi,
-Chromium, LibreOffice (office_runtime.py), ffmpeg, pandoc and the speech-to-text model. It never falls back to PATH, npx or a download. Codex and OpenCode are not
-shipped at all (harnesses.NOT_SHIPPED). In a source checkout or command-line install nothing changes: PATH and npx
-still work.
+Chromium, LibreOffice (office_runtime.py), ffmpeg, pandoc and the speech-to-text model. It never falls back to PATH or
+a system npx. Codex and OpenCode install on first use with the bundled Node's npx, and OpenHands with the bundled uvx
+(harnesses.runner), each at a pinned version. In a source checkout or command-line install nothing changes: PATH and
+npx still work.
 
 Layout (packaging/build_all.py), relative to config.APP.parent (macOS: Meshpool.app/Contents/Resources):
   node/            Node.js (bin/node, bin/npx; Windows: node.exe)
@@ -58,6 +59,22 @@ def uv_dir() -> Path:
 def bundled_uv() -> str | None:
     """The uv the app ships (uv/uv, Windows uv/uv.exe), or None. uvx sits beside it."""
     for p in (uv_dir() / "uv.exe", uv_dir() / "uv"):
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def bundled_npx() -> str | None:
+    """npx of the bundled Node (Windows node/npx.cmd, else node/bin/npx), or None."""
+    for p in (node_dir() / "npx.cmd", node_dir() / "bin" / "npx"):
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def bundled_uvx() -> str | None:
+    """uvx beside the bundled uv (Windows uv/uvx.exe), or None."""
+    for p in (uv_dir() / "uvx.exe", uv_dir() / "uvx"):
         if p.is_file():
             return str(p)
     return None

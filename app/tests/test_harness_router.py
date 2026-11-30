@@ -168,8 +168,16 @@ def test_model_entry_beats_star_fallback():
 
 def test_availability_respects_unsupported(monkeypatch):
     from meshpool_harness import harnesses as HR
-    monkeypatch.setattr(HR, "unsupported", lambda h: "not shipped" if h in HR.NOT_SHIPPED else "")
+    monkeypatch.setattr(HR, "unsupported", lambda h: "not shipped" if h in ("codex", "opencode") else "")
     assert "codex" not in HS.available() and "opencode" not in HS.available() and "meshpool" in HS.available()
+
+
+def test_availability_skips_first_use_agents_in_the_packaged_app(monkeypatch):
+    """The scorecard route (hrouter) never starts a download the user did not choose, like Auto."""
+    from meshpool_harness import harnesses as HR
+    monkeypatch.setattr(HR, "unsupported", lambda h: "")
+    monkeypatch.setattr(HR, "auto_skip", lambda h: h in HR.FIRST_USE)
+    assert not {"codex", "opencode", "openhands"} & HS.available() and "meshpool" in HS.available()
 
 
 def test_select_end_to_end_default_and_scorecard(monkeypatch, tmp_path):

@@ -29,6 +29,7 @@ SUPPORTS = {
     "hermes": ["key", "chatgpt"],
     "codex": ["key", "chatgpt"],
     "opencode": ["key", "chatgpt"],   # ChatGPT through the local relay, like Pi and Hermes
+    "openhands": ["key", "chatgpt"],  # LiteLLM on the key endpoint (or the Azure relay), or the ChatGPT relay
 }
 
 
@@ -374,7 +375,7 @@ def key_name() -> str:
 
 
 def agent_endpoint(prov: str = "key") -> tuple[str, str]:
-    """(base URL, key) for an agent process Meshpool starts (Pi, Hermes, OpenCode). They all send a plain Bearer key
+    """(base URL, key) for an agent process Meshpool starts (Pi, Hermes, OpenCode, OpenHands). They all send a plain Bearer key
     to {base}/chat/completions. Where the key endpoint is not that (Azure wants an api-key header and a deployment
     path), they get this process's local relay instead, which rebuilds the call (core/key_relay.py) and is the only
     thing that ever holds the real key."""

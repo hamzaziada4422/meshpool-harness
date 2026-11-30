@@ -52,7 +52,8 @@ def classify(text: str, t: dict | None = None) -> tuple[str, list[str]]:
 
 
 def _ready(kind: str) -> dict:
-    """Harnesses Auto may pick: installed, set up on a provider, and not a subscription the user kept for itself."""
+    """Harnesses Auto may pick: installed, set up on a provider, not a subscription the user kept for itself, and
+    not one the packaged app would download first (harnesses.auto_skip: those are picked by hand)."""
     from meshpool_harness import harnesses as HR
     # A harness on a ChatGPT sign-in spends the user's own plan. Auto uses that plan freely when ChatGPT is the
     # provider the user chose, and otherwise only after the user allowed it.
@@ -67,7 +68,7 @@ def _ready(kind: str) -> dict:
     return {h["id"]: h for h in HR.load_all()
             if h.get("available") and not h.get("error") and h.get("type") != "auto" and h.get("ready", True)
             and (kind not in ("code", "cowork") or h.get("mode", "any") in (kind, "any")) and h["id"] not in down
-            and (not h.get("plan") or h["plan"] == chosen or subs_ok)}
+            and (not h.get("plan") or h["plan"] == chosen or subs_ok) and not HR.auto_skip(h["id"])}
 
 
 def office_engine(text: str, kind: str, ready: dict) -> str:
