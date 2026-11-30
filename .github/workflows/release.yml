@@ -13,10 +13,10 @@ on:
         type: choice
         options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes, mac-arm64-publish]
         default: windows
-      attempt:
-        description: "mac-arm64-publish only: which try this is (the workflow counts these itself)."
-        type: string
-        default: "1"
+      skip_arm64_smoke:
+        description: "Publish without starting the Apple silicon app on an Apple silicon machine (when GitHub has none). The release page then says it was built and checked on an Intel Mac only."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -198,7 +198,7 @@ jobs:
             # the cross build needs that commit's own packaging scripts (from 0.0.25 on)
             gh api "repos/${{ github.repository }}/contents/packaging/mac/cross_install.py?ref=$ref" --jq .name >/dev/null 2>&1 \
               || { echo "::error::$TAG was released before the Apple silicon app could be built on an Intel Mac: it keeps the Intel app (Rosetta), and the next release carries the native one."; exit 1; }
-            echo "Apple silicon app for $TAG from $ref (try ${{ inputs.attempt }})"
+            echo "Apple silicon app for $TAG from $ref"
             echo "matrix=[$arm]" >> "$GITHUB_OUTPUT"
           else
             ref=$GITHUB_SHA
@@ -709,7 +709,8 @@ jobs:
     # show GitHub's capacity cancellations as a red run
     if: >-
       always() && needs.mac.result == 'success' &&
-      (github.event_name == 'release' || inputs.platforms == 'both' || inputs.platforms == 'mac-arm64-publish')
+      (github.event_name == 'release' || inputs.platforms == 'both' || inputs.platforms == 'mac-arm64-publish') &&
+      !inputs.skip_arm64_smoke
     strategy:
       fail-fast: false
       matrix:
@@ -760,7 +761,7 @@ jobs:
           arm=$(find built -path '*mac-arm64-*' -name Meshpool.dmg | head -1)
           if [ -n "$arm" ] && [ "$smoke" != failed ]; then cp "$arm" dist/; echo "Apple silicon app: $arm (smoke test on Apple silicon: $smoke)"; fi
           if [ -s dist/Meshpool.dmg ] && [ "$smoke" = not-run ]; then
-            printf '\n**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac, and GitHub had no Apple silicon machine to start it on before this release.\n' >> packaging/release-notes.md
+            printf '\n**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac and was not started on an Apple silicon Mac before release.\n' >> packaging/release-notes.md
           fi
           # Linux: in the release when its job built and checked it (a failed Linux leg never stops Mac and Windows)
           if [ -s built/linux/Meshpool-Linux-x64.tar.gz ]; then
@@ -896,7 +897,7 @@ jobs:
           # the release page keeps its text; its Apple silicon line now says what was checked
           jq -r .body rel.json | { grep -v '^\*\*Apple silicon Macs:\*\*' || true; } > notes.md
           if [ "$smoke" = not-run ]; then
-            printf '\n**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac, and GitHub had no Apple silicon machine to start it on before it was added.\n' >> notes.md
+            printf '\n**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac and was not started on an Apple silicon Mac before release.\n' >> notes.md
           fi
           gh release edit "$TAG" --notes-file notes.md
           echo "$TAG now has the native Apple silicon app (sha256 $new; smoke test on Apple silicon: $smoke)."

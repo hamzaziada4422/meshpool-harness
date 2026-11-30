@@ -53,6 +53,9 @@ def test_the_apple_silicon_app_is_started_on_apple_silicon_and_nothing_is_retrie
     job = wf["jobs"]["mac-arm64-smoke"]
     assert job["strategy"]["matrix"]["runner"] == ["macos-26", "macos-15"] and job["continue-on-error"] is True
     assert "inputs.platforms == 'both'" in job["if"] and "inputs.platforms == 'mac'" not in job["if"]
+    assert "!inputs.skip_arm64_smoke" in job["if"]           # the owner may publish without it; the page then says so
+    on = wf.get("on") or wf.get(True)
+    assert on["workflow_dispatch"]["inputs"]["skip_arm64_smoke"]["default"] is False
     assert "packaging/mac/smoke_dmg.sh" in _run("mac-arm64-smoke") and '[ "$(uname -m)" = arm64 ]' in _run("mac-arm64-smoke")
     assert "mac-arm64-retry" not in wf["jobs"]
     assert "dispatches" not in WF.read_text(encoding="utf-8")          # the workflow never starts itself again
@@ -68,7 +71,7 @@ def test_publish_and_attach_hold_back_an_app_that_failed_on_apple_silicon():
     assert '[ "$smoke" = failed ]' in att and att.index('[ "$smoke" = failed ]') < att.index("Meshpool.dmg.uploading")
     # not started on Apple silicon: the release page says so, in the line the notes refresh keeps
     for run in (pub, att):
-        assert "**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac" in run
+        assert "**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac and was not started on an Apple silicon Mac before release." in run
 
 
 def test_attach_replaces_only_the_intel_stand_in_and_only_meshpool_dmg():
