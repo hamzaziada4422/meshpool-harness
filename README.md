@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+<h1 align="center">meshpool: the cost-optimized AI agent harness</h1>
+
 <p align="center"><strong>One desktop agent for code, documents, spreadsheets, decks and research, on any model.</strong></p>
 
 <p align="center">
@@ -13,7 +15,7 @@
   <img alt="Command line on macOS, Linux and Windows" src="https://img.shields.io/badge/CLI-macOS%20%7C%20Linux%20%7C%20Windows-16181D">
 </p>
 
-meshpool runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
+meshpool is an open-source agent harness built to get more done per dollar. On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
 > **meshpool is a beta (currently 0.0.23).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
