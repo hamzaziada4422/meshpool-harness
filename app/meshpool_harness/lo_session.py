@@ -11,6 +11,11 @@ which has the uno module) converts each file in it. A conversion then costs only
   (engines.forge.common._profile_fonts). It never touches the user's own LibreOffice or its profile.
 - Any failure (no Python with uno, a crash, a timeout, a file it cannot open) returns None or raises, and the caller
   runs the one-off conversion as before. A session that cannot start is not tried again for LO_RETRY_S.
+- LibreOffice and its Python run in lo_run.soffice_env(): the app's launcher points PYTHONHOME and PYTHONPATH
+  at meshpool's own Python; with them LibreOffice's Python loads meshpool's standard library and packages, not its own.
+- The first start in a process waits COLD_START_S (macOS checks a newly installed app on its first start) and, when
+  LibreOffice did not answer in time, tries once more before giving up. A session whose connection to LibreOffice
+  broke (LibreOffice crashed or quit under its worker) is started afresh on the next call.
 - Documents are opened hidden, read-only, with macros never run and links never updated.
 - MH_LO_RESIDENT=0 turns it off.
 """
@@ -20,6 +25,7 @@ import atexit
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -30,7 +36,9 @@ import uuid
 from pathlib import Path
 
 START_S = 60.0
+COLD_START_S = 180.0         # the first start in this process (macOS checks a newly installed app on its first start)
 LO_RETRY_S = 600.0
+PY_CHECK_S = 90.0            # "can this Python import uno": a cold start of LibreOffice's Python is slow on a Mac
 WORKER = Path(__file__).with_name("lo_worker.py")
 
 
@@ -74,24 +82,32 @@ def lo_python(exe: str) -> str | None:
         return None
     if key in _PY:
         return _PY[key]
+    from meshpool_harness.lo_run import soffice_env
     here = Path(exe).resolve().parent
     cands = [os.environ.get("MH_LO_PYTHON", ""), str(here / "python.exe"), str(here / "python"),
              str(here.parent / "Resources" / "python")]
     if not str(here).startswith(str(Path(__file__).resolve().parents[1])):   # a system copy, not the bundled one
         cands += ["/usr/bin/python3", shutil.which("python3") or "", sys.executable]   # Linux: python3-uno
-    found = None
+    found, slow = None, False
     for c in dict.fromkeys(x for x in cands if x):
         if not os.path.isfile(c):
             continue
         try:
-            r = subprocess.run([c, "-c", "import uno"], capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
+            # LibreOffice's own Python in a clean environment: with the app's PYTHONHOME and PYTHONPATH (the Mac
+            # launcher sets both) it loads meshpool's standard library, packages and sitecustomize, not its own
+            r = subprocess.run([c, "-c", "import uno"], capture_output=True, timeout=PY_CHECK_S,
+                               stdin=subprocess.DEVNULL, env=soffice_env(),
                                **({"creationflags": 0x08000000} if os.name == "nt" else {}))
+        except subprocess.TimeoutExpired:
+            slow = True                                # not an answer: asked again next time, not remembered as "no"
+            continue
         except (OSError, subprocess.SubprocessError):
             continue
         if r.returncode == 0:
             found = c
             break
-    _PY[key] = found
+    if found or not slow:
+        _PY[key] = found
     return found
 
 
@@ -117,17 +133,32 @@ class Session:
         return bool(self.office and self.worker and self.office.poll() is None and self.worker.poll() is None)
 
     def _start(self) -> None:
+        """Start LibreOffice and the worker. The first start in this process may be slow (macOS checks a newly
+        installed app): it waits COLD_START_S, and when LibreOffice did not answer in time it is tried once more."""
+        from meshpool_harness import lo_run
+        cold = self.starts == 0 and not lo_run.is_warm(self.exe)
+        try:
+            self._start_once(COLD_START_S if cold else START_S)
+        except ConvertError as e:
+            if not cold or "no uno" in str(e):
+                raise
+            self._start_once(START_S)                  # checked by now: the second start is quick
+        lo_run.mark_warm(self.exe)
+
+    def _start_once(self, wait: float) -> None:
         from engines.forge.common import _profile_fonts
+        from meshpool_harness.lo_run import soffice_env
+        env = soffice_env()
         self.profile = Path(tempfile.mkdtemp(prefix="meshpool-lo-"))
         _profile_fonts(self.profile)
         pipe = f"meshpool_{os.getpid()}_{uuid.uuid4().hex[:12]}"
         self.office = subprocess.Popen(
             [self.exe, f"-env:UserInstallation={self.profile.as_uri()}", "--headless", "--invisible", "--norestore",
              "--nologo", "--nodefault", "--nolockcheck", f"--accept=pipe,name={pipe};urp;StarOffice.ComponentContext"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_group_kw())
-        self.worker = subprocess.Popen([self.py, str(WORKER), pipe, str(START_S)], stdin=subprocess.PIPE,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, **_group_kw())
+        self.worker = subprocess.Popen([self.py, str(WORKER), pipe, str(wait)], stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
-                                       bufsize=1, **_group_kw())
+                                       bufsize=1, env=env, **_group_kw())
         self.lines = q = queue.Queue()
         out = self.worker.stdout
 
@@ -136,7 +167,7 @@ class Session:
                 q.put(line)
             q.put(None)
         threading.Thread(target=pump, daemon=True, name="meshpool-lo-reader").start()
-        first = self._read(START_S + 10)
+        first = self._read(wait + 10)
         if not first or not first.get("ready"):
             self._stop()
             raise ConvertError("the LibreOffice session did not start: " + str((first or {}).get("error", "no answer")))
@@ -234,9 +265,17 @@ class Session:
             raise ConvertError("the LibreOffice session stopped answering")
         self._arm_idle()
         if not rep.get("ok"):
-            raise ConvertError(str(rep.get("error") or "conversion failed"))
+            err = str(rep.get("error") or "conversion failed")
+            if _BROKEN_LINK.search(err):
+                self._stop()                             # the worker lost LibreOffice: the next call starts afresh
+            raise ConvertError(err)
         self.jobs += 1
 
+
+# the worker's own connection to LibreOffice is gone (LibreOffice crashed or quit under it): every
+# job would fail the same way while both processes still run, so the session is replaced instead
+_BROKEN_LINK = re.compile(r"DisposedException|Binary URP bridge|already disposed|connection (?:was )?(?:lost|closed|"
+                          r"reset)|Broken pipe", re.I)
 
 _SESSIONS: dict = {}
 _LOCK = threading.Lock()

@@ -128,6 +128,27 @@ def keep_bytecode_out_of_the_app() -> None:
         sys.dont_write_bytecode = True
 
 
+_LO_GATE_STARTED = False
+
+
+def _clear_lo_quarantine_soon() -> None:
+    """The bundled LibreOffice is on PATH (front_dirs), so the agent's shell may run `soffice` before meshpool ever
+    converts a file: take a download's quarantine flag off it now, in the background (lo_run.mac_gate)."""
+    global _LO_GATE_STARTED
+    if _LO_GATE_STARTED:
+        return
+    _LO_GATE_STARTED = True
+
+    def run():
+        try:
+            from meshpool_harness import office_runtime
+            office_runtime.find_soffice()
+        except Exception:  # noqa: BLE001 - never in the way of starting the app
+            pass
+    import threading
+    threading.Thread(target=run, daemon=True, name="meshpool-lo-gate").start()
+
+
 def use_bundled_tools() -> None:
     """Put the bundled Node and Git first on this process's PATH, so every child (the agents' shell, the Node agents,
     `git` called by name anywhere in Meshpool, MCP servers started with npx) gets Meshpool's own. Idempotent. Only in
@@ -137,6 +158,8 @@ def use_bundled_tools() -> None:
     front = front_dirs()
     cur = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p and p not in front]
     os.environ["PATH"] = os.pathsep.join(front + cur)
+    if sys.platform == "darwin":
+        _clear_lo_quarantine_soon()
     # The agents' shell finds Meshpool's own Python through config.python_shim_dir (never the app's python/bin
     # first: config.user_path); these name the rest. The speech model is a folder
     # faster-whisper loads directly (the skill's transcribe.py also tells the model hub client never to go online; that is

@@ -2869,9 +2869,8 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
     """{(sheet, cell): (formula text, value after a LibreOffice recalculation)} for every formula cell of a workbook;
     None when it cannot be done here (no LibreOffice, no openpyxl, a timeout)."""
     try:
-        import subprocess
         import openpyxl
-        from meshpool_harness import office_runtime
+        from meshpool_harness import lo_run, office_runtime
     except ImportError:
         return None
     exe = office_runtime.find_soffice()
@@ -2886,10 +2885,9 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         from meshpool_harness import lo_session          # the kept LibreOffice, else a one-off run
         made = lo_session.convert(exe, str(path), "xlsx", str(out), max(1, timeout), recalc=True)
         if made is None:
-            kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
             prof = Path(tmp) / "lo-profile"               # its own profile: never blocked by a LibreOffice already open
-            subprocess.run([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc", "--convert-to",
-                            "xlsx", "--outdir", str(out), str(path)], capture_output=True, timeout=max(1, timeout), **kw)
+            lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",   # clean env
+                                "--convert-to", "xlsx", "--outdir", str(out), str(path)], max(1, timeout))
             made = out / (Path(path).stem + ".xlsx")
         if not made.is_file():
             return None

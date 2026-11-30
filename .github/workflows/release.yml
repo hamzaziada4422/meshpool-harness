@@ -291,6 +291,9 @@ jobs:
           "$R/python/bin/python3" packaging/tool_health.py --app "$R/app" --version "$VER"
           # the pruned LibreOffice (packaging/lo_prune.py) must still draw a deck, recalculate a workbook and convert a document
           "$R/python/bin/python3" packaging/verify_lo_prune.py "$R/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice"
+          # ...and again in the environment the app really runs in: its launcher sets PYTHONHOME (and PYTHONPATH in app
+          # mode) for every child, which python3 called directly above does not (0.0.23: LibreOffice failed on real Macs)
+          PYTHONPATH="$R/app" "$T/Meshpool.app/Contents/MacOS/Meshpool" packaging/verify_lo_prune.py "$R/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice"
           # the pruned Hermes (bundled_tools.hermes_ignore) must still start its ACP adapter and finish a turn against a mock model
           "$R/python/bin/python3" packaging/verify_hermes_prune.py "$R/app/vendor/hermes"
           # the terminal command as a person types it after "Install the command line tool" (a link on PATH): a

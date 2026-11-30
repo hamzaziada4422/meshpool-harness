@@ -1316,19 +1316,11 @@ CONVERT_TIMEOUT = 300                         # seconds for one convert_document
 
 def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     """Run LibreOffice in its own process group (a console-less new group on Windows), so a timeout ends soffice and
-    the soffice.bin it starts, not only the launcher (which left soffice.bin holding the pipes open). Raises
-    TimeoutExpired once the whole tree is gone."""
-    kw = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", **kw)
-    try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        from meshpool_harness.agent.mcp import kill_tree
-        kill_tree(proc)
-        proc.kill()
-        proc.communicate()
-        raise
-    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+    the soffice.bin it starts, not only the launcher (which left soffice.bin holding the pipes open), in the clean
+    environment every LibreOffice run gets (lo_run.run_soffice). Raises TimeoutExpired once the whole tree is
+    gone."""
+    from meshpool_harness import lo_run
+    return lo_run.run_soffice(cmd, timeout)
 
 
 def _soffice() -> str | None:
@@ -1382,7 +1374,9 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                         "may be very large or damaged."), True
             made = Path(tmp) / (src.stem + "." + to)
             if r.returncode != 0 or not made.exists():
-                return f"LibreOffice could not convert {src.name}: {(r.stderr or r.stdout or '')[-500:]}", True
+                from meshpool_harness import lo_run
+                why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
+                return f"LibreOffice could not convert {src.name}: {why}", True
         key = (_scope(), str(src.resolve()), to)
         with _convert_lock(key):
             dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))

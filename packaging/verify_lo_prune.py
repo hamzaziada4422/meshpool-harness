@@ -292,6 +292,19 @@ def run(soffice: str, work: Path, files: dict[str, Path]) -> dict:
     step("xlsx recalc (forge validate_xlsx.recalc)", xlsx_recalc("forge", lambda: validate_xlsx.recalc(str(files["xlsx"]), str(out / "forge"))))
     step("docx -> pdf", docx_pdf)
     step("convert_document tool (docx -> pdf -> docx)", convert_tool)
+    # the kept LibreOffice (lo_session.py) is an optimisation: every step above passes without it, so it is reported,
+    # not required. "not used" under the Mac launcher's environment is what 0.0.23 shipped (lo_run.soffice_env)
+    try:
+        from meshpool_harness import lo_session
+        st = lo_session.stats().get(soffice)
+        why = ("" if st else "no Python with uno beside it" if lo_session.real_office(soffice)
+               and not lo_session.lo_python(soffice) else "not started")
+        print(f"  kept LibreOffice session: {st['starts']} start(s), {st['jobs']} job(s)" if st and st["jobs"]
+              else f"  kept LibreOffice session: not used ({why or 'no job ran in it'})", flush=True)
+        lo_session.close_all()
+        lo_session._SESSIONS.clear()
+    except Exception as e:  # noqa: BLE001 - a report line only
+        print(f"  kept LibreOffice session: unknown ({type(e).__name__}: {e})", flush=True)
     return res
 
 
