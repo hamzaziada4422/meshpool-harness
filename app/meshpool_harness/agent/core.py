@@ -83,7 +83,8 @@ WORK_TOOLS = BUILTIN + ["office_task"]
 PROJECT_FILES = ("MESHPOOL.md", "AGENTS.md", "CLAUDE.md")
 
 
-SCRATCH_RULE = ("\n\nPut scratch files (check scripts, repro copies, notes) in $TMPDIR, which is private to this task, "
+SCRATCH_RULE = ("\n\nPut scratch files (check scripts, check pictures and crops, repro copies, notes) in $TMPDIR, which "
+                "is private to this task, "
                 "never in a fixed /tmp path that another task could also be using. The user cannot see $TMPDIR: never "
                 "point them to a file there (a backup or a copy); Undo in meshpool takes a change back.")
 

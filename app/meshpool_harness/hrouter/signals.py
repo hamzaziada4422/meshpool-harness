@@ -92,7 +92,8 @@ FAMILY_WORDS = {
     "data": r"\b(analy[sz]e|analysis|dataset|csv|parquet|statistic\w*|regression|correlat\w*|cohort|segment\w*|"
             r"pivot|chart|plot|visuali[sz]\w*|dashboard|forecast\w*|trend|sql query|duckdb|kpis?|metrics)\b",
     "docs": r"\b(deck|slides?|powerpoint|pptx|presentation|spreadsheet|excel|xlsx|workbook|financial model|"
-            r"word doc\w*|docx|memo|report|proposal|letter|contract|pdf|one[- ]pager|brief)\b",
+            r"word doc\w*|docx|memo|report|proposal|letter|contract|pdf|one[- ]pager|one[- ]page (summary|brief|"
+            r"overview)|brief|exhibits?|infographics?)\b",
     "automation": r"\b(every (day|morning|week|monday|hour)|schedule\w*|remind me|each (day|week)|daily|weekly|"
                   r"when (a|an|new) .{0,30}(arrives|comes in|is added)|watch (the|this|my) folder|automat\w+)\b",
     "writing": r"\b(rewrite|rephrase|reword|proofread|polish|shorten|tighten|translate|tone|friendlier|more formal|"

@@ -396,12 +396,17 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     from engines.forge import select as SEL
     kw_ = dict(density=mode, fixed_pages=fixed, extra_facts=extra, data_expectations=expect or None, research=(options or {}).get("research"),
                design=design_mode(task, options), **look)
+    # One slide asked for ("Make a slide that shows the TAM, SAM and SOM"): that slide alone, no cover and no closing
+    # slide around it. Release report, Nov 2026: a live build of it planned a cover and two content slides.
+    one = slides == 1 and not fixed
+    wanted = 1 if one else max(slides, len(fixed) + 3)
+    brief_text = _brief(task, workdir, files)
+    if one:
+        brief_text += "\n\nOne slide only: no cover slide and no closing slide."
     if SEL.wanted() > 1:                                       # best of N builds, graded (MH_BEST_OF; off by default)
-        res = SEL.best_of(_brief(task, workdir, files), workdir, SEL.wanted(), build, client=client,
-                          slides_wanted=max(slides, len(fixed) + 3), **kw_)
+        res = SEL.best_of(brief_text, workdir, SEL.wanted(), build, client=client, slides_wanted=wanted, **kw_)
     else:
-        res = build(_brief(task, workdir, files), workdir, max(slides, len(fixed) + 3), client=client,
-                    task_id=task_id, **kw_)
+        res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)
     pptx = res["pptx"]
     failing = [k for k, v in res["rules"].items() if v == "fail"]
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
@@ -409,8 +414,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         from pptx import Presentation
         made = len(Presentation(pptx).slides)               # what is in the file, not what was planned
     except Exception:  # noqa: BLE001
-        made = max(slides, len(fixed) + 3)
-    answer = (f"Built {Path(pptx).name}: {made} slides in the forge design system ({mode} density), "
+        made = wanted
+    answer = (f"Built {Path(pptx).name}: {made} slide{'s' if made != 1 else ''} in the forge design system ({mode} density), "
               + (f"{nfin} of them computed from {Path(wbk).name} (football field, comps, DCF, statements), "
                  if nfin else "")
               + (f"{len(expect)} chart page{'s' if len(expect) != 1 else ''} computed from "

@@ -46,6 +46,12 @@ _AUDIENCE_SAID = re.compile(r"(?i)\baudience\s*[:=]|\bfor (?:the|my|our|a|an) [\
                             r"\bpartners?\b|\bregulators?\b|\bboss\b|\bmanager\b")
 _SLIDES = re.compile(r"(?i)(?<!\d)(\d{1,3})\s*[- ]?\s*(?:(?:slides?|pages?|folien|seiten|diapositiv\w*|p[aá]ginas?)\b|"
                      "\u5e7b\u706f\u7247|\u9875|\u9801|\u30b9\u30e9\u30a4\u30c9|\uc7a5)|\\bslides?\\s*[:=]\\s*(\\d{1,3})\\b")
+# One slide asked for in words: "Make a slide that shows the TAM, SAM and SOM", "one slide on hiring", "a single title
+# slide". Release report, Nov 2026: that request was briefed as a 10-slide deck. Not when a deck, a presentation or
+# slides (plural) are asked for, and not "slide 3" or "a slide-in".
+_ONE_SLIDE = re.compile(r"(?i)\b(?:a|an|one|single|1)\s+(?:(?!(?:the|this|that|my|our|your|to|for|on|in|of|from|with)\b)"
+                        r"[\w&'-]+\s+){0,3}?slide\b(?![\s-]*(?:#\s*)?\d)(?!-(?:in|out|over)\b)")
+_MANY = re.compile(r"(?i)\b(?:decks?|presentations?|slides|slideshows?|power ?points?|pptx)\b")
 _PAGES_ONLY = re.compile(r"(?i)(?:pages?|seiten|p[aá]ginas?|\u9875|\u9801)$")
 _THEME_SAID = re.compile(r"(?i)\b(?:theme|palette|colou?rs?|look|brand(?:ing)?|template|style)\s*[:=]|"
                          r"\b(?:our|my|the company'?s?|corporate) (?:brand|template|colou?rs?)\b|"
@@ -68,7 +74,14 @@ def slide_count(text: str) -> int | None:
         found.sort(key=lambda m: bool(m.group(1)) and bool(_PAGES_ONLY.search(m.group(0).strip())))
         if found:
             return min(int(found[0].group(1) or found[0].group(2)), 60)
-    return None
+    return 1 if one_slide(text) else None
+
+
+def one_slide(text: str) -> bool:
+    """The request asks for one slide in words ("Make a slide that shows ..."), not a deck."""
+    t = re.split(r"\n\nBrief: ", text or "")[0]
+    t = re.sub(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.(?:pptx?|potx|docx?|xlsx|pdf)\b", " ", t)   # file names are not asks
+    return bool(_ONE_SLIDE.search(t)) and not _MANY.search(t) and not _SLIDES.search(t)
 
 
 def _text(request: str, files=None) -> str:
@@ -117,7 +130,7 @@ def settled(request: str, files=None, fields: dict | None = None) -> dict:
     aud = bool(_given(fields, "audience") or _given(fields, "purpose") or _AUDIENCE_SAID.search(t)
                or any(re.search(rx, t, re.I) for _, rx, _ in AUDIENCES))
     dens = bool(_given(fields, "density") or _DENSITY_SAID.search(t))
-    n = bool(_given(fields, "slides") or _SLIDES.search(t))
+    n = bool(_given(fields, "slides") or _SLIDES.search(t) or one_slide(t))
     look = bool(_given(fields, "theme") or _THEME_SAID.search(t)
                 or any(str(f).lower().endswith((".potx", ".pptx")) and "template" in str(f).lower()
                        for f in files or [])

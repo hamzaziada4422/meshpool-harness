@@ -25,7 +25,9 @@ from meshpool_harness import assistant as A
 # too formal", "make sure it has a date"): a plain email request must not end with "Noted for next time".
 GATE = re.compile(r"(?i)\b(never|always|from now on|going forward|in future|by default|default to|hard no|"
                   r"i (?:prefer|always|never|hate|dislike)|stop (?:using|doing|putting|adding|writing|making)|"
-                  r"i told you)\b")
+                  r"i told you|i (?:already )?said|i asked you|"
+                  # "I don't want any gray text ever" (release report, Nov 2026: "ever" is not "never")
+                  r"(?:don'?t|do not|no|not)\b[^.!?\n]{0,60}\bever)\b")
 SYSTEM = """You keep a user's standing preferences. Read the user's message (and the reply it answers, for context).
 List only LASTING preferences about how this user wants work done that a future chat should follow: style, format,
 tone, defaults, things to always or never do. Not tasks, not facts about this one piece of work, not the content of

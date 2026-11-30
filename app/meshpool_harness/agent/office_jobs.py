@@ -317,6 +317,14 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
     only rewords an earlier finished build, once the chat has REBUILD_LIMIT builds of the engine, is not started:
     ("<earlier id>", "refused"; the text is refusal_text). X-04: a sales deck took 24.5 min for 1 request: 4 decks,
     3 engine runs."""
+    if engine == "slides":                    # a style rule the user set in this chat ("no gray text ever") goes into
+        try:                                  # every build of it, whatever the agent wrote (requested.py reads it)
+            from meshpool_harness import chat_rules as CR
+            line = CR.request_line(CR.for_chat(scope))
+            if line and line not in str(request or ""):
+                request = f"{request}\n{line}"
+        except Exception:  # noqa: BLE001
+            pass
     inputs = _inputs(paths)
     key = (scope, engine, _norm(request), inputs)
     now = time.time()

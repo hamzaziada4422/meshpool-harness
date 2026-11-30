@@ -32,8 +32,10 @@ _STRONG = {
 }
 # A general word: counts when the message asks for something to be made.
 _WEAK = {
-    "presentation": r"decks?|slides?|presentations?",
-    "document": r"documents?|doc|memos?|reports?|proposals?|one[- ]pagers?|briefs?|letters?|white ?papers?",
+    # "an exhibit" is a consulting slide; "Exhibit B to the agreement" is part of a contract, not a slide
+    "presentation": r"decks?|slides?|presentations?|exhibits?(?!\s+(?:[a-h]|\d{1,2}|[ivx]+|to)\b)",
+    "document": r"documents?|doc|memos?|reports?|proposals?|one[- ]pagers?|one[- ]page (?:summary|summaries|brief|"
+                r"briefs|overview)|briefs?|letters?|white ?papers?",
     "spreadsheet": r"spreadsheets?|workbooks?|financial models?|trackers?",
     "pdf": r"",
 }
@@ -163,6 +165,11 @@ def note(caps, harness: dict | None = None, direct: bool = False) -> str:
     caps = [c for c in caps if c in CAPS]
     if not caps:
         return ""
+    # Release report, Nov 2026: "Make a slide that shows the TAM, SAM, and SOM" came back as a PNG drawn with Python,
+    # with overlapping and gray text no check could see. A slide is a .pptx; a picture only when the user asks for one.
+    pic = (" A slide or deck is a .pptx, never a picture drawn with code (PIL, matplotlib, HTML). If the user asks "
+           "for an image of it, make the .pptx first, then export it with convert_document.") \
+        if "presentation" in caps else ""
     if direct:
         how = "; ".join(f"{CAPS[c][0]}: {DIRECT[c]}" for c in caps)
         return (SEP + f"[Meshpool] The user asks for {labels(caps)}. Write "
@@ -171,7 +178,7 @@ def note(caps, harness: dict | None = None, direct: bool = False) -> str:
                 "(reopen it; recalculate through LibreOffice headless only when computed values are asked for) "
                 "and say where it is. Do not answer that "
                 "you cannot, or hand over code to paste. For open details pick sensible defaults and say which. Fix "
-                "real defects only. If the message does not ask for a new file, ignore this note.")
+                "real defects only." + pic + " If the message does not ask for a new file, ignore this note.")
     how = "; ".join(f"{CAPS[c][0]}: {CAPS[c][1]}" for c in caps)
     return (SEP + f"[Meshpool] The user asks for {labels(caps)}. Make "
             + ("these files" if len(caps) > 1 else "this file")
@@ -179,8 +186,8 @@ def note(caps, harness: dict | None = None, direct: bool = False) -> str:
             "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "
             "the recommended defaults (make_deck: brief_ok=true; make_deck and make_spreadsheet: save_as with the "
             "user's file name) and say which; ask at most one question, only if "
-            "it changes the whole file. Fix real defects only; rebuild at most once. If the message does not ask "
-            "for a new file, ignore this note.")
+            "it changes the whole file. Fix real defects only; rebuild at most once." + pic + " If the message does "
+            "not ask for a new file, ignore this note.")
 
 
 def pick(caps, current: str, ranked: list[str], ready: dict) -> str | None:
