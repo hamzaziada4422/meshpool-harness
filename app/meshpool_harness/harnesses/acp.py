@@ -52,6 +52,78 @@ def _kill_group(proc) -> None:
         pass
 
 
+# ---------- an idle outside agent gives its helpers back (audit 0.0.23, B4) -------------------------------------------
+# Pi and Hermes start their own MCP servers (the office, assistant, web and browser servers, and the user's own): 4 or 5
+# processes per chat, kept while the chat stays open, so 8 chats meant 16 more helpers. A chat whose agent has been
+# idle for MH_HARNESS_PARK_S (default 120 s; 0 = never) ends the agent and its helpers; the next message starts it
+# again on the same session (Pi --continue, ACP session/load), as after a crash. An agent that still runs a command
+# of its own (anything that is not one of its MCP servers) is left alone.
+import weakref  # noqa: E402
+
+_IDLE: "weakref.WeakSet" = weakref.WeakSet()
+_IDLE_THREAD: list = []
+_HELPER_RX = re.compile(r"_mcp_server\b|connector_bridge|mcp[-_]server|server-[\w-]+@|/mcp\b|\bmcp\b", re.I)
+
+
+def park_after_s() -> float:
+    try:
+        return float(os.environ.get("MH_HARNESS_PARK_S") or C.read().get("MH_HARNESS_PARK_S") or 120)
+    except (TypeError, ValueError, OSError):
+        return 120.0
+
+
+def watch_idle(agent) -> None:
+    """Park this agent's process when it has been idle long enough (see park_idle)."""
+    if park_after_s() <= 0:
+        return
+    _IDLE.add(agent)
+    if not _IDLE_THREAD:
+        th = threading.Thread(target=_idle_loop, daemon=True, name="meshpool-harness-park")
+        _IDLE_THREAD.append(th)
+        th.start()
+
+
+def _idle_loop():
+    while True:
+        time.sleep(min(30.0, max(1.0, park_after_s() / 4)))
+        park_idle()
+
+
+def park_idle(now: float | None = None) -> int:
+    """End the process (and helpers) of every watched agent idle for park_after_s(). Returns how many were parked."""
+    limit = park_after_s()
+    if limit <= 0:
+        return 0
+    n = 0
+    for a in list(_IDLE):
+        try:
+            if a.park_if_idle(now or time.time(), limit):
+                n += 1
+        except Exception:  # noqa: BLE001 - one chat's agent must never stop the others being parked
+            pass
+    return n
+
+
+def only_helpers(proc) -> bool:
+    """Every process the agent started is one of its MCP servers (or their children): nothing of the user's runs."""
+    try:
+        import psutil
+        kids = psutil.Process(proc.pid).children()
+    except ImportError:
+        return False
+    except Exception:  # noqa: BLE001 - it is gone already
+        return True
+    for k in kids:
+        try:
+            if k.status() == psutil.STATUS_ZOMBIE:
+                continue
+            if not _HELPER_RX.search(" ".join(k.cmdline())):
+                return False
+        except psutil.Error:
+            continue
+    return True
+
+
 def _kill_tree(proc) -> None:
     """End a harness process and everything it started (commands, MCP servers)."""
     if not proc:
@@ -405,6 +477,8 @@ class ACPAgent:
         self._open_tools: dict[str, str] = {}          # started this turn, no tool_end yet: id -> label
         self._lock = threading.Lock()
         self._in_turn = False                  # Stop ends only requests made for a running turn
+        self._idle_since = None                # when the last turn ended (B4: the process is parked after a while)
+        self._park_lock = threading.Lock()
 
     # ---------- process + JSON-RPC ----------------------------------------------------------------------------
     def _emit(self, ev: dict):
@@ -1122,6 +1196,8 @@ class ACPAgent:
             self._emit({"type": "error", "text": str(over) + " Raise the limit in Settings or send a message to continue."})
             return ""
         self.budget_stopped = False
+        with self.__dict__.setdefault("_park_lock", threading.Lock()):
+            self._idle_since = None                      # a turn starts: never parked while it runs (B4)
         kt = getattr(self, "_kill_timer", None)
         if kt:
             kt.cancel()                                  # the sweep after a Stop must not hit this new turn's commands
@@ -1235,7 +1311,21 @@ class ACPAgent:
             self._emit({"type": "turn_end", "turn": dict(self._turn), "session": dict(self.usage),
                         "context": self.context})
             self.save()
+            self._idle_since = time.time()
+            watch_idle(self)
         return final
+
+    def park_if_idle(self, now: float, limit: float) -> bool:
+        """B4: idle for `limit` seconds with only its MCP servers running: end the process and its helpers. The next
+        message starts it again and reopens the same session (see _ensure_session)."""
+        with self.__dict__.setdefault("_park_lock", threading.Lock()):
+            p, since = self._p, getattr(self, "_idle_since", None)
+            if (p is None or p.poll() is not None or self._in_turn or since is None or now - since < limit
+                    or not only_helpers(p)):
+                return False
+            self._idle_since = None
+            self.close()
+            return True
 
     def _answer_in_words(self, final: str) -> str:
         """A final reply that is a raw command, tool markup, JSON or mostly a path is not an answer (Priya, round 3:
