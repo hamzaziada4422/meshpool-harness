@@ -241,3 +241,80 @@ def language_nudge(user_lang: str, reply_lang: str) -> str:
                 "reply again in the user's language. Keep its content, numbers and file names as they are.")
     return (f"[meshpool] The user writes in {user_lang}, and your reply is in {reply_lang}. Write the same reply "
             f"again in {user_lang}. Keep its content, numbers and file names as they are.")
+
+
+# ------------------------------------------------------------------ a reply that ends on an offer
+# p3 battery (real Work-mode turns, DeepSeek V4.1 Flash): after the turn's one nudge to act instead of offering, replies
+# still ended "one line back and I'll do it", "say the word", "When the file tools are back, ask me to ...". The answer
+# above such an ending stands on its own; the offer only asks the user for another round. As the turn's last step the
+# trailing sentences that only offer more work go from what is shown (the full reply stays in the run's turn.log).
+# A question the agent needs answered ("Which brand colours should the deck use, yours or the default navy?") stays,
+# and nothing in or after a code block is touched.
+_SENT = re.compile(r"(?<=[.!?])\s+(?=\S)")
+_CHOICE_Q = re.compile(r"(?i)^\W*(?:which|what|where|when|who|how|whose)\b|\bor\b|\beither\b")
+_CLAUSE = re.compile(r"[,;:]\s+")
+_SUBORDINATE = re.compile(r"(?i)^\W*(?:when|whenever|if|once|after|before|until|unless|as soon as|should|while|"
+                          r"since you|in case)\b")       # "When the file tools are back, ask me ...": no finding
+_KEEP_MIN = 40                       # what is left must say something: at least this many characters of prose
+
+
+def _needed_question(sent: str) -> bool:
+    s = sent.strip()
+    return s.endswith("?") and bool(_CHOICE_Q.search(s))
+
+
+def _ends_in_code(body: str) -> bool:
+    fences = re.findall(r"(?m)^[ \t]*(?:```|~~~)", body)
+    if len(fences) % 2:
+        return True                                       # an open code block runs to the end
+    last = [p for p in re.split(r"\n\s*\n", body) if p.strip()][-1:]
+    return bool(last) and bool(re.search(r"(?m)^[ \t]*(?:```|~~~)|^\s*\|", last[0]))
+
+
+def drop_trailing_offer(text: str, is_offer, most: int = 3) -> tuple[str, str]:
+    """(the reply without the sentences at its end that only offer more work, what was dropped). is_offer(sentence)
+    returns a regex match for an offer, or None. A sentence that carries a finding before its offer ("They are
+    indicative, not audit-grade, tell me if you have better numbers and I will rebuild") keeps the finding.
+    Unchanged when the reply ends in code or a table, when the last sentence is a question that needs the user's
+    answer, or when too little would be left."""
+    t = str(text or "")
+    body = t.rstrip()
+    if not body or _ends_in_code(body):
+        return text, ""
+    paras = re.split(r"(\n\s*\n)", body)
+    dropped: list[str] = []
+    for _ in range(most):
+        while paras and not paras[-1].strip():
+            paras.pop()
+        if not paras:
+            break
+        sents = _SENT.split(paras[-1].rstrip())
+        sent = sents[-1]
+        m = is_offer(sent)
+        whole = m is None and is_offer(re.sub(r"[*_`]", "", sent)) is not None
+        if (m is None and not whole) or _needed_question(re.sub(r"[*_`]", "", sent)):
+            break
+        pre = sent[:m.start()] if m is not None else ""
+        cut = list(_CLAUSE.finditer(pre))
+        lead = re.sub(r"[*_`#>]", " ", pre[:cut[-1].start()]) if cut else ""
+        if cut and len(lead.split()) >= 6 and not _SUBORDINATE.match(lead):
+            keep = pre[:cut[-1].start()].rstrip(" ,;:")           # a finding, then the offer: the finding stays
+            if keep.count("**") % 2:
+                keep += "**"
+            dropped.append(sent[cut[-1].end():].strip())
+            sents[-1] = keep + "."
+            paras[-1] = " ".join(sents)
+            break
+        dropped.append(sent.strip())
+        sents = sents[:-1]
+        if sents:
+            paras[-1] = " ".join(sents)
+            continue
+        paras.pop()
+    if not dropped:
+        return text, ""
+    kept = "".join(paras).rstrip()
+    prose = re.sub(r"[*_`#>\-\s]+", " ", kept).strip()
+    if kept.endswith(":") or len(prose) < _KEEP_MIN or not re.search(r"[.!?)\]\d%]$", kept.rstrip("*_ ")):
+        return text, ""
+    return kept, " ".join(reversed(dropped))
