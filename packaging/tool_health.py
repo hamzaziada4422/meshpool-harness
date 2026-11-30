@@ -496,6 +496,10 @@ def office(h: Health):
                                                     "slides": 2, "save_as": "engine-deck.pptx"}))
     h.mcp(S, "add_slides", lambda: job("add_slides", {"deck": "health.pptx", "request": "One slide on costs",
                                                       "slides": 1}))
+    # revise_slides on the health deck (the stand-in model makes no engine deck): it must answer, not crash
+    h.mcp(S, "revise_slides", lambda: expect_no_crash(m(S, "revise_slides", {"deck": "health.pptx",
+                                                                            "request": "No gray text on slide 1",
+                                                                            "slides": [1]}, want_ok=False)))
     sid = h.mcp_name(S, "office_job_status")
     if sid not in h.checked:
         h.mcp(S, "office_job_status", lambda: expect(m(S, "office_job_status", {"job_id": "no-such-job"},
