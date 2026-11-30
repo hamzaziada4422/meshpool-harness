@@ -767,7 +767,11 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
     plot = gf.chart.plots[0]
     try:
         if pr.get("gap") is not None and kind != "line":
-            plot.gap_width = max(30, min(300, int(pr["gap"])))
+            g, own = max(30, min(300, int(pr["gap"]))), plot.gap_width
+            # A few wide bars: the engine already set a sparse-chart gap (150 or more, as the library's own sparse
+            # charts use). A preset gap from a dense chart would leave fat bars and empty space (P20), so it may widen
+            # the gap but never narrow it there.
+            plot.gap_width = max(g, own) if own and own >= 150 else g
         if kind.startswith("stacked"):
             plot.overlap = 100
     except Exception:                                      # noqa: BLE001

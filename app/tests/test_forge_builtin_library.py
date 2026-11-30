@@ -202,3 +202,30 @@ def test_the_check_still_decides_nothing_in_the_data_folder_is_needed(tmp_path):
     from meshpool_harness import config as C
     LP.prefer([_process(5)])
     assert not (C.home() / "slide-library").exists()
+
+
+def test_a_library_preset_never_narrows_a_sparse_charts_gap(monkeypatch):
+    """With the built-in library on, a one-series column chart took the library's dense-chart gap (80) instead of the
+    engine's sparse-chart gap (220): fat bars and empty space, and the slide failed the P20 empty-space check. A preset
+    may widen a sparse chart's gap, never narrow it; a dense chart still takes the preset's gap."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    from engines.forge import library as L
+
+    def chart(gap):
+        prs = Presentation()
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        cd = CategoryChartData()
+        cd.categories = ["2023", "2024", "2025"]
+        cd.add_series("Revenue", (1, 2, 3))
+        gf = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, 0, Inches(6), Inches(4), cd)
+        gf.chart.plots[0].gap_width = gap
+        return sl, gf
+
+    for preset, engine, want in ((80, 220, 220), (260, 220, 260), (80, 100, 80)):
+        monkeypatch.setattr(L, "chart_presets", lambda kind, n, p=preset: [{"gap": p, "colors": []}])
+        sl, gf = chart(engine)
+        assert L.style_chart(sl, gf, "column", 1)
+        assert gf.chart.plots[0].gap_width == want, (preset, engine)
