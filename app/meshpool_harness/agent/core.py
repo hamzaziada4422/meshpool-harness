@@ -1549,6 +1549,38 @@ def _stopped_early(final: str) -> bool:
     return bool(_PROMISE.search(last_sentence))
 
 
+# Phase 2 (release report, Nov 2026): turns ended on "Two things worth deciding: ... Say the word and I will adjust
+# either." and "tell me a different share and I will redo that band", over work the agent could just do. A reply whose
+# last paragraphs offer more work instead of doing it is sent back once per turn (MH_FINISH_CHECK=0 turns it off).
+_OFFER_RX = re.compile(
+    r"\bsay the word\b"
+    r"|\b(?:two|three|a few|some|couple of) (?:things?|choices|decisions|options) (?:worth|you may want to|you might "
+    r"want to|to|left to|for you to) (?:decid|choos|consider|pick)"
+    r"|\b(?:want|would you like|do you want|should|shall)\b[^.?!\n]{0,40}?\b(?:me to|I)\b[^?!\n]{0,120}\?"
+    r"|\b(?:tell|let|give|send) me\b[^.!?\n]{0,140}?\b(?:and|so|then) I(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\bI (?:can|could) (?:also )?(?:change|adjust|redo|re-?do|update|add|fix|make|swap|switch|rebuild|resize|"
+    r"redraw|rework|tweak)\b[^.!?\n]{0,100}?\b(?:if you|in a minute|in minutes|should you|whenever you|on request)\b"
+    r"|\bif you(?:'d|\u2019d| would)? (?:like|want|prefer)\b[^.!?\n]{0,120}?\bI(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\b(?:happy|glad) to (?:adjust|change|add|redo|update|make|fix|tweak|rework)\b", re.I)
+
+
+def offers_instead(final: str) -> str:
+    """The sentence of a reply's last two paragraphs that offers the user more work instead of doing it ("Say the word
+    and I will adjust either", "want me to fix it?"), or "". """
+    paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
+    tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paras[-2:])
+    for sent in re.split(r"(?<=[.!?])\s+", tail):
+        if _OFFER_RX.search(sent):
+            return sent.strip()[:200]
+    return ""
+
+
+OFFER_NUDGE = ("[meshpool] Your reply ends by offering more work instead of doing it: \"{said}\". If the next step is "
+               "clear and part of what the user asked, do it now with the tools and say what you did. If it truly "
+               "needs the user's choice, ask one direct question. Otherwise end with the result and the assumptions "
+               "you made, with no offer.")
+
+
 _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review|test|fix|update|change|edit|move|"
              r"replace|copy|rename|delete|remove|add|build|re-?build|make|create|write|save|convert|render|search|find|"
              r"list|install|fetch|download|compare|apply|generate|draft|export|scan|load|try|retry|set|clean|tighten|"
@@ -5097,6 +5129,16 @@ class Agent:
                             "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
                             "not ask permission for work you were given. If you are truly finished or truly blocked, "
                             "say so plainly, without promising more.")})
+                        continue
+                    if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
+                            and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
+                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
+                            and not getattr(self, "reports_to_agent", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
+                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final)):
+                        g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
+                        self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
+                            said=offers_instead(final).replace('"', "'"))})
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()):

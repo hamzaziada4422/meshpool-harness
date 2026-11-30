@@ -1079,6 +1079,9 @@ class Session:
             clean = TC.display_safe(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
+        if t == "assistant" and "—" in str(ev.get("text") or ""):
+            from meshpool_harness import replytext as RT        # no em dashes in what the user reads (phase 2, item 6)
+            ev = dict(ev, text=RT.dashless(str(ev["text"])))
         offer = False
         if t == "assistant" and ev.get("text") and self._no_folder_chat():
             from meshpool_harness import nofolder as NF          # "run this in a session that has a shell": a plain
