@@ -1676,9 +1676,12 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     from . import chartforms as CF
     ds = [d for d in ([c["delta"]] if isinstance(c.get("delta"), dict) else []) + CF._as_list(c.get("deltas"))
           if isinstance(d, dict)]
-    if not ds:
+    brs = [b for b in CF._as_list(c.get("brackets")) if isinstance(b, dict)]
+    if not ds and not brs:
         return
-    d = ds[0]
+    # a bracket on a bridge is its change between two bars ("add a percentage bracket for the total change" came
+    # back as brackets, which a waterfall did not draw, and the reply said it was there: p3 battery)
+    d, arrow = (ds[0], True) if ds else (brs[0], False)
     cats = [str(v) for v in c["categories"]]
     j0 = CF._cat_index(cats, d.get("from", 0))
     j1 = CF._cat_index(cats, d.get("to", len(cats) - 1))
@@ -1694,11 +1697,16 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     yr = min(tops) - 0.32
     x0, x1 = G["cx"](j0), G["cx"](j1)
     ya, yb = G["y"](a) - 0.06, G["y"](b) - 0.06
-    CF._line(sl, x0, ya, x0, yr, "ov_DeltaArrow1", TC.TEXT_1, CF.DIFF_PT)
-    CF._line(sl, x0, yr, x1, yr, "ov_DeltaArrow2", TC.TEXT_1, CF.DIFF_PT)
-    ex, ey = head_chevron(sl, x1, yr, x1, yb, TC.TEXT_1, size=0.15, name="ov_Head_Delta")
-    CF._line(sl, x1, yr, ex, ey, "ov_DeltaArrow3", TC.TEXT_1, CF.DIFF_PT)
-    CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, "ov_DeltaLabel", prov, T["label"])
+    tag = "Delta" if arrow else "Bracket"
+    stem = "ov_DeltaArrow" if arrow else "ov_Bracket"
+    CF._line(sl, x0, ya, x0, yr, f"{stem}1", TC.TEXT_1, CF.DIFF_PT)
+    CF._line(sl, x0, yr, x1, yr, f"{stem}2", TC.TEXT_1, CF.DIFF_PT)
+    if arrow:
+        ex, ey = head_chevron(sl, x1, yr, x1, yb, TC.TEXT_1, size=0.15, name="ov_Head_Delta")
+    else:
+        ex, ey = x1, yb
+    CF._line(sl, x1, yr, ex, ey, f"{stem}3", TC.TEXT_1, CF.DIFF_PT)
+    CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, f"ov_{tag}Label", prov, T["label"])
 
 
 def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
@@ -1865,7 +1873,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]   # navy, the accent, grey: never three blues
     if kind == "waterfall":
         _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl])
-        want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas"))
+        want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
         G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
         if G is not None:
             prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]

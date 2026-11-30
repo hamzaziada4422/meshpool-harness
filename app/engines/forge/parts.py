@@ -158,9 +158,24 @@ def _arrow(c):
     c.end_x, c.end_y = int(ex * E), int(ey * E)
 
 
+def _words_fit(blocks, w, floor=FLOOR) -> list:
+    """Each block at a size its longest word fits the column at: a 0.9 in roadmap column broke "validation" into
+    "validati / on" and "Resourcing" into "Resourcin / g" at 16 pt (p3 battery timeline). Never under `floor`."""
+    out = []
+    for b in blocks:
+        words = re.findall(r"\S+", _plain(b.get("text") or ""))
+        z = b.get("size") or R.T["body"]
+        if words:
+            longest = max(words, key=lambda t: R._need_w(t, z, bool(b.get("bold"))))
+            while z > floor and R._need_w(longest, z, bool(b.get("bold"))) > 0.95 * w:
+                z -= 0.5
+        out.append(dict(b, size=z) if z != b.get("size") else b)
+    return out
+
+
 def _fit_trim(blocks, w, h, s, what, ctx=None, n=None, floor=FLOOR):
     """Fit at or above `floor`; drop trailing lines that still do not fit and note them."""
-    bl, dropped = R._trim_to_fit(blocks, w, h, floor)
+    bl, dropped = R._trim_to_fit(_words_fit(blocks, w, floor), w, h, floor)
     if dropped:
         R._cut_note(s if s is not None else {}, dropped)
         if ctx is not None:
@@ -748,7 +763,11 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
         if all(R._need(bl, cw) <= 0.8 * avail for bl in grown):
             cols_ = grown
             break
-    used = max(R._need(bl, cw) for bl in cols_) if cols_ else 0.0
+    ratio = min([f_["size"] / b_["size"] for bl in cols_ for b_, f_ in zip(bl, _words_fit(bl, cw)) if b_.get("size")]
+                + [1.0])
+    if ratio < 1:                                         # every column one step down together, the hierarchy kept,
+        cols_ = [[dict(b_, size=max(FLOOR, round(b_["size"] * ratio * 2) / 2)) for b_ in bl] for bl in cols_]
+    used = max(R._need(bl, cw) for bl in cols_) if cols_ else 0.0   # until the longest word of each fits its column
     rule_h = min(avail, used + 0.5)                       # the rules end a little under the longest column
     for j, m in enumerate(ms):
         cx = x + j * (cw + gap)

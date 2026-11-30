@@ -213,3 +213,26 @@ def test_an_office_tool_that_saved_the_deck_is_progress():
     assert g["np"] == 1
     A.Agent._track_progress(me, [call("read_document")], ["# deck.pptx"], g)
     assert g["np"] == 2
+
+
+def test_a_bracket_on_a_waterfall_is_drawn(tmp_path):
+    """Item 3, run 2: the revision wrote the total change as "brackets" (not "delta"); the waterfall drew nothing and
+    the reply said the bracket sat on the chart."""
+    s = _bridge()
+    s["chart"]["brackets"] = [{"from": "2024 revenue", "to": "2025 revenue", "label": "+30 | +25%"}]
+    out = tmp_path / "b.pptx"
+    R.render([s], str(out))
+    names = {sh.name: sh for sh in Presentation(str(out)).slides[0].shapes}
+    assert names["ov_BracketLabel"].text_frame.text == "+30 | +25%"
+    assert {"ov_Bracket1", "ov_Bracket2", "ov_Bracket3"} <= set(names)
+
+
+def test_a_narrow_column_never_breaks_a_word():
+    """Item 5, run 2: a five-milestone roadmap in half the slide broke "validation" into "validati / on" and
+    "Resourcing" into "Resourcin / g" at 16 pt."""
+    bl = [{"text": "Kickoff and market validation", "size": 16, "bold": True},
+          {"text": "Resourcing committed by Month 8", "size": 14}]
+    got = PT._words_fit(bl, 0.82)
+    assert all(R._need_w(w_, b["size"], bool(b.get("bold"))) <= 0.95 * 0.82
+               for b in got for w_ in b["text"].split())
+    assert got[0]["size"] < 16 and PT._words_fit(bl, 4.0) == bl
