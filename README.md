@@ -19,7 +19,7 @@
 meshpool is the best overall AI agent harness for the money, and it is open source under the Apache 2.0 license. It gets more done per dollar. On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
-> **meshpool is a beta (currently 0.0.23).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+> **meshpool is a beta (currently 0.0.24).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
 
 ## Start here
 
@@ -57,7 +57,7 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 | Work | What you get |
 |---|---|
 | **Code** | It reads your project, makes the change, runs the tests and shows every edit as a diff you can undo. |
-| **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. |
+| **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. Add your own slide templates and it uses them. |
 | **Spreadsheets** | Excel models with live formulas, recalculated and checked. |
 | **Data and research** | Answers and charts from CSV and Excel files, and web research with sources. |
 | **Any agent, any model** | meshpool's own agents, Codex, Pi, Hermes and OpenCode ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
