@@ -1647,6 +1647,9 @@ def grid_fallback(s: dict) -> dict:
             if st["items"]:
                 keep.append({"type": "stats", "heading": p.get("heading"), "items": st["items"]})
                 continue
+            _note(s, f"part {i}: a chart that could not be drawn was left out ({'; '.join(part_errors(p, i))})")
+            continue                                       # its strings as bullets read "2025 / 2032 / Provider
+                                                           # revenue / arrow" (p3 battery): never a list of its keys
         words = _strings(p, [])
         if p.get("heading") and words and words[0] == p["heading"]:
             words = words[1:]

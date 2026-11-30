@@ -319,3 +319,14 @@ def test_p20_flags_a_lone_takeaway_over_an_empty_third(tmp_path):
         res = validate(str(out), load_rules(), render=True)
         got = [f for f in res["failures"] if f["rule"] == "P20" and f.get("check") == "lopsided"]
         assert bool(got) == bad, res["failures"]
+
+
+def test_a_chart_that_cannot_be_drawn_never_becomes_a_list_of_its_keys():
+    """Item 2, run 2: a chart part came out as bullets "2025 / 2032 / Provider revenue / 2032 / arrow / 2025"."""
+    s = {"archetype": "grid", "title": "A gap", "parts": [
+        {"type": "chart", "heading": "Provider revenue, USD m",
+         "chart": {"kind": "column", "series": [{"name": "Provider revenue", "values": [410, 1260]}],
+                   "cagr": {"from": "2025", "to": "2032", "style": "arrow"}}},
+        {"type": "callout", "text": "The gap is structural"}]}
+    out = PT.grid_fallback(s)
+    assert [p["type"] for p in out["parts"]] == ["callout"]
