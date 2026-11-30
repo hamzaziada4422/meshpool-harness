@@ -161,11 +161,17 @@ def prewarm() -> None:
     the version probes of the bundled programs (a first run of each, which macOS also checks), the imports behind the
     computer use check (pyobjc), the model profiles, the skill list and the agent list. Each part is cached where it
     is used, so /api/settings, /api/skills and /api/harnesses then answer from memory. Never raises."""
-    for part in (lambda: C.system_check(probe=False), _prewarm_skills, lambda: A.harness_info()):
+    for part in (lambda: C.system_check(probe=False), _prewarm_skills, lambda: A.harness_info(), _measure_size):
         try:
             part()
         except Exception:  # noqa: BLE001 - only a head start: the request does the work itself if this failed
             pass
+
+
+def _measure_size() -> None:
+    """The data folder's size, for the one-time prompt when it passes about 2 GB (at most once a day)."""
+    from meshpool_harness.ui import settings_v2 as SV
+    SV.measure_size()
 
 
 def _prewarm_skills() -> None:
@@ -184,7 +190,15 @@ def get_settings() -> dict:
             "native": NATIVE[0], "platform": sys.platform, "shells": W.shells(), "terminal": PT.info(), "user_home": str(Path.home()),
             "has_key": bool(PV.key()), "key_name": PV.key_name(),
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
-            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()}}
+            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()}, "storage_notice": _storage_notice()}
+
+
+def _storage_notice():
+    try:
+        from meshpool_harness.ui import settings_v2 as SV
+        return SV.size_notice()
+    except Exception:  # noqa: BLE001 - a notice must never break the settings
+        return None
 
 
 def save_settings(body: dict) -> dict:
@@ -1374,6 +1388,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, SV.storage())
                 if b.get("action") == "free":                      # only what the user ticked and confirmed
                     return self._send(200, SV.free_space(b.get("parts") or [], int(b.get("days") or 0)))
+                if b.get("action") == "size_notice_seen":           # the one-time "data folder is large" prompt
+                    return self._send(200, SV.size_notice_seen())
                 if b.get("action") == "keep_days":
                     return self._send(200, SV.set_keep_days(int(b.get("days") or 0)))
                 if b.get("action") == "checkpoint_limit":

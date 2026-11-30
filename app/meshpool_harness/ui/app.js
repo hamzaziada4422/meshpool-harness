@@ -4047,6 +4047,15 @@ function renderUpdBar() {
   else if (u?.ok && u.newer) { bar.hidden = false; bar.dataset.act = "about"; bar.innerHTML = `<span class="dot"></span>meshpool ${esc(u.latest || "")} is available<span class="go">Update</span>`; }
   else bar.hidden = true;
 }
+/* The data folder passed about 2 GB and nothing cleans it: ask once (either answer is final), offering Keep chat files
+   for in Settings, Your data. */
+async function storageNotice() {
+  const n = S.settings?.storage_notice; if (!n || $(".scrim")) return;
+  const go = await ask({title: `meshpool's data folder is ${fmtBytes(n.bytes)}`, text: "Old chats and their files can be deleted on their own. Choose how long to keep them in Settings, Your data. Pinned and open chats always stay.", ok: "Choose", cancel: "Not now"});
+  post("/api/data", {action: "size_notice_seen"}).catch(() => {});
+  S.settings.storage_notice = null;
+  if (go) openSettings("data");
+}
 async function bootId() {
   try { const r = await fetch("/healthz", {cache: "no-store"}); if (r.ok) return (await r.json()).boot || null; } catch (e) {}
   return null;
@@ -4156,6 +4165,7 @@ async function restartApp(bootBefore) {
   if (!S.settings.ready) showOnboarding();
   else {
     loadModels().then(renderBar);
+    if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
     if (!store("onbDone") && get0("MH_ONBOARDED") !== "1" && !S.threads.some(t => !t.terminal)) { if (store("onbStep") === 3 || store("onbStep") === 2) { if (store("onbStep") === 2) { permStep(); } else { const o = Object.assign(document.createElement("div"), {className: "onb", id: "onb"}); document.body.appendChild(o); setupStep(o); } } else if (!store("permsAsked")) permStep(); }
     // 21. a thread waiting for the user's OK opens straight away after a restart
