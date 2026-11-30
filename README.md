@@ -18,6 +18,16 @@ meshpool runs on your own computer, with any model on the meshpool endpoint, you
 > [!NOTE]
 > **meshpool is a beta (currently 0.0.23).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
 
+## Start here
+
+| If you want to | Read |
+|---|---|
+| Install the app or the terminal command | [Install](#install), then the [setup guide](docs/SETUP.md) |
+| Use your own model or key | [Providers](docs/PROVIDERS.md) and [connecting a model](docs/setup/connecting-a-model.md) |
+| Know what changed | [Release history](docs/RELEASE_HISTORY.md) |
+| Check the numbers below | [Benchmarks](docs/BENCHMARKS.md) and the raw rows in [docs/results](docs/results) |
+| Build it yourself | [Building](docs/BUILDING.md) and [releasing](docs/RELEASING.md) |
+
 ## Install
 
 | Computer | Download |
@@ -41,12 +51,14 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 
 ## What it does
 
-- **Code:** reads your project, makes the change, runs the tests and shows every edit as a diff you can undo.
-- **Office work:** reads, edits and creates Word, Excel (live formulas), PowerPoint and PDF files, and checks each one before you get it.
-- **Data and research:** answers and charts from CSV and Excel files, and web research with sources.
-- **Any agent, any model:** meshpool's own agents, Codex, Pi, Hermes and OpenCode ([providers](docs/PROVIDERS.md)), 58 connectors and any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents.
-- **Optional OCR** for scanned PDFs and pictures: `pip install rapidocr onnxruntime` in the Python meshpool uses.
-- **In other apps:** Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md), not yet checked in those apps).
+| Work | What you get |
+|---|---|
+| **Code** | It reads your project, makes the change, runs the tests and shows every edit as a diff you can undo. |
+| **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. |
+| **Spreadsheets** | Excel models with live formulas, recalculated and checked. |
+| **Data and research** | Answers and charts from CSV and Excel files, and web research with sources. |
+| **Any agent, any model** | meshpool's own agents, Codex, Pi, Hermes and OpenCode ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
+| **Other apps** | Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md)). |
 
 <p align="center">
   <picture>
@@ -54,6 +66,14 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
     <img src="docs/screenshots/home.png" alt="meshpool: a new chat in Work mode, with starters for documents, spreadsheets, decks and research" width="900">
   </picture>
 </p>
+
+## How it works
+
+1. **Pick.** In Auto, meshpool picks the agent that suits each request and sizes the effort to it. Your model stays the one you chose.
+2. **Do.** It works in the folder you give it and asks before anything risky. Your files stay on your computer.
+3. **Check.** Code gets its tests run. Office files are opened, measured and checked: layout, overlaps, contrast, formulas and numbers that must add up.
+4. **Say what it checked.** A check that could not run is shown as not checked, with the reason. It is never passed off as fine.
+5. **Show.** Every edit is a diff you can undo, with the cost of the chat and the day.
 
 ## How it compares with Codex
 
@@ -73,9 +93,17 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 - **Where Codex is ahead.** Codex solved one more OfficeBench task (12 vs 11) and one more eval-set coding task (145 vs 144), and was faster on decks (1.31x), OfficeBench (1.20x) and the eval set (1.03x).
 - **Raw data** and method: [docs/results](docs/results) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
+## Honest limits
+
+- **It is a beta.** Things break. **Report this** next to an error opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+- **Not signed by Apple or Microsoft yet.** Your computer asks you to confirm it once.
+- **The download is large,** because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
+- **OCR is optional.** For scanned PDFs and pictures, run `pip install rapidocr onnxruntime` in the Python meshpool uses.
+- **`meshpool acp` has not been checked** in Zed, JetBrains or T3 Code yet.
+- **The benchmarks** use one model (DeepSeek V4.1 Flash) and public samples of some suites. Read the losses as well as the wins.
+
 ## More
 
-- [What's new](docs/RELEASE_HISTORY.md) in each release.
 - **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs, and bring the Git, pull request and CI panels to the terminal app.
-- **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`. See [building](docs/BUILDING.md) and [releasing](docs/RELEASING.md).
+- **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
 - **Credits:** meshpool bundles open-source software under its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The meshpool name and logo belong to meshpool.
