@@ -1569,6 +1569,8 @@ _OFFER_RX = re.compile(
     # "send it and I'll re-cut the numbers"; "If you send me four photos, I'll drop them in"; "Swapping in your real
     # dates is a quick change if you want it"; "I'll leave it unless you want it looked at"
     r"|\bone (?:line|word|message) back\b"
+    r"|\b(?:tell|let) me (?:which|what|if|whether)\b[^.!?\n]{0,60}?\band (?:it's|it is|it will be|that's|we're) "
+    r"(?:done|sorted|fixed|handled)\b"
     r"|\b(?:ask|tell) me to\b[^.!?\n]{0,160}?\b(?:and|then) I(?:'ll|\u2019ll| will| can)\b"
     r"|\bsay (?:which|so|the one|yes)\b[^.!?\n]{0,80}?\bI(?:'ll|\u2019ll| will| can| could)\b"
     r"|\b(?:things?|options?|changes?) I (?:could|can) (?:offer|do|make)\b"

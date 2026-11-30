@@ -38,6 +38,9 @@ MISSED = [
     "Swapping in your real dates, names and owners is a quick change if you want it.",
     # r1 item 2, turn 2
     "It is cosmetic and I'll leave it unless you want it looked at.",
+    # the re-run, item 3 turn 2
+    "I'd suggest I fix it directly by shortening the title to a single line, or by dropping the subtitle, tell me "
+    "which and it's done.",
 ]
 
 

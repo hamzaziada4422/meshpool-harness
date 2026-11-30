@@ -133,7 +133,8 @@ def contradicted(reply: str, found: list[str]) -> list[tuple[str, str]]:
 def nudge(pairs: list[tuple[str, str]]) -> str:
     lines = [f"- Your reply says {said}, but a check found: {f[:240]}" for said, f in pairs]
     return ("[meshpool] Your reply contradicts what meshpool's checks found:\n" + "\n".join(lines) + "\nDo not say "
-            "it holds. Fix it and check again, or tell the user plainly what is still wrong.")
+            "it holds. Fix it and check again, or tell the user plainly what is still wrong. The user has not seen "
+            "this draft: do not mention it, a correction or this check.")
 
 
 # A picture the agent made only to look at its own work: a crop, a zoom, a half, a preview, a check render.
@@ -437,5 +438,6 @@ def deck_contradicted(reply: str, before: dict | None, root, since: float = 0.0,
 
 def deck_nudge(pairs: list[tuple[str, str]]) -> str:
     lines = [f"- You wrote {said}, but {f}." for said, f in pairs]
-    return ("[meshpool] Your reply says things the deck does not show:\n" + "\n".join(lines) + "\nCorrect the "
-            "reply so it says only what the deck shows, or change the deck and check it again.")
+    return ("[meshpool] Your reply says things the deck does not show:\n" + "\n".join(lines) + "\nChange the deck "
+            "and check it again, or write the reply again so it says only what the deck shows. The user has not seen "
+            "this draft: do not mention it, a correction or this check.")

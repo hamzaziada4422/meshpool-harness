@@ -71,6 +71,7 @@ def test_a_change_claimed_on_a_slide_that_did_not_change_is_caught(tmp_path):
     assert "now sit nested" in got[0][0]
     nudge = CL.deck_nudge(got)
     assert nudge.startswith("[meshpool]") and "—" not in nudge
+    assert "has not seen this draft" in nudge      # re-run: replies opened "Correcting what I said before."
 
 
 def test_a_change_that_happened_is_not_flagged(tmp_path):
