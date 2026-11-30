@@ -14,6 +14,7 @@ from pathlib import Path
 
 from meshpool_harness import assistant as AS
 from meshpool_harness import config as C
+from meshpool_harness import fsio
 from meshpool_harness.core import http as _mhttp
 
 BILLING_URL = "https://meshpool.ai/auth/signin"    # where keys, billing and accounts are managed (never the chat site)
@@ -399,6 +400,68 @@ def _inside(home: Path, pid: str) -> bool:
         return True
     except (OSError, ValueError):
         return False
+
+
+# ---------- a large data folder: one prompt to set how long chats are kept (audit 0.0.23, retention) --------------------
+# The default keeps everything, so data folders grow (4.7 GB on one Mac, 1.9 GB of it chat history). When the folder
+# passes about 2 GB (MH_SIZE_NOTICE_GB) and nothing is set to clean it, the app asks once, offering "Keep chat files
+# for". The size is measured in the background at most once a day, never while a page waits for it.
+SIZE_NOTICE_GB = 2.0
+
+
+def _size_file() -> Path:
+    return C.home() / "storage-notice.json"
+
+
+def _size_state() -> dict:
+    try:
+        d = json.loads(_size_file().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _size_threshold() -> int:
+    try:
+        gb = float(os.environ.get("MH_SIZE_NOTICE_GB") or C.read().get("MH_SIZE_NOTICE_GB") or SIZE_NOTICE_GB)
+    except (TypeError, ValueError, OSError):
+        gb = SIZE_NOTICE_GB
+    return int(gb * 1024 ** 3)
+
+
+def measure_size(now: float | None = None, max_age: float = 86400) -> dict:
+    """Measure the data folder (at most once per max_age) and remember it. Runs on a background thread."""
+    now = time.time() if now is None else now
+    st = _size_state()
+    if now - float(st.get("t") or 0) < max_age:
+        return st
+    st.update(bytes=_du(C.home()), t=now)
+    try:
+        fsio.atomic_write_json(_size_file(), st, fsync=False)
+    except OSError:
+        pass
+    return st
+
+
+def size_notice() -> dict | None:
+    """{bytes, folder} when the data folder passed the threshold, nothing cleans it yet (Keep chat files for is "keep
+    everything") and the prompt was not answered before; else None. Reads only the remembered size."""
+    st = _size_state()
+    if st.get("seen") or _int_setting("MH_KEEP_DAYS") > 0 or _size_threshold() <= 0:
+        return None
+    n = int(st.get("bytes") or 0)
+    return {"bytes": n, "folder": str(C.home())} if n >= _size_threshold() else None
+
+
+def size_notice_seen() -> dict:
+    """The prompt was answered (either way): it is not shown again."""
+    st = _size_state()
+    st["seen"] = time.time()
+    try:
+        fsio.atomic_write_json(_size_file(), st, fsync=False)
+    except OSError:
+        pass
+    return {"ok": True}
 
 
 def _int_setting(k: str) -> int:

@@ -64,6 +64,18 @@ def test_picks_newest_stable_and_skips_prereleases_and_drafts(monkeypatch):
     assert v["ok"] and v["newer"] and v["tag"] == "v0.3.0" and v["prerelease"] is False
 
 
+def test_an_up_to_date_copy_names_its_own_release(monkeypatch):
+    """Audit 0.0.23, R3: /api/update/check said "tag": "" and "assets": [] on the latest version."""
+    _fake_releases(monkeypatch, [_rel("v0.1.0"), _rel("v0.0.9")])
+    v = U.check(force=True)
+    assert v["ok"] and not v["newer"] and v["latest"] == "0.1.0"
+    assert v["tag"] == "v0.1.0" and [a["name"] for a in v["assets"]] == ["Meshpool-Setup.exe", "SHA256SUMS.txt"]
+    assert v["url"] == "u"
+    monkeypatch.setattr(U.MH, "__version__", "0.1.1")             # a build no release matches: nothing to name
+    v = U.check(force=True)
+    assert not v["newer"] and v["tag"] == "" and v["assets"] == []
+
+
 def test_release_without_sha256sums_is_not_offered(monkeypatch):
     _fake_releases(monkeypatch, [_rel("v0.2.0", sums=False)])
     v = U.check(force=True)

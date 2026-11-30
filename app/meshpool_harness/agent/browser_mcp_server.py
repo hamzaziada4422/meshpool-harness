@@ -344,8 +344,10 @@ class Browser:
         headless = kw.pop("headless")
         args = ["--no-first-run", "--no-default-browser-check", "--window-size=1280,900"]
         if kw.get("channel") or kw.get("executable_path"):
-            return self.pw.chromium.launch_persistent_context(str(prof), headless=headless, no_viewport=True,
-                                                              args=args, **kw)
+            ctx = self.pw.chromium.launch_persistent_context(str(prof), headless=headless, no_viewport=True,
+                                                             args=args, **kw)
+            BU.guard_browsers()                     # ends with this server, however it ends (N4)
+            return ctx
         return BU.launch_chromium(self.pw, headless=headless, user_data_dir=prof, no_viewport=True, args=args)
 
     def _launch_meshpool(self, headless: bool, own: bool):
@@ -862,7 +864,12 @@ def _exit_cleanly():
 
 def _prewarm():
     """Source and terminal installs: fetch Chromium in the background as the server starts, so the first page the agent
-    opens does not wait on a download (which would run past the call's time limit on a slow connection)."""
+    opens does not wait on a download (which would run past the call's time limit on a slow connection). First, end
+    browsers an earlier crash left with no parent (N4)."""
+    try:
+        BU.reap_orphans()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from meshpool_harness import bundled
         if bundled.packaged() or BU.mode() != "meshpool" or BU.find_playwright_chromium():
@@ -873,9 +880,22 @@ def _prewarm():
         pass
 
 
+def _watch_parent(every: float = 2.0):
+    """The app that started this server is gone (this process was handed to launchd or init) but stdin did not close,
+    for example because a helper of the app still holds it: close the browser and exit, instead of running on."""
+    first = os.getppid()
+    while True:
+        time.sleep(every)
+        if os.getppid() != first:
+            _close_for_exit(5)
+            os._exit(0)
+
+
 def main():
     _fix_type_args()
     _exit_cleanly()
+    if os.name != "nt":
+        threading.Thread(target=_watch_parent, daemon=True, name="parent-watch").start()
     _start_live()
     threading.Thread(target=_prewarm, daemon=True).start()
     serve("meshpool-browser", TOOLS, instructions="Use browser_open, then act on the [eN] numbers from the snapshot.")

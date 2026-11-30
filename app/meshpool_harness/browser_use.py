@@ -164,6 +164,8 @@ def chromium_roots(platform: str | None = None, env: dict | None = None, home: s
     platform = platform or sys.platform
     env = os.environ if env is None else env
     home = home or os.path.expanduser("~")
+    if bundled is None and _bundled_browsers() and find_chromium_in(_bundled_browsers(), platform):
+        return [_bundled_browsers()]      # the packaged app uses only its own Chromium, never a cached second copy (N4)
     roots = [bundled if bundled is not None else _bundled_browsers()]
     if env.get("PLAYWRIGHT_BROWSERS_PATH") and env["PLAYWRIGHT_BROWSERS_PATH"] != "0":
         roots.append(env["PLAYWRIGHT_BROWSERS_PATH"])
@@ -245,6 +247,7 @@ def launch_chromium(pw, headless: bool = True, user_data_dir=None, **kw):
                 got = pw.chromium.launch(headless=headless, **opts, **kw)
             LAST_LAUNCH.clear()
             LAST_LAUNCH.update(opts)                 # which one started (packaging/smoke.py checks it is the app's own)
+            guard_browsers()                         # it ends with this process, however this process ends (N4)
             return got
         except Exception as e:  # noqa: BLE001 - the next one may work (missing libraries, another revision)
             last = e
@@ -255,9 +258,164 @@ def launch_chromium(pw, headless: bool = True, user_data_dir=None, **kw):
         # (any other error that merely mentioned "channel" used to land here and asked for it, audit 0.0.21 B7)
         LAST_LAUNCH.clear()
         if user_data_dir is not None:
-            return pw.chromium.launch_persistent_context(str(user_data_dir), headless=headless, **kw)
-        return pw.chromium.launch(headless=headless, **kw)
+            got = pw.chromium.launch_persistent_context(str(user_data_dir), headless=headless, **kw)
+        else:
+            got = pw.chromium.launch(headless=headless, **kw)
+        guard_browsers()
+        return got
     raise ChromiumNotStarted(not_started_message(tried))
+
+
+# ---------- no Chromium outlives the process that started it (audit 0.0.23, N4) ----------------------------------------
+# Playwright starts each browser as the leader of a process group of its own (detached), so ending the browser server's
+# group (agent/mcp.py kill_tree) or a crash of the app never reached it: "Chrome for Testing" trees were left running
+# with no parent, one for 17 hours. Every browser this process starts is handed to a guard: a tiny shell in a session
+# of its own that holds the read end of a pipe only this process writes to. When this process ends, however it ends
+# (a clean exit, SIGKILL, a crash), the pipe closes and the guard ends each browser's whole process group.
+_GUARD_SH = r"""
+pgs=" "
+while IFS= read -r l; do
+  case "$l" in
+    +*) pgs="$pgs${l#+} " ;;
+    -*) pgs=$(printf '%s' "$pgs" | sed "s/ ${l#-} / /") ;;
+  esac
+done
+for g in $pgs; do kill -TERM "-$g" 2>/dev/null; done
+sleep 2
+for g in $pgs; do kill -KILL "-$g" 2>/dev/null; done
+"""
+_GUARD: dict = {"p": None, "pgids": set(), "owner": 0}
+_BROWSER_NAME = re.compile(r"chrom|headless_shell|msedge|brave", re.I)
+
+
+def _guard_lock():
+    import threading
+    lk = _GUARD.get("lock")
+    if lk is None:
+        lk = _GUARD.setdefault("lock", threading.Lock())
+    return lk
+
+
+def _is_browser(proc) -> bool:
+    try:
+        cmd = proc.cmdline()
+        text = proc.name() + " " + (cmd[0] if cmd else "")
+    except Exception:  # noqa: BLE001 - gone, or not ours to read
+        return False
+    return bool(_BROWSER_NAME.search(text))
+
+
+def browser_groups(root_pid: int | None = None) -> set:
+    """The process groups of the browsers running under root_pid (this process): each one Playwright started leads a
+    group of its own. Empty without psutil, and on Windows."""
+    if os.name == "nt":
+        return set()
+    try:
+        import psutil
+        kids = psutil.Process(root_pid or os.getpid()).children(recursive=True)
+    except Exception:  # noqa: BLE001 - psutil missing, or this process is going away
+        return set()
+    own = os.getpgid(0)
+    out = set()
+    for k in kids:
+        try:
+            pg = os.getpgid(k.pid)
+        except OSError:
+            continue
+        if pg == k.pid and pg != own and _is_browser(k):
+            out.add(pg)
+    return out
+
+
+def _group_alive(pg: int) -> bool:
+    """A process of group pg still runs (a zombie, ended but not yet collected, does not count)."""
+    try:
+        os.killpg(pg, 0)
+    except PermissionError:
+        pass
+    except OSError:
+        return False
+    try:
+        import psutil
+    except ImportError:
+        return True
+    for p in psutil.process_iter(["pid", "status"]):
+        try:
+            if p.info["status"] != psutil.STATUS_ZOMBIE and os.getpgid(p.info["pid"]) == pg:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def guard_browsers() -> None:
+    """Hand every browser this process has running to the guard (started on first use). Groups that already ended
+    are taken off its list, so it never signals a group id that a new process got later. MH_BROWSER_GUARD=0: off."""
+    if os.name == "nt" or os.environ.get("MH_BROWSER_GUARD") == "0":
+        return
+    import subprocess
+    groups = browser_groups()
+    with _guard_lock():
+        g = _GUARD["p"]
+        if _GUARD["owner"] != os.getpid():         # a forked child does not share its parent's guard
+            g, _GUARD["pgids"] = None, set()
+        live = {pg for pg in _GUARD["pgids"] if _group_alive(pg)}
+        gone, new = _GUARD["pgids"] - live, groups - live
+        if g is None or g.poll() is not None:
+            if not groups:
+                return
+            try:
+                g = subprocess.Popen(["/bin/sh", "-c", _GUARD_SH], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+            except OSError:
+                return
+            _GUARD.update(p=g, owner=os.getpid())
+            gone, new, live = set(), groups | live, set()
+        if not new and not gone:
+            return
+        try:
+            g.stdin.write("".join([f"+{x}\n" for x in sorted(new)] + [f"-{x}\n" for x in sorted(gone)]).encode())
+            g.stdin.flush()
+        except (OSError, ValueError):
+            return
+        _GUARD["pgids"] = live | new
+
+
+def reap_orphans() -> int:
+    """End meshpool browsers an earlier crash left behind: a Chromium with no parent (PPID 1) that was driven over a
+    pipe (--remote-debugging-pipe: nothing can drive it again) and runs from the app's own browsers folder, or with a
+    profile in meshpool's data folder. Returns how many groups were ended. Never the user's own browser."""
+    if os.name == "nt":
+        return 0
+    try:
+        import psutil
+        import signal
+        from meshpool_harness import config as C
+        home = os.path.realpath(str(C.home()))
+    except Exception:  # noqa: BLE001
+        return 0
+    roots = [os.path.realpath(r) for r in (_bundled_browsers(),) if r]
+    done = set()
+    for p in psutil.process_iter(["pid", "ppid", "exe", "cmdline"]):
+        try:
+            info = p.info
+            cmd = info.get("cmdline") or []
+            if info.get("ppid") != 1 or "--remote-debugging-pipe" not in cmd:
+                continue
+            exe = os.path.realpath(info.get("exe") or (cmd[0] if cmd else ""))
+            prof = next((c.split("=", 1)[1] for c in cmd if c.startswith("--user-data-dir=")), "")
+            ours = any(exe.startswith(r + os.sep) for r in roots) or (
+                prof and os.path.realpath(prof).startswith(home + os.sep))
+            if not ours:
+                continue
+            pg = os.getpgid(info["pid"])
+            if pg in done or pg == os.getpgid(0):
+                continue
+            os.killpg(pg, signal.SIGKILL)
+            done.add(pg)
+        except Exception:  # noqa: BLE001 - gone meanwhile, or not ours to signal
+            continue
+    return len(done)
 
 
 class ChromiumNotStarted(RuntimeError):

@@ -122,9 +122,29 @@ def _turn_outcome(evs: list) -> dict:
             reply = e.get("text") or ""
     return {"error": err, "interrupted": any(e.get("type") == "interrupted" for e in evs),
             "net": bool(err and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
-# A turn cut off by a rate limit or an outage (no goal set): the chat waits, then picks the task up by itself, up to
-# RESUME_TRIES times in a row (30 s, 1, 2, 4, 5 min). Typing a message or pressing Stop takes over at once.
+# A turn cut off by a rate limit or an outage (no goal set) in an unattended run (a scheduled task): the chat waits,
+# then picks the task up by itself, up to RESUME_TRIES times in a row (30 s, 1, 2, 4, 5 min). Typing a message or
+# pressing Stop takes over at once. A chat someone is in stops at the error, which has Try again (audit 0.0.23, N2: the
+# "did not answer for 3 min" error was followed by 5 more tries on its own, and the chat stayed busy).
 RESUME_NEXT = "Continue where you left off."
+
+
+def outage_words(text: str) -> str:
+    """What kind of outage an error is, in a few plain words, so a refused connection is never called a rate limit."""
+    t = str(text or "")
+    host = re.search(r"(?:Can't|Couldn't) reach (?:the model endpoint \()?([\w.:-]+[\w])", t)
+    where = f" {host.group(1)}" if host and host.group(1) not in ("the", "model") else " the model endpoint"
+    if re.search(r"rate.?limit|too many requests|HTTP 429|(?:code|status)\W{0,3}429\b|model is busy|usage limit", t, re.I):
+        return "The model is rate limited right now"
+    if re.search(r"overloaded|HTTP 5\d\d|model service had a problem|keeps failing", t, re.I):
+        return "The model service is having problems right now"
+    if re.search(r"refused|ECONNREFUSED", t, re.I):
+        return f"Can't reach{where}: the connection was refused"
+    if re.search(r"getaddrinfo|Name or service not known|nodename nor servname|ENOTFOUND|could not resolve|DNS", t, re.I):
+        return f"Can't reach{where}: its address could not be found"
+    if re.search(r"timed? ?out|did not answer for", t, re.I):
+        return f"Can't reach{where}: it did not answer in time"
+    return f"Can't reach{where}"
 RESUME_WAIT_S = 30
 RESUME_TRIES = 5
 
@@ -975,6 +995,8 @@ class Session:
             if self.mcp.config_error:
                 txt += ". " + self.mcp.config_error
             self.emit({"type": "status", "text": txt})
+            for line in M.failure_lines(bad):          # N1: one plain line in the chat per server that did not start
+                self.emit({"type": "status", "text": line, "mcp_failed": True})
         except Exception as e:
             self.emit({"type": "status", "text": f"MCP did not start: {e}"})
             if isinstance(e, OSError) and e.errno in (errno.EMFILE, errno.ENFILE):
@@ -3317,18 +3339,25 @@ class Session:
         if not out["net"]:
             self._resume_n = 0                       # a good turn (or another kind of error): start the count again
             return None
+        if not self._unattended():
+            self._resume_n = 0                       # N2: someone is here and saw the error, which has Try again
+            return None
         n = self._resume_n = getattr(self, "_resume_n", 0) + 1
+        what = outage_words((out["error"] or {}).get("text") or "")
         if n > RESUME_TRIES:
             self._resume_n = 0
-            self.emit({"type": "status", "text": f"The model is still unavailable after {RESUME_TRIES} tries. "
-                                                 "Everything done so far is kept: send \"continue\" when it is back "
-                                                 "to pick up where it stopped."})
+            self.emit({"type": "status", "text": f"{what}, after {RESUME_TRIES} tries. Everything done so far is "
+                                                 "kept: send \"continue\" when it is back to pick up where it "
+                                                 "stopped."})
             return None
         wait = min(10 * RESUME_WAIT_S, RESUME_WAIT_S * 2 ** (n - 1))
-        self.emit({"type": "status", "text": f"The model is unavailable right now (rate limit or outage). Picking "
-                                             f"the task up again in {wait:.0f} s (try {n} of {RESUME_TRIES}). Type "
-                                             "a message or press Stop to take over."})
+        self.emit({"type": "status", "text": f"{what}. Picking the task up again in {wait:.0f} s (try {n} of "
+                                             f"{RESUME_TRIES}). Type a message or press Stop to take over."})
         return self._pause(wait, RESUME_NEXT)
+
+    def _unattended(self) -> bool:
+        """Nobody is watching this chat's turns: a scheduled run, or `meshpool run-due` with the app closed."""
+        return bool(getattr(self, "scheduled", None)) or os.environ.get("MESHPOOL_HEADLESS") == "1"
 
     def _pi_quick_wrap(self, agent, turn, tok0, wait: float | None = None, turn_tok: int | None = None):
         """Pi: when a quick request runs past its time, tell Pi to answer (a note only the model sees). It targets the
@@ -4654,9 +4683,16 @@ def mcp_info() -> dict:
     text = path.read_text(encoding="utf-8") if path.exists() else '{\n  "mcpServers": {}\n}\n'
     try:
         cfg = M.load_config(path)
+        try:
+            live = M.active_config(path)               # the spec the chats start (and record_health remembers)
+        except (ValueError, OSError):
+            live = cfg
         servers = [{"name": n, "enabled": not s.get("disabled"), "description": s.get("description", ""),
                     "kind": "http" if s.get("url") else "stdio",
-                    "target": s.get("url") or " ".join([s.get("command", "")] + [str(a) for a in s.get("args", [])])}
+                    "target": s.get("url") or " ".join([s.get("command", "")] + [str(a) for a in s.get("args", [])]),
+                    # N1: why its last start failed, so Settings says it (it was only in runs/mcp-logs)
+                    "problem": (M.short_reason(M.last_failure(n, live.get(n) or s))
+                                if not s.get("disabled") and M.last_failure(n, live.get(n) or s) else "")}
                    for n, s in cfg.items() if isinstance(s, dict)]
         err = ""
     except ValueError as e:

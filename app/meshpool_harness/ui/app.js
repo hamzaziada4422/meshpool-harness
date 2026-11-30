@@ -3541,7 +3541,7 @@ async function renderSection(sec) {
     const m = await api("/api/mcp");
     b.innerHTML = `${close}<h3>Tools (MCP servers)</h3><p class="lead">Tools every agent can use. Browser use and computer use are built in. New chats pick up changes.</p>
       ${m.error ? `<div class="res bad">${esc(m.error)}</div>` : ""}
-      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small><details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details></span></li>`).join("")}</ul>
+      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details></span></li>`).join("")}</ul>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">Check servers</button><button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button></div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
       <div id="mEd" hidden style="margin-top:12px"><textarea class="code" id="mText">${esc(m.text)}</textarea><button class="btn primary" id="mSave" style="margin-top:8px">Save mcp.json</button><p class="lead" style="font-size:13px;margin-top:8px">The common mcpServers format most MCP apps use. Write \${NAME} to use a value from the settings file, such as \${GITHUB_TOKEN}.</p></div>`;
     $$("input[data-n]", b).forEach(i => i.onchange = () => post("/api/mcp", {name: i.dataset.n, enabled: i.checked}).catch(e => toast(e.message)));
@@ -4047,6 +4047,15 @@ function renderUpdBar() {
   else if (u?.ok && u.newer) { bar.hidden = false; bar.dataset.act = "about"; bar.innerHTML = `<span class="dot"></span>meshpool ${esc(u.latest || "")} is available<span class="go">Update</span>`; }
   else bar.hidden = true;
 }
+/* The data folder passed about 2 GB and nothing cleans it: ask once (either answer is final), offering Keep chat files
+   for in Settings, Your data. */
+async function storageNotice() {
+  const n = S.settings?.storage_notice; if (!n || $(".scrim")) return;
+  const go = await ask({title: `meshpool's data folder is ${fmtBytes(n.bytes)}`, text: "Old chats and their files can be deleted on their own. Choose how long to keep them in Settings, Your data. Pinned and open chats always stay.", ok: "Choose", cancel: "Not now"});
+  post("/api/data", {action: "size_notice_seen"}).catch(() => {});
+  S.settings.storage_notice = null;
+  if (go) openSettings("data");
+}
 async function bootId() {
   try { const r = await fetch("/healthz", {cache: "no-store"}); if (r.ok) return (await r.json()).boot || null; } catch (e) {}
   return null;
@@ -4156,6 +4165,7 @@ async function restartApp(bootBefore) {
   if (!S.settings.ready) showOnboarding();
   else {
     loadModels().then(renderBar);
+    if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
     if (!store("onbDone") && get0("MH_ONBOARDED") !== "1" && !S.threads.some(t => !t.terminal)) { if (store("onbStep") === 3 || store("onbStep") === 2) { if (store("onbStep") === 2) { permStep(); } else { const o = Object.assign(document.createElement("div"), {className: "onb", id: "onb"}); document.body.appendChild(o); setupStep(o); } } else if (!store("permsAsked")) permStep(); }
     // 21. a thread waiting for the user's OK opens straight away after a restart
