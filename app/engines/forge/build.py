@@ -425,6 +425,31 @@ def bookends(brief: str) -> dict:
             "closing": bool(_CLOSE_RE.search(b)) and not _NO_CLOSE_RE.search(b)}
 
 
+_OUTLINE_RE = re.compile(r"(?im)^[ \t]*(?:[-*][ \t]*)?slide[ \t]+(\d{1,2})[ \t]*[-\u2013\u2014:.)][ \t]*(.+)$")
+_TOPICS_RE = re.compile(r"(?i)\b(\d{1,2})[- ]slides?\b[^:\n]{0,240}:\s*([^\n]+)")
+
+
+def asked_outline(brief: str, n: int) -> list[str]:
+    """The topic of each slide when the request names them all: "Slide 1 - Market size: ..." lines, or "a 5-slide
+    deck on X: market size, competitors, pain points, business model, and a rollout". [] when it names fewer or more
+    than n. p3 battery: a 5-slide deck asked for those five topics came back as a cover, an executive summary and
+    three of them; the reply still listed all five."""
+    req = (brief or "").split("\n--- ", 1)[0]
+    items: dict[int, str] = {}
+    for m in _OUTLINE_RE.finditer(req):
+        items.setdefault(int(m.group(1)), m.group(2))
+    if items and sorted(items) == list(range(1, len(items) + 1)) and len(items) == n:
+        return [re.split(r":\s|(?<=[a-z0-9)])\.\s", items[k], 1)[0].strip()[:140] for k in sorted(items)]
+    m = _TOPICS_RE.search(req)
+    if m and int(m.group(1)) == n:
+        head = re.split(r"(?<=[a-z0-9)])\.\s", m.group(2), 1)[0]
+        parts = [p.strip(" ,.;") for p in re.split(r",\s*(?:and\s+)?|;\s*|\s+and\s+(?=an?\s|the\s|\w+\s*$)", head)]
+        parts = [p for p in parts if p]
+        if len(parts) == n:
+            return [p[:140] for p in parts]
+    return []
+
+
 def no_cover(brief: str) -> bool:
     """The brief says there is no cover ("No cover slide", "without a title page"); a silent brief keeps the cover."""
     return bool(_NO_OPEN_RE.search(brief or ""))
@@ -1989,11 +2014,21 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                  if fixed else "")
     ends = bookends(brief) if not insert else {"opening": False, "closing": False}
     bare = not insert and no_cover(brief)
+    outline = asked_outline(brief, narrative_n) if not insert and not fixed else []
+    if outline:                                   # the user named every slide: those slides, in that order
+        bare = bare or not re.match(r"(?i)^\W*(?:title|cover)(?:\s+(?:slide|page))?\W*$", outline[0])
     opening = ('slide 1 MUST be the cover (node "0", archetype cover; the brief asks for an opening slide); '
                if ends["opening"] else "no cover slide (the brief says so); " if bare
                else 'slide 1 is the cover (node "0"); ')
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
                if ends["closing"] else "end with what to do next.")
+    if outline:
+        opening = ("the request names every slide, so plan exactly these, one slide per topic, in this order, each "
+                   "titled with its point on that topic: "
+                   + "; ".join(f"slide {i} = {t}" for i, t in enumerate(outline, 1))
+                   + ". No other slide: no cover, no executive summary, no agenda, "
+                   "no closing slide of its own; ")
+        closing = ""
     if insert:     # slides added to a deck the user already has: its own cover, agenda and close stay as they are
         opening = ("these slides go into an existing deck after its own slides: NO cover, NO agenda, NO divider and "
                    "NO closing slide, only content slides (charts, tables, comparisons) that make the brief's points; ")
@@ -2179,7 +2214,8 @@ supports it. Choose varied archetypes that prove each title.
     from concurrent.futures import ThreadPoolExecutor
     plan = _enforce_bookends([x for x in story.get("slides", []) if isinstance(x, dict)
                               and x.get("archetype") != "agenda"
-                              and not (bare and x.get("archetype") == "cover")], ends)
+                              and not (bare and x.get("archetype") == "cover")
+                              and not (outline and x.get("archetype") == "executive_summary")], ends)
     # a brief that says "no cover" gets none, even when the model plans one (live build)
     if fixed and len(plan) > narrative_n:
         # The model often plans more than asked when model pages exist, and the extra slides restate (or worse,
@@ -2521,6 +2557,11 @@ slide JSON.
         return done
 
     if revise and start:
+        asked_ = {int(k) - 1 for k in revise}
+        fixed_ = is_fixed
+        # the slides the user did not ask about stay as they are: a repair round rewrote slide 3 of the timeline deck
+        # when only slide 2 was to become a Gantt (p3 battery)
+        is_fixed = lambda i: fixed_(i) or i not in asked_  # noqa: E731
         user_revise({int(k): str(v) for k, v in revise.items()})
     pre = SZ.slide_checks(slides, sizing_on, bands_on) if not start or revise else {}
     if pre:                                                  # checked on the spec before anything is drawn: the

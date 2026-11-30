@@ -184,3 +184,17 @@ def test_a_share_mekko_has_no_100_average_and_its_legend_stays_on_the_page(tmp_p
     assert all(k.left + k.width <= prs.slide_width for k in keys)
     fills = [k.fill.fore_color.theme_color for k in keys if not k.name.startswith("ov_MekkoKeyName")]
     assert len(set(fills)) == len(fills)
+
+
+def test_a_request_that_names_every_slide_is_planned_slide_by_slide():
+    """Item 2: "a 5-slide deck ...: market size, competitors, customer pain points, business model, and a 3-phase
+    rollout" came back as a cover, an executive summary and three of the five; the reply listed all five."""
+    ask = ("Make a 5-slide deck on why a mid-size bank should launch an SME digital lending product in Egypt: market "
+           "size, competitors, customer pain points, business model, and a 3-phase rollout")
+    assert B.asked_outline(ask, 5) == ["market size", "competitors", "customer pain points", "business model",
+                                       "a 3-phase rollout"]
+    lines = ("5-slide strategy deck.\n\nSlide 1 - Title/why now (the opportunity): gap.\n\nSlide 2 - Market size: "
+             "x\n\nSlide 3 - Competitors: y\nSlide 4 - Customer pain points: z\nSlide 5 - Business model and 3-phase "
+             "rollout. Business model: fund it")
+    assert B.asked_outline(lines, 5)[4] == "Business model and 3-phase rollout"
+    assert B.asked_outline(lines, 6) == [] and B.asked_outline("Make a 5-slide deck on pricing", 5) == []
