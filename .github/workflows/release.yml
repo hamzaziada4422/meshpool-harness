@@ -821,7 +821,8 @@ jobs:
           VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
           TAG="v$VER"
           [ "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = "$TAG" ] || { echo "::error::$TAG is not the latest public release"; exit 1; }
-          dmg=$(find built -path '*mac-arm64-*' -name Meshpool.dmg -size +1M 2>/dev/null | head -1)
+          dmg=""      # no runner, no artifact: there may be no built folder at all
+          [ -d built ] && dmg=$(find built -path '*mac-arm64-*' -name Meshpool.dmg -size +1M | head -1)
           if [ -z "$dmg" ]; then
             echo "::warning::No Apple silicon build in this run (${{ needs.mac.result }}): $TAG keeps the Intel app as Meshpool.dmg for now."
             echo "attached=no" >> "$GITHUB_OUTPUT"; exit 0
@@ -868,7 +869,8 @@ jobs:
     if: >-
       always() && (
       ((github.event_name == 'release' || inputs.platforms == 'both') && needs.publish.result == 'success') ||
-      (inputs.platforms == 'mac-arm64-publish' && needs.mac-arm64-attach.outputs.attached == 'no'))
+      (inputs.platforms == 'mac-arm64-publish' && needs.mac-arm64-attach.outputs.attached != 'yes' &&
+      needs.mac-arm64-attach.outputs.attached != 'already'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
