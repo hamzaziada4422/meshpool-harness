@@ -141,6 +141,13 @@ def _source(folder: Path) -> Path:
     return folder
 
 
+@pytest.fixture(autouse=True)
+def _no_builtin_library(monkeypatch):
+    """These tests are about the user's own library: the built-in one is off here (test_forge_builtin_library.py
+    tests the two together)."""
+    monkeypatch.setenv("MESHPOOL_BUILTIN_KB", "off")
+
+
 @pytest.fixture
 def home_lib(tmp_path, monkeypatch):
     """The default location (the data folder) with the synthetic set imported, no thumbnails."""
@@ -448,7 +455,8 @@ def test_readme_written_on_import_from_what_is_there(home_lib, tmp_path):
     assert "| Templates | 1 |" in t and "| Chart styles | 2 |" in t and "stacked column 1" in t and "bar 1" in t
     assert "rocket" in t
     assert "lost their links" in t and "not a list of chart descriptions" in t
-    assert not list(ROOT.rglob("00-READ-ME-FIRST.md"))                 # never in the repo or the app
+    # never written into the repo or the app; the one there is the built-in library's own, shipped read-only
+    assert [p for p in ROOT.rglob("00-READ-ME-FIRST.md") if kb.BUILTIN_DIR not in p.parents] == []
 
 
 def test_planner_and_office_tools_load_the_index(home_lib, monkeypatch):

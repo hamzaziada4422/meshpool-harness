@@ -360,23 +360,27 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     const res = (cls, t) => { const el = $("#libRes", b); if (el) { el.className = "res " + cls; el.textContent = t; } };
     let v; try { v = await api("/api/slide-library"); } catch (e) { b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">${esc(e.message)}</p>`; $(".mclose", b)?.addEventListener("click", closeSettings); return; }
     const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
-    b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">Your own templates, icons and chart styles. When meshpool builds slides, a layout from your library that fits a slide is drawn in the deck's colours and fonts, with the deck's own words and numbers. The files stay on this computer.</p>
+    b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">meshpool comes with a slide library. Add your own templates, icons and chart styles on top. When meshpool builds slides, a layout from either library that fits a slide is drawn in the deck's colours and fonts, with the deck's own words and numbers. The files stay on this computer.</p>
+      <div class="card" style="max-width:560px;margin-bottom:12px" id="libBuilt" hidden></div>
       <div class="card" style="max-width:560px" id="libCard"></div>
       <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.plus}</span><h3>Add files</h3></div>
         <p class="muted">A folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
         ${v.picker ? `<div class="row"><button class="btn primary" id="libPick">Choose a folder</button></div>` : ""}
         <label class="field"><span>${v.picker ? "Or type the path of a folder or a .zip" : "The path of a folder or a .zip"}</span><input id="libPath" autocomplete="off" spellcheck="false" placeholder="For example: ~/Documents/Templates"></label>
         <div class="row"><button class="btn" id="libAddGo">Add</button></div><div id="libJob" style="margin-top:8px"></div></div>
-      <div class="card" style="max-width:560px;margin-top:12px" id="libDel" hidden><div class="chd"><span class="ci">${ICON.trash}</span><h3>Remove the library</h3></div><p class="muted">Deletes the library and everything in it from this computer. The files you added it from stay where they are.</p><div class="row"><button class="btn danger" id="libRemove">Remove the library</button></div></div>
+      <div class="card" style="max-width:560px;margin-top:12px" id="libDel" hidden><div class="chd"><span class="ci">${ICON.trash}</span><h3>Remove what you added</h3></div><p class="muted">Deletes the templates you added from this computer. The built-in library stays. The files you added it from stay where they are.</p><div class="row"><button class="btn danger" id="libRemove">Remove what I added</button></div></div>
       <div class="res" id="libRes"></div>`;
     $(".mclose", b)?.addEventListener("click", closeSettings);
     let timer = 0;
     const paint = v => {
       const L = v.library || {}, J = v.job || {};
       const card = $("#libCard", b); if (!card) return false;
-      card.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>${L.exists ? "In your library" : "No library yet"}</h3></div>` + (L.exists
+      const BI = L.builtin, bc = $("#libBuilt", b);
+      bc.hidden = !BI;
+      if (BI) bc.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>Built in</h3></div><ul class="spl"><li><span class="cn">Slides</span><span class="cs">${BI.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${BI.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${BI.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${BI.charts}</span></li></ul><p class="muted" style="margin-top:8px">Comes with meshpool and is always on. It can't be changed or removed. Material by think-cell, included with their permission.</p>`;
+      card.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>${L.exists ? (BI ? "Added by you" : "In your library") : (BI ? "Added by you: nothing yet" : "No library yet")}</h3></div>` + (L.exists
         ? `<ul class="spl"><li><span class="cn">Slides</span><span class="cs">${L.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${L.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${L.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${L.charts}</span></li></ul><p class="muted" style="word-break:break-all;margin-top:8px">${esc(L.path)}</p>`
-        : `<p class="muted">Add a folder below to start one.</p>`) + (L.env ? `<p class="muted">The library is the folder MESHPOOL_KB names.</p>` : "");
+        : `<p class="muted">${BI ? "Add your own templates below. They are used together with the built-in ones." : "Add a folder below to start one."}</p>`) + (L.env ? `<p class="muted">The library is the folder MESHPOOL_KB names.</p>` : "");
       $("#libDel", b).hidden = !(L.exists && L.own && !L.env);
       const run = J.state === "running", pct = Math.round(100 * (J.fraction || 0));
       const jb = $("#libJob", b);
@@ -396,8 +400,8 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     $("#libAddGo", b).onclick = () => { const p = $("#libPath", b).value.trim(); if (!p) return res("bad", "Type the path of a folder or a .zip first."); add({action: "add", path: p}); };
     $("#libPath", b).onkeydown = e => { if (e.key === "Enter") $("#libAddGo", b).click(); };
     $("#libRemove", b).onclick = async () => {
-      if (!await ask({title: "Remove the slide library?", text: "Everything in it is deleted from this computer. The files you added it from stay where they are. This can't be undone.", ok: "Remove", cancel: "Keep it", danger: true})) return;
-      try { paint(await post("/api/slide-library", {action: "remove"})); res("ok", "Removed. New decks are built without it."); } catch (e) { res("bad", e.message); }
+      if (!await ask({title: "Remove your slide templates?", text: "Everything you added is deleted from this computer. The files you added it from stay where they are. The built-in library stays. This can't be undone.", ok: "Remove", cancel: "Keep it", danger: true})) return;
+      try { paint(await post("/api/slide-library", {action: "remove"})); res("ok", "Removed."); } catch (e) { res("bad", e.message); }
     };
   };
 

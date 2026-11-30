@@ -213,7 +213,7 @@ def search(text: str, limit: int = 5, private: bool = True) -> list[dict]:
     if not words:
         return []
     pools = [("public", PUBLIC)]
-    if private and kb.available():
+    if private and kb.root() is not None:                  # the user's own library only; the built-in one has no vault
         pools.append(("private", kb.root() / "vault" / "items"))
     out = []
     for vault, folder in pools:

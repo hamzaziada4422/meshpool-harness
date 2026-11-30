@@ -9,6 +9,11 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Pi, Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
+**New in 0.0.25**
+- **Long tasks, the OpenHands way, inside meshpool's own agent.** Each summary of a long session builds on the one before it. Before a long task ends, the agent re-reads the request and checks each requirement against its work. A finish check sends it back once when it says it is done but changed nothing that was asked for, or changed code after its last test run. Plan steps can carry notes that stay in view. None of this costs a short task anything.
+- **A built-in slide library.** Every install now comes with a library of professional slide layouts, chart styles and icons, and meshpool uses a layout from it when it beats its own on the checks. Add your own templates on top in Settings, Slide library, or with `meshpool library add PATH`.
+- **Apple silicon builds recover by themselves.** When GitHub has no Apple silicon machine for a release, the release keeps asking and swaps in the native app as soon as one is free.
+
 **What it does for you**
 - **Code.** It reads your project, makes the change, runs the tests and shows every edit as a diff you can undo.
 - **Office work.** Real, editable Word, Excel (with live formulas), PowerPoint and PDF files. Decks are built with native charts and diagrams, can use your own slide library, and are checked for layout, contrast and numbers before you get them. Anything it could not check is shown as not checked.

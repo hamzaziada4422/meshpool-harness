@@ -93,3 +93,41 @@ def test_no_hint_when_the_library_has_slides(page):  # noqa: F811
         await new Promise(r => setTimeout(r, 500)); renderHero();
         return !!document.querySelector('.setupcard[data-card="slidelib"]'); }""")
     assert got is False
+
+
+def test_with_the_built_in_library_the_hint_invites_own_templates_not_a_first_library(page):  # noqa: F811
+    page.route("**/api/slide-library", lambda route, req: route.fulfill(
+        status=200, content_type="application/json",
+        body='{"library": {"exists": false, "slides": 0, "templates": 0, "files": 0, "builtin": {"slides": 489, '
+             '"templates": 62, "icons": 299, "charts": 69}}, "job": {"state": "idle"}, "sources": []}'))
+    got = page.evaluate("""async () => {
+        localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint');
+        S.libEmpty = undefined; S.libBuiltin = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; renderHero();
+        await new Promise(r => setTimeout(r, 500));
+        const card = document.querySelector('.setupcard[data-card="slidelib"]');
+        const text = card ? card.textContent : '';
+        const deck = [...document.querySelectorAll('.starters button')].find(b => /presentation/i.test(b.textContent));
+        deck.click(); await new Promise(r => setTimeout(r, 100));
+        const toasts = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
+        return {text, toasts}; }""")
+    assert "meshpool comes with a slide library. Add your own templates" in got["text"], got
+    assert "meshpool includes a slide library. You can add your own templates" in got["toasts"], got
+    assert "Add your slide templates in Settings, Slide library." not in got["text"] + got["toasts"], got
+    assert page.errors == [], page.errors
+
+
+def test_settings_shows_the_built_in_library_and_your_additions(page):  # noqa: F811
+    page.route("**/api/slide-library", lambda route, req: route.fulfill(
+        status=200, content_type="application/json",
+        body='{"library": {"exists": true, "own": true, "env": false, "path": "/d/slide-library", "slides": 4, '
+             '"templates": 1, "files": 2, "icons": 2, "charts": 2, "builtin": {"slides": 489, "templates": 62, '
+             '"icons": 299, "charts": 69}}, "job": {"state": "idle"}, "picker": false, "sources": []}'))
+    got = page.evaluate("""async () => {
+        openSettings('library'); await new Promise(r => setTimeout(r, 600));
+        const built = document.querySelector('#libBuilt');
+        return {built: built?.textContent || '', hidden: built?.hidden, mine: document.querySelector('#libCard')?.textContent || '',
+                del: document.querySelector('#libDel')?.hidden, delText: document.querySelector('#libDel')?.textContent || ''}; }""")
+    assert got["hidden"] is False and "489" in got["built"] and "62" in got["built"] and "think-cell" in got["built"], got
+    assert "Added by you" in got["mine"] and got["del"] is False, got
+    assert "The built-in library stays" in got["delText"], got
+    assert page.errors == [], page.errors

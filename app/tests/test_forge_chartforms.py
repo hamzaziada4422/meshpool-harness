@@ -286,7 +286,8 @@ def test_progress_bars_for_stats(tmp_path):
     assert abs(fill.width / track.width - 0.8) < 0.01
 
 
-def test_focus_style_puts_one_accent_on_grey_context(tmp_path):
+def test_focus_style_puts_one_accent_on_grey_context(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_BUILTIN_KB", "off")        # the engine's own style: a library chart style would recolour it
     from pptx.enum.dml import MSO_THEME_COLOR as TC
     c = dict(SAMPLE["stacked_column"], kind="stacked_column", unit="$bn", style="focus")
     r, prs, _ = _render([_slide(c)], tmp_path)

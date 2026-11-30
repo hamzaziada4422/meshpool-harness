@@ -1,8 +1,11 @@
 """0.0.24 went out with the Intel app as Meshpool.dmg: GitHub gave the Apple silicon build no runner. The release
 workflow now asks again by itself (mac-arm64-retry) and swaps in the native app (mac-arm64-attach) without breaking the
 updater's checksum check. GitHub Actions cannot run here, so these read the workflow and drive the updater."""
+import os
+import shutil
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +58,9 @@ def test_retry_waits_and_dispatches_only_when_no_runner_was_given():
     no_runner = run.index("(.steps | length) > 0")
     assert run.index("exit 1", no_runner) < run.index("sleep 1800")         # a build that ran and failed: no retry
     assert '"$n" -ge 8' in run and "inputs[attempt]=$((n + 1))" in run and "-f ref=main" in run
-    assert "needs.mac-arm64-attach.outputs.attached == 'no'" in job["if"]
+    # an attach step that stopped without a verdict still lets the retry look at the runners
+    assert "needs.mac-arm64-attach.outputs.attached != 'yes'" in job["if"]
+    assert "needs.mac-arm64-attach.outputs.attached != 'already'" in job["if"]
 
 
 def test_the_updater_never_takes_the_file_while_it_uploads(monkeypatch):
@@ -68,3 +73,27 @@ def test_the_updater_never_takes_the_file_while_it_uploads(monkeypatch):
     monkeypatch.setattr(U.platform, "machine", lambda: "arm64")
     monkeypatch.setattr(U, "_rosetta", lambda: False)
     assert U._asset(v)["name"] == "Meshpool-Intel.dmg"
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
+def test_attach_with_no_build_says_so_and_does_not_fail(tmp_path):
+    """Run 46475370863: no runner, so nothing was downloaded and there was no built folder. `find built` then failed
+    under pipefail and the step stopped with exit 1 before it said anything, and the retry never started."""
+    import stat
+    import subprocess
+    run = _run("mac-arm64-attach", "attach").replace("${{ github.repository }}", "o/r") \
+        .replace("${{ needs.mac.result }}", "failure")
+    (tmp_path / "app" / "meshpool_harness").mkdir(parents=True)
+    (tmp_path / "app" / "meshpool_harness" / "__init__.py").write_text('__version__ = "9.9.9"\n')
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    gh = bin_ / "gh"
+    gh.write_text("#!/bin/sh\necho v9.9.9\n")              # releases/latest; nothing else may be called
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "out.txt"
+    r = subprocess.run(["bash", "-e", "-c", "set -euo pipefail\n" + run], cwd=tmp_path, capture_output=True,
+                       text=True, env={**os.environ, "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
+                                       "GITHUB_OUTPUT": str(out)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert out.read_text().strip() == "attached=no"
+    assert "keeps the Intel app" in r.stdout

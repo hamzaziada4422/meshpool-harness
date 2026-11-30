@@ -2,6 +2,11 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.25**
+- **Long tasks, the OpenHands way, inside meshpool's own agent.** Each summary of a long session builds on the one before it. Before a long task ends, the agent re-reads the request and checks each requirement against its work. A finish check sends it back once when it says it is done but changed nothing that was asked for, or changed code after its last test run. Plan steps can carry notes that stay in view. None of this costs a short task anything.
+- **A built-in slide library.** Every install now comes with a library of professional slide layouts, chart styles and icons, and meshpool uses a layout from it when it beats its own on the checks. Add your own templates on top in Settings, Slide library, or with `meshpool library add PATH`.
+- **Apple silicon builds recover by themselves.** When GitHub has no Apple silicon machine for a release, the release keeps asking and swaps in the native app as soon as one is free.
+
 **New in 0.0.24**
 - **One agent with the best of each open-source agent.** Memory after Hermes Agent, long-task handling after OpenHands, a coding engine after Codex CLI and sub-agents after Hermes, with Pi, Hermes, Codex and OpenCode in the app as well. On the same model meshpool solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task.
 - **Long tasks hold up better.** meshpool's own agent stops a web, MCP or sub-agent call that keeps repeating or failing the same way, and its notes carry the plan, the files changed and the early errors forward as a long session is summarised. Both are automatic.

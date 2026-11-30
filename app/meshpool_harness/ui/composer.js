@@ -282,13 +282,13 @@ const CARDS = () => [
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: "Connect GitHub", text: "Let meshpool work on your repositories and pull requests.", cta: "Connect", fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: "Keep related work together", text: "A project gives its chats shared instructions, files and memory.", cta: "New project", fn: () => newProjectFlow()},
   // phase 2: no slide library yet. Shown in Chat (not the Code tab) until dismissed or opened
-  {id: "slidelib", show: S.mode !== "code" && slideLibEmpty(), title: "Use your own slide templates", text: "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: "Open Slide library", fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
+  {id: "slidelib", show: S.mode !== "code" && slideLibEmpty(), title: "Use your own slide templates", text: S.libBuiltin ? "meshpool comes with a slide library. Add your own templates in Settings, Slide library, and new decks use them too." : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: "Open Slide library", fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
 ];
 // Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
 function slideLibEmpty() {
   if (S.libEmpty === undefined) {
     S.libEmpty = false;
-    api("/api/slide-library").then(v => { const l = v?.library || {}; S.libEmpty = !(l.exists && (l.slides || l.templates || l.files)); if (S.libEmpty && !S.cur) renderHero(); }, () => {});
+    api("/api/slide-library").then(v => { const l = v?.library || {}; S.libBuiltin = !!(l.builtin && l.builtin.slides); S.libEmpty = !(l.exists && (l.slides || l.templates || l.files)); if (S.libEmpty && !S.cur) renderHero(); }, () => {});
   }
   return !!S.libEmpty;
 }
@@ -330,5 +330,5 @@ function renderHero() {
 function deckStarterHint(text) {
   if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;
   store("slidelib_hint", 1);
-  toast("Add your slide templates in Settings, Slide library.", 8000, {label: "Open", fn: () => openSettings("library")});
+  toast(S.libBuiltin ? "meshpool includes a slide library. You can add your own templates in Settings, Slide library." : "Add your slide templates in Settings, Slide library.", 8000, {label: "Open", fn: () => openSettings("library")});
 }

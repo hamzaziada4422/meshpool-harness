@@ -8,6 +8,19 @@ A private library that Forge can use to study what strong slides look like. It h
 
 It is never part of this repo. Forge works the same without it.
 
+## The built-in slide library
+
+meshpool ships a slide library: `app/engines/forge/data/slide-library` (489 slides, 299 icons, 69 chart styles; think-cell
+material included with think-cell's permission, see its `NOTICE.md` and `THIRD_PARTY_NOTICES.md`). It is the one library
+that may be in the repo. It is read-only and always on: `kb.roots()` lists it after the user's own library, every item
+says where it comes from (`origin`: "yours" or "built-in"), and nothing writes inside it, because a signed Mac app breaks
+when a file is added to it. Thumbnails and caches for it go to `<data folder>/slide-library-cache`. `meshpool library
+add` keeps writing to the user's folder; `meshpool library list` shows the source of every imported file, and removing a
+built-in file or the built-in library is refused with a plain message. When `MESHPOOL_KB` is set it is the only library,
+as before; `MESHPOOL_BUILTIN_KB=off` turns the built-in one off (tests use it to start from an empty library). A slide the
+built-in library already has is not added again from the user's import. The library step still uses a layout only when
+it passes the checks the native slide passes.
+
 ## The user's slide library
 
 Every user can have a slide library of their own, and every deck meshpool builds uses it. It is on by default:

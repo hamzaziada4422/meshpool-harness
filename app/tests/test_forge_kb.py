@@ -79,6 +79,7 @@ def fake_kb(tmp_path, monkeypatch):
 
 def test_off_without_env(monkeypatch, caplog):
     monkeypatch.delenv("MESHPOOL_KB", raising=False)
+    monkeypatch.setenv("MESHPOOL_BUILTIN_KB", "off")        # no library at all: the built-in one is off too
     kb._WARNED["off"] = False
     with caplog.at_level("INFO", logger="forge.kb"):
         assert kb.available() is False

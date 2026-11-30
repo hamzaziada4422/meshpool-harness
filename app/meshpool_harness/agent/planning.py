@@ -62,10 +62,22 @@ def needed(route, text: str, plan_mode: bool = False) -> bool:
     return many or s["len"] >= 900
 
 
+def finish_check() -> bool:
+    """The requirement re-check before the answer, for a long task. It rides on the request line with the plan
+    instruction, so a short task pays nothing and the system prompt stays the same. MH_FINISH_CHECK=0 turns it off;
+    =1 puts it in the system prompt for every task instead (core._codex_prompt), so it is not repeated here."""
+    return os.environ.get("MH_FINISH_CHECK", "").strip() not in ("0", "1")
+
+
+RECHECK = ("Before you finish, re-read the request. For each requirement, check your code or a run against its exact "
+           "words, and fix what fails, then answer.")
+
+
 def instruction() -> str:
-    return ("This task needs a plan. Before acting, write it with todo_write: 3 to 8 concrete steps, each one "
+    text = ("This task needs a plan. Before acting, write it with todo_write: 3 to 8 concrete steps, each one "
             "checkable when done, the first marked in_progress. Then follow it, keeping the list current as steps "
             "finish (you may rewrite it if the work changes).")
+    return text + " " + RECHECK if finish_check() else text
 
 
 def current(todos: list) -> int:
@@ -82,7 +94,8 @@ def state(todos: list) -> dict | None:
     (0 when every step is done)."""
     if not todos:
         return None
-    items = [{"content": str(t.get("content", "")), "status": t.get("status", "pending")} for t in todos]
+    items = [{"content": str(t.get("content", "")), "status": t.get("status", "pending"),
+              **({"notes": str(t["notes"])} if t.get("notes") else {})} for t in todos]
     cur = current(items)
     return {"items": items, "current": cur + 1 if cur >= 0 else 0, "total": len(items),
             "done": sum(i["status"] == "completed" for i in items)}
@@ -100,6 +113,8 @@ def reminder(todos: list, tail: str = "") -> str:
         return ""
     done = [_short(t["content"], 40) for t in todos if t.get("status") == "completed"][-3:]
     line = f"Plan: step {cur + 1} of {len(todos)}: {_short(todos[cur]['content'], 90)}."
+    if todos[cur].get("notes"):                       # a note on the step, as OpenHands' task tracker keeps per task
+        line += " Note: " + _short(todos[cur]["notes"], 120) + "."
     if done:
         line += " Done so far: " + "; ".join(done) + "."
     return line + (" " + tail if tail else "")

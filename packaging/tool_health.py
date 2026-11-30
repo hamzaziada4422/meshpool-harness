@@ -560,6 +560,23 @@ def resources(h: Health):
                                   {"server": "health-resources", "uri": "health://note"}), "HEALTH-RESOURCE-42"))
 
 
+def slide_library(h: Health):
+    """The built-in slide library is in the packaged app, readable, and a library slide opens as a .pptx."""
+    def built_in():
+        from engines.forge import kb
+        r = kb.BUILTIN_DIR
+        if not (r / "library" / "components.db").is_file() or not (r / "NOTICE.md").is_file():
+            raise Fail(f"the built-in slide library is missing from the app: {r}")
+        n = len(list(r.glob("library/ingested/*/*.pptx")))
+        if n < 100:
+            raise Fail(f"the built-in slide library holds only {n} slide files")
+        hits = kb.search(category="process_flow", limit=1) if kb.builtin_root() else []
+        if kb.builtin_root() and not (hits and kb.item_file(hits[0]["id"])):
+            raise Fail("the built-in slide library has an index but no readable slide")
+        return f"{n} slide files"
+    h.check("slide library (built in)", built_in)
+
+
 def browser(h: Health):
     """Browser use against a local page. Each tool after browser_open needs the page it opened."""
     S, m = "browser", h.mcall
@@ -786,7 +803,7 @@ def main() -> int:
             line("version", "FAIL", f"the app says {MH.__version__}, expected {a.version}")
         h.start_servers()
         h.make_agent()
-        for part in (core_tools, office, web_server, assistant, tools_server, resources, browser, computer,
+        for part in (core_tools, office, web_server, assistant, tools_server, resources, slide_library, browser, computer,
                      skill_programs, sandbox):
             try:
                 part(h)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "meshpool-harness"
-version = "0.0.24"
+version = "0.0.25"
 description = "Meshpool: a model-agnostic coding agent (terminal and local app, with MCP) plus one-shot engines for code, data, office and browser tasks."
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -40,6 +40,8 @@ include = ["meshpool_harness*", "engines*", "defaults", "profiles"]
        "*.ttf", "*.gz"]
 "defaults" = ["**/*"]
 "profiles" = ["*"]
+# the built-in slide library (think-cell material, see its NOTICE.md): pptx, sqlite index, icons (svg, png, emf)
+"engines.forge" = ["data/slide-library/**/*"]
 
 [tool.setuptools.exclude-package-data]
 "defaults" = ["**/__pycache__/*", "**/*.pyc"]
