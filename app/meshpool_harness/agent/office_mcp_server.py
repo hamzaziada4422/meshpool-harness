@@ -149,6 +149,10 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     why = OJ.check_request(engine, request)
     if why:                                      # before the job folder: nothing is built
         return f"Refused, nothing was built: {why}", True
+    asked = str(getattr(_CALL, "asked", None) or "").strip()
+    if asked and engine == "slides":             # the user's own words ride along: the engine keeps a unit on the
+        from engines.forge.units import with_user_words   # user's figures only when the user gave it (p3 battery:
+        request = with_user_words(request, asked)          # "£m" on a bridge the user gave without units)
     jid, reused = OJ.start(engine, request, paths, _project(), scope=_scope(),
                            model=getattr(_CALL, "model", None) or None)   # the chat's model, as office_task passes it
     if reused == "refused":
@@ -1481,7 +1485,8 @@ TOOLS = {
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). If the brief "
                   "is open it answers BRIEF NEEDED with questions and recommendations: ask the user, or pass "
                   "brief_ok=true. Put figures you found in the request with their sources; for a market size "
-                  "(TAM, SAM, SOM) each band must be a part of the one above, in one unit. 2 to 6 minutes.",
+                  "(TAM, SAM, SOM) each band must be a part of the one above, in one unit. Give the user's figures "
+                  "in the user's units: with none given, no currency or millions. 2 to 6 minutes.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
@@ -1583,13 +1588,14 @@ def _as_mcp(fn, props: dict):
         _CALL.project = args.pop("_project", None) or priv.get("_project")
         _CALL.model = args.pop("_model", None) or priv.get("_model")    # and its model (else the engine uses MH_MODEL)
         _CALL.chat = args.pop("_chat", None) or priv.get("_chat")       # and the chat: builds and usage are per chat
+        _CALL.asked = args.pop("_asked", None) or priv.get("_asked")    # and the user's own words (units, counts)
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
         try:
             with _U.bind_chat(_CALL.chat):
                 text, err = fn(**{k: v for k, v in args.items() if k not in extra})
         finally:
-            _CALL.project = _CALL.model = _CALL.chat = None
+            _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None
         if extra:
             text = f"(Ignored unknown argument(s): {', '.join(extra)}.)\n{text}"
         if err:

@@ -658,7 +658,7 @@ _RECALC = re.compile(r"[^.\n]*\b(?:did not|didn't|not|without|could not|couldn't
 
 
 # A build whose figures are not all sourced: forge's illustrative slides, or P29 ("nothing invented") still failing.
-UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\brules failing:[^\n]*\bP29\b|\bP29\b[^\n]*\bfail")
+UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\brules failing:[^\n]*\bP29\b|\bP29\b[^\n]*\bfail")
 
 
 def _plain_notes(notes: str) -> str:

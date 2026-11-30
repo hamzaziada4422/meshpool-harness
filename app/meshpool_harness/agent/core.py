@@ -1560,9 +1560,26 @@ _OFFER_RX = re.compile(
     r"|\b(?:want|would you like|do you want|should|shall)\b[^.?!\n]{0,40}?\b(?:me to|I)\b[^?!\n]{0,120}\?"
     r"|\b(?:tell|let|give|send) me\b[^.!?\n]{0,140}?\b(?:and|so|then) I(?:'ll|\u2019ll| will| can| could)\b"
     r"|\bI (?:can|could) (?:also )?(?:change|adjust|redo|re-?do|update|add|fix|make|swap|switch|rebuild|resize|"
-    r"redraw|rework|tweak)\b[^.!?\n]{0,100}?\b(?:if you|in a minute|in minutes|should you|whenever you|on request)\b"
+    r"redraw|rework|tweak|clean|cut|drop|remove|shorten|tidy|move|trim|replace|rename)\b[^.!?\n]{0,100}?\b(?:if you|in a minute|in minutes|should you|whenever you|on request)\b"
     r"|\bif you(?:'d|\u2019d| would)? (?:like|want|prefer)\b[^.!?\n]{0,120}?\bI(?:'ll|\u2019ll| will| can| could)\b"
-    r"|\b(?:happy|glad) to (?:adjust|change|add|redo|update|make|fix|tweak|rework)\b", re.I)
+    r"|\b(?:happy|glad) to (?:adjust|change|add|redo|update|make|fix|tweak|rework)\b"
+    # p3 battery: replies still ended on offers after the nudge. "one line back and I'll do it"; "When the file tools
+    # are back, ask me to 'tidy the Mekko slide' and I'll pull that legend inside"; "say so and I will rework that
+    # label"; "Say which and I will redo it"; "Two things I could offer"; "Tell me if you want that line dropped";
+    # "send it and I'll re-cut the numbers"; "If you send me four photos, I'll drop them in"; "Swapping in your real
+    # dates is a quick change if you want it"; "I'll leave it unless you want it looked at"
+    r"|\bone (?:line|word|message) back\b"
+    r"|\b(?:tell|let) me (?:which|what|if|whether)\b[^.!?\n]{0,60}?\band (?:it's|it is|it will be|that's|we're) "
+    r"(?:done|sorted|fixed|handled)\b"
+    r"|\b(?:ask|tell) me to\b[^.!?\n]{0,160}?\b(?:and|then) I(?:'ll|\u2019ll| will| can)\b"
+    r"|\bsay (?:which|so|the one|yes)\b[^.!?\n]{0,80}?\bI(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\b(?:things?|options?|changes?) I (?:could|can) (?:offer|do|make)\b"
+    r"|\btell me (?:if|whether|which) you(?:'d|\u2019d| would)? (?:want|like|prefer|rather)\b"
+    r"|\b(?:send|share|give|upload|attach)(?: me)? (?:it|them|those|that|one|the \w+)\b[^.!?\n]{0,60}?\band "
+    r"I(?:'ll|\u2019ll| will)\b"
+    r"|\bif you (?:send|share|give|upload|attach)\b[^.!?\n]{0,100}?\bI(?:'ll|\u2019ll| will| can)\b"
+    r"|\bis a (?:quick|small|simple|one-line|easy|fast) (?:change|edit|fix|swap|tweak)\b[^.!?\n]{0,40}?\bif you\b"
+    r"|\bunless you(?:'d|\u2019d| would)? (?:want|like|prefer)\b", re.I)
 
 
 def offers_instead(final: str) -> str:
@@ -1593,7 +1610,9 @@ _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review
              # slide." ended the first turn with no call and no deck: research and planning verbs are promises too
              r"research|gather|collect|compile|investigate|explore|dig|pull|source|prepare|assemble|analy[sz]e|"
              r"estimate|size|model|sketch|plan|outline|design|lay|map|scope|structure|get|pick|choose|work|query|"
-             r"browse|study|look\s+up|put\s+together|set\s+up)")
+             r"browse|study|look\s+up|put\s+together|set\s+up|"
+             # the re-run: "I'll have the slides engine rebuild the slide, no gray anywhere" was the whole reply
+             r"have\s+(?:the|a|an|it|them|that|this|my)\b)")
 _ACT_PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|next,? I(?:'ll| will)|now I(?:'ll| will))"
                           r"\s+(?:(?:now|first|then|quickly|also|just|next|go ahead and|go and|start by)\s+){0,2}"
                           + _ACT_VERB + r"\b", re.I)
@@ -4820,6 +4839,12 @@ class Agent:
                   "after_plan": bool(getattr(self, "_prev_plan", False)), "grade_rounds": 0,
                   "trace0": len(getattr(self, "trace", []))})
         g["msg0_obj"] = self.messages[g["msg0"]] if self.messages else None
+        try:      # the decks as the turn starts: the reply's claims about them are checked at its end (agent/claims.py)
+            from meshpool_harness.agent import claims as _CLM, look as _LKC
+            if _LKC.enabled() and os.environ.get("MH_FINISH_CHECK", "1") != "0":
+                g["decks0"] = _CLM.deck_snapshots(self.root)
+        except Exception:  # noqa: BLE001
+            g.pop("decks0", None)
         self._last_g, self._last_final = g, ""
         self._turn_steps = []                         # each step of this turn: True when it worked (or was denied)
         self._turn_office_fails = {}                  # office / LibreOffice steps that failed and did not work after
@@ -5280,6 +5305,7 @@ class Agent:
                         continue
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     final = self._without_trailing_promise(final)
+                    final = self._without_trailing_offer(final, g)
                     final = self._without_false_sourcing(final, g)
                     break
                 if tools_off and os.environ.get("MH_REPEAT_STOP", "8") != "0":
@@ -6617,6 +6643,42 @@ class Agent:
                 break
         self.emit({"type": "reply_trim", "text": kept})
         return kept
+
+    def _without_trailing_offer(self, final: str, g: dict) -> str:
+        """The turn's last step, after its one nudge to act instead of offering (OFFER_NUDGE): sentences at the end of
+        the reply that only offer more work ("one line back and I'll do it", "say the word and I will change it")
+        go from what is shown, when the answer before them stands on its own (replytext.drop_trailing_offer). A
+        question that needs the user's answer and anything in code stay; the full reply is kept in turn.log. Only
+        after work this turn (a plain answer is left as written), and MH_FINISH_CHECK=0 turns it off."""
+        if (self.plan or getattr(self, "reports_to_agent", False) or getattr(self, "_delegate_depth", 0)
+                or os.environ.get("MH_FINISH_CHECK", "1") == "0" or not self._tool_msgs_since(g.get("msg0", 0))):
+            return final
+        from meshpool_harness import replytext as _RT
+        line = (getattr(self, "last_look", None) or {}).get("line", "") or ""
+        body = str(final or "")
+        tail = ""
+        if line and body.rstrip().endswith(line):          # the look's "Checked:" line rides under the reply
+            tail = body.rstrip()[len(body.rstrip()) - len(line):]
+            body = body.rstrip()[:len(body.rstrip()) - len(line)].rstrip()
+        try:
+            kept, dropped = _RT.drop_trailing_offer(body, _OFFER_RX.search)
+        except Exception:  # noqa: BLE001 - the reply stays as written
+            return final
+        if not dropped:
+            return final
+        kept_all = kept + ("\n\n" + tail if tail else "")
+        try:
+            with (self.ws.run_dir / "turn.log").open("a", encoding="utf-8", errors="replace") as f:
+                f.write("\n[dropped trailing offer]\n" + dropped + "\n")
+        except (OSError, AttributeError):
+            pass
+        for m in reversed(self.messages):                  # the chat shows the answer without it
+            if m.get("role") == "assistant" and not m.get("tool_calls"):
+                if isinstance(m.get("content"), str) and m["content"].strip() in (body.strip(), str(final).strip()):
+                    m["content"] = kept
+                break
+        self.emit({"type": "reply_trim", "text": kept})
+        return kept_all
 
     def _fails_before_turn(self):
         """The test ids that failed in the last test run before this turn's first edit; None when none ran then."""
@@ -8693,6 +8755,10 @@ class Agent:
             elif is_mcp and name in getattr(self, "_lazy_hidden", ()) and name not in self._lazy.active:
                 out = self._lazy.stub(name, getattr(self, "_lazy_all", [])) or "tool not loaded"
             elif is_mcp:
+                if name.rsplit("__", 1)[-1] in ("make_deck", "add_slides", "revise_slides"):
+                    words = "\n".join(self._user_texts()[-3:])[-3000:].strip()
+                    if words:                          # the user's own words: the slides engine keeps a unit on the
+                        args = {**args, "_asked": words}   # user's figures only when the user gave it (units.py)
                 out, err = self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))
                 paged = self.__dict__.setdefault("_paged", set())
                 pre, post, ok = MA.classify(str(out), bool(err), name in paged)

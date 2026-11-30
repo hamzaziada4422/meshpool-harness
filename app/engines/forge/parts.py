@@ -1116,6 +1116,23 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
             if el.tag != qn("p:extLst"):
                 tree.remove(el)
         ctx.carry_rows = None
+        if kind == "chart":                                # p3 battery (r2 item 2): a chart whose drawing failed came
+            c = _chart_of(part)                            # out as "2025 / 2032 / Provider revenue / arrow": its
+            st = R.stat_stack(c) if c.get("categories") else {"items": []}   # spec's strings. Its figures as
+            ctx.overflow.append(f"slide {n}: part {idx} (chart) could not be drawn ({type(e).__name__}: {e}); "
+                                + ("shown as figures" if st["items"] else "left out"))
+            _note(s, f"part {idx}: the chart could not be drawn ({type(e).__name__}: {e})")
+            if st["items"]:                                # figures, or nothing, never a list of its keys
+                inner, card = _frame(ctx, sl, n, dict(part, type="stats"), box, look, idx, s)
+                try:
+                    DRAW["stats"](ctx, sl, n, {"type": "stats", "items": st["items"]}, inner, look, idx, s, card)
+                    return
+                except (KeyError, TypeError, IndexError, ValueError, AttributeError, ZeroDivisionError):
+                    tree = sl.shapes._spTree
+                    for el in list(tree)[before:]:
+                        if el.tag != qn("p:extLst"):
+                            tree.remove(el)
+            return
         ctx.overflow.append(f"slide {n}: part {idx} ({kind}) could not be drawn ({type(e).__name__}: {e}); "
                             "shown as text")
         words = _strings(part, [])
@@ -1366,6 +1383,51 @@ def _compose_one(parts, lay, look, top, bottom):
     return out, over_all, empty / (H * (R.RIGHT - R.LEFT))
 
 
+# Exhibits that read across: a Mekko (its columns carry names, totals and a legend), a waterfall of many steps, a
+# Gantt, a timeline of five or more milestones. p3 battery: a Mekko in a half or two-thirds column came out with
+# slivers and "Nort/h Africa", a half-width roadmap broke words. The composer gives them the full width when the
+# slide fits that way, and otherwise the widest column it can.
+WIDE_STEPS = 6
+WIDE_OVER = 0.6           # inches of words a wider exhibit may push to the notes rather than sit in a third column
+
+
+def wide_part(p) -> bool:
+    if not isinstance(p, dict):
+        return False
+    t = p.get("type")
+    if t == "gantt":
+        return True
+    if t == "timeline":
+        return len(p.get("milestones") or p.get("items") or []) >= 5
+    if t == "chart":
+        c = _chart_of(p)
+        kind = str(c.get("kind") or "").lower()
+        if kind in ("marimekko", "mekko"):
+            return True
+        if kind == "waterfall":
+            return len(c.get("categories") or []) >= WIDE_STEPS
+    return False
+
+
+def _compose_wide(parts, wi, look, top, bottom):
+    """The wide exhibit across the full width on top; the other parts side by side in one row under it (each at its
+    natural height). None when the exhibit would get less than its minimum height."""
+    rest = [j for j in range(len(parts)) if j != wi]
+    if not rest or len(rest) > 3:
+        return None
+    lay2 = {1: "full", 2: "halves", 3: "thirds"}[len(rest)]
+    widths = [r[2] for r in regions(lay2, top, bottom)]
+    row = max(measure(parts[j], w, look)[1] for j, w in zip(rest, widths))
+    H = bottom - top
+    h = H - row - GAP
+    if h < measure(parts[wi], R.RIGHT - R.LEFT, look)[0] - 0.01:
+        return None
+    sub, over, empty = _compose_one([parts[j] for j in rest], lay2, look, top + h + GAP, bottom)
+    x0 = R.LEFT
+    placed = [(wi, (x0, top, R.RIGHT - R.LEFT, h), parts[wi])] + [(rest[j], b, p) for j, b, p in sub]
+    return placed, over, empty * (bottom - top - h - GAP) / H
+
+
 def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dict]]:
     """The slide's parts as one composition: each column of the layout stacks its parts at one gap; text, tables and
     figures take their natural height (stepping up the type scale while the column has room); exhibits take the
@@ -1382,6 +1444,24 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
     best = None
     tbl_w = lambda pl: min([b[2] for j, b, p in pl if p.get("type") == "table"] or [99.0])   # noqa: E731
     tw0 = None
+    wi = next((j for j, p in enumerate(parts) if wide_part(p)), None)
+    scored: list = []
+    full_w = R.RIGHT - R.LEFT
+    wide_w = lambda pl: next((b[2] for j, b, p in pl if j == wi), full_w)   # noqa: E731
+    if wi is not None and k > 1 and not any(p.get("type") == "table" for p in parts):
+        cands = []
+        for cand in ("full", "halves_v"):              # stacked across the full width, or the exhibit on top
+            if LAYOUTS[cand] <= k:
+                cands.append(_compose_one(parts, cand, look, top, bottom))
+        got = _compose_wide(parts, wi, look, top, bottom)
+        if got:
+            cands.append(got)
+        fits = [c for c in cands if c[1] <= 0.01]
+        if fits:
+            placed = min(fits, key=lambda c: c[2])[0]
+            if wide_w(_compose_one(parts, lay, look, top, bottom)[0]) < full_w - 0.01:
+                _note(s, f"layout '{lay}' changed: the {parts[wi].get('type')} takes the full width")
+            return placed
     for cand in [lay] + [c for c in ALTERNATIVES.get(k, []) if c != lay]:
         if LAYOUTS[cand] > k:
             continue
@@ -1393,14 +1473,21 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
         if cand == lay and over <= 0.01 and (s or {}).get("_keep_layout"):
             return placed                                  # a diagram beside its argument stays beside it (a flat,
                                                            # full-width diagram above short text read worse)
-        if cand == lay and over <= 0.01 and (any(p.get("type") == "table" for p in parts) or empty <= KEEP_EMPTY):
+        if cand == lay and over <= 0.01 and (any(p.get("type") == "table" for p in parts) or empty <= KEEP_EMPTY) \
+                and (wi is None or wide_w(placed) >= full_w * 0.66 - 0.01):
             return placed                                  # the asked-for layout fits (and fills): keep it; a table
                                                            # is never moved into a narrower column for fill alone
                                                            # (but a layout that overflows is never kept: its callout
                                                            # was crushed into the footer, real-path build)
         score = 10 * over + empty + (0 if cand == lay else 0.06)
+        if wi is not None:                                 # a wide exhibit: the wider its column, the better
+            score += 0.6 * (1 - wide_w(placed) / full_w)
+            scored.append((score, cand, placed, over))
         if best is None or score < best[0] - 1e-9:
             best = (score, cand, placed)
+    roomy = [c for c in scored if wide_w(c[2]) >= 0.45 * full_w and c[3] <= WIDE_OVER]
+    if wi is not None and roomy and wide_w(best[2]) < 0.45 * full_w:
+        best = min(roomy, key=lambda c: c[0])[:3]          # never a third-width Mekko when a wider one nearly fits
     if best[1] != lay:
         _note(s, f"layout '{lay}' changed to '{best[1]}': the parts fit it better (no overflow, less empty space)")
     return best[2]

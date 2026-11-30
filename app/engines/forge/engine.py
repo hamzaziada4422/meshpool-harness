@@ -28,7 +28,13 @@ def figures_sentence(res: dict) -> str:
         return (" No published figure sized all of this market, so the slide sizes TAM, SAM and SOM from stated "
                 "assumptions where no source does, and shows the method in a footnote. Tell the user which figures "
                 "are estimates from those assumptions and which are sourced.")
-    illus = [int(n) for n in res.get("illustrative") or []]
+    some = {int(n) for n in res.get("illustrative_some") or []}
+    illus = [int(n) for n in res.get("illustrative") or [] if int(n) not in some]
+    if some and not illus:                            # some figures sourced, some not: the slide says which
+        many = len(some) > 1
+        return (f" Some figures on slide{'s' if many else ''} {', '.join(map(str, sorted(some)))} are not from a file "
+                f"the user gave or a cited source; {'those slides say' if many else 'that slide says'} which, and the "
+                "rest are from the cited sources. Tell the user which figures; never say none were made up.")
     if illus:
         many = len(illus) > 1
         return (f" The figures on slide{'s' if many else ''} {', '.join(map(str, illus))} are illustrative: no file the "
@@ -489,6 +495,9 @@ def design_sentence(dz: dict | None) -> str:
 
 def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
           model: str | None = None, density: str | None = None, options: dict | None = None, **_) -> dict:
+    from engines.forge import units as _UN
+    task, words = _UN.split_user_words(task or "")    # the user's own words, for units and counts (units.py)
+    _UN.set_user_words(words)
     m = REVISE_RE.match(task or "")
     if m:                                                       # revise_slides: the user's follow-up on a built deck
         name = m.group(1).strip()

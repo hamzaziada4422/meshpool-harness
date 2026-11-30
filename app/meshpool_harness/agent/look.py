@@ -1364,8 +1364,17 @@ def gate(agent, g: dict, final: str, **kw) -> tuple[bool, str]:
         from meshpool_harness.agent import claims as CL
         reply = strip_checked(final, (getattr(agent, "last_look", None) or {}).get("line", ""))
         pairs = CL.contradicted(reply, CL.found_lines(g.get("look"), CK.current()))
-        if pairs:
-            agent.messages.append({"role": "user", "content": CL.nudge(pairs)})
+        deck = []
+        if g.get("decks0") is not None:            # what the reply says about a deck against the deck itself
+            try:
+                said = "\n".join(str(m.get("content") or "") for m in agent.messages[g.get("msg0", 0):]
+                                 if m.get("role") == "tool")
+                deck = CL.deck_contradicted(reply, g.get("decks0"), agent.root, g.get("t0", 0.0), said)
+            except Exception:  # noqa: BLE001 - a check that cannot read the deck says nothing
+                deck = []
+        if pairs or deck:
+            note = "\n\n".join(x for x in (CL.nudge(pairs) if pairs else "", CL.deck_nudge(deck) if deck else "") if x)
+            agent.messages.append({"role": "user", "content": note})
             agent.emit({"type": "review_round", "claims": True})
             return True, reply
     except Exception as e:  # noqa: BLE001
