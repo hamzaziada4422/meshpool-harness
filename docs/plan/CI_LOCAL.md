@@ -128,4 +128,17 @@ release workflow's `probe` choice asks every macOS pool for a runner at once: on
 So each Mac app builds on a runner of its own CPU and is smoke-tested natively. The Intel app is required; the Apple
 silicon leg may end without a runner, and then the release ships the Intel app as Meshpool.dmg too (Rosetta), says so
 in the release notes, and the updater (`updater._rosetta`) moves those Macs to the native app with the next release
-that has one. Do not re-run a job that was not acquired in a loop: run the probe and read its result.
+that has one.
+
+The pool comes and goes: from Nov 27 to the early hours of Nov 30 both arm64 labels took every job, and on the
+afternoon of Nov 30 neither took any (0.0.24 went out with the Intel stand-in). So a release no longer waits for a
+person to notice. When a release (or a `both` run) publishes without the native app because no arm64 runner was given,
+its `mac-arm64-retry` job waits 30 minutes and starts the workflow again with `mac-arm64-publish`, up to 8 tries
+(about 6 hours; public repository, so the waiting costs nothing). That run builds only the Apple silicon app, from the
+commit of the current public release (`mac-plan`), smoke-tests it like any release build, and `mac-arm64-attach` puts
+it into that release in place of the Intel stand-in: only while Meshpool.dmg is still byte-for-byte the Intel app, the
+new file is uploaded under a name the updater ignores (`Meshpool.dmg.uploading`), renamed to Meshpool.dmg in one call,
+and then SHA256SUMS.txt (changed in that one line only) replaces the old one. The updater re-reads the checksums when a
+download does not match (`updater._installer`), so a download caught in the seconds between still installs. An arm64
+build that ran and failed is never retried: the retry job fails so the error is seen. To start it by hand, run the
+workflow from main with `mac-arm64-publish`.

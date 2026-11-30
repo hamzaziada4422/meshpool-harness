@@ -9,10 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: "Build only: windows (2x minutes, shakes out packaging first), mac (10x), linux, or both (all platforms). Publishing needs both. linux-publish: build Linux and attach it to the current version's public release (main only). probe: only report which macOS runners this repository is given. installer-test: compile the real Windows installer script with a stand-in payload of the real size and install it silently (about 10 minutes, not 40). notes: refresh only the text of the current version's public release page from packaging/release-notes.md (main only, about a minute; no build, no files change)."
+        description: "Build only: windows (2x minutes, shakes out packaging first), mac (10x), linux, or both (all platforms). Publishing needs both. linux-publish: build Linux and attach it to the current version's public release (main only). probe: only report which macOS runners this repository is given. installer-test: compile the real Windows installer script with a stand-in payload of the real size and install it silently (about 10 minutes, not 40). notes: refresh only the text of the current version's public release page from packaging/release-notes.md (main only, about a minute; no build, no files change). mac-arm64-publish: build the Apple silicon app from the current public release's commit and put it in that release in place of the Intel stand-in (main only; started by itself when a release goes out without one)."
         type: choice
-        options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes]
+        options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes, mac-arm64-publish]
         default: windows
+      attempt:
+        description: "mac-arm64-publish only: which try this is (the workflow counts these itself)."
+        type: string
+        default: "1"
 
 permissions:
   contents: write
@@ -166,22 +170,48 @@ jobs:
     steps:
       - run: uname -m; sw_vers; sysctl -n hw.ncpu; df -h / | tail -1
 
+  mac-plan:
+    # Which Mac apps to build, and from which commit. A release builds both from its own commit. mac-arm64-publish
+    # builds only the Apple silicon app, from the commit of the current public release, for mac-arm64-attach.
+    if: github.event_name == 'release' || inputs.platforms == 'mac' || inputs.platforms == 'both' || inputs.platforms == 'mac-arm64-publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      ref: ${{ steps.plan.outputs.ref }}
+    steps:
+      - id: plan
+        run: |
+          set -euo pipefail
+          x64='{"arch":"x64","plat":"mac-x64","runner":"macos-15-intel","dmg":"Meshpool-Intel","pbs":"x86_64-apple-darwin","rt":"rt-macx64","wheels":"x86_64","clang":"x86_64"}'
+          # Apple silicon on two pools at once: whichever gets a runner and passes supplies Meshpool.dmg (on Nov 19
+          # macos-26 answered within minutes while macos-15 never did). The app targets macOS 11 on either.
+          a26='{"arch":"arm64","plat":"mac-arm64","runner":"macos-26","dmg":"Meshpool","pbs":"aarch64-apple-darwin","rt":"rt-mac","wheels":"arm64","clang":"arm64"}'
+          a15='{"arch":"arm64","plat":"mac-arm64","runner":"macos-15","dmg":"Meshpool","pbs":"aarch64-apple-darwin","rt":"rt-mac","wheels":"arm64","clang":"arm64"}'
+          if [ "${{ inputs.platforms }}" = mac-arm64-publish ]; then
+            [ "${{ github.ref }}" = refs/heads/main ] || { echo "::error::mac-arm64-publish runs from main only"; exit 1; }
+            TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
+            ref=$(gh api "repos/${{ github.repository }}/commits/$TAG" --jq .sha)
+            echo "Apple silicon app for $TAG from $ref (try ${{ inputs.attempt }})"
+            echo "matrix=[$a26,$a15]" >> "$GITHUB_OUTPUT"
+          else
+            ref=$GITHUB_SHA
+            echo "matrix=[$x64,$a26,$a15]" >> "$GITHUB_OUTPUT"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
   mac:
     # One job per architecture, each on a runner of its own CPU, so every app is built and smoke-tested natively.
     # Intel runs on GitHub's Intel pool. Apple silicon runs on the arm64 pool, which since November 2026 often gives no
     # runner at all ("not acquired by Runner of type hosted", cancelled after 15 minutes, see docs/plan/CI_LOCAL.md):
     # that leg may fail without stopping the release, and the publish step then ships the Intel app for Apple silicon
-    # too (it runs under Rosetta; the updater moves those Macs to the native app once a release has it).
-    if: github.event_name == 'release' || inputs.platforms == 'mac' || inputs.platforms == 'both'
+    # too (it runs under Rosetta). mac-arm64-retry then keeps asking for an Apple silicon runner and mac-arm64-attach
+    # puts the native app into the release once one is given.
+    needs: [mac-plan]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {arch: x64, plat: mac-x64, runner: macos-15-intel, dmg: Meshpool-Intel, pbs: x86_64-apple-darwin, rt: rt-macx64, wheels: x86_64, clang: x86_64}
-          # Apple silicon on two pools at once: whichever gets a runner and passes supplies Meshpool.dmg (on Nov 19
-          # macos-26 answered within minutes while macos-15 never did). The app targets macOS 11 on either.
-          - {arch: arm64, plat: mac-arm64, runner: macos-26, dmg: Meshpool, pbs: aarch64-apple-darwin, rt: rt-mac, wheels: arm64, clang: arm64}
-          - {arch: arm64, plat: mac-arm64, runner: macos-15, dmg: Meshpool, pbs: aarch64-apple-darwin, rt: rt-mac, wheels: arm64, clang: arm64}
+        include: ${{ fromJSON(needs.mac-plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ matrix.arch == 'arm64' }}
     timeout-minutes: 150          # the Intel runner has 4 slower cores; one app is still about an hour
@@ -189,6 +219,8 @@ jobs:
       MAC_ARCHS: ${{ matrix.arch }}       # repack.sh and sign.sh work on this architecture's app only
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.mac-plan.outputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -755,3 +787,107 @@ jobs:
           mkdir -p check && gh release download "$TAG" --dir check --pattern 'SHA256SUMS.txt' --pattern 'Meshpool-src.tar.gz'
           (cd check && grep Meshpool-src.tar.gz SHA256SUMS.txt | sha256sum -c -)
           gh release edit "$TAG" --draft=false --latest
+
+  mac-arm64-attach:
+    # Puts the native Apple silicon app into the current public release when that release went out with the Intel app
+    # as Meshpool.dmg (GitHub had no Apple silicon runner for it). Only Meshpool.dmg and SHA256SUMS.txt change, and
+    # only while Meshpool.dmg is still the Intel app; the new app is built from the release's own commit (mac-plan).
+    # The new file goes up under a name the updater ignores, takes Meshpool.dmg's name in one call, and the checksums
+    # follow seconds later. A download caught in between is checked again against the new checksums
+    # (updater._installer), and the update manifest and every other file stay exactly as published.
+    needs: [mac-plan, mac]
+    if: always() && inputs.platforms == 'mac-arm64-publish' && needs.mac-plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      attached: ${{ steps.attach.outputs.attached }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.mac-plan.outputs.ref }}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true          # nothing to download when no Apple silicon runner was given
+        with:
+          pattern: mac-arm64-*
+          path: built
+      - name: Replace the Intel stand-in with the Apple silicon app
+        id: attach
+        run: |
+          set -euo pipefail
+          REPO=${{ github.repository }}
+          VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
+          TAG="v$VER"
+          [ "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = "$TAG" ] || { echo "::error::$TAG is not the latest public release"; exit 1; }
+          dmg=$(find built -path '*mac-arm64-*' -name Meshpool.dmg -size +1M 2>/dev/null | head -1)
+          if [ -z "$dmg" ]; then
+            echo "::warning::No Apple silicon build in this run (${{ needs.mac.result }}): $TAG keeps the Intel app as Meshpool.dmg for now."
+            echo "attached=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          release() { gh api "repos/$REPO/releases/tags/$TAG" > rel.json; }
+          field() { jq -r --arg n "$1" --arg f "$2" '.assets[] | select(.name == $n) | .[$f] // empty' rel.json; }
+          release
+          [ -n "$(field Meshpool.dmg digest)" ] && [ -n "$(field Meshpool-Intel.dmg digest)" ] || { echo "::error::$TAG lacks Meshpool.dmg or Meshpool-Intel.dmg"; exit 1; }
+          if [ "$(field Meshpool.dmg digest)" != "$(field Meshpool-Intel.dmg digest)" ]; then
+            echo "$TAG already has its native Apple silicon app: nothing to change."
+            echo "attached=already" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          new=$(sha256sum "$dmg" | cut -d' ' -f1)
+          mkdir -p old && gh release download "$TAG" --dir old --pattern SHA256SUMS.txt
+          awk -v h="$new" '$2 == "Meshpool.dmg" { print h "  " $2; next } { print }' old/SHA256SUMS.txt > SHA256SUMS.txt
+          [ "$(diff old/SHA256SUMS.txt SHA256SUMS.txt | grep -c '^>' || true)" = 1 ] || { echo "::error::the checksums would change in more than Meshpool.dmg"; exit 1; }
+          cp "$dmg" Meshpool.dmg.uploading
+          # a failure before the rename leaves no stray file on the release
+          trap 'release; id=$(field Meshpool.dmg.uploading id); [ -z "$id" ] || gh api -X DELETE "repos/$REPO/releases/assets/$id"' ERR
+          gh release upload "$TAG" Meshpool.dmg.uploading --clobber
+          for _ in 1 2 3 4 5 6; do release; [ -n "$(field Meshpool.dmg.uploading digest)" ] && break; sleep 10; done
+          [ "$(field Meshpool.dmg.uploading digest)" = "sha256:$new" ] || { echo "::error::the uploaded file does not match the build"; exit 1; }
+          gh api -X DELETE "repos/$REPO/releases/assets/$(field Meshpool.dmg id)"
+          gh api -X PATCH "repos/$REPO/releases/assets/$(field Meshpool.dmg.uploading id)" -f name=Meshpool.dmg > /dev/null
+          trap - ERR
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
+          # every installer, the code update and the manifest match the published checksums, and nothing else changed
+          release
+          jq -r '.assets[] | select(.name != "SHA256SUMS.txt" and (.name | endswith(".sha256") | not)) | "\(.digest | ltrimstr("sha256:"))  \(.name)"' rel.json | sort -k2 > published.txt
+          sort -k2 SHA256SUMS.txt | diff - published.txt
+          mkdir -p check && gh release download "$TAG" --dir check --pattern SHA256SUMS.txt && cmp check/SHA256SUMS.txt SHA256SUMS.txt
+          # the release page loses the Rosetta note that publish added
+          gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
+          echo "$TAG now has the native Apple silicon app (sha256 $new)."
+          echo "attached=yes" >> "$GITHUB_OUTPUT"
+
+  mac-arm64-retry:
+    # GitHub's Apple silicon pool can give no runner for hours ("not acquired by Runner of type hosted", "capacity
+    # constraints"). When a release went out without its native Apple silicon app, or a mac-arm64-publish run was given
+    # no runner, this waits half an hour and starts mac-arm64-publish again, up to 8 tries (about 6 hours). An Apple
+    # silicon build that ran and failed is not retried: that needs a fix, not another try.
+    needs: [mac, publish, mac-arm64-attach]
+    if: >-
+      always() && (
+      ((github.event_name == 'release' || inputs.platforms == 'both') && needs.publish.result == 'success') ||
+      (inputs.platforms == 'mac-arm64-publish' && needs.mac-arm64-attach.outputs.attached == 'no'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Ask again for an Apple silicon runner
+        run: |
+          set -euo pipefail
+          REPO=${{ github.repository }}
+          gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("mac (arm64"))]' > legs.json
+          if [ "$(jq '[.[] | select(.conclusion == "success")] | length' legs.json)" != 0 ]; then
+            echo "This run built the Apple silicon app: nothing to retry."; exit 0
+          fi
+          if [ "$(jq '[.[] | select((.steps | length) > 0)] | length' legs.json)" != 0 ]; then
+            echo "::error::An Apple silicon build ran and failed: it needs a fix, not another try."; exit 1
+          fi
+          n=${{ inputs.attempt || '1' }}
+          if [ "$n" -ge 8 ]; then
+            echo "::warning::No Apple silicon runner after $n tries: the release keeps the Intel app as Meshpool.dmg. Run mac-arm64-publish by hand later."
+            exit 0
+          fi
+          echo "No Apple silicon runner was given (try $n). Asking again in 30 minutes."
+          sleep 1800
+          gh api -X POST "repos/$REPO/actions/workflows/release.yml/dispatches" -f ref=main \
+            -f "inputs[platforms]=mac-arm64-publish" -f "inputs[attempt]=$((n + 1))"
