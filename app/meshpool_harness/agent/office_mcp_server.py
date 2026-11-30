@@ -1472,11 +1472,10 @@ TOOLS = {
                    "instead. Never hand-write slides with python-pptx. 2 to 5 minutes.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat, as the user "
-                      "asks (fix the funnel, no gray text, the numbers don't add up, a better look): the engine "
-                      "rebuilds those slides in the same layout family, reruns its checks and saves the deck in "
-                      "place. Use it for any change beyond a typo; never patch shapes with python-pptx. slides: the "
-                      "slide numbers, or leave it out to let the request say. 2 to 5 minutes.",
+    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "
+                      "asks (fix the funnel, no gray text, numbers that don't add up): the engine rebuilds them in "
+                      "the same layout family, reruns its checks and saves the deck in place. For any change beyond "
+                      "a typo; never patch shapes with python-pptx. slides: slide numbers (optional). 2 to 5 minutes.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). If the brief "
