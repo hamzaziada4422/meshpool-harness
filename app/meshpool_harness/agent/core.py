@@ -6039,7 +6039,8 @@ class Agent:
     # looping call ran 10 times out of 10 in each of these (tests/test_stuck_patterns.py); now the next run is refused
     # with the reason, as the other guards do. A changed file resets it, and polls (status, wait, logs) may repeat.
     _STUCK_SKIP = {"bash", "bash_many", "shell", "exec_command", "bash_start", "bash_output", "todo_write",
-                   "update_plan", "ask_user", "finish", "think", "wait", "sleep"}
+                   "update_plan", "ask_user", "finish", "think", "wait", "sleep",
+                   "apply_patch", "edit", "write_file", "notebook_edit", "multi_edit"}   # edits: their own guards
     _STUCK_POLL = re.compile(r"status|wait|poll|progress|watch|logs?\b|get_run|check_run|job|queue|sleep", re.I)
 
     @staticmethod
