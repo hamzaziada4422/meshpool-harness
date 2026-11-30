@@ -41,7 +41,7 @@ def test_summary_instructions_text_or_file(tmp_path, monkeypatch):
     assert c.seen.startswith("Keep the test names.")
     monkeypatch.setenv("MH_COMPACT_PROMPT", str(tmp_path / "missing.md"))
     CP.summarize([{"role": "user", "content": "x"}], "task", client=c, model="m")
-    assert c.seen == CP.SYSTEM
+    assert c.seen == CP.SYSTEM_SHORT                    # the default prompt (rolling: MH_ROLLING_SUMMARY=1)
 
 
 def test_instruction_files_can_be_excluded(tmp_path, monkeypatch):

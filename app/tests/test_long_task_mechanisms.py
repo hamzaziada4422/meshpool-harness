@@ -145,7 +145,15 @@ def _long_task(client, rounds=6, monkeypatch=None):
     return msgs, "\n".join(K._text(m.get("content")) for m in msgs)
 
 
-def test_facts_and_files_survive_many_compactions():
+def test_files_survive_many_compactions_by_default():
+    """The rule-based facts roll forward without the rolling model summary (its default is off until measured)."""
+    msgs, text = _long_task(Faithful(), rounds=6)
+    assert "src/r0_0.py" in text and "src/r4_0.py" in text      # files changed since the start, not just lately
+    assert msgs[1]["content"] == "Port the parser to v2."
+
+
+def test_facts_and_files_survive_many_compactions(monkeypatch):
+    monkeypatch.setenv("MH_ROLLING_SUMMARY", "1")               # the rolling summary, measured before it is the default
     msgs, text = _long_task(Faithful(), rounds=6)
     kept = set(re.findall(r"FACT (\d+):", text))
     first_round = {str(i) for i in range(8)}

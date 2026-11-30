@@ -27,6 +27,13 @@ from pathlib import Path
 KEEP_RECENT = 10                 # messages kept word for word at the end
 MAX_LOG = 60_000                 # characters of older steps shown to the summariser
 MAX_NOTE = 12_000                # characters of summary kept
+# The note prompt of 0.0.23, the default: measured on a long task (3 compactions, $0.029). The rolling prompt below
+# (the previous note in full, more headings) took 7 compactions and $0.047 in its first version; its fix is not
+# measured yet, so it is on only with MH_ROLLING_SUMMARY=1. The rule-based facts roll forward either way.
+SYSTEM_SHORT = ("You write a handoff note for an AI agent that will continue a long task after its earlier messages are "
+                "removed to save space. Use only facts in the log. Plain sentences, no flattery, no em dashes. Keep exact "
+                "file paths, names, numbers, error messages and decisions. Use these headings: Done, Learned (facts, "
+                "constraints, user preferences), Problems still open, Next steps. Under 700 words.")
 SYSTEM = ("You write a handoff note for an AI agent that will continue a long task after its earlier messages are "
           "removed to save space. Use only facts in the log and in the previous note. Plain sentences, no flattery, "
           "no em dashes. Keep exact file paths, names, numbers, error messages and decisions. Everything in the "
@@ -37,6 +44,12 @@ SYSTEM = ("You write a handoff note for an AI agent that will continue a long ta
           "Tests (failing cases, exact errors), Learned (facts, constraints, user preferences), Problems still open, "
           "Next steps. Under 700 words.")
 MARK = "[Earlier steps of this task were summarized"
+
+
+def rolling() -> bool:
+    """The rolling model summary (previous note in full, the longer prompt): off until it is measured."""
+    return os.environ.get("MH_ROLLING_SUMMARY", "0") == "1"
+
 _FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ")
 
 
@@ -231,7 +244,8 @@ def _summarize_once(steps: list, task: str, client, model, b: dict, focus: str, 
                 own = Path(own).expanduser().read_text(encoding="utf-8", errors="replace").strip()[:6000]
             except OSError:
                 own = ""
-        system = (own[:6000] + "\n\nUse only facts in the log. " + words) if own else SYSTEM.replace("Under 700 words.", words)
+        base = SYSTEM if rolling() else SYSTEM_SHORT
+        system = (own[:6000] + "\n\nUse only facts in the log. " + words) if own else base.replace("Under 700 words.", words)
         r = client.chat(model=model, messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": f"The task:\n{task[:b['task']]}\n\n"
@@ -261,7 +275,7 @@ def compact_history(messages: list, client=None, model: str | None = None, keep_
     task = _text(head[-1].get("content")) if head[-1].get("role") == "user" else ""
     prev = previous_note(middle)
     prev_written = note_parts(prev)[0] if prev else ""
-    written = summarize(middle, task, client, model, win, focus, prev_written)
+    written = summarize(middle, task, client, model, win, focus, prev_written if rolling() else "")
     if not written and prev_written:           # the new summary failed: the earlier one is kept, never lost
         written = prev_written + "\n(Steps after this summary are covered only by the log facts below.)"
     rules = rule_notes(middle, prev)
