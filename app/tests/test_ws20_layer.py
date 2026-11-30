@@ -198,7 +198,8 @@ def test_first_message_block_is_small(home):
     assert "memory_save" not in codex and "delegate_task" not in codex and len(codex) <= 1850
     pi = A.context_block("t", tools="deferred")
     assert len(pi) <= 2600
-    assert len(A.HONESTY) + len(A.PLAIN) <= 1250 and len(A.ENGINES) <= 560   # + the address rule (round 4)
+    # + the address rule (round 4) and the language rule (phase 3, 42 characters)
+    assert len(A.HONESTY) + len(A.PLAIN) <= 1295 and len(A.ENGINES) <= 560
 
 
 def test_honesty_and_plain_keep_their_rules():
