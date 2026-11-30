@@ -246,7 +246,7 @@ def test_the_disk_image_holds_meshpool_app_and_the_release_files_keep_their_name
     sign = (ROOT / "packaging" / "mac" / "sign.sh").read_text()
     assert '"$MNT/meshpool.app"' in sign and '"$MNT/Meshpool.app"' not in sign
     wf = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-    assert 'ditto "$MNT/meshpool.app" "$T/Meshpool.app"' in wf
+    assert 'ditto "$MNT/meshpool.app" "$T/Meshpool.app"' in (ROOT / "packaging" / "mac" / "smoke_dmg.sh").read_text()
     for asset in ("Meshpool.dmg", "Meshpool-Intel.dmg", "Meshpool-Setup.exe", "Meshpool-Linux-x64.tar.gz",
                   "Meshpool-src.tar.gz"):
         assert asset in wf, asset

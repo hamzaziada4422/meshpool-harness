@@ -18,6 +18,9 @@ ARCHS="${MAC_ARCHS:-arm64 x64}"
 HOSTA=x64; [ "$(uname -m)" = arm64 ] && HOSTA=arm64
 PYA=$HOSTA; [ -d "$W/app-mac-$PYA/Meshpool.app" ] || PYA="${ARCHS%% *}"
 PY="$W/app-mac-$PYA/Meshpool.app/Contents/Resources/python/bin/python3"
+# MAC_HOST_PYTHON: the same Python version for this Mac's CPU, when the only app here is for another one (the Apple
+# silicon app built on an Intel Mac); the bytecode does not depend on the CPU
+PY="${MAC_HOST_PYTHON:-$PY}"
 # The version comes from one place, app/meshpool_harness/__init__.py; Info.plist holds placeholders for it.
 VER="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$REPO/app/meshpool_harness/__init__.py")"
 NUM="$(printf '%s' "$VER" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')"

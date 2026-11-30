@@ -108,9 +108,11 @@ def test_each_release_step_that_runs_the_check_has_time_for_it():
 
     import yaml
     wf = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github" / "workflows" / "release.yml").read_text())
+    mac_smoke = (Path(__file__).resolve().parents[2] / "packaging" / "mac" / "smoke_dmg.sh").read_text()
+    assert "packaging/tool_health.py" in mac_smoke                      # the Mac steps run it through this script
     steps = [(job, s) for job, j in wf["jobs"].items() for s in j.get("steps") or []
-             if "packaging/tool_health.py" in str(s.get("run") or "")]
-    assert {job for job, _ in steps} >= {"mac", "windows", "linux"}, steps
+             if "packaging/tool_health.py" in str(s.get("run") or "") or "smoke_dmg.sh" in str(s.get("run") or "")]
+    assert {job for job, _ in steps} >= {"mac", "mac-arm64-smoke", "windows", "linux"}, steps
     for job, s in steps:
         limit = s.get("timeout-minutes", wf["jobs"][job].get("timeout-minutes", 360))
         assert limit >= 30, (job, s.get("name"), limit)

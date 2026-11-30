@@ -24,6 +24,7 @@ docs/BUILDING.md lists each one and where it comes from. Output goes to <repo>/d
 import importlib.util
 import json
 import os
+import platform
 import re
 import shutil
 import sys
@@ -182,7 +183,11 @@ def chromium(app_dir: Path, plat: str):
     exe = RT[plat] / ("python.exe" if plat == "win" else "bin/python3")
     host_ok = ((plat == "win") == (os.name == "nt") and (plat == "win" or sys.platform == "darwin")) if plat != "linux" \
         else sys.platform.startswith("linux")
-    py = str(exe) if host_ok and exe.exists() else sys.executable
+    if plat == "mac-arm64" and platform.machine() != "arm64":
+        host_ok = False      # an Intel Mac cannot run the Apple silicon Python (the release builds that app on one)
+    # MESHPOOL_HOST_PYTHON: a Python for this machine with the same playwright as the target runtime (the release sets
+    # it when it builds the Apple silicon app on an Intel Mac); the override below still picks the target's Chromium.
+    py = str(exe) if host_ok and exe.exists() else os.environ.get("MESHPOOL_HOST_PYTHON") or sys.executable
     env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=str(dest), PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=PW_PLATFORM[plat])
     import time
     for attempt in range(4):                                  # a download that times out once must not stop a release

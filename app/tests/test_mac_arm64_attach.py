@@ -21,20 +21,53 @@ def _run(job: str, step_id: str | None = None) -> str:
     return "\n".join(s.get("run") or "" for s in steps if step_id is None or s.get("id") == step_id)
 
 
-def test_mac_arm64_publish_is_a_choice_and_builds_only_apple_silicon_from_the_release_commit():
+def test_the_apple_silicon_app_is_built_on_the_intel_pool():
+    """GitHub's Apple silicon pool gave no machine for hours at a time (Nov 2026, community discussion #211885), so the
+    Apple silicon app is cross-built on the Intel pool, which answers in seconds. It is a required build now."""
     wf = _wf()
     on = wf.get("on") or wf.get(True)                       # PyYAML reads the key "on" as True
     assert "mac-arm64-publish" in on["workflow_dispatch"]["inputs"]["platforms"]["options"]
-    assert on["workflow_dispatch"]["inputs"]["attempt"]["default"] == "1"
     plan = _run("mac-plan")
-    assert "releases/latest" in plan and "refs/heads/main" in plan
-    arm_only = plan.split("mac-arm64-publish ]; then", 1)[1].split("else", 1)[0]
-    assert 'matrix=[$a26,$a15]' in arm_only and "x64" not in arm_only
+    arm = plan.split("arm='", 1)[1].split("'", 1)[0]
+    assert '"runner":"macos-15-intel"' in arm and '"cross":"1"' in arm and '"arch":"arm64"' in arm
+    assert "matrix=[$arm]" in plan.split("mac-arm64-publish ]; then", 1)[1].split("else", 1)[0]
+    assert "matrix=[$x64,$arm]" in plan and "macos-26" not in plan
     mac = wf["jobs"]["mac"]
+    assert "continue-on-error" not in mac                    # a failed Apple silicon build is a failed release build
     assert mac["needs"] == ["mac-plan"] and "fromJSON(needs.mac-plan.outputs.matrix)" in str(mac["strategy"])
     assert mac["steps"][0]["with"]["ref"] == "${{ needs.mac-plan.outputs.ref }}"
-    # the publish job and a plain mac trial run keep both apps
-    assert "matrix=[$x64,$a26,$a15]" in plan
+
+
+def test_the_cross_build_installs_for_arm64_and_checks_every_binary():
+    run = _run("mac")
+    assert "packaging/mac/cross_install.py" in run and "aarch64-apple-darwin" in run
+    assert "old_macos_wheels.py" in run and '--target "$SITE"' in run
+    assert "x86_64-apple-darwin-install_only" in run and "MAC_HOST_PYTHON" in run and "MESHPOOL_HOST_PYTHON" in run
+    assert "python3 packaging/mac/check_arch.py dist-src/app-mac-$a/Meshpool.app $arch" in run
+    smoke = next(s for s in _wf()["jobs"]["mac"]["steps"] if str(s.get("name", "")).startswith("Smoke test"))
+    assert smoke["if"] == "matrix.cross != '1'" and "packaging/mac/smoke_dmg.sh" in smoke["run"]
+
+
+def test_the_apple_silicon_app_is_started_on_apple_silicon_and_nothing_is_retried():
+    wf = _wf()
+    job = wf["jobs"]["mac-arm64-smoke"]
+    assert job["strategy"]["matrix"]["runner"] == ["macos-26", "macos-15"] and job["continue-on-error"] is True
+    assert "packaging/mac/smoke_dmg.sh" in _run("mac-arm64-smoke") and '[ "$(uname -m)" = arm64 ]' in _run("mac-arm64-smoke")
+    assert "mac-arm64-retry" not in wf["jobs"]
+    assert "dispatches" not in WF.read_text(encoding="utf-8")          # the workflow never starts itself again
+
+
+def test_publish_and_attach_hold_back_an_app_that_failed_on_apple_silicon():
+    wf = _wf()
+    pub, att = _run("publish"), _run("mac-arm64-attach", "attach")
+    assert "mac-arm64-smoke" in wf["jobs"]["publish"]["needs"] and "mac-arm64-smoke" in wf["jobs"]["mac-arm64-attach"]["needs"]
+    for job in ("publish", "mac-arm64-attach"):
+        assert wf["jobs"][job]["permissions"] == {"contents": "write", "actions": "read"}
+    assert 'packaging/mac/arm64_smoke_status.sh' in pub and '[ "$smoke" != failed ]' in pub
+    assert '[ "$smoke" = failed ]' in att and att.index('[ "$smoke" = failed ]') < att.index("Meshpool.dmg.uploading")
+    # not started on Apple silicon: the release page says so, in the line the notes refresh keeps
+    for run in (pub, att):
+        assert "**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac" in run
 
 
 def test_attach_replaces_only_the_intel_stand_in_and_only_meshpool_dmg():
@@ -51,18 +84,6 @@ def test_attach_replaces_only_the_intel_stand_in_and_only_meshpool_dmg():
     assert "update-manifest.json" not in run                                             # the manifest stays as published
 
 
-def test_retry_waits_and_dispatches_only_when_no_runner_was_given():
-    job = _wf()["jobs"]["mac-arm64-retry"]
-    assert job["permissions"]["actions"] == "write"
-    run = _run("mac-arm64-retry")
-    no_runner = run.index("(.steps | length) > 0")
-    assert run.index("exit 1", no_runner) < run.index("sleep 1800")         # a build that ran and failed: no retry
-    assert '"$n" -ge 8' in run and "inputs[attempt]=$((n + 1))" in run and "-f ref=main" in run
-    # an attach step that stopped without a verdict still lets the retry look at the runners
-    assert "needs.mac-arm64-attach.outputs.attached != 'yes'" in job["if"]
-    assert "needs.mac-arm64-attach.outputs.attached != 'already'" in job["if"]
-
-
 def test_the_updater_never_takes_the_file_while_it_uploads(monkeypatch):
     """In the second between the upload and the rename an Apple silicon Mac sees Meshpool.dmg.uploading and the Intel
     app: it takes the Intel app (listed in the checksums), never the half-published file."""
@@ -76,9 +97,10 @@ def test_the_updater_never_takes_the_file_while_it_uploads(monkeypatch):
 
 
 @pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
-def test_attach_with_no_build_says_so_and_does_not_fail(tmp_path):
-    """Run 46475370863: no runner, so nothing was downloaded and there was no built folder. `find built` then failed
-    under pipefail and the step stopped with exit 1 before it said anything, and the retry never started."""
+def test_attach_with_no_build_says_so(tmp_path):
+    """Run 46475370863: nothing was downloaded and there was no built folder. `find built` then failed under pipefail
+    and the step stopped before it said anything. Now it says why and gives its verdict, as a failure: with the build
+    on the Intel pool, no app means the build failed."""
     import stat
     import subprocess
     run = _run("mac-arm64-attach", "attach").replace("${{ github.repository }}", "o/r") \
@@ -94,6 +116,31 @@ def test_attach_with_no_build_says_so_and_does_not_fail(tmp_path):
     r = subprocess.run(["bash", "-e", "-c", "set -euo pipefail\n" + run], cwd=tmp_path, capture_output=True,
                        text=True, env={**os.environ, "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
                                        "GITHUB_OUTPUT": str(out)})
-    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.returncode == 1, r.stdout + r.stderr
     assert out.read_text().strip() == "attached=no"
-    assert "keeps the Intel app" in r.stdout
+    assert "No Apple silicon app was built in this run" in r.stdout
+
+
+@pytest.mark.skipif(not (shutil.which("bash") and shutil.which("jq")), reason="needs bash and jq")
+@pytest.mark.parametrize("legs, want", [
+    ([([], "cancelled"), ([], "cancelled")], "not-run"),             # no Apple silicon machine at all
+    ([(["s"], "success"), ([], "cancelled")], "passed"),
+    ([(["s"], "success"), (["s"], "failure")], "failed"),            # one macOS version failing is a failure
+    ([(["s"], "cancelled"), ([], "cancelled")], "failed"),           # it started and was stopped: not a pass
+    ([], "not-run"),
+])
+def test_the_smoke_status_reads_this_runs_legs(tmp_path, legs, want):
+    import json
+    import stat
+    import subprocess
+    jobs = {"jobs": [{"name": "windows", "steps": ["s"], "conclusion": "success"}] +
+            [{"name": f"mac-arm64-smoke (macos-{26 - i * 11})", "steps": st, "conclusion": c}
+             for i, (st, c) in enumerate(legs)]}
+    (tmp_path / "jobs.json").write_text(json.dumps(jobs))
+    gh = tmp_path / "gh"                                     # gh api URL --jq EXPR: jq over the stored jobs
+    gh.write_text('#!/bin/bash\nshift 2; [ "$1" = --jq ] && exec jq -r "$2" "$(dirname "$0")/jobs.json"\n')
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    r = subprocess.run(["bash", str(ROOT / "packaging" / "mac" / "arm64_smoke_status.sh"), "o/r", "1"],
+                       capture_output=True, text=True,
+                       env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"})
+    assert r.returncode == 0 and r.stdout.strip() == want, r.stderr

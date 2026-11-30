@@ -138,7 +138,9 @@ def test_the_installer_script_follows_the_same_rules():
 
 def test_the_release_builds_check_the_terminal_command_on_every_platform():
     wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    assert wf.count("packaging/cli_pty_smoke.py") >= 4            # Mac (twice), Linux root, Linux user
+    mac = (ROOT / "packaging" / "mac" / "smoke_dmg.sh").read_text(encoding="utf-8")   # every Mac image runs it
+    assert "bash packaging/mac/smoke_dmg.sh" in wf and mac.count("packaging/cli_pty_smoke.py") >= 2   # Mac (twice)
+    assert wf.count("packaging/cli_pty_smoke.py") >= 2            # Linux root, Linux user
     assert "packaging/win_cli_smoke.py" in wf and "old-meshpool" in wf
 
 

@@ -159,7 +159,8 @@ def test_every_launcher_keeps_bytecode_out_of_the_app(rel, line):
 def test_the_mac_release_checks_the_signature_after_the_smoke_test():
     """After the smoke test has run the copied app (chats, tools, the CLI), its signature must still verify."""
     wf = (REPO / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    smoke = wf.split("Smoke test the disk image", 1)[1].split("upload-artifact", 1)[0]
+    assert wf.count("bash packaging/mac/smoke_dmg.sh") >= 2           # every Mac build, and Apple silicon on its own CPU
+    smoke = (REPO / "packaging" / "mac" / "smoke_dmg.sh").read_text(encoding="utf-8")
     assert smoke.index('codesign --verify --deep --strict "$T/Meshpool.app"') > smoke.index("cli_pty_smoke.py")
 
 
