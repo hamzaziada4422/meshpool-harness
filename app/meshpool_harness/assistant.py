@@ -325,7 +325,26 @@ def _terms(t: str) -> set:
 def recall(task: str = "", limit: int = RECALL_CHARS, exclude=(), project_id: str = "", harness: str = "") -> str:
     """The user's facts worth bringing into a chat about `task`: pinned and core facts first, then the best matches.
     Pending, archived, expired and conflict-losing facts never appear."""
-    return "\n".join("- " + f["text"] for f in _MS().select(task, project_id, harness, exclude, limit))
+    org = _org_facts(task, project_id, limit)
+    if not org:
+        return "\n".join("- " + f["text"] for f in _MS().select(task, project_id, harness, exclude, limit))
+    used = sum(len(f["text"]) + 3 for f in org)
+    mine = "\n".join("- " + f["text"] for f in _MS().select(task, project_id, harness, exclude, max(0, limit - used)))
+    return (mine + "\n\n" if mine else "") + ORG_HEADER + "\n" + "\n".join("- " + f["text"] for f in org)
+
+
+ORG_HEADER = "From the user's organization (shared by their team):"
+
+
+def _org_facts(task: str, project_id: str, limit: int) -> list:
+    """Organization facts for this task, at most half of `limit` characters. Empty unless the organization provider is
+    configured and on; never raises."""
+    try:
+        from meshpool_harness import memory_providers as MP
+        p = MP.org_provider()
+        return p.prefetch(task, project_id, max(0, limit // 2)) if p else []
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _project_file(root: str) -> Path:
@@ -570,15 +589,21 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
         t = "The user's instructions for every chat (follow them):\n" + ins[:6000]
         parts.append(t)
         sections.append({"title": "Your instructions", "text": ins[:6000], "ids": []})
-    gfacts = MS.select(task, project_id, "", exclude) if mem_on else []
+    ofacts = _org_facts(task, project_id, RECALL_CHARS) if mem_on else []
+    if ofacts:                                 # organization memory is on: it takes at most half of the budget
+        gfacts = MS.select(task, project_id, "", exclude, max(0, RECALL_CHARS - sum(len(f["text"]) + 3 for f in ofacts)))
+    else:
+        gfacts = MS.select(task, project_id, "", exclude) if mem_on else []
     folder_notes: list = []
     if mem_on and root and not project_id:
         folder_notes = MS.select(scope=_folder_scope(root), exclude=exclude)
-    if gfacts or folder_notes:
+    if gfacts or folder_notes or ofacts:
         about = "\n".join("- " + f["text"] for f in gfacts)
         proj = "\n".join(f["text"] for f in folder_notes)
         body = (("About the user:\n" + about) if about else "") + (
             ("\n\nAbout this project (" + Path(root).name + "):\n" + proj[-2500:]) if proj else "")
+        if ofacts:
+            body += ("\n\n" if body else "") + ORG_HEADER + "\n" + "\n".join("- " + f["text"] for f in ofacts)
         if body.strip():
             parts.append(fence(body.strip()))
             sections.append({"title": "What meshpool remembers about you", "text": body.strip(),
@@ -1299,18 +1324,38 @@ def run_folder(t: dict) -> dict:
 
 def api_view() -> dict:
     rows = [dict(t, describe=describe(t), status=status(t)) for t in tasks()]
-    return {"instructions": instructions(), "memory": memory(), "settings": settings(), "tasks": rows,
-            "tasks_problem": tasks_problem()}
+    out = {"instructions": instructions(), "memory": memory(), "settings": settings(), "tasks": rows,
+           "tasks_problem": tasks_problem()}
+    from meshpool_harness import memory_providers as MP
+    if MP.visible():                           # the preview section: only for people who opted in
+        out["org_memory"] = MP.public_config()
+    return out
+
+
+def C_clean(k) -> str:
+    from meshpool_harness import config as _C
+    return _C.clean_key(k) if k else ""
 
 
 def api_action(b: dict) -> dict:
     act = b.get("action")
+    if act == "org_memory_test":               # Test connection: with the typed address and key, else the saved ones
+        from meshpool_harness import memory_providers as MP
+        c = MP.config()
+        p = MP.OrgProvider((b.get("url") or c["url"]).strip(), (C_clean(b.get("key")) or c["key"]))
+        h = p.sync() if p.available() else {"ok": False, "reason": "no address"}
+        return dict(api_view(), org_test={"ok": bool(h.get("ok")), "text": "Connected." if h.get("ok") else
+                                          "Could not connect" + (": " + h["reason"] + "." if h.get("reason") else ".")})
     if act == "instructions":
         set_instructions(b.get("text", ""), base=b.get("base"))
     elif act == "memory":
         set_memory(b.get("text", ""), base=b.get("base"))
     elif act == "settings":
         save_settings(**{k: b[k] for k in ("memory_on", "instructions_on", "learn_from_edits", "insights_on", "quiet_hours") if k in b})
+    elif act == "org_memory_save":
+        from meshpool_harness import memory_providers as MP
+        MP.save_config(url=b.get("url"), key=b.get("key"), on=b.get("on"))
+        MP.reset()
     elif act == "task_add":
         add_task(b.get("name", ""), b.get("prompt", ""), b.get("when", "daily"), b.get("time", "09:00"),
                  b.get("day", "mon"), b.get("at", ""), int(b.get("minutes") or 60), b.get("folder", ""),

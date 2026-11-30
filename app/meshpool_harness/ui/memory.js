@@ -190,6 +190,7 @@ function bindMemory(d) {
     if (D.rowmenu) { const id = D.rowmenu; return ctxMenu({type: "click", currentTarget: t}, [
       {label: "Edit", fn: () => { MEM.editing = id; MEM.sel = id; pageMemory(true).then(() => { const i = $(".mem-edit"); i?.focus(); i?.select(); }); }},
       {label: "Set an expiry", fn: () => memExpiry(id)},
+      ...(d.org_memory ? [{label: "Share with my organization", fn: () => ask({title: "Share with my organization", text: "Everyone in your organization will be able to see this fact.", ok: "Share"}).then(v => v && memAct({action: "share_org", id}, {text: "Shared with your organization."}))}] : []),
       {label: "Archive", fn: () => memArchive(id)},
       {label: "Delete", danger: true, fn: () => memAct({action: "delete", id}, {text: "Deleted.", body: () => ({action: "undelete", id})})}]); }
     if (D.pin) { const f = d.facts.find(x => x.id === D.pin); return memAct({action: "pin", id: D.pin, on: !f.pinned}); }

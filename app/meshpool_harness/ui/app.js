@@ -3345,9 +3345,20 @@ async function renderSection(sec) {
       <div class="field" style="max-width:none;margin-top:16px"><span>Memory</span><p class="lead" style="margin:4px 0 8px">${a.memory.split("\n").filter(x => x.trim()).length} things remembered.</p><button class="btn" id="paMemPage">Open What meshpool knows</button></div>
       <label class="switchrow"><input type="checkbox" id="paMemOn" ${a.settings.memory_on ? "checked" : ""}> Let agents use and add to memory</label>
       <label class="switchrow"><input type="checkbox" id="paEdits" ${a.settings.learn_from_edits ? "checked" : ""}> Learn from my edits to files meshpool makes</label>
+      ${a.org_memory ? `<div class="field" style="max-width:none;margin-top:16px"><span>Organization memory (preview)</span><p class="lead" style="margin:4px 0 8px">Facts your team shares, used in new chats next to your own. Nothing is shared unless you choose a fact.</p>
+        <label class="field" style="max-width:none"><span>Address</span><input id="orgUrl" value="${esc(a.org_memory.url)}" placeholder="https://example.com" autocomplete="off"></label>
+        <label class="field" style="max-width:none"><span>Key</span><input id="orgKey" type="password" value="" placeholder="${esc(a.org_memory.key_hint || "Paste your key")}" autocomplete="off"></label>
+        <label class="switchrow"><input type="checkbox" id="orgOn" ${a.org_memory.on ? "checked" : ""}> Use organization memory</label>
+        <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orgSave">Save</button><button class="btn" id="orgTest">Test connection</button></div><div class="res" id="orgRes"></div></div>` : ""}
       <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" id="paSave">Save</button></div><div class="res" id="paRes"></div>
       <p class="lead" style="margin-top:16px">Coming from ChatGPT, Codex or another assistant? <button class="linkbtn" id="paImport">Import your chats and context</button></p>`;
     $("#paImport").onclick = () => renderSection("import");
+    if (a.org_memory) {
+      const orgBody = () => ({url: $("#orgUrl").value.trim(), key: $("#orgKey").value, on: $("#orgOn").checked});
+      const orgRes = (t, bad) => { $("#orgRes").className = "res " + (bad ? "bad" : "ok"); $("#orgRes").textContent = t; };
+      $("#orgSave").onclick = async () => { try { const r = await post("/api/assistant", {action: "org_memory_save", ...orgBody()}); a.org_memory = r.org_memory; $("#orgKey").value = ""; orgRes("Saved."); } catch (e) { orgRes(e.message, true); } };
+      $("#orgTest").onclick = async () => { try { const r = await post("/api/assistant", {action: "org_memory_test", url: $("#orgUrl").value.trim(), key: $("#orgKey").value}); orgRes(r.org_test.text, !r.org_test.ok); } catch (e) { orgRes(e.message, true); } };
+    }
     $("#paMemPage").onclick = () => { closeSettings?.(); goPage("memory"); };
     $("#paSave").onclick = async () => {
       try {

@@ -151,7 +151,7 @@ FIELDS = [
     ("MH_ACP_IDLE_S", "Agent idle limit (seconds)", "300", "A connected coding agent that sends nothing for this long during a turn is stopped and restarted."),
 ]
 SECRET = {"MESHPOOL_API_KEY", "GITHUB_TOKEN", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY",
-          "INSTANTLY_API_KEY"}
+          "INSTANTLY_API_KEY", "MH_ORG_MEMORY_KEY"}
 
 
 def replace_file(src, dst, keep_src: bool = False) -> None:
