@@ -412,6 +412,20 @@ def _psutil():
     return pytest.importorskip("psutil")
 
 
+def _alive(procs) -> list:
+    """The processes still running and not zombies. One that exits between the two questions is gone, not an error
+    (CI run 46479809535: psutil raised NoSuchProcess for a helper parking had just stopped)."""
+    import psutil
+    out = []
+    for k in procs:
+        try:
+            if k.is_running() and k.status() != psutil.STATUS_ZOMBIE:
+                out.append(k)
+        except psutil.Error:
+            pass
+    return out
+
+
 @posix
 def test_an_idle_openhands_with_its_shell_and_helpers_is_parked(tmp_path):
     psutil = _psutil()
@@ -440,9 +454,9 @@ def test_an_idle_openhands_with_its_shell_and_helpers_is_parked(tmp_path):
         tree = psutil.Process(procs["idle"].pid).children(recursive=True)
         assert a.park_if_idle(time.time(), 120) is True
         end = time.time() + 10
-        while any(k.is_running() and k.status() != psutil.STATUS_ZOMBIE for k in tree) and time.time() < end:
+        while _alive(tree) and time.time() < end:
             time.sleep(0.1)
-        assert not [k for k in tree if k.is_running() and k.status() != psutil.STATUS_ZOMBIE]
+        assert not _alive(tree)
         assert a.acp_session == "s1"                             # the next message reopens the same session
     finally:
         for p in procs.values():
@@ -485,7 +499,7 @@ def test_the_launcher_ends_itself_and_its_commands_when_meshpool_is_gone(tmp_pat
         except psutil.Error:
             pass
         time.sleep(0.2)
-    alive = [k for k in kids if k.is_running() and k.status() != psutil.STATUS_ZOMBIE]
+    alive = _alive(kids)
     assert alive == [] and (not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE)
 
 
