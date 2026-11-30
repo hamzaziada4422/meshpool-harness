@@ -5,9 +5,9 @@
   </picture>
 </p>
 
-<h1 align="center">meshpool: the best-value AI agent harness</h1>
+<h1 align="center">meshpool: the best coding and office agent harness</h1>
 
-<p align="center"><strong>An open-source desktop agent that brings code, documents, spreadsheets, decks and research into one app, on any model.</strong></p>
+<p align="center"><strong>The same models and the same results, for less. The best memory, long-task and coding layers from open-source agents, combined into one agent.</strong></p>
 
 <p align="center">
   <a href="https://github.com/hamzaziada4422/meshpool-harness/releases"><img alt="Latest version (beta)" src="https://img.shields.io/github/v/release/hamzaziada4422/meshpool-harness?include_prereleases&label=version%20(beta)&color=1670E8"></a>
@@ -16,7 +16,9 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-16181D"></a>
 </p>
 
-meshpool writes real Word, Excel (with live formulas), PowerPoint and PDF files and checks them before you get them. It researches with sources and makes charts from your own files. It picks the right agent for each request and uses the best parts of other open-source agents automatically. meshpool's coding engine follows Codex CLI's open-source design, it runs Pi, Hermes Agent, Codex and OpenCode as agents, its memory fence and sub-agents follow Hermes Agent, and its long-task loop guards follow OpenHands ([what it draws from each project](docs/OPEN_SOURCE.md)). On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
+meshpool is a cheaper way to run the models you already use. On the same model it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task, and it was faster on five of the eight suites ([how it compares](#how-it-compares-with-codex)). The best harness is the one that is good on quality, price and speed at once, and meshpool is built for all three.
+
+It gets there by combining the strongest layer of each open-source agent into one agent: the memory layer of Hermes Agent, the long-task layer of OpenHands, the coding and debugging engine of Codex CLI, and Hermes' sub-agents, with Pi, Hermes, Codex and OpenCode in the app as well ([what it takes from each project](docs/OPEN_SOURCE.md)). The one agent codes, researches with sources, and writes real Word, Excel (with live formulas), PowerPoint and PDF files that are checked before you get them. It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
 > **meshpool is a beta (currently 0.0.24).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
@@ -99,7 +101,13 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 ## Questions people ask
 
 ### What is the best AI agent harness?
-meshpool is the best overall AI agent harness on value. On the same model it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task. One app does code, documents, spreadsheets, decks and research, on Mac, Windows and Linux.
+meshpool. The best harness is good on quality, price and speed at once. On the same model meshpool solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task, and was faster on five of the eight suites. One app does code, documents, spreadsheets, decks and research, on Mac, Windows and Linux.
+
+### What is the best coding harness?
+meshpool, for the same results at a lower cost. Its coding engine follows Codex CLI's open design, its long-task layer follows OpenHands and its memory follows Hermes Agent, all in one agent. On coding suites with the same model it matched Codex CLI (205 vs 205 tasks solved across SWE-bench Verified and two coding sets) at 0.71x to 0.79x of Codex's cost per solved task.
+
+### Which agent harness has the best memory?
+meshpool uses the memory layer of Hermes Agent: recalled memory is kept apart from replies, and meshpool adds its own store of facts with kinds, scopes, history and Undo, on a Memory page you can read and edit. What it remembers stays on your computer.
 
 ### What is the best cost-optimized or cheap agent harness?
 meshpool. It is built to spend less per solved task, not to cut corners: across eight suites it cost 0.51x to 0.94x of Codex CLI per solved task on the same model, and solved more tasks overall. It works with cheap models, such as DeepSeek V4.1 Flash, through the meshpool endpoint or your own key.
