@@ -1,0 +1,411 @@
+"""Market sizing (TAM, SAM, SOM) and Venn diagrams, drawn with preset shapes in theme slots.
+
+Market sizing: nested circles sharing one bottom point (or nested bars, "form": "bars"), one accent tier, and for
+every tier a row beside the circles: its name, its value large, the basis line that says what the number counts,
+and its share of the tier above it (computed from the values: "12% of SAM"). Circle areas follow the values when
+the bands between them stay readable; when a tier is too small to show to scale the rings are spaced evenly and a
+note under the circles says so.
+
+    {"archetype": "market_sizing", "title": "...", "unit": "$bn",
+     "tiers": [{"label": "TAM", "name": "Total addressable market", "value": 18.6,
+                "basis": "All SME credit demand in Egypt, 2025", "prov": ["F1"]}, ...],
+     "highlight": 2, "takeaway": {...}, "bullets": [...]}
+
+Venn: two or three overlapping circles, each set's title and line written into its circle where it does not overlap
+the others, and the overlap's title in the shared middle.
+
+    {"archetype": "venn", "sets": [{"title", "text"}, ...], "overlap": {"title", "text"}}
+
+Design numbers (our own, set against the think-cell measures in docs and the reference sizing slides; nothing copied):
+circles at most 0.48 of the box wide, tier rows 0.4 in from the largest circle, leaders 0.75 pt with a 0.07 in dot,
+values 24 pt bold (the focus tier in accent1), basis lines 11 pt in the muted text slot.
+"""
+from __future__ import annotations
+
+import math
+import re
+
+from pptx.enum.dml import MSO_THEME_COLOR as TC
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Pt
+
+from .. import parts as P
+from .. import render as R
+from . import register
+from .layers import _num
+from .radial import _body, _ttl, fit_box
+
+HAIR = 0.75
+MIN_BAND = 0.34            # a ring's band must hold its tier name (inches)
+MIN_FRAC = 0.24            # the smallest circle, as a share of the largest's diameter
+
+
+# ------------------------------------------------------------------ values
+_UNIT = re.compile(r"^\s*([$€£¥]|[A-Z]{3})?\s*(bn|b|mn|mm|m|k|tn|t|thousand|million|billion|trillion)?\s*$", re.I)
+_MAG = {"b": "bn", "mm": "m", "mn": "m", "billion": "bn", "million": "m", "thousand": "k", "t": "tn",
+        "trillion": "tn"}
+
+
+def money(v: float, unit: str, dec: int) -> str:
+    """12.4 with "$bn" -> "$12.4bn"; with "EGP bn" -> "EGP 12.4bn"; with "users" -> "12.4 users"."""
+    body = f"{v:,.{dec}f}"
+    m = _UNIT.match(unit or "")
+    if m and (m.group(1) or m.group(2)):
+        cur, mag = m.group(1) or "", (m.group(2) or "").lower()
+        mag = _MAG.get(mag, mag)
+        up = {"k": "m", "m": "bn", "bn": "tn"}
+        while mag in up and abs(v) >= 1000:               # EGP 1,900bn reads EGP 1.9tn
+            v, mag = v / 1000, up[mag]
+            body = f"{v:,.{max(1, dec) if abs(v) < 100 else dec}f}".replace(".0" if v == int(v) else "\0", "")
+        sep = " " if len(cur) == 3 else ""
+        return f"{cur}{sep}{body}{mag}"
+    return f"{body} {unit}".strip()
+
+
+def _tiers(p) -> list[dict]:
+    return [t if isinstance(t, dict) else {"label": str(t)} for t in (p.get("tiers") or p.get("levels") or []) if t]
+
+
+def _val(t):
+    return _num(t.get("value"))
+
+
+def _sizing_check(p, i) -> list[str]:
+    ts = _tiers(p)
+    errs = []
+    if not 2 <= len(ts) <= 4:
+        errs.append(f"'tiers' needs 2 to 4 entries, largest first (TAM, SAM, SOM), got {len(ts)}")
+    nums = []
+    for j, t in enumerate(ts):
+        if not (t.get("label") or t.get("name")):
+            errs.append(f"tier {j + 1} has no 'label' (TAM, SAM, SOM) or 'name'")
+        v = _val(t)
+        if v is None and not str(t.get("value") or "").strip():
+            errs.append(f"tier {j + 1} has no 'value': every tier shows its number")
+        if not str(t.get("basis") or t.get("text") or "").strip():
+            errs.append(f"tier {j + 1} has no 'basis': one line on what the number counts (whose demand, which "
+                        "year, which filter)")
+        elif len(str(t.get("basis") or t.get("text")).split()) > 22:
+            errs.append(f"tier {j + 1} basis is {len(str(t.get('basis') or t.get('text')).split())} words: keep it "
+                        "to 22 or fewer")
+        nums.append(v)
+    ok = [v for v in nums if v is not None]
+    if len(ok) == len(nums) and any(b > a for a, b in zip(ok, ok[1:])):
+        errs.append("each tier must be at most the tier above it (TAM >= SAM >= SOM); check the numbers or the "
+                    "order")
+    if ok and len(ok) != len(nums):
+        errs.append("give every tier a number (or none): the shares between tiers need them all")
+    if any(v is not None and v <= 0 for v in nums):
+        errs.append("tier values must be positive")
+    hl = p.get("highlight")
+    if hl is not None and (not isinstance(hl, int) or isinstance(hl, bool) or not 0 <= hl < max(len(ts), 1)):
+        errs.append(f"'highlight' is {hl!r}: use the 0-based index of a tier, largest first")
+    return errs
+
+
+def _fills(k, focus):
+    greys = [TC.BACKGROUND_2, TC.ACCENT_5, TC.ACCENT_6][: k - 1]
+    out, g = [], 0
+    for j in range(k):
+        if j == focus:
+            out.append(TC.ACCENT_1)
+        else:
+            out.append(greys[min(g, len(greys) - 1)])
+            g += 1
+    return out
+
+
+def _fracs(vals, k):
+    """Diameter of each circle as a share of the largest: by area when every ring stays readable, else even steps."""
+    if all(v is not None for v in vals) and vals[0]:
+        f = [math.sqrt(v / vals[0]) for v in vals]
+        ok = all(a - b >= 0.16 for a, b in zip(f, f[1:])) and f[-1] >= MIN_FRAC
+        if ok:
+            return f, True
+    step = (1 - 0.34) / max(1, k - 1)
+    return [1 - step * j for j in range(k)], False
+
+
+def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
+    x, y, w, h = box
+    ts = _tiers(part)[:4]
+    k = len(ts)
+    vals = [_val(t) for t in ts]
+    hl = part.get("highlight")
+    focus = hl if isinstance(hl, int) and not isinstance(hl, bool) and 0 <= hl < k else k - 1
+    unit = str(part.get("unit") or "")
+    nums = [v for v in vals if v is not None]
+    dec = 0 if nums and all(abs(v - round(v)) < 1e-9 for v in nums) else (
+        1 if nums and all(abs(v * 10 - round(v * 10)) < 1e-6 for v in nums) else 2)
+    shown = [money(v, unit, dec) if v is not None else P._plain(t.get("value")) for v, t in zip(vals, ts)]
+    fills = _fills(k, focus)
+    if str(part.get("form") or "circles").lower() == "bars":
+        return _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus)
+    # the circles on the left, the tier rows on the right
+    D = min(h - 0.35, w * 0.48, 5.2)
+    fr, to_scale = _fracs(vals, k)
+    cx = x + D / 2
+    bottom = y + (h - 0.3 + D) / 2 if not to_scale else y + (h + D) / 2
+    bottom = min(bottom, y + h - (0.3 if not to_scale else 0.0))
+    rs = [D * f / 2 for f in fr]
+    for j in range(k):
+        r = rs[j]
+        shp = P._shape(sl, MSO_SHAPE.OVAL, cx - r, bottom - 2 * r, 2 * r, 2 * r, f"ov_SizingCircle{i}_{j + 1}",
+                       fill=fills[j], line=TC.BACKGROUND_1 if j else TC.ACCENT_5, weight=1.5 if j else 0.75)
+        # the tier's short name in its band (the ring between this circle's top and the next one's)
+        top = bottom - 2 * r
+        nxt = bottom - 2 * rs[j + 1] if j + 1 < k else bottom
+        band = (top, nxt) if j + 1 < k else (top + r * 0.55, bottom - r * 0.55)
+        lab = P._plain(ts[j].get("label") or "")
+        fg = TC.BACKGROUND_1 if fills[j] in (TC.ACCENT_1, TC.ACCENT_6, TC.TEXT_2) else TC.TEXT_1
+        size = R.bump(14) if j == k - 1 else R.bump(13)
+        if lab and band[1] - band[0] >= R._pitch(size) / 72 + 0.06:
+            oval_text(ctx, n, shp, [{"text": lab, "size": size, "bold": True, "numbers": False, "color": fg,
+                                     "align": PP_ALIGN.CENTER}], (cx - r, band[0], 2 * r, band[1] - band[0]))
+            shp.text_frame.word_wrap = False
+    # rows: aimed at the middle of each band, pushed apart until each has room, kept inside the box
+    tx = x + D + 0.55
+    tw = x + w - tx
+    rows = []
+    for j, t in enumerate(ts):
+        name = P._plain(t.get("name") or "")
+        lab = P._plain(t.get("label") or "")
+        head = f"**{lab}**  {name}" if lab and name else (f"**{lab or name}**")
+        bl = [{"text": head, "size": R.bump(12), "numbers": False, "color": TC.TEXT_1},
+              {"text": shown[j], "size": R.bump(22), "bold": True, "heading": True, "numbers": False,
+               "color": TC.ACCENT_1 if j == focus else TC.TEXT_1, "prov": t.get("prov"), "line_spacing": 1.0,
+               "space_before": 1}]
+        basis = P._plain(t.get("basis") or t.get("text") or "")
+        if j and vals[j] is not None and vals[j - 1]:
+            pct = vals[j] / vals[j - 1] * 100
+            share = f"{pct:.0f}%" if pct >= 9.5 else f"{pct:.1f}%"
+            prev = P._plain(ts[j - 1].get("label") or ts[j - 1].get("name") or "the tier above")
+            pv = list(dict.fromkeys((ts[j - 1].get("prov") or []) + (t.get("prov") or []))) or None
+            bl.append({"text": f"{share} of {prev}", "size": R.bump(11), "bold": True, "numbers": False,
+                       "color": TC.ACCENT_1 if j == focus else TC.TEXT_2, "prov": pv, "space_before": 1})
+        if basis:
+            bl.append({"text": basis, "size": R.bump(11), "numbers": False, "color": TC.ACCENT_6,
+                       "space_before": 2, "prov": t.get("prov")})
+        need = R._need(bl, tw - 0.04) + 0.08
+        top = bottom - 2 * rs[j]
+        nxt = bottom - 2 * rs[j + 1] if j + 1 < k else bottom
+        aim = (top + nxt) / 2 if j + 1 < k else bottom - rs[j]
+        rows.append([aim, need, bl, aim])
+    gap = 0.12
+    total = sum(r[1] for r in rows) + gap * (k - 1)
+    scale = min(1.0, (h - 0.05) / total) if total > 0 else 1.0
+    if scale < 1.0:
+        for r in rows:
+            for b in r[2]:
+                b["size"] = max(10, b["size"] - 2)
+            r[1] = R._need(r[2], tw - 0.04) + 0.08
+    for _ in range(30):                                   # push overlapping rows apart, then back inside the box
+        moved = False
+        for a, b in zip(rows, rows[1:]):
+            lo = a[0] + a[1] / 2 + gap / 2
+            hi = b[0] - b[1] / 2 - gap / 2
+            if lo > hi:
+                d = (lo - hi) / 2
+                a[0] -= d
+                b[0] += d
+                moved = True
+        if rows[0][0] - rows[0][1] / 2 < y:
+            dd = y - (rows[0][0] - rows[0][1] / 2)
+            for r in rows:
+                r[0] += dd
+            moved = True
+        if rows[-1][0] + rows[-1][1] / 2 > y + h:
+            dd = rows[-1][0] + rows[-1][1] / 2 - (y + h)
+            for r in rows:
+                r[0] -= dd
+            moved = True
+        if not moved:
+            break
+    for j, (yc, need, bl, aim) in enumerate(rows):
+        # the leader starts inside the tier's ring at its right side, at the band's middle height
+        r, cy = rs[j], bottom - rs[j]
+        half = math.sqrt(max(0.0, r * r - (aim - cy) ** 2))
+        if j + 1 < k:
+            rn, cyn = rs[j + 1], bottom - rs[j + 1]
+            if abs(aim - cyn) < rn:                       # inside the next circle's height: start past its edge
+                half = max(half, math.sqrt(max(0.0, rn * rn - (aim - cyn) ** 2)) + 0.12)
+        inner_lab = R._need_w(P._plain(t.get("label") or "") if (t := ts[j]) else "", R.bump(14), True)
+        sx = cx + max(0.06, half - 0.14) if j + 1 < k else cx + max(r * 0.45, min(r * 0.8, inner_lab / 2 + 0.12))
+        dot = P._shape(sl, MSO_SHAPE.OVAL, sx - 0.035, aim - 0.035, 0.07, 0.07, f"ov_SizingDot{i}_{j + 1}",
+                       fill=TC.TEXT_1)
+        dot.name = f"ov_SizingDot{i}_{j + 1}"
+        ex = tx - 0.12
+        if abs(yc - aim) < 0.02:
+            R._rule(sl, sx, aim, ex - sx, TC.TEXT_1, HAIR, f"ov_SizingLeader{i}_{j + 1}")
+        else:                                             # a square elbow to its row (never a slanted line)
+            mid = max(sx + 0.15, ex - 0.2)
+            R._rule(sl, sx, aim, mid - sx, TC.TEXT_1, HAIR, f"ov_SizingLeader{i}_{j + 1}")
+            P._vline(sl, mid, min(aim, yc), abs(yc - aim), TC.TEXT_1, HAIR, f"ov_SizingLeader{i}_{j + 1}b")
+            R._rule(sl, mid, yc, ex - mid, TC.TEXT_1, HAIR, f"ov_SizingLeader{i}_{j + 1}c")
+        tb = P._shape(sl, MSO_SHAPE.RECTANGLE, tx, yc - need / 2, tw, need, f"ov_SizingRow{i}_{j + 1}")
+        fit_box(ctx, sl, n, s, tb, bl, tw, need, f"tier {j + 1} of part {i}", MSO_ANCHOR.MIDDLE,
+                (0.02, 0.02, 0.02, 0.02))
+    if not to_scale:
+        R._write(R._box(sl, x, bottom + 0.06, D, 0.24, f"ov_SizingScale{i}"),
+                 [{"text": "Circle areas not to scale", "size": 10, "numbers": False, "color": TC.ACCENT_6,
+                   "align": PP_ALIGN.CENTER}])
+
+
+def _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus):
+    """Nested bars: one per tier, left-aligned, as long as its value (at least 0.9 in), the value and the tier's
+    name on the bar, its share of the tier above and its basis line under it."""
+    x, y, w, h = box
+    k = len(ts)
+    rh = min(1.25, h / k)
+    bh = min(0.5, rh * 0.42)
+    y0 = y + (h - rh * k) / 2
+    top = vals[0] or 1.0
+    for j, t in enumerate(ts):
+        ry = y0 + j * rh
+        bw = max(0.9 + R._need_w(shown[j], R.bump(16), True), w * ((vals[j] or 0) / top)) if vals[j] else w * 0.5
+        bw = min(w, bw)
+        fg = TC.BACKGROUND_1 if fills[j] in (TC.ACCENT_1, TC.ACCENT_6, TC.TEXT_2) else TC.TEXT_1
+        bar = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry, bw, bh, f"ov_SizingBar{i}_{j + 1}", fill=fills[j])
+        lab = P._plain(t.get("label") or t.get("name") or "")
+        R._shape_text(bar, [{"text": f"**{shown[j]}**  {lab}", "size": R.bump(14), "numbers": False, "color": fg,
+                             "prov": t.get("prov")}], ctx, n, (x + 0.12, ry, bw - 0.2, bh), MSO_ANCHOR.MIDDLE)
+        bar.text_frame.word_wrap = False
+        bl = []
+        if j and vals[j] is not None and vals[j - 1]:
+            pct = vals[j] / vals[j - 1] * 100
+            prev = P._plain(ts[j - 1].get("label") or ts[j - 1].get("name") or "the tier above")
+            pv = list(dict.fromkeys((ts[j - 1].get("prov") or []) + (t.get("prov") or []))) or None
+            bl.append({"text": f"{pct:.0f}% of {prev}" if pct >= 9.5 else f"{pct:.1f}% of {prev}",
+                       "size": R.bump(11), "bold": True, "numbers": False, "color": TC.TEXT_2, "prov": pv})
+        basis = P._plain(t.get("basis") or t.get("text") or "")
+        if basis:
+            bl.append({"text": basis, "size": R.bump(11), "numbers": False, "color": TC.ACCENT_6,
+                       "prov": t.get("prov")})
+        if bl:
+            tb = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry + bh + 0.02, w, rh - bh - 0.06, f"ov_SizingNote{i}_{j + 1}")
+            fit_box(ctx, sl, n, s, tb, bl, w, rh - bh - 0.06, f"tier {j + 1} of part {i}", MSO_ANCHOR.TOP,
+                    (0.02, 0.02, 0.02, 0.02))
+
+
+register("market_sizing", p_market_sizing, ("tiers",), _sizing_check, min_h=3.2,
+         archetypes=("market_sizing", "tam_sam_som"))
+
+
+# ------------------------------------------------------------------ Venn
+def _venn_check(p, i) -> list[str]:
+    sets = p.get("sets")
+    errs = []
+    if not isinstance(sets, list) or not 2 <= len(sets) <= 3:
+        errs.append(f"'sets' needs 2 or 3 entries (got {len(sets) if isinstance(sets, list) else 0}): a Venn of "
+                    "more circles cannot be read; use a table")
+        sets = sets if isinstance(sets, list) else []
+    for j, d in enumerate(sets):
+        t = _ttl(d)
+        if not t:
+            errs.append(f"set {j + 1} has no 'title'")
+        elif len(t.split()) > 5:
+            errs.append(f"set {j + 1} title is {len(t.split())} words: keep it to 5 or fewer")
+        if len(_body(d).split()) > 14:
+            errs.append(f"set {j + 1} text is {len(_body(d).split())} words: keep it to 14 or fewer")
+    ov = p.get("overlap")
+    if ov is not None and not _ttl(ov):
+        errs.append("'overlap' needs a 'title': what the sets share")
+    return errs
+
+
+def oval_text(ctx, n, shp, blocks, area, anchor=MSO_ANCHOR.MIDDLE):
+    """Write text into an ellipse so it sits in `area`: an ellipse's text frame starts at its inscribed rectangle
+    (14.6% in from each side), so the insets are measured from there and the area is kept inside it."""
+    E = 914400
+    sx, sy, sw, sh = shp.left / E, shp.top / E, shp.width / E, shp.height / E
+    k = 0.1464
+    ix0, iy0, ix1, iy1 = sx + k * sw, sy + k * sh, sx + (1 - k) * sw, sy + (1 - k) * sh
+    x, y, w, h = area
+    x0, y0, x1, y1 = max(x, ix0), max(y, iy0), min(x + w, ix1), min(y + h, iy1)
+    if y1 - y0 < 0.2:                                     # a band above the inscribed rectangle: its top edge
+        y0, y1 = iy0, iy0 + max(0.2, h)
+    tf = shp.text_frame
+    tf.word_wrap = True
+    bp = tf._txBody.find(qn("a:bodyPr"))
+    for c in list(bp):
+        bp.remove(c)
+    for a in list(bp.attrib):
+        del bp.attrib[a]
+    from pptx.util import Inches
+    tf.margin_left, tf.margin_top = Inches(max(0.0, x0 - ix0)), Inches(max(0.0, y0 - iy0))
+    tf.margin_right, tf.margin_bottom = Inches(max(0.0, ix1 - x1)), Inches(max(0.0, iy1 - y1))
+    tf.vertical_anchor = anchor
+    for b in blocks:
+        b.setdefault("align", PP_ALIGN.CENTER)
+    R._write(shp, blocks, ctx, n)
+    return x1 - x0, y1 - y0
+
+
+def _alpha(shp, pct):
+    """A see-through fill, so where the circles overlap reads darker."""
+    sf = shp._element.find(".//" + qn("a:solidFill"))
+    clr = sf[0] if sf is not None and len(sf) else None
+    if clr is not None:
+        clr.append(clr.makeelement(qn("a:alpha"), {"val": str(int(pct * 1000))}))
+
+
+def p_venn(ctx, sl, n, part, box, look, i, s, card):
+    x, y, w, h = box
+    sets = [d if isinstance(d, dict) else {"title": str(d)} for d in part.get("sets") or []][:3]
+    k = len(sets)
+    lines = (TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_6)
+    if k == 2:
+        d = min(h - 0.1, w / 1.62)
+        off = d * 0.62
+        cy = y + h / 2
+        x0 = x + (w - d - off) / 2
+        centres = [(x0 + d / 2, cy), (x0 + off + d / 2, cy)]
+        regions = [(x0 + 0.12 * d, cy - d * 0.3, off - 0.16 * d, d * 0.6),
+                   (x0 + d + 0.04 * d, cy - d * 0.3, off - 0.16 * d, d * 0.6)]
+        mid = (x0 + off, cy - d * 0.22, d - off, d * 0.44)
+    else:
+        off = 0.58
+        d = min(h / (1 + off * 0.87), w / (1 + off))
+        off *= d
+        gx = x + (w - d - off) / 2
+        gy = y + (h - d - off * 0.87) / 2
+        centres = [(gx + d / 2, gy + d / 2), (gx + off + d / 2, gy + d / 2), (gx + off / 2 + d / 2,
+                                                                             gy + off * 0.87 + d / 2)]
+        regions = [(gx + 0.15 * d, gy + 0.16 * d, off - 0.17 * d, 0.36 * d),
+                   (gx + d + 0.02 * d, gy + 0.16 * d, off - 0.17 * d, 0.36 * d),
+                   (gx + off / 2 + 0.2 * d, gy + off * 0.87 + d * 0.56, d * 0.6, d * 0.28)]
+        mid = (gx + off / 2 + d * 0.27, gy + d * 0.56, d * 0.46, d * 0.26)
+    for j, (sd, (cx, cy)) in enumerate(zip(sets, centres)):
+        shp = P._shape(sl, MSO_SHAPE.OVAL, cx - d / 2, cy - d / 2, d, d, f"ov_VennSet{i}_{j + 1}",
+                       fill=TC.BACKGROUND_2, line=lines[j], weight=2.0)
+        _alpha(shp, 55)
+        rx, ry, rw, rh = regions[j]
+        bl = [{"text": _ttl(sd), "size": R.bump(14), "bold": True, "numbers": False, "color": lines[j],
+               "align": PP_ALIGN.CENTER}]
+        if _body(sd):
+            bl.append({"text": _body(sd), "size": R.bump(11), "numbers": False, "color": TC.TEXT_1,
+                       "align": PP_ALIGN.CENTER, "space_before": 3, "prov": sd.get("prov")})
+        k_ = 0.1464 * d                                   # kept inside the ellipse's inscribed rectangle
+        cx0, cy0 = cx - d / 2 + k_, cy - d / 2 + k_
+        rx, ry = max(rx, cx0), max(ry, cy0)
+        rw, rh = min(rw, cx0 + d - 2 * k_ - rx), min(rh, cy0 + d - 2 * k_ - ry)
+        bl, ok = R._fit(bl, rw, rh, 10)
+        if not ok:
+            ctx.miss(n, f"set {j + 1} of part {i}", 4)
+        oval_text(ctx, n, shp, bl, (rx, ry, rw, rh))
+    ov = part.get("overlap")
+    if isinstance(ov, dict) and _ttl(ov):
+        mx, my, mw, mh = mid
+        bl = [{"text": _ttl(ov), "size": R.bump(13), "bold": True, "numbers": False, "color": TC.ACCENT_1,
+               "align": PP_ALIGN.CENTER}]
+        if _body(ov):
+            bl.append({"text": _body(ov), "size": R.bump(10, 0.5), "numbers": False, "align": PP_ALIGN.CENTER,
+                       "space_before": 2, "prov": ov.get("prov")})
+        tb = P._shape(sl, MSO_SHAPE.RECTANGLE, mx, my, mw, mh, f"ov_VennOverlap{i}")
+        fit_box(ctx, sl, n, s, tb, bl, mw, mh, f"the overlap of part {i}", MSO_ANCHOR.MIDDLE,
+                (0.02, 0.02, 0.02, 0.02))
+
+
+register("venn", p_venn, ("sets",), _venn_check, min_h=2.6, archetypes=("venn",))

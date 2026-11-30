@@ -99,6 +99,17 @@ renderer applies a strict consulting design; you only fill fields.
   with the multiple or gap in a pill, "descriptors": [one short line per category saying what it is]} on the left
   2/3, a "takeaway"
   {"text"} (bold lead) and "bullets" [2-3 {"text","prov"}] interpreting it on the right 1/3.
+  Chart kinds: column, bar, stacked_column, stacked_bar (parts of a total: the total is drawn above each stack),
+  pct_stacked_column, pct_stacked_bar (shares of each whole, the absolute total above), line, area, stacked_area,
+  pct_stacked_area, waterfall, combo (columns plus one series with "kind": "line" and its own "unit", on a second
+  axis), marimekko (columns as wide as their totals; "axis": "unit" with "x" widths for a cost-per-unit Mekko),
+  pie and doughnut (one series, 2-6 slices, shares of one whole; doughnut "center" text), tornado (two series,
+  left and right, e.g. low and high case), scatter ("points" [{x, y, label}]), bubble. Annotations, on any column,
+  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."};
+  "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": true for a dashed one}];
+  "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
+  "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns). "style": "focus" draws one accent
+  series on grey context with 14 pt labels. Use only annotations the title needs: one or two per chart.
 - benchmark: companies (or deals) compared on 1-3 metrics: {"benchmark": {"companies": [...], "panels": [{"title":
   "EV / EBITDA (x)", "unit": "x" | "%", "values": [one per company, null = not meaningful], "median", "p25",
   "p75"}], "highlight": [index of the subject company], "logos": optional {company: image path}}, "takeaway",
@@ -118,12 +129,18 @@ renderer applies a strict consulting design; you only fill fields.
   <= 12 leaves). org_chart: "root" {"label", "role"} and "children" [{"label", "role", "children"}] (<= 3 levels).
   cycle: "steps" [{"title", "text"}] (3-6) and an optional "center". hub_spoke: "hub" and "spokes" [{"title", "text"}]
   (3-8). pyramid: "levels" [{"title", "text"}] (3-5, top first). funnel: "stages" [{"label", "value", "text"}]
-  (3-6, widest first). cases: "rows" [{"company": real company name, "value": the figure, "text": what it did,
+  (3-6, widest first). market_sizing (also tam_sam_som): "tiers" [{"label": "TAM", "name": "Total addressable
+  market", "value": number, "basis": one line on what the number counts (whose demand, where, which year), "prov"}]
+  (2-4, largest first, each at most the one above), "unit" (e.g. "$bn", "EGP bn"), "highlight" (the tier the slide
+  is about, default the last), "form": "circles" (default) or "bars"; the share of each tier in the one above is
+  computed and drawn. venn: "sets" [{"title", "text"}] (2-3) and "overlap" {"title", "text"}.
+  cases: "rows" [{"company": real company name, "value": the figure, "text": what it did,
   "prov"}] (2-6; their logos are fetched and drawn as shapes, else the name is shown). Use a diagram only when its
   structure IS the message: risks to rank -> risk_matrix; a plan
   over time with workstreams -> gantt; a metric broken into drivers or a question into sub-questions -> issue_tree;
   who reports to whom -> org_chart; a loop that feeds itself -> cycle; one centre with dependents -> hub_spoke; a
-  hierarchy of needs or layers -> pyramid; drop-off between stages -> funnel; named companies that prove a point
+  hierarchy of needs or layers -> pyramid; drop-off between stages -> funnel; a market sized from total to
+  reachable (TAM, SAM, SOM) -> market_sizing; what two or three groups share -> venn; named companies that prove a point
   with one figure each -> cases.
 - layout: one of Forge's built-in consulting layouts (agendas, SWOTs, KPI tiles, frameworks, process and roadmap
   layouts drawn natively). "layout": its id from the slide_layouts tool or the list below, "slots": {"1": text, ...}
@@ -925,7 +942,8 @@ def _present_checks(s, a) -> list[str]:
 
 DIAGRAM_FILL = {"risk_matrix": ("items", 3), "matrix_3x3": ("items", 3), "gantt": ("rows", 3),
                 "issue_tree": ("branches", 2), "org_chart": ("children", 2), "cycle": ("steps", 3),
-                "hub_spoke": ("spokes", 3), "pyramid": ("levels", 3), "funnel": ("stages", 3)}
+                "hub_spoke": ("spokes", 3), "pyramid": ("levels", 3), "funnel": ("stages", 3),
+                "market_sizing": ("tiers", 2), "tam_sam_som": ("tiers", 2), "venn": ("sets", 2)}
 
 
 def _diagram_count(s, key) -> int:

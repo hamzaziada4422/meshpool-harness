@@ -352,9 +352,97 @@ def stats_plan(items, w, boxed, h=None, up=0) -> dict:
     return max(fit, key=lambda c: (min(h, c["total"] * STAT_GROW) - 0.15 * c["score"], -c["score"]))
 
 
-def p_stats(ctx, sl, n, part, box, look, i, s, card):
-    """Figures as tiles sized to their content (at most STAT_GROW taller), figures aligned across a row."""
+def _share(it) -> float | None:
+    """The share a KPI ring or progress bar shows: "80%" or a "share" of 0-1 (or 0-100)."""
+    v = it.get("share") if isinstance(it, dict) else None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return v / 100 if v > 1 else float(v)
+    m = re.fullmatch(r"\s*([0-9]+(?:\.[0-9]+)?)\s*%\s*", _plain(it.get("value", "")) if isinstance(it, dict) else "")
+    return float(m.group(1)) / 100 if m and float(m.group(1)) <= 100 else None
+
+
+def _visual_stats(part) -> str | None:
+    """'ring' or 'progress' when the part asks for it and every figure is a share."""
+    st = str(part.get("style") or "").lower()
+    items = _stat_items(part)
+    return st if st in ("ring", "progress") and items and all(_share(it) is not None for it in items) else None
+
+
+RING_MAX = 1.9             # inches: a KPI ring's largest diameter
+PROGRESS_ROW = 0.66        # a progress bar's row: its label line, then the bar
+
+
+def stats_visual_h(part, w) -> float:
+    k = len(_stat_items(part))
+    if _visual_stats(part) == "progress":
+        return k * PROGRESS_ROW
+    cols = k if k <= 3 or (w - 0.3 * (k - 1)) / k >= 1.5 else -(-k // 2)
+    tw = (w - 0.3 * (cols - 1)) / cols
+    return -(-k // cols) * (min(RING_MAX, tw * 0.72) + 0.75)
+
+
+def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
+    """KPI rings (a native doughnut, hole 90, think-cell's progress ring) or progress bars: the share drawn, its
+    figure in the ring's middle or at the bar's end, the label under the ring or over the bar."""
+    from . import chartforms as CF
     x, y, w, h = box
+    items = _stat_items(part)
+    k = len(items)
+    lab_size = R.bump(12)
+    if style == "progress":
+        rh = min(PROGRESS_ROW * 1.5, h / k)
+        y0 = y + max(0.0, (h - rh * k) / 2)
+        for j, it in enumerate(items):
+            ry = y0 + j * rh
+            val = _plain(it.get("value", ""))
+            vw = _head_w(val, R.bump(16)) + 0.15
+            R._write(R._box(sl, x, ry, w - vw, 0.34, f"ov_ProgressLabel{i}_{j + 1}", MSO_ANCHOR.BOTTOM),
+                     [{"text": _txt(it.get("label")), "size": lab_size, "numbers": False}], ctx, n)
+            tb = R._box(sl, x + w - vw, ry, vw, 0.34, f"ov_role_numeral_Progress{i}_{j + 1}", MSO_ANCHOR.BOTTOM)
+            R._write(tb, [{"text": val, "size": R.bump(16), "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                           "align": PP_ALIGN.RIGHT, "prov": it.get("prov")}], ctx, n)
+            by = ry + 0.4
+            _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w, 0.16, f"ov_ProgressTrack{i}_{j + 1}", fill=TC.BACKGROUND_2)
+            sh_ = _share(it)
+            if sh_ > 0:
+                _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w * sh_, 0.16, f"ov_ProgressFill{i}_{j + 1}",
+                       fill=TC.ACCENT_1)
+        return
+    cols = k if k <= 3 or (w - 0.3 * (k - 1)) / k >= 1.5 else -(-k // 2)
+    rows = -(-k // cols)
+    gap = 0.3
+    tw = (w - gap * (cols - 1)) / cols
+    th = h / rows
+    d = max(0.6, min(RING_MAX, tw * 0.72, th - 0.75))
+    for j, it in enumerate(items):
+        r_, c_ = divmod(j, cols)
+        cx = x + c_ * (tw + gap) + tw / 2
+        ty = y + r_ * th + max(0.0, (th - d - 0.7) / 2)
+        CF.ring(ctx, sl, n, _share(it), cx, ty + d / 2, d, f"ov_Ring{i}_{j + 1}")
+        val = _plain(it.get("value", ""))
+        vs = max(10, min(32, int(d * 72 * 0.2)))
+        while vs > 10 and R._need_w(val, vs, True) > d * 0.62:     # the figure fits inside the ring's hole
+            vs -= 1
+        tb = R._box(sl, cx - d * 0.42, ty + d * 0.3, d * 0.84, d * 0.4, f"ov_role_numeral_Ring{i}_{j + 1}",
+                    MSO_ANCHOR.MIDDLE)
+        R._write(tb, [{"text": val, "size": vs, "bold": True, "heading": True, "numbers": False,
+                       "color": TC.ACCENT_1, "align": PP_ALIGN.CENTER, "prov": it.get("prov")}], ctx, n)
+        rest = _stat_rest(it, lab_size)
+        for b in rest:
+            b["align"] = PP_ALIGN.CENTER
+        rest, ok = R._fit(rest, tw, 0.66, FLOOR)
+        R._write(R._box(sl, cx - tw / 2, ty + d + 0.06, tw, 0.66, f"ov_RingLabel{i}_{j + 1}"), rest, ctx, n)
+        if not ok:
+            ctx.miss(n, f"figure {j + 1} of part {i}", 3)
+
+
+def p_stats(ctx, sl, n, part, box, look, i, s, card):
+    """Figures as tiles sized to their content (at most STAT_GROW taller), figures aligned across a row; with
+    "style": "ring" or "progress" (every figure a share), KPI rings or progress bars."""
+    x, y, w, h = box
+    vis = _visual_stats(part)
+    if vis:
+        return _p_stats_visual(ctx, sl, n, part, box, i, s, vis)
     raw = [it if isinstance(it, dict) else {"value": str(it), "label": ""} for it in part.get("items") or []]
     gaps = [it for it in raw if not _plain(R._GAP_RE.sub("", str(it.get("value") or ""))).strip()]
     if gaps and len(gaps) < len(raw):                      # a figure the facts do not give is not a tile
@@ -1106,6 +1194,9 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
                                                                                     # milestones take the height
     if t in FLEX:
         return oh + MIN_H[t], oh + MIN_H[t] + 0.8, 99.0
+    if t == "stats" and _visual_stats(part):
+        nat = stats_visual_h(part, iw)
+        return oh + nat, oh + nat, oh + nat * 1.4
     if t == "stats":
         P = stats_plan(_stat_items(part), iw, LOOKS[look]["card"], up=bump)
         return oh + P["total"], oh + P["total"], oh + P["total"] * (STAT_GROW if LOOKS[look]["card"] else 3.0)

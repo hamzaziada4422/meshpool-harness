@@ -68,6 +68,11 @@ ARCHETYPES = {
                 "levels [{title, text}]", ["funnel", "issue_tree"]),
     "funnel": ("diagram", "most drop out between these stages", "3-6 narrowing bars, values and conversion",
                "stages [{label, value, text}]", ["pyramid", "bar_takeaway"]),
+    "market_sizing": ("diagram", "the market is this big, and this much is reachable",
+                      "nested circles (or bars), one accent tier, value, share and basis line per tier",
+                      "tiers [{label, name, value, basis}], unit, highlight", ["funnel", "waterfall_bridge"]),
+    "venn": ("diagram", "these groups share one thing", "2-3 overlapping circles, the overlap named",
+             "sets [{title, text}], overlap {title, text}", ["matrix_3x3", "hub_spoke"]),
     "cases": ("diagram", "named companies already prove it", "a row per company: its logo, a big figure, one line",
               "rows [{company, value, text}]", ["benchmark", "grid"]),
 }

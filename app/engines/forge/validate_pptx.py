@@ -106,6 +106,48 @@ def _has_verb(title: str) -> bool:
     return any(w in irregular for w in re.findall(r"[a-z]+", title.lower()))
 
 
+def _rounded(raw: str, unit: str, c: float, d: float) -> bool:
+    """A percentage quoted as rounded ("+8% p.a." for 8.4%): it matches when the derived value rounds to it at the
+    decimals it shows."""
+    if unit not in ("%", "pp"):
+        return False
+    m = re.search(r"\d(?:[\d,]*)(?:\.(\d+))?", raw)
+    dec = len(m.group(1)) if m and m.group(1) else 0
+    return abs(d - c) <= 0.5 * 10 ** -dec + 1e-9 and (dec > 0 or c >= 1)
+
+
+def _chart_derived(c: dict) -> set:
+    """Numbers a chart annotation computes from the chart's data (engines/forge/chartforms.py): each category's
+    total across series and each value's share of it, the growth rate between any two points of a series or of the
+    totals, and the sum of any run of consecutive values."""
+    out: set = set()
+    rows = [[v for v in se.get("values") or []] for se in c.get("series") or []]
+    rows = [r for r in rows if r and all(isinstance(v, (int, float)) for v in r)]
+    if len(rows) >= 2 and len({len(r) for r in rows}) == 1:
+        tots = [sum(col) for col in zip(*rows)]
+        out.update(tots)
+        for col, t in zip(zip(*rows), tots):
+            if t:
+                out.update({v / t * 100 for v in col} | {v / t for v in col})
+        for a, b in itertools.permutations(tots, 2):
+            out.add(a - b)
+            if b:
+                out.update({(a - b) / b * 100, a / b})
+        rows = rows + [tots]
+    for r in rows:
+        if len(r) > 40:
+            continue
+        for i in range(len(r)):
+            run = 0.0
+            for j in range(i, len(r)):
+                run += r[j]
+                out.add(run)
+                if j > i and r[i] > 0 and r[j] > 0:
+                    g = (r[j] / r[i]) ** (1 / (j - i)) - 1
+                    out.update({g, g * 100})
+    return out
+
+
 def _close(a: float, b: float, tol: float) -> bool:
     if a == b:
         return True
@@ -818,13 +860,15 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                             k = len(se["values"]) - 1
                             cagr = (se["values"][-1] / se["values"][0]) ** (1 / k) - 1
                             derived.update({cagr, cagr * 100})
+                    derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
             tol = R["agreement"]["rel_tolerance"]
             quoted = []
             for sh in s["shapes"]:
                 if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]:
                     quoted += _numbers(sh["text"], ignore)
             mismatch = [raw for raw, v, u in quoted
-                        if not any(_close(c, d, tol) for c in _candidates(abs(v), u) for d in {abs(x) for x in derived})]
+                        if not any(_close(c, d, tol) or _rounded(raw, u, c, d)
+                                   for c in _candidates(abs(v), u) for d in {abs(x) for x in derived})]
             if mismatch:
                 failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: {', '.join(mismatch[:5])} in the text "
                                   "do not match the chart data. Quote the chart's values, rounded as shown; a figure "

@@ -19,8 +19,9 @@ P24 also fails a row of a grid or table left blank under a column the other rows
 P30 source lines name the real source, once: no "the project fact base", "dossier" or fact ids in a source line or
     footnote, and no footnote that only repeats the source line.
 P31 decorations, brackets and heads keep clear of the content: a pointer chevron squeezed against a panel, a
-    difference bracket or its head within 0.1 in of a value label, a column head that wraps up into the section
-    number or over the title rule.
+    difference bracket's or CAGR arrow's pill within 0.1 in of a value label or a stack total (its lines and heads
+    within 0.03 in: think-cell ends the legs 0.04 in above the label they point at; a line is checked along its
+    path, not its bounding box), a column head that wraps up into the section number or over the title rule.
 P32 a two-column cover (title left, sections or figures right) spans at least 60% of its field.
 P29 (nothing invented: a number, date or name the sources and the request do not give) is in grounded.py.
 
@@ -92,7 +93,8 @@ def _bars(gf) -> list[tuple]:
     if bar is None or bar.find("c:barDir", C_NS) is None or bar.find("c:barDir", C_NS).get("val") != "col":
         return []
     grouping = bar.find("c:grouping", C_NS)
-    if grouping is not None and grouping.get("val") not in ("clustered", None):
+    stacked = grouping is not None and grouping.get("val") in ("stacked", "percentStacked")
+    if grouping is not None and grouping.get("val") not in ("clustered", "stacked", "percentStacked", None):
         return []
     ml = cs.find(".//c:plotArea/c:layout/c:manualLayout", C_NS)
     if ml is None:
@@ -121,6 +123,15 @@ def _bars(gf) -> list[tuple]:
     bw = group / len(series)
     yv = lambda v: py + ph * (1 - (v - mn) / (mx - mn))   # noqa: E731
     out = []
+    if stacked:                                           # one bar per category: the whole stack
+        pct = grouping.get("val") == "percentStacked"
+        for j in range(len(cats)):
+            tot = sum(max(0.0, se.values[j] or 0.0) for se in series if j < len(se.values))
+            if tot <= 0:
+                continue
+            x0 = px + band * j + (band - group) / 2
+            out.append((x0, yv(1.0 if pct else tot), x0 + group, yv(0.0), str(cats[j])))
+        return out
     for k, se in enumerate(series):
         for j, v in enumerate(se.values):
             if v is None or j >= len(cats):
@@ -296,6 +307,24 @@ def _vis_rect(sh):
     return r
 
 
+def _is_line(sh) -> bool:
+    return (sh._element.tag or "").endswith("}cxnSp")
+
+
+def _seg_hits(sh, r) -> bool:
+    """Does the connector's straight path pass through rectangle r?"""
+    try:
+        x0, y0, x1, y1 = sh.begin_x / EMU, sh.begin_y / EMU, sh.end_x / EMU, sh.end_y / EMU
+    except Exception:  # noqa: BLE001
+        return False
+    for k in range(41):
+        t = k / 40
+        px, py = x0 + t * (x1 - x0), y0 + t * (y1 - y0)
+        if r[0] < px < r[2] and r[1] < py < r[3]:
+            return True
+    return False
+
+
 def _grow(r, d):
     return (r[0] - d, r[1] - d, r[2] + d, r[3] + d)
 
@@ -401,9 +430,11 @@ def _p30(n, sl, out):
 
 _DECOR = re.compile(r"^ov_(?:FlowPointer|Chevron|Pointer(?!Mark))")
 _BRACKET = ("ov_DeltaArrow", "ov_Head_Delta", "ov_DeltaLabel", "ov_CagrArrow", "ov_Head_Cagr", "ov_CagrLabel",
-            "ov_TargetLabel")
+            "ov_TargetLabel", "ov_Bracket", "ov_LevelLabel", "ov_ArrowLevel", "ov_Head_Level")
 CLEAR = 0.06          # inches a decoration keeps from the content it sits beside
-BRACKET_CLEAR = 0.1   # and a bracket, its arrow head or its label from a value label (0.08 in read as touching)
+BRACKET_CLEAR = 0.1   # and a bracket's label (its pill) from a value label (0.08 in read as touching)
+LEG_CLEAR = 0.03      # a bracket's line or arrow head may come this close to the label it points at: think-cell ends
+# its legs 0.04 in above the labels (measured on the library); a pill or label keeps BRACKET_CLEAR from every label
 
 
 def _content(sl, skip=()):
@@ -456,6 +487,21 @@ def _labels(gf) -> list[tuple]:
     return out
 
 
+def _legend_rect(gf):
+    """A chart legend placed at a fixed spot (the forge's annotated charts): (x0, y0, x1, y1, "the legend")."""
+    try:
+        ml = gf.chart._chartSpace.find(".//c:legend/c:layout/c:manualLayout", C_NS)
+    except Exception:  # noqa: BLE001
+        return None
+    if ml is None:
+        return None
+    fx, fy, fw, fh = (_float(ml, f"c:{k}", C_NS) for k in ("x", "y", "w", "h"))
+    if None in (fx, fy, fw, fh):
+        return None
+    x, y, w, h = gf.left / EMU, gf.top / EMU, gf.width / EMU, gf.height / EMU
+    return (x + w * fx, y + h * fy, x + w * (fx + fw), y + h * (fy + fh), "the legend")
+
+
 def _p31(n, sl, out, faces):
     bad = []
     content = _content(sl)
@@ -469,11 +515,20 @@ def _p31(n, sl, out, faces):
                 ("the chart" if getattr(hit, "has_chart", False) and hit.has_chart else hit.name)
             bad.append(f"the decoration {sh.name} sits on or against '{what}'")
     labels = [lb for gf in sl.shapes if getattr(gf, "has_chart", False) and gf.has_chart for lb in _labels(gf)]
+    labels += [lg for gf in sl.shapes if getattr(gf, "has_chart", False) and gf.has_chart     # a fixed legend
+               for lg in [_legend_rect(gf)] if lg is not None]
+    labels += [(*_extent(sh, faces), sh.text_frame.text.strip()) for sh in sl.shapes      # stack totals and other
+               if (sh.name or "").startswith(("ov_StackTotal", "ov_AreaLabel")) and sh.has_text_frame   # drawn labels
+               and _extent(sh, faces) is not None]
     for sh in sl.shapes:                                  # a bracket, arrow head or its label against a value label
         if not (sh.name or "").startswith(_BRACKET):
             continue
         d = _vis_rect(sh)
-        lb = next((lb for lb in labels if d is not None and _hits(_grow(d, BRACKET_CLEAR), lb[:4], -0.001)), None)
+        clear = BRACKET_CLEAR if "Label" in (sh.name or "") else LEG_CLEAR
+        if _is_line(sh):                                  # a line by its path, never its bounding box (a diagonal
+            lb = next((lb for lb in labels if _seg_hits(sh, _grow(lb[:4], clear))), None)    # CAGR arrow's box
+        else:                                                                                 # covers the bars)
+            lb = next((lb for lb in labels if d is not None and _hits(_grow(d, clear), lb[:4], -0.001)), None)
         if lb is not None:
             bad.append(f"{'the bracket' if 'Label' not in sh.name else 'the label'} "
                        f"{('' + sh.text_frame.text.strip()[:24] + ' ') if sh.has_text_frame and sh.text_frame.text.strip() else ''}"
