@@ -856,6 +856,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/mcp-library":
                 from meshpool_harness import mcp_library as ML
                 return self._send(200, ML.api_view())
+            if u.path == "/api/slide-library":              # Settings, Slide library
+                from meshpool_harness import slide_library as SLB
+                return self._send(200, SLB.api_view())
             if u.path == "/api/harnesses":
                 return self._send(200, A.harness_info())
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -1326,6 +1329,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/mcp-library":
                 from meshpool_harness import mcp_library as ML
                 return self._send(200, ML.api_action(self._json()))
+            if u.path == "/api/slide-library":
+                from meshpool_harness import slide_library as SLB
+                return self._send(200, SLB.api_action(self._json()))
             if u.path == "/api/harnesses":
                 return self._send(200, A.harness_change(self._json()))
             if u.path == "/api/mcp/test":

@@ -155,7 +155,7 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
 COMMANDS = {"run-due", "scheduler", "route", "run", "work", "ui", "check", "install-browser", "agent", "mcp", "app",
             "acp", "login", "setup", "import", "connect", "disconnect", "worktree", "permissions", "chats",
             "projects", "memory", "skills", "plugins", "schedule", "agents", "models", "usage", "settings", "help",
-            "trust", "office", "completion", "doctor"}
+            "trust", "office", "completion", "doctor", "library"}
 
 
 def _agent_parser():
@@ -172,6 +172,7 @@ def _agent_parser():
                "  completion       print a shell completion script (bash, zsh or fish)\n"
                "  connect          connect apps: Notion, Gmail, Slack, HubSpot... or any MCP server by URL\n"
                "  mcp              list, test and switch MCP servers\n"
+               "  library          your slide library: add templates, icons and chart files\n"
                "  acp              serve the agent over the Agent Client Protocol (Zed, JetBrains, other apps)\n"
                "  work             fetch a task from GitHub, Jira, a URL or a file, run it, report back\n"
                "  run / route      run or preview meshpool's task engines (decks, spreadsheets, data, code)\n"

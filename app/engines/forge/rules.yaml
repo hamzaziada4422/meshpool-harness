@@ -99,7 +99,8 @@ pptx:
     allowed_sets: [lucide, tabler, tabler-filled, phosphor, phosphor-light, phosphor-thin, phosphor-bold, phosphor-fill,
                    phosphor-duotone, iconoir, iconoir-solid, heroicons, heroicons-solid, bootstrap, bootstrap-fill,
                    material, material-fill, material-rounded, material-rounded-fill, material-sharp,
-                   material-sharp-fill, carbon]   # engines/icons SETS; one set per deck
+                   material-sharp-fill, carbon, library]   # engines/icons SETS; one set per deck. library: an SVG
+                                     # from the user's slide library, drawn as a native shape in a theme colour
     forbid_gradients: true
     forbid_decorative_lines: true    # diagonal or heavy (>1.5pt) unconnected lines; axis-aligned hairlines are structure
     max_rule_weight_pt: 1.5

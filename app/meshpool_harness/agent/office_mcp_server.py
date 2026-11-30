@@ -1591,7 +1591,15 @@ def tools() -> dict:
     from meshpool_harness import ocr
     plain = not ocr.installed()                      # no OCR in this install: read_document does not promise it
 
+    try:                                             # the user's slide library, when there is one: its index,
+        from engines.forge.library import agent_note     # compact, on the tools that build slides
+        lib = agent_note()
+    except Exception:                                # noqa: BLE001
+        lib = ""
+
     def desc(k, d):
+        if lib and k in ("make_deck", "add_slides"):
+            d = f"{d} {lib}"
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
     return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in TOOLS.items()
