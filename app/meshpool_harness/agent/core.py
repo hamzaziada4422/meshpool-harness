@@ -1656,6 +1656,8 @@ def _prose_before_call(text: str) -> str:
     return t[:m.start()].rstrip() if m and t[:m.start()].strip() else t
 
 
+OFFICE_WRITERS = {"make_deck", "add_slides", "revise_slides", "make_spreadsheet", "make_document", "make_pdf",
+                  "edit_office_file", "convert_document", "office_task", "analyze_data"}
 ACT_NUDGE = "[meshpool] You said you would do that. Do it now with the tools, or say why you can't."
 # B9 (0.0.21 audit): "I created hello.py and ran it" over two steps that both failed (unknown tool 'write'). When every
 # step of a turn failed and the reply says the work is done, the model is told once, in the same turn.
@@ -4745,7 +4747,14 @@ class Agent:
         seen = g.setdefault("b_seen", set())
         new = [c for c in self.ws.commands if c.get("code") == 0 and c["cmd"] not in seen and not T.read_only(c["cmd"])]
         g["b_seen"].update(c["cmd"] for c in self.ws.commands)
-        if new or self.ws.edits != g.get("b_edits", g["edits0"]):
+        # an office tool that wrote the deck or file is progress too: a Mekko turn of research, make_deck and a
+        # revise_slides that saved the deck was told "the last 7 steps changed nothing. Tools are off now" and
+        # answered that it could not fix the slide (p3 battery)
+        wrote = any(str(c.get("function", {}).get("name", "")).rsplit("__", 1)[-1] in OFFICE_WRITERS
+                    and not re.match(r"\s*(?:<[^>]*>\s*)?(?:Refused|Error|Input file not found|The deck .* not found)",
+                                     str(o or ""))
+                    for c, o in zip(calls, outs))
+        if new or wrote or self.ws.edits != g.get("b_edits", g["edits0"]):
             g["np"], g["sigs"], g["b_edits"] = 0, [], self.ws.edits
             return
         g["np"] = g.get("np", 0) + 1

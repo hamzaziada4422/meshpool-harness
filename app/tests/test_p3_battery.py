@@ -198,3 +198,18 @@ def test_a_request_that_names_every_slide_is_planned_slide_by_slide():
              "rollout. Business model: fund it")
     assert B.asked_outline(lines, 5)[4] == "Business model and 3-phase rollout"
     assert B.asked_outline(lines, 6) == [] and B.asked_outline("Make a 5-slide deck on pricing", 5) == []
+
+
+def test_an_office_tool_that_saved_the_deck_is_progress():
+    """Item 4: research, make_deck and a revise_slides that saved the deck were "the last 7 steps changed nothing.
+    Tools are off now", and the reply said the file tools were switched off."""
+    from types import SimpleNamespace
+    me = SimpleNamespace(ws=SimpleNamespace(commands=[], edits=0))
+    g = {"edits0": 0, "np": 5}
+    call = lambda name: {"function": {"name": f"mcp__meshpool-office__{name}", "arguments": "{}"}}  # noqa: E731
+    A.Agent._track_progress(me, [call("revise_slides")], ["Rebuilt slide 2 of deck.pptx ..."], g)
+    assert g["np"] == 0
+    A.Agent._track_progress(me, [call("revise_slides")], ["Refused, nothing was built: ..."], g)
+    assert g["np"] == 1
+    A.Agent._track_progress(me, [call("read_document")], ["# deck.pptx"], g)
+    assert g["np"] == 2
