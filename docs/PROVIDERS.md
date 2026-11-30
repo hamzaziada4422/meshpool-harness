@@ -15,6 +15,11 @@ The message box has two separate choices:
   | Hermes | Ongoing work: remembers what it learns across chats |
   | Codex | Terminal and command-line work, on GPT models |
   | OpenCode | The open-source coding agent, with its own tools and plans |
+  | OpenHands | Long software-engineering and research tasks |
+
+  Codex, OpenCode and OpenHands install on first use at a pinned version: Codex and OpenCode with npx, OpenHands with uvx. The meshpool app runs them with its own Node.js and uv, never a copy found on the computer. The first message of such an agent needs the internet once; when the download fails the chat says so and nothing else runs. Claude Code is not offered in the app.
+
+  Auto never picks an agent that would download itself first: in the app, Codex, OpenCode and OpenHands are picked by hand. OpenHands has no measured results yet, so it has no score in `app/defaults/routing.json` and Auto never picks it anywhere.
 
 - **Model (provider):** where inference runs. Pick it in the model pill. A row of tabs comes first: **Meshpool** (or your own endpoint) and **ChatGPT**. The models for that provider are listed below the tabs. A provider that is not set up shows **Sign in** or **Add a key** instead.
 
@@ -25,13 +30,24 @@ Sign-up asks for one provider, and that provider sets the defaults. You can conn
 | Provider | Credentials | Agents that can use it | Model id |
 |---|---|---|---|
 | Meshpool (or another OpenAI-compatible endpoint) | `MESHPOOL_API_KEY`, `MESHPOOL_BASE_URL` | every agent | `deepseek-v4.1-flash` |
-| ChatGPT subscription | The Codex sign-in in `~/.codex/auth.json` | every agent (Pi, Hermes and OpenCode through the local relay) | `chatgpt:<model>` |
+| ChatGPT subscription | The Codex sign-in in `~/.codex/auth.json` | every agent (Pi, Hermes, OpenCode and OpenHands through the local relay) | `chatgpt:<model>` |
 
 Meshpool does not support Claude or Gemini accounts: their makers' terms let a subscription sign-in run only their own agents, so Meshpool keeps to providers every agent can use.
 
 A model's provider is a prefix on its id. An id with no prefix runs on the API key endpoint. `app/meshpool_harness/providers.py` turns the id into the endpoint, key and wire to use. It also lists each provider's models for the picker and records which agents can use which provider (`SUPPORTS`). `harnesses.credentials()` gives each agent the environment and config its process starts with, for the provider of the chat's model.
 
 In a running Codex chat, a model from another provider starts a new chat, because Codex signs in once when it starts.
+
+## OpenHands
+
+OpenHands runs as `uvx --exclude-newer 2026-11-14 --from openhands==1.16.0 python -I openhands_launch.py acp`: the OpenHands CLI (MIT, with the OpenHands SDK) and its Agent Client Protocol server, driven by the same ACP client as Codex, OpenCode and Hermes (`app/meshpool_harness/harnesses/acp.py`).
+
+- **Model and key:** its ACP server reads only its settings file, so meshpool writes one per chat (`<data folder>/openhands/chats/<chat>/agent_settings.json`, `OPENHANDS_PERSISTENCE_DIR`). The file names a LiteLLM model (`openai/<model>` on the key endpoint, the Azure relay or the ChatGPT relay; `anthropic/<model>` on an Anthropic-style endpoint) and the summarizing condenser for long tasks. The key stays in the environment (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`), never in the file. A new model or effort in the chat restarts OpenHands on the next message and reopens the same session.
+- **Approvals:** OpenHands runs in its always-ask mode whatever the meshpool setting, and asks once for the actions it is about to run. meshpool reads those actions from the tool calls OpenHands announced and applies Ask, Accept edits, Full access and Plan to them like any other agent: reads and to-do lists never ask, edits are let through in Accept edits, commands get the usual command card. OpenHands' own "Always proceed" is kept by meshpool (it is sent to OpenHands as a plain yes), and its risk-based option is not offered.
+- **Helpers:** meshpool's MCP servers (web, browser, assistant, office and yours) are passed in `session/new`, as for the other agents.
+- **Launcher** (`harnesses/openhands_launch.py`): puts meshpool's PATH back (uvx puts OpenHands' own Python first, so the agent's `python` and `pytest` were not the user's), uses the plain terminal instead of tmux (tmux's server outlived the agent), ends itself and its commands when meshpool is gone, and passes an MCP argument named `kind` under another name (OpenHands cannot hold it, and the whole turn failed on meshpool's `slide_layouts` tool).
+- **Usage:** OpenHands sends no usage with its answer; meshpool counts each prompt from the running token totals it reports on every update.
+- **Idle and shutdown:** an idle OpenHands is parked like the other agents and reopens its session with `session/load`.
 
 ## ChatGPT subscription for Meshpool's own agents
 

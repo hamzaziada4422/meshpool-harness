@@ -25,6 +25,16 @@ meshpool desktop bundles the open-source software below. Each component stays un
 | OpenAI Codex CLI 0.171.0 (openai/codex), Copyright 2025 OpenAI: its base instructions and its `exec_command` tool definition and result format, as captured from one of its requests (`docs/results/codex171-request`), used by MeshPool's opt-in "c171" harness profile (`app/defaults/engines/codex/prompt-171.md`, `app/meshpool_harness/core/tools.py`); modified by MeshPool (see the NOTICE comment in `prompt-171.md`) | Apache-2.0 | https://github.com/openai/codex |
 | OpenAI Codex CLI (openai/codex), Copyright 2025 OpenAI: the design of its macOS Seatbelt sandbox profile (allow default, deny file-write*, then allow listed folders, deny network*) and of its `shell_environment_policy` (drop variables named like KEY, SECRET, TOKEN unless allowed) was followed in `app/meshpool_harness/core/sandbox.py` and `config.py` (`scrub_env`); the code is written anew in Python, no Codex source is copied | Apache-2.0 | https://github.com/openai/codex |
 
+## Agents downloaded on first use
+
+These are not inside the app. The first message to one of these agents downloads its pinned version from the public registry with the app's own uv or Node.js, and it runs unmodified.
+
+| Component | License | How it is run | Source |
+|---|---|---|---|
+| OpenHands CLI 1.16.0 (`openhands` on PyPI) and the OpenHands SDK it pins (`openhands-sdk`, `openhands-tools`, `openhands-workspace` 1.21.0 and 1.11.1), All Hands AI and the OpenHands contributors | MIT | downloaded on first use with uvx, pinned version (`uvx --exclude-newer 2026-11-14 --from openhands==1.16.0`), started by `app/meshpool_harness/harnesses/openhands_launch.py` | https://github.com/OpenHands/OpenHands-CLI and https://github.com/OpenHands/software-agent-sdk |
+| Codex ACP adapter 2.6.0 (`@agentclientprotocol/codex-acp`), with OpenAI Codex | Apache-2.0 | downloaded on first use with npx, pinned version | https://github.com/agentclientprotocol/codex-acp and https://github.com/openai/codex |
+| OpenCode 1.19.5 (`opencode-ai`), the opencode authors | MIT | downloaded on first use with npx, pinned version | https://github.com/sst/opencode |
+
 ## Bundled content (icons and skills)
 
 | Component | License | Source |
