@@ -12,7 +12,7 @@ const SET_NAV = [
   // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each kind
   // up, so it is "Plugin settings". Scheduled tasks has one page, the sidebar's; this entry opens it.
   [["plugins", "Plugin settings", "plug", ["connectors", "skills", "plugins", "mcp", "office"]], ["scheduled", "Scheduled tasks", "clock", ["scheduled"]],
-   ["company", "Company and brand", "stack", ["company"]], ["about", "About and updates", "help", ["about"]]],
+   ["library", "Slide library", "fdeck", ["library"]], ["company", "Company and brand", "stack", ["company"]], ["about", "About and updates", "help", ["about"]]],
 ];
 // The technical pages sit together under "Advanced" in the list, closed until someone opens it or searches for them.
 const SET_ADV = [["models", "Models and providers", "cpu", ["general", "models", "harnesses"]], ["code", "Code", "codebr", ["terminal", "advanced"]]];
@@ -20,7 +20,7 @@ const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV].map(([k, lb, , subs]) => [k, 
 const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
   connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Connection", models: "Models", harnesses: "Agents",
   usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
-  about: "About and updates", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
+  about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
 // company.js adds "Company and brand" to this list, as it did before.
 const SECTIONS = Object.entries(SET_NAMES);
 // What each page holds, in the words people search with: Search matched page names only, so "folder", "approval" or
@@ -38,6 +38,7 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   styles: "style styles writing tone",
   import: "import chatgpt export zip",
   connectors: "connector connectors github gmail drive",
+  library: "slide slides library template templates layouts potx pptx icon icons chart charts deck decks",
   skills: "skill skills",
   plugins: "plugin plugins marketplace connectors mcp tools skills office excel word powerpoint add-in",
   mcp: "mcp tools server servers",
@@ -353,6 +354,53 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     if (n.sound) { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = 660; g.gain.setValueAtTime(.08, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .35); o.start(); o.stop(a.currentTime + .36); } catch (e) { /* no audio */ } }
   };
 
+  // Slide library: the user's own templates, icons and chart styles, used for every deck. Adding runs in the
+  // background; this page shows its progress while it is open.
+  const libraryPage = async (b, close) => {
+    const res = (cls, t) => { const el = $("#libRes", b); if (el) { el.className = "res " + cls; el.textContent = t; } };
+    let v; try { v = await api("/api/slide-library"); } catch (e) { b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">${esc(e.message)}</p>`; $(".mclose", b)?.addEventListener("click", closeSettings); return; }
+    const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+    b.innerHTML = `${close}<h3>Slide library</h3><p class="lead">Your own templates, icons and chart styles. When meshpool builds slides, a layout from your library that fits a slide is drawn in the deck's colours and fonts, with the deck's own words and numbers. The files stay on this computer.</p>
+      <div class="card" style="max-width:560px" id="libCard"></div>
+      <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.plus}</span><h3>Add files</h3></div>
+        <p class="muted">A folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
+        ${v.picker ? `<div class="row"><button class="btn primary" id="libPick">Choose a folder</button></div>` : ""}
+        <label class="field"><span>${v.picker ? "Or type the path of a folder or a .zip" : "The path of a folder or a .zip"}</span><input id="libPath" autocomplete="off" spellcheck="false" placeholder="For example: ~/Documents/Templates"></label>
+        <div class="row"><button class="btn" id="libAddGo">Add</button></div><div id="libJob" style="margin-top:8px"></div></div>
+      <div class="card" style="max-width:560px;margin-top:12px" id="libDel" hidden><div class="chd"><span class="ci">${ICON.trash}</span><h3>Remove the library</h3></div><p class="muted">Deletes the library and everything in it from this computer. The files you added it from stay where they are.</p><div class="row"><button class="btn danger" id="libRemove">Remove the library</button></div></div>
+      <div class="res" id="libRes"></div>`;
+    $(".mclose", b)?.addEventListener("click", closeSettings);
+    let timer = 0;
+    const paint = v => {
+      const L = v.library || {}, J = v.job || {};
+      const card = $("#libCard", b); if (!card) return false;
+      card.innerHTML = `<div class="chd"><span class="ci">${ICON.fdeck}</span><h3>${L.exists ? "In your library" : "No library yet"}</h3></div>` + (L.exists
+        ? `<ul class="spl"><li><span class="cn">Slides</span><span class="cs">${L.slides}</span></li><li><span class="cn">Templates</span><span class="cs">${L.templates}</span></li><li><span class="cn">Icons</span><span class="cs">${L.icons}</span></li><li><span class="cn">Chart styles</span><span class="cs">${L.charts}</span></li></ul><p class="muted" style="word-break:break-all;margin-top:8px">${esc(L.path)}</p>`
+        : `<p class="muted">Add a folder below to start one.</p>`) + (L.env ? `<p class="muted">The library is the folder MESHPOOL_KB names.</p>` : "");
+      $("#libDel", b).hidden = !(L.exists && L.own && !L.env);
+      const run = J.state === "running", pct = Math.round(100 * (J.fraction || 0));
+      const jb = $("#libJob", b);
+      const ad = (J.result || {}).added || {};
+      jb.innerHTML = run ? `<div class="spbar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Adding files"><i style="transform:scaleX(${pct / 100})"></i></div><p class="muted">${esc(J.words || "Adding")}: ${pct}%</p><div class="row"><button class="btn" id="libStop">Stop</button></div>`
+        : J.state === "done" || J.state === "cancelled" ? `<p class="muted">${J.state === "cancelled" ? "Stopped. " : ""}Added ${many(ad.slides || 0, "slide", "slides")}, ${many(ad.icons || 0, "icon", "icons")} and ${many(ad.charts || 0, "chart style", "chart styles")}.${J.result?.skipped ? ` ${many(J.result.skipped, "file was", "files were")} already in the library.` : ""}${(J.result?.not_used || []).map(x => ` ${many(x.files, "file was", "files were")} not used, because ${esc(x.why)}.`).join("")}</p>`
+        : J.state === "failed" ? `<p class="muted" style="color:var(--del)">The files could not be added: ${esc(J.error || "unknown error")}</p>` : "";
+      $("#libAddGo", b).disabled = run; const pk = $("#libPick", b); if (pk) pk.disabled = run;
+      $("#libStop", b)?.addEventListener("click", () => post("/api/slide-library", {action: "cancel"}).then(paint).catch(e => res("bad", e.message)));
+      clearTimeout(timer);
+      if (run) timer = setTimeout(async () => { if (!$("#libJob", b)) return; try { paint(await api("/api/slide-library")); } catch (e) { /* the next look will tell */ } }, 1500);
+      return true;
+    };
+    paint(v);
+    const add = async body => { res("", ""); try { paint(await post("/api/slide-library", body)); } catch (e) { res("bad", e.message); } };
+    $("#libPick", b)?.addEventListener("click", () => add({action: "pick"}));
+    $("#libAddGo", b).onclick = () => { const p = $("#libPath", b).value.trim(); if (!p) return res("bad", "Type the path of a folder or a .zip first."); add({action: "add", path: p}); };
+    $("#libPath", b).onkeydown = e => { if (e.key === "Enter") $("#libAddGo", b).click(); };
+    $("#libRemove", b).onclick = async () => {
+      if (!await ask({title: "Remove the slide library?", text: "Everything in it is deleted from this computer. The files you added it from stay where they are. This can't be undone.", ok: "Remove", cancel: "Keep it", danger: true})) return;
+      try { paint(await post("/api/slide-library", {action: "remove"})); res("ok", "Removed. New decks are built without it."); } catch (e) { res("bad", e.message); }
+    };
+  };
+
   renderSection = async function (sec) {
     if (SET_PAGES[sec]) { closeSettings(); goPage(SET_PAGES[sec]); return; }
     markSettings(sec);
@@ -363,6 +411,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     if (sec === "general") { await providerPage(b, close); b.scrollTop = 0; return; }
     if (sec === "styles") { await stylesPage(b, close); b.scrollTop = 0; return; }
     if (sec === "appearance") { appearancePage(b, close); done(); b.scrollTop = 0; return; }
+    if (sec === "library") { await libraryPage(b, close); b.scrollTop = 0; return; }
     if (sec === "profile") {
       await Promise.all([loadSettings(), S.models ? 0 : loadModels()]);
       const p = await api("/api/profile");
@@ -485,10 +534,17 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         const k = sp.key, days = sp.days || [];
         const pct = k.available && k.budget ? Math.min(100, Math.round(100 * k.spent / k.budget)) : null;
         const money = fmtCost;
+        // N3: each day's cost from the price table, and what the key itself was charged that day where the gateway
+        // said (it counts the key's use on every device). U6: what the same calls cost less than at list prices.
+        const dayLine = d => [`${fmt(d.in + d.out)} tokens`, `${d.calls} call${d.calls === 1 ? "" : "s"}`,
+          d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
+          d.key_cost != null ? `${money(d.key_cost)} on the key` : ""].filter(Boolean).join(" · ");
+        const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0);
         const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spent on your meshpool key</h3></div>
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : `<p class="muted">Your model service doesn’t report spending, or no meshpool key is saved. Your account page has the full picture.</p>`}
-          ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${fmt(d.in + d.out)} tokens · ${d.calls} call${d.calls === 1 ? "" : "s"}</span></li>`).join("")}</ul>` : ""}</div>`;
+          ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
+          ${saved > 0 ? `<p class="muted" id="spSaved">Saved ${money(saved)} vs provider list prices in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known.</p>` : ""}</div>`;
         const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card);
       } catch (e) { /* the page below still works */ }
     } else {

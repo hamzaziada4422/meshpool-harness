@@ -71,7 +71,7 @@ def test_all_steps_failed_puts_a_warning_on_the_answer_and_opens_the_steps(page)
                 warn: w && w.classList.contains('stepwarn') ? w.textContent : '', icon: !!(w && w.querySelector('svg')),
                 chk: document.querySelector('.chkline.warn summary')?.textContent || ''}; }""")
     assert got["open"] is True, got
-    assert got["label"] == "2 steps, none worked", got
+    assert got["label"] == "2 steps", got                       # U2 (0.0.23 audit): the warning says it, once
     assert got["warn"] == "None of the steps worked" and got["icon"], got
-    assert got["chk"] == "Checked · none of the steps worked", got
+    assert got["chk"] == "", got                                # a 0.0.23 chat's extra line is not drawn again
     assert page.errors == [], page.errors

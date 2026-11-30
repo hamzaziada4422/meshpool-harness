@@ -1,9 +1,10 @@
 """The programs Meshpool ships inside its installers, and how the installed app finds them.
 
 Rule: in the packaged app (config.packaged(), or a frozen build) meshpool uses ONLY its own copy of Node.js, uv, Git, Pi,
-Chromium, LibreOffice (office_runtime.py), ffmpeg, pandoc and the speech-to-text model. It never falls back to PATH, npx or a download. Codex and OpenCode are not
-shipped at all (harnesses.NOT_SHIPPED). In a source checkout or command-line install nothing changes: PATH and npx
-still work.
+Chromium, LibreOffice (office_runtime.py), ffmpeg, pandoc and the speech-to-text model. It never falls back to PATH or
+a system npx. Codex and OpenCode install on first use with the bundled Node's npx, and OpenHands with the bundled uvx
+(harnesses.runner), each at a pinned version. In a source checkout or command-line install nothing changes: PATH and
+npx still work.
 
 Layout (packaging/build_all.py), relative to config.APP.parent (macOS: Meshpool.app/Contents/Resources):
   node/            Node.js (bin/node, bin/npx; Windows: node.exe)
@@ -17,6 +18,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
+import threading
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -57,6 +59,22 @@ def uv_dir() -> Path:
 def bundled_uv() -> str | None:
     """The uv the app ships (uv/uv, Windows uv/uv.exe), or None. uvx sits beside it."""
     for p in (uv_dir() / "uv.exe", uv_dir() / "uv"):
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def bundled_npx() -> str | None:
+    """npx of the bundled Node (Windows node/npx.cmd, else node/bin/npx), or None."""
+    for p in (node_dir() / "npx.cmd", node_dir() / "bin" / "npx"):
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def bundled_uvx() -> str | None:
+    """uvx beside the bundled uv (Windows uv/uvx.exe), or None."""
+    for p in (uv_dir() / "uvx.exe", uv_dir() / "uvx"):
         if p.is_file():
             return str(p)
     return None
@@ -128,6 +146,27 @@ def keep_bytecode_out_of_the_app() -> None:
         sys.dont_write_bytecode = True
 
 
+_LO_GATE_STARTED = False
+
+
+def _clear_lo_quarantine_soon() -> None:
+    """The bundled LibreOffice is on PATH (front_dirs), so the agent's shell may run `soffice` before meshpool ever
+    converts a file: take a download's quarantine flag off it now, in the background (lo_run.mac_gate)."""
+    global _LO_GATE_STARTED
+    if _LO_GATE_STARTED:
+        return
+    _LO_GATE_STARTED = True
+
+    def run():
+        try:
+            from meshpool_harness import office_runtime
+            office_runtime.find_soffice()
+        except Exception:  # noqa: BLE001 - never in the way of starting the app
+            pass
+    import threading
+    threading.Thread(target=run, daemon=True, name="meshpool-lo-gate").start()
+
+
 def use_bundled_tools() -> None:
     """Put the bundled Node and Git first on this process's PATH, so every child (the agents' shell, the Node agents,
     `git` called by name anywhere in Meshpool, MCP servers started with npx) gets Meshpool's own. Idempotent. Only in
@@ -137,10 +176,18 @@ def use_bundled_tools() -> None:
     front = front_dirs()
     cur = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p and p not in front]
     os.environ["PATH"] = os.pathsep.join(front + cur)
+    if sys.platform == "darwin":
+        _clear_lo_quarantine_soon()
     # The agents' shell finds Meshpool's own Python through config.python_shim_dir (never the app's python/bin
     # first: config.user_path); these name the rest. The speech model is a folder
     # faster-whisper loads directly (the skill's transcribe.py also tells the model hub client never to go online; that is
     # not set here, because the agent's shell is also the customer's own and their Hugging Face work must keep working).
+    if browsers_dir().is_dir():
+        # Every launch (browser use, page checks, a Playwright script the agent runs, the terminal command) finds the
+        # Chromium inside the app and never downloads a second copy to ~/Library/Caches/ms-playwright (audit 0.0.23,
+        # N4). Set, not defaulted: a value from the user's shell would send Playwright to its own cache again.
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_dir())
+        os.environ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] = "1"
     model = whisper_model_dir()
     if model:
         os.environ.setdefault("MESHPOOL_WHISPER_MODEL", str(model))
@@ -223,12 +270,18 @@ def ffmpeg_needs_newer_macos() -> str:
 
 
 _VERSIONS: dict[tuple, str] = {}
+_VLOCK = threading.Lock()
 
 
 def program_version(exe: str, arg: str = "--version") -> str:
     """First line of `exe arg`, e.g. "pandoc 2.19.2" ("" if it does not run). Asked once per program and cached; a
     probe that hangs or fails must never break the settings page, so it is short and never raises."""
     key = (exe, arg)
+    with _VLOCK:                                  # the start-up warm-up and the first request never both run it
+        return _program_version(exe, arg, key)
+
+
+def _program_version(exe: str, arg: str, key: tuple) -> str:
     if key not in _VERSIONS:
         import subprocess
         try:

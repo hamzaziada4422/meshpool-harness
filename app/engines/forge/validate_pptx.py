@@ -106,6 +106,60 @@ def _has_verb(title: str) -> bool:
     return any(w in irregular for w in re.findall(r"[a-z]+", title.lower()))
 
 
+def _rounded(raw: str, unit: str, c: float, d: float) -> bool:
+    """A percentage quoted as rounded ("+8% p.a." for 8.4%): it matches when the derived value rounds to it at the
+    decimals it shows."""
+    if unit not in ("%", "pp"):
+        return False
+    m = re.search(r"\d(?:[\d,]*)(?:\.(\d+))?", raw)
+    dec = len(m.group(1)) if m and m.group(1) else 0
+    return abs(d - c) <= 0.5 * 10 ** -dec + 1e-9 and (dec > 0 or c >= 1)
+
+
+def _years(cats: list, j0: int, j1: int) -> float:
+    """Periods between two columns: the years between two year labels (2025 to 2032 is 7), else the columns between.
+    The same rule as the CAGR arrow draws with (chartforms._years)."""
+    from .chartforms import _years as _y
+    return _y(list(cats), j0, j1)
+
+
+def _periods(cats: list, n: int) -> float:
+    return _years(cats, 0, n - 1) if len(cats) == n else float(n - 1)
+
+
+def _chart_derived(c: dict) -> set:
+    """Numbers a chart annotation computes from the chart's data (engines/forge/chartforms.py): each category's
+    total across series and each value's share of it, the growth rate between any two points of a series or of the
+    totals, and the sum of any run of consecutive values."""
+    out: set = set()
+    rows = [[v for v in se.get("values") or []] for se in c.get("series") or []]
+    rows = [r for r in rows if r and all(isinstance(v, (int, float)) for v in r)]
+    cats = c.get("categories") or []
+    if len(rows) >= 2 and len({len(r) for r in rows}) == 1:
+        tots = [sum(col) for col in zip(*rows)]
+        out.update(tots)
+        for col, t in zip(zip(*rows), tots):
+            if t:
+                out.update({v / t * 100 for v in col} | {v / t for v in col})
+        for a, b in itertools.permutations(tots, 2):
+            out.add(a - b)
+            if b:
+                out.update({(a - b) / b * 100, a / b})
+        rows = rows + [tots]
+    for r in rows:
+        if len(r) > 40:
+            continue
+        for i in range(len(r)):
+            run = 0.0
+            for j in range(i, len(r)):
+                run += r[j]
+                out.add(run)
+                if j > i and r[i] > 0 and r[j] > 0:
+                    g = (r[j] / r[i]) ** (1 / _years(cats, i, j)) - 1
+                    out.update({g, g * 100})
+    return out
+
+
 def _close(a: float, b: float, tol: float) -> bool:
     if a == b:
         return True
@@ -205,20 +259,54 @@ def _unavailable(e: BaseException) -> bool:
     return is_unavailable(e)
 
 
+def _why(e: BaseException) -> str:
+    """Why LibreOffice did not draw a file, in a few plain words (the error's own text, cut short)."""
+    if _unavailable(e):
+        try:
+            from meshpool_harness.office_runtime import unavailable_reason
+            return unavailable_reason() or "LibreOffice is not available"
+        except Exception:  # noqa: BLE001
+            return "LibreOffice is not available"
+    t = " ".join(str(e).split())
+    return (t[:160] + "...") if len(t) > 160 else (t or type(e).__name__)
+
+
+def _unchecked(f: dict, what: str, why: str) -> dict:
+    """A not_run failure that was meant to run and could not: it goes to the agent's "Not checked" list and to the line
+    under the reply (checks.not_checked), never only into a status code."""
+    f["unchecked"] = {"what": what, "why": why}
+    return f
+
+
+def unchecked_list(failures: list) -> list:
+    """[(what, why)] of the checks that could not run, each once."""
+    out = []
+    for f in failures or []:
+        u = f.get("unchecked") if f.get("status") == "not_run" else None
+        if isinstance(u, dict) and (u.get("what"), u.get("why")) not in out:
+            out.append((u.get("what"), u.get("why")))
+    return out
+
+
 def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
     """P1: render with LibreOffice; every rendered text span must sit inside some text box on its slide."""
     with tempfile.TemporaryDirectory() as td:
         try:
             pdf = soffice_convert(path, "pdf", td, R["render"]["timeout_s"])
         except Exception as e:
-            failures.append(F("P1", "render", f"The deck could not be rendered by LibreOffice: {e}",
-                              fix_scope="renderer", status="not_run" if _unavailable(e) else "fail"))
+            # LibreOffice did not draw the deck (not installed, did not start, timed out): the render check could not
+            # run. That is not a fault found in the deck, and it is not a pass either: it is reported as not checked,
+            # with the reason, to the agent and under the reply (0.0.23: LibreOffice failing on a Mac read as "ignore it")
+            failures.append(_unchecked(F("P1", "render", "Not checked: LibreOffice could not draw the slides, so how "
+                                         f"they look when drawn was not checked ({_why(e)}).", fix_scope="renderer",
+                                         status="not_run"), "how the slides look when drawn", _why(e)))
             return
         try:
             pages = _pdf_spans(str(pdf))
         except ImportError:
-            failures.append(F("P1", "render_geometry", "pypdfium2 is not installed; rendered geometry was not checked.",
-                              fix_scope="renderer", status="not_run"))
+            failures.append(_unchecked(F("P1", "render_geometry", "Not checked: pypdfium2 is not installed, so the "
+                                         "drawn slides were not measured.", fix_scope="renderer", status="not_run"),
+                                       "how the slides look when drawn", "pypdfium2 is not installed"))
             return
         stats["rendered_pages"] = len(pages)
         if len(pages) != len(m["slides"]):
@@ -389,6 +477,19 @@ def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
                               "slide is missing (more evidence, a breakdown, a comparison, the implication), or merge "
                               "this slide with its neighbour. Never pad with filler.", slide=s["n"],
                               measured=round(e["share"], 2), limit=limit))
+        # lopsided: one column of the body stops near its top while the column beside it runs to the foot: a lone
+        # takeaway over an empty third of the slide beside a full-height diagram (p3 battery; 17% of the body, under
+        # the dead-space limit, because the block is narrow)
+        lop = Wd.get("max_column_blank")
+        if lop and s.get("archetype"):
+            from .whitespace import strip_ends
+            ends = strip_ends(doc[i], W, H, Wd.get("body_top_in", 1.55), Wd.get("foot_rule_in", 7.02) - 0.45)
+            if min(ends) <= 0.15 and max(ends) >= lop and max(ends) < 1.0:
+                k = ends.index(max(ends))
+                failures.append(F("P20", "lopsided", f"Slide {s['n']}: the {('left', 'middle', 'right')[k]} third of "
+                                  f"the body is blank under its first {1 - max(ends):.0%} while the column beside it "
+                                  "runs to the foot. Put the short part under the exhibit or let the exhibit take the "
+                                  "width.", slide=s["n"], measured=round(max(ends), 2), limit=lop))
         # thin: the composition ends well above the body's foot (a band of white under it, not a block in it)
         thin_lim = (Wd.get("max_bottom_share_by_density") or {}).get(s.get("density"), Wd.get("max_bottom_share"))
         if thin_lim and s.get("archetype") and s.get("archetype") not in set(Wd.get("bottom_exempt") or []):
@@ -470,6 +571,14 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                           status="not_run" if opens else "fail", fix_scope="renderer"))
         status = {r: "not_run" for r in RULES}                # nothing else could be evaluated
         status["P0"] = "not_run" if opens else "fail"         # a file that opens was not measured, not failed
+        if opens:                                             # said as not checked, never left out of the line
+            _unchecked(failures[-1], "the deck's design rules", "the checker could not read the deck")
+            try:
+                from meshpool_harness import checks
+                checks.not_checked("deck_rules", "the deck's design rules", "the checker could not read the deck",
+                                   os.path.basename(str(path)))
+            except Exception:  # noqa: BLE001 - the recorder never changes a validation
+                pass
         return {"file": str(path), "sha256": None, "rules": status, "failures": failures,
                 "stats": {}, "evidence": [], "measurement": {}}
     try:
@@ -773,16 +882,18 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                         if tot and len(se["values"]) >= 3:
                             derived.update({v / tot * 100 for v in se["values"]} | {v / tot for v in se["values"]})
                         if len(se["values"]) >= 2 and se["values"][0] > 0 and se["values"][-1] > 0:
-                            k = len(se["values"]) - 1
+                            k = _periods(c.get("categories") or [], len(se["values"]))   # years when the columns are
                             cagr = (se["values"][-1] / se["values"][0]) ** (1 / k) - 1
                             derived.update({cagr, cagr * 100})
+                    derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
             tol = R["agreement"]["rel_tolerance"]
             quoted = []
             for sh in s["shapes"]:
                 if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]:
                     quoted += _numbers(sh["text"], ignore)
             mismatch = [raw for raw, v, u in quoted
-                        if not any(_close(c, d, tol) for c in _candidates(abs(v), u) for d in {abs(x) for x in derived})]
+                        if not any(_close(c, d, tol) or _rounded(raw, u, c, d)
+                                   for c in _candidates(abs(v), u) for d in {abs(x) for x in derived})]
             if mismatch:
                 failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: {', '.join(mismatch[:5])} in the text "
                                   "do not match the chart data. Quote the chart's values, rounded as shown; a figure "
@@ -1009,8 +1120,10 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     try:
         failures += _visual(str(path), brief)
     except Exception as e:  # noqa: BLE001 - a visual check that cannot run is reported, never a pass
-        failures += [F(r, "visual", f"Could not run: {type(e).__name__}.", status="not_run", severity="info",
-                       fix_scope="renderer") for r in ("P23", "P24", "P25", "P26")]
+        failures += [_unchecked(F(r, "visual", f"Not checked: the visual check could not run ({type(e).__name__}).",
+                                  status="not_run", severity="info", fix_scope="renderer"),
+                                "what a reader sees at a glance", f"the check could not run: {type(e).__name__}")
+                     for r in ("P23", "P24", "P25", "P26")]
     if (brief or {}).get("brand"):
         from .requested import check as _brand_check
         failures += _brand_check(str(path), brief["brand"])
@@ -1033,7 +1146,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     rules_status = summarize(failures, RULES + _VRULES)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
-        checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)))
+        checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),
+                         unchecked=unchecked_list(failures))
         lines = failing_names(failures, rules_status)
         if lines and hasattr(checks, "_detail"):          # what did not pass, by name, in plain words
             checks._detail("deck_rules", os.path.basename(str(path)), lines)
@@ -1176,10 +1290,16 @@ def _chart_refs(n: int, c: dict, failures: list):
 
 
 def report_text(res: dict, limit: int = 40) -> str:
-    """Compact text for a repair prompt: only error/warn failures, content-scope first."""
+    """Compact text for a repair prompt: only error/warn failures, content-scope first; then each check that was meant
+    to run and could not ("Not checked: ..."), so a skipped render is never only "P1=not_run" in the head line."""
     fs = [f for f in res["failures"] if f["status"] == "fail"]
     fs.sort(key=lambda f: (f["fix_scope"] != "content", f.get("slide") or 0))
     lines = [f"[{f['rule']}/{f['fix_scope']}] {f['message']}" for f in fs[:limit]]
+    seen = set()
+    for f in res["failures"]:
+        if f.get("status") == "not_run" and f.get("unchecked") and f["message"] not in seen:
+            seen.add(f["message"])
+            lines.append(f"[{f['rule']}/not checked] {f['message']}")
     head = " ".join(f"{k}={v}" for k, v in res["rules"].items())
     return head + "\n" + "\n".join(lines)
 

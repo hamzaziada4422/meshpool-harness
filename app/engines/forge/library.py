@@ -1,0 +1,849 @@
+"""The user's slide library: what a user adds from the app (Settings, Slide library) or with `meshpool library add
+PATH`, and what Forge reads from it while it builds slides.
+
+The library is a folder in the user's data folder (kb.default_root(): <config.home()>/slide-library), or the folder
+MESHPOOL_KB names. Nothing in the repo points at user content and nothing from it is committed or shipped: a library
+holds the user's own templates, possibly copyrighted by their vendors, for the user's own decks.
+
+    <library>/library/components.db        the items table the reader expects (empty for a user library)
+    <library>/library/labels.sqlite        ingested slides (kb_ingest), scores, and this module's tables:
+                                           sources (one row per imported file, by content), icons, charts
+    <library>/library/ingested/...         one .pptx per slide item
+    <library>/thumbs/<id>.webp             slide thumbnails (LibreOffice)
+    <library>/icons/<sha>.<ext>            icons (SVG preferred; PNG and EMF are kept and counted, not drawn)
+    <library>/.meshpool-library            marks a folder this module made (remove() deletes only such a folder)
+
+What an import takes, from a folder or a .zip:
+- .pptx and .potx: every slide becomes an item (kb_ingest; a template is split into its slides), deduplicated by its
+  structure; native chart parts in them become chart presets.
+- .svg, .png, .emf: icons, indexed by name (an SVG's own id or title, else the file name), with tags from the file
+  name and the folder it sits in.
+- .json: chart presets, when it is a list of chart descriptions (type, grouping, direction, series and their
+  colours, number format, data labels).
+Files already imported (same bytes) are skipped, so adding a folder again adds only what is new.
+
+Forge uses it while building: library_pick.py draws a slide from a fitting library layout, style_chart() styles a
+native chart after a preset (the deck's numbers are always the deck's own), icon_svg() gives a library icon for a
+meaning. Shape names, alt text and notes never carry a library file, item or icon name.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import sqlite3
+import time
+import uuid
+import zipfile
+from pathlib import Path
+
+from lxml import etree
+
+from . import kb
+
+MARKER = ".meshpool-library"
+SLIDE_EXT = (".pptx", ".potx")
+ICON_EXT = (".svg", ".png", ".emf")
+DATA_EXT = (".json",)
+ZIP_MAX_BYTES = 4 << 30                 # a zip that unpacks to more than this is refused
+ZIP_MAX_FILES = 50000
+CN = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+AN = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_NOISE = {"icon", "icons", "image", "img", "picture", "graphic", "template", "templates", "slide", "slides", "the",
+          "and", "of", "with", "for", "a", "an", "to", "in", "m", "ltr", "rtl", "layer", "group", "svg", "png", "emf"}
+
+
+# ------------------------------------------------------------------ where, and the tables
+def root() -> Path:
+    return kb.location()
+
+
+def exists() -> bool:
+    return (root() / "library" / "components.db").is_file()
+
+
+def ensure() -> Path:
+    """The library folder, made when missing (an empty items table, the marker, this module's tables). Never inside
+    the app's own folder (ValueError)."""
+    r = root()
+    app = Path(__file__).resolve().parents[2]
+    if r.resolve() == app or app in r.resolve().parents:
+        raise ValueError("The slide library cannot be inside the app's folder. Set MESHPOOL_KB to another folder.")
+    if not exists():
+        kb.create(r)
+        (r / MARKER).write_text("A slide library made by meshpool. Remove it from Settings, Slide library.\n")
+    with _db(r) as con:
+        con.commit()
+    return r
+
+
+def _db(r: Path | None = None) -> sqlite3.Connection:
+    """labels.sqlite of the library with this module's tables."""
+    r = r or root()
+    (r / "library").mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(r / "library" / "labels.sqlite", timeout=30)
+    con.row_factory = sqlite3.Row
+    con.executescript("""
+        CREATE TABLE IF NOT EXISTS sources(sha TEXT PRIMARY KEY, name TEXT, kind TEXT, added REAL, items INT);
+        CREATE TABLE IF NOT EXISTS icons(id TEXT PRIMARY KEY, name TEXT, words TEXT, tags TEXT, category TEXT,
+            kind TEXT, file TEXT, sha TEXT, sig TEXT, drawable INT);
+        CREATE TABLE IF NOT EXISTS charts(id TEXT PRIMARY KEY, sig TEXT UNIQUE, type TEXT, grouping TEXT,
+            direction TEXT, n_series INT, data TEXT, source TEXT);
+        CREATE TABLE IF NOT EXISTS unused(sha TEXT PRIMARY KEY, name TEXT, why TEXT);
+    """)
+    return con
+
+
+def counts() -> dict:
+    """{"slides", "templates", "files", "icons", "icons_drawn", "charts", "path", "on"} of the library."""
+    r = root()
+    out = {"path": str(r), "on": False, "slides": 0, "templates": 0, "decks": 0, "files": 0, "icons": 0, "icons_drawn": 0,
+           "charts": 0, "exists": exists(), "own": (r / MARKER).is_file(),
+           "env": bool(os.environ.get("MESHPOOL_KB", "").strip())}
+    if not out["exists"]:
+        return out
+    try:
+        con = sqlite3.connect(f"file:{r / 'library' / 'components.db'}?mode=ro", uri=True, timeout=10)
+        try:
+            out["slides"] += con.execute("SELECT count(*) FROM items WHERE scope = 'full_slide'").fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        pass
+    if (r / "library" / "labels.sqlite").is_file():
+        with _db(r) as con:
+            q = lambda sql: con.execute(sql).fetchone()[0]          # noqa: E731
+            try:
+                out["slides"] += q("SELECT count(*) FROM ingested WHERE scope = 'full_slide'")
+            except sqlite3.Error:
+                pass
+            out["templates"] = q("SELECT count(*) FROM sources WHERE kind = 'template'")
+            out["decks"] = q("SELECT count(*) FROM sources WHERE kind = 'deck'")
+            out["files"] = q("SELECT count(*) FROM sources")
+            out["icons"] = q("SELECT count(*) FROM icons")
+            out["icons_drawn"] = q("SELECT count(*) FROM icons WHERE drawable = 1")
+            out["charts"] = q("SELECT count(*) FROM charts")
+    out["on"] = kb.available()
+    return out
+
+
+def remove() -> dict:
+    """Delete the library folder, only when meshpool made it (the marker is there) and MESHPOOL_KB does not point at
+    it. Returns {"removed": bool, "why"}."""
+    r = root()
+    if os.environ.get("MESHPOOL_KB", "").strip():
+        return {"removed": False, "why": "The library is set by MESHPOOL_KB. Unset it to use the library in the "
+                                         "data folder."}
+    if not r.exists():
+        return {"removed": False, "why": "There is no slide library."}
+    if not (r / MARKER).is_file():
+        return {"removed": False, "why": "This folder was not made by meshpool, so it is left as it is."}
+    shutil.rmtree(r, ignore_errors=True)
+    kb._EMPTY.clear()
+    _ICON_CACHE.clear()
+    _PRESET_CACHE.clear()
+    return {"removed": not r.exists(), "why": ""}
+
+
+# ------------------------------------------------------------------ import
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _safe_extract(zpath: Path, dest: Path) -> None:
+    """Unzip into dest: no absolute paths, no "..", no links, bounded size and count."""
+    with zipfile.ZipFile(zpath) as z:
+        infos = [i for i in z.infolist() if not i.is_dir()]
+        if len(infos) > ZIP_MAX_FILES:
+            raise ValueError(f"The zip holds more than {ZIP_MAX_FILES} files.")
+        if sum(i.file_size for i in infos) > ZIP_MAX_BYTES:
+            raise ValueError("The zip unpacks to more than 4 GB.")
+        base = dest.resolve()
+        for i in infos:
+            name = i.filename.replace("\\", "/")
+            if name.startswith("/") or ".." in name.split("/") or re.match(r"^[A-Za-z]:", name):
+                continue
+            if (i.external_attr >> 16) & 0o170000 == 0o120000:          # a symbolic link
+                continue
+            out = (dest / name).resolve()
+            if base not in out.parents:
+                continue
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(i) as src, open(out, "wb") as f:
+                shutil.copyfileobj(src, f)
+
+
+def _wanted(p: Path) -> bool:
+    parts = p.parts
+    return p.is_file() and not p.name.startswith(("~$", "._", ".")) and "__MACOSX" not in parts \
+        and p.suffix.lower() in SLIDE_EXT + ICON_EXT + DATA_EXT
+
+
+def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
+    """Add a folder, a .zip or one file to the library. progress(fraction 0..1, words) is called as it goes; cancel()
+    returning True stops it (what was added stays). Files whose bytes were imported before are skipped. Never writes
+    outside the library folder and the system's temporary folder. Returns {"added": {...}, "skipped", "errors",
+    "counts"}."""
+    p = Path(str(path)).expanduser()
+    if not p.exists():
+        raise ValueError("That file or folder does not exist.")
+    thumbs = thumbs and os.environ.get("MH_LIBRARY_THUMBS", "1") != "0"
+    r = ensure()
+    say = progress or (lambda f, w: None)
+    stop = cancel or (lambda: False)
+    staging = None
+    try:
+        if p.is_file() and p.suffix.lower() == ".zip":
+            staging = r / ".staging" / uuid.uuid4().hex[:12]
+            staging.mkdir(parents=True)
+            say(0.01, "Unpacking the zip")
+            _safe_extract(p, staging)
+            files = sorted(f for f in staging.rglob("*") if _wanted(f))
+        elif p.is_dir():
+            files = sorted(f for f in p.rglob("*") if _wanted(f))
+        elif _wanted(p):
+            files = [p]
+        else:
+            raise ValueError("Add a folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files.")
+        with _db(r) as con:
+            known = {row[0] for row in con.execute("SELECT sha FROM sources")}
+        todo, skipped, seen = [], 0, set()
+        for f in files:
+            try:
+                h = _sha(f.read_bytes())
+            except OSError:
+                continue
+            if h in known or h in seen:
+                skipped += 1
+                continue
+            seen.add(h)
+            todo.append((f, h))
+        todo.sort(key=lambda t: (t[0].suffix.lower() != ".potx", t[0].suffix.lower() != ".pptx", str(t[0])))
+        decks = [(f, h) for f, h in todo if f.suffix.lower() in SLIDE_EXT]
+        icons = [(f, h) for f, h in todo if f.suffix.lower() in ICON_EXT]
+        datas = [(f, h) for f, h in todo if f.suffix.lower() in DATA_EXT]
+        added = {"slides": 0, "templates": 0, "icons": 0, "charts": 0, "duplicates": 0}
+        errors, broken = 0, {}
+        n_all = max(1, len(todo))
+        # slides first: the long part (thumbnails); one ingest run so duplicates across files are found
+        if decks:
+            def prog(done, total, phase):
+                frac = 0.05 + 0.75 * (done / max(1, total)) if phase == "slides" else 0.8
+                say(frac, "Reading slides" if phase == "slides" else "Making thumbnails")
+            from .kb_ingest import ingest_files
+            st = ingest_files([f for f, _ in decks], thumbs=thumbs, with_components=False, grp="library",
+                              progress=prog, cancel=stop)
+            added["slides"] = st.get("items", 0)
+            added["duplicates"] += st.get("duplicates", 0)
+            errors += st.get("errors", 0)
+            broken.update(st.get("broken_why") or {})
+            unused = set(st.get("broken_files") or [])
+            why_of = st.get("broken_reason") or {}
+            for f, h in decks:
+                try:
+                    for pr in presets_from_deck(f.read_bytes()):
+                        if _add_preset(pr, "chart part"):
+                            added["charts"] += 1
+                except Exception:                          # noqa: BLE001 - a chart that cannot be read is skipped
+                    pass
+            with _db(r) as con:
+                for f, h in decks:
+                    kind = "unused" if str(f) in unused else ("template" if f.suffix.lower() == ".potx" else "deck")
+                    con.execute("INSERT OR REPLACE INTO sources VALUES (?,?,?,?,?)", (h, f.name, kind, time.time(), 0))
+                    if kind == "unused":
+                        con.execute("INSERT OR REPLACE INTO unused VALUES (?,?,?)", (h, f.name, why_of.get(str(f), "")))
+                    added["templates"] += kind == "template"
+                con.commit()
+        done0 = len(decks)
+        for i, (f, h) in enumerate(icons):
+            if stop():
+                break
+            if i % 25 == 0:
+                say(0.85 + 0.1 * (done0 + i) / n_all, "Adding icons")
+            try:
+                ok = add_icon(f, f.read_bytes(), h, rel=(f.relative_to(staging or (p if p.is_dir() else p.parent))))
+                added["icons"] += ok
+                added["duplicates"] += not ok
+            except Exception:                              # noqa: BLE001
+                errors += 1
+        for f, h in datas:
+            if stop():
+                break
+            try:
+                n = 0
+                for pr in presets_from_json(json.loads(f.read_text(encoding="utf-8", errors="replace"))):
+                    n += _add_preset(pr, "charts file")
+                added["charts"] += n
+                with _db(r) as con:
+                    con.execute("INSERT OR REPLACE INTO sources VALUES (?,?,?,?,?)", (h, f.name, "data", time.time(), n))
+                    con.commit()
+            except (ValueError, TypeError):
+                errors += 1
+                with _db(r) as con:
+                    con.execute("INSERT OR REPLACE INTO unused VALUES (?,?,?)",
+                                (h, f.name, "a .json file that is not a list of chart descriptions"))
+                    con.commit()
+        kb._EMPTY.clear()
+        _ICON_CACHE.clear()
+        _PRESET_CACHE.clear()
+        try:
+            write_readme(r)
+        except Exception:                                  # noqa: BLE001 - the index never fails an import
+            pass
+        say(1.0, "Done")
+        return {"added": added, "skipped": skipped, "errors": errors, "cancelled": bool(stop()), "counts": counts(),
+                "not_used": [{"files": k, "why": w} for w, k in broken.items()]}
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+            try:
+                (r / ".staging").rmdir()
+            except OSError:
+                pass
+
+
+# ------------------------------------------------------------------ icons
+def _words(text: str) -> list[str]:
+    """Words of a name: CamelCase and separators split, lower case, noise and numbers dropped."""
+    t = re.sub(r"([a-z])([A-Z])", r"\1 \2", text or "")
+    t = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", t)
+    return [w for w in re.findall(r"[a-z]+", t.lower()) if w not in _NOISE and len(w) > 1]
+
+
+def _stem(w: str) -> str:
+    if w.endswith("ies") and len(w) > 4:
+        return w[:-3] + "y"
+    if w.endswith(("sses", "xes", "ches", "shes")):
+        return w[:-2]
+    return w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+
+
+def _svg_name(svg: str) -> str:
+    """An SVG's own name: <title>, else the root id ("Icons_Home_M" -> "Home")."""
+    try:
+        root_ = etree.fromstring(re.sub(r"<\?xml[^>]*>", "", svg).strip().encode())
+    except etree.XMLSyntaxError:
+        return ""
+    for el in root_.iter():
+        if isinstance(el.tag, str) and el.tag.endswith("title") and (el.text or "").strip():
+            return el.text.strip()
+    i = root_.get("id") or ""
+    if re.match(r"(?i)^(layer|svg|group|g)?_?\d*$", i):
+        return ""
+    i = re.sub(r"(?i)^icons?_", "", i)
+    i = re.sub(r"(?i)(_(ltr|rtl))?(_m)?$", "", i)
+    return i.replace("_", " ")
+
+
+def _svg_sig(svg: str) -> str:
+    """The drawing without its colours, ids and styles: two copies of one icon in other colours are one icon."""
+    t = re.sub(r"<style[^>]*>.*?</style>", "", svg, flags=re.S)
+    t = re.sub(r'\s(?:id|class|fill|stroke|style|overflow|xmlns(?::\w+)?)="[^"]*"', "", t)
+    return hashlib.sha1(re.sub(r"\s+", " ", t).encode()).hexdigest()[:20]
+
+
+def add_icon(path: Path, data: bytes, sha: str | None = None, rel: Path | None = None) -> bool:
+    """Index one icon file; False when it is already in the library (same bytes, or the same SVG drawing)."""
+    r = root()
+    sha = sha or _sha(data)
+    ext = path.suffix.lower()
+    stem_words = _words(path.stem)
+    folder_words = [w for part in (rel.parent.parts if rel is not None else ()) for w in _words(part)]
+    name, sig, drawable = "", None, 0
+    if ext == ".svg":
+        svg = data.decode("utf-8", errors="replace")
+        name = _svg_name(svg)
+        sig = _svg_sig(svg)
+        try:
+            from .vector import parse_svg
+            drawable = int(any(p_["fill"] or p_["stroke"] for p_ in parse_svg(svg)["paths"]))
+        except Exception:                                  # noqa: BLE001 - an SVG the shape drawer cannot read
+            drawable = 0
+    if not name:
+        name = " ".join(w for w in stem_words if not re.fullmatch(r"\d+", w))[-60:]
+    words = sorted({_stem(w) for w in _words(name)})
+    tags = sorted({_stem(w) for w in stem_words + folder_words} - set(words))[:30]
+    order = [w for w in folder_words + stem_words if not re.fullmatch(r"\d+", w)]
+    category = " ".join(dict.fromkeys(_stem(w) for w in order))[:120]     # the file's words in order, for the index
+    with _db(r) as con:
+        if con.execute("SELECT 1 FROM icons WHERE sha = ? OR (sig IS NOT NULL AND sig = ?)", (sha, sig)).fetchone():
+            con.execute("INSERT OR IGNORE INTO sources VALUES (?,?,?,?,?)", (sha, path.name, "icon", time.time(), 0))
+            con.commit()
+            return False
+        (r / "icons").mkdir(exist_ok=True)
+        rel_file = f"icons/{sha[:20]}{ext}"
+        (r / rel_file).write_bytes(data)
+        con.execute("INSERT OR REPLACE INTO icons VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (sha[:20], name.strip()[:80], " ".join(words), " ".join(tags),
+                     category, ext.lstrip("."), rel_file, sha, sig, drawable))
+        con.execute("INSERT OR REPLACE INTO sources VALUES (?,?,?,?,?)", (sha, path.name, "icon", time.time(), 1))
+        con.commit()
+    return True
+
+
+_ICON_CACHE: dict = {}
+
+
+def _icon_rows() -> list[dict]:
+    r = root()
+    lab = r / "library" / "labels.sqlite"
+    if not lab.is_file():
+        return []
+    key = (str(r), lab.stat().st_mtime_ns)
+    if key not in _ICON_CACHE:
+        _ICON_CACHE.clear()
+        try:
+            with _db(r) as con:
+                _ICON_CACHE[key] = [dict(x) for x in con.execute(
+                    "SELECT id, name, words, tags, file FROM icons WHERE drawable = 1 AND kind = 'svg' ORDER BY id")]
+        except sqlite3.Error:
+            _ICON_CACHE[key] = []
+    return _ICON_CACHE[key]
+
+
+def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
+    """The library icon for a meaning, or None. An icon matches when every word of its name is among the meaning's
+    words (and those of the built-in icon it maps to, in `extra`); the most words matched wins."""
+    if os.environ.get("MH_LIBRARY_ICONS", "1") == "0" or not exists():
+        return None
+    q = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + [w for e in extra or [] for w in _words(e)]}
+    if not q:
+        return None
+    best, best_k = None, 0
+    for row in _icon_rows():
+        ws = row["words"].split()
+        if ws and set(ws) <= q and len(ws) > best_k:
+            best, best_k = row, len(ws)
+    return best
+
+
+def icon_svg(key: str, extra: list[str] | None = None) -> str | None:
+    """The SVG text of the library icon for this meaning, or None."""
+    row = icon_search(key, extra)
+    if not row:
+        return None
+    p = root() / row["file"]
+    try:
+        return p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+# ------------------------------------------------------------------ chart presets
+TYPES = {"barChart": "bar", "bar3DChart": "bar", "lineChart": "line", "line3DChart": "line", "areaChart": "area",
+         "area3DChart": "area", "pieChart": "pie", "pie3DChart": "pie", "doughnutChart": "doughnut",
+         "scatterChart": "scatter", "radarChart": "radar", "bubbleChart": "bubble", "ofPieChart": "pie"}
+# Forge chart kinds -> (type, grouping, direction) of a preset that can style it
+KIND_SPEC = {"column": ("bar", "clustered", "col"), "bar": ("bar", "clustered", "bar"),
+             "stacked_column": ("bar", "stacked", "col"), "stacked_bar": ("bar", "stacked", "bar"),
+             "line": ("line", "standard", None)}
+
+
+def _c(t):
+    return f"{{{CN}}}{t}"
+
+
+def _colour_of(sppr) -> str | None:
+    """'scheme:accent1' or 'srgb:1E5BD8' of a c:spPr's fill (or its line, for lines)."""
+    if sppr is None:
+        return None
+    for path in (f"{{{AN}}}solidFill", f"{{{AN}}}ln/{{{AN}}}solidFill"):
+        f = sppr.find(path)
+        if f is not None and len(f):
+            c = f[0]
+            t = etree.QName(c).localname
+            if t == "schemeClr":
+                return "scheme:" + (c.get("val") or "")
+            if t == "srgbClr":
+                return "srgb:" + (c.get("val") or "").upper()
+            if t == "sysClr":
+                return "srgb:" + (c.get("lastClr") or "000000").upper()
+    return None
+
+
+def preset_from_chart_xml(xml: bytes) -> dict | None:
+    """A chart preset from one chart part: type, grouping, direction, series count, series colours, the first series'
+    point colours, number format, data labels, label position, legend, gap width and overlap."""
+    try:
+        root_ = etree.fromstring(xml)
+    except etree.XMLSyntaxError:
+        return None
+    pa = root_.find(f"{_c('chart')}/{_c('plotArea')}")
+    if pa is None:
+        return None
+    plot = next((el for el in pa if etree.QName(el).localname in TYPES), None)
+    if plot is None:
+        return None
+    val = lambda el, t: (el.find(_c(t)).get("val") if el is not None and el.find(_c(t)) is not None else None)  # noqa
+    sers = plot.findall(_c("ser"))
+    colours = [_colour_of(s.find(_c("spPr"))) for s in sers]
+    points = [_colour_of(d.find(_c("spPr"))) for d in (sers[0].findall(_c("dPt")) if sers else [])]
+    fmt = None
+    for path in (f"{_c('dLbls')}/{_c('numFmt')}", f".//{_c('val')}//{_c('formatCode')}"):
+        el = plot.find(path) if path.startswith("{") else (sers[0].find(path) if sers else None)
+        if el is not None:
+            fmt = el.get("formatCode") if el.get("formatCode") is not None else (el.text or None)
+            break
+    shows = [d.find(_c("showVal")) for d in plot.iter(_c("dLbls"))]
+    labels = any(s_ is not None and s_.get("val") in ("1", "true") for s_ in shows)
+    pos = next((d.find(_c("dLblPos")).get("val") for d in plot.iter(_c("dLbls")) if d.find(_c("dLblPos")) is not None),
+               None)
+    leg = root_.find(f"{_c('chart')}/{_c('legend')}")
+    t = TYPES[etree.QName(plot).localname]
+    gap, ov = val(plot, "gapWidth"), val(plot, "overlap")
+    return {"type": t, "grouping": val(plot, "grouping") or ("clustered" if t == "bar" else None),
+            "direction": val(plot, "barDir"), "n_series": len(sers), "colors": colours, "point_colors": points,
+            "number_format": fmt, "data_labels": labels, "label_pos": pos,
+            "legend": val(leg, "legendPos") if leg is not None else None,
+            "gap": int(gap) if gap and gap.lstrip("-").isdigit() else None,
+            "overlap": int(ov) if ov and ov.lstrip("-").isdigit() else None}
+
+
+def presets_from_deck(data: bytes) -> list[dict]:
+    """Presets from every chart part of a .pptx/.potx."""
+    out = []
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        return out
+    for n in sorted(z.namelist()):
+        if re.fullmatch(r"ppt/charts/chart\d+\.xml", n):
+            pr = preset_from_chart_xml(z.read(n))
+            if pr:
+                out.append(pr)
+    return out
+
+
+def presets_from_json(doc) -> list[dict]:
+    """Presets from a charts file: a list (or {"charts": [...]}) of {"chart_type", "grouping", "bar_direction",
+    "series": [{"colors": [...]}], "number_format", "has_data_labels", "legend_position", ...}. Raises ValueError
+    when it is not such a file."""
+    rows = doc.get("charts") if isinstance(doc, dict) else doc
+    if not isinstance(rows, list) or not rows or not all(isinstance(x, dict) and x.get("chart_type") for x in rows):
+        raise ValueError("not a charts file")
+    out = []
+    for x in rows:
+        t = TYPES.get(str(x.get("chart_type")))
+        if not t:
+            continue
+        sers = [s for s in x.get("series") or [] if isinstance(s, dict)]
+
+        def col(v):
+            v = str(v or "")
+            m = re.match(r"(?i)(?:schemeclr|scheme):(\w+)", v)
+            if m:
+                return "scheme:" + m.group(1)
+            m = re.match(r"(?i)(?:srgbclr|srgb)?:?#?([0-9a-f]{6})$", v)
+            return "srgb:" + m.group(1).upper() if m else None
+        cols = [s.get("colors") or [] for s in sers]
+        out.append({"type": t, "grouping": x.get("grouping") or ("clustered" if t == "bar" else None),
+                    "direction": x.get("bar_direction"), "n_series": len(sers),
+                    "colors": [col(c[0]) if c else None for c in cols],
+                    "point_colors": [col(v) for v in (cols[0][1:] if cols and len(sers) == 1 else [])],
+                    "number_format": x.get("number_format"), "data_labels": bool(x.get("has_data_labels")),
+                    "label_pos": None, "legend": x.get("legend_position"), "gap": x.get("gap_width"),
+                    "overlap": x.get("overlap")})
+    return out
+
+
+def _add_preset(pr: dict, source: str) -> bool:
+    keep = {k: pr.get(k) for k in ("type", "grouping", "direction", "n_series", "colors", "point_colors",
+                                   "number_format", "data_labels", "label_pos", "legend", "gap", "overlap")}
+    sig = hashlib.sha1(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:20]
+    with _db() as con:
+        cur = con.execute("INSERT OR IGNORE INTO charts VALUES (?,?,?,?,?,?,?,?)",
+                          (sig, sig, keep["type"], keep["grouping"], keep["direction"], keep["n_series"],
+                           json.dumps(keep), source))
+        con.commit()
+        return cur.rowcount > 0
+
+
+_PRESET_CACHE: dict = {}
+
+
+def chart_presets(kind: str, n_series: int) -> list[dict]:
+    """The library presets that can style a Forge chart of this kind and series count, best first: same type,
+    grouping and direction, colours for at least as many series (the closest count first)."""
+    if os.environ.get("MH_LIBRARY_CHARTS", "1") == "0" or kind not in KIND_SPEC or not kb.available():
+        return []
+    t, g, d = KIND_SPEC[kind]
+    r = root()
+    lab = r / "library" / "labels.sqlite"
+    try:
+        key = (str(r), lab.stat().st_mtime_ns, kind, n_series)
+    except OSError:
+        return []
+    if key in _PRESET_CACHE:
+        return _PRESET_CACHE[key]
+    try:
+        with _db(r) as con:
+            rows = [json.loads(x["data"]) for x in con.execute(
+                "SELECT data FROM charts WHERE type = ? AND COALESCE(grouping, '') = ? AND COALESCE(direction, '') = ? "
+                "ORDER BY id", (t, g or "", d or ""))]
+    except sqlite3.Error:
+        rows = []
+    usable = [x for x in rows if sum(1 for c in (x.get("colors") or [])[:max(1, n_series)] if c) >= max(1, n_series)]
+    usable.sort(key=lambda x: (abs(x["n_series"] - n_series), json.dumps(x, sort_keys=True)))
+    if len(_PRESET_CACHE) > 64:
+        _PRESET_CACHE.clear()
+    _PRESET_CACHE[key] = usable
+    return usable
+
+
+def chart_preset(kind: str, n_series: int) -> dict | None:
+    """The first of chart_presets(), or None."""
+    got = chart_presets(kind, n_series)
+    return got[0] if got else None
+
+
+SLOT_ROLES = ("bg1", "bg2", "tx1", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6")
+SCHEME_ALIAS = {"dk1": "tx1", "lt1": "bg1", "dk2": "tx2", "lt2": "bg2", "phClr": None, "hlink": "accent1",
+                "folHlink": "accent2"}
+
+
+def colour_role(c: str | None) -> str | None:
+    """A preset colour as a theme slot of the deck: a scheme colour keeps its slot, an RGB colour maps by role
+    (component.Mapper: white, light grey, text, dark, accents by hue)."""
+    if not c:
+        return None
+    kind, _, v = c.partition(":")
+    if kind == "scheme":
+        v = SCHEME_ALIAS.get(v, v)
+        return v if v in SLOT_ROLES else None
+    if kind == "srgb" and re.fullmatch(r"[0-9A-F]{6}", v):
+        from .component import Mapper
+        return Mapper().role(v)
+    return None
+
+
+def style_chart(sl, gf, kind: str, n_series: int) -> bool:
+    """Style a native chart Forge drew with the deck's numbers after the library's preset for its kind: series
+    colours (as theme slots, never the same slot twice, never the page colour), gap width and overlap. The values,
+    number format and labels stay the deck's own. Segment labels inside stacked bars take the text colour that reads
+    on their fill. True when a preset was applied."""
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    from .component import _lum, _ratio, target_theme
+    theme = target_theme(sl)
+    tc = {"bg1": TC.BACKGROUND_1, "bg2": TC.BACKGROUND_2, "tx1": TC.TEXT_1, "tx2": TC.TEXT_2,
+          "accent1": TC.ACCENT_1, "accent2": TC.ACCENT_2, "accent3": TC.ACCENT_3, "accent4": TC.ACCENT_4,
+          "accent5": TC.ACCENT_5, "accent6": TC.ACCENT_6}
+    hexof = {"bg1": "lt1", "bg2": "lt2", "tx1": "dk1", "tx2": "dk2"}
+    page = theme.get("lt1", "FFFFFF")
+
+    def readable(pr):
+        """The preset's series roles when every one reads in this deck's theme: a fill that stands off the page
+        (1.5:1), and each series apart from the one next to it (1.25:1, or another hue). None otherwise."""
+        roles = [colour_role(c) for c in (pr.get("colors") or [])[:max(1, n_series)]]
+        if len(roles) < n_series or any(r_ in (None, "bg1", "bg2") for r_ in roles) or len(set(roles)) < len(roles):
+            return None
+        hx = [theme.get(hexof.get(r_, r_), "808080") for r_ in roles]
+        def apart(a_, b_):                                 # lighter or darker, or another hue
+            d = sum((int(a_[i:i + 2], 16) - int(b_[i:i + 2], 16)) ** 2 for i in (0, 2, 4)) ** 0.5
+            return _ratio(a_, b_) >= 1.25 or d >= 100
+        if any(_ratio(h, page) < 1.5 for h in hx) or not all(apart(a_, b_) for a_, b_ in zip(hx, hx[1:])):
+            return None
+        return roles
+    cands = chart_presets(kind, n_series)
+    if not cands:
+        return False
+    pr, roles = cands[0], None
+    if n_series >= 2:
+        pr, roles = next(((p_, rl) for p_ in cands for rl in [readable(p_)] if rl), (cands[0], None))
+    plot = gf.chart.plots[0]
+    try:
+        if pr.get("gap") is not None and kind != "line":
+            plot.gap_width = max(30, min(300, int(pr["gap"])))
+        if kind.startswith("stacked"):
+            plot.overlap = 100
+    except Exception:                                      # noqa: BLE001
+        pass
+    if n_series < 2 or not roles:                          # one series: the engine's focus colours stay; a preset
+        return True                                        # whose colours do not read in this theme: the engine's
+    for i, s in enumerate(plot.series):
+        if i >= len(roles):
+            break
+        role = roles[i]
+        h = theme.get(hexof.get(role, role), "808080")
+        if kind == "line":
+            s.format.line.color.theme_color = tc[role]
+            continue
+        s.format.fill.solid()
+        s.format.fill.fore_color.theme_color = tc[role]
+        if kind.startswith("stacked"):
+            try:
+                s.data_labels.font.color.theme_color = TC.TEXT_1 if _lum(h) > 0.33 else TC.BACKGROUND_1
+            except Exception:                              # noqa: BLE001
+                pass
+    return True
+
+
+# ------------------------------------------------------------------ the agent's index (READ-ME-FIRST)
+README = "00-READ-ME-FIRST.md"
+CATEGORY_WORDS = {"pyramid_funnel": "funnels and pyramids", "process_flow": "processes", "cycle": "cycles",
+                  "timeline_roadmap": "timelines", "gantt": "plans", "agenda_toc": "agendas", "chart": "charts",
+                  "table": "tables", "matrix_framework": "matrices", "venn_overlap": "Venn diagrams",
+                  "hierarchy_org": "org charts", "text_layout": "text layouts", "kpi_metrics": "KPI pages",
+                  "shape_basic": "single shapes", "other": "other"}
+
+
+def _summary(r: Path) -> dict:
+    """What the library holds, from its tables: slides by category, chart presets by type, icons by theme, and
+    the files that were not used with why."""
+    out = {"cats": {}, "charts": {}, "icon_themes": {}, "icon_names": [], "unused": {}, "c": counts()}
+    lab = r / "library" / "labels.sqlite"
+    if not lab.is_file():
+        return out
+    with _db(r) as con:
+        try:
+            for cat, n in con.execute("SELECT category, count(*) FROM ingested WHERE scope = 'full_slide' "
+                                      "GROUP BY category ORDER BY count(*) DESC, category"):
+                out["cats"][cat] = n
+        except sqlite3.Error:
+            pass
+        for t, g, d, n in con.execute("SELECT type, grouping, direction, count(*) FROM charts GROUP BY type, "
+                                      "grouping, direction ORDER BY count(*) DESC, type"):
+            name = {"col": "column", "bar": "bar"}.get(d or "", t) if t == "bar" else t
+            out["charts"][" ".join(x for x in ((g if g not in (None, "standard", "clustered") else ""), name) if x)] = n
+        rows = [dict(x) for x in con.execute("SELECT name, category, drawable, kind FROM icons")]
+        for why, n in con.execute("SELECT why, count(*) FROM unused GROUP BY why ORDER BY count(*) DESC"):
+            out["unused"][why or "not readable"] = n
+    if rows:                                               # a theme: the first words of an icon's file that most
+        common = {}                                        # icons do not share (a vendor or folder prefix)
+        for x in rows:
+            for w in set((x["category"] or "").split()):
+                common[w] = common.get(w, 0) + 1
+        shared = {w for w, k in common.items() if k > 0.6 * len(rows)}
+        for x in rows:
+            ws = [w for w in (x["category"] or "").split() if w not in shared][:2]
+            theme = " ".join(ws) or "other"
+            out["icon_themes"][theme] = out["icon_themes"].get(theme, 0) + 1
+        out["icon_names"] = sorted({" ".join(_words(x["name"])) for x in rows if x["drawable"] and _words(x["name"])})
+    return out
+
+
+def readme_text(r: Path | None = None, compact: bool = False) -> str:
+    """The agent's index of the library, from what is in it (under 4 KB; compact: a few lines for a prompt)."""
+    r = r or root()
+    sm = _summary(r)
+    c = sm["c"]
+    cats = ", ".join(f"{CATEGORY_WORDS.get(k, k.replace('_', ' '))} {n}" for k, n in list(sm["cats"].items())[:10])
+    charts = ", ".join(f"{k} {n}" for k, n in list(sm["charts"].items())[:8])
+    if compact:
+        return (f"The user's slide library is in use: {c['slides']} slide layouts ({cats or 'none'}), "
+                f"{c['charts']} chart styles ({charts or 'none'}), {c['icons_drawn']} icons drawn as shapes. Write "
+                "funnel, pyramid, cycle and process slides as usual: the engine draws one from a fitting library "
+                "layout in the deck's theme, with the slide's own words; charts take a library style of the same "
+                "kind, with the deck's numbers only. Never copy a library sample number or text.")
+    themes = ", ".join(f"{k} {n}" for k, n in sorted(sm["icon_themes"].items(), key=lambda kv: -kv[1])[:8])
+    names = ", ".join(sm["icon_names"][:24])
+    unused = "".join(f"\n  - {n} file{'s' if n != 1 else ''}: {w}." for w, n in sm["unused"].items()) or " none."
+    return f"""# Slide library - READ ME FIRST
+
+You build slides for this user. This index is written by meshpool on every import, from what is in the library.
+Read it before you build. Nothing here is client data.
+
+## What is here
+
+| Kind | How many | Use it for |
+|---|---|---|
+| Slide layouts | {c['slides']} | {cats or 'none yet'} |
+| Templates | {c['templates']} | split into the layouts above (and {c['decks']} other presentation{'' if c['decks'] == 1 else 's'}) |
+| Chart styles | {c['charts']} | {charts or 'none yet'} |
+| Icons | {c['icons']} ({c['icons_drawn']} drawn as shapes) | {themes or 'none yet'} |
+
+## Read these first, in this order
+
+1. This file.
+2. `slide_layouts` with the slide's action title: the layouts that prove it, library ones included.
+3. The chat's own style rules and the brief.
+
+## How to use each kind
+
+- Layouts: call `make_deck` (or `add_slides`) as usual. A funnel, pyramid, cycle or process slide whose number
+  of items matches a library layout is drawn from it natively in the deck's theme, with the slide's own words.
+  The slide as written is the fallback. Do not copy layouts or hand-draw slides.
+- Charts: give real numbers in the request or files. A library style of the same kind (stacked column, bar, line)
+  sets colours as theme slots and the gap; values, labels and number format are the deck's own.
+- Icons: steps, options and drivers get a one-word icon meaning. A library icon whose name matches is drawn as a
+  shape in a theme colour; otherwise a built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
+- Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
+
+## Review before you hand it over
+
+- Look at the rendered slide. A slide you have not looked at is not finished.
+- The title is the takeaway: one sentence with a verb.
+- Nothing clipped, cut off or overlapping; no empty block of a third of the page.
+- Every number traces to a source fact; the source line names it.
+- Charts and icons carry alt text that says what they show.
+- The chat's style rules win over any layout's look.
+
+## Limits
+
+- Numbers and text in library charts and layouts are samples. They are never client data and never go on a slide.
+- Licensed templates and icons stay on this computer. Never copy them into a deliverable as files.
+- Only SVG icons are drawn; PNG and EMF icons are kept and counted.
+- Not imported:{unused}
+"""
+
+
+def write_readme(r: Path | None = None) -> Path:
+    """Write the index into the library folder (never the repo or the app). Returns its path."""
+    r = r or root()
+    p = r / README
+    p.write_text(readme_text(r), encoding="utf-8")
+    return p
+
+
+def agent_note() -> str:
+    """The compact index for a prompt, or '' when the library is off."""
+    try:
+        return readme_text(compact=True) if kb.available() else ""
+    except Exception:                                      # noqa: BLE001 - a prompt never fails on the library
+        return ""
+
+
+# ------------------------------------------------------------------ CLI (meshpool library ..., python -m)
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="meshpool library")
+    sub = ap.add_subparsers(dest="cmd")
+    a_ = sub.add_parser("add")
+    a_.add_argument("path")
+    a_.add_argument("--no-thumbs", action="store_true")
+    sub.add_parser("status")
+    sub.add_parser("remove")
+    a = ap.parse_args(argv)
+    if a.cmd == "add":
+        last = [-1]
+
+        def prog(f, words):
+            pct = int(f * 100)
+            if pct >= last[0] + 5 or f >= 1:
+                last[0] = pct
+                print(f"{pct:3d}%  {words}", flush=True)
+        res = import_path(a.path, progress=prog, thumbs=not a.no_thumbs)
+        ad = res["added"]
+        print(f"Added {ad['slides']} slides, {ad['icons']} icons and {ad['charts']} chart styles"
+              f" ({res['skipped']} files were already in the library).")
+        for nu in res.get("not_used") or []:
+            print(f"Not used: {nu['files']} file{'s' if nu['files'] != 1 else ''}, because {nu['why']}.")
+        a.cmd = "status"
+    if a.cmd == "remove":
+        r = remove()
+        print("Removed the slide library." if r["removed"] else r["why"])
+        return 0 if r["removed"] else 1
+    c = counts()
+    if not c["exists"]:
+        print(f"No slide library yet. Add one with: meshpool library add PATH\n({c['path']})")
+        return 0
+    print(f"Slide library: {c['path']}\n  {c['slides']} slides from {c['templates']} templates and "
+          f"{c['decks']} presentation{'' if c['decks'] == 1 else 's'}\n  {c['icons']} icons ({c['icons_drawn']} can be drawn as "
+          f"shapes)\n  {c['charts']} chart styles\n  {'In use when meshpool builds slides.' if c['on'] else 'Empty.'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

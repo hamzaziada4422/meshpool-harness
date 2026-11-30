@@ -9,8 +9,10 @@ and is never committed. This module reads the folder named by the MESHPOOL_KB en
     MESHPOOL_KB/library/golden.jsonl      the golden set (best items, near duplicates removed)
     MESHPOOL_KB/thumbs/<id>.webp          one thumbnail per item
 
-When MESHPOOL_KB is unset or the folder is missing, every call returns an empty result and Forge behaves exactly as
-without it; the log says once that the knowledge base is off. Items cut from the user's own uploads (group
+Where it is: MESHPOOL_KB when set; otherwise the user's own slide library in the data folder,
+config.home()/slide-library, which the app fills from Settings (or `meshpool library add PATH`; library.py). When the
+folder is missing or holds no item, every call returns an empty result and Forge behaves exactly as without it; the
+log says once that the knowledge base is off. Nothing in the repo points at user content. Items cut from the user's own uploads (group
 `examples_uploaded`) are left out of every result unless a call asks for them.
 
     python -m engines.forge.kb search "process flow 5 steps" --limit 5
@@ -54,22 +56,88 @@ ARCH_CATEGORIES = {
 }
 
 
-def root() -> Path | None:
-    """The knowledge base folder, or None when MESHPOOL_KB is unset or missing."""
+LIBRARY_DIR = "slide-library"          # the user's own library, inside the data folder (config.home())
+ITEMS_SCHEMA = ("CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, grp TEXT, counted INT, scope TEXT, category "
+                "TEXT, subcategory TEXT, source TEXT, source_file TEXT, slide_no INT, title TEXT, text_sample TEXT, "
+                "n_nodes INT, presets TEXT, colors TEXT, fonts TEXT, w_in REAL, h_in REAL, area_pct REAL, slide_w INT, "
+                "slide_h INT, hash TEXT, file TEXT, thumb TEXT, bytes INT, tier TEXT)")
+
+
+def default_root() -> Path:
+    """The user's slide library: <data folder>/slide-library. It may not exist."""
+    try:
+        from meshpool_harness import config as C
+        return C.home() / LIBRARY_DIR
+    except Exception:                                      # noqa: BLE001 - the engine runs without the app too
+        return Path.home() / ".meshpool" / LIBRARY_DIR
+
+
+def location() -> Path:
+    """Where the library is read from: MESHPOOL_KB when set, else default_root(). It may not exist."""
     p = os.environ.get("MESHPOOL_KB", "").strip()
-    if not p:
+    return Path(p).expanduser() if p else default_root()
+
+
+_EMPTY: dict = {}
+
+
+def _has_items(r: Path) -> bool:
+    """True when the library holds at least one item (the original table or ingested rows). Cached per file state."""
+    db, lab = r / "library" / "components.db", r / "library" / "labels.sqlite"
+    try:
+        key = (str(r), db.stat().st_mtime_ns, lab.stat().st_mtime_ns if lab.exists() else 0)
+    except OSError:
+        return False
+    if key in _EMPTY:
+        return _EMPTY[key]
+    n = 0
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        try:
+            n = con.execute("SELECT 1 FROM items LIMIT 1").fetchone() is not None
+            if not n and lab.exists():
+                con.execute("ATTACH DATABASE ? AS lab", (f"file:{lab}?mode=ro",))
+                n = con.execute("SELECT 1 FROM lab.ingested LIMIT 1").fetchone() is not None
+        finally:
+            con.close()
+    except sqlite3.Error:
+        n = False
+    if len(_EMPTY) > 16:
+        _EMPTY.clear()
+    _EMPTY[key] = bool(n)
+    return bool(n)
+
+
+def root() -> Path | None:
+    """The knowledge base folder, or None when it is missing or holds no item (MESHPOOL_KB, else the user's library
+    in the data folder)."""
+    r = location()
+    if not (r / "library" / "components.db").is_file():
         return None
-    r = Path(p).expanduser()
-    return r if (r / "library" / "components.db").is_file() else None
+    return r if _has_items(r) else None
+
+
+def create(r: Path | None = None) -> Path:
+    """Make an empty library at r (default: location()) with the items table the reader expects. Returns r."""
+    r = Path(r or location())
+    (r / "library").mkdir(parents=True, exist_ok=True)
+    (r / "thumbs").mkdir(exist_ok=True)
+    con = sqlite3.connect(r / "library" / "components.db")
+    try:
+        con.execute(ITEMS_SCHEMA)
+        con.commit()
+    finally:
+        con.close()
+    return r
 
 
 def available() -> bool:
-    """True when the knowledge base is set up. Logs once when it is off."""
+    """True when the knowledge base is set up and holds items. Logs once when it is off."""
     if root() is not None:
         return True
     if not _WARNED["off"]:
         _WARNED["off"] = True
-        log.info("slide knowledge base off: MESHPOOL_KB is not set or has no library/components.db")
+        log.info("slide knowledge base off: no library with items (MESHPOOL_KB or the data folder's slide-library)")
     return False
 
 
@@ -78,11 +146,14 @@ def _labels_path(r: Path) -> Path:
 
 
 def connect(write: bool = False) -> sqlite3.Connection | None:
-    """components.db read-only, with labels.sqlite attached as `lab` (created on write)."""
+    """components.db read-only, with labels.sqlite attached as `lab` (created on write). A write connection also
+    opens a library that holds no item yet (an import adds the first ones)."""
     r = root()
+    if r is None and write and (location() / "library" / "components.db").is_file():
+        r = location()
     if r is None:
         return None
-    con = sqlite3.connect(f"file:{r / 'library' / 'components.db'}?mode=ro", uri=True)
+    con = sqlite3.connect(f"file:{r / 'library' / 'components.db'}?mode=ro", uri=True, timeout=30)
     con.row_factory = sqlite3.Row
     lp = _labels_path(r)
     if write or lp.exists():
@@ -582,8 +653,10 @@ def main(argv=None):
     ig.add_argument("--no-thumbs", action="store_true")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if a.cmd != "priors" and not available():
-        print("knowledge base off: set MESHPOOL_KB to the slide_engine_kb folder")
+    if a.cmd == "ingest" and not (location() / "library" / "components.db").is_file():
+        create()                                           # the first ingest makes the library
+    if a.cmd not in ("priors", "ingest") and not available():
+        print("knowledge base off: set MESHPOOL_KB, or add files with `meshpool library add PATH`")
         return 1
     if a.cmd == "search":
         for x in search(a.category, a.scope, a.text, a.tier, a.limit, golden=a.golden or None):

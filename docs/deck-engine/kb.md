@@ -8,6 +8,44 @@ A private library that Forge can use to study what strong slides look like. It h
 
 It is never part of this repo. Forge works the same without it.
 
+## The user's slide library
+
+Every user can have a slide library of their own, and every deck meshpool builds uses it. It is on by default:
+
+- It lives in the data folder, `<data folder>/slide-library` (`config.home()`), never in the repo or the app. `MESHPOOL_KB`
+  still overrides the place. When the folder is missing or holds no slide, Forge behaves exactly as without it.
+- A user adds a folder or a .zip from Settings, Slide library (choose a folder, or type a path), or with
+  `meshpool library add PATH`. `meshpool library` shows the counts; `meshpool library remove` deletes a library meshpool
+  made. The import runs in the background with progress and adds only files whose bytes it has not seen.
+- What it takes: `.pptx` and `.potx` (a template is split into its slides; each slide is an item, deduplicated by its
+  structure; a "Keywords:" line and help boxes above the slide edge are stripped, the keywords kept for search; a file
+  whose slides lost their links to their layout and pictures is counted as not used, with the reason), `.svg`, `.png`
+  and `.emf` icons (named by the SVG's own id or title, else the file name; tags from the file and folder names; only
+  SVGs are drawn, as native shapes), and chart presets from native chart parts and from a charts `.json` (type,
+  grouping, direction, series count, colours, number format, data labels).
+- Every import writes `00-READ-ME-FIRST.md` into the library folder (never the repo): an index for the slide agent,
+  under 4 KB, made from what is there (layouts by category, templates, chart styles by type, icons by theme), how
+  to use each kind with meshpool's tools, the review checklist, and the limits (sample numbers are never client data,
+  licensed files stay local, what was not imported and why). A compact form goes into the storyline prompt
+  (`build.layout_catalogue`), the `slide_layouts` tool and the `make_deck` and `add_slides` tool descriptions.
+- Thumbnails come from the LibreOffice the app uses (the bundled one), run through `lo_run.run_soffice` in a throwaway
+  profile; every file is written in the library folder or the system's temporary folder.
+
+How a build uses it:
+
+- The planner (`library_pick.py`, called from `render.plan_forms`) draws a funnel, pyramid, cycle or numbered process
+  slide from a library layout when one fits: series of text shapes with as many members as the slide has items, every
+  text fitting its shape at the size the layout gets, the layout's own words naming the kind. The slide as written is
+  the fallback. `MH_LIBRARY_PICK=0` turns it off.
+- A chart preset of the same kind styles a native chart filled with the deck's own numbers: series colours as theme
+  slots, gap width and overlap (`library.style_chart`). The values, number format and labels stay the deck's.
+  `MH_LIBRARY_CHARTS=0` turns it off.
+- Where a layout wants an icon and the deck did not choose an icon set, a library SVG whose name matches the meaning
+  is drawn as a native shape in a theme colour, alt text `icon:library:<meaning>` (P9 counts it as an icon, not a
+  picture); otherwise the built-in icons. `MH_LIBRARY_ICONS=0` turns it off.
+- The checks run on library slides like on every other slide. No shape name, alt text or note carries a library file,
+  item or icon name.
+
 ## Licensing
 
 The reference decks are copyrighted works of their publishers, kept for private study only. The template packs come
@@ -46,7 +84,8 @@ export MESHPOOL_KB=~/meshpool_kb/slide_engine_kb
 ```
 
 `reassemble.sh` joins the parts and checks each zip against `SHA256SUMS.txt`. Put the export line in `.env.kb` at the
-repo root (gitignored) to keep it. Code reads only the `MESHPOOL_KB` environment variable.
+repo root (gitignored) to keep it. Code reads the `MESHPOOL_KB` environment variable, else the user's library in the
+data folder.
 
 ## What degrades when it is missing
 

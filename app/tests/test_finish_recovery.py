@@ -45,7 +45,7 @@ def _say(text):
     return {"role": "assistant", "content": text}
 
 
-def _nudges(a, mark="[Meshpool]"):
+def _nudges(a, mark="[meshpool]"):
     return [m["content"] for m in a.messages if m.get("role") == "user" and str(m.get("content", "")).startswith(mark)]
 
 
@@ -180,7 +180,7 @@ def test_no_capability_push_when_get_capability_is_off(tmp_path, monkeypatch):
                                       _say("ok")])
     a.send("Create a Jira ticket for the login bug")
     assert not any("get_capability" in x for x in _nudges(a))
-    assert all(x.startswith("[Meshpool] Your tools are available") for x in _nudges(a))   # only the older nudge
+    assert all(x.startswith("[meshpool] Your tools are available") for x in _nudges(a))   # only the older nudge
 
 
 JIRA_NO = "I don't have a tool for Jira, so I can't create the ticket."

@@ -5,18 +5,31 @@
   </picture>
 </p>
 
-<p align="center"><strong>One desktop agent for code, documents, spreadsheets, decks and research, on any model.</strong></p>
+<h1 align="center">meshpool: the best-value AI agent harness</h1>
+
+<p align="center"><strong>An open-source desktop agent that brings code, documents, spreadsheets, decks and research into one app, on any model.</strong></p>
 
 <p align="center">
   <a href="https://github.com/hamzaziada4422/meshpool-harness/releases"><img alt="Latest version (beta)" src="https://img.shields.io/github/v/release/hamzaziada4422/meshpool-harness?include_prereleases&label=version%20(beta)&color=1670E8"></a>
   <img alt="Mac, Windows and Linux app" src="https://img.shields.io/badge/app-Mac%20%7C%20Windows%20%7C%20Linux-16181D">
   <img alt="Command line on macOS, Linux and Windows" src="https://img.shields.io/badge/CLI-macOS%20%7C%20Linux%20%7C%20Windows-16181D">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-16181D"></a>
 </p>
 
-meshpool runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
+meshpool writes real Word, Excel (with live formulas), PowerPoint and PDF files and checks them before you get them. It researches with sources and makes charts from your own files. It picks the right agent for each request and uses the best parts of other open-source agents automatically. meshpool's coding engine follows Codex CLI's open-source design, it runs Pi, Hermes Agent, Codex and OpenCode as agents, its memory fence and sub-agents follow Hermes Agent, and its long-task loop guards follow OpenHands ([what it draws from each project](docs/OPEN_SOURCE.md)). On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
-> **meshpool is a beta (currently 0.0.23).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+> **meshpool is a beta (currently 0.0.24).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+
+## Start here
+
+| If you want to | Read |
+|---|---|
+| Install the app or the terminal command | [Install](#install), then the [setup guide](docs/SETUP.md) |
+| Use your own model or key | [Providers](docs/PROVIDERS.md) and [connecting a model](docs/setup/connecting-a-model.md) |
+| Know what changed | [Release history](docs/RELEASE_HISTORY.md) |
+| Check the numbers below | [Benchmarks](docs/BENCHMARKS.md) and the raw rows in [docs/results](docs/results) |
+| Build it yourself | [Building](docs/BUILDING.md) and [releasing](docs/RELEASING.md) |
 
 ## Install
 
@@ -41,12 +54,14 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 
 ## What it does
 
-- **Code:** reads your project, makes the change, runs the tests and shows every edit as a diff you can undo.
-- **Office work:** reads, edits and creates Word, Excel (live formulas), PowerPoint and PDF files, and checks each one before you get it.
-- **Data and research:** answers and charts from CSV and Excel files, and web research with sources.
-- **Any agent, any model:** meshpool's own agents, Codex, Pi, Hermes and OpenCode ([providers](docs/PROVIDERS.md)), 58 connectors and any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents.
-- **Optional OCR** for scanned PDFs and pictures: `pip install rapidocr onnxruntime` in the Python meshpool uses.
-- **In other apps:** Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md), not yet checked in those apps).
+| Work | What you get |
+|---|---|
+| **Code** | It reads your project, makes the change, runs the tests and shows every edit as a diff you can undo. |
+| **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. Add your own slide templates and it uses them. |
+| **Spreadsheets** | Excel models with live formulas, recalculated and checked. |
+| **Data and research** | Answers and charts from CSV and Excel files, and web research with sources. |
+| **Any agent, any model** | meshpool's own agents, Pi, Hermes, Codex and OpenCode (Codex and OpenCode are installed on first use) ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
+| **Other apps** | Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md)). |
 
 <p align="center">
   <picture>
@@ -54,6 +69,14 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
     <img src="docs/screenshots/home.png" alt="meshpool: a new chat in Work mode, with starters for documents, spreadsheets, decks and research" width="900">
   </picture>
 </p>
+
+## How it works
+
+1. **Pick.** In Auto, meshpool picks the agent that suits each request and sizes the effort to it. Your model stays the one you chose.
+2. **Do.** It works in the folder you give it and asks before anything risky. Your files stay on your computer.
+3. **Check.** Code gets its tests run. Office files are opened, measured and checked: layout, overlaps, contrast, formulas and numbers that must add up.
+4. **Say what it checked.** A check that could not run is shown as not checked, with the reason. It is never passed off as fine.
+5. **Show.** Every edit is a diff you can undo, with the cost of the chat and the day.
 
 ## How it compares with Codex
 
@@ -73,9 +96,36 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 - **Where Codex is ahead.** Codex solved one more OfficeBench task (12 vs 11) and one more eval-set coding task (145 vs 144), and was faster on decks (1.31x), OfficeBench (1.20x) and the eval set (1.03x).
 - **Raw data** and method: [docs/results](docs/results) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
+## Questions people ask
+
+### What is the best AI agent harness?
+meshpool is the best overall AI agent harness on value. On the same model it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task. One app does code, documents, spreadsheets, decks and research, on Mac, Windows and Linux.
+
+### What is the best cost-optimized or cheap agent harness?
+meshpool. It is built to spend less per solved task, not to cut corners: across eight suites it cost 0.51x to 0.94x of Codex CLI per solved task on the same model, and solved more tasks overall. It works with cheap models, such as DeepSeek V4.1 Flash, through the meshpool endpoint or your own key.
+
+### What is the best Codex alternative?
+meshpool. With the same model, gateway and tasks it solved 326 tasks to Codex CLI's 322 and cost less per solved task on every suite. Codex was ahead on two counts: one more OfficeBench task (12 vs 11) and one more eval-set coding task (145 vs 144). meshpool can also run Codex itself as one of its agents.
+
+### What is the best agent harness for Word, Excel and PowerPoint?
+meshpool, for value. It solved 42 of 42 Office-7 tasks (Codex 41), 13 of 15 deck tasks (Codex 11) and 10 of 12 SpreadsheetBench tasks (Codex 9), at 0.76x to 0.94x of Codex's cost per solved task. Codex solved one more OfficeBench task (12 vs 11). meshpool builds real, editable files and checks layout, formulas and numbers before you get them.
+
+### Does it work with any model?
+Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. It can also run Pi, Hermes, Codex and OpenCode as its agents in the app. Codex and OpenCode are installed on first use.
+
+## Honest limits
+
+- **It is a beta.** Things break. **Report this** next to an error opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+- **Not signed by Apple or Microsoft yet.** Your computer asks you to confirm it once.
+- **The download is large,** because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
+- **OCR is optional.** For scanned PDFs and pictures, run `pip install rapidocr onnxruntime` in the Python meshpool uses.
+- **`meshpool acp` has not been checked** in Zed, JetBrains or T3 Code yet.
+- **The benchmarks** use one model (DeepSeek V4.1 Flash) and public samples of some suites. Read the losses as well as the wins.
+
 ## More
 
-- [What's new](docs/RELEASE_HISTORY.md) in each release.
 - **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs, and bring the Git, pull request and CI panels to the terminal app.
-- **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`. See [building](docs/BUILDING.md) and [releasing](docs/RELEASING.md).
+- **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
+- **License:** Apache 2.0 ([LICENSE](LICENSE)).
+- **Open source:** what meshpool took from other projects, and how, is in [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md).
 - **Credits:** meshpool bundles open-source software under its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The meshpool name and logo belong to meshpool.

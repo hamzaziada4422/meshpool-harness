@@ -142,7 +142,7 @@ def test_chat_style_note_reaches_every_agent_type(kind, tmp_path):
     wait_idle(s)
     body = s.agent.sent[-1]
     assert body.split("​")[0].strip() == LONG                          # the visible part is the user's text
-    assert SEP + "[Meshpool] Writing style for your replies: Concise." in body
+    assert SEP + "[meshpool] Writing style for your replies: Concise." in body
     assert ST.get("concise")["instruction"] in body.split("​", 1)[1]
 
 

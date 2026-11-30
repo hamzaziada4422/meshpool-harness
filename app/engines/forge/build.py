@@ -99,6 +99,17 @@ renderer applies a strict consulting design; you only fill fields.
   with the multiple or gap in a pill, "descriptors": [one short line per category saying what it is]} on the left
   2/3, a "takeaway"
   {"text"} (bold lead) and "bullets" [2-3 {"text","prov"}] interpreting it on the right 1/3.
+  Chart kinds: column, bar, stacked_column, stacked_bar (parts of a total: the total is drawn above each stack),
+  pct_stacked_column, pct_stacked_bar (shares of each whole, the absolute total above), line, area, stacked_area,
+  pct_stacked_area, waterfall, combo (columns plus one series with "kind": "line" and its own "unit", on a second
+  axis), marimekko (columns as wide as their totals; "axis": "unit" with "x" widths for a cost-per-unit Mekko),
+  pie and doughnut (one series, 2-6 slices, shares of one whole; doughnut "center" text), tornado (two series,
+  left and right, e.g. low and high case), scatter ("points" [{x, y, label}]), bubble. Annotations, on any column,
+  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."};
+  "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": true for a dashed one}];
+  "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
+  "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns). "style": "focus" draws one accent
+  series on grey context with 14 pt labels. Use only annotations the title needs: one or two per chart.
 - benchmark: companies (or deals) compared on 1-3 metrics: {"benchmark": {"companies": [...], "panels": [{"title":
   "EV / EBITDA (x)", "unit": "x" | "%", "values": [one per company, null = not meaningful], "median", "p25",
   "p75"}], "highlight": [index of the subject company], "logos": optional {company: image path}}, "takeaway",
@@ -118,12 +129,18 @@ renderer applies a strict consulting design; you only fill fields.
   <= 12 leaves). org_chart: "root" {"label", "role"} and "children" [{"label", "role", "children"}] (<= 3 levels).
   cycle: "steps" [{"title", "text"}] (3-6) and an optional "center". hub_spoke: "hub" and "spokes" [{"title", "text"}]
   (3-8). pyramid: "levels" [{"title", "text"}] (3-5, top first). funnel: "stages" [{"label", "value", "text"}]
-  (3-6, widest first). cases: "rows" [{"company": real company name, "value": the figure, "text": what it did,
+  (3-6, widest first). market_sizing (also tam_sam_som): "tiers" [{"label": "TAM", "name": "Total addressable
+  market", "value": number, "basis": one line on what the number counts (whose demand, where, which year), "prov"}]
+  (2-4, largest first, each at most the one above), "unit" (e.g. "$bn", "EGP bn"), "highlight" (the tier the slide
+  is about, default the last), "form": "circles" (default) or "bars"; the share of each tier in the one above is
+  computed and drawn. venn: "sets" [{"title", "text"}] (2-3) and "overlap" {"title", "text"}.
+  cases: "rows" [{"company": real company name, "value": the figure, "text": what it did,
   "prov"}] (2-6; their logos are fetched and drawn as shapes, else the name is shown). Use a diagram only when its
   structure IS the message: risks to rank -> risk_matrix; a plan
   over time with workstreams -> gantt; a metric broken into drivers or a question into sub-questions -> issue_tree;
   who reports to whom -> org_chart; a loop that feeds itself -> cycle; one centre with dependents -> hub_spoke; a
-  hierarchy of needs or layers -> pyramid; drop-off between stages -> funnel; named companies that prove a point
+  hierarchy of needs or layers -> pyramid; drop-off between stages -> funnel; a market sized from total to
+  reachable (TAM, SAM, SOM) -> market_sizing; what two or three groups share -> venn; named companies that prove a point
   with one figure each -> cases.
 - layout: one of Forge's built-in consulting layouts (agendas, SWOTs, KPI tiles, frameworks, process and roadmap
   layouts drawn natively). "layout": its id from the slide_layouts tool or the list below, "slots": {"1": text, ...}
@@ -236,7 +253,18 @@ OPENERS = ("cover", "section_divider", "end")            # title pages: only whe
 SIDE_PANEL = {"bar_takeaway", "column_trend", "line_trend", "stacked_composition", "waterfall_bridge", "table_focus",
               "table_highlight", "benchmark"}
 def layout_catalogue() -> str:
-    """The built-in layouts the storyline may pick (engines/forge/layouts.py), one compact line each."""
+    """The built-in layouts the storyline may pick (engines/forge/layouts.py), one compact line each, then the
+    user's slide library in a few lines when there is one (engines/forge/library.py agent_note)."""
+    try:
+        from engines.forge.library import agent_note
+        lib = agent_note()
+    except Exception:                                        # noqa: BLE001 - no library, the prompt as before
+        lib = ""
+    cat = _builtin_catalogue()
+    return (cat + "\n" + lib).strip() if lib else cat
+
+
+def _builtin_catalogue() -> str:
     try:
         from engines.forge import layouts as LY
         items = LY.offered()                                 # only the layouts that render clean
@@ -312,12 +340,16 @@ def story_variety(slides: list, brief: str = "") -> list[str]:
 
 
 _AGENDA_RE = re.compile(r"(?i)\bagenda\b|\btable of contents\b|\bcontents (?:slide|page)\b")
+_NO_AGENDA_RE = re.compile(r"(?i)\b(?:no|without(?: an?| the)?|skip(?:ping)?(?: the)?|drop(?: the)?|not? (?:need|want)(?: an?"
+                           r"| the)?)\s+(?:[\w-]+\s+(?:or|and|nor)\s+)?(?:agenda|table of contents|contents (?:slide|page))\b")
 
 
 def wants_agenda(brief: str, slides_wanted: int, insert: bool = False) -> bool:
     """An agenda after the cover: when the brief asks for one, and by default in any deck of 10 slides or more (the
     reader of a long deck needs the map). Never when slides are added to a deck the user already has."""
-    return not insert and (bool(_AGENDA_RE.search(brief or "")) or slides_wanted >= 10)
+    if insert or _NO_AGENDA_RE.search(brief or ""):        # p3 battery: "One chart slide only, no agenda or closing
+        return False                                       # slides" matched "agenda" and built an agenda page anyway
+    return bool(_AGENDA_RE.search(brief or "")) and slides_wanted >= 2 or slides_wanted >= 10
 
 
 def add_agenda(plan: list) -> list:
@@ -391,6 +423,31 @@ def bookends(brief: str) -> dict:
     b = brief or ""
     return {"opening": bool(_OPEN_RE.search(b)) and not _NO_OPEN_RE.search(b),
             "closing": bool(_CLOSE_RE.search(b)) and not _NO_CLOSE_RE.search(b)}
+
+
+_OUTLINE_RE = re.compile(r"(?im)^[ \t]*(?:[-*][ \t]*)?slide[ \t]+(\d{1,2})[ \t]*[-\u2013\u2014:.)][ \t]*(.+)$")
+_TOPICS_RE = re.compile(r"(?i)\b(\d{1,2})[- ]slides?\b[^:\n]{0,240}:\s*([^\n]+)")
+
+
+def asked_outline(brief: str, n: int) -> list[str]:
+    """The topic of each slide when the request names them all: "Slide 1 - Market size: ..." lines, or "a 5-slide
+    deck on X: market size, competitors, pain points, business model, and a rollout". [] when it names fewer or more
+    than n. p3 battery: a 5-slide deck asked for those five topics came back as a cover, an executive summary and
+    three of them; the reply still listed all five."""
+    req = (brief or "").split("\n--- ", 1)[0]
+    items: dict[int, str] = {}
+    for m in _OUTLINE_RE.finditer(req):
+        items.setdefault(int(m.group(1)), m.group(2))
+    if items and sorted(items) == list(range(1, len(items) + 1)) and len(items) == n:
+        return [re.split(r":\s|(?<=[a-z0-9)])\.\s", items[k], 1)[0].strip()[:140] for k in sorted(items)]
+    m = _TOPICS_RE.search(req)
+    if m and int(m.group(1)) == n:
+        head = re.split(r"(?<=[a-z0-9)])\.\s", m.group(2), 1)[0]
+        parts = [p.strip(" ,.;") for p in re.split(r",\s*(?:and\s+)?|;\s*|\s+and\s+(?=an?\s|the\s|\w+\s*$)", head)]
+        parts = [p for p in parts if p]
+        if len(parts) == n:
+            return [p[:140] for p in parts]
+    return []
 
 
 def no_cover(brief: str) -> bool:
@@ -914,7 +971,8 @@ def _present_checks(s, a) -> list[str]:
 
 DIAGRAM_FILL = {"risk_matrix": ("items", 3), "matrix_3x3": ("items", 3), "gantt": ("rows", 3),
                 "issue_tree": ("branches", 2), "org_chart": ("children", 2), "cycle": ("steps", 3),
-                "hub_spoke": ("spokes", 3), "pyramid": ("levels", 3), "funnel": ("stages", 3)}
+                "hub_spoke": ("spokes", 3), "pyramid": ("levels", 3), "funnel": ("stages", 3),
+                "market_sizing": ("tiers", 2), "tam_sam_som": ("tiers", 2), "venn": ("sets", 2)}
 
 
 def _diagram_count(s, key) -> int:
@@ -1895,14 +1953,18 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
-          design_images=None, data_expectations: list | None = None) -> dict:
+          design_images=None, data_expectations: list | None = None, revise: dict | None = None) -> dict:
     """research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
     engines/forge/design.py), the archetype renderer as the fallback per slide. design_images: an image client
     (tests pass a stub).
     density: "present" (presenter-led), "balanced" (default) or "read" (dense send-ahead); see density.py. It
-    steers the storyline and content prompts, the fill checks, the renderer's type scale and the P10/P20 limits."""
+    steers the storyline and content prompts, the fill checks, the renderer's type scale and the P10/P20 limits.
+    revise: {slide number: what the user asks} with FORGE_START_FROM (a deck this engine built): those slides are
+    rewritten as asked, in the same layout family unless the user names another form, and every check runs again
+    (the sizing arithmetic included). engine.revise_deck uses it for "fix the funnel", "no gray text", "the numbers
+    don't add up"."""
     density = _density(density) or DEFAULT_DENSITY
     help_ = arch_help(density)
     global CONSULTING                                  # the decision type's playbook joins the house style for
@@ -1952,11 +2014,21 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                  if fixed else "")
     ends = bookends(brief) if not insert else {"opening": False, "closing": False}
     bare = not insert and no_cover(brief)
+    outline = asked_outline(brief, narrative_n) if not insert and not fixed else []
+    if outline:                                   # the user named every slide: those slides, in that order
+        bare = bare or not re.match(r"(?i)^\W*(?:title|cover)(?:\s+(?:slide|page))?\W*$", outline[0])
     opening = ('slide 1 MUST be the cover (node "0", archetype cover; the brief asks for an opening slide); '
                if ends["opening"] else "no cover slide (the brief says so); " if bare
                else 'slide 1 is the cover (node "0"); ')
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
                if ends["closing"] else "end with what to do next.")
+    if outline:
+        opening = ("the request names every slide, so plan exactly these, one slide per topic, in this order, each "
+                   "titled with its point on that topic: "
+                   + "; ".join(f"slide {i} = {t}" for i, t in enumerate(outline, 1))
+                   + ". No other slide: no cover, no executive summary, no agenda, "
+                   "no closing slide of its own; ")
+        closing = ""
     if insert:     # slides added to a deck the user already has: its own cover, agenda and close stay as they are
         opening = ("these slides go into an existing deck after its own slides: NO cover, NO agenda, NO divider and "
                    "NO closing slide, only content slides (charts, tables, comparisons) that make the brief's points; ")
@@ -1977,12 +2049,49 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             facts.extend(dossier["facts"])
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
                            or [] if isinstance(c, dict)]
-    fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
     calls = 0
     findings = ""
     if dossier:
         from engines.research.dossier import brief_block
         findings = brief_block(dossier)
+    # ---- stage 1c: a sized market. A request for TAM, SAM and SOM (or a market size) is answered with figures: the
+    # researched ones, else bands sized from labelled assumptions with the method on the slide (a live build that
+    # found nothing delivered "the evidence gives no sized TAM, SAM or SOM"). Bands the facts give that do not nest,
+    # and sums in a fact that do not hold, go to the planner as notes (engines/forge/sizing.py).
+    from engines.forge import sizing as SZ
+    request_txt = brief.split("\n--- ", 1)[0]
+    sizing_on = SZ.sizing_asked(request_txt) and not insert
+    bands_on = SZ.bands_asked(request_txt) and not insert
+    sizing_method = None
+    if bands_on:
+        findings = (findings + "\n\n" if findings else "") + SZ.BANDS_NOTE
+    if sizing_on:
+        mk, geo = SZ.market_of(request_txt)
+        ident = (dossier or {}).get("identity") or {}
+        if isinstance(ident.get("market"), dict) and ident["market"].get("name"):
+            mk, geo = ident["market"]["name"], ident["market"].get("geography") or geo
+        words = re.findall(r"[A-Za-z]{3,}", f"{mk} {geo}")
+        if SZ.sized_by(facts, words):
+            sizing_method = "sourced"
+        elif not start:
+            from engines.forge import critics as _CR
+            from engines.forge.research import next_fact_no as _nfn
+            what = (f"{mk} in {geo}" if mk and geo else mk) or request_txt[:300]
+            try:
+                got = SZ.assumption_facts(what, client, _CR.text_models(_CR.settings(rules)) or [MODEL], _nfn(facts),
+                                          task_id=f"{task_id}-sizing", known=SZ.market_facts(facts, words))
+            except Exception:  # noqa: BLE001 - no assumptions: the slide check still refuses an empty sizing
+                got = []
+            if got:
+                facts.extend(got)
+                sizing_method = "assumptions"
+                findings = (findings + "\n\n" if findings else "") + SZ.SIZING_NOTE
+    fact_notes = SZ.fact_notes(facts)
+    if fact_notes:
+        findings = (findings + "\n\n" if findings else "") + (
+            "The facts' market sizes do not reconcile; plan around it (use bands that nest, sums that hold):\n"
+            + "\n".join(f"- {m}" for m in fact_notes[:6]))
+    fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
     # ---- stage 2: storyline (ghost deck)
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
@@ -2074,7 +2183,8 @@ supports it. Choose varied archetypes that prove each title.
             qs = RS.questions_from(pn, int(os.environ.get("MH_RESEARCH_QUESTIONS") or rcaps["max_questions"]))
             if qs and rs_ok and research_steps < int(rcaps["max_research_steps"]):
                 res_ = RS.investigate(qs, facts, client=client, models=critics.text_models(cfg), out_dir=str(out),
-                                      rules=rules, task_id=f"{task_id}-research-sb{rnd}", names=subjects or None)
+                                      rules=rules, task_id=f"{task_id}-research-sb{rnd}",
+                                      names=subjects if dossier is not None else None)
                 research_steps += 1
                 new = res_["facts"]
                 facts.extend(new)
@@ -2104,7 +2214,8 @@ supports it. Choose varied archetypes that prove each title.
     from concurrent.futures import ThreadPoolExecutor
     plan = _enforce_bookends([x for x in story.get("slides", []) if isinstance(x, dict)
                               and x.get("archetype") != "agenda"
-                              and not (bare and x.get("archetype") == "cover")], ends)
+                              and not (bare and x.get("archetype") == "cover")
+                              and not (outline and x.get("archetype") == "executive_summary")], ends)
     # a brief that says "no cover" gets none, even when the model plans one (live build)
     if fixed and len(plan) > narrative_n:
         # The model often plans more than asked when model pages exist, and the extra slides restate (or worse,
@@ -2119,6 +2230,18 @@ supports it. Choose varied archetypes that prove each title.
     if agenda:
         plan = add_agenda(plan)
     nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
+
+    sizing_txt = ""
+    if sizing_on or fact_notes:                    # every writer sees what a sized market must hold
+        sizing_txt = ("\n\nA market sizing on this slide: the bands nest (SOM a part of SAM, SAM a part of TAM, each "
+                      "no larger than the one above, in one unit, and each band says what it is a part of), and every "
+                      "sum, gap, share and conversion stated in the title or a callout holds.")
+        if bands_on:
+            sizing_txt += " " + SZ.BANDS_NOTE
+        if sizing_method == "assumptions":
+            sizing_txt += " " + SZ.SIZING_NOTE
+        if fact_notes:
+            sizing_txt += "\nThe facts as given do not reconcile:\n" + "\n".join(f"- {m}" for m in fact_notes[:6])
 
     def one(x):
         if x.get("archetype") in ("agenda", "section_divider"):   # built from the storyline, no model call
@@ -2149,7 +2272,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {SLIDE_SHAPE}
 {help_}{spec_txt}""", "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
                 + f"\n\nThis slide: {json.dumps(x)}\n\nFacts (cite by id):\n"
-                + "\n".join(f"{f['id']}: {f['text']}" for f in rel), f"{task_id}-c{x.get('node')}", 6000)
+                + "\n".join(f"{f['id']}: {f['text']}" for f in rel) + sizing_txt, f"{task_id}-c{x.get('node')}", 6000)
         except Exception as e:
             # the model's error is for the log and the chat, never for the user's file (a live deck carried
             # "content failed: claude-sonnet returned no JSON ..." in slide 1's speaker notes)
@@ -2178,6 +2301,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             content = {"slides": list(ex.map(one_as_planned, plan))}
         calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
+    if not start:                                              # TAM, SAM, SOM as nested circles unless the request
+        from engines.forge.diagrams.sizing import set_form     # asks for bars (a live build drew plain bars)
+        for s_ in slides:
+            set_form(s_, brief)
     if fixed:                                                  # model pages go in before the closing slide
         at = len(slides) - 1 if slides and slides[-1].get("archetype") in ("closing", "next_steps", "end") \
             else len(slides)
@@ -2217,6 +2344,14 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         for n, msgs in tie_checks(slides).items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         for n, msgs in arith_checks(slides).items():
+            fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        sized = SZ.slide_checks(slides, sizing_on, bands_on)    # bands that nest, sums that hold (P34 on the file)
+        for n, msgs in sized.items():
+            fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P34]")] + [f"[sizing] {m}" for m in msgs]
+        from engines.forge import quantifiers as QT             # "most", "half" in a title hold for its chart (P35)
+        for n, msgs in QT.slide_checks(slides).items():
+            fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P35]")] + [f"[claim] {m}" for m in msgs]
+        for n, msgs in QT.arith_slide_checks(slides).items():   # "A added X of the Y rise" holds for its chart (P36)
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         if os.environ.get("MH_TABLE_PRICE_CHECK") == "1":      # opt in: option rows must imply one share price
             for n, msgs in table_checks(slides).items():
@@ -2276,6 +2411,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
     from engines.forge import grounded as GR
     grounded_log: list[str] = []
     illustrative: list[int] = []                  # slides whose figures nothing gives (a deck with no source file)
+    illus_some: list[int] = []                    # ... of those, the slides where only some figures are unsourced
 
     def tidy():
         """What the brief did not ask for never reaches the page: a "Preliminary" or "Draft" stamp the brief does not
@@ -2286,9 +2422,19 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             grounded_log[:] = GR.ground(slides, GR.sources(brief, facts), GR.request_of(brief), _today())
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
             grounded_log[:] = [f"grounding skipped: {type(e).__name__}"]
+        try:                                  # a unit no source gives, and callouts that restate the request,
+            from engines.forge import units as UN  # come off before drawing (units.py, p3 battery: "GBP m" on a
+            words = UN.user_words()           # bridge the user gave without units, "5 milestones" as a big number)
+            grounded_log.extend(UN.drop_invented_units(slides, GR.request_of(brief), GR.sources(brief, facts),
+                                                       words, facts))
+            grounded_log.extend(UN.drop_filler_stats(slides, GR.request_of(brief) + "\n" + words))
+        except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
+            grounded_log.append(f"unit check skipped: {type(e).__name__}")
         if not GR.has_sources(brief):         # no source file: a figure nothing gives is labelled illustrative
             try:
-                illustrative[:] = GR.label_unsourced(slides, GR.sources(brief, facts), GR.request_of(brief), _today())
+                illus_some.clear()
+                illustrative[:] = GR.label_unsourced(slides, GR.sources(brief, facts), GR.request_of(brief), _today(),
+                                                     mixed=illus_some)
             except Exception as e:  # noqa: BLE001 - P29 after rendering still flags what is left
                 grounded_log.append(f"illustrative labels skipped: {type(e).__name__}")
         try:
@@ -2346,7 +2492,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             s = slides[n - 1]
             ev = set(next((x.get("evidence", []) for x in story.get("slides", []) if x.get("node") == s.get("node")), []))
             rel = [f for f in facts if f["id"] in ev] or facts
-            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]")) for m in msgs):
+            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]"))
+                   for m in msgs):
                 rel = facts                                  # a thin slide needs the whole evidence base to fill
             if any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
                 msgs = list(msgs) + [substance_hint(slides, facts)]
@@ -2379,6 +2526,76 @@ choice or the number of items; never layout. Keep node and keep the point of the
             calls += 1
         return repaired
 
+    def user_revise(asks):                                   # the user's own words on a slide of a built deck
+        nonlocal calls
+        _stage(f"revising {len(asks)} slide{'s' if len(asks) != 1 else ''} as asked")
+
+        def one_(item, strict=False):
+            n, ask = item
+            s = slides[n - 1]
+            keep = s.get("archetype")
+            try:
+                return n, _call(client, MODEL, f"""Revise this one consulting slide as the user asks.
+Keep its archetype ({keep}): the same layout family, drawn by the same renderer, unless the user names another form
+of exhibit.{" Do NOT change the archetype." if strict else ""} Keep node, the point of the title and every figure with
+its prov ids unless the user says a figure is wrong. When the user says the numbers do not add up or do not
+reconcile, make them reconcile from the facts (each tier inside the one above it, shares and differences computed
+from the values, one unit) and state the basis. Change what the user asks for, keep everything else. Return the full
+slide JSON.
+{CONSULTING}
+{WRITE[density]}
+{SLIDE_SHAPE}
+{help_}""", f"The user asks:\n{ask}\n\nSlide:\n{json.dumps(s)}\n\nFacts:\n" +
+                    "\n".join(f"{f['id']}: {f['text']}" for f in facts), f"{task_id}-revise{n}", 6000)
+            except Exception:
+                return n, None
+        done = set()
+        todo = [(n, a) for n, a in sorted(asks.items()) if 0 < n <= len(slides) and not is_fixed(n - 1)]
+        for n, ask in todo:
+            n_, got = one_((n, ask))
+            calls += 1
+            # another form asked for ("as a bar chart", "turn it into a table", "use circles instead"), not the
+            # diagram named by what the user calls it ("make the funnel look better")
+            named = re.search(r"(?i)\b(?:as|into|use|using|switch to|change (?:it |this )?to|make it|redraw it as|"
+                              r"show it as|instead of the)\s+(?:a |an |the )?(?:\w+ ){0,2}?(?:chart|table|bars?|"
+                              r"columns?|funnel|pyramid|circles?|venn|matrix|timeline|process|steps|waterfall|map|"
+                              r"grid|cards?|quadrants?)\b|\binstead\b", ask)
+            if isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and not named:
+                n_, again = one_((n, ask), strict=True)      # the layout family stays unless the user names another
+                calls += 1
+                got = again if isinstance(again, dict) and again.get("archetype") == slides[n - 1].get("archetype") \
+                    else got
+            if isinstance(got, dict) and got.get("archetype") in ARCHETYPES:
+                for k in ("node", "section", "section_icon"):
+                    if slides[n - 1].get(k) and not got.get(k):
+                        got[k] = slides[n - 1][k]
+                from engines.forge.diagrams.sizing import set_form   # "make the funnel look better" on a sizing
+                set_form(got, ask, keep=True)                         # slide: circles; "as bars": bars
+                slides[n - 1] = got
+                done.add(n - 1)
+        if done:
+            clear.append(clarity.review(slides, client, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
+            calls += 1
+        return done
+
+    if revise and start:
+        asked_ = {int(k) - 1 for k in revise}
+        fixed_ = is_fixed
+        # the slides the user did not ask about stay as they are: a repair round rewrote slide 3 of the timeline deck
+        # when only slide 2 was to become a Gantt (p3 battery)
+        is_fixed = lambda i: fixed_(i) or i not in asked_  # noqa: E731
+        user_revise({int(k): str(v) for k, v in revise.items()})
+    pre = {n: [f"[sizing] {m}" for m in v] for n, v in
+           (SZ.slide_checks(slides, sizing_on, bands_on) if not start or revise else {}).items()}
+    from engines.forge import quantifiers as QT              # a title's "most" or "half" against its own chart
+    for n, v in (QT.slide_checks(slides) if not start or revise else {}).items():
+        if not is_fixed(n - 1):
+            pre.setdefault(n, []).extend(f"[claim] {m}" for m in v)
+    for n, v in (QT.arith_slide_checks(slides) if not start or revise else {}).items():   # "added 20m of the 30m rise"
+        if not is_fixed(n - 1):
+            pre.setdefault(n, []).extend(f"[calc] {m}" for m in v)
+    if pre:                                                  # checked on the spec before anything is drawn: the
+        repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
     best = None                                              # (score, round, slides): a repair round can make the deck
@@ -2496,7 +2713,8 @@ choice or the number of items; never layout. Keep node and keep the point of the
             qs = RS.questions_from(pn, int(os.environ.get("MH_RESEARCH_QUESTIONS") or rcaps["max_questions"]))
             if qs and rs_ok and research_steps < int(rcaps["max_research_steps"]):
                 res_ = RS.investigate(qs, facts, client=client, models=critics.text_models(cfg), out_dir=str(out),
-                                      rules=rules, task_id=f"{task_id}-research-{tag}", names=subjects or None)
+                                      rules=rules, task_id=f"{task_id}-research-{tag}",
+                                      names=subjects if dossier is not None else None)
                 research_steps += 1
                 facts.extend(res_["facts"])
                 research_log.append(dict(res_, step=f"deck review {tag}"))
@@ -2660,7 +2878,9 @@ choice or the number of items; never layout. Keep node and keep the point of the
     (out / "facts.json").write_text(json.dumps(facts + [f for v in verify_calcs(slides, facts, rules)[0].values()
                                                          for f in v], indent=1))
     res.pop("measurement", None)
-    (out / "qa.json").write_text(json.dumps(dict(res, rounds=rounds, unresolved=left), indent=1, default=str))
+    (out / "qa.json").write_text(json.dumps(dict(res, rounds=rounds, unresolved=left,   # what the renderer could not
+                                                 render_errors=list((r or {}).get("errors") or [])),   # draw, kept:
+                                            indent=1, default=str))   # p3 battery lost why a chart became words
     (out / "clarity.json").write_text(json.dumps(clear, indent=1, default=str))
     verdict = review_verdict(reviews)
     panel = panel_report(sb, deck_hist, panel_final, research_log, panel_on, insert)
@@ -2674,9 +2894,11 @@ choice or the number of items; never layout. Keep node and keep the point of the
         (out / "design.json").write_text(json.dumps(dz, indent=1, default=str))
         qa["design"] = dz
     (out / "qa.json").write_text(json.dumps(qa, indent=1, default=str))
+    from .validate_pptx import unchecked_list as _unchecked_list
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
+            "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel,
-            "slides": len(slides), "design": dz, "illustrative": list(illustrative),
+            "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),
             "content_failed": [f"slide {c['node']} ({c['title']}): the model's answer could not be used, so it is a "

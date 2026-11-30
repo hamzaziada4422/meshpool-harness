@@ -158,9 +158,24 @@ def _arrow(c):
     c.end_x, c.end_y = int(ex * E), int(ey * E)
 
 
+def _words_fit(blocks, w, floor=FLOOR) -> list:
+    """Each block at a size its longest word fits the column at: a 0.9 in roadmap column broke "validation" into
+    "validati / on" and "Resourcing" into "Resourcin / g" at 16 pt (p3 battery timeline). Never under `floor`."""
+    out = []
+    for b in blocks:
+        words = re.findall(r"\S+", _plain(b.get("text") or ""))
+        z = b.get("size") or R.T["body"]
+        if words:
+            longest = max(words, key=lambda t: R._need_w(t, z, bool(b.get("bold"))))
+            while z > floor and R._need_w(longest, z, bool(b.get("bold"))) > 0.95 * w:
+                z -= 0.5
+        out.append(dict(b, size=z) if z != b.get("size") else b)
+    return out
+
+
 def _fit_trim(blocks, w, h, s, what, ctx=None, n=None, floor=FLOOR):
     """Fit at or above `floor`; drop trailing lines that still do not fit and note them."""
-    bl, dropped = R._trim_to_fit(blocks, w, h, floor)
+    bl, dropped = R._trim_to_fit(_words_fit(blocks, w, floor), w, h, floor)
     if dropped:
         R._cut_note(s if s is not None else {}, dropped)
         if ctx is not None:
@@ -352,9 +367,97 @@ def stats_plan(items, w, boxed, h=None, up=0) -> dict:
     return max(fit, key=lambda c: (min(h, c["total"] * STAT_GROW) - 0.15 * c["score"], -c["score"]))
 
 
-def p_stats(ctx, sl, n, part, box, look, i, s, card):
-    """Figures as tiles sized to their content (at most STAT_GROW taller), figures aligned across a row."""
+def _share(it) -> float | None:
+    """The share a KPI ring or progress bar shows: "80%" or a "share" of 0-1 (or 0-100)."""
+    v = it.get("share") if isinstance(it, dict) else None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return v / 100 if v > 1 else float(v)
+    m = re.fullmatch(r"\s*([0-9]+(?:\.[0-9]+)?)\s*%\s*", _plain(it.get("value", "")) if isinstance(it, dict) else "")
+    return float(m.group(1)) / 100 if m and float(m.group(1)) <= 100 else None
+
+
+def _visual_stats(part) -> str | None:
+    """'ring' or 'progress' when the part asks for it and every figure is a share."""
+    st = str(part.get("style") or "").lower()
+    items = _stat_items(part)
+    return st if st in ("ring", "progress") and items and all(_share(it) is not None for it in items) else None
+
+
+RING_MAX = 1.9             # inches: a KPI ring's largest diameter
+PROGRESS_ROW = 0.66        # a progress bar's row: its label line, then the bar
+
+
+def stats_visual_h(part, w) -> float:
+    k = len(_stat_items(part))
+    if _visual_stats(part) == "progress":
+        return k * PROGRESS_ROW
+    cols = k if k <= 3 or (w - 0.3 * (k - 1)) / k >= 1.5 else -(-k // 2)
+    tw = (w - 0.3 * (cols - 1)) / cols
+    return -(-k // cols) * (min(RING_MAX, tw * 0.72) + 0.75)
+
+
+def _p_stats_visual(ctx, sl, n, part, box, i, s, style):
+    """KPI rings (a native doughnut, hole 90, think-cell's progress ring) or progress bars: the share drawn, its
+    figure in the ring's middle or at the bar's end, the label under the ring or over the bar."""
+    from . import chartforms as CF
     x, y, w, h = box
+    items = _stat_items(part)
+    k = len(items)
+    lab_size = R.bump(12)
+    if style == "progress":
+        rh = min(PROGRESS_ROW * 1.5, h / k)
+        y0 = y + max(0.0, (h - rh * k) / 2)
+        for j, it in enumerate(items):
+            ry = y0 + j * rh
+            val = _plain(it.get("value", ""))
+            vw = _head_w(val, R.bump(16)) + 0.15
+            R._write(R._box(sl, x, ry, w - vw, 0.34, f"ov_ProgressLabel{i}_{j + 1}", MSO_ANCHOR.BOTTOM),
+                     [{"text": _txt(it.get("label")), "size": lab_size, "numbers": False}], ctx, n)
+            tb = R._box(sl, x + w - vw, ry, vw, 0.34, f"ov_role_numeral_Progress{i}_{j + 1}", MSO_ANCHOR.BOTTOM)
+            R._write(tb, [{"text": val, "size": R.bump(16), "bold": True, "numbers": False, "color": TC.ACCENT_1,
+                           "align": PP_ALIGN.RIGHT, "prov": it.get("prov")}], ctx, n)
+            by = ry + 0.4
+            _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w, 0.16, f"ov_ProgressTrack{i}_{j + 1}", fill=TC.BACKGROUND_2)
+            sh_ = _share(it)
+            if sh_ > 0:
+                _shape(sl, MSO_SHAPE.RECTANGLE, x, by, w * sh_, 0.16, f"ov_ProgressFill{i}_{j + 1}",
+                       fill=TC.ACCENT_1)
+        return
+    cols = k if k <= 3 or (w - 0.3 * (k - 1)) / k >= 1.5 else -(-k // 2)
+    rows = -(-k // cols)
+    gap = 0.3
+    tw = (w - gap * (cols - 1)) / cols
+    th = h / rows
+    d = max(0.6, min(RING_MAX, tw * 0.72, th - 0.75))
+    for j, it in enumerate(items):
+        r_, c_ = divmod(j, cols)
+        cx = x + c_ * (tw + gap) + tw / 2
+        ty = y + r_ * th + max(0.0, (th - d - 0.7) / 2)
+        CF.ring(ctx, sl, n, _share(it), cx, ty + d / 2, d, f"ov_Ring{i}_{j + 1}")
+        val = _plain(it.get("value", ""))
+        vs = max(10, min(32, int(d * 72 * 0.2)))
+        while vs > 10 and R._need_w(val, vs, True) > d * 0.62:     # the figure fits inside the ring's hole
+            vs -= 1
+        tb = R._box(sl, cx - d * 0.42, ty + d * 0.3, d * 0.84, d * 0.4, f"ov_role_numeral_Ring{i}_{j + 1}",
+                    MSO_ANCHOR.MIDDLE)
+        R._write(tb, [{"text": val, "size": vs, "bold": True, "heading": True, "numbers": False,
+                       "color": TC.ACCENT_1, "align": PP_ALIGN.CENTER, "prov": it.get("prov")}], ctx, n)
+        rest = _stat_rest(it, lab_size)
+        for b in rest:
+            b["align"] = PP_ALIGN.CENTER
+        rest, ok = R._fit(rest, tw, 0.66, FLOOR)
+        R._write(R._box(sl, cx - tw / 2, ty + d + 0.06, tw, 0.66, f"ov_RingLabel{i}_{j + 1}"), rest, ctx, n)
+        if not ok:
+            ctx.miss(n, f"figure {j + 1} of part {i}", 3)
+
+
+def p_stats(ctx, sl, n, part, box, look, i, s, card):
+    """Figures as tiles sized to their content (at most STAT_GROW taller), figures aligned across a row; with
+    "style": "ring" or "progress" (every figure a share), KPI rings or progress bars."""
+    x, y, w, h = box
+    vis = _visual_stats(part)
+    if vis:
+        return _p_stats_visual(ctx, sl, n, part, box, i, s, vis)
     raw = [it if isinstance(it, dict) else {"value": str(it), "label": ""} for it in part.get("items") or []]
     gaps = [it for it in raw if not _plain(R._GAP_RE.sub("", str(it.get("value") or ""))).strip()]
     if gaps and len(gaps) < len(raw):                      # a figure the facts do not give is not a tile
@@ -660,7 +763,11 @@ def _roadmap(ctx, sl, n, ms, hl, x, y, w, h, i, s):
         if all(R._need(bl, cw) <= 0.8 * avail for bl in grown):
             cols_ = grown
             break
-    used = max(R._need(bl, cw) for bl in cols_) if cols_ else 0.0
+    ratio = min([f_["size"] / b_["size"] for bl in cols_ for b_, f_ in zip(bl, _words_fit(bl, cw)) if b_.get("size")]
+                + [1.0])
+    if ratio < 1:                                         # every column one step down together, the hierarchy kept,
+        cols_ = [[dict(b_, size=max(FLOOR, round(b_["size"] * ratio * 2) / 2)) for b_ in bl] for bl in cols_]
+    used = max(R._need(bl, cw) for bl in cols_) if cols_ else 0.0   # until the longest word of each fits its column
     rule_h = min(avail, used + 0.5)                       # the rules end a little under the longest column
     for j, m in enumerate(ms):
         cx = x + j * (cw + gap)
@@ -1009,6 +1116,23 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
             if el.tag != qn("p:extLst"):
                 tree.remove(el)
         ctx.carry_rows = None
+        if kind == "chart":                                # p3 battery (r2 item 2): a chart whose drawing failed came
+            c = _chart_of(part)                            # out as "2025 / 2032 / Provider revenue / arrow": its
+            st = R.stat_stack(c) if c.get("categories") else {"items": []}   # spec's strings. Its figures as
+            ctx.overflow.append(f"slide {n}: part {idx} (chart) could not be drawn ({type(e).__name__}: {e}); "
+                                + ("shown as figures" if st["items"] else "left out"))
+            _note(s, f"part {idx}: the chart could not be drawn ({type(e).__name__}: {e})")
+            if st["items"]:                                # figures, or nothing, never a list of its keys
+                inner, card = _frame(ctx, sl, n, dict(part, type="stats"), box, look, idx, s)
+                try:
+                    DRAW["stats"](ctx, sl, n, {"type": "stats", "items": st["items"]}, inner, look, idx, s, card)
+                    return
+                except (KeyError, TypeError, IndexError, ValueError, AttributeError, ZeroDivisionError):
+                    tree = sl.shapes._spTree
+                    for el in list(tree)[before:]:
+                        if el.tag != qn("p:extLst"):
+                            tree.remove(el)
+            return
         ctx.overflow.append(f"slide {n}: part {idx} ({kind}) could not be drawn ({type(e).__name__}: {e}); "
                             "shown as text")
         words = _strings(part, [])
@@ -1096,6 +1220,8 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         nat = R.chart_natural_h(c, iw)
         if nat:
             return oh + unit + nat, oh + unit + nat, oh + unit + nat
+        if c.get("kind") == "marimekko":             # its totals, names and legend sit inside the frame: at the
+            return oh + unit + 3.4, oh + unit + 3.8, 99.0   # chart minimum the plot was 0.8 in tall (p3 battery)
         return oh + unit + MIN_H["chart"], oh + unit + 3.2, 99.0
     if t == "timeline" and iw >= 4.0:                     # horizontal: the band at its largest type is its most
         ms = [m if isinstance(m, dict) else {"label": str(m)} for m in part.get("milestones") or part.get("items") or []][:8]
@@ -1106,6 +1232,9 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
                                                                                     # milestones take the height
     if t in FLEX:
         return oh + MIN_H[t], oh + MIN_H[t] + 0.8, 99.0
+    if t == "stats" and _visual_stats(part):
+        nat = stats_visual_h(part, iw)
+        return oh + nat, oh + nat, oh + nat * 1.4
     if t == "stats":
         P = stats_plan(_stat_items(part), iw, LOOKS[look]["card"], up=bump)
         return oh + P["total"], oh + P["total"], oh + P["total"] * (STAT_GROW if LOOKS[look]["card"] else 3.0)
@@ -1254,6 +1383,51 @@ def _compose_one(parts, lay, look, top, bottom):
     return out, over_all, empty / (H * (R.RIGHT - R.LEFT))
 
 
+# Exhibits that read across: a Mekko (its columns carry names, totals and a legend), a waterfall of many steps, a
+# Gantt, a timeline of five or more milestones. p3 battery: a Mekko in a half or two-thirds column came out with
+# slivers and "Nort/h Africa", a half-width roadmap broke words. The composer gives them the full width when the
+# slide fits that way, and otherwise the widest column it can.
+WIDE_STEPS = 6
+WIDE_OVER = 0.6           # inches of words a wider exhibit may push to the notes rather than sit in a third column
+
+
+def wide_part(p) -> bool:
+    if not isinstance(p, dict):
+        return False
+    t = p.get("type")
+    if t == "gantt":
+        return True
+    if t == "timeline":
+        return len(p.get("milestones") or p.get("items") or []) >= 5
+    if t == "chart":
+        c = _chart_of(p)
+        kind = str(c.get("kind") or "").lower()
+        if kind in ("marimekko", "mekko"):
+            return True
+        if kind == "waterfall":
+            return len(c.get("categories") or []) >= WIDE_STEPS
+    return False
+
+
+def _compose_wide(parts, wi, look, top, bottom):
+    """The wide exhibit across the full width on top; the other parts side by side in one row under it (each at its
+    natural height). None when the exhibit would get less than its minimum height."""
+    rest = [j for j in range(len(parts)) if j != wi]
+    if not rest or len(rest) > 3:
+        return None
+    lay2 = {1: "full", 2: "halves", 3: "thirds"}[len(rest)]
+    widths = [r[2] for r in regions(lay2, top, bottom)]
+    row = max(measure(parts[j], w, look)[1] for j, w in zip(rest, widths))
+    H = bottom - top
+    h = H - row - GAP
+    if h < measure(parts[wi], R.RIGHT - R.LEFT, look)[0] - 0.01:
+        return None
+    sub, over, empty = _compose_one([parts[j] for j in rest], lay2, look, top + h + GAP, bottom)
+    x0 = R.LEFT
+    placed = [(wi, (x0, top, R.RIGHT - R.LEFT, h), parts[wi])] + [(rest[j], b, p) for j, b, p in sub]
+    return placed, over, empty * (bottom - top - h - GAP) / H
+
+
 def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dict]]:
     """The slide's parts as one composition: each column of the layout stacks its parts at one gap; text, tables and
     figures take their natural height (stepping up the type scale while the column has room); exhibits take the
@@ -1270,6 +1444,24 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
     best = None
     tbl_w = lambda pl: min([b[2] for j, b, p in pl if p.get("type") == "table"] or [99.0])   # noqa: E731
     tw0 = None
+    wi = next((j for j, p in enumerate(parts) if wide_part(p)), None)
+    scored: list = []
+    full_w = R.RIGHT - R.LEFT
+    wide_w = lambda pl: next((b[2] for j, b, p in pl if j == wi), full_w)   # noqa: E731
+    if wi is not None and k > 1 and not any(p.get("type") == "table" for p in parts):
+        cands = []
+        for cand in ("full", "halves_v"):              # stacked across the full width, or the exhibit on top
+            if LAYOUTS[cand] <= k:
+                cands.append(_compose_one(parts, cand, look, top, bottom))
+        got = _compose_wide(parts, wi, look, top, bottom)
+        if got:
+            cands.append(got)
+        fits = [c for c in cands if c[1] <= 0.01]
+        if fits:
+            placed = min(fits, key=lambda c: c[2])[0]
+            if wide_w(_compose_one(parts, lay, look, top, bottom)[0]) < full_w - 0.01:
+                _note(s, f"layout '{lay}' changed: the {parts[wi].get('type')} takes the full width")
+            return placed
     for cand in [lay] + [c for c in ALTERNATIVES.get(k, []) if c != lay]:
         if LAYOUTS[cand] > k:
             continue
@@ -1281,14 +1473,21 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
         if cand == lay and over <= 0.01 and (s or {}).get("_keep_layout"):
             return placed                                  # a diagram beside its argument stays beside it (a flat,
                                                            # full-width diagram above short text read worse)
-        if cand == lay and over <= 0.01 and (any(p.get("type") == "table" for p in parts) or empty <= KEEP_EMPTY):
+        if cand == lay and over <= 0.01 and (any(p.get("type") == "table" for p in parts) or empty <= KEEP_EMPTY) \
+                and (wi is None or wide_w(placed) >= full_w * 0.66 - 0.01):
             return placed                                  # the asked-for layout fits (and fills): keep it; a table
                                                            # is never moved into a narrower column for fill alone
                                                            # (but a layout that overflows is never kept: its callout
                                                            # was crushed into the footer, real-path build)
         score = 10 * over + empty + (0 if cand == lay else 0.06)
+        if wi is not None:                                 # a wide exhibit: the wider its column, the better
+            score += 0.6 * (1 - wide_w(placed) / full_w)
+            scored.append((score, cand, placed, over))
         if best is None or score < best[0] - 1e-9:
             best = (score, cand, placed)
+    roomy = [c for c in scored if wide_w(c[2]) >= 0.45 * full_w and c[3] <= WIDE_OVER]
+    if wi is not None and roomy and wide_w(best[2]) < 0.45 * full_w:
+        best = min(roomy, key=lambda c: c[0])[:3]          # never a third-width Mekko when a wider one nearly fits
     if best[1] != lay:
         _note(s, f"layout '{lay}' changed to '{best[1]}': the parts fit it better (no overflow, less empty space)")
     return best[2]
@@ -1312,6 +1511,11 @@ def words_only_to_argument(s: dict) -> dict | None:
                 band.insert(0, {"text": _txt(p.get("lead") or p.get("text")), "prov": p.get("prov")})
             continue
         lead = p.get("lead") or p.get("heading") or p.get("title") or ""
+        head = _txt(p.get("heading") or "").strip()
+        if head and p.get("lead") and head.lower() not in _txt(p["lead"]).lower():
+            # the heading is part of what the block says: "CEO" over "Sara" kept only "Sara", and the team slide
+            # lost every role (p3 battery)
+            lead = f"**{head}: {_txt(p['lead']).replace('**', '').strip()}**"
         bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in p.get("bullets") or []]
         if p.get("text"):
             bullets.insert(0, {"text": _txt(p["text"]), "prov": p.get("prov")})
@@ -1530,6 +1734,9 @@ def grid_fallback(s: dict) -> dict:
             if st["items"]:
                 keep.append({"type": "stats", "heading": p.get("heading"), "items": st["items"]})
                 continue
+            _note(s, f"part {i}: a chart that could not be drawn was left out ({'; '.join(part_errors(p, i))})")
+            continue                                       # its strings as bullets read "2025 / 2032 / Provider
+                                                           # revenue / arrow" (p3 battery): never a list of its keys
         words = _strings(p, [])
         if p.get("heading") and words and words[0] == p["heading"]:
             words = words[1:]

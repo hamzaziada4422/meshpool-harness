@@ -132,13 +132,14 @@ def test_a_plan_limit_that_resets_soon_is_waited_for(tmp_path, monkeypatch):
         a._chat(dict(TURN))
 
 
-# ---------- the app picks the task up by itself ----------------------------------------------------------------------
+# ---------- an unattended run (a scheduled task) picks the task up by itself ------------------------------------------
 
-def _session():
+def _session(scheduled=True):
     s = A.Session.__new__(A.Session)
     s.events, s.lock, s.goal, s.id, s.queue, s._stop_req = [], threading.Lock(), "", "test-resume", [], False
     s.emit = lambda ev: s.events.append(ev)
     s.agent = type("Ag", (), {"_stop": False})()
+    s.scheduled = {"id": "task-1"} if scheduled else None
     return s
 
 
@@ -192,3 +193,54 @@ def test_stop_or_a_message_during_the_wait_takes_over(monkeypatch):
     threading.Timer(0.3, lambda: setattr(s, "_stop_req", True)).start()
     t0 = time.time()
     assert s._resume_next(_turn(s, BUSY)) is None and time.time() - t0 < 2
+
+
+# ---------- audit 0.0.23, N2: a chat someone is in stops at the error -------------------------------------------------
+
+DOWN = {"type": "error", "text": "Can't reach 127.0.0.1:8913. It did not answer for 3 min. Try again, or switch to "
+                                 "another provider in Settings. (connection refused)", "again": True, "settings": True}
+
+
+def test_a_chat_someone_is_in_is_not_requeued_after_the_error_they_saw(monkeypatch):
+    monkeypatch.setattr(A, "RESUME_WAIT_S", 0.01)
+    monkeypatch.delenv("MESHPOOL_HEADLESS", raising=False)
+    s = _session(scheduled=False)
+    for err in (DOWN, BUSY):
+        n = len(s.events)
+        assert s._resume_next(_turn(s, err)) is None
+        assert not any("Picking the task up again" in (e.get("text") or "") for e in s.events[n:])
+    assert getattr(s, "_resume_n", 0) == 0
+
+
+def test_a_scheduled_run_still_retries_and_says_what_the_outage_is(monkeypatch):
+    monkeypatch.setattr(A, "RESUME_WAIT_S", 0.01)
+    s = _session()
+    assert s._resume_next(_turn(s, DOWN)) == (A.RESUME_NEXT, [])
+    line = s.events[-1]["text"]
+    assert line.startswith("Can't reach 127.0.0.1:8913: the connection was refused. Picking the task up again")
+    assert "rate limit" not in line
+    s._resume_n = 0
+    assert s._resume_next(_turn(s, BUSY)) == (A.RESUME_NEXT, [])
+    assert s.events[-1]["text"].startswith("The model is rate limited right now.")
+
+
+def test_outage_words():
+    assert A.outage_words("Can't reach llm.meshpool.ai. It did not answer for 3 min.") == \
+        "Can't reach llm.meshpool.ai: it did not answer in time"
+    assert A.outage_words("Couldn't reach the model endpoint (api.x.com). getaddrinfo ENOTFOUND") == \
+        "Can't reach api.x.com: its address could not be found"
+    assert A.outage_words("HTTP 503 from the model service") == "The model service is having problems right now"
+    assert A.outage_words("Couldn't reach the model, even after waiting") == "Can't reach the model endpoint"
+    for t in ("HTTP 429: too many requests", "Error code: 429 - rate_limit_error"):
+        assert A.outage_words(t) == "The model is rate limited right now"
+
+
+def test_a_turn_that_ends_on_a_rate_limit_offers_try_again(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_RATE_LIMIT_WAIT_S", "0")
+    ev = []
+    a = Agent(str(tmp_path), mode="auto", emit=ev.append)
+    a._sleep = lambda s: None
+    a._post, _ = _limited(10 ** 6)
+    a.send("build the report")
+    err = [e for e in ev if e["type"] == "error"][-1]
+    assert err.get("again") is True                          # the one stop point has Try again (N2)

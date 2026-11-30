@@ -44,6 +44,7 @@ def test_recovered_error_does_not_auto_resume():
 
 def test_turn_ending_on_net_error_still_resumes():
     s = _session()
+    s.scheduled = {"id": "t1"}                       # unattended: a chat someone is in stops at the error (N2)
     assert s._resume_next(_turn(s, {"type": "assistant", "text": "partial"}, BUSY)) == (A.RESUME_NEXT, [])
 
 

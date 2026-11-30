@@ -7,6 +7,15 @@ done, what was learned, what is left). The other is built by rules from the log 
 call fails or leaves something out: the files touched, the commands run with their exit codes, and the plan as it stood.
 
 Nothing is ever dropped silently: a status line says what happened, and the full history stays in the saved chat.
+
+A long task is compacted again and again. Following the OpenHands SDK's rolling summarizing condenser
+(openhands-sdk 1.21, context/condenser/llm_summarizing_condenser.py and its summarizing prompt, MIT), each new note is
+written from the previous note in full plus the steps since, and keeps a state that rolls forward: the user's
+requirements, the plan with its item ids and statuses, what is done and pending, the code state, the tests and their
+errors. The log facts roll forward too (every file changed since the start, the commands counted from the start, the
+failures and the plan), and when the summary call fails it is tried again on a smaller log, then the previous summary is
+kept rather than lost. Before this, the previous note reached the next summary cut to 1,200 characters and its log facts
+were dropped, so after a few compactions the early files, decisions and errors were gone.
 """
 from __future__ import annotations
 
@@ -18,10 +27,30 @@ from pathlib import Path
 KEEP_RECENT = 10                 # messages kept word for word at the end
 MAX_LOG = 60_000                 # characters of older steps shown to the summariser
 MAX_NOTE = 12_000                # characters of summary kept
+# The note prompt of 0.0.23, the default: measured on a long task (3 compactions, $0.029). The rolling prompt below
+# (the previous note in full, more headings) took 7 compactions and $0.047 in its first version; its fix is not
+# measured yet, so it is on only with MH_ROLLING_SUMMARY=1. The rule-based facts roll forward either way.
+SYSTEM_SHORT = ("You write a handoff note for an AI agent that will continue a long task after its earlier messages are "
+                "removed to save space. Use only facts in the log. Plain sentences, no flattery, no em dashes. Keep exact "
+                "file paths, names, numbers, error messages and decisions. Use these headings: Done, Learned (facts, "
+                "constraints, user preferences), Problems still open, Next steps. Under 700 words.")
 SYSTEM = ("You write a handoff note for an AI agent that will continue a long task after its earlier messages are "
-          "removed to save space. Use only facts in the log. Plain sentences, no flattery, no em dashes. Keep exact "
-          "file paths, names, numbers, error messages and decisions. Use these headings: Done, Learned (facts, "
-          "constraints, user preferences), Problems still open, Next steps. Under 700 words.")
+          "removed to save space. Use only facts in the log and in the previous note. Plain sentences, no flattery, "
+          "no em dashes. Keep exact file paths, names, numbers, error messages and decisions. Everything in the "
+          "previous note that is still true stays in the new one. The user's task is kept word for word above the note: "
+          "do not repeat it. Use these headings, leaving out any that do not apply, and keep each to what the next "
+          "steps need: Requirements added later (clarifications the user gave after the task), Plan (each item with "
+          "its id and status, exactly as written), Done, Pending, Code state (files, functions, data structures), "
+          "Tests (failing cases, exact errors), Learned (facts, constraints, user preferences), Problems still open, "
+          "Next steps. Under 700 words.")
+MARK = "[Earlier steps of this task were summarized"
+
+
+def rolling() -> bool:
+    """The rolling model summary (previous note in full, the longer prompt): off until it is measured."""
+    return os.environ.get("MH_ROLLING_SUMMARY", "0") == "1"
+
+_FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ")
 
 
 def split(messages: list, keep_recent: int = KEEP_RECENT, min_middle: int = 5):
@@ -79,10 +108,42 @@ def render(middle: list, max_log: int = MAX_LOG) -> str:
     return log
 
 
-def rule_notes(middle: list) -> str:
-    """Facts read straight from the log: no model, so they are always right."""
+def previous_note(middle: list) -> str:
+    """The handoff note an earlier compaction left in these steps (the newest one), or ""."""
+    for m in reversed(middle):
+        if m.get("role") == "user" and _text(m.get("content")).startswith(MARK):
+            return _text(m.get("content"))
+    return ""
+
+
+def note_parts(note: str) -> tuple[str, dict]:
+    """(the written summary, {fact heading: line}) of an earlier note."""
+    written, facts = [], {}
+    for line in note.splitlines()[1:]:
+        if line.startswith("[The goal of this chat") or line.startswith("[End of summary"):
+            break
+        head = next((h for h in _FACT_HEADS if line.startswith(h)), None)
+        if head:
+            facts[head] = line[len(head):]
+        elif not facts and not line.startswith("(The summary could not be written"):
+            written.append(line)
+    return "\n".join(written).strip(), facts
+
+
+def rule_notes(middle: list, previous: str = "") -> str:
+    """Facts read straight from the log: no model, so they are always right. previous: the note an earlier compaction
+    wrote, whose facts carry on (the files changed and commands run since the start, its failures and its plan)."""
     files: list[str] = []
     cmds: list[tuple[str, str]] = []
+    old = note_parts(previous)[1] if previous else {}
+    for p in (old.get("Files changed: ") or "").split(", "):
+        p = re.sub(r" \(\+\d+ more\)$", "", p).strip()
+        if p and p not in files:
+            files.append(p)
+    try:
+        old_n = int(re.match(r"(\d+)", old.get("Commands run: ") or "").group(1))
+    except (AttributeError, ValueError):
+        old_n = 0
     results = {m.get("tool_call_id"): _text(m.get("content")) for m in middle if m.get("role") == "tool"}
     todo = ""
     for m in middle:
@@ -122,14 +183,21 @@ def rule_notes(middle: list) -> str:
                 todo = json.dumps(args.get("todos") if "todos" in args else args, ensure_ascii=False)[:1500]
     parts = []
     if files:
-        parts.append("Files changed: " + ", ".join(files[:40]) + (f" (+{len(files) - 40} more)" if len(files) > 40 else ""))
+        parts.append("Files changed: " + ", ".join(files[:60]) + (f" (+{len(files) - 60} more)" if len(files) > 60 else ""))
     if cmds:
         bad = [c for c in cmds if c[1] not in ("0", "?")]
-        parts.append("Commands run: " + str(len(cmds)) + ". Last: " + "; ".join(f"{c} (exit {e})" for c, e in cmds[-6:]))
+        parts.append("Commands run: " + str(old_n + len(cmds)) + ". Last: "
+                     + "; ".join(f"{c} (exit {e})" for c, e in cmds[-6:]))
         if bad:
             parts.append("Commands that failed: " + "; ".join(f"{c} (exit {e})" for c, e in bad[-5:]))
-    if todo:
-        parts.append("Plan at that point: " + todo)
+        elif old.get("Commands that failed: "):
+            parts.append("Commands that failed: " + old["Commands that failed: "])
+    elif old.get("Commands run: "):
+        parts.append("Commands run: " + old["Commands run: "])
+        if old.get("Commands that failed: "):
+            parts.append("Commands that failed: " + old["Commands that failed: "])
+    if todo or old.get("Plan at that point: "):
+        parts.append("Plan at that point: " + (todo or old["Plan at that point: "]))
     return "\n".join(parts)
 
 
@@ -146,11 +214,24 @@ def budgets(win: int | None) -> dict:
 
 
 def summarize(middle: list, task: str, client=None, model: str | None = None, win: int | None = None,
-              focus: str = "") -> str:
-    """The note's model-written part. "" when no model can be reached (the rule-based part still goes in)."""
+              focus: str = "", previous: str = "") -> str:
+    """The note's model-written part. "" when no model can be reached (the rule-based part still goes in). previous:
+    the summary an earlier compaction wrote, given in full so its facts roll forward. A failed call is tried again on a
+    smaller log (a summary call can itself be too long for the model), as OpenHands' hard context reset does."""
     if os.environ.get("MH_COMPACT_MODEL", "1") == "0":
         return ""
     b = budgets(win)
+    steps = [m for m in middle if not (m.get("role") == "user" and _text(m.get("content")).startswith(MARK))]
+    size = len(render(steps, b["max_log"]))
+    for scale in (1.0, 0.5, 0.25):
+        got = _summarize_once(steps, task, client, model, b, focus, previous[:b["note"]], max(1500, int(size * scale)))
+        if got is not None:
+            return got
+    return ""
+
+
+def _summarize_once(steps: list, task: str, client, model, b: dict, focus: str, previous: str, max_log: int):
+    """One summary call; None when it failed (an exception), "" when the model wrote nothing."""
     try:
         if client is None:
             from meshpool_harness.core.client import LiveClient
@@ -163,17 +244,21 @@ def summarize(middle: list, task: str, client=None, model: str | None = None, wi
                 own = Path(own).expanduser().read_text(encoding="utf-8", errors="replace").strip()[:6000]
             except OSError:
                 own = ""
-        system = (own[:6000] + "\n\nUse only facts in the log. " + words) if own else SYSTEM.replace("Under 700 words.", words)
+        base = SYSTEM if rolling() else SYSTEM_SHORT
+        system = (own[:6000] + "\n\nUse only facts in the log. " + words) if own else base.replace("Under 700 words.", words)
         r = client.chat(model=model, messages=[
             {"role": "system", "content": system},
-            {"role": "user", "content": f"The task:\n{task[:b['task']]}\n\nThe log of earlier steps:\n"
-                                        f"{render(middle, b['max_log'])}"
+            {"role": "user", "content": f"The task:\n{task[:b['task']]}\n\n"
+                                        + (f"The note written at the last compaction (everything in it that is still "
+                                           f"true stays in the new note):\n{previous}\n\n" if previous else "")
+                                        + "The log of the steps since:\n"
+                                        f"{render(steps, max_log)}"
                                         + (f"\n\nThe user asked this summary to keep, in full detail: {focus[:1000]}"
                                            if focus else "")}],
             max_tokens=b["reply"], temperature=0.1, task_id="compact", role="worker")
         return (r["choices"][0]["message"].get("content") or "").strip()[:b["note"]]
     except Exception:  # noqa: BLE001 - a failed summary must never stop the task
-        return ""
+        return None
 
 
 def compact_history(messages: list, client=None, model: str | None = None, keep_recent: int | None = None,
@@ -188,8 +273,12 @@ def compact_history(messages: list, client=None, model: str | None = None, keep_
         return None
     head, middle, tail = parts
     task = _text(head[-1].get("content")) if head[-1].get("role") == "user" else ""
-    written = summarize(middle, task, client, model, win, focus)
-    rules = rule_notes(middle)
+    prev = previous_note(middle)
+    prev_written = note_parts(prev)[0] if prev else ""
+    written = summarize(middle, task, client, model, win, focus, prev_written if rolling() else "")
+    if not written and prev_written:           # the new summary failed: the earlier one is kept, never lost
+        written = prev_written + "\n(Steps after this summary are covered only by the log facts below.)"
+    rules = rule_notes(middle, prev)
     if win and win < 100_000:
         rules = rules[:max(300, b["note"] // 2)]
     note = ("[Earlier steps of this task were summarized to save space. The summary and the log facts below are "

@@ -33,6 +33,8 @@ pptx:
     max_bottom_share_by_density:  # the renderer first grows exhibits, then type, then the rhythm, so what is left is
       present: 0.25             # missing substance, sent back to the writer with the facts the deck has not used)
     bottom_exempt: [cover, section_divider, agenda, appendix_divider, end, closing, next_steps]
+    max_column_blank: 0.55      # lopsided: a third of the body blank under this share while a column beside it
+                                # runs to the foot (a lone takeaway beside a full-height diagram)
     body_top_in: 1.55           # forge body band for the thin check: under the title block, down to the source rule
     foot_rule_in: 7.02
   bookends:                     # P16: opening/closing slides the brief asks for
@@ -73,6 +75,7 @@ pptx:
     min_dense_pt: 10            # dense archetypes: the reference sets matrix and heat-table body at 10 pt
     dense_archetypes: [challenge_matrix, text_matrix, table_focus, table_highlight, exhibit_argument, grid,
                        risk_matrix, matrix_3x3, gantt, issue_tree, org_chart, cycle, hub_spoke, pyramid, funnel,
+                       market_sizing, tam_sam_som, venn,
                        library, layout, cases]
                                 # diagram archetypes draw a grid part (diagrams/): their labels take the grid's floor
     overflow_tolerance_in: 0.04
@@ -99,7 +102,8 @@ pptx:
     allowed_sets: [lucide, tabler, tabler-filled, phosphor, phosphor-light, phosphor-thin, phosphor-bold, phosphor-fill,
                    phosphor-duotone, iconoir, iconoir-solid, heroicons, heroicons-solid, bootstrap, bootstrap-fill,
                    material, material-fill, material-rounded, material-rounded-fill, material-sharp,
-                   material-sharp-fill, carbon]   # engines/icons SETS; one set per deck
+                   material-sharp-fill, carbon, library]   # engines/icons SETS; one set per deck. library: an SVG
+                                     # from the user's slide library, drawn as a native shape in a theme colour
     forbid_gradients: true
     forbid_decorative_lines: true    # diagonal or heavy (>1.5pt) unconnected lines; axis-aligned hairlines are structure
     max_rule_weight_pt: 1.5
@@ -152,6 +156,9 @@ pptx:
       hub_spoke: 110
       pyramid: 100
       funnel: 90
+      market_sizing: 125        # three tiers, each a name, a value, a share and a basis line, plus the side column
+      tam_sam_som: 125
+      venn: 80                  # 2-3 sets of a title and a short line, the overlap's title
       cases: 80
       library: 120              # a library layout: its slot texts plus the side column
       layout: 120               # a built-in layout: its slot texts plus the side column
@@ -198,6 +205,9 @@ pptx:
           hub_spoke: 95
           pyramid: 85
           funnel: 75
+          market_sizing: 110
+          tam_sam_som: 110
+          venn: 70
           cases: 70
           library: 100
           layout: 100
@@ -243,6 +253,9 @@ pptx:
           hub_spoke: 60
           pyramid: 55
           funnel: 50
+          market_sizing: 80
+          tam_sam_som: 80
+          venn: 45
           cases: 45
           library: 60
           layout: 60

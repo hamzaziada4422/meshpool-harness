@@ -32,8 +32,10 @@ _STRONG = {
 }
 # A general word: counts when the message asks for something to be made.
 _WEAK = {
-    "presentation": r"decks?|slides?|presentations?",
-    "document": r"documents?|doc|memos?|reports?|proposals?|one[- ]pagers?|briefs?|letters?|white ?papers?",
+    # "an exhibit" is a consulting slide; "Exhibit B to the agreement" is part of a contract, not a slide
+    "presentation": r"decks?|slides?|presentations?|exhibits?(?!\s+(?:[a-h]|\d{1,2}|[ivx]+|to)\b)",
+    "document": r"documents?|doc|memos?|reports?|proposals?|one[- ]pagers?|one[- ]page (?:summary|summaries|brief|"
+                r"briefs|overview)|briefs?|letters?|white ?papers?",
     "spreadsheet": r"spreadsheets?|workbooks?|financial models?|trackers?",
     "pdf": r"",
 }
@@ -127,7 +129,7 @@ def labels(caps) -> str:
     return " and ".join(names) if len(names) < 3 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-EDIT_NOTE = (SEP + "[Meshpool] To change a file that exists, use edit_office_file (it keeps the formatting and "
+EDIT_NOTE = (SEP + "[meshpool] To change a file that exists, use edit_office_file (it keeps the formatting and "
              "formulas), add_slides for new slides in an existing deck, or edit it directly with openpyxl, "
              "python-docx or python-pptx. Do not rebuild it with "
              "make_spreadsheet, make_deck or office_task.")
@@ -135,7 +137,7 @@ EDIT_NOTE = (SEP + "[Meshpool] To change a file that exists, use edit_office_fil
 
 # The same for office direct (a lean Work chat), where edit_office_file and the engines are not offered: SpreadsheetBench
 # on 38f57ffb, sb-374-31 got EDIT_NOTE, which named tools the turn did not have.
-EDIT_NOTE_DIRECT = (SEP + "[Meshpool] Change the existing file in place with openpyxl, python-docx or python-pptx, "
+EDIT_NOTE_DIRECT = (SEP + "[meshpool] Change the existing file in place with openpyxl, python-docx or python-pptx, "
                     "keeping its sheets, styles and formulas, and do exactly what was asked to every row or cell it "
                     "applies to. Keep the years, dates and labels the request names as literal values in formulas: "
                     "never put TODAY(), NOW() or YEAR(TODAY()) in place of a year it states. "
@@ -154,7 +156,22 @@ DIRECT = {
 }
 
 
-def note(caps, harness: dict | None = None, direct: bool = False) -> str:
+def one_slide_note(asked: str) -> str:
+    """For a message that asks for one slide ("Make a timeline slide of ..."): the deck is that slide alone. p3
+    battery: the agent passed slides 2 "title + the slide", and the user got a cover, the slide and a closing page."""
+    try:
+        from meshpool_harness.office_intent import _ONE_SLIDE
+        from engines.forge.brief import one_slide
+    except Exception:  # noqa: BLE001 - engines not shipped
+        return ""
+    t = str(asked or "").split(SEP)[0]
+    if not (_ONE_SLIDE.search(t) and one_slide(t)):
+        return ""
+    return (" The user asks for one slide: call make_deck with slides 1. That one slide is the whole file, with no "
+            "cover, agenda or closing slide.")
+
+
+def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:
     """The hidden note that goes with a message asking for a file: the agent can make it, with which tools, and must
     not answer that it cannot. direct: the agent writes the file itself (office direct), so the note names the
     library, not an engine tool it may not have (office3 xlsx_budget: 27 calls spent looking for make_spreadsheet)."""
@@ -163,24 +180,30 @@ def note(caps, harness: dict | None = None, direct: bool = False) -> str:
     caps = [c for c in caps if c in CAPS]
     if not caps:
         return ""
+    # Release report, Nov 2026: "Make a slide that shows the TAM, SAM, and SOM" came back as a PNG drawn with Python,
+    # with overlapping and gray text no check could see. A slide is a .pptx; a picture only when the user asks for one.
+    pic = (" A slide or deck is a .pptx, never a picture drawn with code (PIL, matplotlib, HTML). If the user asks "
+           "for an image of it, make the .pptx first, then export it with convert_document.") \
+        if "presentation" in caps else ""
     if direct:
         how = "; ".join(f"{CAPS[c][0]}: {DIRECT[c]}" for c in caps)
-        return (SEP + f"[Meshpool] The user asks for {labels(caps)}. Write "
+        return (SEP + f"[meshpool] The user asks for {labels(caps)}. Write "
                 + ("these files" if len(caps) > 1 else "this file")
                 + f" yourself ({how}) in the project folder under the exact name the user gave, check it once "
                 "(reopen it; recalculate through LibreOffice headless only when computed values are asked for) "
                 "and say where it is. Do not answer that "
                 "you cannot, or hand over code to paste. For open details pick sensible defaults and say which. Fix "
-                "real defects only. If the message does not ask for a new file, ignore this note.")
+                "real defects only." + pic + " If the message does not ask for a new file, ignore this note.")
     how = "; ".join(f"{CAPS[c][0]}: {CAPS[c][1]}" for c in caps)
-    return (SEP + f"[Meshpool] The user asks for {labels(caps)}. Make "
+    return (SEP + f"[meshpool] The user asks for {labels(caps)}. Make "
             + ("these files" if len(caps) > 1 else "this file")
             + f" with the office tools ({how}), save in the project folder under the name the user gave, check it, "
             "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "
             "the recommended defaults (make_deck: brief_ok=true; make_deck and make_spreadsheet: save_as with the "
             "user's file name) and say which; ask at most one question, only if "
-            "it changes the whole file. Fix real defects only; rebuild at most once. If the message does not ask "
-            "for a new file, ignore this note.")
+            "it changes the whole file. Fix real defects only; rebuild at most once." + pic
+            + (one_slide_note(asked) if "presentation" in caps else "") + " If the message does "
+            "not ask for a new file, ignore this note.")
 
 
 def pick(caps, current: str, ranked: list[str], ready: dict) -> str | None:

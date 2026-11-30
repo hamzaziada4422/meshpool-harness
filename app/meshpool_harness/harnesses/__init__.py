@@ -35,7 +35,8 @@ AUTO = {"id": "meshpool-auto", "name": "meshpool auto", "mode": "any", "type": "
 # The official Codex agent, over the Agent Client Protocol. It is a harness (which agent runs); the provider of the
 # thread's model decides the credentials it runs on (see credentials() below).
 CODEX_ACP = "@agentclientprotocol/codex-acp@2.6.0"
-NODE_NOTE = "It needs Node.js: install it first (the meshpool app does not include this agent)."
+NODE_NOTE = ("It installs on first use and needs Node.js: install it first (the meshpool app brings its own "
+             "Node.js).")
 # Codex: the same official agent on the Meshpool key, another API key (its own config in the Meshpool data folder
 # points it at that endpoint) or the user's ChatGPT sign-in (Codex's own login in ~/.codex).
 CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models": "meshpool", "login": "codex",
@@ -75,8 +76,40 @@ CLAUDE_AGENT = {"id": "claude-agent", "name": "Claude Code", "mode": "code", "ty
                 "tagline": "Anthropic's coding agent, on your own Claude Code sign-in",
                 "description": ("Anthropic's Claude Code agent, started the way you run it in a terminal: it uses "
                                 "the Claude Code sign-in already on this computer, never an API key from meshpool.")}
+# OpenHands: the open-source agent for long software-engineering and research tasks, over ACP (`openhands acp`). The
+# pinned CLI (MIT; it brings the OpenHands SDK) installs on first use with uvx, on Python 3.12, with its dependencies
+# as published up to OPENHANDS_EXCLUDE_NEWER, so nothing floats. openhands_launch.py starts it (see there why).
+OPENHANDS_PKG = "openhands==1.16.0"
+OPENHANDS_EXCLUDE_NEWER = "2026-11-14"
+UV_NOTE = ("It installs on first use and needs uv (docs.astral.sh/uv): install it first (the meshpool app brings its "
+           "own uv).")
+OPENHANDS = {"id": "openhands", "name": "OpenHands", "mode": "code", "type": "acp", "models": "meshpool",
+             "command": "uvx", "args": ["--exclude-newer", OPENHANDS_EXCLUDE_NEWER, "--from", OPENHANDS_PKG,
+                                        "python", "-I", str(Path(__file__).with_name("openhands_launch.py")), "acp"],
+             "share_mcp": True, "install": UV_NOTE, "prepare": "openhands",
+             # OpenHands asks before every action (its always-ask mode) whatever the meshpool setting: meshpool then
+             # applies Ask, Accept edits, Full access and Plan to each action itself, as for the other agents, and its
+             # slide and open-file guards still see every command.
+             "modes": {"ask": "always-ask", "edits": "always-ask", "auto": "always-ask"},
+             # its permission request names no action ("Confirm Agent Actions"): the pending tool calls are the request
+             "batch_permission": True,
+             # its "Always proceed" turns asking off inside OpenHands for good; meshpool keeps that choice itself
+             "option_map": {"always_proceed": "accept"}, "hide_options": ["risk_based"],
+             # the model is read from its settings file when a session opens (session/set_model does nothing)
+             "model_in_config": True,
+             # a sub-agent's steps are not streamed: a quiet turn is not a hung one for 20 minutes (MH_ACP_IDLE_S wins)
+             "idle_s": 1200,
+             # an engine meshpool runs for long coding tasks (Auto, where measured better), not an agent in the
+             # pickers; `meshpool -p --agent openhands` still names it
+             "engine": True, "hidden": True,
+             "engine_line": "Working on this with the OpenHands engine.",
+             "start_line": "Starting the OpenHands engine. The first time, it downloads itself once (about a minute).",
+             "tagline": "Long software-engineering and research tasks",
+             "description": ("OpenHands, the open-source agent for long software-engineering and research tasks, on "
+                             "your meshpool key, another API key or your ChatGPT sign-in. It installs on first use. "
+                             "Uses your connected apps and skills.")}
 RESERVED = {"meshpool-code", "meshpool-work", "hermes", "pi", "meshpool-auto", "codex", "opencode", "claude-agent",
-            *LEGACY}
+            "openhands", *LEGACY}
 ID_RE = r"[A-Za-z0-9_.-]{1,60}"
 HERMES_NOTE = ("Best for ongoing work where memory matters: Hermes remembers what it learns across chats, uses "
                "the web, files and terminal, and makes Office files.")
@@ -239,6 +272,69 @@ def prepare_opencode(model: str | None = None, chat: str = "") -> dict:
     return {**env, "OPENCODE_CONFIG": str(path)}
 
 
+def openhands_home() -> Path:
+    return C.home() / "openhands"
+
+
+OH_EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "xhigh", "off": "none",
+             "none": "none"}
+
+
+def openhands_settings(model: str, base: str, effort: str = "") -> dict:
+    """OpenHands' agent_settings.json for one chat: its default CLI agent (terminal, file editor, task tracker, sub-
+    agents) on the given LiteLLM model and endpoint, with the summarizing condenser that keeps a long task inside the
+    model's context. No key: LiteLLM reads it from the environment (OPENAI_API_KEY or ANTHROPIC_API_KEY)."""
+    llm = {"model": model, "api_key": None, "base_url": base, "usage_id": "agent", "num_retries": 6}
+    if OH_EFFORT.get((effort or "").lower()):
+        llm["reasoning_effort"] = OH_EFFORT[effort.lower()]
+    return {"llm": llm,
+            "tools": [{"name": n, "params": {}} for n in ("terminal", "file_editor", "task_tracker", "task_tool_set")],
+            "system_prompt_kwargs": {"cli_mode": True},
+            "condenser": {"kind": "LLMSummarizingCondenser", "llm": dict(llm, usage_id="condenser"), "max_size": 80,
+                          "keep_first": 4},
+            "kind": "Agent"}
+
+
+def prepare_openhands(model: str | None = None, chat: str = "", effort: str = "") -> dict:
+    """Point OpenHands at the thread's provider and model. Its ACP server reads only its settings file (never the
+    LLM_* variables), so each chat gets a folder of its own (OPENHANDS_PERSISTENCE_DIR) with agent_settings.json;
+    the conversations of every chat share one folder, so a restarted agent reopens its session. The key stays in the
+    environment, never in the file. Returns the environment the process starts with."""
+    from meshpool_harness import providers as PV
+    prov = PV.for_harness("openhands", model or os.environ.get("MH_MODEL")) or "key"
+    p_, bare = PV.split(model or os.environ.get("MH_MODEL") or "")
+    env = {}
+    if prov == "chatgpt":
+        from meshpool_harness.core import chatgpt_relay
+        if not (p_ == prov and bare):
+            from meshpool_harness.core import chatgpt as CG
+            bare = CG.default_model()
+        relay = chatgpt_relay.env()             # the relay holds the sign-in; OpenHands only sees its address and token
+        base, key, lm = relay["MESHPOOL_CHATGPT_RELAY_URL"], relay["MESHPOOL_CHATGPT_RELAY_KEY"], "openai/" + bare
+        key_var = "OPENAI_API_KEY"
+    else:
+        bare = bare if p_ == prov and bare else PV.DEFAULT_MODEL   # a ChatGPT model never goes to the key endpoint
+        base, key = PV.agent_endpoint("key")     # the key endpoint, or the local relay (Azure)
+        if PV.key_wire() == "anthropic" and base == PV.key_base():
+            # LiteLLM's Anthropic route adds /v1/messages itself
+            base, lm, key_var = re.sub(r"/v1/?$", "", base.rstrip("/")), "anthropic/" + bare, "ANTHROPIC_API_KEY"
+        else:
+            lm, key_var = "openai/" + bare, "OPENAI_API_KEY"
+    env[key_var] = key or "none"                # LiteLLM wants a key even for an endpoint that takes none
+    home = openhands_home()
+    d = _chat_dir(home, chat) if chat else home / "default"
+    d.mkdir(parents=True, exist_ok=True)
+    from meshpool_harness import fsio
+    fsio.atomic_write_text(d / "agent_settings.json", json.dumps(openhands_settings(lm, base, effort), indent=1),
+                           fsync=False)
+    (home / "conversations").mkdir(parents=True, exist_ok=True)
+    env.update({"OPENHANDS_PERSISTENCE_DIR": str(d), "OPENHANDS_CONVERSATIONS_DIR": str(home / "conversations"),
+                "OPENHANDS_SUPPRESS_BANNER": "1",
+                "LITELLM_LOCAL_MODEL_COST_MAP": "True",     # no price list fetched from GitHub at every start
+                "MESHPOOL_AGENT_PATH": os.environ.get("PATH", ""), "MESHPOOL_PARENT_PID": str(os.getpid())})
+    return env
+
+
 HERMES_ENV = {"base_url": "MESHPOOL_HERMES_BASE_URL", "default": "MESHPOOL_HERMES_MODEL",
               "api_key": "MESHPOOL_HERMES_API_KEY", "api_mode": "MESHPOOL_HERMES_API_MODE"}
 
@@ -370,34 +466,66 @@ def _validate(d: dict) -> dict:
 
 
 def _available(d: dict) -> bool:
-    cmd = d.get("command", "")
-    return bool(shutil.which(cmd) or (cmd and Path(cmd).exists()))
+    return bool(runner(d.get("command", "")))
 
 
-# Codex and OpenCode are the benchmark's agents (testkit/loop/bench.py runs them with npx), not part of the product:
-# the installers do not ship them, so a packaged app never offers them (no npx, no copy from the customer's machine).
-NOT_SHIPPED = ("codex", "opencode", "claude-agent")   # claude-agent: its ACP adapter is not bundled yet (0.0.8)
+# Agents installed on first use at a pinned version by a package runner: Codex and OpenCode with npx, OpenHands with
+# uvx. The packaged app runs them with its own Node and uv only (bundled.py), never a system npx or uvx.
+FIRST_USE = ("codex", "opencode", "openhands")
+# Claude Code is not offered in the packaged app: its ACP adapter is left out on purpose.
+NOT_SHIPPED = ("claude-agent",)
+
+
+def runner(cmd: str) -> str | None:
+    """The program that starts an agent: in the packaged app the bundled npx or uvx for those two (None when the
+    install lacks it, never a system copy); elsewhere the command on PATH, or a path that exists."""
+    from meshpool_harness import bundled
+    name = Path(str(cmd or "")).name.lower()
+    name = re.sub(r"\.(cmd|exe|bat)$", "", name)
+    if name in ("npx", "uvx") and bundled.packaged():
+        return bundled.bundled_npx() if name == "npx" else bundled.bundled_uvx()
+    return shutil.which(cmd) or (cmd if cmd and Path(cmd).exists() else None)
+
+
+def _builtin(hid: str) -> dict | None:
+    return next((h for h in (CODEX, OPENCODE, OPENHANDS, CLAUDE_AGENT) if h["id"] == hid), None)
 
 
 def unsupported(hid: str) -> str:
-    """Why a built-in agent cannot run in this copy of Meshpool, or "". Codex and OpenCode are not in the installed
-    app; a source checkout and the benchmark still run them with npx."""
+    """Why a built-in agent cannot run in this copy of meshpool, or "". In the packaged app: Claude Code is not
+    offered, and an agent installed on first use needs the app's own Node.js or uv."""
     from meshpool_harness import bundled
-    if hid in NOT_SHIPPED and bundled.packaged():
-        name = next((h["name"] for h in (CODEX, OPENCODE, CLAUDE_AGENT) if h["id"] == hid), hid)
+    if not bundled.packaged():
+        return ""
+    h = _builtin(hid)
+    name = (h or {}).get("name", hid)
+    if hid in NOT_SHIPPED:
         return f"{name} is not part of the meshpool app."
+    if hid in FIRST_USE and h and not runner(h["command"]):
+        what = "Node.js" if h["command"] == "npx" else "uv"
+        return f"{name} needs the {what} that comes with meshpool, and this install is missing it. Reinstall meshpool."
     return ""
 
 
+def auto_skip(hid: str) -> bool:
+    """Auto never starts a download the user did not choose: in the packaged app Codex and OpenCode, installed on first
+    use, are picked by hand only. The OpenHands engine is Auto's to start (it says so in the chat) once routing.json
+    lets it (harness_router: "engines")."""
+    from meshpool_harness import bundled
+    return hid in FIRST_USE and hid != "openhands" and bundled.packaged()
+
+
 def _npx_agent(h: dict, available: bool | None = None, **extra) -> dict:
-    """A built-in agent that runs with npx (Codex, OpenCode). In the packaged app it is listed as unavailable and
-    hidden: it is not shipped, and there is no install to point the customer at."""
+    """A built-in agent started by a package runner (Codex, OpenCode, OpenHands, Claude Code). One the app cannot run
+    is listed as unavailable; Claude Code is also hidden in the packaged app."""
     if available is None:
         available = _available(h)
     why = unsupported(h["id"])
     row = dict(h, available=available and not why, builtin=True, **extra, **credentials(h["id"]))
     if why:
-        row.update(unsupported=why, install="", hidden=True)
+        row.update(unsupported=why, install="")
+        if h["id"] in NOT_SHIPPED:
+            row["hidden"] = True
     return row
 
 
@@ -412,6 +540,7 @@ def load_all() -> list[dict]:
     out += [dict(b, available=True, builtin=True, **credentials(b["id"])) for b in BUILTIN[1:]]
     out.append(_npx_agent(CODEX, signed_in=signed_in(CODEX["login"])))
     out.append(_npx_agent(OPENCODE))
+    out.append(_npx_agent(OPENHANDS))
     if shutil.which("claude"):                       # Claude Code is installed (and signed in by the user themselves)
         out.append(_npx_agent(CLAUDE_AGENT))
     out.insert(0, dict(AUTO, available=True, builtin=True, **credentials("meshpool-auto")))
@@ -455,7 +584,7 @@ def signed_in(which: str) -> bool:
 
 
 def npx() -> str:
-    return shutil.which("npx") or "npx"       # source checkouts only: the packaged app has no Codex
+    return runner("npx") or "npx"             # the packaged app: its own Node's npx
 
 
 LOGIN_TIMEOUT_S = 600                     # an abandoned ChatGPT sign-in is stopped after this long
@@ -650,12 +779,11 @@ def login(which: str) -> dict:
     import subprocess
     import time
     from meshpool_harness import fsio
-    if which == "codex" and unsupported("codex"):      # Codex's sign-in is not part of the packaged app
-        raise ValueError("Signing in with ChatGPT needs Codex, which is not part of the meshpool app. Use the meshpool "
-                         "API key or another API key, or sign in once with `codex login` from a terminal "
-                         "(npm install -g @openai/codex): meshpool then uses that sign-in.")
+    if which == "codex" and unsupported("codex"):      # the app's own Node.js is missing from this install
+        raise ValueError("Signing in with ChatGPT needs Codex. " + unsupported("codex") + " Or use the meshpool API "
+                         "key or another API key.")
     if which == "codex":
-        if not shutil.which("npx"):
+        if not runner("npx"):
             raise ValueError("Signing in with ChatGPT needs Node.js (npx), which was not found. Install Node.js, or use "
                              "an API key instead.")
         cmd = [npx(), "-y", CODEX_CLI, "login"]
@@ -711,7 +839,7 @@ def _manifest_env(hid: str) -> dict:
     """The environment a built-in harness itself needs, apart from any provider's credentials."""
     if hid == "hermes":
         return dict((_bundled_hermes() or {}).get("env") or {})
-    h = next((h for h in (*BUILTIN, PI, AUTO, CODEX, OPENCODE) if h["id"] == hid), None)
+    h = next((h for h in (*BUILTIN, PI, AUTO, CODEX, OPENCODE, OPENHANDS) if h["id"] == hid), None)
     return dict((h or {}).get("env") or {})
 
 
@@ -818,6 +946,9 @@ def _launch(hid: str, prov: str | None) -> dict:
         return {"prepare": "opencode", "env": {"OPENCODE_CONFIG": str(opencode_home() / "opencode.json"),
                                                "MESHPOOL_API_KEY": PV.agent_endpoint("key")[1]},
                 "env_unset": ["OPENAI_API_KEY", "OPENAI_BASE_URL"]}
+    if hid == "openhands":                     # prepare_openhands gives the endpoint, key and model per chat
+        return {"prepare": "openhands", "env_unset": ["OPENAI_BASE_URL", "OPENAI_API_BASE", "ANTHROPIC_BASE_URL",
+                                                      "LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"]}
     return {}
 
 

@@ -42,14 +42,14 @@ def _bash(i, cmd):
 def test_identical_call_refused_from_the_third_run(tmp_path):
     a, tools = _run(tmp_path, [_bash(i, "cat -A m.py") for i in range(4)] + [{"content": "done"}])
     assert "Not run" not in tools[0]["content"] and "Not run" not in tools[1]["content"]
-    assert tools[2]["content"].startswith("[Meshpool] Not run") and tools[3]["content"].startswith("[Meshpool] Not run")
+    assert tools[2]["content"].startswith("[meshpool] Not run") and tools[3]["content"].startswith("[meshpool] Not run")
 
 
 def test_numbers_only_sweep_refused_from_the_fifth(tmp_path):
     sweep = [_bash(i, f"od -c m.py | sed -n '{i},{i + 1}p'") for i in range(6)]
     a, tools = _run(tmp_path, sweep + [{"content": "done"}])
     assert all("Not run" not in t["content"] for t in tools[:4])
-    assert tools[4]["content"].startswith("[Meshpool] Not run") and tools[5]["content"].startswith("[Meshpool] Not run")
+    assert tools[4]["content"].startswith("[meshpool] Not run") and tools[5]["content"].startswith("[meshpool] Not run")
 
 
 def test_rerun_after_an_edit_is_never_refused(tmp_path):

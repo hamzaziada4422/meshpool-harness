@@ -20,13 +20,13 @@ from functools import lru_cache
 from pathlib import Path
 
 from pptx import Presentation
-from pptx.chart.data import BubbleChartData, CategoryChartData
+from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
-from pptx.util import Inches, Pt
+from pptx.util import Emu, Inches, Pt
 
 from .common import numbers as number_tokens, positive_axis_ids
 from .density import condense
@@ -544,12 +544,57 @@ def icon_svg_text(name: str, iset: str) -> str | None:
     return IC.svg(name, iset)
 
 
+def _library_icon(key) -> str | None:
+    """The SVG of the user's library icon for a meaning (its own words, and the Lucide icon and tags it maps to), or
+    None. Only the meaning goes into the deck (alt text icon:library:<meaning>), never the icon's file or name."""
+    try:
+        from . import library as LIB
+        if not LIB.exists():
+            return None
+        lucide = icon_name(key)
+        from engines import icons as IC
+        tags = next((r["tags"] for r in IC.index("lucide") if r["name"] == lucide), [])
+        return LIB.icon_svg(str(key or ""), [lucide.replace("-", " ")] + list(tags[:4]))
+    except Exception:                                     # noqa: BLE001 - the built-in icons always work
+        return None
+
+
+def _one_icon_source(sl) -> int:
+    """One look per slide: when a slide drew icons from the user's library and from the built-in set, the library
+    ones are redrawn from the built-in set in the same place, size and colour. Returns how many were redrawn."""
+    shapes = [(sh, sh._element.find(".//" + qn("p:cNvPr")).get("descr") or "") for sh in sl.shapes]
+    lib = [(sh, d) for sh, d in shapes if d.startswith("icon:library:")]
+    if not lib or not any(d.startswith("icon:") and not d.startswith("icon:library:") for _, d in shapes):
+        return 0
+    slot = {"accent1": TC.ACCENT_1, "accent2": TC.ACCENT_2, "accent3": TC.ACCENT_3, "accent4": TC.ACCENT_4,
+            "accent5": TC.ACCENT_5, "accent6": TC.ACCENT_6, "tx1": TC.TEXT_1, "tx2": TC.TEXT_2,
+            "bg1": TC.BACKGROUND_1, "bg2": TC.BACKGROUND_2}
+    for sh, d in lib:
+        el = sh._element
+        c = el.find(".//" + qn("a:schemeClr"))
+        key = sh.name[len("ov_Icon_"):] if sh.name.startswith("ov_Icon_") else d.split(":", 2)[2]
+        new = draw_icon(sl, key, Emu(sh.left).inches, Emu(sh.top).inches, Emu(max(sh.width, sh.height)).inches,
+                        slot.get(c.get("val") if c is not None else "", TC.ACCENT_1), d.split(":", 2)[2], sh.name,
+                        icon_set="lucide")
+        if new is not None:
+            el.addprevious(new._element)
+            el.getparent().remove(el)
+    return len(lib)
+
+
 def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=None):
     """A line icon as one native vector shape (engines/forge/vector.py) in a theme colour: no picture, editable, and
     it recolours with the theme. Alt text icon:<set>:<name>:<meaning> (P9 counts icons by it). None when the set has
     no such icon."""
     from .vector import add_svg
     chosen = icon_set if icon_set is not None else ICON_SET.get("name")
+    if chosen is None:                                    # no set asked for: an icon from the user's slide library
+        lib = _library_icon(key)                          # for this meaning when it has one, recoloured to the theme
+        if lib:
+            shp = add_svg(sl, lib, x, y, d, d, shape_name or f"ov_Icon_{key}", color,
+                          alt=f"icon:library:{meaning or key}", tight=True)
+            if shp is not None:
+                return shp
     iset, nm = icon_ref(key, chosen)
     text = icon_svg_text(nm, iset) if nm else None
     if not text:
@@ -1038,13 +1083,19 @@ def _bubble_drawn(ctx, sl, n, c, x, y, w, h):
     yc = c.get("y_cross", y0)
     ax_x, _ = to(xc, y0)
     _, ax_y = to(x0, yc)
-    # one native bubble chart; its plot area is pinned to the geometry the label solver works in
-    cd = BubbleChartData()
+    # one native bubble chart (a scatter: an XY chart with small round markers); its plot area is pinned to the
+    # geometry the label solver works in
+    scatter = bool(c.get("_scatter"))
+    cd = XyChartData() if scatter else BubbleChartData()
     se_ = cd.add_series(c.get("series_name", "items"))
     for p in pts:
-        se_.add_data_point(p["x"], p["y"], p.get("size", 1))
+        if scatter:
+            se_.add_data_point(p["x"], p["y"])
+        else:
+            se_.add_data_point(p["x"], p["y"], p.get("size", 1))
     h_frame = h - title_h
-    gf = sl.shapes.add_chart(XL_CHART_TYPE.BUBBLE, Inches(x), Inches(y), Inches(w), Inches(h_frame), cd)
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER if scatter else XL_CHART_TYPE.BUBBLE, Inches(x), Inches(y),
+                             Inches(w), Inches(h_frame), cd)
     positive_axis_ids(gf.chart)
     gf.name = "Chart"
     ch = gf.chart
@@ -1055,18 +1106,33 @@ def _bubble_drawn(ctx, sl, n, c, x, y, w, h):
     plot = ch.plots[0]
     smax = max(p.get("size", 1) for p in pts)
     dmax = c.get("max_diameter", 0.95)
-    plot.bubble_scale = int(max(10, min(300, round(dmax / (0.25 * min(pw, ph)) * 100))))
+    if not scatter:
+        plot.bubble_scale = int(max(10, min(300, round(dmax / (0.25 * min(pw, ph)) * 100))))
     ser = plot.series[0]
+    if scatter:
+        from pptx.enum.chart import XL_MARKER_STYLE
+        ser.format.line.fill.background()
+        ser.marker.style = XL_MARKER_STYLE.CIRCLE
+        ser.marker.size = max(4, int(round(dmax * 72)))
+        ser.marker.format.fill.solid()                       # the series' marker colour (LibreOffice reads it,
+        ser.marker.format.fill.fore_color.theme_color = TC.TEXT_2   # not the points' own)
+        ser.marker.format.line.color.theme_color = TC.BACKGROUND_1
     for i, p in enumerate(pts):
         pt = ser.points[i]
-        pt.format.fill.solid()
-        pt.format.fill.fore_color.theme_color = TC.ACCENT_1 if p.get("focus") else (TC.ACCENT_5 if p.get("muted") else TC.TEXT_2)
-        pt.format.line.color.theme_color = TC.BACKGROUND_1
-        pt.format.line.width = Pt(0.75)
-    xm, ym = c.get("x_major", (x1 - x0) / 7), c.get("y_major", (y1 - y0) / 7)
+        col = TC.ACCENT_1 if p.get("focus") else (TC.ACCENT_5 if p.get("muted") else TC.TEXT_2)
+        fmt_ = pt.marker.format if scatter else pt.format
+        fmt_.fill.solid()
+        fmt_.fill.fore_color.theme_color = col
+        fmt_.line.color.theme_color = TC.BACKGROUND_1
+        fmt_.line.width = Pt(0.75)
+    from .chartforms import nice_step, step_format, _horizontal_ticks
+    xm, ym = c.get("x_major") or nice_step(x1 - x0, 6), c.get("y_major") or nice_step(y1 - y0, 6)
     for ax, (lo, hi), major in ((ch.category_axis, (x0, x1), xm), (ch.value_axis, (y0, y1), ym)):
         ax.has_major_gridlines = False
         ax.tick_labels.font.size = Pt(tick)
+        ax.tick_labels.number_format = step_format(major)       # 2.5, never 16.4285714285714
+        ax.tick_labels.number_format_is_linked = False
+        _horizontal_ticks(ax)
         ax.format.line.color.theme_color = TC.TEXT_1
         ax.format.line.width = Pt(0.75)
         ax.tick_label_position = XL_TICK_LABEL_POSITION.LOW
@@ -1192,7 +1258,8 @@ def _bubble_drawn(ctx, sl, n, c, x, y, w, h):
         lay_.append(mlx)
         occupied.append((bx, by, lw, lh))
     if c.get("x_title"):                                   # below the chart frame, not laid over it
-        _write(_box(sl, x + w - 3.2, y + h_frame + 0.02, 3.2, 0.26, "XTitle"),
+        xl_ = max([colx24(i) for i in range(COLS) if colx24(i) <= x + w - 3.2] or [x])    # on the grid (P7)
+        _write(_box(sl, xl_, y + h_frame + 0.02, x + w - xl_, 0.26, "XTitle"),
                [{"text": c["x_title"], "size": tick, "numbers": False, "align": PP_ALIGN.RIGHT}])
     data = "; ".join(f"{p.get('label') or 'point'}: x={p['x']}, y={p['y']}, size={p.get('size', 1)}" for p in pts)
     _alt(gf, f"Bubble chart. {data}"[:900])
@@ -1288,7 +1355,7 @@ def _chart_box(kind, ncat, nser, x, y, w, h):
     """Size the chart frame to its data: a 3-bar chart is not stretched into slabs across the slide."""
     per = 1 + 0.45 * (max(1, nser) - 1)
     legend = 0.35 if nser > 1 else 0
-    if kind in ("bar", "stacked_bar"):
+    if kind in ("bar", "stacked_bar", "pct_stacked_bar"):
         h = min(h, ncat * BAR_SLOT_MAX * (per if kind == "bar" else 1) + 0.45 + legend)
     return x, y, w, h
 
@@ -1331,17 +1398,19 @@ def chart_natural_h(c: dict, w: float) -> float | None:
     nser = len(c.get("series") or [])
     if kind == "range":
         return 0.42 + 0.34 + 0.7 * max(1, len(cats))
-    if kind in ("bar", "stacked_bar") and not _stands_up(kind, cats):
+    if kind in ("bar", "stacked_bar", "pct_stacked_bar") and not _stands_up(kind, cats):
         return _chart_box(kind, len(cats), nser, 0, 0, w, 99.0)[3]
+    if kind == "tornado":
+        return 0.45 + BAR_SLOT_MAX * max(1, len(cats))
     return None
 
 
 def _gap_for(kind, ncat, nser, w, h):
     """Gap width (% of a bar) that keeps columns at most ~0.95in and bars ~0.45in thick inside a full frame."""
     clustered = kind in ("bar", "column")
-    dim = (h if kind in ("bar", "stacked_bar") else w) * 0.85
+    dim = (h if kind in ("bar", "stacked_bar", "pct_stacked_bar") else w) * 0.85
     slot = dim / max(1, ncat)
-    cap = 0.38 if kind in ("bar", "stacked_bar") else 0.7       # slim bars, as in a hand-made exhibit
+    cap = 0.38 if kind in ("bar", "stacked_bar", "pct_stacked_bar") else 0.7   # slim bars, as in a hand-made exhibit
     group = cap * (max(1, nser) if clustered else 1)
     return int(max(50, min(400, (slot / group - 1) * 100)))
 
@@ -1519,15 +1588,18 @@ def _wf_totals(vals: list) -> tuple[set, float]:
     return tot, run
 
 
-def _wf_connectors(ch, sl, vals, spans, x, y, w, h) -> None:
+def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict | None:
     """think-cell's bridge: a thin line at the running total from each bar to the next, so a step reads as the
     move between two totals (a floating step with no connector read as unfinished: blind review). The plot area is
-    fixed so each bar's place is known; only for bridges that stay above zero."""
+    fixed so each bar's place is known; only for bridges that stay above zero. room: inches kept free above the
+    highest bar (a difference bracket over the bridge). Returns the plot geometry, or None."""
     ends = [e for sp in spans for e in sp]
     if not ends or min(ends) < 0 or len(vals) < 2:
-        return
+        return None
     va = ch.value_axis
     M = max(ends) * 1.1 or 1.0
+    if room and max(ends) > 0:
+        M = max(M, max(ends) / max(0.35, 1 - room / (h * PLOT_FR[3])))
     va.minimum_scale, va.maximum_scale = 0, M
     pa = ch._chartSpace.find(".//" + qn("c:plotArea"))
     lay = pa.find(qn("c:layout"))
@@ -1559,6 +1631,82 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h) -> None:
         ln.name = f"ov_BridgeLine{j + 1}"
         ln.line.color.theme_color = TC.TEXT_1
         ln.line.width = Pt(1.0)                           # visible: faint connectors read as unfinished
+    return {"px": px, "py": py, "pw": pw, "ph": ph, "M": M, "band": band, "half": half, "run": run,
+            "y": lambda v: py + ph * (1 - v / M), "cx": lambda j: px + band * (j + 0.5)}
+
+
+WF_LABEL_MIN = 0.27   # a bar shorter than this (inches) carries its label outside it: "-6" inside a 0.1 in bar
+                      # crossed both its edges (p3 battery waterfall)
+
+
+def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> list:
+    """Steps too short for their label inside: the label sits just above a rise and just below a fall, in text
+    colour, and the bar's own label is removed. Returns the (x0, y0, x1, y1) of the labels placed."""
+    from .chartforms import _txt_w
+    totals, _ = _wf_totals(vals)
+    _, above, below = plot.series
+    placed = []
+    for j, v in enumerate(vals):
+        lo, hi = spans[j]
+        if j in totals or (hi - lo) / G["M"] * G["ph"] >= WF_LABEL_MIN:
+            continue
+        txt = ("+" if v >= 0 else "\u2212") + f"{abs(v):,.{dec}f}{usfx}"
+        for se in (above, below):
+            dl = se.points[j].data_label._get_or_add_dLbl()
+            for e in [e for e in dl if not e.tag.endswith("}idx")]:
+                dl.remove(e)                               # <c:dLbl><c:idx/><c:delete val="1"/>: no label here
+            dl.append(dl.makeelement(qn("c:delete"), {"val": "1"}))
+        tw = max(2 * G["half"], _txt_w(txt, T["label"]) + 0.12)
+        yy = G["y"](hi) - 0.27 if v >= 0 else G["y"](lo) + 0.03
+        tb = _box(sl, G["cx"](j) - tw / 2, yy, tw, 0.24, f"ov_BridgeLabel{j + 1}",
+                  MSO_ANCHOR.BOTTOM if v >= 0 else MSO_ANCHOR.TOP)
+        tb.text_frame.word_wrap = False
+        _write(tb, [{"text": txt, "size": T["label"], "numbers": False, "color": TC.TEXT_1,
+                     "align": PP_ALIGN.CENTER, "line_spacing": 1.0}])
+        ctx.track(n, txt, prov)
+        placed.append((G["cx"](j) - tw / 2, yy, G["cx"](j) + tw / 2, yy + 0.24))
+    return placed
+
+
+def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
+    """The total change over the bridge, think-cell's difference arrow: a leg up from the start total, a run over
+    every bar and label between, a leg down with its head onto the end total, and the change in a white pill on the
+    run ("+25%", or the label given). Without it the reply said "a bracket now spans the two revenue bars" over a
+    slide that had none (p3 battery)."""
+    from . import chartforms as CF
+    ds = [d for d in ([c["delta"]] if isinstance(c.get("delta"), dict) else []) + CF._as_list(c.get("deltas"))
+          if isinstance(d, dict)]
+    brs = [b for b in CF._as_list(c.get("brackets")) if isinstance(b, dict)]
+    if not ds and not brs:
+        return
+    # a bracket on a bridge is its change between two bars ("add a percentage bracket for the total change" came
+    # back as brackets, which a waterfall did not draw, and the reply said it was there: p3 battery)
+    d, arrow = (ds[0], True) if ds else (brs[0], False)
+    cats = [str(v) for v in c["categories"]]
+    j0 = CF._cat_index(cats, d.get("from", 0))
+    j1 = CF._cat_index(cats, d.get("to", len(cats) - 1))
+    if j0 is None or j1 is None or j0 == j1:
+        c.setdefault("_notes", []).append("the bridge's difference arrow needs two different bars")
+        return
+    j0, j1 = min(j0, j1), max(j0, j1)
+    a, b = G["run"][j0], G["run"][j1]
+    fmt = str(d.get("format") or "pct").lower()
+    lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""))
+    tops = [G["y"](max(G["run"][j], G["run"][j - 1] if j else 0)) for j in range(j0, j1 + 1)]
+    tops += [y0 for x0, y0, x1, y1 in labels if G["cx"](j0) - G["half"] <= (x0 + x1) / 2 <= G["cx"](j1) + G["half"]]
+    yr = min(tops) - 0.32
+    x0, x1 = G["cx"](j0), G["cx"](j1)
+    ya, yb = G["y"](a) - 0.06, G["y"](b) - 0.06
+    tag = "Delta" if arrow else "Bracket"
+    stem = "ov_DeltaArrow" if arrow else "ov_Bracket"
+    CF._line(sl, x0, ya, x0, yr, f"{stem}1", TC.TEXT_1, CF.DIFF_PT)
+    CF._line(sl, x0, yr, x1, yr, f"{stem}2", TC.TEXT_1, CF.DIFF_PT)
+    if arrow:
+        ex, ey = head_chevron(sl, x1, yr, x1, yb, TC.TEXT_1, size=0.15, name="ov_Head_Delta")
+    else:
+        ex, ey = x1, yb
+    CF._line(sl, x1, yr, ex, ey, f"{stem}3", TC.TEXT_1, CF.DIFF_PT)
+    CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, f"ov_{tag}Label", prov, T["label"])
 
 
 def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
@@ -1625,6 +1773,11 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         return _stats(ctx, sl, n, c, x, y, w, h)
     if c.get("kind") == "bubble":
         return _bubble_drawn(ctx, sl, n, c, x, y, w, h)
+    from . import chartforms as CF
+    if CF.kind_problems(c):                               # never a clustered column in place of the kind asked for
+        raise ValueError("; ".join(CF.kind_problems(c)))
+    if CF.handles(c):                                     # 100% stacked, stacked with totals, area, pie, doughnut,
+        return CF.draw(ctx, sl, n, c, x, y, w, h, name)   # tornado, combo, marimekko, scatter, the full grammar
     kind = c.get("kind", "column")
     cats = [str(v) for v in c["categories"]]
     series = c["series"]
@@ -1673,8 +1826,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     else:
         for se in series:
             cd.add_series(se["name"], [None if v is None else float(v) for v in se["values"]], fmt)
-    gf = sl.shapes.add_chart(_KIND.get(kind, XL_CHART_TYPE.COLUMN_CLUSTERED), Inches(x), Inches(y), Inches(w),
-                             Inches(h), cd)
+    gf = sl.shapes.add_chart(_KIND[kind], Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
     gf.name = name
     ch = gf.chart
@@ -1721,7 +1873,13 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]   # navy, the accent, grey: never three blues
     if kind == "waterfall":
         _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl])
-        _wf_connectors(ch, sl, vals, spans, x, y, w, h)
+        want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
+        G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
+        if G is not None:
+            prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]
+            placed = _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov)
+            if want_delta:
+                _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, placed, prov)
         _alt(gf, c.get("alt") or f"waterfall chart of {series[0]['name']} ({c.get('unit', '')})")
         return gf
     for i, s in enumerate(plot.series):
@@ -1766,10 +1924,23 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.font.bold = j == nums[-1][0]
         else:
             s.data_labels.font.color.theme_color = TC.BACKGROUND_1
+    try:                                                  # the user's slide library: a chart preset of this kind
+        from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
+        if style_chart(sl, gf, kind, len(series)):        # format and labels stay the deck's own
+            c["_gap"] = plot.gap_width / 100
+    except Exception:                                     # noqa: BLE001 - a preset never breaks the chart
+        pass
     if kind == "column" and not multi and allv and min(allv) >= 0 and 2 <= len(cats) <= 12:
         try:
             _annotate_columns(ctx, sl, n, gf, c, cats, series[0], x, y, w, h, dec, u)
         except Exception:                                 # noqa: BLE001 - an annotation never breaks the chart
+            pass
+    elif kind == "stacked_column" and multi and allv and min(allv) >= 0 and 2 <= len(cats) <= 12:
+        try:                                              # the consulting stacked grammar: totals over the stacks, the
+            tot = [sum(float(se["values"][j]) for se in series if j < len(se["values"])   # CAGR of the totals
+                       and isinstance(se["values"][j], (int, float))) for j in range(len(cats))]
+            _annotate_columns(ctx, sl, n, gf, c, cats, {"values": tot}, x, y, w, h, dec, u, stack=series)
+        except Exception:                                 # noqa: BLE001
             pass
     _alt(gf, c.get("alt") or f"{kind} chart of {', '.join(se['name'] for se in series)} ({c.get('unit', '')})")
     return gf
@@ -1809,26 +1980,34 @@ def _delta_label(a: float, b: float, unit: str, dec) -> str:
     return sign + fmt_value(abs(dv), unit, dec)
 
 
-def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit):
+def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=None):
     """think-cell's grammar on a single-series column chart, drawn as native shapes over it: a CAGR arrow over a run of
     periods, a dashed target line (chart "target"), and a target category drawn as a dashed outline, not a solid bar.
-    The plot area is fixed so each bar's place is known."""
+    The plot area is fixed so each bar's place is known. `stack`: the series of a stacked column chart, whose totals
+    are `se`: each total is written over its stack, the series are named beside the last stack (no legend), and the
+    CAGR runs over the totals."""
     vals = [float(v) if isinstance(v, (int, float)) else None for v in se["values"]]
     if any(v is None for v in vals):
         return
     k = len(vals)
+    if stack:
+        c = dict(c, target=None, delta=None, descriptors=None)
+        tcat_none = True
+    else:
+        tcat_none = False
     periods = k >= 3 and all(_PERIOD.match(cv) for cv in cats) and vals[0] > 0 and vals[-1] > 0 \
         and c.get("cagr", True) is not False
     target = c.get("target") if isinstance(c.get("target"), (int, float)) else None
-    tcat = [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
+    tcat = [] if tcat_none else [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
     if tcat and target is not None:                       # a target bar already shows the goal: no second, dashed
         target = None                                     # line through the labels
     delta = _delta_pair(c.get("delta"), cats, vals)
     desc = [_txt(d) for d in (c.get("descriptors") or [])][:k] if isinstance(c.get("descriptors"), list) else []
     if delta and periods:
         periods = False                                   # one arrow per chart: the asked-for difference wins
-    marks = {j: m for j, m in (getattr(ctx, "chart_marks", None) or {}).items() if 0 <= j < k and vals[j] > 0}
-    if not (periods or target is not None or tcat or delta or any(desc) or marks):
+    marks = {} if stack else {j: m for j, m in (getattr(ctx, "chart_marks", None) or {}).items()
+                              if 0 <= j < k and vals[j] > 0}
+    if not (periods or target is not None or tcat or delta or any(desc) or marks or stack):
         return
     top = max([c.get("_shared_max") or 0, max(vals)] + ([target] if target is not None else []))
     M = top * (1.42 if periods else 1.3 if delta else 1.18)   # headroom: an arrow and its pill ride above the
@@ -1849,6 +2028,12 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit):
         ml.append(ml.makeelement(qn(tag), {"val": str(val)}))
     lay.append(ml)
     px, py, pw, ph = x + w * PLOT_FR[0], y + h * PLOT_FR[1], w * PLOT_FR[2], h * PLOT_FR[3]
+    names_w = 0.0
+    if stack:                                             # series names beside the last stack: the plot leaves room
+        ch.has_legend = False
+        names_w = min(0.3 * w, max(_need_w(str(s_.get("name", "")), T["label"], False) for s_ in stack) + 0.2)
+        pw -= names_w
+        ml.find(qn("c:w")).set("val", str(round(pw / w, 4)))
     dh = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
         dz = max(9, T["label"] - 2)
@@ -1883,6 +2068,26 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit):
         f.line.color.theme_color = TC.ACCENT_1
         f.line.width = Pt(1.25)
         f.line.dash_style = 4                             # MSO_LINE.DASH
+    if stack:                                             # each stack's total over it, and the series' names
+        tz = T["label"]
+        for j, v in enumerate(vals):
+            lab = f"{v:,.{dec or 0}f}" + {"%": "%", "x": "x"}.get(str(unit or "").lower(), "")   # as the segments
+            tw = max(0.5, _need_w(lab, tz, True) + 0.1)
+            _write(_box(sl, cx(j) - tw / 2, yv(v) - 0.3, tw, 0.27, f"ov_Total{j + 1}", MSO_ANCHOR.BOTTOM),
+                   [{"text": lab, "size": tz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}], ctx, n)
+            ctx.track(n, lab, prov)
+        run, last = 0.0, k - 1
+        bw_half = band / (1 + (c.get("_gap") if c.get("_gap") is not None else 0.6)) / 2
+        for s_ in stack:
+            v = s_["values"][last] if last < len(s_["values"]) else None
+            if not isinstance(v, (int, float)) or v <= 0:
+                continue
+            mid = run + v / 2
+            run += v
+            _write(_box(sl, cx(last) + bw_half + 0.08, yv(mid) - 0.14, names_w - 0.08, 0.28,
+                        f"ov_SeriesName{stack.index(s_) + 1}", MSO_ANCHOR.MIDDLE),
+                   [{"text": str(s_.get("name", "")), "size": T["label"], "numbers": False, "color": TC.TEXT_2}],
+                   ctx, n)
     if periods:
         n_years = k - 1
         g = (vals[-1] / vals[0]) ** (1 / n_years) - 1
@@ -2712,6 +2917,10 @@ def chart_problems(c: dict) -> list[str]:
         return []
     if c.get("kind") == "range":
         return range_problems(c)
+    from . import chartforms as CF
+    kp = CF.kind_problems(c) + CF.annotation_problems(c)
+    if kp or c.get("kind") == "scatter":
+        return kp
     cats = [str(x) for x in c.get("categories") or []]
     series = [se for se in c.get("series") or [] if isinstance(se, dict)]
     out = []
@@ -2734,12 +2943,13 @@ def chart_problems(c: dict) -> list[str]:
     if len(cats) < 2 and c.get("kind") != "waterfall":
         out.append("a chart with one bar shows nothing; give >= 3 comparable categories or use a stat stack")
     sunits = {bool(re.search(r"%|cagr|share|rate|growth", str(se.get("name", "")), re.I)) for se in series}
-    if len(series) > 1 and len(sunits) > 1:
+    if len(series) > 1 and len(sunits) > 1 and c.get("kind") != "combo":   # a combo puts the rate on its own axis
         out.append("the series mix a percentage with an absolute measure; one chart, one unit")
     if len(units) > 1 or (len(series) == 1 and vals and min(abs(v) for v in vals) > 0
                           and max(abs(v) for v in vals) / min(abs(v) for v in vals) > (10 if len(cats) <= 3 else 40)
                           and len(cats) <= 5
-                          and c.get("kind") != "waterfall" and not c.get("delta")):   # a stated multiple is the point
+                          and c.get("kind") not in ("waterfall", "pie", "doughnut", "marimekko", "tornado")
+                          and not c.get("delta")):   # a stated multiple is the point
         out.append("the chart mixes different measures or units in one series; show one measure in one unit")
     if len(series) == 1 and vals and sorted(vals) == [float(i) for i in range(1, len(vals) + 1)]:
         out.append("the values are ranks 1..n, not quantities; rank in a table or ordered list instead")
@@ -2874,7 +3084,8 @@ def schema_errors(s: dict) -> list[str]:
     if a == "exhibit_argument" and not s.get("title_right"):
         errs.append("'title_right' is missing: the right half's title continues the left title's thought")
     c = s.get("chart") or {}
-    if c and c.get("kind") not in ("bubble", "stats") and (not c.get("categories") or not c.get("series")):
+    if c and c.get("kind") not in ("bubble", "stats") and not (c.get("kind") == "scatter" and c.get("points")) \
+            and (not c.get("categories") or not c.get("series")):
         errs.append("chart needs 'categories' and 'series' [{name, values}] with one value per category")
     errs += chart_problems(c) if c.get("kind") != "stats" else []
     return errs
@@ -3348,12 +3559,16 @@ def sowhat_dark(ctx) -> bool:
 def a_exhibit_argument(ctx, s, sl, n):
     """Exhibit on white (left); the argument on a grey half-panel (right) ending in a navy 'so what' with an arrow."""
     ctx.last_side = n                                   # a chart slide after it takes the other composition
-    lxx, lw = span24(0, 12)
-    split = colx24(13) + 0.05
+    c_ = s.get("chart") if isinstance(s.get("chart"), dict) else {}
+    wide = str(c_.get("kind") or "").lower() in ("marimekko", "mekko") or (      # a Mekko or a long bridge reads
+        str(c_.get("kind") or "").lower() == "waterfall" and len(c_.get("categories") or []) >= 6)   # across: two
+    a0, a1 = (16, 17) if wide else (13, 14)           # thirds of the page, the argument in the last third (p3
+    lxx, lw = span24(0, a0 - 1)                       # battery: a half-width Mekko in its names and slivers)
+    split = colx24(a0) + 0.05
     panel = _fill(sl, split, TITLE_RULE_Y + 0.02, 13.333 - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
                   TC.BACKGROUND_2, "ov_ArgumentPanel")                                              # white top
     _header(ctx, s, sl, n)                              # the standard frame: a full-width title, its rule and the
-    rx, rw = span24(14, 23)                             # section number, like every content slide
+    rx, rw = span24(a1, 23)                             # section number, like every content slide
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
     if tr:                                              # the panel's heading inside the panel, level with the
@@ -4909,8 +5124,21 @@ def plan_forms(slides: list) -> list:
     is drawn as columns (icon columns, a numbered process), banded rows are used once per deck at most, and runs of
     chart slides alternate their composition."""
     slides = plan_chart_forms(slides)
+    try:                                                  # a layout from the user's slide library where one fits the
+        from .library_pick import prefer                  # slide (the slide as written is its fallback)
+        slides = prefer(slides)
+    except Exception:                                     # noqa: BLE001 - the library never breaks a deck
+        pass
     secs: dict = {}
+    content = [s for s in slides if isinstance(s, dict) and s.get("archetype") not in (
+        "cover", "section_divider", "agenda", "end")]
+    if len(content) <= 1:                                 # one slide is not a section of anything: no "01" in its
+        for k_, s in enumerate(slides):                   # corner (release report, a one-slide TAM/SAM/SOM ask)
+            if isinstance(s, dict) and (s.get("tracker") or s.get("section_no")):
+                slides[k_] = {k: v for k, v in s.items() if k not in ("tracker", "section_no")}
     for k_, s in enumerate(slides):                       # "01 | Section" over every content slide's title
+        if len(content) <= 1:
+            break
         if isinstance(s, dict) and s.get("archetype") not in ("cover", "section_divider", "agenda", "end",
                                                               "executive_summary") \
                 and str(s.get("section") or "").strip() and str(s.get("section")).strip().lower() != "cover":
@@ -4981,6 +5209,12 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     ctx.design = {}                                       # slide number -> which path drew it (design.py)
     errors = []
     remarks: list[str] = []                               # what was cut, moved or not used, slide by slide
+    try:                                                  # the deck's own master: a library layout is measured
+        from .library_pick import TRIAL as _LPT           # against the native slide drawn on it (libcheck.py)
+        if not _LPT.get("depth"):
+            _LPT["template"] = template
+    except Exception:                                      # noqa: BLE001
+        pass
     try:
         queue = plan_forms(list(slides))
     except Exception:                                      # noqa: BLE001 - one bad slide must not lose the deck
@@ -5055,6 +5289,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                     fn(ctx, s, sl, n)
             else:
                 fn(ctx, s, sl, n)
+            _one_icon_source(sl)                           # library icons only where every icon of the slide is one
             if arch not in DIVIDERS:
                 if notes_ and BODY_B < body_b0 and getattr(ctx, "notes_top", None) is None:
                     ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes_)
@@ -5110,6 +5345,39 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks}
 
 
+def _labels_over_lines(shapes, order: list) -> list:
+    """A label drawn over a line stays over it: a pill on a difference run or a CAGR arrow starts above the line it
+    sits on, so the sort by top put it under the line and LibreOffice struck "+25%" through (p3 battery). Each
+    shape with text moves to just after the last line drawn before it that it overlaps."""
+    E = 9144                                               # 0.01 in
+
+    def box(sh):
+        if None in (sh.left, sh.top, sh.width, sh.height):
+            return None
+        return sh.left / E, sh.top / E, (sh.left + sh.width) / E, (sh.top + sh.height) / E
+
+    lines = [i for i, sh in enumerate(shapes) if sh._element.tag.endswith("}cxnSp")]
+    if not lines:
+        return order
+    order = list(order)
+    for j in reversed(range(len(shapes))):                 # last first: labels moved past one line keep their order
+        sh = shapes[j]
+        if not (sh.has_text_frame and sh.text_frame.text.strip()):
+            continue
+        b = box(sh)
+        if b is None:
+            continue
+        under = [i for i in lines if i < j and (lb := box(shapes[i])) is not None
+                 and lb[0] <= b[2] and b[0] <= lb[2] and lb[1] <= b[3] and b[1] <= lb[3]]
+        if not under:
+            continue
+        last = max(order.index(i) for i in under)
+        if order.index(j) < last:
+            order.remove(j)
+            order.insert(last, j)                          # after the removal, `last` is just past that line
+    return order
+
+
 def _reading_order(prs) -> None:
     """Screen readers and the tab order follow the shape tree, so it runs top to bottom (P18). A stable sort on each
     shape's top edge: a panel or band starts above the text drawn on it, so it stays behind that text; shapes with
@@ -5132,6 +5400,7 @@ def _reading_order(prs) -> None:
                     behind.add(i)
         rank = [0 if i in behind else 1 if title[i] else 2 for i in range(len(shapes))]
         order = sorted(range(len(shapes)), key=lambda i: (rank[i], tops[i] if rank[i] == 2 else 0, i))
+        order = _labels_over_lines(shapes, order)
         if order == list(range(len(shapes))):
             continue
         anchor = shapes[-1]._element.getnext()           # extLst (if any) stays last

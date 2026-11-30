@@ -122,9 +122,29 @@ def _turn_outcome(evs: list) -> dict:
             reply = e.get("text") or ""
     return {"error": err, "interrupted": any(e.get("type") == "interrupted" for e in evs),
             "net": bool(err and _NET_RE.search(err.get("text") or "")), "acted": acted, "reply": reply}
-# A turn cut off by a rate limit or an outage (no goal set): the chat waits, then picks the task up by itself, up to
-# RESUME_TRIES times in a row (30 s, 1, 2, 4, 5 min). Typing a message or pressing Stop takes over at once.
+# A turn cut off by a rate limit or an outage (no goal set) in an unattended run (a scheduled task): the chat waits,
+# then picks the task up by itself, up to RESUME_TRIES times in a row (30 s, 1, 2, 4, 5 min). Typing a message or
+# pressing Stop takes over at once. A chat someone is in stops at the error, which has Try again (audit 0.0.23, N2: the
+# "did not answer for 3 min" error was followed by 5 more tries on its own, and the chat stayed busy).
 RESUME_NEXT = "Continue where you left off."
+
+
+def outage_words(text: str) -> str:
+    """What kind of outage an error is, in a few plain words, so a refused connection is never called a rate limit."""
+    t = str(text or "")
+    host = re.search(r"(?:Can't|Couldn't) reach (?:the model endpoint \()?([\w.:-]+[\w])", t)
+    where = f" {host.group(1)}" if host and host.group(1) not in ("the", "model") else " the model endpoint"
+    if re.search(r"rate.?limit|too many requests|HTTP 429|(?:code|status)\W{0,3}429\b|model is busy|usage limit", t, re.I):
+        return "The model is rate limited right now"
+    if re.search(r"overloaded|HTTP 5\d\d|model service had a problem|keeps failing", t, re.I):
+        return "The model service is having problems right now"
+    if re.search(r"refused|ECONNREFUSED", t, re.I):
+        return f"Can't reach{where}: the connection was refused"
+    if re.search(r"getaddrinfo|Name or service not known|nodename nor servname|ENOTFOUND|could not resolve|DNS", t, re.I):
+        return f"Can't reach{where}: its address could not be found"
+    if re.search(r"timed? ?out|did not answer for", t, re.I):
+        return f"Can't reach{where}: it did not answer in time"
+    return f"Can't reach{where}"
 RESUME_WAIT_S = 30
 RESUME_TRIES = 5
 
@@ -813,7 +833,7 @@ class Session:
                 raise ValueError(f"{self.harness['name']} cannot run yet. {self.harness.get('setup') or ''}".strip())
             self.kind = kind if kind in HR.MODES else self.harness.get("mode", "code")
             if self.harness["type"] in ("acp", "pi"):
-                if self.harness.get("unsupported"):        # Codex, OpenCode in the packaged app
+                if self.harness.get("unsupported"):        # Claude Code, or the app's own npx/uvx is missing
                     raise ValueError(self.harness["unsupported"])
                 if not self.harness.get("available"):
                     raise ValueError(f"{self.harness['name']} is not installed on this computer. "
@@ -975,6 +995,8 @@ class Session:
             if self.mcp.config_error:
                 txt += ". " + self.mcp.config_error
             self.emit({"type": "status", "text": txt})
+            for line in M.failure_lines(bad):          # N1: one plain line in the chat per server that did not start
+                self.emit({"type": "status", "text": line, "mcp_failed": True})
         except Exception as e:
             self.emit({"type": "status", "text": f"MCP did not start: {e}"})
             if isinstance(e, OSError) and e.errno in (errno.EMFILE, errno.ENFILE):
@@ -1072,6 +1094,11 @@ class Session:
             clean = _AS.strip_hidden(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
+        if t == "assistant" and "eshpool]" in str(ev.get("text") or ""):
+            from meshpool_harness import assistant as _AS     # N5: nor a meshpool note the model quoted back
+            clean = _AS.strip_notes(str(ev["text"]))
+            if clean != ev["text"]:
+                ev = dict(ev, text=clean)
         if t == "assistant" and "<" in str(ev.get("text") or ""):
             # tool markup the model wrote as text (Maya, round 3: "<invoke_placeholder> </invoke_placeholder>" three
             # times in a reply, kept in the transcript): never shown, never saved as the reply
@@ -1079,6 +1106,9 @@ class Session:
             clean = TC.display_safe(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
+        if t == "assistant" and "—" in str(ev.get("text") or ""):
+            from meshpool_harness import replytext as RT        # no em dashes in what the user reads (phase 2, item 6)
+            ev = dict(ev, text=RT.dashless(str(ev["text"])))
         offer = False
         if t == "assistant" and ev.get("text") and self._no_folder_chat():
             from meshpool_harness import nofolder as NF          # "run this in a session that has a shell": a plain
@@ -1450,6 +1480,24 @@ class Session:
             raise ValueError("This agent does not ask questions.")
         self.agent.reply(str(question_id or ""), answers)
 
+    def _deck_followup(self, text: str) -> str:
+        """A message that asks to change the deck the slides engine built in this chat: every agent gets the office
+        tools for it (revise_slides) and, an outside agent (Codex, Pi, Hermes), the note that says to use it. Meshpool's
+        own agents add the note themselves (core.Agent.send). Returns the note for an outside agent, else ""."""
+        try:
+            from meshpool_harness.agent import office_jobs as OJ
+            from meshpool_harness.office_intent import deck_followup, deck_note
+            deck = OJ.chat_deck(self.id)
+            if self.harness.get("type") not in ("acp", "pi"):
+                self.agent.chat_deck = deck            # core reads it for its route and its note
+                return ""
+            if not deck_followup(text, deck):
+                return ""
+            self._office_ready(edit_only=True)         # revise_slides is one of the edit tools
+            return deck_note(deck, self.workdir)
+        except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
+
     def _codex_office(self, text: str) -> bool:
         """This message's office job runs on Codex 0.171's request (core.Agent.office_c171_for)."""
         try:
@@ -1503,7 +1551,7 @@ class Session:
             raise ValueError("That style does not exist any more.")
         write_meta(self.id, style=style_id or ST.NORMAL)
 
-    _STOPPED_NOTE = ("\n\n\u200b[Meshpool] I stopped your previous request. Do not continue it; "
+    _STOPPED_NOTE = ("\n\n\u200b[meshpool] I stopped your previous request. Do not continue it; "
                      "answer this message instead.")
 
     def send(self, text: str, images: list | None = None, interrupt: bool = False, files: list | None = None) -> dict:
@@ -2009,12 +2057,11 @@ class Session:
         if all_failed:
             # B9: the answer must not look like success over steps that all failed. The page puts a warning on the
             # answer and opens the steps; the done check below says it instead of "all good".
+            # U2 (0.0.23 audit): said once, by this warning; no "Checked · none of the steps worked" line as well.
             n = all_failed
-            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked"})
-            self.emit({"type": "checks_line", "warn": True, "text": "Checked · none of the steps worked",
+            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked",
                        "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
-                                   "answer says was done did not happen. Open the steps to see what went wrong."),
-                       "items": []})
+                                   "answer says was done did not happen. The steps above show what went wrong.")})
         if run:
             try:
                 from meshpool_harness import checks as CK
@@ -2035,17 +2082,41 @@ class Session:
                 if short and not all_failed:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
+                    # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked", short, re.I))
                     self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
-                               "details": sm.get("details", []), **({"look": look} if look else {})})
+                               "details": sm.get("details", []), **({"look": look} if look else {}),
+                               **({"warn": True} if warn else {})})
             except Exception:  # noqa: BLE001
                 pass
             self._ck_run = ""
+        try:                                         # phase 2: the slides this turn made, and the checks that ran
+            self._deck_preview(run)
+        except Exception:  # noqa: BLE001 - a picture never breaks a turn
+            pass
         if self.incognito:
             try:
                 from meshpool_harness import memstore as MS
                 MS.incognito_end(self.id)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _deck_preview(self, run: str = "") -> None:
+        """When this turn made or changed a deck (a slides job of this chat finished during it), the reply area shows
+        its slides (thumbnails the job drew into its own folder) and the checks that ran, with what was not checked
+        said plainly (checks.summary). The terminal prints one short line for it."""
+        from meshpool_harness.agent import office_jobs as OJ
+        got = OJ.turn_previews(self.id, float(getattr(self, "t_turn", 0) or 0) - 1)
+        if not got:
+            return
+        sm = {}
+        if run:
+            from meshpool_harness import checks as CK
+            sm = CK.summary(run)
+        for g in got[:2]:
+            self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"],
+                       "slides": g.get("slides") or 0, "images": g["images"], "why": g.get("why", ""),
+                       "checks": str(sm.get("line") or ""), "not_checked": list(sm.get("not_checked") or [])})
 
     def _after_turn(self, text: str, ev0: int, t0: float):
         text0 = text.split("\u200b")[0]
@@ -2202,10 +2273,11 @@ class Session:
                     except Exception as e:  # noqa: BLE001
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 body = self._body(text, images)
+                body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 if caps and not codex_office:           # a file the agent can make: say so, with the tools for it
                     from meshpool_harness import capabilities as CAP
-                    body += CAP.note(caps, self.harness, direct=self._office_direct(text))
+                    body += CAP.note(caps, self.harness, direct=self._office_direct(text), asked=text)
                 from meshpool_harness import pace as PACE
                 quick = (not self.plan and not self.scheduled and not self.goal
                          and PACE.classify(text, bool(images), goal=goal_on) == "quick")   # goal turns: deep work
@@ -2310,6 +2382,14 @@ class Session:
                     if lines:
                         body += "\n\n\u200b" + LRN.note(lines)
                         commits.append(lambda lines=lines: LRN.commit(self.id, lines))
+                except Exception:  # noqa: BLE001
+                    pass
+                try:                                    # a style rule the user set in this chat ("no gray text ever")
+                    from meshpool_harness import chat_rules as CR   # holds for every later turn, and is checked
+                    rules = CR.remember(self.id, text, write_meta)
+                    self.agent.chat_rules = rules        # the look step measures them on what the turn made
+                    if rules:
+                        body += CR.SEP + CR.note(rules)
                 except Exception:  # noqa: BLE001
                     pass
                 # The Stop generation of the agent that will run the turn (a handoff above may have replaced it):
@@ -3213,11 +3293,15 @@ class Session:
             if i["status"] in names:
                 names[i["status"]].append(i["text"])
         bad_gates = [g.get("name") for g in check.get("gates") or [] if g.get("ok") is False]
+        # a gate that could not run (LibreOffice did not draw the pages) is said with its reason, never left out
+        skipped_gates = [f"{g.get('name')} ({g.get('why')})" if g.get("why") else str(g.get("name"))
+                         for g in check.get("gates") or [] if g.get("ok") is None]
         text = (f"Check {st['checks']}: {GL.fmt(check['score'])}/{GL.fmt(bar)}. "
                 + ("It meets the bar." if met else f"Below the bar of {GL.fmt(bar)}.")
                 + (f" Not met: {'; '.join(names['not_met'][:4])}." if names["not_met"] else "")
                 + (f" Could not check: {'; '.join(names['unverified'][:3])}." if names["unverified"] else "")
                 + (f" Gates failed: {', '.join(bad_gates[:3])}." if bad_gates else "")
+                + (f" Gates that could not run: {'; '.join(skipped_gates[:3])}." if skipped_gates else "")
                 + (f" The check had a problem: {check['error'][:120]}." if check.get("error") else ""))
         self.emit({"type": "goal_check", "n": st["checks"], "score": check["score"], "bar": bar, "met": met,
                    "why": why, "items": check["items"], "gates": check.get("gates") or [], "error": check.get("error", ""),
@@ -3302,18 +3386,25 @@ class Session:
         if not out["net"]:
             self._resume_n = 0                       # a good turn (or another kind of error): start the count again
             return None
+        if not self._unattended():
+            self._resume_n = 0                       # N2: someone is here and saw the error, which has Try again
+            return None
         n = self._resume_n = getattr(self, "_resume_n", 0) + 1
+        what = outage_words((out["error"] or {}).get("text") or "")
         if n > RESUME_TRIES:
             self._resume_n = 0
-            self.emit({"type": "status", "text": f"The model is still unavailable after {RESUME_TRIES} tries. "
-                                                 "Everything done so far is kept: send \"continue\" when it is back "
-                                                 "to pick up where it stopped."})
+            self.emit({"type": "status", "text": f"{what}, after {RESUME_TRIES} tries. Everything done so far is "
+                                                 "kept: send \"continue\" when it is back to pick up where it "
+                                                 "stopped."})
             return None
         wait = min(10 * RESUME_WAIT_S, RESUME_WAIT_S * 2 ** (n - 1))
-        self.emit({"type": "status", "text": f"The model is unavailable right now (rate limit or outage). Picking "
-                                             f"the task up again in {wait:.0f} s (try {n} of {RESUME_TRIES}). Type "
-                                             "a message or press Stop to take over."})
+        self.emit({"type": "status", "text": f"{what}. Picking the task up again in {wait:.0f} s (try {n} of "
+                                             f"{RESUME_TRIES}). Type a message or press Stop to take over."})
         return self._pause(wait, RESUME_NEXT)
+
+    def _unattended(self) -> bool:
+        """Nobody is watching this chat's turns: a scheduled run, or `meshpool run-due` with the app closed."""
+        return bool(getattr(self, "scheduled", None)) or os.environ.get("MESHPOOL_HEADLESS") == "1"
 
     def _pi_quick_wrap(self, agent, turn, tok0, wait: float | None = None, turn_tok: int | None = None):
         """Pi: when a quick request runs past its time, tell Pi to answer (a note only the model sees). It targets the
@@ -4639,9 +4730,16 @@ def mcp_info() -> dict:
     text = path.read_text(encoding="utf-8") if path.exists() else '{\n  "mcpServers": {}\n}\n'
     try:
         cfg = M.load_config(path)
+        try:
+            live = M.active_config(path)               # the spec the chats start (and record_health remembers)
+        except (ValueError, OSError):
+            live = cfg
         servers = [{"name": n, "enabled": not s.get("disabled"), "description": s.get("description", ""),
                     "kind": "http" if s.get("url") else "stdio",
-                    "target": s.get("url") or " ".join([s.get("command", "")] + [str(a) for a in s.get("args", [])])}
+                    "target": s.get("url") or " ".join([s.get("command", "")] + [str(a) for a in s.get("args", [])]),
+                    # N1: why its last start failed, so Settings says it (it was only in runs/mcp-logs)
+                    "problem": (M.short_reason(M.last_failure(n, live.get(n) or s))
+                                if not s.get("disabled") and M.last_failure(n, live.get(n) or s) else "")}
                    for n, s in cfg.items() if isinstance(s, dict)]
         err = ""
     except ValueError as e:

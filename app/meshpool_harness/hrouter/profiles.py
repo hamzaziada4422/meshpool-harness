@@ -49,7 +49,7 @@ BUILTIN = {
     # lean core (docs/design/lean-core.md): Codex's style with its short codex-tuned prompt and none of the extra
     # verification layers (route method card, grader, keep/requirement notes); the loop guards stay
     "core": {"extends": "codex", "lean_core": True},
-    # opt-in (MH_PROFILE=c171): the request Codex CLI 0.171 sends, reproduced for code chats: its base instructions
+    # the default for code chats (agent/core.py _c171; MH_PROFILE=c171 forces it): the request Codex CLI 0.171 sends: its base instructions
     # (prompt-171.md), one tool (exec_command) plus the user's MCP tools, its <environment_context> as a user message,
     # and none of the extra layers (preload, re-check, notes, route card, grader); the loop guards and compaction stay
     "c171": {"extends": "codex", "codex171": True},

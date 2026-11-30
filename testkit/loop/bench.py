@@ -9,6 +9,7 @@ Arms (each task runs in its own process, so settings never leak between arms):
   routed-fast  routed, plus MH_MODEL_FAST for chat-lane messages (set --fast-model)
   meta     the harness router picks the harness per task from the scorecard and runs it (row: meta_harness, meta_category)
   pi / codex   the frontier harnesses, when installed and configured for the same endpoint (--arms pi,codex)
+  openhands    the OpenHands engine (uvx, pinned), through meshpool's own ACP integration
 
 Suites are small, deterministic and graded by code (no judge model): an answer must contain the right fact and stay
 short; a bug must be fixed so the task's own check passes. Every row records pass, seconds, tokens and estimated cost.
@@ -266,7 +267,7 @@ def run_pi_agent(task: dict, wd: str, routed: bool) -> dict:
                       "completion_tokens": a.usage["out"], "model_calls": a.usage["calls"]}}
 
 
-ACP_ARMS = ("codex", "opencode", "hermes")
+ACP_ARMS = ("codex", "opencode", "hermes", "openhands")
 
 
 def run_acp_agent(hid: str, task: dict, wd: str, routed: bool = False) -> dict:
@@ -476,6 +477,11 @@ def run(args) -> int:
             from meshpool_harness import harnesses as HR
             man = HR.CODEX if base == "codex" else HR.OPENCODE
             subprocess.run([man["command"], *man["args"][:2], "--version"], capture_output=True, timeout=600)
+        elif base == "openhands":
+            sys.path.insert(0, str(APP))
+            from meshpool_harness import harnesses as HR
+            subprocess.run([HR.OPENHANDS["command"], *HR.OPENHANDS["args"][:5], "-c", "pass"], capture_output=True,
+                           timeout=900)
     spend_path = out / "spend.json"
     actual = json.loads(spend_path.read_text()) if spend_path.exists() else {}
     for m in models:                                   # one model at a time, so the key's spend can be split

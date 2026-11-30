@@ -39,7 +39,7 @@ def home(tmp_path, monkeypatch):
 # ---- mechanisms (no Pi) -------------------------------------------------------------------------------------------
 def test_pi_context_block_is_short_and_has_no_clock_or_office_text_for_a_coding_chat(home, tmp_path):
     t = A.context_block(CODE, str(tmp_path / "proj"), "", chat_id="c", rules=True, tools="deferred", office=False)
-    assert len(t) < 450                                      # the date and the short rules, nothing else
+    assert len(t) < 475            # the date and the short rules, nothing else (+ "in the user's language", phase 3)
     assert "Today is" in t and ":" not in t.split("\n")[0]    # a date, no time of day: the text stays stable
     assert "make_deck" not in t and "tool_search" not in t and "memory_save" not in t
     assert A.HONESTY not in t and A.PLAIN not in t

@@ -208,6 +208,7 @@ def _chart_info(gf, slide_part) -> dict:
     plot = x.find(".//c:plotArea", NS)
     types = []
     series = []
+    cats: list = []
     for pt in (plot if plot is not None else []):
         ln = etree.QName(pt).localname
         if not ln.endswith("Chart"):
@@ -217,6 +218,10 @@ def _chart_info(gf, slide_part) -> dict:
         types.append(ln + (f":{bd.get('val')}" if bd is not None else "") + (f":{gp.get('val')}" if gp is not None else ""))
         for ser in pt.findall("c:ser", NS):
             name = "".join(ser.xpath(".//c:tx//c:v/text()", namespaces=NS)) or None
+            if not cats:
+                cp = {int(p.get("idx", i)): (p.findtext("c:v", namespaces=NS) or "")
+                      for i, p in enumerate(ser.findall("c:cat//c:pt", NS))}
+                cats = [cp[i] for i in sorted(cp)]
             for key in ("c:val", "c:yVal", "c:bubbleSize"):
                 v = ser.find(key, NS)
                 if v is None:
@@ -239,7 +244,7 @@ def _chart_info(gf, slide_part) -> dict:
         except Exception:
             embedded = {"partname": None, "error": "externalData relationship does not resolve"}
     label_sizes = [int(s) / 100 for s in x.xpath(".//c:txPr//a:defRPr/@sz", namespaces=NS)]
-    return {"partname": str(part.partname), "types": types, "series": series, "embedded": embedded,
+    return {"partname": str(part.partname), "types": types, "series": series, "categories": cats, "embedded": embedded,
             "label_sizes": label_sizes, "srgb": len(x.findall(".//a:srgbClr", NS)),
             "scheme": len(x.findall(".//a:schemeClr", NS)), "srgb_values": x.xpath(".//a:srgbClr/@val", namespaces=NS)}
 

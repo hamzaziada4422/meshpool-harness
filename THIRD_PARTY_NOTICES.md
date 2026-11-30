@@ -1,12 +1,12 @@
 # Third-party notices
 
-Meshpool desktop bundles the open-source software below. Each component stays under its own license. License texts ship inside each component's folder in the app.
+meshpool desktop bundles the open-source software below. Each component stays under its own license. License texts ship inside each component's folder in the app.
 
 ## Bundled programs
 
 | Component | License | Source |
 |---|---|---|
-| Hermes Agent 0.21.2 (Nous Research) | MIT | https://github.com/NousResearch/hermes-agent (small patches in acp_adapter/server.py and tools/approval.py: `packaging/hermes-acp-server.patch`) |
+| Hermes Agent 0.21.2 (Nous Research) | MIT | https://github.com/NousResearch/hermes-agent (meshpool's small patches to acp_adapter/server.py, hermes_constants.py, tools/approval.py and tools/skill_manager_tool.py: `packaging/hermes-acp-server.patch`) |
 | Pi coding agent (Mario Zechner) | MIT | https://www.npmjs.com/package/@earendil-works/pi-coding-agent |
 | Ponytail skills (ponytail, ponytail-review), commit ebd8654 (Dietrich Gebert) | MIT | https://github.com/DietrichGebert/ponytail (app/defaults/skills/ponytail*) |
 | Node.js 22 | MIT and bundled licenses | https://nodejs.org |
@@ -21,9 +21,19 @@ Meshpool desktop bundles the open-source software below. Each component stays un
 | pandoc 2.19.2, unmodified, from the pypandoc_binary 1.13 wheel (`app/vendor/pandoc`) | GPL-2.0-or-later | Source: https://github.com/jgm/pandoc/releases/tag/2.19.2 |
 | OpenAI Whisper "base" speech model, converted to CTranslate2 format by Systran (`app/vendor/whisper/base`) | MIT | https://huggingface.co/Systran/faster-whisper-base (revision ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66) and https://github.com/openai/whisper |
 | PaddleOCR PP-OCRv5 and v6 models | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR |
-| OpenAI Codex CLI (commit 097558c1bdfc6318cb0ce80a64816ca4d61c7814): base instructions, apply_patch format description and grammar, update_plan tool definition, and the apply_patch parser and matching rules re-implemented in Python for MeshPool's "codex" engine style (`app/defaults/engines/codex`, notice and licence in that folder), Copyright 2025 OpenAI; modified by MeshPool (see the NOTICE comment in `prompt.md`) | Apache-2.0 | https://github.com/openai/codex |
-| OpenAI Codex CLI 0.171.0 (openai/codex), Copyright 2025 OpenAI: its base instructions and its `exec_command` tool definition and result format, as captured from one of its requests (`docs/results/codex171-request`), used by MeshPool's opt-in "c171" harness profile (`app/defaults/engines/codex/prompt-171.md`, `app/meshpool_harness/core/tools.py`); modified by MeshPool (see the NOTICE comment in `prompt-171.md`) | Apache-2.0 | https://github.com/openai/codex |
-| OpenAI Codex CLI (openai/codex), Copyright 2025 OpenAI: the design of its macOS Seatbelt sandbox profile (allow default, deny file-write*, then allow listed folders, deny network*) and of its `shell_environment_policy` (drop variables named like KEY, SECRET, TOKEN unless allowed) was followed in `app/meshpool_harness/core/sandbox.py` and `config.py` (`scrub_env`); the code is written anew in Python, no Codex source is copied | Apache-2.0 | https://github.com/openai/codex |
+| OpenAI Codex CLI (commit 097558c1bdfc6318cb0ce80a64816ca4d61c7814): base instructions, apply_patch format description and grammar, update_plan tool definition, and the apply_patch parser and matching rules re-implemented in Python for meshpool's "codex" engine style (`app/defaults/engines/codex`, notice and licence in that folder), Copyright 2025 OpenAI; modified by meshpool (see the NOTICE comment in `prompt.md`); `prompt-core.md`, `prompt-core-readfirst.md` and `prompt-core-verify.md` are adapted from the base instructions at commit e351ffa4 | Apache-2.0 | https://github.com/openai/codex |
+| OpenAI Codex CLI 0.171.0 (openai/codex), Copyright 2025 OpenAI: its base instructions and its `exec_command` tool definition and result format, as captured from one of its requests (`docs/results/codex171-request`), used by meshpool's "c171" harness profile, the default for code chats (`app/defaults/engines/codex/prompt-171.md`, `app/meshpool_harness/core/tools.py`); modified by meshpool (see the NOTICE comment in `prompt-171.md`) | Apache-2.0 | https://github.com/openai/codex |
+| OpenAI Codex CLI (openai/codex), Copyright 2025 OpenAI: the idea of its macOS Seatbelt sandbox (writable folders listed, network off by a switch; meshpool's profile allows by default and denies writes, while Codex's denies by default) and its `shell_environment_policy` default excludes (drop variables named like KEY, SECRET, TOKEN unless allowed) were followed in `app/meshpool_harness/core/sandbox.py` and `config.py` (`scrub_env`); the code is written anew in Python, no Codex source is copied | Apache-2.0 | https://github.com/openai/codex |
+
+## Agents downloaded on first use
+
+These are not inside the app. The first message to one of these agents downloads its pinned version from the public registry with the app's own uv or Node.js, and it runs unmodified.
+
+| Component | License | How it is run | Source |
+|---|---|---|---|
+| OpenHands CLI 1.16.0 (`openhands` on PyPI) and the OpenHands SDK it pins (`openhands-sdk`, `openhands-tools`, `openhands-workspace` 1.21.0 and 1.11.1), All Hands AI and the OpenHands contributors | MIT | the OpenHands engine meshpool runs for long coding tasks: downloaded on first use with uvx, pinned version (`uvx --exclude-newer 2026-11-14 --from openhands==1.16.0`), started by `app/meshpool_harness/harnesses/openhands_launch.py` | https://github.com/OpenHands/OpenHands-CLI and https://github.com/OpenHands/software-agent-sdk |
+| Codex ACP adapter 2.6.0 (`@agentclientprotocol/codex-acp`), with OpenAI Codex | Apache-2.0 | downloaded on first use with npx, pinned version | https://github.com/agentclientprotocol/codex-acp and https://github.com/openai/codex |
+| OpenCode 1.19.5 (`opencode-ai`), the opencode authors | MIT | downloaded on first use with npx, pinned version | https://github.com/sst/opencode |
 
 ## Bundled content (icons and skills)
 
@@ -52,7 +62,14 @@ Meshpool desktop bundles the open-source software below. Each component stays un
 | Source | License | Used for |
 |---|---|---|
 | Model Context Protocol specification, `notifications/cancelled` and initialize timeouts (modelcontextprotocol.io) | MIT | Cancelling an MCP call on Stop or timeout (`app/meshpool_harness/agent/mcp.py`) |
+| Hermes Agent (Nous Research), `agent/memory_manager.py` | MIT | The `<memory-context>` fence around recalled memory and a streaming scrubber that keeps it out of replies (`app/meshpool_harness/assistant.py`: the fence, `scrub`, `StreamScrubber`); written anew, no code copied. meshpool's fact store and recall (`memstore.py`, task recall) are its own |
+| Hermes Agent (Nous Research), `agent/memory_provider.py` | MIT | The provider interface for recalled memory (prefetch, save, sync, health behind one small interface, failures contained) in `app/meshpool_harness/memory_providers.py`; written anew, no code copied |
+| Hermes Agent (Nous Research), `tools/delegate_tool*.py` | MIT | Sub-agents for meshpool's own agent (`app/meshpool_harness/agent/delegate.py`): the tools a sub-agent may not use and the check that refuses a placeholder goal; written anew |
+| OpenAI Codex CLI sign-in (`auth.json`, token refresh, public client id) | Apache-2.0 | Sign in with ChatGPT (`app/meshpool_harness/core/chatgpt.py`, `core/chatgpt_relay.py`): reads the file `codex login` writes and refreshes it the way Codex does; no code copied |
+| OpenHands software agent SDK, `openhands/sdk/utils/truncate.py` | MIT | Long tool output keeps its head and tail and is saved to a file whose path the model sees (`app/meshpool_harness/core/tools.py`, `Workspace._cap`); no code copied |
 | Visual Studio Code, shell environment resolution (`src/vs/platform/shell/node/shellEnv.ts`, Microsoft) | MIT | Reading the login shell's environment once for MCP servers, with a recursion guard (`login_shell_env` in `agent/mcp.py`); re-implemented, not copied |
+| OpenHands SDK 1.21.0 (`openhands-sdk`, OpenHands contributors), its stuck detector (`conversation/stuck_detector.py`: the same action and observation, the same action failing, two actions taking turns) | MIT | Refusing a web, MCP or sub-agent call that repeats one of those patterns, in meshpool's own agent loop (`_stuck_cycle` in `app/meshpool_harness/agent/core.py`); re-implemented, not copied |
+| OpenHands SDK 1.21.0 (`openhands-sdk`, OpenHands contributors), its rolling summarizing condenser (`context/condenser/llm_summarizing_condenser.py` and `prompts/summarizing_prompt.j2`: each summary written from the previous one, the state it tracks, retrying on a smaller input) | MIT | How a long task's handoff note rolls forward across compactions (`app/meshpool_harness/agent/compaction.py`); re-implemented, not copied |
 
 ## Python packages
 

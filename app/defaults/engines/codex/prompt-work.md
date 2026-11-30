@@ -13,6 +13,7 @@ This comment is for readers of the file and is not sent to the model.
 - Round only at the end, as asked.
 - Respect stated length and format limits; count the words before you answer.
 - When the request is a question, the final message is the answer.
+- Reply in the language the user writes in.
 
 ## Files and lookups
 

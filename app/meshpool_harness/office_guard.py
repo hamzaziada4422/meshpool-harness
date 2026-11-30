@@ -90,18 +90,19 @@ def convert(src: Path, fmt: str = "pdf", timeout: float = 240) -> tuple[Path | N
         except Exception:  # noqa: BLE001 - the kept LibreOffice is an optimisation: a one-off run below
             made = None
         if made is None or not Path(made).is_file():
-            kw = {"start_new_session": True} if os.name != "nt" else {}
+            from meshpool_harness import lo_run
             try:
-                r = subprocess.run([exe, f"-env:UserInstallation={Path(prof).as_uri()}", "--headless", "--norestore",
-                                    "--convert-to", fmt, "--outdir", tmp, str(src)], capture_output=True, text=True,
-                                   timeout=timeout, **kw)
+                # the clean environment and a process group of its own (lo_run.run_soffice)
+                r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(prof).as_uri()}", "--headless",
+                                        "--norestore", "--convert-to", fmt, "--outdir", tmp, str(src)], timeout)
             except subprocess.TimeoutExpired:
                 return None, f"converting {src.name} took longer than {int(timeout)} seconds"
             except OSError as e:
                 return None, f"LibreOffice could not start ({e})"
             made = Path(tmp) / (src.stem + "." + fmt)
             if r.returncode != 0 or not made.is_file():
-                return None, f"LibreOffice could not convert {src.name}"
+                return None, (f"LibreOffice could not convert {src.name}: "
+                              f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")
         dst = src.with_suffix("." + fmt)
         shutil.move(str(made), str(dst))
     return dst, ""

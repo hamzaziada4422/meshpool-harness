@@ -344,8 +344,10 @@ class Browser:
         headless = kw.pop("headless")
         args = ["--no-first-run", "--no-default-browser-check", "--window-size=1280,900"]
         if kw.get("channel") or kw.get("executable_path"):
-            return self.pw.chromium.launch_persistent_context(str(prof), headless=headless, no_viewport=True,
-                                                              args=args, **kw)
+            ctx = self.pw.chromium.launch_persistent_context(str(prof), headless=headless, no_viewport=True,
+                                                             args=args, **kw)
+            BU.guard_browsers()                     # ends with this server, however it ends (N4)
+            return ctx
         return BU.launch_chromium(self.pw, headless=headless, user_data_dir=prof, no_viewport=True, args=args)
 
     def _launch_meshpool(self, headless: bool, own: bool):
@@ -637,7 +639,8 @@ def browser_screenshot(full_page: bool = False) -> list:
         B.settle()
         B._check_where()                                  # never a picture of a site the lists do not allow
         png = B.page.screenshot(full_page=bool(full_page), type="png")
-        out = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd()) / "Meshpool outputs" / "screenshots"
+        proj = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd())     # U1: lowercase, an older folder kept
+        out = (proj / "Meshpool outputs" if (proj / "Meshpool outputs").is_dir() else proj / "meshpool outputs") / "screenshots"
         try:
             out.mkdir(parents=True, exist_ok=True)
             f = out / f"browser-{time.strftime('%Y%m%d-%H%M%S')}.png"
@@ -762,8 +765,11 @@ def view_output(path: str, pages: str = "") -> list:
             B.ensure()
         try:
             res = V.render(path, pages or None, _outputs_dir("views"), launch=_launcher() if k in ("web", "table") else None)
-        except (FileNotFoundError, ValueError, RuntimeError) as e:
+        except (FileNotFoundError, ValueError) as e:
             raise ToolFailed(str(e))
+        except RuntimeError as e:               # the drawing itself failed (LibreOffice, the browser): not checked
+            raise ToolFailed(f"{e}\nThe pages were not drawn, so they were not checked. Run view_output once more. If "
+                             "it fails again, say in your answer that the pages were not checked visually, and why.")
         files = [str(f) for _, f in res["shots"]]
         head = f"{Path(res['file']).name}: " + " ".join(res["notes"]) + "\nPictures saved: " + ", ".join(files)
         ocr_text = V.reading(res["shots"])
@@ -790,7 +796,7 @@ TOOLS = {
     "browser_tabs": Tool(browser_tabs, "List open tabs, switch to one by index, or close one by index.",
                          {"switch_to": {"type": "integer"}, "close": {"type": "integer"}}),
     "browser_screenshot": Tool(browser_screenshot, "Take a screenshot of the page (saved in the project's "
-                               "Meshpool outputs folder). Useful to check layout or for models that can see images.",
+                               "meshpool outputs folder). Useful to check layout or for models that can see images.",
                                {"full_page": {"type": "boolean"}}),
     "browser_wait": Tool(browser_wait, "Wait a few seconds for the page to finish something, then describe it.",
                          {"seconds": {"type": "number"}}),
@@ -859,7 +865,12 @@ def _exit_cleanly():
 
 def _prewarm():
     """Source and terminal installs: fetch Chromium in the background as the server starts, so the first page the agent
-    opens does not wait on a download (which would run past the call's time limit on a slow connection)."""
+    opens does not wait on a download (which would run past the call's time limit on a slow connection). First, end
+    browsers an earlier crash left with no parent (N4)."""
+    try:
+        BU.reap_orphans()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from meshpool_harness import bundled
         if bundled.packaged() or BU.mode() != "meshpool" or BU.find_playwright_chromium():
@@ -870,9 +881,22 @@ def _prewarm():
         pass
 
 
+def _watch_parent(every: float = 2.0):
+    """The app that started this server is gone (this process was handed to launchd or init) but stdin did not close,
+    for example because a helper of the app still holds it: close the browser and exit, instead of running on."""
+    first = os.getppid()
+    while True:
+        time.sleep(every)
+        if os.getppid() != first:
+            _close_for_exit(5)
+            os._exit(0)
+
+
 def main():
     _fix_type_args()
     _exit_cleanly()
+    if os.name != "nt":
+        threading.Thread(target=_watch_parent, daemon=True, name="parent-watch").start()
     _start_live()
     threading.Thread(target=_prewarm, daemon=True).start()
     serve("meshpool-browser", TOOLS, instructions="Use browser_open, then act on the [eN] numbers from the snapshot.")

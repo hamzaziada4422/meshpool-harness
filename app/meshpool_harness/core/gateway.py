@@ -227,7 +227,7 @@ class Gate:
             check_stop()
             if not emit and not st["warned"] and time.time() - t0 > 2:
                 st["warned"] = True
-                print("[Meshpool] " + wait_line(self.inflight, self.limit), file=sys.stderr, flush=True)
+                print("[meshpool] " + wait_line(self.inflight, self.limit), file=sys.stderr, flush=True)
 
         with self.cond:
             counted = False

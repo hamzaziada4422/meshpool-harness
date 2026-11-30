@@ -106,7 +106,6 @@ def test_turn_finish_flags_the_claim_instead_of_all_good(monkeypatch):
     s._turn_steps_all_failed = lambda: A.Session._turn_steps_all_failed(s)
     A.Session._turn_finish(s)
     kinds = [e["type"] for e in out]
-    assert kinds == ["steps_failed", "checks_line"], out
-    assert out[0]["text"] == "None of the steps worked"
-    assert out[1]["warn"] and "none of the steps worked" in out[1]["text"] and "all good" not in out[1]["text"]
+    assert kinds == ["steps_failed"], out                    # U2 (0.0.23 audit): said once, no checks line as well
+    assert out[0]["text"] == "None of the steps worked" and "failed" in out[0]["summary"]
     assert "steps_failed" in A._KEEP                          # kept in the saved chat, so a reopened chat shows it

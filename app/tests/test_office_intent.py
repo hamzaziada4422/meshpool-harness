@@ -54,7 +54,7 @@ def test_edits_derivations_and_small_builds_do_not(text):
 
 
 def test_hidden_notes_after_the_separator_do_not_count():
-    assert not styled_deliverable("Sort score.xlsx by name\n\n​[Meshpool] Make a deck if asked.")
+    assert not styled_deliverable("Sort score.xlsx by name\n\n​[meshpool] Make a deck if asked.")
 
 
 @pytest.mark.parametrize("text,want", [

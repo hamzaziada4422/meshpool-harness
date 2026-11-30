@@ -88,3 +88,20 @@ def bottom_blank(page, width_in: float, height_in: float, top_in: float, rule_in
     body = max(0.01, limit - top_in)
     return {"share": max(0.0, (limit - last) / body), "blank_in": max(0.0, limit - last), "content_to": last,
             "body_to": limit}
+
+
+def strip_ends(page, width_in: float, height_in: float, top_in: float, bottom_in: float, strips: int = 3,
+               side_in: float = 0.6, dpi: int = 40, light: int = 250) -> list[float]:
+    """For each of `strips` vertical bands across the body, the share of the body height left blank under its lowest
+    content row (1.0 for a band with nothing in it). Light grey panels count as content; only white is blank."""
+    img = np.asarray(page.render(scale=dpi / 72).to_pil().convert("L"), dtype=int)
+    H, W = img.shape
+    y0, y1 = int(top_in / height_in * H), int(bottom_in / height_in * H)
+    x0, x1 = int(side_in / width_in * W), int((width_in - side_in) / width_in * W)
+    out = []
+    for k in range(strips):
+        a = x0 + (x1 - x0) * k // strips
+        b = x0 + (x1 - x0) * (k + 1) // strips
+        rows = np.where((img[y0:y1, a:b] < light).any(axis=1))[0]
+        out.append(1.0 if not len(rows) else max(0.0, (y1 - y0 - 1 - rows.max()) / max(1, y1 - y0)))
+    return out

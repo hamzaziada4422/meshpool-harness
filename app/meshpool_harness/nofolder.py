@@ -42,7 +42,7 @@ def note(root, asked: str) -> str:
     from meshpool_harness import project_store as PS
     if not root or not PS.is_scratch(str(root)) or not asks_for_file(asked):
         return ""
-    return ("[Meshpool] This chat has no folder of the user's choosing. It has its own folder, " + str(root) + ": save "
+    return ("[meshpool] This chat has no folder of the user's choosing. It has its own folder, " + str(root) + ": save "
             "the file there and name it in your reply; the user finds it in the chat's files. If your tools cannot "
             "write the file, say so in one plain sentence and offer: \"" + OFFER + "\" Never tell the user to run "
             "it elsewhere, in another session, or in a place that has a shell or file writing.")

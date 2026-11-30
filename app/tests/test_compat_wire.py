@@ -406,7 +406,7 @@ def _agent_body():
                          {"role": "user", "content": "read it"},
                          asst(call("c1", args={"path": "é.txt"}), content="looking"),
                          tool("c1", "file body"),
-                         {"role": "user", "content": "[Meshpool] note"},
+                         {"role": "user", "content": "[meshpool] note"},
                          {"role": "assistant", "content": "done"},
                          {"role": "user", "content": "thanks"}]}
 

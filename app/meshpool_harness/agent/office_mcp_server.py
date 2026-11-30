@@ -128,6 +128,7 @@ def _save_copy(jid: str, want: str) -> str:
         except OSError:                          # another disk, a locked file: a copy is better than nothing
             shutil.copy2(made[0], dest)
         done = OJ.JOBS[jid]["saved_as"] = str(dest)
+        OJ.note_delivered(jid)                   # the deck under its new name is the one a follow-up revises
     try:
         shown = str(Path(done).relative_to(_project()))
     except ValueError:
@@ -148,6 +149,10 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     why = OJ.check_request(engine, request)
     if why:                                      # before the job folder: nothing is built
         return f"Refused, nothing was built: {why}", True
+    asked = str(getattr(_CALL, "asked", None) or "").strip()
+    if asked and engine == "slides":             # the user's own words ride along: the engine keeps a unit on the
+        from engines.forge.units import with_user_words   # user's figures only when the user gave it (p3 battery:
+        request = with_user_words(request, asked)          # "£m" on a bridge the user gave without units)
     jid, reused = OJ.start(engine, request, paths, _project(), scope=_scope(),
                            model=getattr(_CALL, "model", None) or None)   # the chat's model, as office_task passes it
     if reused == "refused":
@@ -199,6 +204,17 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
     deck" left a second deck beside the first."""
     n = max(1, min(int(slides or 1), 12))
     return _engine("slides", f"[add to deck: {deck}] {request} ({n} slide{'s' if n != 1 else ''})",
+                   [deck] + [f for f in files or [] if f != deck])
+
+
+def revise_slides(deck: str, request: str, slides: list | None = None, files: list | None = None):
+    """The user's follow-up on a deck the slides engine built in this chat ("fix the funnel", "no gray text", "the
+    numbers don't add up", "make it look like think-cell"): the engine rebuilds the slides the request is about from
+    the deck's own plan, in the same layout family and with the chat's style rules, draws the deck again and reruns
+    every check, then saves it in place (Undo keeps the earlier version). Phase 2: the old chat patched shapes by hand
+    with python-pptx and broke the slide."""
+    nums = ",".join(str(int(n)) for n in slides or [] if str(n).strip().isdigit())
+    return _engine("slides", f"[revise deck: {deck}] [slides: {nums}] {request}",
                    [deck] + [f for f in files or [] if f != deck])
 
 
@@ -1316,24 +1332,20 @@ CONVERT_TIMEOUT = 300                         # seconds for one convert_document
 
 def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     """Run LibreOffice in its own process group (a console-less new group on Windows), so a timeout ends soffice and
-    the soffice.bin it starts, not only the launcher (which left soffice.bin holding the pipes open). Raises
-    TimeoutExpired once the whole tree is gone."""
-    kw = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", **kw)
-    try:
-        out, err = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        from meshpool_harness.agent.mcp import kill_tree
-        kill_tree(proc)
-        proc.kill()
-        proc.communicate()
-        raise
-    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+    the soffice.bin it starts, not only the launcher (which left soffice.bin holding the pipes open), in the clean
+    environment every LibreOffice run gets (lo_run.run_soffice). Raises TimeoutExpired once the whole tree is
+    gone."""
+    from meshpool_harness import lo_run
+    return lo_run.run_soffice(cmd, timeout)
 
 
 def _soffice() -> str | None:
     from meshpool_harness import office_runtime      # the copy bundled in the app (never the system's)
     return office_runtime.find_soffice()
+
+
+_CONVERT_NEXT = ("Run convert_document once more: LibreOffice is often slow the first time. If it fails again, tell "
+                 "the user plainly that the file was not converted and why.")
 
 
 def convert_document(path: str, to: str = "pdf", output: str | None = None):
@@ -1378,11 +1390,15 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                 r = _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", *infilter,
                                   "--convert-to", to, "--outdir", tmp, str(src)], CONVERT_TIMEOUT)
             except subprocess.TimeoutExpired:
-                return (f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds and was stopped. The file "
-                        "may be very large or damaged."), True
+                # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is
+                # guessed, and the agent is told what to do next, never that it can be ignored (0.0.23)
+                return (f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds and was stopped, so it was "
+                        f"not converted. {_CONVERT_NEXT}"), True
             made = Path(tmp) / (src.stem + "." + to)
             if r.returncode != 0 or not made.exists():
-                return f"LibreOffice could not convert {src.name}: {(r.stderr or r.stdout or '')[-500:]}", True
+                from meshpool_harness import lo_run
+                why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
+                return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
         key = (_scope(), str(src.resolve()), to)
         with _convert_lock(key):
             dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
@@ -1460,9 +1476,15 @@ TOOLS = {
                    "instead. Never hand-write slides with python-pptx. 2 to 5 minutes.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). If the brief "
-                  "is open it answers BRIEF NEEDED with questions and recommendations: ask the user, or pass "
-                  "brief_ok=true. 2 to 6 minutes.",
+    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "
+                      "asks (fix the funnel, no gray text, numbers that don't add up): the engine rebuilds them in "
+                      "the same layout family, reruns its checks and saves the deck in place. For any change beyond "
+                      "a typo; never patch shapes with python-pptx. slides: slide numbers (optional). 2 to 5 minutes.",
+                      {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
+                       "files": FILES}, ["deck", "request"]),
+    "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
+                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass figures you found with"
+                  " their sources, and the user's figures in the user's own units. TAM, SAM and SOM nest, in one unit. 2 to 6 minutes.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
@@ -1527,11 +1549,15 @@ def _forge_tool(name):
 
 def _with_pending(out, p: Path):
     """A tool result on a workbook whose formulas have no stored results yet gets xl_values.PENDING_NOTE: meshpool
-    stores them after the turn, so the agent must not tell the user values are missing or not recalculated."""
+    stores them after the turn, so the agent must not tell the user values are missing or not recalculated. When
+    LibreOffice could not recalculate the workbook in this very check, the note says the values were not calculated
+    (xl_values.NO_VALUES_NOTE) instead of promising them."""
     try:
         if isinstance(out, tuple) and len(out) == 2 and not out[1]:
             from meshpool_harness import xl_values
-            note = xl_values.pending_note(p)
+            m = re.search(r"\[X5/not checked\] Not checked: LibreOffice could not recalculate the workbook \((.+?)\)\.?$",
+                          str(out[0]), re.M)
+            note = xl_values.pending_note(p, recalc_failed=m.group(1) if m else "")
             if note:
                 return f"{out[0]}\n{note}", out[1]
     except Exception:  # noqa: BLE001
@@ -1560,13 +1586,14 @@ def _as_mcp(fn, props: dict):
         _CALL.project = args.pop("_project", None) or priv.get("_project")
         _CALL.model = args.pop("_model", None) or priv.get("_model")    # and its model (else the engine uses MH_MODEL)
         _CALL.chat = args.pop("_chat", None) or priv.get("_chat")       # and the chat: builds and usage are per chat
+        _CALL.asked = args.pop("_asked", None) or priv.get("_asked")    # and the user's own words (units, counts)
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
         try:
             with _U.bind_chat(_CALL.chat):
                 text, err = fn(**{k: v for k, v in args.items() if k not in extra})
         finally:
-            _CALL.project = _CALL.model = _CALL.chat = None
+            _CALL.project = _CALL.model = _CALL.chat = _CALL.asked = None
         if extra:
             text = f"(Ignored unknown argument(s): {', '.join(extra)}.)\n{text}"
         if err:
@@ -1575,7 +1602,8 @@ def _as_mcp(fn, props: dict):
     return call
 
 
-EDIT_TOOLS = ("edit_office_file", "read_document", "convert_document", "check_deck", "check_workbook", "check_document")
+EDIT_TOOLS = ("edit_office_file", "read_document", "convert_document", "check_deck", "check_workbook", "check_document",
+              "revise_slides")
 
 
 def tools() -> dict:
@@ -1586,7 +1614,15 @@ def tools() -> dict:
     from meshpool_harness import ocr
     plain = not ocr.installed()                      # no OCR in this install: read_document does not promise it
 
+    try:                                             # the user's slide library, when there is one: its index,
+        from engines.forge.library import agent_note     # compact, on the tools that build slides
+        lib = agent_note()
+    except Exception:                                # noqa: BLE001
+        lib = ""
+
     def desc(k, d):
+        if lib and k in ("make_deck", "add_slides", "revise_slides"):
+            d = f"{d} {lib}"
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
     return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in TOOLS.items()

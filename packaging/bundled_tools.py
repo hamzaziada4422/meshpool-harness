@@ -1,6 +1,7 @@
 """Build-time helpers that fetch, verify and unpack the third-party programs Meshpool ships INSIDE its installers:
 LibreOffice (pruned by lo_prune.py), Chromium, Git. Nothing here runs in the installed app, and the app never
-downloads any of it. Codex and OpenCode are not shipped (the benchmark in testkit/ runs them with npx).
+downloads any of it. Codex, OpenCode and OpenHands are not inside the installers: the app installs their pinned
+versions on first use with the bundled npx and uvx (harnesses.runner).
 Standard library only; build_all.py loads this file by path.
 
 Everything is pinned: version, source URL and SHA-256. To move a pin, change the version and refresh the hash with the

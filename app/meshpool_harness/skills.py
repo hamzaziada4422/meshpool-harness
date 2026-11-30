@@ -108,8 +108,8 @@ _PROBLEMS: dict = {}
 _LOGGED: set = set()
 
 
-def _note_problem(sid: str, path: str, reason: str, detail: str = "") -> None:
-    _PROBLEMS[path] = {"id": sid, "name": sid, "path": path, "reason": reason, "detail": detail}
+def _note_problem(sid: str, path: str, reason: str, detail: str = "", loaded: bool = False) -> None:
+    _PROBLEMS[path] = {"id": sid, "name": sid, "path": path, "reason": reason, "detail": detail, "loaded": loaded}
     if (path, detail) not in _LOGGED:
         _LOGGED.add((path, detail))
         import sys
@@ -117,7 +117,8 @@ def _note_problem(sid: str, path: str, reason: str, detail: str = "") -> None:
 
 
 def problems() -> list[dict]:
-    """The skills skipped because their SKILL.md could not be read: [{id, name, path, reason, detail}]."""
+    """The skills whose SKILL.md could not be read: [{id, name, path, reason, detail, loaded}]. loaded: the skill is
+    used all the same (front matter that is not valid YAML, read line by line); otherwise it was skipped."""
     base = str(folder())
     return [dict(v) for k, v in sorted(_PROBLEMS.items()) if k.startswith(base)]
 
@@ -347,7 +348,12 @@ def load_all(include_disabled: bool = True) -> list[dict]:
                 why = getattr(e, "reason", "") or friendly_error(e)[0] or "It could not be read."
                 _note_problem(name, f, why, getattr(e, "detail", "") or friendly_error(e)[1])
             continue
-        _PROBLEMS.pop(f, None)
+        bad_yaml = row.pop("yaml_error", "")
+        if bad_yaml:                                  # N8: used, but its front matter is broken: said, not hidden
+            _note_problem(name, f, "Its front matter is not valid YAML, so meshpool read it line by line. Check its "
+                          "name and description.", bad_yaml, loaded=True)
+        else:
+            _PROBLEMS.pop(f, None)
         row["enabled"] = row["id"] not in off
         if include_disabled or row["enabled"]:
             out.append(row)
@@ -416,7 +422,7 @@ def _skill_row(d: str, f: str) -> dict:
            "disallowed": _front_list(raw, "disallowed-tools", "disallowed_tools"),
            "paths": _front_list(raw, "paths"),
            "argument_hint": meta.get("argument-hint") or meta.get("argument_hint") or "",
-           "enabled": True, "path": str(f), "files": sorted(files)[:50]}
+           "enabled": True, "path": str(f), "files": sorted(files)[:50], **({"yaml_error": why} if not ok else {})}
     subdirs = [str(p) for p in subdirs]
     stamp = _stamp([str(d), str(f), *subdirs])
     if stamp[:2] == before and all(s is not None and s[0] < now - _RACY_NS for s in stamp):

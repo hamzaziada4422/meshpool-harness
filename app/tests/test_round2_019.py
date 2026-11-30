@@ -284,8 +284,8 @@ def test_file_cards_show_the_name_in_two_lines_with_the_extension_and_a_type_ico
 # ------------------------------------------------------------------------------------------------------ item 6
 def test_chat_mode_shows_no_engine_names_but_code_mode_keeps_them(app, page):
     """"Codex on DeepSeek V4.1 Flash, chosen for documents" in the footer, "Using Codex / Use meshpool Code instead" in the
-    thread and the model name on the home screen. Chat mode shows the model in the picker's list and in the receipt fold
-    only. Code mode is unchanged."""
+    thread. The model chip names the model in every mode (0.0.24: the user wants "DeepSeek V4.1 Flash", not "Model").
+    Code mode is unchanged."""
     _chat(page, app["work"], None, "no engines")
     _fake_chat(page, page.evaluate("() => S.cur.id"))
     page.evaluate("() => { S.cur.view = Object.assign(S.cur.view || {}, {code_mode: false, kind: 'cowork'}); }")
@@ -299,7 +299,7 @@ def test_chat_mode_shows_no_engine_names_but_code_mode_keeps_them(app, page):
         return {col: document.querySelector('#col').textContent, pill: document.querySelector('#mPill .lbl').textContent,
                 foot: document.querySelector('.rcpt010 summary').textContent, fold: document.querySelector('.rcfold div').textContent}; }""")
     assert "Codex" not in got["col"] and "Use meshpool Code" not in got["col"] and "chosen for" not in got["col"], got
-    assert "DeepSeek" not in got["pill"] and got["pill"] == "Model", got
+    assert got["pill"] not in ("", "Model") and "Codex" not in got["pill"], got     # 0.0.24: the model's name, not "Model"
     assert got["foot"] == "3 min 45 s · <$0.01" and got["fold"] == "Model: DeepSeek V4.1 Flash", got
     page.evaluate("() => { S.cur.view.code_mode = true; S.cur.view.kind = 'code'; S.mode = 'code'; }")
     assert page.evaluate("() => { renderSel(); return document.querySelector('#mPill .lbl').textContent; }") != "Model"

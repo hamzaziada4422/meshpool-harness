@@ -101,7 +101,7 @@ async function checkThis010(btn) {
    Drawn from the receipt's own fields the way receipts.py line() writes it now, so a chat saved by an older version
    reads the same: "3 min 45 s · <$0.01 · DeepSeek V4.1 Flash, chosen for documents". The saved text is the fallback. */
 function receiptBits010(ev, withWho = true) {
-  if (!("secs" in ev) && !("model" in ev)) return String(ev.text || "").split(" · ").filter(b => withWho || !/chosen for|^(Codex|Claude|Gemini|OpenCode|Pi|meshpool [Cc]ode)\b| on [A-Z]/.test(b));
+  if (!("secs" in ev) && !("model" in ev)) return String(ev.text || "").split(" · ").filter(b => withWho || !/chosen for|^(Codex|Claude|Gemini|OpenCode|OpenHands|Pi|meshpool [Cc]ode)\b| on [A-Z]/.test(b));
   const bits = [], unp = Number(ev.unpriced_calls) || 0, tok = (Number(ev.tokens_in) || 0) + (Number(ev.tokens_out) || 0);
   if (ev.secs != null) bits.push(fmtDur(ev.secs));
   if (ev.cost != null) bits.push(fmtCost(ev.cost) + (unp ? ` + ${unp} unpriced call${unp === 1 ? "" : "s"}` : ""));
@@ -135,12 +135,22 @@ function ev010(ev) {
   }
   if (ev.type === "checks_line") {
     const c = S.cur;    // the look line under the reply is part of this line now: one line, not two
+    // U2: a chat saved by 0.0.23 also has "Checked · none of the steps worked": the warning on the answer says it
+    if (ev.warn && /none of the steps worked/i.test(ev.text || "") && c.lastAi?.previousElementSibling?.classList.contains("stepwarn")) return;
     if (ev.look && c.lastAi && c.lastAi.isConnected && c.lastText && c.lastText.includes(ev.look)) {
       const t = c.lastText.replace(ev.look, "").replace(/\n{3,}/g, "\n\n").trim();
       mdRender(c.lastAi, t); c.lastText = t;
     }
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     under010(`<details class="chkline${ev.warn ? " warn" : ""}"><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
+  }
+  if (ev.type === "deck_preview") {    // the slides this turn made or changed, and the checks that ran (phase 2)
+    const url = f => `/api/deck-preview?chat=${encodeURIComponent(S.cur.id)}&f=${encodeURIComponent(f)}&t=${encodeURIComponent(MP.token)}`;
+    const imgs = (ev.images || []), n = Number(ev.slides) || imgs.length, nc = ev.not_checked || [];
+    const thumbs = imgs.length ? `<div class="dpthumbs">${imgs.map((f, i) => `<a href="${url(f)}" target="_blank" rel="noopener" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(ev.deck)}" loading="lazy"></a>`).join("")}</div>` : `<p class="dpnote">No preview: ${esc(String(ev.why || "the slides could not be drawn").replace(/\.$/, ""))}.</p>`;
+    const chk = ev.checks ? `<p class="dpchk">${esc(ev.checks)}</p>` : `<p class="dpnote">No checks ran on this deck in this turn.</p>`;
+    const miss = nc.length && !/Not checked/.test(ev.checks || "") ? `<p class="dpnote">Not checked: ${esc(nc.join("; "))}.</p>` : "";
+    under010(`<div class="dphead">${esc(ev.deck)}${n ? ` · ${n} slide${n === 1 ? "" : "s"}` : ""}</div>${thumbs}${chk}${miss}`, "deckpv010"); return;
   }
   if (ev.type === "task_receipt") {
     // "cost not known (unpriced model)" on every reply said nothing new: it moves to the line's tooltip.

@@ -271,7 +271,7 @@ def ground(slides: list, corpus: str, request: str = "", when: _dt.date | None =
 # do not give is labelled illustrative on its slide, and a source line that names a document nobody gave reads
 # "Illustrative figures" instead. The engine's answer names those slides, so the reply can say so.
 ILLUSTRATIVE = "Illustrative figures, not from a file you gave or a cited source"
-_ILLUSTRATIVE_RE = re.compile(r"(?i)\billustrative figures\b")
+_ILLUSTRATIVE_RE = re.compile(r"(?i)\billustrative figures\b|\bnot from a file you gave or a cited source\b")
 _UNSEEN = {"notes", "prov", "title_prov", "id", "node", "archetype", "layout", "look", "icon", "tags", "calcs",
            "options", "section", "section_no", "tracker", "highlight_categories", "decimals", "kind", "type", "unit",
            "fixed", "rank", "source", "footnotes", "_design", "evidence", "storyline"}
@@ -334,31 +334,93 @@ def source_named(text: str, known: Known) -> bool:
     return sum(1 for w in words if known.word_ok(w)) >= 0.6 * len(words)
 
 
-def label_unsourced(slides: list, corpus: str, request: str = "", when: _dt.date | None = None) -> list[int]:
-    """For a deck with no source file: the slides (1-based) whose figures nothing gives get the ILLUSTRATIVE footnote,
-    and their invented source line becomes "Illustrative figures". Returns those slides."""
+def _derived(seen: list, known: Known, extra: list, rounds: int = 3) -> set[int]:
+    """The figures (indexes into seen) that are arithmetic on the slide's given figures: a sum or a difference of two
+    of them, then of those, and a percentage (a share or a growth rate) of two of those (p3 battery: the user's own
+    bridge 120, +18, +22, -6, -4 had its "$40m" from price and volume and its "+25%" flagged, and the slide said
+    "Illustrative figures, not from a file you gave" about the user's numbers). Only figures on the same slide
+    combine, and only a figure written as a percentage can be a ratio, so a figure nothing gives stays unsourced."""
+    def pct(raw, u):
+        return "%" in str(raw) or str(u) in ("%", "pp")
+    good = {i for i, (raw, v, u) in enumerate(seen) if known.number_ok(raw, v, u, extra)}
+
+    def hit(i, pool):
+        raw, v, u = seen[i]
+        m = re.search(r"\.(\d+)", str(raw))
+        half = 0.5 * 10 ** -(len(m.group(1)) if m else 0) + 1e-9      # "36%" is 40 of 110 rounded
+        return any(abs(c - k) <= max(half * (c / abs(v) if v else 1.0), 0.006 * k)
+                   for c in candidates(abs(v), u) for k in pool)
+    for _ in range(rounds):
+        vals = sorted({abs(seen[i][1]) for i in good if seen[i][1] and not pct(seen[i][0], seen[i][2])})[:40]
+        sums = {x for i, a in enumerate(vals) for b in vals[i + 1:] for x in (a + b, b - a) if x > 0}
+        ratios = {x for i, a in enumerate(vals) for b in vals[i + 1:]
+                  for x in (a / b * 100, (b / a - 1) * 100, (1 - a / b) * 100) if x > 0}
+        grown = {i for i, (raw, v, u) in enumerate(seen) if i not in good and v
+                 and hit(i, ratios if pct(raw, u) else sums)}
+        if not grown:
+            break
+        good |= grown
+    return good
+
+
+def _raw_list(raws: list[str], most: int = 4) -> str:
+    xs = list(dict.fromkeys(r.strip() for r in raws if str(r).strip()))
+    if len(xs) <= most:
+        return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+    return ", ".join(xs[:most]) + f" and {len(xs) - most} more"
+
+
+def mixed_note(bad: list[tuple[str, bool]], named: bool) -> str:
+    """The footnote of a slide where some figures trace to the request or a cited source and some do not: which are
+    illustrative, said once, and where the rest come from (p3 battery, the Mekko: "Illustrative figures, not from a
+    file you gave or a cited source" under a source line that cited Euromonitor, Ken Research and Mordor)."""
+    rest = "The other figures are from the sources named." if named else "The other figures are from the request."
+    if bad and all(chart for _, chart in bad):
+        return f"The chart's values are not from a file you gave or a cited source. {rest}"
+    raws = [raw for raw, _ in bad]
+    one = len(dict.fromkeys(raws)) == 1
+    return (f"{_raw_list(raws)} {'is' if one else 'are'} not from a file you gave or a cited source. {rest}")
+
+
+def label_unsourced(slides: list, corpus: str, request: str = "", when: _dt.date | None = None,
+                    mixed: list | None = None) -> list[int]:
+    """For a deck with no source file: the slides (1-based) whose figures nothing gives are labelled. When no figure
+    of a slide traces to the request or a cited source, it gets the ILLUSTRATIVE footnote and an invented source line
+    becomes "Illustrative figures"; when some do, the footnote says which figures are not sourced and the source line
+    stays (mixed_note), and the slide is added to `mixed`. Returns every labelled slide."""
     known = Known(corpus, request, when)
     out = []
     for n, s in enumerate(slides, 1):
         if not isinstance(s, dict) or s.get("fixed"):
             continue
         extra = _calc_values(s)
-        bad = []
+        seen = []                                     # (raw, value, unit) of every figure the slide shows
+        chart = []                                    # ... and whether it is a plotted chart value
         for item, unit in _visible(s):
             if unit is None:
-                for raw, v, u in numbers(item, _PAGE_IGNORE):
-                    if not known.number_ok(raw, v, u, extra):
-                        bad.append(raw)
-            elif not known.number_ok(f"{item:g}", float(item), unit, extra):
-                bad.append(f"{item:g}")
+                got = [(raw, v, u) for raw, v, u in numbers(item, _PAGE_IGNORE)]
+                seen += got
+                chart += [False] * len(got)
+            else:
+                seen.append((f"{item:g}", float(item), unit))
+                chart.append(True)
+        good = _derived(seen, known, extra)
+        bad = [(raw, chart[i]) for i, (raw, v, u) in enumerate(seen) if i not in good]
         if not bad:                                   # every figure is given: the slide stays as written
             continue
         src = s.get("source")
         src_text = src.get("text") if isinstance(src, dict) else src if isinstance(src, str) else ""
-        if src_text and not source_named(src_text, known):      # it cites what nobody gave for figures nobody gave
-            s["source"] = {"text": "Illustrative figures", "prov": []} if isinstance(src, dict) else "Illustrative figures"
+        named = bool(src_text) and source_named(src_text, known)
         notes = s.get("footnotes") if isinstance(s.get("footnotes"), list) else []
-        if not any(_ILLUSTRATIVE_RE.search(str(t)) for t in notes):
+        notes = [t for t in notes if not _ILLUSTRATIVE_RE.search(str(t))]   # one label, written again below
+        if good:                                      # some figures trace to a source: say which do not
+            s["footnotes"] = notes + [mixed_note(bad, named)]
+            if mixed is not None:
+                mixed.append(n)
+        else:
+            if src_text and not named:                # it cites what nobody gave for figures nobody gave
+                s["source"] = {"text": "Illustrative figures", "prov": []} if isinstance(src, dict) \
+                    else "Illustrative figures"
             s["footnotes"] = notes + [ILLUSTRATIVE]
         out.append(n)
     return out

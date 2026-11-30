@@ -130,7 +130,9 @@ def test_kb_thumbnails_kill_a_hung_libreoffice_and_use_a_file_uri_profile(tmp_pa
     assert K.thumbnails([deck], tmp_path / "thumbs", timeout=1, single_timeout=1) == {}
     assert time.time() - t0 < 8
     rows = log.read_text().splitlines()
-    assert len(rows) == 2                                   # the chunk, then the file alone with the short timeout
+    # the chunk, its one cold-start retry (lo_run.run_soffice), then the file alone with the short timeout; a run that
+    # hung twice is not a cold start, so the file alone gets no second retry
+    assert len(rows) == 3
     for row in rows:
         pid, args = row.split(" ", 1)
         prof = next(a for a in args.split() if a.startswith("-env:UserInstallation="))[len("-env:UserInstallation="):]
@@ -151,22 +153,25 @@ def test_kb_thumbnails_on_windows_kill_the_process_tree_with_taskkill(tmp_path, 
 
     class P:
         pid = 4321
+        returncode = 1
 
         def __init__(self, cmd, **kw):
             popen_kw.append(kw)
             self.n = 0
 
-        def wait(self, timeout=None):
+        def communicate(self, timeout=None):
             self.n += 1
             if self.n == 1:
                 raise subprocess.TimeoutExpired("soffice", timeout)
-            return 1
+            return "", ""
 
         def kill(self):
             killed.append(self.pid)
 
     fake_sub = types.SimpleNamespace(Popen=P, run=lambda cmd, **kw: runs.append(cmd), DEVNULL=subprocess.DEVNULL,
-                                     TimeoutExpired=subprocess.TimeoutExpired)
+                                     PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired,
+                                     SubprocessError=subprocess.SubprocessError,
+                                     CompletedProcess=subprocess.CompletedProcess)
 
     class _OS:
         name = "nt"
@@ -175,14 +180,17 @@ def test_kb_thumbnails_on_windows_kill_the_process_tree_with_taskkill(tmp_path, 
             if k == "killpg":
                 raise AssertionError("os.killpg does not exist on Windows")
             return getattr(os, k)
-    monkeypatch.setattr(K, "subprocess", fake_sub)
-    monkeypatch.setattr(K, "os", _OS())
+    from meshpool_harness import lo_run as LR             # every LibreOffice run goes through lo_run (0.0.24)
+    monkeypatch.setattr(LR, "subprocess", fake_sub)
+    monkeypatch.setattr(LR, "os", _OS())
+    monkeypatch.setattr(LR, "_WARM", set())
     deck = tmp_path / "one.pptx"
     deck.write_bytes(b"x")
     assert K.thumbnails([deck], tmp_path / "thumbs", timeout=1, single_timeout=1) == {}
     assert popen_kw and all("start_new_session" not in kw for kw in popen_kw)
-    assert runs == [["taskkill", "/F", "/T", "/PID", "4321"]] * 2
-    assert killed == [4321, 4321]
+    # the chunk, its cold-start retry, then the file alone: each hang ends with taskkill /F /T, never os.killpg
+    assert runs == [["taskkill", "/F", "/T", "/PID", "4321"]] * 3
+    assert killed == [4321] * 3
 
 
 # ---------------------------------------------------------------------------------------------------- PA-forge-12
@@ -685,15 +693,20 @@ def test_kb_thumbnails_profile_uri_is_escaped_for_spaces_and_non_ascii(tmp_path,
 
     class P:
         pid = 4321
+        returncode = 0
 
         def __init__(self, cmd, **kw):
             cmds.append(cmd)
 
-        def wait(self, timeout=None):
-            return 0
+        def communicate(self, timeout=None):
+            return "", ""
 
-    monkeypatch.setattr(K, "subprocess", types.SimpleNamespace(Popen=P, DEVNULL=subprocess.DEVNULL,
-                                                               TimeoutExpired=subprocess.TimeoutExpired))
+    from meshpool_harness import lo_run as LR             # every LibreOffice run goes through lo_run (0.0.24)
+    monkeypatch.setattr(LR, "subprocess", types.SimpleNamespace(Popen=P, DEVNULL=subprocess.DEVNULL,
+                                                                PIPE=subprocess.PIPE,
+                                                                TimeoutExpired=subprocess.TimeoutExpired,
+                                                                SubprocessError=subprocess.SubprocessError,
+                                                                CompletedProcess=subprocess.CompletedProcess))
     deck = tmp_path / "one.pptx"
     deck.write_bytes(b"x")
     assert K.thumbnails([deck], tmp_path / "thumbs", timeout=1, single_timeout=1) == {}

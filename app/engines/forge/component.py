@@ -1,6 +1,7 @@
 """Library components: a layout from the private slide library, drawn as native, editable shapes in the deck's theme.
 
-A library item is a one-slide .pptx in $MESHPOOL_KB. A `library` slide names one item and gives the text for its
+A library item is a one-slide .pptx in the slide library (kb.location(): MESHPOOL_KB, else the user's library in the
+data folder). A `library` slide names one item and gives the text for its
 slots; the renderer re-expresses the item's shapes (never a picture) in theme colours and theme fonts, scales them
 into the body, writes the slot texts and leaves the rest to the rules (P5 type floors, P6 theme colours, P8 overlaps
 declared with the `ov_` prefix, P9 zero pictures, P17 group depth). Nothing from the library is stored in the repo; it
@@ -8,14 +9,18 @@ is read at render time only, and nothing that names a library item is written in
 
     {"archetype": "library", "item": "<library id>", "slots": {"17": "Where the money goes", "10": "01"},
      "title": "...", "subtitle": "...", "takeaway": {"text": "..."}, "bullets": ["..."], "source": {"text": "..."},
+     "text_place": "side" (default: the takeaway and bullets in the right third) or "below" (under a wide layout),
+     "even": [[slot index, ...], ...] (optional: groups of equal slots, one per step; a member filled unlike the
+     others, a template's highlighted step, takes their fill),
      "fallback": {an ordinary slide dict, drawn instead when the library is off or the item cannot be used}}
 
 `slots` keys are the shape's index in the item's top-level shape order (what the slot labels call `k`); a value is the
 text (lines separated by newlines) or, for a table, a list of rows. Every other text in the item is cleared.
 
-Off unless MESHPOOL_KB is set and the slide asks for it. Colour mapping (restyle): near white -> bg1, light grey or
-tint -> bg2, near black -> tx1, dark colour -> tx2, saturated mid tones -> accent1 for the first hue, accent3 for the
-second, accent2 and accent4 for further hues, mid greys -> accent6, light greys -> accent5, pastel tones -> accent4.
+Off unless the library holds items and the slide asks for it (the planner, library_pick.py, asks when a layout
+fits). Colour mapping (restyle): near white -> bg1, light grey or tint -> bg2, near black -> tx1, dark colour ->
+tx2, saturated mid tones -> accent1 for the first hue, accent3 for the second, accent2 and accent4 for further hues,
+mid greys -> accent6, light greys -> accent5, pastel tones -> accent4.
 """
 from __future__ import annotations
 
@@ -49,6 +54,7 @@ BAD_TAGS = {f"{{{A}}}{t}" for t in ("gradFill", "effectLst", "effectDag", "scene
                                     "hlinkMouseOver", "extLst")} | {f"{{{PN}}}{t}" for t in
                                                                     ("pic", "style", "custDataLst", "extLst")}
 SKIP_PH = {"sldNum", "dt", "ftr"}
+GROW = "_grow"                          # a mark on a:bodyPr while a layout is prepared (never written to a deck)
 # 140 preset named colours that matter (the rest map by their luminance through the default branch)
 PRST = {"black": "000000", "white": "FFFFFF", "red": "FF0000", "green": "008000", "blue": "0000FF", "yellow": "FFFF00",
         "gray": "808080", "grey": "808080", "silver": "C0C0C0", "orange": "FFA500", "navy": "000080",
@@ -474,6 +480,8 @@ def _clean_generic(el):
         for bp in el.iter(a(t)):
             for ch in list(bp):
                 if local(ch) in ("normAutofit", "spAutoFit", "noAutofit", "prstTxWarp", "scene3d", "sp3d"):
+                    if local(ch) == "spAutoFit":
+                        bp.set(GROW, "1")                  # the box grew with its text: it may grow when placed
                     bp.remove(ch)
     for t in ("txBody",):
         pass
@@ -1116,6 +1124,25 @@ def _apply_blocks(el, blocks, keep: list):
             end.set("sz", str(int(round(b["size"] * 100))))
 
 
+def _grow_shape(el, mult=(1.0, 1.0)):
+    """A text box that grew with its text in the layout (spAutoFit) grows down to hold the text written into it."""
+    bp = el.find(f"{pn('txBody')}/{a('bodyPr')}")
+    if bp is None or bp.get(GROW) != "1" or _fill_el(_spPr(el)) is not None and local(_fill_el(_spPr(el))) == "solidFill":
+        return
+    blocks, room = _shape_blocks(el, mult)
+    if not blocks or room is None:
+        return
+    sp = [int(x.get("val")) / 100000 for x in el.iter(a("spcPct")) if x.getparent() is not None
+          and local(x.getparent()) == "lnSpc" and (x.get("val") or "").isdigit()]
+    after = sum(int(x.get("val") or 0) for x in el.iter(a("spcPts")) if x.getparent() is not None
+                and local(x.getparent()) == "spcAft") / 100 / 72
+    need = R._need(blocks, room[0]) * max([1.0] + sp) + after   # line spacing and space after, as the checks measure
+    if need > room[1]:                                      # a little, as the planner allows (library_pick._fits):
+        r = _rect(el)                                       # a long text is cut by _fit_shape, never runs down
+        grow = min(need - room[1] + 0.03, max(1.2 * room[1], 0.45 - room[1], 0.04))
+        _set_rect(el, r[0], r[1], r[2], r[3] + grow * EMU / max(1e-6, mult[1]))
+
+
 def _fit_shape(el, k, s, ctx, n, mult=(1.0, 1.0)):
     """Cut text that does not fit its shape at the floor size (10 pt); what was left out goes to the notes."""
     blocks, room = _shape_blocks(el, mult)
@@ -1335,6 +1362,8 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
         _scale_el(el, scale)
         _set_rect(el, r[0] * scale + dx, r[1] * scale + dy, r[2] * scale, r[3] * scale)
         placed.append((k, el))
+    if s.get("even"):
+        _even(placed, s.get("even"))
     _contrast([el for _, el in placed], theme)
     for k, el in placed:
         mult = (1.0, 1.0)
@@ -1345,9 +1374,13 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                     int(xf.find(a("ext")).get("cy")) / max(1, int(ce.get("cy"))))
         for node in el.iter(pn("sp")) if local(el) == "grpSp" else [el]:
             if local(node) == "sp" and _has_text(node):
+                _grow_shape(node, mult)
                 _fit_shape(node, k, s, ctx, n, mult)
             elif _is_table(node):
                 _fit_table(node, k, s, ctx, n)
+    for k, el in placed:                                    # the preparation mark never reaches the deck
+        for bp in el.iter(a("bodyPr")):
+            bp.attrib.pop(GROW, None)
     try:
         for k, el in placed:
             _scan(el)
@@ -1373,6 +1406,43 @@ def _place(sl, item_id, box, slots, s, ctx, n) -> tuple[bool, str]:
                     g.getparent().remove(g)
         tree.insert_element_before(el, "p:extLst")
     return True, ""
+
+
+def _set_fill_role(el, role):
+    sp = _spPr(el)
+    f = _fill_el(sp)
+    c = _first_color(f) if f is not None and local(f) == "solidFill" else None
+    if c is not None:
+        c.set("val", role)
+
+
+def _even(placed, groups):
+    """Steps that are equals look equal: in each group of slot indexes (one per unit of a series), a member whose fill
+    differs from the others' (a template's highlighted step) takes theirs, and so does a shape of that fill drawn
+    right at it (its pointer or tab)."""
+    by_k = dict(placed)
+    for g in groups if isinstance(groups, list) else []:
+        mem = [by_k.get(int(k)) for k in g if str(k).lstrip("-").isdigit() and by_k.get(int(k)) is not None]
+        roles = [_own_fill_role(el) for el in mem]
+        known = [r_ for r_ in roles if r_]
+        if len(known) < 3:
+            continue
+        common = max(set(known), key=known.count)
+        if known.count(common) < len(known) - 1 or known.count(common) == len(known):
+            continue                                       # all alike, or no clear majority: left as drawn
+        for el, r_ in zip(mem, roles):
+            if not r_ or r_ == common:
+                continue
+            _set_fill_role(el, common)
+            rr = _rect(el)
+            for _, other in placed:
+                ro = _rect(other)
+                if other is el or ro is None or _own_fill_role(other) != r_ or local(other) != "sp":
+                    continue
+                cx = ro[0] + ro[2] / 2
+                near = min(abs(ro[1] - (rr[1] + rr[3])), abs(rr[1] - (ro[1] + ro[3]))) <= 0.5 * EMU
+                if rr[0] <= cx <= rr[0] + rr[2] and near and ro[2] * ro[3] <= rr[2] * rr[3]:
+                    _set_fill_role(other, common)
 
 
 def place(slide, item_id, box, slots, s, ctx, n) -> bool:
@@ -1493,6 +1563,12 @@ def _draw_fallback(ctx, s, sl, n, why):
             s[key] = fb[key]
 
 
+def below_band(lead: str, bullets: list, w: float, h: float) -> float:
+    """The height of the band under a wide layout for its takeaway and bullets: what they need, at most 40% of h."""
+    bl = P._text_blocks({"lead": lead, "bullets": bullets or []})
+    return min(0.4 * h, max(0.8, R._need(bl, w - 0.3) + 0.25))
+
+
 def a_library(ctx, s, sl, n):
     """A library layout drawn as native shapes in the body, with the takeaway and bullets in the right third."""
     item = (s.get("item") or "").strip() if isinstance(s.get("item"), str) else ""
@@ -1511,7 +1587,12 @@ def a_library(ctx, s, sl, n):
     if notes:
         ctx.notes_top = R.FOOT_RULE_Y - 0.03 - notes_h
     side = bool(tk.get("text") or bullets)
-    boxes = P.regions("main_side" if side else "full", R.BODY_Y + 0.05, bottom)
+    if side and s.get("text_place") == "below":         # a wide layout: full width, the takeaway and bullets under it
+        x0, y0, w0, h0 = P.regions("full", R.BODY_Y + 0.05, bottom)[0]
+        band = below_band(tk.get("text", ""), bullets, w0, h0)
+        boxes = [(x0, y0, w0, h0 - band - P.GAP), (x0, y0 + h0 - band, w0, band)]
+    else:
+        boxes = P.regions("main_side" if side else "full", R.BODY_Y + 0.05, bottom)
     before = len(sl.shapes._spTree)
     ok = place(sl, item, boxes[0], s.get("slots"), s, ctx, n)
     if not ok:

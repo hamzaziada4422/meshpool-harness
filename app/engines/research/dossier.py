@@ -69,6 +69,8 @@ what the research must find before anyone plans the work. Return ONLY JSON:
   "market_symbol": "Yahoo Finance symbol for a listed company (e.g. COST, CLHO.CA, VOD.L) or empty",
   "ir_site": "investor relations domain if you know it, else empty"}],
  "decision": "the decision the work serves, one line",
+ "market": {"name": "the market the brief sizes or studies, a few words (e.g. SME lending), or empty",
+            "geography": "its country or region, or empty"},
  "questions": ["up to 6 research questions this specific brief raises that a standard company checklist would
  not cover"]}
 Only companies the brief is about (the subject, a target, the main peer named). Never invent a ticker: leave it
@@ -78,7 +80,9 @@ empty if unsure."""
 def identify(brief: str, client, models, task_id: str = "dossier") -> dict:
     got = _chat_json(client, models, IDENTIFY, brief[:12000], f"{task_id}-identify") or {}
     cos = [c for c in got.get("companies") or [] if isinstance(c, dict) and (c.get("name") or c.get("short"))]
+    mk = got.get("market") if isinstance(got.get("market"), dict) else {}
     return {"companies": cos[:3], "decision": str(got.get("decision") or ""),
+            "market": {"name": str(mk.get("name") or ""), "geography": str(mk.get("geography") or "")},
             "questions": [str(q) for q in got.get("questions") or [] if str(q).strip()][:6]}
 
 
@@ -121,9 +125,52 @@ def _queries(q: dict, ident: dict) -> list[str]:
     out = [f"{name} {t}".strip() for t in topic[:2]]
     if q.get("kind") in ("annual", "results") and main.get("ir_site"):
         out.append(f"{name} {topic[0]} site:{main['ir_site']}".strip())
+    if q.get("kind") == "sizing":
+        return list(q.get("queries") or [])[:3]
     if q.get("kind") == "brief" or not out:
-        out.append(q["question"][:120])
+        # the words a person would type, not the question's sentence: "What is the total addressable market for SME
+        # lending in Egypt, and how is it defined (...)?" found TAM how-to guides and nothing on Egypt (live run).
+        # With no company the queries are left to investigate(), which writes 2-3 short ones per question.
+        from engines.forge.research import _keywords
+        if not co:
+            return []
+        out.append(f"{name} {_keywords(q['question'], 6)}".strip())
     return out[:3]
+
+
+def sizing_questions(brief: str, ident: dict, now: str | None = None) -> list[dict]:
+    """A request for a sized market (TAM, SAM and SOM, a market size) gets the questions that size it first, with the
+    queries that find the figures: the market's value, the official statistics and the demand or finance gap."""
+    from engines.forge import sizing as SZ
+    if not SZ.sizing_asked(brief.split("\n--- ", 1)[0]):
+        return []
+    mk = ident.get("market") if isinstance(ident.get("market"), dict) else {}
+    m, g = str(mk.get("name") or "").strip(), str(mk.get("geography") or "").strip()
+    if not m:
+        m, g = SZ.market_of(brief.split("\n--- ", 1)[0])
+    if not m:
+        return []
+    year = int((now or time.strftime("%Y"))[:4])
+    where = f" in {g}" if g else ""
+    lend = bool(re.search(r"(?i)\b(lend\w*|loans?|credit|financ\w*|banking)\b", m))
+    qs = [{"question": f"How large is the {m} market{where}: its total value in local currency and US dollars, "
+                       f"latest year?", "kind": "sizing",
+           "queries": [f"{g} {m} market size".strip(), f"{g} {m} total value billion {year - 1}".strip(),
+                       f"{g} {m} statistics report".strip()]},
+          {"question": f"How many customers or firms does the {m} market{where} serve, and what share is served "
+                       "today?", "kind": "sizing",
+           "queries": [f"{g} {m} number of customers".strip(), f"{g} {m} share served penetration".strip()]}]
+    if lend:
+        qs.append({"question": f"What is the outstanding loan book and the finance gap for {m}{where}?",
+                   "kind": "sizing",
+                   "queries": [f"{g} {m} finance gap IFC".strip(), f"central bank {g} {m} loans outstanding".strip(),
+                               f"{g} {m} credit portfolio billion".strip()]})
+    else:
+        qs.append({"question": f"What is the forecast growth of the {m} market{where}?", "kind": "sizing",
+                   "queries": [f"{g} {m} market forecast CAGR".strip(), f"{g} {m} market growth".strip()]})
+    for q in qs:
+        q["why"] = "the request asks for a sized market"
+    return qs
 
 
 CHANGES = """You are a senior analyst. From the sourced findings below, list the structural changes in the
@@ -160,6 +207,8 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
         (out / "dossier.md").write_text(to_markdown(d), encoding="utf-8")
         return d
     qs = questions_for(ident, now, int(max_questions or os.environ.get("MH_DOSSIER_QUESTIONS") or 14))
+    sz = sizing_questions(brief, ident, now)          # a sized market: its figures first, within the cap
+    qs = (sz + qs)[:max(len(sz), int(max_questions or os.environ.get("MH_DOSSIER_QUESTIONS") or 14))]
     for q in qs:
         q["queries"] = _queries(q, ident)
     r = dict(rules or {})

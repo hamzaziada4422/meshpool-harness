@@ -240,12 +240,56 @@ def _native_window(url: str) -> bool:
                 ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(WIN_AUMID)
             except Exception:  # noqa: BLE001
                 pass
-        webview.start(**kw)
+        menu = mac_menus(webview) if sys.platform == "darwin" else None
+        try:
+            webview.start(**kw, **({"menu": menu} if menu else {}))
+        except TypeError:                          # a pywebview without menus: the window still opens
+            webview.start(**kw)
         return True
     except Exception as e:  # noqa: BLE001
         WINDOW[0] = None
         print(f"Native window failed ({type(e).__name__}: {e}); using a browser window.")
         return False
+
+
+SETUP_GUIDE = "https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/SETUP.md"
+# N7 (0.0.23 audit): the Mac menu bar had only meshpool, Edit and View. A Mac app also has a Window menu and a Help menu.
+MAC_MENUS = (("Window", (("Minimize", "minimize"), ("Zoom", "zoom"), None, ("Bring All to Front", "front"))),
+             ("Help", (("Report a problem", "report"), ("Setup guide", "guide"))))
+
+
+def _mac_action(what: str) -> None:
+    """One item of MAC_MENUS. Runs on pywebview's menu thread; AppKit work is sent to the main thread."""
+    win = WINDOW[0]
+    try:
+        if what == "minimize" and win is not None:
+            win.minimize()
+        elif what in ("zoom", "front"):
+            import AppKit
+            app = AppKit.NSApplication.sharedApplication()
+            target = app if what == "front" else (app.keyWindow() or app.mainWindow())
+            if target is not None:                 # AppKit acts on the main thread
+                target.performSelectorOnMainThread_withObject_waitUntilDone_(
+                    "arrangeInFront:" if what == "front" else "performZoom:", None, False)
+        elif what == "report" and win is not None:
+            win.evaluate_js("typeof reportProblem === 'function' && reportProblem()")
+        elif what == "guide":
+            import webbrowser
+            webbrowser.open(SETUP_GUIDE)
+    except Exception as e:  # noqa: BLE001 - a menu item never takes the app down
+        print(f"Menu item {what} failed: {type(e).__name__}: {e}")
+
+
+def mac_menus(webview) -> list | None:
+    """The Window and Help menus for pywebview's menu bar (after meshpool, Edit and View), or None when this
+    pywebview has no menus."""
+    try:
+        from webview.menu import Menu, MenuAction, MenuSeparator
+    except Exception:  # noqa: BLE001
+        return None
+    import functools
+    return [Menu(title, [MenuSeparator() if it is None else MenuAction(it[0], functools.partial(_mac_action, it[1]))
+                         for it in items]) for title, items in MAC_MENUS]
 
 
 def _prefers_dark() -> bool:

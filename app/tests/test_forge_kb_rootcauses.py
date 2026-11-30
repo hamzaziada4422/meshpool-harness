@@ -73,7 +73,8 @@ def test_band_frame_title_band_tracker_and_two_tone(tmp_path):
          "takeaway": {"text": "Margins **rise** with scale"}, "bullets": [{"text": "A leads B by **one point**"}],
          "source": {"text": "Source: synthetic"}}
     out = tmp_path / "b.pptx"
-    r = R.render([s], str(out), carry=False, fix_labels=False, theme={"palette": "forest", "frame": "band"})
+    r = R.render([s, dict(s, id="s2", node="n2")], str(out), carry=False, fix_labels=False,
+                 theme={"palette": "forest", "frame": "band"})
     assert r["errors"] == []
     prs = P_(str(out))
     sl = prs.slides[0]
@@ -81,6 +82,9 @@ def test_band_frame_title_band_tracker_and_two_tone(tmp_path):
     title = sl.shapes.title.text_frame.paragraphs[0].runs
     assert title[0].text == "Executive summary | " and len(title) >= 2
     assert any(sh.name == "ov_Tracker" and sh.text_frame.text == "2" for sh in sl.shapes)
+    R.render([s], str(tmp_path / "one.pptx"), carry=False, fix_labels=False,   # one slide: no section number
+             theme={"palette": "forest", "frame": "band"})
+    assert not any(sh.name == "ov_Tracker" for sh in P_(str(tmp_path / "one.pptx")).slides[0].shapes)
     plain = R.render([dict(s, tracker=None)], str(tmp_path / "p.pptx"), carry=False, fix_labels=False)
     assert "Band" not in {sh.name for sh in P_(str(tmp_path / "p.pptx")).slides[0].slide_layout.shapes}
     assert plain["errors"] == [] and default_template({"palette": "forest", "frame": "band"}) != default_template("forest")

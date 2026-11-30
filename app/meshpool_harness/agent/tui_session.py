@@ -228,7 +228,8 @@ class TermFrontend:
     def reply(self) -> str:
         a = self.s.agent
         for m in reversed(getattr(a, "messages", None) or []):
-            if m.get("role") == "assistant" and isinstance(m.get("content"), str) and m["content"].strip():
+            if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), str) \
+                    and m["content"].strip():
                 return m["content"]
         with self.s.lock:
             for e in reversed(self.s.events):
@@ -244,11 +245,13 @@ class TermFrontend:
     def answer(self) -> str:
         """The last answer without the "Checked:" line under it: -p reports that line on its own."""
         from meshpool_harness.agent import look as L
-        return L.strip_checked(self.reply(), self.checked())
+        from meshpool_harness import replytext as RT
+        return RT.dashless(L.strip_checked(self.reply(), self.checked()))
 
     @staticmethod
     def _tool_steps(a) -> int:
-        return len([m for m in getattr(a, "messages", []) or [] if m.get("role") == "tool"])
+        # an outside agent (ACP) keeps its own history: its messages list is a [None] placeholder
+        return len([m for m in getattr(a, "messages", []) or [] if isinstance(m, dict) and m.get("role") == "tool"])
 
     @staticmethod
     def _usage(a, base: dict | None = None) -> dict:

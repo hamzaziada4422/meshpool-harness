@@ -144,7 +144,8 @@ def kill_all_soffice() -> None:
     for pr in list(_LIVE):
         _kill_tree(pr)
     try:
-        from meshpool_harness import lo_session
+        from meshpool_harness import lo_run, lo_session
+        lo_run.kill_live()
         lo_session.kill_all()
     except Exception:  # noqa: BLE001
         pass
@@ -261,10 +262,14 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
     t0 = time.time()
     with tempfile.TemporaryDirectory() as profile:
         _profile_fonts(Path(profile))
-        r = _run_tree([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--convert-to", to,
-                       "--outdir", str(out_dir), str(src)], timeout)
+        # the clean environment (no PYTHONHOME of the app's own Python), its own process group, a slow first start
+        # tried once more (lo_run.run_soffice)
+        from meshpool_harness import lo_run
+        r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless",
+                                "--norestore", "--convert-to", to, "--outdir", str(out_dir), str(src)], timeout)
     if not out.exists():
-        raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: {(r.stderr or r.stdout)[-400:]}")
+        raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: "
+                           f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")
     if r.returncode == 0 and out.stat().st_mtime >= t0 - 2:   # this run wrote it (not a file left from before)
         convert_keep(key, out)
     return out
@@ -461,7 +466,9 @@ def open_pptx(path):
 # ------------------------------------------------------------------ numbers
 # One extractor for every number check: the renderer records numbers with it (provenance) and P13 / P14 and the
 # pre-render fact check read numbers with it, so what was recorded is exactly what is checked.
-NUM = re.compile(r"(?<![\w.])[-+]?\$?\(?\d[\d,]*(?:\.\d+)?\)?\s?(?:%|pp|x|bn|b|m|mm|k|million|billion|thousand)?(?![\w])", re.I)
+# A comma groups thousands only before three digits: "40,46,52,60,70" is five figures (p3 battery: the user's own
+# series read as 4,046,526,070, so every figure on the chart slide was called illustrative), "1,200,000" is one.
+NUM = re.compile(r"(?<![\w.])[-+]?\$?\(?(?:\d{1,3}(?:,\d{3})+(?![\d])|\d+)(?:\.\d+)?\)?\s?(?:%|pp|x|bn|b|m|mm|k|million|billion|thousand)?(?![\w])", re.I)
 
 
 _RANGE_TAIL = re.compile(r"\s*(?:-|\u2013|to)\s*\$?\d[\d,]*(?:\.\d+)?\s?(%|pp|x|bn|mm|million|billion|thousand)(?![\w])", re.I)

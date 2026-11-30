@@ -16,7 +16,7 @@ SYSTEM = ("You check a code change against the request that asked for it. You ca
           "guess about code you cannot see. If you find nothing concrete, reply exactly LGTM. Otherwise reply with at "
           "most 5 numbered findings, one or two lines each.")
 
-INJECT = ("[Meshpool] A second reviewer read your change against the request and raised these points. They may be "
+INJECT = ("[meshpool] A second reviewer read your change against the request and raised these points. They may be "
           "wrong. Test all of them together in ONE script (the case each gives); fix only those the script shows "
           "are real, then rerun your checks once. If none are real, say so in one line.\n")
 

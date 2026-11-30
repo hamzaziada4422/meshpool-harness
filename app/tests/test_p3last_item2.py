@@ -1,0 +1,34 @@
+"""validate_pptx derived numbers: a CAGR between year columns runs over the years (2025 to 2032 is 7 periods)."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from engines.forge import validate_pptx as V  # noqa: E402
+
+
+def test_cagr_over_year_columns_uses_years():
+    c = {"categories": ["2025", "2032"], "series": [{"name": "Revenue", "values": [410.0, 1260.0]}]}
+    g = (1260 / 410) ** (1 / 7) - 1
+    got = V._chart_derived(c)
+    assert any(abs(x - g * 100) < 1e-9 for x in got)
+    assert V._periods(["2025", "2032"], 2) == 7.0
+    assert V._periods(["Q1", "Q2", "Q3"], 3) == 2.0
+    assert V._periods([], 4) == 3.0
+
+
+def test_p14_accepts_the_year_cagr(tmp_path):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.util import Inches
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[5])
+    sl.shapes.title.text = "Revenue compounds at 17% a year to 2032"
+    cd = CategoryChartData()
+    cd.categories = ["2025", "2032"]
+    cd.add_series("Revenue", [410, 1260])
+    sl.shapes.add_chart(51, Inches(1), Inches(1.5), Inches(8), Inches(5), cd)
+    prs.save(str(tmp_path / "d.pptx"))
+    res = V.validate(str(tmp_path / "d.pptx"), render=False)
+    bad = [f for f in res["failures"] if f["rule"] == "P14" and f.get("status", "fail") == "fail"
+           and "17" in f.get("message", "")]
+    assert not bad, bad

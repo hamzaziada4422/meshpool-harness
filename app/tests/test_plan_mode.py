@@ -102,7 +102,7 @@ def test_env_overrides(monkeypatch):
 def test_first_call_carries_the_plan_instruction(tmp_path):
     a, out, ev, bodies = run(tmp_path, [{"content": "done"}], rt=route())
     first = last_user(bodies[0])
-    assert first.startswith(LONG) and "[Meshpool] This task needs a plan" in first and "todo_write" in first
+    assert first.startswith(LONG) and "[meshpool] This task needs a plan" in first and "todo_write" in first
     assert bodies[0]["messages"][0]["role"] == "system" and "needs a plan" not in bodies[0]["messages"][0]["content"]
 
 

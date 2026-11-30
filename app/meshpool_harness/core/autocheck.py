@@ -78,5 +78,5 @@ def run(root, files, which_mode: str | None = None, timeout: float = 120, runner
             bad.append(f"$ {shlex.join(argv)}\n{(r.stdout + r.stderr).strip()[-3000:]}")
     if not bad:
         return ""
-    return ("[Meshpool] The automatic check after your edits failed. Fix these and stop; it will not be run again "
+    return ("[meshpool] The automatic check after your edits failed. Fix these and stop; it will not be run again "
             "this turn:\n" + "\n\n".join(bad))

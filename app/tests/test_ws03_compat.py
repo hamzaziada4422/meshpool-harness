@@ -396,13 +396,13 @@ def test_h05_two_user_messages_are_merged_for_strict_templates(env, tmp_path):
     srv = env(_strict_template)
     a = make_agent(tmp_path)
     a.messages += [{"role": "user", "content": "start"}, {"role": "assistant", "content": "ok"},
-                   {"role": "user", "content": "do the thing"}, {"role": "user", "content": "[Meshpool] note: be brief"}]
+                   {"role": "user", "content": "do the thing"}, {"role": "user", "content": "[meshpool] note: be brief"}]
     n0 = len(a.messages)
     assert a.send("next") == "fine"
     rs = srv.chats()
     assert len(rs) == 1                                             # right the first time: normalisation is always on
     users = [m for m in rs[0]["messages"] if m["role"] == "user"]
-    assert "[Meshpool] note: be brief" in users[-1]["content"] and "next" in users[-1]["content"]
+    assert "[meshpool] note: be brief" in users[-1]["content"] and "next" in users[-1]["content"]
     assert len(a.messages) == n0 + 2                                # the stored history is untouched
 
 

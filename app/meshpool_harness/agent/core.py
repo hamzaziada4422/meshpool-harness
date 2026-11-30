@@ -83,7 +83,8 @@ WORK_TOOLS = BUILTIN + ["office_task"]
 PROJECT_FILES = ("MESHPOOL.md", "AGENTS.md", "CLAUDE.md")
 
 
-SCRATCH_RULE = ("\n\nPut scratch files (check scripts, repro copies, notes) in $TMPDIR, which is private to this task, "
+SCRATCH_RULE = ("\n\nPut scratch files (check scripts, check pictures and crops, repro copies, notes) in $TMPDIR, which "
+                "is private to this task, "
                 "never in a fixed /tmp path that another task could also be using. The user cannot see $TMPDIR: never "
                 "point them to a file there (a backup or a copy); Undo in meshpool takes a change back.")
 
@@ -123,7 +124,7 @@ LEAN_WORK_TOOLS = ["office_task", "web_research", "fetch_url"]   # a lean Work c
 # MH_OFFICE_DIRECT=1: the tools that run an office engine's own model loop (office_task, and the office server's
 # make_* / add_slides / analyze_data). Offered only once a message asks for a new styled deliverable
 # (office_intent.styled_deliverable), and then last in the list, so offering them appends and never reorders.
-ENGINE_MCP = ("make_deck", "make_spreadsheet", "make_document", "make_pdf", "add_slides", "analyze_data")
+ENGINE_MCP = ("make_deck", "make_spreadsheet", "make_document", "make_pdf", "add_slides", "analyze_data", "revise_slides")
 
 
 def _engine_tool(name: str) -> bool:
@@ -483,7 +484,8 @@ Research budget: when the request or its files already hold sourced research, us
 mark as a gap; otherwise prefer a few authoritative sources (filings, the company's releases) over many pages, and \
 stop researching once each number you need has a source. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting; never rewrite the file's XML by hand). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
 office_task can make it: the engines carry the design system and the checks. To add or change slides in a deck the \
-user already has, use add_slides (it builds them in that deck's look and saves them into it; Undo keeps the earlier version): never write slides \
+user already has, use add_slides (it builds them in that deck's look and saves them into it; Undo keeps the earlier version); to change \
+slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
 with python-pptx code. If an engine call returns a job id, \
 wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request \
 (e.g. "exactly 10 slides; merge the two risk slides"). Run check_deck on every .pptx, check_workbook on every .xlsx \
@@ -645,7 +647,7 @@ def _image_in_newest_ask(messages: list) -> bool:
         c = m.get("content")
         text = c if isinstance(c, str) else " ".join(str(p.get("text") or "") for p in c or []
                                                        if isinstance(p, dict) and p.get("type") == "text")
-        if text.startswith(("Image returned by", "[Meshpool]", "[meshpool]")):
+        if text.startswith(("Image returned by", "[meshpool]", "[Meshpool]")):
             continue                                    # attached by a tool (_attach_images) or a harness note
         return isinstance(c, list) and any(isinstance(p, dict) and p.get("type") == "image_url" for p in c)
     return False
@@ -687,7 +689,7 @@ def _lighten(messages: list) -> None:
 
 
 STOPPED_MARK = "(Stopped by the user before this reply was finished.)"
-RESUME_NOTE = ("\n\n\u200b[Meshpool] Your previous turn was cut off by an error (such as a rate limit or a lost "
+RESUME_NOTE = ("\n\n\u200b[meshpool] Your previous turn was cut off by an error (such as a rate limit or a lost "
                "connection) before you finished. Unless this message asks for something else, pick the task up exactly "
                "where it stopped: the tool calls and results above are what was already done, so do not redo finished "
                "steps or start over.")
@@ -1548,13 +1550,69 @@ def _stopped_early(final: str) -> bool:
     return bool(_PROMISE.search(last_sentence))
 
 
+# Phase 2 (release report, Nov 2026): turns ended on "Two things worth deciding: ... Say the word and I will adjust
+# either." and "tell me a different share and I will redo that band", over work the agent could just do. A reply whose
+# last paragraphs offer more work instead of doing it is sent back once per turn (MH_FINISH_CHECK=0 turns it off).
+_OFFER_RX = re.compile(
+    r"\bsay the word\b"
+    r"|\b(?:two|three|a few|some|couple of) (?:things?|choices|decisions|options) (?:worth|you may want to|you might "
+    r"want to|to|left to|for you to) (?:decid|choos|consider|pick)"
+    r"|\b(?:want|would you like|do you want|should|shall)\b[^.?!\n]{0,40}?\b(?:me to|I)\b[^?!\n]{0,120}\?"
+    r"|\b(?:tell|let|give|send) me\b[^.!?\n]{0,140}?\b(?:and|so|then) I(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\bI (?:can|could) (?:also )?(?:change|adjust|redo|re-?do|update|add|fix|make|swap|switch|rebuild|resize|"
+    r"redraw|rework|tweak|clean|cut|drop|remove|shorten|tidy|move|trim|replace|rename)\b[^.!?\n]{0,100}?\b(?:if you|in a minute|in minutes|should you|whenever you|on request)\b"
+    r"|\bif you(?:'d|\u2019d| would)? (?:like|want|prefer)\b[^.!?\n]{0,120}?\bI(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\b(?:happy|glad) to (?:adjust|change|add|redo|update|make|fix|tweak|rework)\b"
+    # p3 battery: replies still ended on offers after the nudge. "one line back and I'll do it"; "When the file tools
+    # are back, ask me to 'tidy the Mekko slide' and I'll pull that legend inside"; "say so and I will rework that
+    # label"; "Say which and I will redo it"; "Two things I could offer"; "Tell me if you want that line dropped";
+    # "send it and I'll re-cut the numbers"; "If you send me four photos, I'll drop them in"; "Swapping in your real
+    # dates is a quick change if you want it"; "I'll leave it unless you want it looked at"
+    r"|\bone (?:line|word|message) back\b"
+    r"|\b(?:tell|let) me (?:which|what|if|whether)\b[^.!?\n]{0,60}?\band (?:it's|it is|it will be|that's|we're) "
+    r"(?:done|sorted|fixed|handled)\b"
+    r"|\b(?:ask|tell) me to\b[^.!?\n]{0,160}?\b(?:and|then) I(?:'ll|\u2019ll| will| can)\b"
+    r"|\bsay (?:which|so|the one|yes)\b[^.!?\n]{0,80}?\bI(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\b(?:things?|options?|changes?) I (?:could|can) (?:offer|do|make)\b"
+    r"|\btell me (?:if|whether|which) you(?:'d|\u2019d| would)? (?:want|like|prefer|rather)\b"
+    r"|\b(?:send|share|give|upload|attach)(?: me)? (?:it|them|those|that|one|the \w+)\b[^.!?\n]{0,60}?\band "
+    r"I(?:'ll|\u2019ll| will)\b"
+    r"|\bif you (?:send|share|give|upload|attach)\b[^.!?\n]{0,100}?\bI(?:'ll|\u2019ll| will| can)\b"
+    r"|\bis a (?:quick|small|simple|one-line|easy|fast) (?:change|edit|fix|swap|tweak)\b[^.!?\n]{0,40}?\bif you\b"
+    r"|\bunless you(?:'d|\u2019d| would)? (?:want|like|prefer)\b", re.I)
+
+
+def offers_instead(final: str) -> str:
+    """The sentence of a reply's last two paragraphs that offers the user more work instead of doing it ("Say the word
+    and I will adjust either", "want me to fix it?"), or "". """
+    paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
+    tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paras[-2:])
+    for sent in re.split(r"(?<=[.!?])\s+", tail):
+        if _OFFER_RX.search(sent):
+            return sent.strip()[:200]
+    return ""
+
+
+OFFER_NUDGE = ("[meshpool] Your reply ends by offering more work instead of doing it: \"{said}\". If the next step is "
+               "clear and part of what the user asked, do it now with the tools and say what you did. If it truly "
+               "needs the user's choice, ask one direct question. Otherwise end with the result and the assumptions "
+               "you made, with no offer.")
+
+
 _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review|test|fix|update|change|edit|move|"
              r"replace|copy|rename|delete|remove|add|build|re-?build|make|create|write|save|convert|render|search|find|"
              r"list|install|fetch|download|compare|apply|generate|draft|export|scan|load|try|retry|set|clean|tighten|"
              r"use|go|do|put|insert|append|merge|split|resize|format|style|draw|count|measure|compute|calculate|"
              r"re-?check|recheck|finish|start|begin|continue|swap|restore|upload|send|patch|implement|rewrite|correct|"
              r"adjust|modify|revise|refactor|rework|tweak|handle|commit|stage|revert|rebase|stash|reset|trim|sort|"
-             r"dedupe|normali[sz]e|bump|pin|wire|thread|extend|introduce)")
+             r"dedupe|normali[sz]e|bump|pin|wire|thread|extend|introduce|"
+             # p3 battery: "I'll research credible figures for Egypt's SME lending market first, then build the
+             # slide." ended the first turn with no call and no deck: research and planning verbs are promises too
+             r"research|gather|collect|compile|investigate|explore|dig|pull|source|prepare|assemble|analy[sz]e|"
+             r"estimate|size|model|sketch|plan|outline|design|lay|map|scope|structure|get|pick|choose|work|query|"
+             r"browse|study|look\s+up|put\s+together|set\s+up|"
+             # the re-run: "I'll have the slides engine rebuild the slide, no gray anywhere" was the whole reply
+             r"have\s+(?:the|a|an|it|them|that|this|my)\b)")
 _ACT_PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|next,? I(?:'ll| will)|now I(?:'ll| will))"
                           r"\s+(?:(?:now|first|then|quickly|also|just|next|go ahead and|go and|start by)\s+){0,2}"
                           + _ACT_VERB + r"\b", re.I)
@@ -1617,10 +1675,12 @@ def _prose_before_call(text: str) -> str:
     return t[:m.start()].rstrip() if m and t[:m.start()].strip() else t
 
 
-ACT_NUDGE = "[Meshpool] You said you would do that. Do it now with the tools, or say why you can't."
+OFFICE_WRITERS = {"make_deck", "add_slides", "revise_slides", "make_spreadsheet", "make_document", "make_pdf",
+                  "edit_office_file", "convert_document", "office_task", "analyze_data"}
+ACT_NUDGE = "[meshpool] You said you would do that. Do it now with the tools, or say why you can't."
 # B9 (0.0.21 audit): "I created hello.py and ran it" over two steps that both failed (unknown tool 'write'). When every
 # step of a turn failed and the reply says the work is done, the model is told once, in the same turn.
-FAILED_STEPS_NUDGE = ("[Meshpool] Every tool call in this turn failed (see the errors above), but your reply says the "
+FAILED_STEPS_NUDGE = ("[meshpool] Every tool call in this turn failed (see the errors above), but your reply says the "
                       "work is done. Read the errors and do the work with the tools you have, or tell the user plainly "
                       "that it did not work.")
 _SAYS_DONE = re.compile(
@@ -1637,6 +1697,75 @@ def claims_done(final: str) -> bool:
     """True when a reply says work was done ("I created hello.py and ran it") and does not say that something failed."""
     t = re.sub(r"[*_`]", "", str(final or ""))
     return bool(_SAYS_DONE.search(t)) and not _SAYS_FAILED.search(t)
+
+
+# 0.0.23 (a Mac): LibreOffice failed during office work, and the answers kept telling the user to ignore that it failed.
+# A failed step or a check that could not run is never something to ignore: when the reply says the work is done (or
+# tells the user to ignore a failure) over such a step or check, the model is told once, in the same turn, to fix or
+# retry it, or to say plainly what did not run and why. MH_FINISH_CHECK=0 turns it off, like the other finish checks.
+UNCHECKED_NUDGE = ("[meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
+                   "or run it again, do that now. If not, say plainly in your answer which step failed or which check "
+                   "did not run, and why. Do not tell the user to ignore it, and do not say the file was checked.")
+IGNORE_NUDGE = ("[meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
+                "run is never something to ignore. In this turn {what}:\n- {items}\nFix it or run it again if you can. "
+                "If not, say plainly what failed or did not run, why, and what it means for the result.")
+_OFFICE_STEP = re.compile(r"(?:^|__)(?:convert_document|check_deck|check_workbook|check_document|make_deck|add_slides|"
+                          r"make_spreadsheet|make_document|make_pdf|edit_office_file|view_output|office_task|"
+                          r"office_job_status|measure_office_file|analyze_data)$")
+_LO_WORDS = re.compile(r"\b(?:LibreOffice|soffice)\b", re.I)
+
+
+def _note_office_step(fails, name: str, ok: bool, out) -> None:
+    """Book an office step (an office tool, or any step whose error names LibreOffice) that failed; a later step of the
+    same tool that worked clears it."""
+    if not isinstance(fails, dict) or not name:
+        return
+    if ok:
+        fails.pop(name, None)
+        return
+    text = str(out or "")
+    if _OFFICE_STEP.search(name) or _LO_WORDS.search(text[:4000]):
+        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "it failed")
+        first = re.sub(r"^(?:ERROR|Error|error)\s*:\s*", "", first)
+        fails[name] = (first[:200] + ("..." if len(first) > 200 else ""))
+
+
+def says_ignore(final: str) -> bool:
+    """The reply tells the user to ignore a failure ("you can ignore the LibreOffice error", "it's safe to ignore")."""
+    from meshpool_harness.agent import look as _LK
+    return bool(_LK.IGNORE_RX.search(re.sub(r"[*_`]", "", str(final or ""))))
+
+
+def unchecked_items(fails: dict | None, run_id: str = "") -> list:
+    """What failed or could not be checked in this turn, in plain words: the office steps that failed and were not
+    done again, and the checks the turn's record says did not run."""
+    out = []
+    for name, why in (fails or {}).items():
+        out.append(f"{str(name).split('__')[-1]} failed: {why}")
+    if run_id:
+        try:
+            from meshpool_harness import checks as _CK
+            out += ["not checked: " + x for x in _CK.unchecked(run_id)]
+        except Exception:  # noqa: BLE001
+            pass
+    return list(dict.fromkeys(out))[:8]
+
+
+def unchecked_nudge(items: list, final: str) -> str:
+    """The note for a reply that says done, or says to ignore it, over a failed step or a check that did not run; ""
+    when the reply already says so plainly."""
+    if not items:
+        return ""
+    fails = any(" failed: " in x for x in items)
+    skipped = any(x.startswith("not checked: ") for x in items)
+    what = ("a step failed and a check did not run" if fails and skipped else
+            "a step failed" if fails else "a check did not run")
+    if says_ignore(final):
+        return IGNORE_NUDGE.format(what=what, items="\n- ".join(items))
+    from meshpool_harness.agent import look as _LK
+    if not claims_done(final) or _LK.says_unchecked(final):
+        return ""
+    return UNCHECKED_NUDGE.format(what=what, items="\n- ".join(items))
 
 # Round 4 (Maya, Lina): follow-up turns ended on "the tool I use to edit your page wasn't available just now" and "none
 # of my file tools were available this turn", with no call, though the request offered 24 or 25 tools. The cause was
@@ -1661,9 +1790,9 @@ def tools_nudge(names: list) -> str:
     """The note that answers a "tool unavailable" reply: the tools offered, by name, and the job."""
     names = list(dict.fromkeys(str(n) for n in names if n))
     shown = ", ".join(names[:30]) + (f" and {len(names) - 30} more" if len(names) > 30 else "")
-    return f"[Meshpool] Your tools are available: {shown}. Use them to do the change."
+    return f"[meshpool] Your tools are available: {shown}. Use them to do the change."
 
-CAP_NUDGE = ("[Meshpool] You said a tool is missing for this. Call get_capability with the need in a few words: it "
+CAP_NUDGE = ("[meshpool] You said a tool is missing for this. Call get_capability with the need in a few words: it "
              "finds a connector, skill or tool that does it, adds one, or builds a small one. Then carry on with the task. "
              "If nothing can do it, say so in one line.")
 
@@ -2407,7 +2536,8 @@ def _command_detail(name: str, args: dict) -> str:
 
 
 _WALK_SKIP = frozenset({".git", "node_modules", ".venv", "venv", "env", "__pycache__", ".mypy_cache", ".pytest_cache",
-                        ".ruff_cache", ".tox", "dist", "build", ".next", "target", "Meshpool outputs"})
+                        ".ruff_cache", ".tox", "dist", "build", ".next", "target", "Meshpool outputs",
+                        "meshpool outputs"})
 
 
 def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
@@ -2638,7 +2768,7 @@ def _volatile_date_miss(asked: str, root, since: float) -> str:
     try:
         import openpyxl
         for f in _recent_office(root, since, ".xlsx"):
-            if "Meshpool outputs" in f.parts:
+            if any(x.lower() == "meshpool outputs" for x in f.parts):
                 continue
             wb = openpyxl.load_workbook(f, read_only=True)
             try:
@@ -2869,9 +2999,8 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
     """{(sheet, cell): (formula text, value after a LibreOffice recalculation)} for every formula cell of a workbook;
     None when it cannot be done here (no LibreOffice, no openpyxl, a timeout)."""
     try:
-        import subprocess
         import openpyxl
-        from meshpool_harness import office_runtime
+        from meshpool_harness import lo_run, office_runtime
     except ImportError:
         return None
     exe = office_runtime.find_soffice()
@@ -2886,10 +3015,9 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         from meshpool_harness import lo_session          # the kept LibreOffice, else a one-off run
         made = lo_session.convert(exe, str(path), "xlsx", str(out), max(1, timeout), recalc=True)
         if made is None:
-            kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
             prof = Path(tmp) / "lo-profile"               # its own profile: never blocked by a LibreOffice already open
-            subprocess.run([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc", "--convert-to",
-                            "xlsx", "--outdir", str(out), str(path)], capture_output=True, timeout=max(1, timeout), **kw)
+            lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",   # clean env
+                                "--convert-to", "xlsx", "--outdir", str(out), str(path)], max(1, timeout))
             made = out / (Path(path).stem + ".xlsx")
         if not made.is_file():
             return None
@@ -2918,6 +3046,13 @@ def _cache_formula_values(root, since: float, cp=None) -> int:
                 continue
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
                 n += xl_values.fill(f)
+            if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
+                try:
+                    from meshpool_harness import checks as _CK
+                    _CK.not_checked("workbook_values", "the formula results (they were not calculated)",
+                                    xl_values.blank_reason(f), f.name)
+                except Exception:  # noqa: BLE001
+                    pass
     except Exception:  # noqa: BLE001
         pass
     return n
@@ -3096,10 +3231,10 @@ def _requirements(text: str) -> int:
     return sum(1 for p in parts if _REQ.search(p))
 
 
-REQ_NOTE = ("\n\n\u200b[Meshpool] Before you finish, list each rule the request states, one line each, and next to it "
+REQ_NOTE = ("\n\n\u200b[meshpool] Before you finish, list each rule the request states, one line each, and next to it "
             "the check (command and output) that shows it holds. Test the edge cases the request names, and if the input "
             "could be large, time it on a large input too. A rule you did not check is not done.")
-KEEP_NOTE = ("\n\n\u200b[Meshpool] This request says existing behaviour must stay the same. Before your first edit, run "
+KEEP_NOTE = ("\n\n\u200b[meshpool] This request says existing behaviour must stay the same. Before your first edit, run "
              "the current code and save its exact output; after your edits, run it again and compare line by line.")
 
 # Office tools that build or change a file from what the model sends: called with nothing, they are failed back to the
@@ -3474,6 +3609,7 @@ class Agent:
     capability_on = False  # a message or a goal check needs a missing capability: get_capability and save_tool join
     cap_pending = ""       # a get_capability card the user has not answered (the goal loop pauses on it)
     office_engines = False  # MH_OFFICE_DIRECT=1: a message asked for a new deck, report or model (engine tools shown)
+    deck_followup = ""      # phase 2: the chat's built deck when this message asks to change it (revise_slides)
     office_c171 = False  # MH_WORK_OFFICE_STYLE=c171: this Work chat's office job sends Codex 0.171's request
     office_revisions = False  # MH_OFFICE_DIRECT=1: a message asked for tracked changes or comments (edit_office_file shown)
     chat_mode = False      # the web UI's Chat mode (not the Code tab): read_document is offered for office files
@@ -3654,8 +3790,8 @@ class Agent:
             from meshpool_harness import capabilities as CAP
             from meshpool_harness.office_intent import engines_wanted, wants_revisions
             own = str(asked or "").split(CAP.SEP)[0]
-            if self.office_engines or engines_wanted(own) or wants_revisions(own):
-                return False
+            if self.office_engines or engines_wanted(own) or wants_revisions(own) or self.deck_followup_for(own):
+                return False                         # a built deck's follow-up goes through revise_slides (phase 2)
             if self._office_panel_chat(own):
                 return False
             # A PDF is read, not edited in place: a question about one (an attached contract) on Codex's one-tool request
@@ -3672,6 +3808,32 @@ class Agent:
             return want
         except Exception:  # noqa: BLE001
             return False
+
+    def deck_followup_for(self, asked: str) -> str:
+        """The deck this chat's slides engine built when the message asks to change it ("fix the funnel", "no gray
+        text", "the numbers don't add up"), else "". The session names the chat's deck (chat_deck, from its job
+        folders); without one, the last deck an engine call in this chat reported."""
+        try:
+            from meshpool_harness.office_intent import deck_followup
+            deck = getattr(self, "chat_deck", "") or self._deck_from_messages()
+            return deck if deck and deck_followup(asked, deck) else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _deck_from_messages(self) -> str:
+        for m in reversed(self.messages[-200:]):
+            if m.get("role") != "tool":
+                continue
+            c = m.get("content")
+            t = c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or [] if isinstance(x, dict))
+            if "engine finished" not in t and "Saved as:" not in t:
+                continue
+            for f in re.findall(r"(?m)^- (.+\.pptx)\s*$|Saved as: (.+?\.pptx)", t):
+                p = Path(f[0] or f[1])
+                p = p if p.is_absolute() else Path(self.root) / p
+                if p.is_file():
+                    return str(p)
+        return ""
 
     _PANEL = "using the meshpool panel"   # office/taskpane.js buildMessage: the first message of an Office panel chat
 
@@ -4358,7 +4520,7 @@ class Agent:
                 if getattr(self, "_pace_wrapped", False):
                     self._pace_wrapped = False
                     self.messages.append({"role": "user", "content": (
-                        "[Meshpool] The user added a request, so this is no longer a quick question: the time limit "
+                        "[meshpool] The user added a request, so this is no longer a quick question: the time limit "
                         "and the rule against creating or changing files no longer apply. Do what they asked.")})
             body = "[Added by the user while you were working] " + text
             if images:
@@ -4423,6 +4585,7 @@ class Agent:
         self._auto_route(text)
         asked = text                                      # what the user asked, before hook notes and @file contents
         self._asked_text = text
+        self._user_said = (list(getattr(self, "_user_said", None) or []) + [text])[-8:]   # the reply-language check
         ignored = EX.untrusted_config(self.root)
         if ignored and not getattr(self, "_trust_noted", False):
             self._trust_noted = True
@@ -4453,9 +4616,10 @@ class Agent:
                 self.capability_on = True
         except Exception:  # noqa: BLE001
             pass
+        self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: revise_slides (phase 2)
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
             from meshpool_harness.office_intent import engines_wanted, wants_revisions
-            if engines_wanted(asked):                        # a new deck, report or model: the engines join, and stay
+            if engines_wanted(asked) or self.deck_followup:  # a new deck, report or model: the engines join, and stay
                 self.office_engines = self.office_on = True
             else:                                            # Word tracked changes or comments: edit_office_file joins
                 self.office_revisions = wants_revisions(asked)   # for this message only
@@ -4485,6 +4649,9 @@ class Agent:
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
+        if self.deck_followup and "revise_slides" not in body:
+            from meshpool_harness.office_intent import deck_note
+            body += deck_note(self.deck_followup, self.root)   # phase 2: the engine rebuilds the slide, no hand edits
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):
@@ -4600,7 +4767,14 @@ class Agent:
         seen = g.setdefault("b_seen", set())
         new = [c for c in self.ws.commands if c.get("code") == 0 and c["cmd"] not in seen and not T.read_only(c["cmd"])]
         g["b_seen"].update(c["cmd"] for c in self.ws.commands)
-        if new or self.ws.edits != g.get("b_edits", g["edits0"]):
+        # an office tool that wrote the deck or file is progress too: a Mekko turn of research, make_deck and a
+        # revise_slides that saved the deck was told "the last 7 steps changed nothing. Tools are off now" and
+        # answered that it could not fix the slide (p3 battery)
+        wrote = any(str(c.get("function", {}).get("name", "")).rsplit("__", 1)[-1] in OFFICE_WRITERS
+                    and not re.match(r"\s*(?:<[^>]*>\s*)?(?:Refused|Error|Input file not found|The deck .* not found)",
+                                     str(o or ""))
+                    for c, o in zip(calls, outs))
+        if new or wrote or self.ws.edits != g.get("b_edits", g["edits0"]):
             g["np"], g["sigs"], g["b_edits"] = 0, [], self.ws.edits
             return
         g["np"] = g.get("np", 0) + 1
@@ -4615,7 +4789,7 @@ class Agent:
         for c in calls:
             self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": note})
         self.messages.append({"role": "user", "content": (
-            "[Meshpool] You are repeating yourself, so this turn ends now. Do not call any tool. In plain words: say what "
+            "[meshpool] You are repeating yourself, so this turn ends now. Do not call any tool. In plain words: say what "
             "is done, what is not, and what you would try next.")})
         self._finish, self._no_tools = None, True
         try:
@@ -4665,8 +4839,15 @@ class Agent:
                   "after_plan": bool(getattr(self, "_prev_plan", False)), "grade_rounds": 0,
                   "trace0": len(getattr(self, "trace", []))})
         g["msg0_obj"] = self.messages[g["msg0"]] if self.messages else None
+        try:      # the decks as the turn starts: the reply's claims about them are checked at its end (agent/claims.py)
+            from meshpool_harness.agent import claims as _CLM, look as _LKC
+            if _LKC.enabled() and os.environ.get("MH_FINISH_CHECK", "1") != "0":
+                g["decks0"] = _CLM.deck_snapshots(self.root)
+        except Exception:  # noqa: BLE001
+            g.pop("decks0", None)
         self._last_g, self._last_final = g, ""
         self._turn_steps = []                         # each step of this turn: True when it worked (or was denied)
+        self._turn_office_fails = {}                  # office / LibreOffice steps that failed and did not work after
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
             _LK.drop_look_images(self.messages[:-1])
@@ -4812,11 +4993,14 @@ class Agent:
                 if "<memory-context>" in content:
                     from meshpool_harness.assistant import scrub
                     content = scrub(content)
+                if "eshpool]" in content:              # N5: a note the model quoted back is not part of its reply
+                    from meshpool_harness.assistant import strip_notes
+                    content = strip_notes(content) or content    # a reply that is only the note stays a reply
                 if (not calls and not content.strip() and not said and cut_off and msg.get("reasoning_content")
                         and not g.get("think_cont")):
                     g["think_cont"] = True              # the output budget went on thinking: ask for the answer once
                     self.messages.append({"role": "user", "content": (
-                        "[Meshpool] Your reply ran out of output space while you were thinking, before any answer. "
+                        "[meshpool] Your reply ran out of output space while you were thinking, before any answer. "
                         "Give your answer now, briefly, without more deliberation.")})
                     continue
                 if not calls and not content.strip() and not said and g.get("made"):
@@ -4855,7 +5039,7 @@ class Agent:
                         g["cont"] = g.get("cont", 0) + 1   # a long reply cut off mid-way: let it continue
                         said = final
                         self.messages.append({"role": "user", "content": (
-                            "[Meshpool] Your reply was cut off at the output limit. Continue exactly where it "
+                            "[meshpool] Your reply was cut off at the output limit. Continue exactly where it "
                             "stopped, without repeating anything.")})
                         continue
                     if self.has_steers():           # the user added something while this reply was written
@@ -4866,7 +5050,7 @@ class Agent:
                         from meshpool_harness.core.finishing import scope_report
                         rep = scope_report(self.ws, done="reply")
                         if rep:
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + rep})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
                         _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
@@ -4888,7 +5072,7 @@ class Agent:
                         if bad and not any(c.get("code") == 0 and checks(c) for c in cmds[bad[-1] + 1:]):
                             g["office_check_nudged"] = True
                             self.messages.append({"role": "user", "content": (
-                                "[Meshpool] Your own check failed and no check has passed "
+                                "[meshpool] Your own check failed and no check has passed "
                                 "since. The job is not done: change the file so it does what the request asks, save "
                                 "it and check again. If the request really cannot be met, say exactly why in one line.")})
                             continue
@@ -4910,7 +5094,7 @@ class Agent:
                                     done.add(key)
                                     break
                         if miss:
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -4920,7 +5104,7 @@ class Agent:
                         miss = _docx_hidden_text_miss(getattr(self, "_asked_text", ""), self.root, g.get("t0", 0))
                         if miss:
                             g["office_checks"].add("hidden")
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     if (getattr(self, "office_c171", False) or self._office_direct()) \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0" \
@@ -4928,7 +5112,7 @@ class Agent:
                         miss = _pptx_orphan_slides_miss(self.root, g.get("t0", 0))     # deleted slides left in the file
                         if miss:
                             g["office_checks"].add("orphan")
-                            self.messages.append({"role": "user", "content": "[Meshpool] " + miss})
+                            self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
@@ -4938,7 +5122,7 @@ class Agent:
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
                         last = after[-1]
                         self.messages.append({"role": "user", "content": (
-                            f"[Meshpool] The last check after your change failed (exit {last['code']}): "
+                            f"[meshpool] The last check after your change failed (exit {last['code']}): "
                             f"`{last['cmd'][:120]}`. The task is not done. Fix the cause and run it again, or, if that "
                             "failure is expected or unrelated, say exactly why in one line.")})
                         continue
@@ -4974,13 +5158,25 @@ class Agent:
                         g["todo_nudged"] = True     # once per request: finish the list, or say why not
                         where = (_PLAN.reminder(self._todos) + "\n") if self._plan_needed else ""
                         self.messages.append({"role": "user", "content": (
-                            "[Meshpool] " + where + "These items on your todo list are not completed:\n- "
+                            "[meshpool] " + where + "These items on your todo list are not completed:\n- "
                             + "\n- ".join(left[:12])
                             + "\nComplete them now, or mark them completed if they are done. If one is not needed or "
                             "you need the user's answer, say so briefly and end your turn.")})
                         continue
                     if self.has_steers():           # added while the checks above ran
                         continue
+                    if (not g.get("lang_nudged") and not self._pace_wrapped and not getattr(self, "_is_grader", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"):
+                        # Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). Before
+                        # the turn ends, a reply mostly in another script than the user's messages is asked for
+                        # again in the user's language: once per turn, a character count, no model call. It runs
+                        # before the other finish checks, which read English.
+                        from meshpool_harness import replytext as _RT
+                        wrong = _RT.wrong_language(self._user_texts(), final)
+                        if wrong:
+                            g["lang_nudged"] = len(self.messages)
+                            self.messages.append({"role": "user", "content": _RT.language_nudge(*wrong)})
+                            continue
                     pushed = g.get("act_nudged") or g.get("push_at")
                     if pushed and self._tool_msgs_since(pushed) == 0 and g.get("made") \
                             and (_announces_action(final) or not final.strip()):
@@ -5017,10 +5213,20 @@ class Agent:
                         g["promise_n"] = g.get("promise_n", 0) + 1   # E2E-AUTONOMY: a promise or a permission question
                         g["push_at"] = len(self.messages)
                         self.messages.append({"role": "user", "content": (     # mid-task is not a finished turn
-                            "[Meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
+                            "[meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
                             "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
                             "not ask permission for work you were given. If you are truly finished or truly blocked, "
                             "say so plainly, without promising more.")})
+                        continue
+                    if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
+                            and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
+                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
+                            and not getattr(self, "reports_to_agent", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
+                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final)):
+                        g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
+                        self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
+                            said=offers_instead(final).replace('"', "'"))})
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()):
@@ -5045,7 +5251,7 @@ class Agent:
                         if missing:                     # 0.0.21: a reply that ends the turn with part of the ask
                             g["finish_nudged"] = len(self.messages)    # untouched: once per turn, then it ends
                             self.messages.append({"role": "user", "content": (
-                                "[Meshpool] Part of the request has no trace in your work yet:\n- "
+                                "[meshpool] Part of the request has no trace in your work yet:\n- "
                                 + "\n- ".join(missing) + "\nDo it now. If it is done, not needed, or needs the "
                                 "user, say so in one line and end your turn.")})
                             continue
@@ -5059,6 +5265,21 @@ class Agent:
                         g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
                         self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
                         continue
+                    if (not g.get("unchecked_nudged") and not g.get("fail_nudged") and not self.plan and not tools_off
+                            and not self._pace_wrapped and not getattr(self, "_is_grader", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
+                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")):
+                        try:
+                            from meshpool_harness import checks as _CK
+                            note = unchecked_nudge(unchecked_items(getattr(self, "_turn_office_fails", None),
+                                                                   _CK.current()), final)
+                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
+                            note = ""
+                        if note:                        # once per turn: done (or "ignore it") over a failed check
+                            g["unchecked_nudged"] = len(self.messages)
+                            self.messages.append({"role": "user", "content": note})
+                            self.emit({"type": "review_round", "not_checked": True})
+                            continue
                     from meshpool_harness.core import textcalls as _TCM
                     if not getattr(self, "reports_to_agent", False) and _TCM.malformed_reply(final):
                         # Priya, round 3: the answer was a raw shell command, a link, a machine path and "30000".
@@ -5084,6 +5305,7 @@ class Agent:
                         continue
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     final = self._without_trailing_promise(final)
+                    final = self._without_trailing_offer(final, g)
                     final = self._without_false_sourcing(final, g)
                     break
                 if tools_off and os.environ.get("MH_REPEAT_STOP", "8") != "0":
@@ -5138,15 +5360,15 @@ class Agent:
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
                 note = self._refusal_escalation(g) or self._budget_escalation(g, turn) or step_note
                 if note:
-                    self.messages.append({"role": "user", "content": "[Meshpool] " + note})
+                    self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if V3 and not cx:
                     note = self._v3_notes(step, calls, g)
                     if note:
-                        self.messages.append({"role": "user", "content": "[Meshpool] " + note})
+                        self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if self._plan_needed:
                     note = self._plan_note(calls, g)
                     if note:
-                        self.messages.append({"role": "user", "content": "[Meshpool] " + note})
+                        self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if self._loop_tripped(g):
                     final = self._break_loop([], g, turn)
                     break
@@ -5235,8 +5457,12 @@ class Agent:
                 kept = cut.rstrip() + "\n\n(This reply was cut off: the connection dropped.)"
                 self.messages.append({"role": "assistant", "content": kept})
                 self.emit({"type": "assistant", "text": kept, "streamed": False, "has_tools": False})
+            # an outage or a rate limit ends the turn with Try again: the app no longer retries a chat by itself (N2)
+            net = bool(re.search(r"HTTP 0|connection problem|timed out|urlopen error|HTTP 429|HTTP 5\d\d|rate.?limit|"
+                                 r"overloaded|Can't reach|Couldn't reach", raw, re.I))
             self.emit({"type": "error", "text": msg,
-                       **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err else {})})
+                       **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err
+                          else {"again": True} if net else {})})
             try:
                 from meshpool_harness.agent import extras as EXF
                 EXF.run_hooks(self.root, "StopFailure", {"error": msg[:2000]}, timeout=15)
@@ -5308,13 +5534,13 @@ class Agent:
         c["n"] = c.get("n", 0) + 1
         url = str(args.get("url", "")) if isinstance(args, dict) else ""
         if name == "fetch_url" and re.search(r"(?:google|bing|duckduckgo|yahoo|baidu|yandex)\.[a-z.]+/(?:search|html|\?q=)|[?&]q=", url, re.I):
-            return ("\n[Meshpool] That was a search engine page. Do not fetch search result pages (and do not page through "
+            return ("\n[meshpool] That was a search engine page. Do not fetch search result pages (and do not page through "
                     "them): use web_search for searching and fetch_url only for a page you want to read.")
         if c["n"] == 8:
-            return ("\n[Meshpool] That is 8 lookups this turn. Unless a specific fact you need is still missing, stop "
+            return ("\n[meshpool] That is 8 lookups this turn. Unless a specific fact you need is still missing, stop "
                     "researching now and write the deliverable from what you have, sized to what was asked.")
         if c["n"] >= 16 and c["n"] % 4 == 0:
-            return (f"\n[Meshpool] {c['n']} lookups this turn is far more than this request needs. Stop researching. "
+            return (f"\n[meshpool] {c['n']} lookups this turn is far more than this request needs. Stop researching. "
                     "Write the answer or file now with what you already have, and say what you could not confirm.")
         return ""
 
@@ -5337,6 +5563,26 @@ class Agent:
         """Names of the tools this turn called."""
         return {str((tc.get("function") or {}).get("name") or "") for m in self.messages[g.get("msg0", 0) + 1:]
                 if m.get("role") == "assistant" for tc in m.get("tool_calls") or []}
+
+    def _user_texts(self) -> list:
+        """What the user typed in this chat, oldest first: the messages that began its turns and what they added while
+        a turn ran, without meshpool's notes, hook output or the hidden context block. A sub-agent reads its chat's:
+        its own task was written by the model, and the user reads what it says through the chat."""
+        from meshpool_harness.assistant import strip_hidden
+        src = getattr(self, "_delegate_top", None) or self
+        said = [str(t or "") for t in getattr(src, "_user_said", None) or []]
+        for m in list(getattr(src, "messages", None) or []):
+            c = m.get("content") if m.get("role") == "user" else None
+            t = c if isinstance(c, str) else " ".join(str(p.get("text") or "") for p in c or []
+                                                      if isinstance(p, dict) and p.get("type") == "text")
+            if t.startswith("[Added by the user"):
+                said.append(re.sub(r"^\[Added by the user[^\]]*\]\s*", "", t))
+        out = []
+        for t in said:
+            t = re.split(r"\n\n\[(?:Session start hook|Hook)\]\n", strip_hidden(t))[0].split("\u200b", 1)[0].strip()
+            if t:
+                out.append(t)
+        return out
 
     def _turn_ask_is_own(self, g) -> bool:
         """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
@@ -5504,7 +5750,7 @@ class Agent:
         self._plan_needed = _PLAN.needed(route, text, self.plan)
         if not self._plan_needed:
             return
-        line = "\n\n[Meshpool] " + _PLAN.instruction()
+        line = "\n\n[meshpool] " + _PLAN.instruction()
         if isinstance(last, str):
             self.messages[-1]["content"] = last + line
         elif isinstance(last, list):
@@ -5562,7 +5808,8 @@ class Agent:
     _LOOP_EXACT = 3      # the same call, with no file changed since, is refused from its 3rd run
     _LOOP_SHAPE = 5      # the same call with only numbers changed (od -c | sed -n '8,9p', '9,10p', ...): from the 5th
 
-    _REFUSED = ("[Meshpool] Not run", "[Meshpool] Shell checks stopped", "Skipped: this is the same command")
+    _REFUSED = ("[meshpool] Not run", "[meshpool] Shell checks stopped", "Skipped: this is the same command",
+                "[Meshpool] Not run", "[Meshpool] Shell checks stopped")     # the capitalized notes of older chats
     _FAILED = re.compile(r"(?:ERROR: |\[exit [1-9]\d*\]"
                          r"|Chunk ID: \w+\nWall time: [^\n]*\nProcess exited with code (?!0\n))")   # exec_command
 
@@ -5582,7 +5829,7 @@ class Agent:
                 cap = 2
             if cap and seen[short] > cap:
                 g["rseq"] = g.get("rseq", 0) + 1          # a refusal like the others: the refused-streak guard counts it
-                return (f"[Meshpool] Not run: {short} already ran {cap} times for this request. Fix what it reported "
+                return (f"[meshpool] Not run: {short} already ran {cap} times for this request. Fix what it reported "
                         "and answer, or answer now if it found nothing to fix.")
         hist = ""
         try:
@@ -5659,7 +5906,7 @@ class Agent:
                     g["refused"] = g.get("refused", 0) + 1
                     shown = ("what the command printed" if name in T.CODEX_TOOLS or name == "exec_command"
                              else "what read_file shows")
-                    return ("[Meshpool] Not run: you already made this call (or the same call with only numbers "
+                    return ("[meshpool] Not run: you already made this call (or the same call with only numbers "
                             f"changed) {len(runs)} times and no file has changed since, so the result would be the "
                             f"same. The file contents are exactly {shown} (plain text, no hidden "
                             "characters unless a tool says so). Act on what you have: make the change, run your "
@@ -5732,7 +5979,7 @@ class Agent:
             if wf[1]:
                 st["n"] += 1
                 if st["n"] > 8:
-                    return (f"[Meshpool] Not done: you have edited {wf[0]} {st['n'] - 1} times with tiny changes and nothing "
+                    return (f"[meshpool] Not done: you have edited {wf[0]} {st['n'] - 1} times with tiny changes and nothing "
                             "else changed. Run the real check or answer; no more edits to this file this turn.")
             else:
                 st["n"] = 0
@@ -5748,7 +5995,7 @@ class Agent:
                 del runs[:-12]
                 more = (" You have asked this " + str(len(prev) + 1) + " times. Change your approach: edit, run the "
                         "tests, or answer with what you have." if len(prev) >= 4 else "")
-                return ("[Meshpool] Not run: you already ran this; the result is unchanged and no file changed since. "
+                return ("[meshpool] Not run: you already ran this; the result is unchanged and no file changed since. "
                         "It was: " + str(prev[-1][4])[:200].replace("\n", " ") + more)
         if nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0" \
                 and not self._POLL.search(str(f.get("arguments", ""))):
@@ -5770,9 +6017,13 @@ class Agent:
                     n3 or
                     (len(ks) >= 5 and ks[-1] != key and ks[-2] == ks[-4] == key and ks[-1] == ks[-3] == ks[-5])):
                 g["refused"] = g.get("refused", 0) + 1
-                return ("[Meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
+                return ("[meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
                         "has just run again and again, and no file changed in between. Running it once more changes "
                         "nothing. Do something different, or answer with what you have.")
+        cycle = self._stuck_cycle(nm, key, runs, edits)
+        if cycle:
+            g["refused"] = g.get("refused", 0) + 1
+            return cycle
         if os.environ.get("MH_REPEAT_WINDOW") == "1":
             stuck = (sum(1 for r in runs if r[0] == key and r[2] == edits and r[3]) >= 3
                      and len({r[1] for r in runs if r[0] == key and r[2] == edits}) == 1)
@@ -5781,7 +6032,7 @@ class Agent:
                  and len({r[1] for r in runs[-3:]}) == 1)
         if stuck:
             g["refused"] = g.get("refused", 0) + 1
-            return ("[Meshpool] Not run: this exact call has run three times with the same result. Running it again "
+            return ("[meshpool] Not run: this exact call has run three times with the same result. Running it again "
                     "changes nothing. Change the command or the files first, or finish and tell the user what is "
                     "blocking you.")
         sh = (nm in ("shell", "exec_command", "bash", "bash_many") and os.environ.get("MH_REPEAT_SHELL", "1") != "0"
@@ -5793,17 +6044,17 @@ class Agent:
             # killed with no project file changed since: a changed input or fixed code may well run now
             killed = [r for r in runs if r[0] == key and len(r) > 6 and r[6] and r[5] == sig]
             if len(killed) >= 2 and not any(e["p"].poll() is None for e in list((self.ws.__dict__.get("_bg") or {}).values())):
-                return ("[Meshpool] Not run: this command was killed twice already (exit 137 or 124: it ran out of memory "
+                return ("[meshpool] Not run: this command was killed twice already (exit 137 or 124: it ran out of memory "
                         "or time). Running it again will not change that. Use a smaller input, a shorter timeout, or "
                         "another approach.")
             same = [r for r in runs if r[0] == key and len(r) > 5 and r[5] == sig]
             sq = g.get("sseq") or {}
             if not any(e["p"].poll() is None for e in list(bg.values())):
                 if len(same) >= 2 and len({r[1] for r in same}) == 1:
-                    return ("[Meshpool] Not run: you already ran this command; the result is unchanged and no project file "
+                    return ("[meshpool] Not run: you already ran this command; the result is unchanged and no project file "
                             "changed since. It was: " + str(same[-1][4])[:200].replace("\n", " "))
                 if sq.get("sig") == sig and sq.get("n", 0) >= 10:
-                    return ("[Meshpool] Shell checks stopped for this turn: ten runs in a row gave the same result and no "
+                    return ("[meshpool] Shell checks stopped for this turn: ten runs in a row gave the same result and no "
                             "project file changed. Give your best answer from what you have, and say what is unresolved.")
         # exec_command fingerprints the tree before and after it runs, and this guard did the same around it: four
         # walks of up to 4,000 files per command. The guard's walk is handed to _run_tool and _run_tool's back.
@@ -5819,12 +6070,12 @@ class Agent:
                                 r"failed|not found", str(out)))
         if os.environ.get("MH_FAILURE_HINT") == "1" and failed and \
                 any(r[0] == key and r[1] == h and r[2] == edits for r in runs):
-            out = str(out) + ("\n[Meshpool] The same call failed the same way again. Do not repeat it: narrow it (one "
+            out = str(out) + ("\n[meshpool] The same call failed the same way again. Do not repeat it: narrow it (one "
                               "case, a shorter timeout), print what it is waiting on, or change the code first.")
         wnote = ""
         nwr = g.get("wl", {}).get(wf[0], {}).get("n", 0) if wf else 0
         if wf and wf[1] and nwr > 4:
-            wnote = (f"\n[Meshpool] You have edited {wf[0]} {nwr} times with tiny changes and nothing else "
+            wnote = (f"\n[meshpool] You have edited {wf[0]} {nwr} times with tiny changes and nothing else "
                      "changed; stop editing it and run the real check, or answer.")
         if wf:
             for k, v in g.get("wl", {}).items():
@@ -5843,7 +6094,7 @@ class Agent:
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
             if sq["n"] >= 6:
-                wnote += "\n[Meshpool] Your checks keep giving the same result; change approach or answer."
+                wnote += "\n[meshpool] Your checks keep giving the same result; change approach or answer."
             sig = sig2
         out = str(out) + wnote if wnote else out
         # a kill by memory or time: the exit code, bash's "1234 Killed" line or the tool's own timeout note; not the
@@ -5853,6 +6104,48 @@ class Agent:
         runs.append((key, h, edits, failed, str(out)[:240], sig, oom))   # a failed call counts for the failure breaker; a read for the read breaker
         del runs[:-12]
         return out
+
+    # OpenHands' stuck detector (openhands-sdk 1.21, conversation/stuck_detector.py, MIT), its three call patterns for
+    # the tools meshpool's own guards above did not cover (web, MCP, sub-agents and the like; shell commands and reads
+    # have their own rules): the same call with the same result 4 times, the same call failing 3 times whatever the
+    # error says, and two calls taking turns with the same results 3 times each. Replayed against meshpool 0.0.24 the
+    # looping call ran 10 times out of 10 in each of these (tests/test_stuck_patterns.py); now the next run is refused
+    # with the reason, as the other guards do. A changed file resets it, and polls (status, wait, logs) may repeat.
+    _STUCK_SKIP = {"bash", "bash_many", "shell", "exec_command", "bash_start", "bash_output", "todo_write",
+                   "update_plan", "ask_user", "finish", "think", "wait", "sleep",
+                   "apply_patch", "edit", "write_file", "notebook_edit", "multi_edit"}   # edits: their own guards
+    _STUCK_POLL = re.compile(r"status|wait|poll|progress|watch|logs?\b|get_run|check_run|job|queue|sleep", re.I)
+
+    @staticmethod
+    def _tool_error(out: str) -> bool:
+        return bool(re.match(r"\s*(?:ERROR\b|Error\b|\[exit [1-9]\d*\]|Tool error|Failed\b)", str(out or "")))
+
+    def _stuck_cycle(self, name: str, key: str, runs: list, edits: int) -> str:
+        """The refusal for a call that would continue one of OpenHands' stuck patterns, or ""."""
+        if os.environ.get("MH_STUCK_PATTERNS", "1") == "0" or name in self._STUCK_SKIP or \
+                self._STUCK_POLL.search(name) or self._inspection(name, key.split(":", 1)[-1]):
+            return ""
+        tail = []
+        for r in reversed(runs):                       # the calls since the last file change, newest last
+            if r[2] != edits:
+                break
+            tail.insert(0, r)
+        same = [r for r in tail[-3:] if r[0] == key]
+        if len(tail) >= 3 and len(same) == 3:
+            if len({r[1] for r in same}) == 1:
+                return ("[meshpool] Not run: this exact call has run three times in a row and returned the same "
+                        "thing each time. A fourth run will not change it. Use what you have, change the request, "
+                        "or finish and say what is blocking you.")
+            if all(self._tool_error(r[4]) for r in same):
+                return ("[meshpool] Not run: this exact call has failed three times in a row. Read the last error "
+                        "and change the call, try another source or tool, or finish and say what failed.")
+        if len(tail) >= 6:
+            w = tail[-6:]
+            if key in (w[-1][0], w[-2][0]) and w[0][0] != w[1][0] and all(w[i][0] == w[i + 2][0] and w[i][1] == w[i + 2][1]
+                                                              for i in range(4)):
+                return ("[meshpool] Not run: you are going round in a circle. These two calls have taken turns three "
+                        "times with the same results. Use what you have, or try something different.")
+        return ""
 
     @staticmethod
     def _inspection(name: str, args: str) -> bool:
@@ -5902,10 +6195,10 @@ class Agent:
         n = g["shape_n"]
         if wrap > 0 and n >= wrap and not g.get("hard_wrap"):
             g["hard_wrap"] = True
-            return (f"\n[Meshpool] You have run this command {n} times with only its numbers changed and no file "
+            return (f"\n[meshpool] You have run this command {n} times with only its numbers changed and no file "
                     "changed. Tools are off now: answer with what the runs showed.")
         if nudge > 0 and n == nudge:
-            return (f"\n[Meshpool] This is the {n}th run of the same command with only its numbers changed, and no file "
+            return (f"\n[meshpool] This is the {n}th run of the same command with only its numbers changed, and no file "
                     "changed in between. More sizes will not change the conclusion: decide from what you have, then "
                     "finish or make the next change.")
         return ""
@@ -5955,7 +6248,7 @@ class Agent:
         if len(looks) < cap or len(looks) != len(after) or any(c.get("code") not in (0, None) for c in after):
             return ""
         g["verify_capped"] = True
-        return (f"\n[Meshpool] The file is saved and your last {len(after)} checks passed. Stop checking: answer now, "
+        return (f"\n[meshpool] The file is saved and your last {len(after)} checks passed. Stop checking: answer now, "
                 "unless a check showed a real defect in the file.")
 
     def _cycle_note(self, c: dict, g: dict) -> str:
@@ -5980,7 +6273,7 @@ class Agent:
         if len(failed) < limit:
             return ""
         g["cycle_done"] = True
-        return (f"\n[Meshpool] The check still fails after {len(failed)} rounds of edits. Stop patching: read the "
+        return (f"\n[meshpool] The check still fails after {len(failed)} rounds of edits. Stop patching: read the "
                 "failing test and the code it runs, find the root cause, then make one fix that addresses it.")
 
     def _scratch_rewrite_note(self, c: dict, g: dict) -> str:
@@ -6003,7 +6296,7 @@ class Agent:
             path = m.group(1) or m.group(2)
             seen[path] = seen.get(path, 0) + 1
             if seen[path] == 3:
-                note = (f"\n[Meshpool] You have written {path} 3 times and the project code has not changed since. "
+                note = (f"\n[meshpool] You have written {path} 3 times and the project code has not changed since. "
                         "The check is not the problem to solve: keep this script, fix the project code it tests, and "
                         "run the same script again after the edit.")
         return note
@@ -6188,7 +6481,7 @@ class Agent:
         big = [n for n, im in shots if len(str(im.get("data") or "")) > cap]
         shots = [(n, im) for n, im in shots if len(str(im.get("data") or "")) <= cap]
         if big:
-            self.messages.append({"role": "user", "content": "[Meshpool] The image from " + ", ".join(sorted(set(big)))
+            self.messages.append({"role": "user", "content": "[meshpool] The image from " + ", ".join(sorted(set(big)))
                                   + " was too large for the model endpoint and was left out, so you did not see it. "
                                   "Ask the tool for a smaller image (a region, a lower resolution or a JPEG) or go on "
                                   "without it."})
@@ -6396,6 +6689,42 @@ class Agent:
                 break
         self.emit({"type": "reply_trim", "text": kept})
         return kept
+
+    def _without_trailing_offer(self, final: str, g: dict) -> str:
+        """The turn's last step, after its one nudge to act instead of offering (OFFER_NUDGE): sentences at the end of
+        the reply that only offer more work ("one line back and I'll do it", "say the word and I will change it")
+        go from what is shown, when the answer before them stands on its own (replytext.drop_trailing_offer). A
+        question that needs the user's answer and anything in code stay; the full reply is kept in turn.log. Only
+        after work this turn (a plain answer is left as written), and MH_FINISH_CHECK=0 turns it off."""
+        if (self.plan or getattr(self, "reports_to_agent", False) or getattr(self, "_delegate_depth", 0)
+                or os.environ.get("MH_FINISH_CHECK", "1") == "0" or not self._tool_msgs_since(g.get("msg0", 0))):
+            return final
+        from meshpool_harness import replytext as _RT
+        line = (getattr(self, "last_look", None) or {}).get("line", "") or ""
+        body = str(final or "")
+        tail = ""
+        if line and body.rstrip().endswith(line):          # the look's "Checked:" line rides under the reply
+            tail = body.rstrip()[len(body.rstrip()) - len(line):]
+            body = body.rstrip()[:len(body.rstrip()) - len(line)].rstrip()
+        try:
+            kept, dropped = _RT.drop_trailing_offer(body, _OFFER_RX.search)
+        except Exception:  # noqa: BLE001 - the reply stays as written
+            return final
+        if not dropped:
+            return final
+        kept_all = kept + ("\n\n" + tail if tail else "")
+        try:
+            with (self.ws.run_dir / "turn.log").open("a", encoding="utf-8", errors="replace") as f:
+                f.write("\n[dropped trailing offer]\n" + dropped + "\n")
+        except (OSError, AttributeError):
+            pass
+        for m in reversed(self.messages):                  # the chat shows the answer without it
+            if m.get("role") == "assistant" and not m.get("tool_calls"):
+                if isinstance(m.get("content"), str) and m["content"].strip() in (body.strip(), str(final).strip()):
+                    m["content"] = kept
+                break
+        self.emit({"type": "reply_trim", "text": kept})
+        return kept_all
 
     def _fails_before_turn(self):
         """The test ids that failed in the last test run before this turn's first edit; None when none ran then."""
@@ -6803,7 +7132,8 @@ class Agent:
                                                 on_abandon=lambda: tok.__setitem__("abort", True))
                 usage.record(body["model"], (resp or {}).get("usage"), base="" if wire == "chatgpt" else base,
                              source=self._src(), task=task, reservation=res,
-                             request_chars=_context_size(body["messages"]), reply_chars=_reply_chars(resp))
+                             request_chars=_context_size(body["messages"]), reply_chars=_reply_chars(resp),
+                             extra=usage.key_spend_extra(resp, key))
                 self._key_ok = key                         # this key has been accepted: a later 401 may be spurious
                 bad = _bad_reply(resp)
                 if bad:                                # a 200 that carries no reply: retry or report, never "(no reply)"
@@ -7143,7 +7473,7 @@ class Agent:
                 with self._inbox_lock:                # call and its result
                     self._inbox.append((note, []))
             else:
-                self.messages.append({"role": "user", "content": "\u200b[Meshpool] " + note})
+                self.messages.append({"role": "user", "content": "\u200b[meshpool] " + note})
                 self.messages.append({"role": "assistant", "content": "Understood."})
                 self.save()
             try:
@@ -7202,7 +7532,8 @@ class Agent:
                 resp, _s = self._wait(self._post_slotted, h, slot, base, key, body, False, tok,
                                       on_abandon=lambda: tok.__setitem__("abort", True))
                 usage.record(model, resp.get("usage"), base=base, source=source, task=task, reservation=res,
-                             request_chars=len(system) + ulen, reply_chars=_reply_chars(resp))
+                             request_chars=len(system) + ulen, reply_chars=_reply_chars(resp),
+                             extra=usage.key_spend_extra(resp, key))
                 break
             except RuntimeError as e:
                 if not _adapt_params(body, str(e)):
@@ -7273,7 +7604,7 @@ class Agent:
             if not alive:
                 return ""
             self.emit({"type": "status", "text": "Checked the tests against deliberately broken code."})
-            return ("[Meshpool] Your tests pass, but they also pass when the code under test is deliberately broken "
+            return ("[meshpool] Your tests pass, but they also pass when the code under test is deliberately broken "
                     "in these ways, so they would not catch these bugs:\n" + MU.format_survivors(alive, 8)
                     + "\nAdd assertions that fail for each of these changes (exact values at the boundaries, each "
                     "branch, error paths), run them against the real code, and make sure they still pass there. A change "
@@ -7498,6 +7829,12 @@ class Agent:
             with _urlopen(req, first, sink) as r:
                 if not aux:
                     self.last_request_id = _request_id(getattr(r, "headers", None))
+                ks = usage.key_spend_of(getattr(r, "headers", None))     # N3: the key's running spend, for the ledger
+
+                def _tag(d):
+                    if ks is not None and isinstance(d, dict):
+                        d["_key_spend"] = ks
+                    return d
                 if stream or _MC.is_local(base):
                     _MC.observe_first_byte(base, _bare, time.time() - t_sent)   # remembered: the next wait is 3x it
                 thinking = []                            # one "Thinking…" status per call, before any text
@@ -7546,11 +7883,11 @@ class Agent:
                     for ev_name, ev_data in ST.iter_sse(lines(), data_idle=first, check=check):
                         asm.feed(ev_name, ev_data)
                     flush_thought()
-                    return asm.result(), got_text
+                    return _tag(asm.result()), got_text
                 if not anthropic and stream:
                     res = sse_to_chat(lines(), on_text=on_text, on_reasoning=on_reasoning, data_idle=first, check=check)
                     flush_thought()
-                    return res, got_text
+                    return _tag(res), got_text
                 raw_body = ST.read_body(r, first)
                 try:
                     data = json.loads(raw_body.decode("utf-8", "replace"))
@@ -7559,10 +7896,10 @@ class Agent:
                         e = data.get("error") if isinstance(data, dict) else None
                         e = (e.get("message") if isinstance(e, dict) else e) or raw_body[:200].decode("utf-8", "replace")
                         raise RuntimeError(f"HTTP 200: the endpoint answered without a model reply: {str(e)[:200]}")
-                    return (AW.from_response(data) if anthropic and isinstance(data, dict) else data), False
+                    return _tag(AW.from_response(data) if anthropic and isinstance(data, dict) else data), False
                 except ValueError:                       # a gateway that streams anyway, or sends an error page
                     if raw_body.lstrip().startswith(b"data:"):
-                        return sse_to_chat(raw_body.splitlines(keepends=True)), False
+                        return _tag(sse_to_chat(raw_body.splitlines(keepends=True))), False
                     raise RuntimeError(f"HTTP 0: the endpoint sent an unreadable reply ({raw_body[:80]!r})")
         except RuntimeError:
             if got_text:                             # a reply cut short after some text: the retry starts clean
@@ -7813,12 +8150,17 @@ class Agent:
         """In Work, every slide and every workbook goes through the engines (make_deck, add_slides,
         make_spreadsheet, office_task): they carry the house style and the checks. A command or file that builds one
         by hand is not run; the reply says which tool to use instead. "" when the call is fine."""
-        if self.profile != "work" or name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch"):
+        if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command"):
             return ""
-        cmd = args.get("command")                    # shell (Codex style, MH_LEAN_WORK=1) takes an argv list
+        cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
         text = " ".join(str(v or "") for v in (" ".join(map(str, cmd)) if isinstance(cmd, list) else cmd,
                                                 args.get("content"), args.get("new"), args.get("input"))) + \
             " ".join(str(c) for c in args.get("commands") or [])
+        slide_note = self._slide_by_hand(text)
+        if slide_note:                               # phase 2: on every route, never a slide drawn or patched by hand
+            return slide_note
+        if self.profile != "work" or name == "exec_command":
+            return ""
         if _office_direct_on() and self._lean():     # MH_OFFICE_DIRECT=1: small office jobs are done by hand
             writes = name in ("write_file", "edit", "apply_patch") or re.search(
                 r"\.write\(|writestr|>\s*\S|sed\s+-i|\.save\(|ZipFile\([^)]*['\"][wa]['\"]", text)
@@ -7840,6 +8182,36 @@ class Agent:
                 "Not run: workbooks are never built by hand here. Use make_spreadsheet (or office_task) for a new "
                 "workbook or model; describe the sheets, inputs and outputs in the request. To read or change a few "
                 "values in an existing workbook, openpyxl.load_workbook is fine.")
+
+    _SHAPE_EDIT = re.compile(r"\.add_shape\(|\.add_textbox\(|\.add_picture\(|\.add_connector\(|"
+                             r"\.(?:left|top|width|height|rotation)\s*=(?!=)|\.fill\.|fore_color|\.font\.(?:size|color|bold)\b|"
+                             r"\.line\.(?:color|width|fill)|\._element\b|\bspPr\b|\bprstGeom\b|\bsrgbClr\b")
+
+    def _slide_by_hand(self, text: str) -> str:
+        """Phase 2 (release report, Nov 2026): a slide asked for was drawn as a picture with PIL, then patched shape by
+        shape with python-pptx over many rounds. On a turn that asks for a slide or deck (or changes the deck this
+        chat built), a command that draws a slide as a picture is not run, unless the user asked for an image; on a
+        deck follow-up, a python-pptx edit of shapes is not run (a plain text change still is). "" when it is fine.
+        MH_SLIDE_GUARD=0 turns it off (the look still flags a picture made for a slide, agent/claims.py)."""
+        if os.environ.get("MH_SLIDE_GUARD", "1") == "0":
+            return ""
+        asked = str(getattr(self, "_asked_text", "") or "")
+        followup = bool(getattr(self, "deck_followup", ""))
+        from meshpool_harness.office_intent import draws_slide_picture
+        if draws_slide_picture(text, asked, followup):
+            return ("Not run: a slide is a .pptx built by the slides engine, never a picture drawn with code. "
+                    + ("Use revise_slides to change the deck this chat built. " if followup else
+                       "Use make_deck (one slide: slides=1) with what the slide must show. ")
+                    + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
+        if not followup:
+            return ""
+        if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text) and re.search(
+                r"\.save\(|writestr|\bzip\s+-\w*[urf]|ZipFile\([^)]*['\"][wa]['\"]", text):   # a write, not a read
+            # (a live run: reading the theme's colours with unzip and grep was refused as an edit)
+            return ("Not run: the deck this chat built is changed with revise_slides, not by moving or recolouring its "
+                    "shapes with python-pptx. Pass the user's words as the request; the engine rebuilds the slide in the "
+                    "same layout family and checks it again.")
+        return ""
 
     _OFFICE_FILE = re.compile(r"\.(?:xlsx|xlsm|xls|docx|doc|pptx|ppt)\b", re.I)
     _OFFICE_READ = re.compile(r"\bunzip\b|\bzipfile\b|sharedStrings\.xml|word/document\.xml|ppt/slides/|xl/worksheets/|"
@@ -8338,7 +8710,7 @@ class Agent:
             k = name + ":" + str(raw)[:500]
             rep[k] = rep.get(k, 0) + 1
             if rep[k] > 10:                         # 0.0.13: a loop one call at a time (379 memory_view calls once)
-                return ("[Meshpool] This exact call was already made more than 10 times this turn and was not run. "
+                return ("[meshpool] This exact call was already made more than 10 times this turn and was not run. "
                         "Stop calling it. Write the deliverable now from what you have, with your assumptions listed.")
         bad = None                                 # validate first: the card shows the arguments that will run
         if cut:
@@ -8429,6 +8801,10 @@ class Agent:
             elif is_mcp and name in getattr(self, "_lazy_hidden", ()) and name not in self._lazy.active:
                 out = self._lazy.stub(name, getattr(self, "_lazy_all", [])) or "tool not loaded"
             elif is_mcp:
+                if name.rsplit("__", 1)[-1] in ("make_deck", "add_slides", "revise_slides"):
+                    words = "\n".join(self._user_texts()[-3:])[-3000:].strip()
+                    if words:                          # the user's own words: the slides engine keeps a unit on the
+                        args = {**args, "_asked": words}   # user's figures only when the user gave it (units.py)
                 out, err = self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))
                 paged = self.__dict__.setdefault("_paged", set())
                 pre, post, ok = MA.classify(str(out), bool(err), name in paged)
@@ -8464,7 +8840,7 @@ class Agent:
                 out = SK.instructions(str(args.get("name", "")).lstrip("$"), str(args.get("arguments") or ""))
                 self._skill_limits(str(args.get("name", "")).lstrip("$"))
                 if E2E and not str(out).startswith("ERROR"):    # a skill's "ask the user" is not a reason to stop
-                    out += ("\n\n[Meshpool] Where this skill says to ask the user: ask (ask_user) only if you cannot "
+                    out += ("\n\n[meshpool] Where this skill says to ask the user: ask (ask_user) only if you cannot "
                             "go on without the answer. Otherwise assume a sensible default, do the work, and list the "
                             "assumption in your reply. Size the work to the request: one deliverable unless more were "
                             "asked for, no extra plan or tracker files, research only as deep as the request needs.")
@@ -8586,6 +8962,10 @@ class Agent:
         self._open_calls.pop(cid, None)
         if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
             self._turn_steps.append(bool(ok) or bool(denied))
+        try:
+            _note_office_step(getattr(self, "_turn_office_fails", None), name, bool(ok) or bool(denied), out)
+        except Exception:  # noqa: BLE001 - bookkeeping never breaks a tool
+            pass
         from meshpool_harness.redact import redact
         from meshpool_harness.errors import tool_card    # the card: a raw exception in plain words (model text as is)
         self.emit({"type": "tool_end", "id": cid, "name": name, "ok": ok, "denied": denied,   # shown: secrets hidden

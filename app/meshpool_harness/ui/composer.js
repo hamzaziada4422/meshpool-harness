@@ -5,6 +5,8 @@
 
 // The three things a chat may do without asking. The keys are what the server stores; the words are for people.
 const MODE_NAME = {ask: "Ask", edits: "Accept edits", auto: "Full access"};
+// U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
+const MODE_TIP = {ask: "Ask: asks before it deletes, goes online or leaves the folder", edits: "Accept edits: edits files here without asking; commands still ask", auto: "Full access: edits files and runs commands without asking. Risky commands still ask."};
 
 /* ---------- a searchable list in a popover: project, environment and repository selectors ---------- */
 // groups: [{label, items: [{id, label, desc, icon, check, note, fn}]}], footer: same item shape. Arrow keys, Enter, Esc.
@@ -80,7 +82,7 @@ function styleMenu(anchor) {
 /* ---------- harness: Auto (recommended) or one of the available agents ---------- */
 // The default for new chats is kept on this computer; a chat keeps the harness it started with.
 const modeHarness = () => store("harness_default") || "meshpool-auto";
-const harnessChoices = () => S.harnesses.filter(h => !h.error && h.available !== false && h.id !== "meshpool-auto");
+const harnessChoices = () => S.harnesses.filter(h => !h.error && !h.hidden && h.available !== false && h.id !== "meshpool-auto");
 function harnessShort() { const c = cfg().harness; return c === "meshpool-auto" || !c ? "Auto" : (c.startsWith("meshpool") ? "meshpool" : harness(c).name); }
 function pickHarness(id) {
   if (S.cur) { if (id === S.cur.view.harness?.id || (id === "meshpool-auto" && S.cur.auto)) return; toast("An agent can’t change mid-chat, so this started a new chat with " + (id === "meshpool-auto" ? "Auto" : harness(id).name) + "."); newThread(); }
@@ -140,7 +142,7 @@ function modelMenu(anchor) {
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? "Model · this chat" : "Model · new chats"},
-    ...(M.default ? [{label: "Auto (recommended)", desc: "meshpool picks for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: "Auto (recommended)", desc: "Your default model. meshpool picks the agent and the effort for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: "Choose a model"},
     ...(rows.length ? rows : [{label: "No models yet", desc: "Add a key in Settings to see models", fn: () => openSettings("general")}]),
     {label: "All models", more: true, fn: () => modelPop(anchor)},
@@ -172,16 +174,17 @@ async function loadToday() {
 const heroTitle = () => (S.pj || []).find(p => p.id === S.draft?.pid)?.name || "New chat";
 function renderSel() {
   const c = cfg(), code = S.mode === "code", home = !S.cur && S.view === "chat";
-  const chatUi = S.cur ? chatMode() : !code;      // Chat mode keeps the model name in the picker's list, not on the page
-  const label = chatUi ? "Model" : c.model ? modelName(c.model) + (provOf(c.model) === "chatgpt" ? " · ChatGPT" : "") : "Model";
+  // the model's own name in every mode, never the word "Model" when a model is known (user report, 0.0.24)
+  const mid = c.model || (S.models || {}).default || "";
+  const label = mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || "Ask";   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
   let left = "";
-  if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
-  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
+  if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="The project the next chat goes into" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
+  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="The folder it works in" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="The repository it works on" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
   else left = `<span class="disc">Answers can be wrong. Check what matters.</span>`;
-  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(c.model ? modelName(c.model) : label)}, effort: ${esc(eff)}" data-tip="Model, and how hard it thinks (effort: ${esc(eff)})" data-tip-pos="above"><span class="lbl">${esc(label)}</span><em>${esc(eff)}</em>${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="Permissions: ${esc(perm)}" data-tip="Permissions: what it may do without asking (${esc(perm)})" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
+  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(label)}, effort: ${esc(eff)}" data-tip="Model, and how hard it thinks (effort: ${esc(eff)})" data-tip-pos="above"><span class="lbl">${esc(label)}</span><em>${esc(eff)}</em>${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="Permissions: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;
@@ -278,7 +281,17 @@ const CARDS = () => [
   {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: "Add your " + lowBrand(S.settings?.key_name || "meshpool") + " key", text: "meshpool needs a key to talk to a model. It takes a minute.", cta: "Add key", fn: () => openSettings("general")},
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: "Connect GitHub", text: "Let meshpool work on your repositories and pull requests.", cta: "Connect", fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: "Keep related work together", text: "A project gives its chats shared instructions, files and memory.", cta: "New project", fn: () => newProjectFlow()},
+  // phase 2: no slide library yet. Shown in Chat (not the Code tab) until dismissed or opened
+  {id: "slidelib", show: S.mode !== "code" && slideLibEmpty(), title: "Use your own slide templates", text: "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: "Open Slide library", fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
 ];
+// Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
+function slideLibEmpty() {
+  if (S.libEmpty === undefined) {
+    S.libEmpty = false;
+    api("/api/slide-library").then(v => { const l = v?.library || {}; S.libEmpty = !(l.exists && (l.slides || l.templates || l.files)); if (S.libEmpty && !S.cur) renderHero(); }, () => {});
+  }
+  return !!S.libEmpty;
+}
 // The chat's folder is a Git repository: the GitHub card is for those only. First-hour run, 0.0.18: it showed on a
 // plain folder of documents. Asked once per folder (the answer is kept), and the page is drawn again when it comes.
 function draftIsRepo() {
@@ -311,5 +324,11 @@ function renderHero() {
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });
   $("#cardGo")?.addEventListener("click", () => card.fn());
   $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); renderHero(); });
-  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); });
+  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); });
+}
+// The deck starter with no slide library: one hint, once (phase 2)
+function deckStarterHint(text) {
+  if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;
+  store("slidelib_hint", 1);
+  toast("Add your slide templates in Settings, Slide library.", 8000, {label: "Open", fn: () => openSettings("library")});
 }

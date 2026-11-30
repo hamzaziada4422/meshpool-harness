@@ -69,37 +69,76 @@ def _uncached(path) -> dict | None:
 
 PENDING_NOTE = ("Some formulas in this workbook have no stored results yet (openpyxl writes none). meshpool "
                 "calculates them and stores the values in the file when this turn ends, so the user sees every "
-                "value: the values are not missing, and there is no need to recalculate it.")
+                "value: the values are not missing, and there is no need to recalculate it. If storing them does not "
+                "work, meshpool says so under your answer.")
+# The same workbook where meshpool cannot calculate the values (0.0.23: LibreOffice failed on a Mac, and the promise
+# above still told the agent the values were not missing). Said plainly, never "nothing to worry about".
+NO_VALUES_NOTE = ("Some formulas in this workbook have no stored results yet (openpyxl writes none), and meshpool "
+                  "cannot calculate them here: {why}. So the formula results were not calculated or checked. Say "
+                  "that in your answer, in one plain sentence: the values show when the file is opened in Excel.")
 
 
-def pending_note(path) -> str:
+def pending_note(path, recalc_failed: str = "") -> str:
     """PENDING_NOTE for an .xlsx whose formulas have no cached results (fill() stores them after the turn), else "".
-    Priya: a workbook made with openpyxl, and the reply said "I did not recalculate it to confirm the total"."""
+    Priya: a workbook made with openpyxl, and the reply said "I did not recalculate it to confirm the total".
+    When meshpool has no LibreOffice to calculate them, or `recalc_failed` says it just failed on this workbook, the
+    note says the values were not calculated, never that they are not missing."""
     try:
         p = Path(path)
         if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.is_file() or p.stat().st_size > MAX_BYTES:
             return ""
-        return PENDING_NOTE if _uncached(p) else ""
+        if not _uncached(p):
+            return ""
+        why = str(recalc_failed or "").strip()
+        if not why:
+            from meshpool_harness import office_runtime
+            why = office_runtime.unavailable_reason()
+        return NO_VALUES_NOTE.format(why=why.rstrip(".")) if why else PENDING_NOTE
     except Exception:  # noqa: BLE001 - a note never breaks a tool
         return ""
+
+
+def _open_elsewhere(path: Path) -> bool:
+    """Its lock file sits next to it: Excel or LibreOffice has it open."""
+    return (path.with_name("~$" + path.name).exists() or path.with_name("~$" + path.name[2:]).exists()
+            or path.with_name(f".~lock.{path.name}#").exists())
+
+
+def blank_reason(path) -> str:
+    """Why fill() left a workbook's formula results blank, in plain words."""
+    if _open_elsewhere(Path(path)):
+        return "the file is open in another app, so meshpool did not change it"
+    from meshpool_harness import office_runtime
+    return office_runtime.unavailable_reason() or "LibreOffice could not calculate them"
+
+
+def missing_after_fill(path) -> bool:
+    """True when the workbook still has formulas with no stored result (fill() could not calculate them)."""
+    try:
+        return bool(_uncached(path))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _recalculated(path, timeout: float):
     """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
     try:
         import openpyxl
-        from meshpool_harness import lo_session, office_runtime
+        from meshpool_harness import lo_run, lo_session, office_runtime
         exe = office_runtime.find_soffice()
         if not exe:
             return None
         tmp = tempfile.mkdtemp(prefix="mp-recalc-")
         made = lo_session.convert(exe, str(path), "xlsx", tmp, max(1, timeout), recalc=True)
         if made is None:
-            import subprocess
-            kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
             prof = Path(tmp) / "lo-profile"
-            subprocess.run([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc", "--convert-to", "xlsx",
-                            "--outdir", str(Path(tmp) / "out"), str(path)], capture_output=True, timeout=max(1, timeout), **kw)
+            try:                         # clean environment, own process group, a slow first start tried again
+                lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",
+                                            "--norestore", "--convert-to", "xlsx", "--outdir", str(Path(tmp) / "out"),
+                                            str(path)], max(1, timeout))
+            except Exception:  # noqa: BLE001 - a timeout: no values, and no scratch folder left behind
+                shutil.rmtree(tmp, ignore_errors=True)
+                return None
             made = Path(tmp) / "out" / (Path(path).stem + ".xlsx")
         if not made or not Path(made).is_file():
             shutil.rmtree(tmp, ignore_errors=True)
@@ -235,8 +274,7 @@ def fill(path, timeout: float = 25) -> int:
     0 when nothing needed it or it could not be done (the file is then left as it was)."""
     path = Path(path)
     # a workbook open in Excel or LibreOffice is never rewritten under it (its lock file sits next to it)
-    if (path.with_name("~$" + path.name).exists() or path.with_name("~$" + path.name[2:]).exists()
-            or path.with_name(f".~lock.{path.name}#").exists()):
+    if _open_elsewhere(path):
         return 0
     key = _key(path)
     if key is not None and key in _DONE:            # this version was filled or needed nothing (the agent's loop

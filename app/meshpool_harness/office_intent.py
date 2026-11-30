@@ -21,8 +21,12 @@ SEP = "\n\n​"                  # notes only the model sees follow this (pace.S
 # character of one long unbroken token, which was quadratic (a 300 KB token held the server for minutes).
 _FILE = re.compile(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.(?:xlsx|xlsm|xls|csv|docx?|pptx?|pdf|od[tsp])\b", re.I)
 
-# The styled deliverables the engines build.
+# The styled deliverables the engines build. "a pptx" or "a ppt" with no file name is a new deck too (a file name was
+# taken out before this runs); "an exhibit" is a consulting slide; "a one-pager" or "a one-page summary" is a short
+# report.
 _NOUN = (r"(?:(?:pitch |slide |board |investor |sales )?decks?|presentations?|slides|slideshows?|power ?points?"
+         r"|pptx|ppts?|exhibits?(?!\s+(?:[a-h]|\d{1,2}|[ivx]+|to)\b)|one[- ]pagers?"
+         r"|one[- ]page (?:summary|summaries|brief|briefs|overview|report)"
          r"|reports?|memos?|memorand(?:um|a)|briefings?|white ?papers?|proposals?"
          r"|(?:financial|three[- ]statement|3[- ]statement|dcf|lbo|valuation|operating|budget|forecast(?:ing)?"
          r"|revenue|pricing|cash ?flow|p&l|saas)\s+models?"
@@ -39,12 +43,24 @@ _OLD = re.compile(r"\b(?:the|this|that|my|our|your|its|existing|current|attached
                   + _NOUN + r"\b", re.I)
 # ... unless it also asks for a new one ("... and make a deck from it").
 _FRESH = re.compile(r"\b(?:a|an|new|another|into)\s+(?:[\w&-]+\s+){0,3}?" + _NOUN + r"\b", re.I)
+# One new slide: "Make a slide that shows the TAM, SAM and SOM", "I need one slide on hiring", "make a title slide",
+# "turn this into a slide". The singular counts only after "a", "an", "one", "single", "new" or "another", with no
+# "the", "this", "for" or "to" between, so a slide that exists ("a chart for the slide", "slide 3 of deck.pptx") and
+# code ("a slide-in animation") stay out. A slide is a deck of one: the slides engine makes it and checks it.
+# (Release report, Nov 2026: "Make a slide that shows the TAM, SAM, and SOM ..." matched nothing here, so the agent
+# drew a PNG with Python over 15 rounds, with overlapping text and gray text it said were not there.)
+_ONE_SLIDE = re.compile(
+    r"\b(?:make|create|build|prepare|draft|design|produce|generate|assemble|put together|give me|need|want|into)\b"
+    r"(?:\W+[\w&'-]+){0,4}?\W+(?:a|an|one|single|1|new|another)\s+"
+    r"(?:(?!(?:the|this|that|these|my|our|your|its|to|for|on|in|of|from|with|at)\b)[\w&'-]+\s+){0,3}?"
+    r"slide\b(?![\s-]*(?:#\s*)?\d)(?!-(?:in|out|over)\b)(?!\s+(?:in|out|over)\b)", re.I)
 
 
 def styled_deliverable(text: str) -> bool:
-    """True when the message asks for a new deck, report or memo, financial model or dashboard.
+    """True when the message asks for a new deck or slide, report or memo, financial model or dashboard.
 
     styled_deliverable("Make a 10-slide pitch deck for investors")            -> True
+    styled_deliverable("Make a slide that shows the TAM, SAM and SOM")         -> True
     styled_deliverable("Turn notes.docx into a presentation")                  -> True
     styled_deliverable("Sort score.xlsx by midterm1 into sorted_score.xlsx")   -> False (an edit of a file)
     styled_deliverable("Make the report in q3.docx shorter")                   -> False (the report exists)
@@ -53,6 +69,8 @@ def styled_deliverable(text: str) -> bool:
     t = str(text or "").split(SEP)[0]
     named = bool(_FILE.search(t))
     t = _FILE.sub(" ", t)                     # "report.docx", "deck.pptx" are files, not deliverables
+    if _ONE_SLIDE.search(t) and not code_first(t):
+        return True
     if not _ASK.search(t):
         return False
     return not (named and _OLD.search(t) and not _FRESH.search(t))
@@ -208,7 +226,9 @@ _OFFICE_SUFFIX = (".xlsx", ".xlsm", ".xls", ".docx", ".doc", ".pptx", ".ppt", ".
 _OFFICE_ASK = re.compile(r"\b(?:make|create|build|add|edit|update|change|write|draft|prepare|turn|convert|export|"
                          r"shorten|extend|insert|remove|delete|rewrite|redo|fix|restyle|rebrand|summari[sz]e)\b"
                          r"(?:\W+[\w&'-]+){0,8}?\W+(?:slides?|decks?|presentations?|speaker notes|memos?|"
-                         r"spreadsheets?|workbooks?|word documents?|power ?points?|excel)\b", re.I)
+                         r"spreadsheets?|workbooks?|word documents?|power ?points?|excel|pptx|ppts?|one[- ]pagers?|"
+                         r"one[- ]page (?:summary|summaries|brief|briefs|overview|report)|"
+                         r"exhibits?(?!\s+(?:[a-h]|\d{1,2}|[ivx]+|to)\b))\b", re.I)
 
 
 def code_first(text: str) -> bool:
@@ -248,3 +268,83 @@ def office_work(text: str, files=()) -> bool:
             bool(_SHEET_NAME.search(t)) and bool(re.search(r"\b(?:workbooks?|spreadsheets?|excel)\b", t, re.I)))
     except Exception:  # noqa: BLE001
         return False
+
+
+# Phase 2 (release report, Nov 2026): after the first slide, "fix the funnel", "I don't want any gray text ever, and
+# make the funnel look better", "the numbers don't add up" and "make it look like think-cell" were done by patching
+# shapes with python-pptx (or redrawing a picture) and the slide broke a little more each round. A follow-up like that,
+# in a chat whose deck the slides engine built, is a revision of that deck: revise_slides rebuilds the slides with the
+# engine and reruns its checks.
+_REVISE_ASK = re.compile(
+    r"\b(?:fix|change|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
+    r"recolou?r|swap|replace|remove|drop|shorten|simplify|clean ?up|tidy|polish|restyle|correct|"
+    r"make (?:it|the|this|them|that|everything|all|each|every)\b|"
+    r"looks? (?:better|cleaner|nicer|bad|off|wrong|weird|cluttered|busy|like)|"
+    r"(?:don'?t|do not|never) (?:want|like|use|need)|(?:no|without|any) (?:gr[ae]y|grey)|"
+    r"(?:does|do)(?:n'?t| not) (?:look|make sense|add up|match|reconcile|fit|line up|align)|"
+    r"(?:numbers?|figures?|maths?|totals?|values?) (?:are|is) (?:wrong|off|inconsistent)|"
+    r"overlap\w*|misalign\w*|cut off|too (?:big|small|busy|dense|small|long|much|many|wide|narrow|light|dark)|"
+    r"think-?cell|mckinsey|bigger|smaller|wider|narrower|bolder|lighter|darker|ugly|messy|cramped|"
+    # p3 battery: "add a percentage bracket for the total change" went to make_deck and left "deck (2).pptx" beside
+    # the deck, with no bracket drawn: adding a mark to the built slide is a revision too
+    r"add|insert|include|show|put|label|annotate|highlight|mark)\b", re.I)
+_REVISE_THING = re.compile(
+    r"\b(?:slides?|decks?|funnel|charts?|titles?|text|fonts?|colou?rs?|arrows?|bars?|circles?|labels?|numbers?|"
+    r"figures?|layout|bands?|tiers?|TAM|SAM|SOM|legend|axis|footnotes?|sources?|take-?away|spacing|alignment|"
+    r"gr[ae]y|it|this|that|everything|look|brackets?|percent(?:age)?s?|totals?|change|differences?|deltas?|cagr|"
+    r"growth|arrows?|callouts?|gantt|milestones?|icons?|names?|roles?|units?|segments?|series)\b", re.I)
+# New slides for the deck ("add a slide on pricing", "add two slides about hiring") are add_slides, not a revision.
+_ADD_SLIDES = re.compile(r"\b(?:add|insert|include|append)\b(?:\W+[\w&'-]+){0,3}?\W+slides?\b(?![\s-]*\d)", re.I)
+_QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|does|do|can you explain)\b[^.!]*\?\s*$",
+                            re.I)
+
+
+def deck_followup(text: str, deck) -> bool:
+    """True when a message in a chat with a built deck asks to change that deck ("fix the funnel", "no gray text",
+    "the numbers don't add up", "make it look like think-cell"), not for a new deliverable, not about code, and not
+    only a question. The chat's deck is passed in (deck: a path, or "" when the chat has none)."""
+    if not deck:
+        return False
+    t = str(text or "").split(SEP)[0].strip()
+    if not t or code_first(t) or _QUESTION_ONLY.match(t):
+        return False
+    if styled_deliverable(t) and not re.search(r"\b(?:the|this|that|my|same)\s+(?:[\w-]+\s+)?(?:slide|deck)\b", t, re.I):
+        return False                                       # "make a new deck on pricing": a new deliverable
+    if _ADD_SLIDES.search(t) and not re.search(r"\b(?:to|on|in) (?:the |this |that )?slides?\b", t, re.I):
+        return False
+    return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
+
+
+def deck_note(deck: str, root=None) -> str:
+    """The hidden note that goes with a deck follow-up: the engine rebuilds the slides, nothing is patched by hand."""
+    p = Path(str(deck))
+    try:
+        shown = str(p.relative_to(Path(root))) if root else str(p)
+    except ValueError:
+        shown = str(p)
+    return (SEP + f"[meshpool] This message asks to change {p.name}, the deck the slides engine built in this chat. "
+            f"Call revise_slides with deck \"{shown}\", the user's words as the request, and the slide numbers if the "
+            "user named them. The engine rebuilds those slides in the same layout family, keeps this chat's style "
+            "rules and runs its checks again. Do not move or recolour shapes with python-pptx or edit_office_file, "
+            "and do not draw a picture of the slide; only a plain typo fix may use edit_office_file. Then say what "
+            "changed and what the checks found.")
+
+
+# A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+                          r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
+PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
+
+
+def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
+    """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
+    slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM
+    slide was a PNG drawn with PIL)."""
+    try:
+        from meshpool_harness.agent import claims as CL
+        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_image([asked]):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    t = str(command or "")
+    return bool(PICTURE_DRAW.search(t) and PICTURE_OUT.search(t))

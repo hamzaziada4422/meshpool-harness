@@ -25,18 +25,24 @@ HONESTY = ("Honesty comes first. Never make something up to fill a gap. If you o
 # to close it". The person reading the reply is the user: always "you".
 ADDRESS = ("Address the user as \"you\", never in the third person (\"she\", \"he\", their name), even when a "
            "lock file or author field names them.")
+# Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). core's finish check
+# (replytext.wrong_language) is the guard behind this line.
+LANGUAGE = "Reply in the language the user writes in."
 # Sara, round 3: Codex's reply pointed to a backup it had made in a temporary folder outside the project; the link
 # opened "That folder is not one of your projects."
 NO_SCRATCH_COPIES = ("Do not make backup copies of the user's files outside the project folder, and never point the "
                      "user to a file outside it: they cannot open it. meshpool keeps every change and Undo takes it back.")
-LEAN_RULES = ("Never invent facts, numbers or sources: say \"I don't know\". Never claim work was done or tested when "
-              "it was not. Answer first: no preamble, closing offers, em dashes or emoji. Address the user as \"you\".")
+# Em dashes are taken out of every reply by replytext.dashless, so the short rules no longer spend tokens on them.
+LEAN_RULES = ("Never invent facts or sources: say \"I don't know\". Never claim untested or unfinished work as done. "
+              "Answer first, in the user's language: no preamble, closing offers or emoji. "
+              "Address the user as \"you\".")
 # The office rules for Pi, only in a chat that asked for an office file.
-ENGINES_LEAN = ("Slides and workbooks: make_deck, add_slides, make_spreadsheet or office_task, never python-pptx, "
+ENGINES_LEAN = ("Slides and workbooks: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
+                "make_spreadsheet or office_task, never python-pptx, "
                 "openpyxl or xlsxwriter by hand. To change a file the user has (.docx, .xlsx, .pptx), use "
                 "edit_office_file: it keeps their formatting and formulas.")
 ENGINES = ("Slides and workbooks come from the Meshpool office tools: make_deck for a deck, add_slides to add to a deck "
-           "the user has, make_spreadsheet (or office_task) for a workbook or model. Never write a .pptx or .xlsx by "
+           "the user has, revise_slides to change a deck the slides engine built in this chat, make_spreadsheet (or office_task) for a workbook or model. Never write a .pptx or .xlsx by "
            "hand with python-pptx, openpyxl, xlsxwriter or pptxgenjs; pass the user's facts and files in the request. "
            "To change a file the user already has (.docx, .xlsx, .pptx), use edit_office_file: it keeps their "
            "formatting and formulas.")
@@ -73,7 +79,7 @@ PLAIN = ("Write plainly, like a senior colleague, not a chatbot: the answer firs
          "machine text: delve, leverage, robust, seamless, crucial, pivotal, tapestry, landscape, realm, embark, "
          "elevate, unlock, streamline, game-changer, cutting-edge, \"in today's fast-paced world\", \"it's important "
          "to note\". Prose by default, one idea per paragraph; headings, bold and bullets only where they help. Files "
-         "you make look like a professional's work: one consistent style, restrained colour, no filler. " + ADDRESS)
+         "you make look like a professional's work: one consistent style, restrained colour, no filler. " + ADDRESS + " " + LANGUAGE)
 
 
 # Chat mode (not the Code tab): the person is not a developer. Round 3 replies said "add min-height: 44px; to the input
@@ -319,7 +325,26 @@ def _terms(t: str) -> set:
 def recall(task: str = "", limit: int = RECALL_CHARS, exclude=(), project_id: str = "", harness: str = "") -> str:
     """The user's facts worth bringing into a chat about `task`: pinned and core facts first, then the best matches.
     Pending, archived, expired and conflict-losing facts never appear."""
-    return "\n".join("- " + f["text"] for f in _MS().select(task, project_id, harness, exclude, limit))
+    org = _org_facts(task, project_id, limit)
+    if not org:
+        return "\n".join("- " + f["text"] for f in _MS().select(task, project_id, harness, exclude, limit))
+    used = sum(len(f["text"]) + 3 for f in org)
+    mine = "\n".join("- " + f["text"] for f in _MS().select(task, project_id, harness, exclude, max(0, limit - used)))
+    return (mine + "\n\n" if mine else "") + ORG_HEADER + "\n" + "\n".join("- " + f["text"] for f in org)
+
+
+ORG_HEADER = "From the user's organization (shared by their team):"
+
+
+def _org_facts(task: str, project_id: str, limit: int) -> list:
+    """Organization facts for this task, at most half of `limit` characters. Empty unless the organization provider is
+    configured and on; never raises."""
+    try:
+        from meshpool_harness import memory_providers as MP
+        p = MP.org_provider()
+        return p.prefetch(task, project_id, max(0, limit // 2)) if p else []
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _project_file(root: str) -> Path:
@@ -425,7 +450,7 @@ def project_block(project_id: str, task: str = "", exclude=()) -> str:
 # U-C4 (0.0.21 audit): the hidden block a message carries after "\n\n\u200b" ("Today is Sunday 29 November 2026, 19:09
 # local time ...", the rules, memory) is context for the model, never part of an answer. A model that echoes the
 # message (the test kit's mock did) put it in the visible reply. strip_hidden() takes it out of what is shown.
-_HIDDEN_AT = re.compile(r"\n*\u200b(?=Today is |\[Meshpool\]|\[Session start hook\]|\(From the connected app)|\n\n\u200b")
+_HIDDEN_AT = re.compile(r"\n*\u200b(?=Today is |\[[Mm]eshpool\]|\[Session start hook\]|\(From the connected app)|\n\n\u200b")
 _DATE_LINE = re.compile(r"(?m)^[ \t>*_]*Today is (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} "
                         r"[A-Z][a-z]+ \d{4}(?:, \d{1,2}:\d{2} local time \(UTC[+-]\d{2}:\d{2}\))?\.[ \t*_]*$")
 
@@ -439,7 +464,7 @@ def _block_starts() -> tuple:
 
 def strip_hidden(text: str) -> str:
     """text without an echo of the hidden context block: everything from its marker (a zero-width space before
-    "Today is", "[Meshpool]" ...), or from an injected date line that the block's rules follow. A reply that only
+    "Today is", "[meshpool]" ...), or from an injected date line that the block's rules follow. A reply that only
     states the date ("Today is Sunday 29 November 2026.") is an answer and is kept."""
     t = str(text or "")
     m = _HIDDEN_AT.search(t)
@@ -451,6 +476,30 @@ def strip_hidden(text: str) -> str:
             t = t[:m.start()].rstrip()
             break
     return t
+
+
+_NOTE_LINE = re.compile(r"^[ \t>*_\"'\u201c\u2018\u200b]*\[[Mm]eshpool\]")
+
+
+def strip_notes(text: str) -> str:
+    """N5 (0.0.23 audit): text without a meshpool note the model quoted back ("[meshpool] Every tool call in this turn
+    failed ..."). A note is the paragraph from a line that starts with "[meshpool]" to the next blank line. Code blocks
+    are left as they are (a log line there is the user's data)."""
+    t = str(text or "")
+    if "eshpool]" not in t:
+        return t
+    out, skip, fence, cut = [], False, False, False
+    for line in t.split("\n"):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence, skip = not fence, False
+        elif not fence and _NOTE_LINE.match(line):
+            skip = cut = True
+            continue
+        elif skip:
+            skip = bool(line.strip())
+            continue
+        out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() if cut else t
 
 
 def context_block(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
@@ -540,15 +589,21 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
         t = "The user's instructions for every chat (follow them):\n" + ins[:6000]
         parts.append(t)
         sections.append({"title": "Your instructions", "text": ins[:6000], "ids": []})
-    gfacts = MS.select(task, project_id, "", exclude) if mem_on else []
+    ofacts = _org_facts(task, project_id, RECALL_CHARS) if mem_on else []
+    if ofacts:                                 # organization memory is on: it takes at most half of the budget
+        gfacts = MS.select(task, project_id, "", exclude, max(0, RECALL_CHARS - sum(len(f["text"]) + 3 for f in ofacts)))
+    else:
+        gfacts = MS.select(task, project_id, "", exclude) if mem_on else []
     folder_notes: list = []
     if mem_on and root and not project_id:
         folder_notes = MS.select(scope=_folder_scope(root), exclude=exclude)
-    if gfacts or folder_notes:
+    if gfacts or folder_notes or ofacts:
         about = "\n".join("- " + f["text"] for f in gfacts)
         proj = "\n".join(f["text"] for f in folder_notes)
         body = (("About the user:\n" + about) if about else "") + (
             ("\n\nAbout this project (" + Path(root).name + "):\n" + proj[-2500:]) if proj else "")
+        if ofacts:
+            body += ("\n\n" if body else "") + ORG_HEADER + "\n" + "\n".join("- " + f["text"] for f in ofacts)
         if body.strip():
             parts.append(fence(body.strip()))
             sections.append({"title": "What meshpool remembers about you", "text": body.strip(),
@@ -1269,18 +1324,38 @@ def run_folder(t: dict) -> dict:
 
 def api_view() -> dict:
     rows = [dict(t, describe=describe(t), status=status(t)) for t in tasks()]
-    return {"instructions": instructions(), "memory": memory(), "settings": settings(), "tasks": rows,
-            "tasks_problem": tasks_problem()}
+    out = {"instructions": instructions(), "memory": memory(), "settings": settings(), "tasks": rows,
+           "tasks_problem": tasks_problem()}
+    from meshpool_harness import memory_providers as MP
+    if MP.visible():                           # the preview section: only for people who opted in
+        out["org_memory"] = MP.public_config()
+    return out
+
+
+def C_clean(k) -> str:
+    from meshpool_harness import config as _C
+    return _C.clean_key(k) if k else ""
 
 
 def api_action(b: dict) -> dict:
     act = b.get("action")
+    if act == "org_memory_test":               # Test connection: with the typed address and key, else the saved ones
+        from meshpool_harness import memory_providers as MP
+        c = MP.config()
+        p = MP.OrgProvider((b.get("url") or c["url"]).strip(), (C_clean(b.get("key")) or c["key"]))
+        h = p.sync() if p.available() else {"ok": False, "reason": "no address"}
+        return dict(api_view(), org_test={"ok": bool(h.get("ok")), "text": "Connected." if h.get("ok") else
+                                          "Could not connect" + (": " + h["reason"] + "." if h.get("reason") else ".")})
     if act == "instructions":
         set_instructions(b.get("text", ""), base=b.get("base"))
     elif act == "memory":
         set_memory(b.get("text", ""), base=b.get("base"))
     elif act == "settings":
         save_settings(**{k: b[k] for k in ("memory_on", "instructions_on", "learn_from_edits", "insights_on", "quiet_hours") if k in b})
+    elif act == "org_memory_save":
+        from meshpool_harness import memory_providers as MP
+        MP.save_config(url=b.get("url"), key=b.get("key"), on=b.get("on"))
+        MP.reset()
     elif act == "task_add":
         add_task(b.get("name", ""), b.get("prompt", ""), b.get("when", "daily"), b.get("time", "09:00"),
                  b.get("day", "mon"), b.get("at", ""), int(b.get("minutes") or 60), b.get("folder", ""),

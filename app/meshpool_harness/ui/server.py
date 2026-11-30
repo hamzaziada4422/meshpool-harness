@@ -156,6 +156,29 @@ LOCK = threading.Lock()
 
 # ---------- settings -----------------------------------------------------------------------------------------------
 
+def prewarm() -> None:
+    """The one-off work the page's first requests paid for, done while the window opens (audit 0.0.23, B12 and N9):
+    the version probes of the bundled programs (a first run of each, which macOS also checks), the imports behind the
+    computer use check (pyobjc), the model profiles, the skill list and the agent list. Each part is cached where it
+    is used, so /api/settings, /api/skills and /api/harnesses then answer from memory. Never raises."""
+    for part in (lambda: C.system_check(probe=False), _prewarm_skills, lambda: A.harness_info(), _measure_size):
+        try:
+            part()
+        except Exception:  # noqa: BLE001 - only a head start: the request does the work itself if this failed
+            pass
+
+
+def _measure_size() -> None:
+    """The data folder's size, for the one-time prompt when it passes about 2 GB (at most once a day)."""
+    from meshpool_harness.ui import settings_v2 as SV
+    SV.measure_size()
+
+
+def _prewarm_skills() -> None:
+    from meshpool_harness import skills as SK
+    SK.load_all()
+
+
 def get_settings() -> dict:
     from meshpool_harness import providers as PV
     from meshpool_harness import settings_api as SA
@@ -167,7 +190,15 @@ def get_settings() -> dict:
             "native": NATIVE[0], "platform": sys.platform, "shells": W.shells(), "terminal": PT.info(), "user_home": str(Path.home()),
             "has_key": bool(PV.key()), "key_name": PV.key_name(),
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
-            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()}}
+            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()}, "storage_notice": _storage_notice()}
+
+
+def _storage_notice():
+    try:
+        from meshpool_harness.ui import settings_v2 as SV
+        return SV.size_notice()
+    except Exception:  # noqa: BLE001 - a notice must never break the settings
+        return None
 
 
 def save_settings(body: dict) -> dict:
@@ -289,17 +320,19 @@ def onboard(body: dict) -> dict:
     if which == "custom" and not model:
         return {"ok": False, "detail": "Enter a model the provider serves."}
     r, used = {"ok": False, "detail": ""}, base
+    spend: dict = {}
     for cand in PS._candidates(base):
         vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": cand}
         if model:
             vals["MH_MODEL"] = model
         r, used = test_connection(vals, fresh=True), cand
+        spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         return {"ok": False, "detail": detail or r.get("detail") or "The check failed.", "endpoint": used,
-                "status": r.get("status", 0)}
+                "status": r.get("status", 0), "no_credit": _no_credit(r)}
     vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" else "",   # default: no saved address
             **HR.provider_values(which)}
     if which == "custom":
@@ -313,7 +346,16 @@ def onboard(body: dict) -> dict:
         vals["MH_SUBAGENT_MODEL"] = ""                   # named a model of the old endpoint
     C.write(vals)
     HR.apply_env(vals)
-    return {"ok": True, "base_url": used}
+    return {"ok": True, "base_url": used, **({"spend": spend} if spend else {})}
+
+
+_NO_CREDIT = re.compile(r"insufficient (?:credit|balance|funds|quota)|out of credit|no credit|wallet is empty|"
+                        r"budget has been exceeded|exceeded ?budget|add credit", re.I)
+
+
+def _no_credit(r: dict) -> bool:
+    """U4: the key check failed because the account has no credit left (402, or the gateway's words for it)."""
+    return r.get("status") == 402 or bool(_NO_CREDIT.search(str(r.get("detail") or "")))
 
 
 def save_upload(name: str, data: bytes) -> dict:
@@ -777,6 +819,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001 - e.g. the chat's folder is gone: the page polls instead
                 return self._send(500, _unexpected_body(e))
+        if u.path == "/api/deck-preview":             # a slide picture a deck job drew for the chat (an <img>: token in the URL)
+            q = parse_qs(u.query)
+            if q.get("t", [""])[0] != TOKEN and self.headers.get("X-Meshpool-Token") != TOKEN:
+                return self._send(403, {"error": "forbidden"})
+            from meshpool_harness.agent import office_jobs as OJ
+            p = OJ.preview_file(q.get("chat", [""])[0], q.get("f", [""])[0])
+            if p is None:
+                return self._send(404, {"error": "Not found."})
+            return self._send(200, p.read_bytes(), "image/png", {"Cache-Control": "max-age=3600"})
         if u.path == "/api/preview":                  # a file's preview: JSON, or one page as PNG (an <img> cannot send the header)
             q = parse_qs(u.query)
             if q.get("t", [""])[0] != TOKEN and self.headers.get("X-Meshpool-Token") != TOKEN:
@@ -856,6 +907,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/mcp-library":
                 from meshpool_harness import mcp_library as ML
                 return self._send(200, ML.api_view())
+            if u.path == "/api/slide-library":              # Settings, Slide library
+                from meshpool_harness import slide_library as SLB
+                return self._send(200, SLB.api_view())
             if u.path == "/api/harnesses":
                 return self._send(200, A.harness_info())
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -1326,6 +1380,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/mcp-library":
                 from meshpool_harness import mcp_library as ML
                 return self._send(200, ML.api_action(self._json()))
+            if u.path == "/api/slide-library":
+                from meshpool_harness import slide_library as SLB
+                return self._send(200, SLB.api_action(self._json()))
             if u.path == "/api/harnesses":
                 return self._send(200, A.harness_change(self._json()))
             if u.path == "/api/mcp/test":
@@ -1357,6 +1414,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, SV.storage())
                 if b.get("action") == "free":                      # only what the user ticked and confirmed
                     return self._send(200, SV.free_space(b.get("parts") or [], int(b.get("days") or 0)))
+                if b.get("action") == "size_notice_seen":           # the one-time "data folder is large" prompt
+                    return self._send(200, SV.size_notice_seen())
                 if b.get("action") == "keep_days":
                     return self._send(200, SV.set_keep_days(int(b.get("days") or 0)))
                 if b.get("action") == "checkpoint_limit":
@@ -1688,6 +1747,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         ensure_defaults()
     except Exception:
         pass
+    threading.Thread(target=prewarm, daemon=True, name="meshpool-prewarm").start()   # B12, N9: before the page asks
     try:                                            # folders and chats from before projects: once, read-only
         from meshpool_harness import project_store as PS
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])

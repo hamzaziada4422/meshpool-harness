@@ -564,7 +564,10 @@ class Terminal:
         elif t == "text_delta":
             if not self._text_open and self.interactive:
                 self.scroll([""])
-            self._text(ev["text"])
+            if getattr(self, "_dashes", None) is None:      # no em dashes in what the user reads (replytext.py)
+                from meshpool_harness.replytext import DeltaDashes
+                self._dashes = DeltaDashes()
+            self._text(self._dashes.feed(ev["text"]))
         elif t == "thought" and not ev.get("final"):     # the model's reasoning: one dim line while it thinks
             self._thought = (getattr(self, "_thought", "") + str(ev.get("text") or ""))[-4000:]
             last = [x for x in self._thought.splitlines() if x.strip()]
@@ -602,7 +605,8 @@ class Terminal:
                 self._held += "\n\n" + str(ev.get("text") or "")      # the Checked line joins the answer it ends
             else:
                 self._release_held()
-                text = str(ev.get("text") or "") or getattr(self, "_pbuf", "")
+                from meshpool_harness.replytext import dashless
+                text = dashless(str(ev.get("text") or "") or getattr(self, "_pbuf", ""))
                 self._pbuf, self._text_open = "", False
                 self._md = R.MdState()
                 if text.strip():
@@ -645,7 +649,21 @@ class Terminal:
         elif t == "checks_line":
             self._flush_text()
             tx = str(ev.get("text", ""))
-            self.p(st.dim("  " + (tx if tx.startswith("Checked") else "Checked: " + tx)))
+            self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)))
+        elif t == "deck_preview":                  # phase 2: the slides a turn made, as one short line
+            self._flush_text()
+            n, imgs = int(ev.get("slides") or 0), list(ev.get("images") or [])
+            bits = [f"{ev.get('deck') or 'Deck'}" + (f", {n} slide{'s' if n != 1 else ''}" if n else "")]
+            bits.append(f"{len(imgs)} preview picture{'s' if len(imgs) != 1 else ''} in meshpool's data" if imgs else
+                        f"no preview ({str(ev.get('why') or 'the slides could not be drawn').rstrip('.')})")
+            chk = str(ev.get("checks") or "") or "no checks ran on it"
+            nc = [x for x in ev.get("not_checked") or [] if "Not checked" not in chk]
+            line = "Slides: " + "; ".join(bits) + ". " + chk.rstrip(".") + "." + (
+                " Not checked: " + "; ".join(nc).rstrip(".") + "." if nc else "")
+            if self.print_mode:
+                self._write(line + "\n", self.info)
+            else:
+                self.p(st.dim("  " + line))
         elif t == "task_receipt":
             self._flush_text()
             from meshpool_harness import receipts as RC
@@ -672,6 +690,7 @@ class Terminal:
             text = ET.for_terminal(str(ev.get("text") or ""), bool(self.print_mode))
             self.scroll([""] + ["  " + paint(x) for x in R.wrap_inline(text, self.width - 4, Style(0))])
         elif t == "turn_end":
+            self._dashes = None
             self.turn_finish()
 
     @staticmethod

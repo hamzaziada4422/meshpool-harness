@@ -1,4 +1,5 @@
-"""The app's features as commands: `meshpool chats|projects|memory|skills|plugins|mcp|schedule|agents|models|usage|settings`.
+"""The app's features as commands: `meshpool chats|projects|memory|skills|plugins|mcp|schedule|agents|models|usage|settings`
+and `meshpool library` (the slide library).
 
 Every handler calls the function the app's route calls (ui/agent_api.py, project_store, skills, plugins, assistant,
 memory_api, settings_api, usage_view, chat_rewind...) and prints what it returns, as a short table or, with --json, as the
@@ -37,6 +38,9 @@ HELP = {
     "usage": "Usage: meshpool usage [--days N] [--json]\nWhat the app's Usage page shows, from the one usage ledger.",
     "settings": "Usage: meshpool settings get [KEY] | set KEY=VALUE... | instructions [TEXT]\nSecret values are shown only as 'set'. "
                 "Observability: MH_OTEL=1 MH_OTEL_ENDPOINT=URL (MH_OTEL_CONTENT=1 adds prompt text).",
+    "library": "Usage: meshpool library [status] | add PATH [--no-thumbs] | remove\n"
+               "Your slide library: add a folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Every "
+               "deck meshpool builds uses it.",
     "help": "Usage: meshpool help [COMMAND | telemetry]",
     "login": "Usage: meshpool login\nAsk for your API key and save it.",
     "setup": "Usage: meshpool setup\nFirst-run setup: key, folder and preferences.",
@@ -463,7 +467,12 @@ def _help(a):
     return 0
 
 
-HANDLERS = {"chats": _chats, "projects": _projects, "memory": _memory, "skills": _skills, "plugins": _plugins,
+def _library(a):
+    from meshpool_harness import slide_library as SLB
+    return SLB.cli(list(a))
+
+
+HANDLERS = {"library": _library, "chats": _chats, "projects": _projects, "memory": _memory, "skills": _skills, "plugins": _plugins,
             "mcp": _mcp, "schedule": _schedule, "agents": _agents, "models": _models, "usage": _usage,
             "settings": _settings, "help": _help}
 NEW = tuple(HANDLERS)

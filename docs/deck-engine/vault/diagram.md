@@ -13,4 +13,6 @@ family: "diagram"
 - [[hub_spoke]]: everything depends on one centre
 - [[pyramid]]: each layer builds on the one below
 - [[funnel]]: most drop out between these stages
+- [[market_sizing]]: the market is this big, and this much is reachable
+- [[venn]]: these groups share one thing
 - [[cases]]: named companies already prove it

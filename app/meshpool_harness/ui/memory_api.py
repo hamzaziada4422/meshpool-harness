@@ -113,7 +113,9 @@ def view(q: dict) -> dict:
     conflicts = [dict(c, a_fact=_row(by[c["a"]], used), b_fact=_row(by[c["b"]], used)) for c in MS.conflicts()
                  if c["a"] in by and c["b"] in by]
     st = AS.settings()
-    return {"facts": out, "pending": pending, "conflicts": conflicts,
+    from meshpool_harness import memory_providers as MP
+    org = {"org_memory": True} if MP.org_provider() else {}
+    return {**org, "facts": out, "pending": pending, "conflicts": conflicts,
             "review": [_row(f, used) | {"review_reason": f["review_reason"]} for f in MS.review_queue()],
             "health": MS.health(), "projects": projects, "settings": st,
             "labels": MS.CATEGORY_LABELS, "categories": list(MS.CATEGORIES),
@@ -235,6 +237,13 @@ def act(b: dict) -> dict:
         return {"fact": row(f), "created": made}
     if a == "settings":
         return {"settings": AS.save_settings(**{k: b[k] for k in ("memory_on", "instructions_on", "learn_from_edits", "insights_on", "quiet_hours") if k in b})}
+    if a == "share_org":                   # only when the user chooses it for this fact; never automatic
+        from meshpool_harness import memory_providers as MP
+        f = _body_fact(b)
+        try:
+            return MP.share_fact({"id": f["id"], "text": f["text"]})
+        except (ValueError, RuntimeError) as e:
+            raise ValueError(str(e)) from None
     if a == "refresh_portrait":
         return MS.portrait(force=True)
     raise ValueError("Unknown action.")

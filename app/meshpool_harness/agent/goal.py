@@ -595,14 +595,33 @@ def _renders(p: Path, seconds: int) -> tuple[bool | None, str]:
     """Does the file render to pages? Converted to PDF in a temporary folder with LibreOffice. None: not run."""
     exe = _soffice()
     if not exe:
-        return None, "LibreOffice is not installed, so the pages were not rendered"
-    import tempfile
-    with tempfile.TemporaryDirectory(prefix="mh-goal-render-") as td:
         try:
-            subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", td, str(p)], capture_output=True,
-                           timeout=seconds, stdin=subprocess.DEVNULL)
-        except (OSError, subprocess.TimeoutExpired) as e:
-            return None, f"the render could not run: {str(e)[:80]}"
+            from meshpool_harness import office_runtime as OR
+            why = OR.unavailable_reason() or "LibreOffice is not available"
+        except Exception:  # noqa: BLE001
+            why = "LibreOffice is not available"
+        return None, f"{why}, so the pages were not drawn and this was not checked"
+    import tempfile
+    from meshpool_harness import lo_run, lo_session
+    with tempfile.TemporaryDirectory(prefix="mh-goal-render-") as td, \
+            tempfile.TemporaryDirectory(prefix="mh-goal-lo-") as prof:
+        # the kept LibreOffice first, else a one-off run with a profile of its own: without one, a LibreOffice the
+        # user had open took the job over and made nothing, and the file was reported as not rendering
+        try:
+            made = lo_session.convert(exe, str(p), "pdf", td, seconds)
+        except Exception:  # noqa: BLE001 - the one-off run below
+            made = None
+        if made is None:
+            try:
+                r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(prof).as_uri()}", "--headless", "--norestore",
+                                    "--convert-to", "pdf", "--outdir", td, str(p)], seconds)
+            except subprocess.TimeoutExpired:
+                return None, f"LibreOffice took longer than {seconds} seconds, so the pages were not drawn and this was not checked"
+            except OSError as e:
+                return None, f"LibreOffice could not start ({str(e)[:80]}), so the pages were not drawn and this was not checked"
+            if r.returncode != 0:                       # LibreOffice failed: that says nothing about the file
+                return None, (f"{lo_run.failure_reason(r.returncode, r.stderr, exe)[:300]}, "
+                              "so the pages were not drawn and this was not checked")
         pdf = Path(td) / (p.stem + ".pdf")
         if not pdf.is_file() or pdf.stat().st_size < 200:
             return False, "it did not render to any page"

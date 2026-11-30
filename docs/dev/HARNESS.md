@@ -15,9 +15,10 @@ Each line: what we built, why, and where the idea came from. Numbers live in `re
   must engage with the error line.
 - **Engine checks.** Each engine adds a deterministic gate: regression tests (code), number tracing and quote
   checks (data), recalculation and structure (sheets), layout QA (slides), plain-language grade ≤ 9 (all text).
-- **Optional: k parallel attempts with cross-test voting** (each attempt's own repro tests judge the others, no
-  hidden tests) and **one cross-family review call** at finish. (Agentless-style sample-and-select; measured, not
-  assumed.)
+- **Not in the product: k parallel attempts with cross-test voting** (each attempt's own repro tests judge the
+  others) and a cross-family review call at finish. This Agentless-style sample-and-select was planned and measured
+  in research; no code for it ships. The default code chat (c171, the request Codex CLI 0.171 sends) also skips the
+  workspace preload and the re-check after edits described below.
 - **Retries.** Upstream 5xx are absorbed by the guard proxy and the client, so agents never die on a 502.
 
 ## 2. Tools (`meshpool_harness/core/tools.py`, engine helpers)

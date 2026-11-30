@@ -139,8 +139,15 @@ def check(force: bool = False, timeout: float | None = None) -> dict:
     tags = [r["tag_name"] for r in sorted(_candidates(rels, cur), key=lambda r: _key(r["tag_name"]), reverse=True)]
     rel = _pick(rels, cur)
     if not rel:
-        v = {"ok": True, "current": running, "latest": cur, "tag": "", "newer": False, "notes": "", "kind": kind(),
-                "url": f"https://github.com/{REPO}/releases", "assets": [], "tags": tags, "checked_at": now,
+        # Up to date: the release this copy is, named with its tag and files (audit 0.0.23, R3: "tag": "" and
+        # "assets": [] here while updates/state.json named v0.0.23). "" only for a copy no release matches (a build).
+        same = next((r for r in _candidates(rels, cur) if _key(r["tag_name"]) == _key(cur)), None) or {}
+        v = {"ok": True, "current": running, "latest": cur, "tag": same.get("tag_name") or "", "newer": False,
+                "notes": (same.get("body") or "")[:4000], "kind": kind(),
+                "url": same.get("html_url") or f"https://github.com/{REPO}/releases",
+                "published": same.get("published_at"),
+                "assets": [{"name": a.get("name"), "url": a.get("browser_download_url"), "size": a.get("size")}
+                           for a in same.get("assets") or []], "tags": tags, "checked_at": now,
                 "pending_restart": pending}
         _CACHE["v"] = v                       # the last check, for the page's status (autoupdate.status)
         return v

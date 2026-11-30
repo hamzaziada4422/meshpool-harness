@@ -92,7 +92,7 @@ def available() -> set[str]:
     try:
         for h in HR.load_all():
             hid = h.get("id", "")
-            if h.get("available") and not h.get("error") and not HR.unsupported(hid):
+            if h.get("available") and not h.get("error") and not HR.unsupported(hid) and not HR.auto_skip(hid):
                 ok.add({"meshpool-code": DEFAULT}.get(hid, hid))
     except Exception:  # noqa: BLE001
         pass
@@ -102,7 +102,7 @@ def available() -> set[str]:
             ok.add("pi")
     except Exception:  # noqa: BLE001
         pass
-    return {h for h in ok if h == DEFAULT or not HR.unsupported(h)}
+    return {h for h in ok if h == DEFAULT or not (HR.unsupported(h) or HR.auto_skip(h))}
 
 
 def pick(card: dict, model: str, category: str, avail: set[str] | None = None, tie: float = TIE,

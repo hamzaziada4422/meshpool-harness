@@ -131,7 +131,14 @@ def office_direct(task: str = "") -> dict:
     server (convert_document, make_deck, ...) is one tool_search away."""
     kinds = {OFFICE_CHECK[e] for e in re.findall(r"\.(xlsx|xlsm|csv|pptx|docx)\b",
                                                                       str(task or "").split("\n\n\u200b")[0].lower())}
-    return {**OFFICE_DIRECT, **{k: "direct" for k in (kinds or set(OFFICE_CHECK.values()))}}
+    out = {**OFFICE_DIRECT, **{k: "direct" for k in (kinds or set(OFFICE_CHECK.values()))}}
+    try:                                     # phase 2: a slide or deck asked for, or a built deck to change, gets the
+        from meshpool_harness import capabilities as CAP      # deck tools up front: Pi drew a slide with PIL once
+        if "presentation" in CAP.needs(task) or "revise_slides" in str(task or ""):
+            out.update({"make_deck": "direct", "add_slides": "direct", "revise_slides": "direct"})
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def pi_skills_all() -> bool:
@@ -802,6 +809,8 @@ class PiAgent:
             self._emit({"type": "error", "text": str(over) + " Raise the limit in Settings or send a message to continue."})
             return ""
         self.budget_stopped = False
+        with self.__dict__.setdefault("_park_lock", threading.Lock()):
+            self._idle_since = None                      # a turn starts: never parked while it runs (B4)
         with self.__dict__.setdefault("_turn_gate", threading.Lock()):
             self._turn_seq = getattr(self, "_turn_seq", 0) + 1
             self._turn_live = True
@@ -866,7 +875,7 @@ class PiAgent:
                         break
                     self._done.clear()
                     self._request({"type": "prompt", "message": (
-                        "[Meshpool] Your process stopped unexpectedly in the middle of this task. Carry on from "
+                        "[meshpool] Your process stopped unexpectedly in the middle of this task. Carry on from "
                         "where you left off; do not redo steps that are already done.")}, timeout=120)
                     continue
                 if self._stop and time.time() - getattr(self, "_stop_t", 1e18) > 3:
@@ -904,7 +913,24 @@ class PiAgent:
             self._emit({"type": "turn_end", "turn": dict(self._turn), "session": dict(self.usage),
                         "context": self.context})
             self.save()
+            self._idle_since = time.time()
+            from meshpool_harness.harnesses.acp import watch_idle
+            watch_idle(self)
         return final
+
+    def park_if_idle(self, now: float, limit: float) -> bool:
+        """B4: Pi idle for `limit` seconds with only its MCP servers running: end it and its helpers. The next message
+        starts Pi again on the same session (--continue), as after a Stop that Pi ignored."""
+        from meshpool_harness.harnesses.acp import only_helpers
+        with self.__dict__.setdefault("_park_lock", threading.Lock()):
+            p, since = self._p, getattr(self, "_idle_since", None)
+            if (p is None or p.poll() is not None or getattr(self, "_turn_live", False) or since is None
+                    or now - since < limit or self.has_steers() or not only_helpers(p)):
+                return False
+            self._idle_since = None
+            self.close()
+            self._p, self.resume = None, True
+            return True
 
     def _steer_cmd(self, text: str, images: list | None = None):
         cmd = {"type": "steer", "message": _ADDED + text}
@@ -942,7 +968,7 @@ class PiAgent:
         if held:
             body = _ADDED + "\n\n".join(t for t, _ in held)
         else:                                  # Pi holds them and reads them with the next prompt
-            body = "[Meshpool] Answer the message I added while you were working."
+            body = "[meshpool] Answer the message I added while you were working."
         self.send(body, [im for _, ims in held for im in (ims or [])] or None, _show=False)
 
     def stop(self):

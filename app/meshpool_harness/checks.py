@@ -4,8 +4,11 @@ The office engines (deck rules, workbook rules, Office schema) and the research 
 `failed()` when a check finishes. The turn runner calls `begin(run_id)` at the start of a turn and `end(run_id)` after
 it, shows `events_for()` in the progress panel and `final_line()` under the reply.
 
-Honest by construction: only a check that ran is recorded; a rule that could not be evaluated ("not_run") is never
-listed. With no recorder active every call does nothing, so the engines behave exactly as before.
+Honest by construction: only a check that ran is counted; a rule that could not be evaluated ("not_run") is never
+listed as passed or failed. A check that was meant to run and could not (LibreOffice did not start, the slides could not
+be drawn, the workbook could not be recalculated) is recorded apart with `not_checked()`: the line under the reply says
+"Not checked: ..." with the reason, and the footer never says "all good" over it. With no recorder active every call
+does nothing, so the engines behave exactly as before.
 
 The record is a small file under <Meshpool data folder>/checks/, not memory, because the engines often run in another
 process (the office tool server) than the app. `begin()` writes a pointer file and sets MH_CHECK_RUN for child
@@ -171,9 +174,12 @@ def failed(kind: str, label: str, count: int | None = None, subject: str = "") -
     return record(kind, label, count, False, subject)
 
 
-def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: dict | None = None) -> None:
+def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: dict | None = None,
+              unchecked: list | None = None) -> None:
     """From a validator's per-rule status dict ({"P3": "pass" | "fail" | "warn" | "not_run"}): the rules that ran.
-    Rules marked not_run are not counted. `names` ({"P3": "what is wrong"}) is kept for the details line."""
+    Rules marked not_run are not counted. `names` ({"P3": "what is wrong"}) is kept for the details line.
+    `unchecked` ([(what, why)]): checks that were meant to run and could not; each is recorded with not_checked()
+    after the rows of this pass, so a later pass that did run them clears them."""
     try:
         ran = [s for s in (statuses or {}).values() if s != "not_run"]
         ok = sum(1 for s in ran if s in ("pass", "warn"))
@@ -185,8 +191,19 @@ def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: d
             det = [f"{k}: {str(v)[:110]}" for k, v in (names or {}).items() if (statuses or {}).get(k) == "fail"][:8]
             if det:
                 _detail(kind, subject, det)
+        for what, why in unchecked or []:
+            not_checked(kind, what, why, subject)
     except Exception:  # noqa: BLE001
         pass
+
+
+def not_checked(kind: str, what: str, why: str = "", subject: str = "") -> bool:
+    """A check that was meant to run and could not: `what` was not checked (plain words, "how the slides look when
+    drawn"), `why` says why ("LibreOffice did not start"). Never counted as a pass or as a failure of the file. The
+    line under the reply names it ("Not checked: ..."), and the footer never says "all good" over it. A later run of
+    the same kind of check on the same file clears it. Never raises."""
+    return record("not_checked", " ".join(str(what or "").split())[:160], None, False,
+                  json.dumps({"kind": kind, "subject": subject, "why": " ".join(str(why or "").split())[:200]}))
 
 
 def fact(name: str, value: bool, subject: str = "") -> bool:
@@ -244,25 +261,29 @@ def _row_text(r: dict) -> str:
     return _phrase(kind, r["label"], n) + (" passed" if ok else " did not pass")
 
 
+_NOT_A_CHECK = ("stage", "detail", "fact", "not_checked")
+
+
 def _checked_rows(run_id: str) -> list[dict]:
-    return [r for r in _rows(run_id) if r.get("kind") not in ("stage", "detail", "fact")]
+    return [r for r in _rows(run_id) if r.get("kind") not in _NOT_A_CHECK]
 
 
-def _latest_details(run_id: str) -> list[dict]:
+def _latest_details(run_id: str, row_kind: str = "detail") -> list[dict]:
     """The detail rows that still hold: a detail counts only when no later run of the same check on the same file
     came after it. A deck fixed in three passes wrote the failures of every pass; first-hour run, 0.0.18: the line
-    under a finished deck named "an empty box is left on slide 4" from a middle pass the final file no longer had."""
+    under a finished deck named "an empty box is left on slide 4" from a middle pass the final file no longer had.
+    row_kind "not_checked": the same for the checks that could not run."""
     # By position in the record, not by time: a pass writes its check rows first and its detail last (rules_ran), so a
     # detail holds when no check row of its kind and file comes after it. A time window of one second kept a detail of
     # a pass that a later pass, within that second, no longer had.
     rows = _rows(run_id)
     last: dict = {}
     for i, r in enumerate(rows):
-        if r.get("kind") not in ("stage", "detail", "fact"):
+        if r.get("kind") not in _NOT_A_CHECK:
             last[(r.get("kind"), r.get("subject", ""))] = i
     out = []
     for i, r in enumerate(rows):
-        if r.get("kind") != "detail":
+        if r.get("kind") != row_kind:
             continue
         try:
             d = json.loads(r.get("subject") or "{}")
@@ -272,6 +293,28 @@ def _latest_details(run_id: str) -> list[dict]:
         end = last.get((d.get("kind") or r.get("label"), d.get("subject", "")))
         if end is None or i > end:
             out.append(r)
+    return out
+
+
+def unchecked(run_id: str) -> list[str]:
+    """What was meant to be checked and could not be, each once, in plain words with the reason and the file:
+    "how the slides look when drawn in deck.pptx (LibreOffice did not start)"."""
+    out: list = []
+    for r in _latest_details(run_id, "not_checked"):
+        try:
+            d = json.loads(r.get("subject") or "{}")
+        except ValueError:
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        what = str(r.get("label") or "").strip().rstrip(".")
+        if not what:
+            continue
+        if d.get("subject") and str(d["subject"]) not in what:
+            what += f" in {d['subject']}"
+        if d.get("why"):
+            what += f" ({str(d['why']).rstrip('.')})"
+        if what not in out:
+            out.append(what)
     return out
 
 
@@ -358,9 +401,11 @@ def _problems(run_id: str, kinds: dict) -> list[str]:
 
 def summary(run_id: str) -> dict:
     """{"line": "Checked the totals and formulas, and that the file opens cleanly.", "items": [...], "details":
-    [...], "failed": n}. The line says what was checked in plain words and names only a real problem in the file
-    ("One thing to look at: some formulas show errors."); counts and the checks that did not pass stay in "items" and
-    "details", the details fold."""
+    [...], "failed": n, "not_checked": [...]}. The line says what was checked in plain words and names only a real
+    problem in the file ("One thing to look at: some formulas show errors."); counts and the checks that did not pass
+    stay in "items" and "details", the details fold. A check that could not run is always in the line, with its
+    reason ("Not checked: how the slides look when drawn in deck.pptx (LibreOffice did not start)."): it is never
+    left out, and never called a pass."""
     rows = _latest(_checked_rows(run_id))
     kinds: dict = {}
     for r in rows:                                     # same kind from several files: add their counts
@@ -395,10 +440,14 @@ def summary(run_id: str) -> dict:
         sents.insert(0, "Checked " + (what[0] if len(what) == 1 else ", ".join(what[:-1]) + ", and " + what[-1]))
     if probs:
         sents.append(("One thing to look at: " if len(probs) == 1 else "Things to look at: ") + "; ".join(probs))
+    skipped = unchecked(run_id)
+    if skipped:
+        sents.append("Not checked: " + "; ".join(skipped))
     line = " ".join(x.rstrip(".") + "." for x in sents)
-    return {"line": line, "items": [{"kind": r["kind"], "label": _row_text(r), "ok": r["ok"],
-                                      "subject": r.get("subject", "")} for r in rows],
-            "details": _details(run_id) if nbad else [], "failed": nbad}
+    items = [{"kind": r["kind"], "label": _row_text(r), "ok": r["ok"], "subject": r.get("subject", "")} for r in rows]
+    items += [{"kind": "not_checked", "label": "Not checked: " + x, "ok": False, "not_checked": True} for x in skipped]
+    return {"line": line, "items": items, "details": _details(run_id) if nbad else [], "failed": nbad,
+            "not_checked": skipped}
 
 
 _LOOK_RX = re.compile(r"Checked(?: as (?P<who>[^:]+?))?: (?P<body>.+)", re.S)
@@ -436,6 +485,8 @@ def merge_line(look: str, checks: str, reply: str = "") -> str:
     the formulas, and that the file opens cleanly."): "Checked it the way a florist shop owner would, and the formulas, and
     that the file opens: all good." The persona is left out when it adds nothing ("someone opening this file"). "" when the
     look line is not in the shape this reads (the two lines then stay as they are)."""
+    if _LOOK_NOT_RUN.search(str(look or "").strip()):
+        return ""                                      # the look did not run: it is said as it is, never merged
     m = _LOOK_RX.fullmatch(str(look or "").strip())
     bare = re.fullmatch(r"Checked it(?: as (?P<who>.+?))?\.", str(look or "").strip())     # the look made no claim
     if not (m or bare) or not str(checks or "").strip():
@@ -479,9 +530,16 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
+# A look line that says the look could not be made: "Checked: could not draw deck.pptx: ...", "Checked: could not look
+# at the page: ...", "Checked: could not open a browser to look at it: ...", "Checked: could not finish the check: ...".
+_LOOK_NOT_RUN = re.compile(r"^Checked(?: as [^:]+)?:\s*(?:could not|couldn't|cannot|did not|was not able to)\b"
+                           r"|\bNot checked:", re.I)
+
+
 def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     """(the short muted line for the turn's footer, the full sentence for its fold) from the look line and the
-    checks summary: "Checked · all good", "Checked · fixed 2 things", "Checked · fixed 1 thing · 1 to look at". The
+    checks summary: "Checked · all good", "Checked · fixed 2 things", "Checked · fixed 1 thing · 1 to look at",
+    "Checked · 1 not checked" (a check that could not run: never "all good"), "Not checked" (none could run). The
     reply itself carries no "Checked as ..." sentence (Lina, Priya, round 3). A reply that is itself unsure (open_doubt)
     gets no "all good". ("", "") when there is nothing."""
     look = str(look or "").strip()
@@ -500,18 +558,28 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     if m:
         still += _count(m.group(1))
         named.append(m.group(1))
-    if re.search(r"\b(?:does|do) not open\b|\bis empty\b|\bare empty\b|could not (?:run|finish|open)|did not open", low):
+    if re.search(r"\b(?:does|do) not open\b|\bis empty\b|\bare empty\b|did not open", low):
         still = max(still, 1)
+    # the look itself could not be made (the pages could not be drawn, the browser did not start, the page froze):
+    # nothing was checked, and the footer says so instead of "all good" (LibreOffice failing on a Mac, 0.0.23)
+    skipped = 1 if _LOOK_NOT_RUN.search(look) else 0
     m = re.search(r"\b(?:One thing to look at|Things to look at):\s*(.+?)(?:\.\s|\.$|$)", cline, re.S)
     if m:
         still += len([x for x in m.group(1).split("; ") if x.strip()]) if m.group(0).startswith("Things") else 1
         named.append(m.group(1))
+    skipped += len(sm.get("not_checked") or []) if isinstance(sm.get("not_checked"), list) else \
+        (1 if re.search(r"\bNot checked:", cline) else 0)
     bits = []
     if fixed:
         bits.append("fixed " + _plural(fixed, "thing"))
     if still:
         point = _brief(named[0]) if still == 1 and len(named) == 1 else ""
         bits.append(f"{still} to look at" + (f": {point}" if point else ""))
+    if skipped:
+        ran = bool(re.match(r"Checked\b", cline)) or bool(look and not _LOOK_NOT_RUN.search(look))
+        if not ran and not bits:                       # nothing was checked at all: never "Checked ..."
+            return "Not checked", full
+        bits.append(f"{skipped} not checked")
     if not bits:
         if open_doubt(reply):
             return "Checked", full
@@ -543,6 +611,17 @@ def events_for(run_id: str, since: int = 0) -> list[dict]:
             out.append({"type": "job_stage", "text": r.get("label", "")})
             continue
         if r.get("kind") in ("detail", "fact"):        # names of what failed: shown with the final line, not as a row
+            continue
+        if r.get("kind") == "not_checked":             # a check that could not run: a row of its own, never a pass
+            try:
+                d = json.loads(r.get("subject") or "{}")
+            except ValueError:
+                d = {}
+            d = d if isinstance(d, dict) else {}
+            why = str(d.get("why") or "").rstrip(".")
+            out.append({"type": "check", "kind": "not_checked", "ok": False, "not_checked": True,
+                        "subject": d.get("subject", ""),
+                        "text": "Not checked: " + str(r.get("label") or "").rstrip(".") + (f" ({why})" if why else "")})
             continue
         out.append({"type": "check", "kind": r["kind"], "ok": r["ok"], "subject": r.get("subject", ""),
                     "text": _row_text(r)})

@@ -203,7 +203,8 @@ def test_unknown_price_cost_none_budget_cost_conservative():
     b = U.budget_cost("mystery", n)
     assert b > 0
     assert b >= U.budget_cost("claude-fable-5-2", n) - 1e-12
-    assert b == pytest.approx((1000 * 8 + 1000 * 40) / 1e6)
+    assert b >= U.budget_cost("gpt-6-astra", n) - 1e-12           # the table's dearest list price (0.0.24: 10 / 50)
+    assert b == pytest.approx((1000 * 10 + 1000 * 50) / 1e6)
 
 
 # ---- records and tasks
