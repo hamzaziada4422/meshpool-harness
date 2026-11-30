@@ -1,11 +1,14 @@
-"""Add a folder of PowerPoint files to the slide knowledge base (MESHPOOL_KB): one item per slide and per large
-top-level group, deduplicated by structure, with a thumbnail, a heuristic category and a quality score.
+"""Add a folder of PowerPoint files (.pptx, and .potx templates split into their slides) to the slide knowledge base:
+one item per slide and per large top-level group, deduplicated by structure, with a thumbnail, a heuristic category
+and a quality score.
 
     python -m engines.forge.kb ingest FOLDER [--no-thumbs]
 
-Everything is written inside MESHPOOL_KB (library/ingested/<category>/<id>.pptx, thumbs/<id>.webp and rows in
-library/labels.sqlite, table `ingested`), never into the repo. The original items table is not changed. Vision labels
-can be added later with `python -m engines.forge.kb labels`.
+Everything is written inside the library folder (kb.location(): MESHPOOL_KB or the data folder's slide-library;
+library/ingested/<category>/<id>.pptx, thumbs/<id>.webp and rows in library/labels.sqlite, table `ingested`), never
+into the repo or the app. The original items table is not changed. Vision labels can be added later with
+`python -m engines.forge.kb labels`. Files saved by tools that leave a template's content type or relationships to
+slides they removed are repaired in memory first (repair_package).
 """
 from __future__ import annotations
 
@@ -13,10 +16,8 @@ import copy
 import hashlib
 import io
 import json
-import os
 import re
 import shutil
-import signal
 import subprocess
 import tempfile
 from pathlib import Path
@@ -60,19 +61,205 @@ def struct_hash(node) -> str:
     return hashlib.sha1(etree.tostring(n, method="c14n")).hexdigest()[:16]
 
 
-def _one_slide(src: bytes, keep: int) -> bytes:
-    """The deck with only slide `keep` (0-based). python-pptx writes only parts still reachable, so the other slides,
-    their notes, media and charts are dropped with them."""
+PKG_REL = "http://schemas.openxmlformats.org/package/2006/relationships"
+SLIDE_LAYOUT_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout"
+
+
+def repair_package(data: bytes) -> bytes:
+    """A .pptx or .potx as a package python-pptx opens: a template's main content type becomes a presentation's;
+    relationships to parts that are not in the file are dropped (with the slide list entries that used them), and
+    references to dropped relationships are removed. A slide that lost its own links is not mended (broken() says
+    so). Bytes that are not a readable zip come back unchanged."""
+    import posixpath
+    import zipfile
+    try:
+        zin = zipfile.ZipFile(io.BytesIO(data))
+        files = {i.filename: zin.read(i.filename) for i in zin.infolist()}
+    except (zipfile.BadZipFile, OSError, ValueError, KeyError):
+        return data
+    names = set(files)
+    changed = False
+    ct = files.get("[Content_Types].xml", b"")
+    if b"presentationml.template.main+xml" in ct:
+        files["[Content_Types].xml"] = ct.replace(b"presentationml.template.main+xml",
+                                                  b"presentationml.presentation.main+xml")
+        changed = True
+    for rn in [n for n in list(files) if n.endswith(".rels")]:
+        try:
+            root_ = etree.fromstring(files[rn])
+        except etree.XMLSyntaxError:
+            continue
+        base = posixpath.dirname(posixpath.dirname(rn))
+        gone = []
+        for rel in list(root_):
+            if rel.get("TargetMode") == "External":
+                continue
+            t = rel.get("Target") or ""
+            tp = t.lstrip("/") if t.startswith("/") else posixpath.normpath(posixpath.join(base, t))
+            if tp not in names:
+                root_.remove(rel)
+                gone.append(rel.get("Id"))
+        owner = posixpath.join(base, posixpath.basename(rn)[:-5])
+        if not gone:
+            continue
+        changed = True
+        files[rn] = etree.tostring(root_, xml_declaration=True, encoding="UTF-8", standalone=True)
+        keep = {r.get("Id") for r in root_}
+        if owner in files:
+            try:
+                doc = etree.fromstring(files[owner])
+            except etree.XMLSyntaxError:
+                continue
+            hit = False
+            for el in list(doc.iter()):
+                if not isinstance(el.tag, str):
+                    continue
+                for k, v in list(el.attrib.items()):
+                    if k.startswith(f"{{{R}}}") and v not in keep:
+                        hit = True
+                        if owner == "ppt/presentation.xml" and el.getparent() is not None:
+                            el.getparent().remove(el)
+                            break
+                        del el.attrib[k]
+            if hit:
+                files[owner] = etree.tostring(doc, xml_declaration=True, encoding="UTF-8", standalone=True)
+    if not changed:
+        return data
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return out.getvalue()
+
+
+def broken(data: bytes) -> str:
+    """Why a (repaired) package cannot give usable slides, or '': a slide that has lost its own links (its layout,
+    pictures and charts: a slide cut out of a template by a tool that dropped them)."""
+    import posixpath
+    import zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        names = set(z.namelist())
+    except zipfile.BadZipFile:
+        return "it is not a PowerPoint file"
+    if "ppt/presentation.xml" not in names:
+        return "it is not a PowerPoint file"
+    slides = [n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
+    if not slides:
+        return "it has no slides"
+    for n in slides:
+        d, b = posixpath.split(n)
+        rn = posixpath.join(d, "_rels", b + ".rels")
+        if rn not in names or SLIDE_LAYOUT_REL.encode() not in z.read(rn):
+            return "the slides in them lost their links to their layout, pictures and charts"
+    return ""
+
+
+def strip_meta(one: bytes) -> tuple[bytes, str]:
+    """A one-slide deck without what a template carries for its own use: a "Keywords: ..." line (returned, for the
+    index) and help boxes above the slide's top edge. (bytes, keywords)."""
     from pptx import Presentation
-    prs = Presentation(io.BytesIO(src))
-    lst = prs.slides._sldIdLst
-    for i, sid in reversed(list(enumerate(list(lst)))):
-        if i != keep:
-            prs.part.drop_rel(sid.get(f"{{{R}}}id"))
-            lst.remove(sid)
+    prs = Presentation(io.BytesIO(one))
+    sl = prs.slides[0]
+    kw, gone = "", 0
+    for sh in list(sl.shapes):
+        text = sh.text_frame.text if sh.has_text_frame else ""
+        top, h = sh.top, sh.height
+        meta = bool(text) and bool(keywords_of([text]))
+        above = top is not None and h is not None and (top + h <= 0.05 * EMU or (text.strip() and top < 0))
+        if meta or above:
+            if meta and not kw:
+                kw = keywords_of([text])
+            sh._element.getparent().remove(sh._element)
+            gone += 1
+    if not gone:
+        return one, kw
     out = io.BytesIO()
     prs.save(out)
-    return out.getvalue()
+    return out.getvalue(), kw
+
+
+def _one_slide(src: bytes, keep: int) -> bytes:
+    """The deck with only slide `keep` (0-based): the other slides and every part only they used (notes, media,
+    charts) are left out. Done on the zip, so a large template is read once per slide without building it in memory
+    again (python-pptx kept a 13 MB template's every part per slide)."""
+    return _Split(src).slide(keep)
+
+
+class _Split:
+    """A package read once, cut into one-slide packages."""
+
+    def __init__(self, src: bytes):
+        import zipfile
+        z = zipfile.ZipFile(io.BytesIO(src))
+        self.files = {i.filename: z.read(i.filename) for i in z.infolist() if not i.is_dir()}
+        pres = etree.fromstring(self.files["ppt/presentation.xml"])
+        self.pres = pres
+        lst = pres.find(f"{{{P}}}sldIdLst")
+        self.sld = [] if lst is None else [el.get(f"{{{R}}}id") for el in lst]
+        self.prels = etree.fromstring(self.files["ppt/_rels/presentation.xml.rels"])
+
+    def __len__(self):
+        return len(self.sld)
+
+    @staticmethod
+    def _rels_name(part):
+        import posixpath
+        d, b = posixpath.split(part)
+        return posixpath.join(d, "_rels", b + ".rels")
+
+    def _targets(self, part, rels_xml):
+        import posixpath
+        base = posixpath.dirname(part)
+        out = []
+        for rel in etree.fromstring(rels_xml):
+            if rel.get("TargetMode") == "External":
+                continue
+            t = rel.get("Target") or ""
+            out.append(t.lstrip("/") if t.startswith("/") else posixpath.normpath(posixpath.join(base, t)))
+        return out
+
+    def slide(self, keep: int) -> bytes:
+        import zipfile
+        rid = self.sld[keep]
+        pres = copy.deepcopy(self.pres)
+        lst = pres.find(f"{{{P}}}sldIdLst")
+        for el in list(lst):
+            if el.get(f"{{{R}}}id") != rid:
+                lst.remove(el)
+        drop = set(self.sld) - {rid}
+        prels = copy.deepcopy(self.prels)
+        for rel in list(prels):
+            if rel.get("Id") in drop:
+                prels.remove(rel)
+        files = dict(self.files)
+        files["ppt/presentation.xml"] = etree.tostring(pres, xml_declaration=True, encoding="UTF-8", standalone=True)
+        files["ppt/_rels/presentation.xml.rels"] = etree.tostring(prels, xml_declaration=True, encoding="UTF-8",
+                                                                  standalone=True)
+        reach, todo = set(), []
+        for t in self._targets("", files.get("_rels/.rels", b"<Relationships/>")):
+            todo.append(t)
+        while todo:
+            part = todo.pop()
+            if part in reach or part not in files:
+                continue
+            reach.add(part)
+            rn = self._rels_name(part)
+            if rn in files:
+                reach.add(rn)
+                todo += self._targets(part, files[rn])
+        keep_names = reach | {"[Content_Types].xml", "_rels/.rels"}
+        ct = etree.fromstring(files["[Content_Types].xml"])
+        for ov in list(ct):
+            if etree.QName(ov).localname == "Override" and (ov.get("PartName") or "").lstrip("/") not in keep_names:
+                ct.remove(ov)
+        files["[Content_Types].xml"] = etree.tostring(ct, xml_declaration=True, encoding="UTF-8", standalone=True)
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for n in sorted(keep_names, key=lambda n: (n != "[Content_Types].xml", n)):
+                if n in files:
+                    z.writestr(n, files[n])
+        return out.getvalue()
 
 
 def _only_shape(one: bytes, shape_index: int) -> bytes:
@@ -89,9 +276,24 @@ def _only_shape(one: bytes, shape_index: int) -> bytes:
     return out.getvalue()
 
 
-def describe(data: bytes) -> dict:
+def keywords_of(texts: list[str]) -> str:
+    """The words of a "Keywords: a, b" line a template carries for its own search, or ''."""
+    for t in texts:
+        m = re.match(r"\s*(?:keywords?|tags?)\s*:\s*(.+)", t, re.I)
+        if m:
+            return re.sub(r"\s+", " ", m.group(1)).strip()[:200]
+    return ""
+
+
+def _singular(text: str) -> str:
+    return " ".join(w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w
+                    for w in re.findall(r"[A-Za-z]+", text or ""))
+
+
+def describe(data: bytes, hint: str = "") -> dict:
     """Metadata of a one-slide deck: text, node count, preset geometry counts, colours, fonts, bounding box, charts and
-    tables, and a heuristic category."""
+    tables, and a heuristic category (from the title, a "Keywords:" line, the source file's name in `hint`, and the
+    text)."""
     from pptx import Presentation
     prs = Presentation(io.BytesIO(data))
     sl = prs.slides[0]
@@ -114,9 +316,10 @@ def describe(data: bytes) -> dict:
     title = next((s.text_frame.text for s in sl.shapes if s.is_placeholder and s.has_text_frame
                   and s.placeholder_format.type in (1, 3) and s.text_frame.text.strip()), "")
     text = " ".join(texts)
+    keywords = keywords_of(texts)
     cat = "chart" if charts else ("table" if tables else None)
     if cat is None:
-        low = text.lower()
+        low = " ".join([title, keywords, _singular(keywords), _singular(hint), text]).lower()
         cat = next((c for c, pat in KEYWORDS if re.search(pat, low)), None)
     if cat is None:
         if presets.get("chevron", 0) + presets.get("homePlate", 0) >= 3:
@@ -125,7 +328,8 @@ def describe(data: bytes) -> dict:
             cat = "shape_basic"
         else:
             cat = "text_layout" if len(text.split()) > 40 else "other"
-    return {"title": title[:200], "text_sample": text[:400], "n_nodes": sum(1 for _ in sl.shapes), "presets": presets,
+    return {"title": title[:200], "text_sample": text[:400], "keywords": keywords,
+            "n_nodes": sum(1 for _ in sl.shapes), "presets": presets,
             "colors": sorted(set(re.findall(r'srgbClr val="([0-9A-Fa-f]{6})"', xml)))[:12],
             "fonts": sorted(set(re.findall(r'typeface="([^"+][^"]*)"', xml)))[:6],
             "w_in": round((x1 - x0) / EMU, 3), "h_in": round((y1 - y0) / EMU, 3),
@@ -158,41 +362,36 @@ def _slug(s: str) -> str:
 
 
 def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 40, timeout: int = 120,
-               single_timeout: int = 40) -> dict[str, Path]:
-    """One WebP thumbnail per one-slide deck (LibreOffice -> PDF -> pypdfium2). Converts in chunks with a private
-    profile; a chunk that hangs is killed (its whole process group) and its files retried one at a time with a short
-    timeout, so one stuck file never blocks the batch. Returns {file stem: thumbnail path}."""
-    from .common import find_soffice
+               single_timeout: int = 40, cancel=None) -> dict[str, Path]:
+    """One WebP thumbnail per one-slide deck (LibreOffice -> PDF -> pypdfium2). LibreOffice is the one the app uses
+    (office_runtime: the copy bundled in the app, a system one only for developers), run the way every one-off
+    conversion runs (lo_run.run_soffice: the clean environment, its own process group killed whole on a timeout) with
+    a throwaway profile that carries the bundled fonts. Converts in chunks; when a chunk hangs or misses files, those
+    are retried one at a time with a short timeout, so one stuck file never blocks the batch. Every file it writes is
+    in out_dir or a temporary folder, never in the app. Returns {file stem: thumbnail path}."""
+    from .common import _profile_fonts, find_soffice
     import pypdfium2 as pdfium
     soffice = find_soffice()
     if not soffice or not files:
         return {}
+    from meshpool_harness import lo_run
     out_dir.mkdir(parents=True, exist_ok=True)
     done: dict[str, Path] = {}
 
     def convert(batch, tmp, limit):
-        cmd = [soffice, "--headless", f"-env:UserInstallation={(Path(tmp) / 'profile').as_uri()}", "--convert-to", "pdf",
+        prof = Path(tmp) / "profile"
+        if not prof.exists():
+            _profile_fonts(prof)
+        cmd = [soffice, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--norestore", "--convert-to", "pdf",
                "--outdir", tmp] + [str(f) for f in batch]
-        from meshpool_harness.lo_run import soffice_env
-        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=soffice_env(),
-                             **({} if os.name == "nt" else {"start_new_session": True}))
         try:
-            p.wait(timeout=limit)
-        except subprocess.TimeoutExpired:
-            try:
-                if os.name == "nt":
-                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
-                else:
-                    os.killpg(p.pid, signal.SIGKILL)
-            except (OSError, AttributeError):
-                pass
-            try:
-                p.kill()
-            except OSError:
-                pass
-            p.wait()
+            lo_run.run_soffice(cmd, limit)
+        except (subprocess.TimeoutExpired, OSError):
+            pass
 
     for i in range(0, len(files), chunk):
+        if cancel is not None and cancel():
+            break
         part = files[i:i + chunk]
         tmp = tempfile.mkdtemp(prefix="kbthumb_")
         try:
@@ -203,12 +402,15 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
                     convert([f], tmp, single_timeout)
                 if not pdf.exists():
                     continue
-                doc = pdfium.PdfDocument(str(pdf))
                 try:
-                    pg = doc[0]
-                    im = pg.render(scale=width / pg.get_width()).to_pil().convert("RGB")
-                finally:
-                    doc.close()
+                    doc = pdfium.PdfDocument(str(pdf))
+                    try:
+                        pg = doc[0]
+                        im = pg.render(scale=width / pg.get_width()).to_pil().convert("RGB")
+                    finally:
+                        doc.close()
+                except Exception:                          # noqa: BLE001 - a broken PDF is a missing thumbnail
+                    continue
                 t = out_dir / (f.stem + ".webp")
                 im.save(t, quality=70)
                 done[f.stem] = t
@@ -218,46 +420,74 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
 
 
 def ingest(folder: str, thumbs: bool = True, tier: str = "business", with_components: bool = True) -> dict:
-    """Ingest every .pptx/.potx under folder into MESHPOOL_KB. Returns counts."""
+    """Ingest every .pptx/.potx under folder into the library (kb.location()). Returns counts."""
     from . import kb
-    r = kb.root()
-    if r is None:
-        return {"error": "MESHPOOL_KB is not set or has no library/components.db"}
-    lib = r / "library" / "ingested"
+    r = kb.location()
+    if not (r / "library" / "components.db").is_file():
+        return {"error": "no slide library here: set MESHPOOL_KB, or add files with `meshpool library add PATH`"}
+    files = [f for f in sorted(Path(folder).rglob("*")) if f.suffix.lower() in (".pptx", ".potx")
+             and not f.name.startswith("~$") and f.is_file()]
+    return ingest_files(files, thumbs=thumbs, tier=tier, with_components=with_components)
+
+
+def ingest_files(files: list[Path], thumbs: bool = True, tier: str = "business", with_components: bool = True,
+                 grp: str = "ingested", progress=None, cancel=None) -> dict:
+    """Ingest these .pptx/.potx files (a template is split into its slides) into the library at kb.location().
+    progress(done, total, phase) is called as it goes; cancel() returning True stops it between files (what was
+    added stays). Returns counts, with "new_ids"."""
+    from . import kb
+    r = kb.location()
+    if not (r / "library" / "components.db").is_file():
+        return {"error": "no slide library here"}
     con = kb.connect(write=True)
     try:
         seen = {row[0] for row in con.execute("SELECT hash FROM lab.ingested WHERE hash IS NOT NULL")}
         have = {row[0] for row in con.execute("SELECT id FROM lab.ingested")}
     finally:
         con.close()
-    stats = {"files": 0, "slides": 0, "items": 0, "duplicates": 0, "errors": 0, "thumbnails": 0}
+    stats = {"files": 0, "slides": 0, "items": 0, "duplicates": 0, "errors": 0, "thumbnails": 0, "broken": 0}
     new: list[dict] = []
-    for f in sorted(Path(folder).rglob("*")):
-        if f.suffix.lower() not in (".pptx", ".potx") or f.name.startswith("~$"):
-            continue
+    for fi, f in enumerate(files):
+        if cancel is not None and cancel():
+            break
+        if progress:
+            progress(fi, len(files), "slides")
         stats["files"] += 1
-        src = f.read_bytes()
         try:
-            from pptx import Presentation
-            n_slides = len(Presentation(io.BytesIO(src)).slides)
-        except Exception:
+            src = Path(f).read_bytes()
+            fixed = repair_package(src)
+            why = broken(fixed)
+            if why:                                        # counted with the reason, never a failure
+                stats["broken"] += 1
+                stats.setdefault("broken_files", []).append(str(f))
+                stats.setdefault("broken_why", {}).setdefault(why, 0)
+                stats["broken_why"][why] += 1
+                continue
+            split = _Split(fixed)
+            n_slides = len(split)
+        except Exception:                                  # noqa: BLE001 - an unreadable file is counted, not fatal
             stats["errors"] += 1
             continue
-        stem = _slug(f.stem)
+        stem = _slug(Path(f).stem)
+        hint = re.sub(r"[-_]+", " ", Path(f).stem)
         for k in range(n_slides):
+            if cancel is not None and cancel():
+                break
             stats["slides"] += 1
             try:
-                one = _one_slide(src, k)
+                one = split.slide(k)
                 pieces = [("full_slide", None, one)]
                 if with_components:
                     pieces += [("partial_slide", j, _only_shape(one, j)) for j in components(one)]
-            except Exception:
+            except Exception:                              # noqa: BLE001
                 stats["errors"] += 1
                 continue
             for scope, j, data in pieces:
                 try:
-                    d = describe(data)
-                except Exception:
+                    data, kw = strip_meta(data)
+                    d = describe(data, " ".join((hint, kw)))
+                    d["keywords"] = d["keywords"] or kw
+                except Exception:                          # noqa: BLE001
                     stats["errors"] += 1
                     continue
                 key = f"{d['hash']}:{round(d['w_in'] * 4)}:{round(d['h_in'] * 4)}"
@@ -266,31 +496,42 @@ def ingest(folder: str, thumbs: bool = True, tier: str = "business", with_compon
                     continue
                 seen.add(key)
                 iid = f"ing_{stem}_s{k + 1:03d}" + (f"_c{j:02d}" if j is not None else "")
-                if iid in have:
-                    continue
+                if iid in have:                            # another file with the same name: its own id
+                    iid += "_" + hashlib.sha1(src).hexdigest()[:6]
+                    if iid in have:
+                        continue
+                have.add(iid)
                 rel = Path("library") / "ingested" / d["category"] / f"{iid}.pptx"
                 (r / rel).parent.mkdir(parents=True, exist_ok=True)
                 (r / rel).write_bytes(data)
-                new.append({**d, "id": iid, "scope": scope, "source": stem, "source_file": f.name, "slide_no": k + 1,
-                            "file": str(rel), "hash": key, "tier": tier})
+                new.append({**d, "id": iid, "scope": scope, "source": stem, "source_file": Path(f).name,
+                            "slide_no": k + 1, "file": rel.as_posix(), "hash": key, "tier": tier})
+    def write(rows, final):
+        con = kb.connect(write=True)
+        try:
+            for x in rows:
+                thumb = f"thumbs/{x['id']}.webp" if (r / "thumbs" / f"{x['id']}.webp").is_file() else None
+                con.execute("INSERT OR REPLACE INTO lab.ingested VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (x["id"], grp, x["scope"], x["category"], x.get("keywords") or "", x["source"],
+                             x["source_file"], x["slide_no"], x["title"], x["text_sample"], x["n_nodes"],
+                             json.dumps(x["presets"]), json.dumps(x["colors"]), json.dumps(x["fonts"]), x["w_in"],
+                             x["h_in"], x["area_pct"], x["hash"], x["file"], thumb, x["tier"]))
+                if "_score" not in x:
+                    x["_score"] = kb.score_pptx(r / x["file"], x["tier"], x["area_pct"])
+                sc = dict(x["_score"])
+                if thumb is None and final:                # an item that did not render scores lower
+                    sc["score"] = round(sc["score"] * 0.8, 3)
+                con.execute("INSERT OR REPLACE INTO lab.scores VALUES (?,?,?)", (x["id"], sc["score"], json.dumps(sc)))
+            con.commit()
+        finally:
+            con.close()
+    write(new, not thumbs)                                 # usable at once; thumbnails follow
     if thumbs and new:
-        got = thumbnails([r / x["file"] for x in new], r / "thumbs")
+        if progress:
+            progress(len(files), len(files), "thumbnails")
+        got = thumbnails([r / x["file"] for x in new], r / "thumbs", cancel=cancel)
         stats["thumbnails"] = len(got)
-    con = kb.connect(write=True)
-    try:
-        for x in new:
-            thumb = f"thumbs/{x['id']}.webp" if (r / "thumbs" / f"{x['id']}.webp").is_file() else None
-            con.execute("INSERT OR REPLACE INTO lab.ingested VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (x["id"], "ingested", x["scope"], x["category"], "", x["source"], x["source_file"],
-                         x["slide_no"], x["title"], x["text_sample"], x["n_nodes"], json.dumps(x["presets"]),
-                         json.dumps(x["colors"]), json.dumps(x["fonts"]), x["w_in"], x["h_in"], x["area_pct"],
-                         x["hash"], x["file"], thumb, x["tier"]))
-            s = kb.score_pptx(r / x["file"], x["tier"], x["area_pct"])
-            if thumb is None:
-                s["score"] = round(s["score"] * 0.8, 3)
-            con.execute("INSERT OR REPLACE INTO lab.scores VALUES (?,?,?)", (x["id"], s["score"], json.dumps(s)))
-        con.commit()
-    finally:
-        con.close()
+        write(new, True)
     stats["items"] = len(new)
+    stats["new_ids"] = [x["id"] for x in new]
     return stats

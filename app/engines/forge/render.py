@@ -26,7 +26,7 @@ from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
-from pptx.util import Inches, Pt
+from pptx.util import Emu, Inches, Pt
 
 from .common import numbers as number_tokens, positive_axis_ids
 from .density import condense
@@ -544,12 +544,57 @@ def icon_svg_text(name: str, iset: str) -> str | None:
     return IC.svg(name, iset)
 
 
+def _library_icon(key) -> str | None:
+    """The SVG of the user's library icon for a meaning (its own words, and the Lucide icon and tags it maps to), or
+    None. Only the meaning goes into the deck (alt text icon:library:<meaning>), never the icon's file or name."""
+    try:
+        from . import library as LIB
+        if not LIB.exists():
+            return None
+        lucide = icon_name(key)
+        from engines import icons as IC
+        tags = next((r["tags"] for r in IC.index("lucide") if r["name"] == lucide), [])
+        return LIB.icon_svg(str(key or ""), [lucide.replace("-", " ")] + list(tags[:4]))
+    except Exception:                                     # noqa: BLE001 - the built-in icons always work
+        return None
+
+
+def _one_icon_source(sl) -> int:
+    """One look per slide: when a slide drew icons from the user's library and from the built-in set, the library
+    ones are redrawn from the built-in set in the same place, size and colour. Returns how many were redrawn."""
+    shapes = [(sh, sh._element.find(".//" + qn("p:cNvPr")).get("descr") or "") for sh in sl.shapes]
+    lib = [(sh, d) for sh, d in shapes if d.startswith("icon:library:")]
+    if not lib or not any(d.startswith("icon:") and not d.startswith("icon:library:") for _, d in shapes):
+        return 0
+    slot = {"accent1": TC.ACCENT_1, "accent2": TC.ACCENT_2, "accent3": TC.ACCENT_3, "accent4": TC.ACCENT_4,
+            "accent5": TC.ACCENT_5, "accent6": TC.ACCENT_6, "tx1": TC.TEXT_1, "tx2": TC.TEXT_2,
+            "bg1": TC.BACKGROUND_1, "bg2": TC.BACKGROUND_2}
+    for sh, d in lib:
+        el = sh._element
+        c = el.find(".//" + qn("a:schemeClr"))
+        key = sh.name[len("ov_Icon_"):] if sh.name.startswith("ov_Icon_") else d.split(":", 2)[2]
+        new = draw_icon(sl, key, Emu(sh.left).inches, Emu(sh.top).inches, Emu(max(sh.width, sh.height)).inches,
+                        slot.get(c.get("val") if c is not None else "", TC.ACCENT_1), d.split(":", 2)[2], sh.name,
+                        icon_set="lucide")
+        if new is not None:
+            el.addprevious(new._element)
+            el.getparent().remove(el)
+    return len(lib)
+
+
 def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=None):
     """A line icon as one native vector shape (engines/forge/vector.py) in a theme colour: no picture, editable, and
     it recolours with the theme. Alt text icon:<set>:<name>:<meaning> (P9 counts icons by it). None when the set has
     no such icon."""
     from .vector import add_svg
     chosen = icon_set if icon_set is not None else ICON_SET.get("name")
+    if chosen is None:                                    # no set asked for: an icon from the user's slide library
+        lib = _library_icon(key)                          # for this meaning when it has one, recoloured to the theme
+        if lib:
+            shp = add_svg(sl, lib, x, y, d, d, shape_name or f"ov_Icon_{key}", color,
+                          alt=f"icon:library:{meaning or key}", tight=True)
+            if shp is not None:
+                return shp
     iset, nm = icon_ref(key, chosen)
     text = icon_svg_text(nm, iset) if nm else None
     if not text:
@@ -1766,10 +1811,23 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.font.bold = j == nums[-1][0]
         else:
             s.data_labels.font.color.theme_color = TC.BACKGROUND_1
+    try:                                                  # the user's slide library: a chart preset of this kind
+        from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
+        if style_chart(sl, gf, kind, len(series)):        # format and labels stay the deck's own
+            c["_gap"] = plot.gap_width / 100
+    except Exception:                                     # noqa: BLE001 - a preset never breaks the chart
+        pass
     if kind == "column" and not multi and allv and min(allv) >= 0 and 2 <= len(cats) <= 12:
         try:
             _annotate_columns(ctx, sl, n, gf, c, cats, series[0], x, y, w, h, dec, u)
         except Exception:                                 # noqa: BLE001 - an annotation never breaks the chart
+            pass
+    elif kind == "stacked_column" and multi and allv and min(allv) >= 0 and 2 <= len(cats) <= 12:
+        try:                                              # the consulting stacked grammar: totals over the stacks, the
+            tot = [sum(float(se["values"][j]) for se in series if j < len(se["values"])   # CAGR of the totals
+                       and isinstance(se["values"][j], (int, float))) for j in range(len(cats))]
+            _annotate_columns(ctx, sl, n, gf, c, cats, {"values": tot}, x, y, w, h, dec, u, stack=series)
+        except Exception:                                 # noqa: BLE001
             pass
     _alt(gf, c.get("alt") or f"{kind} chart of {', '.join(se['name'] for se in series)} ({c.get('unit', '')})")
     return gf
@@ -1809,26 +1867,34 @@ def _delta_label(a: float, b: float, unit: str, dec) -> str:
     return sign + fmt_value(abs(dv), unit, dec)
 
 
-def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit):
+def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=None):
     """think-cell's grammar on a single-series column chart, drawn as native shapes over it: a CAGR arrow over a run of
     periods, a dashed target line (chart "target"), and a target category drawn as a dashed outline, not a solid bar.
-    The plot area is fixed so each bar's place is known."""
+    The plot area is fixed so each bar's place is known. `stack`: the series of a stacked column chart, whose totals
+    are `se`: each total is written over its stack, the series are named beside the last stack (no legend), and the
+    CAGR runs over the totals."""
     vals = [float(v) if isinstance(v, (int, float)) else None for v in se["values"]]
     if any(v is None for v in vals):
         return
     k = len(vals)
+    if stack:
+        c = dict(c, target=None, delta=None, descriptors=None)
+        tcat_none = True
+    else:
+        tcat_none = False
     periods = k >= 3 and all(_PERIOD.match(cv) for cv in cats) and vals[0] > 0 and vals[-1] > 0 \
         and c.get("cagr", True) is not False
     target = c.get("target") if isinstance(c.get("target"), (int, float)) else None
-    tcat = [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
+    tcat = [] if tcat_none else [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
     if tcat and target is not None:                       # a target bar already shows the goal: no second, dashed
         target = None                                     # line through the labels
     delta = _delta_pair(c.get("delta"), cats, vals)
     desc = [_txt(d) for d in (c.get("descriptors") or [])][:k] if isinstance(c.get("descriptors"), list) else []
     if delta and periods:
         periods = False                                   # one arrow per chart: the asked-for difference wins
-    marks = {j: m for j, m in (getattr(ctx, "chart_marks", None) or {}).items() if 0 <= j < k and vals[j] > 0}
-    if not (periods or target is not None or tcat or delta or any(desc) or marks):
+    marks = {} if stack else {j: m for j, m in (getattr(ctx, "chart_marks", None) or {}).items()
+                              if 0 <= j < k and vals[j] > 0}
+    if not (periods or target is not None or tcat or delta or any(desc) or marks or stack):
         return
     top = max([c.get("_shared_max") or 0, max(vals)] + ([target] if target is not None else []))
     M = top * (1.42 if periods else 1.3 if delta else 1.18)   # headroom: an arrow and its pill ride above the
@@ -1849,6 +1915,12 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit):
         ml.append(ml.makeelement(qn(tag), {"val": str(val)}))
     lay.append(ml)
     px, py, pw, ph = x + w * PLOT_FR[0], y + h * PLOT_FR[1], w * PLOT_FR[2], h * PLOT_FR[3]
+    names_w = 0.0
+    if stack:                                             # series names beside the last stack: the plot leaves room
+        ch.has_legend = False
+        names_w = min(0.3 * w, max(_need_w(str(s_.get("name", "")), T["label"], False) for s_ in stack) + 0.2)
+        pw -= names_w
+        ml.find(qn("c:w")).set("val", str(round(pw / w, 4)))
     dh = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
         dz = max(9, T["label"] - 2)
@@ -1883,6 +1955,26 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit):
         f.line.color.theme_color = TC.ACCENT_1
         f.line.width = Pt(1.25)
         f.line.dash_style = 4                             # MSO_LINE.DASH
+    if stack:                                             # each stack's total over it, and the series' names
+        tz = T["label"]
+        for j, v in enumerate(vals):
+            lab = f"{v:,.{dec or 0}f}" + {"%": "%", "x": "x"}.get(str(unit or "").lower(), "")   # as the segments
+            tw = max(0.5, _need_w(lab, tz, True) + 0.1)
+            _write(_box(sl, cx(j) - tw / 2, yv(v) - 0.3, tw, 0.27, f"ov_Total{j + 1}", MSO_ANCHOR.BOTTOM),
+                   [{"text": lab, "size": tz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}], ctx, n)
+            ctx.track(n, lab, prov)
+        run, last = 0.0, k - 1
+        bw_half = band / (1 + (c.get("_gap") if c.get("_gap") is not None else 0.6)) / 2
+        for s_ in stack:
+            v = s_["values"][last] if last < len(s_["values"]) else None
+            if not isinstance(v, (int, float)) or v <= 0:
+                continue
+            mid = run + v / 2
+            run += v
+            _write(_box(sl, cx(last) + bw_half + 0.08, yv(mid) - 0.14, names_w - 0.08, 0.28,
+                        f"ov_SeriesName{stack.index(s_) + 1}", MSO_ANCHOR.MIDDLE),
+                   [{"text": str(s_.get("name", "")), "size": T["label"], "numbers": False, "color": TC.TEXT_2}],
+                   ctx, n)
     if periods:
         n_years = k - 1
         g = (vals[-1] / vals[0]) ** (1 / n_years) - 1
@@ -4909,6 +5001,11 @@ def plan_forms(slides: list) -> list:
     is drawn as columns (icon columns, a numbered process), banded rows are used once per deck at most, and runs of
     chart slides alternate their composition."""
     slides = plan_chart_forms(slides)
+    try:                                                  # a layout from the user's slide library where one fits the
+        from .library_pick import prefer                  # slide (the slide as written is its fallback)
+        slides = prefer(slides)
+    except Exception:                                     # noqa: BLE001 - the library never breaks a deck
+        pass
     secs: dict = {}
     for k_, s in enumerate(slides):                       # "01 | Section" over every content slide's title
         if isinstance(s, dict) and s.get("archetype") not in ("cover", "section_divider", "agenda", "end",
@@ -5055,6 +5152,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                     fn(ctx, s, sl, n)
             else:
                 fn(ctx, s, sl, n)
+            _one_icon_source(sl)                           # library icons only where every icon of the slide is one
             if arch not in DIVIDERS:
                 if notes_ and BODY_B < body_b0 and getattr(ctx, "notes_top", None) is None:
                     ctx.notes_top = FOOT_RULE_Y - 0.03 - _notes_h(notes_)

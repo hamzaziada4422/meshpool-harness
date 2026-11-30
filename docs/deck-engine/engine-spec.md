@@ -97,7 +97,7 @@ stay.
 | 37 | `funnel` | most drop out between these stages | 3-6 narrowing bars, values and conversion rates | 75 |
 | 38 | `cases` | these firms already show it works | one row per company: its logo (fetched, own colours, native shapes) or name, a big figure and a line | 70 |
 | 39 | `layout` | (any; a built-in layout fits the message) | one of 91 shipped layout specs (`data/layouts.json`), slots filled by the writer, side column for the argument | 100 |
-| 40 | `library` | (any; local only) | a golden library item rebuilt as native themed shapes with the writer's text in its slots; needs `MESHPOOL_KB` | 100 |
+| 40 | `library` | (any; local only) | a golden library item rebuilt as native themed shapes with the writer's text in its slots; needs a slide library (the data folder's `slide-library` or `MESHPOOL_KB`) | 100 |
 
 Archetypes 29 to 37 are diagrams (`app/engines/forge/diagrams/`). Each is also a grid part of the same name (the 3x3
 part is `matrix3x3`), so it can fill a grid region beside a chart or text. As an archetype it draws the diagram on
