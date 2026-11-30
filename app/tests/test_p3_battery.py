@@ -236,3 +236,37 @@ def test_a_narrow_column_never_breaks_a_word():
     assert all(R._need_w(w_, b["size"], bool(b.get("bold"))) <= 0.95 * 0.82
                for b in got for w_ in b["text"].split())
     assert got[0]["size"] < 16 and PT._words_fit(bl, 4.0) == bl
+
+
+def test_a_mekko_of_one_measure_shows_shares_and_its_narrow_columns_stay_legible(tmp_path):
+    """Item 4, run 2: values in $bn with widths equal to their own totals drew the Gulf over the plot and four slivers,
+    "Nort / h Africa" broke mid-word and the totals ran together as "4.23.62.6"."""
+    s = {"archetype": "chart_takeaway", "title": "The Gulf takes two thirds of MENA e-commerce",
+         "chart": {"kind": "marimekko", "axis": "unit", "unit": "$bn",
+                   "categories": ["Gulf", "Egypt", "Levant", "North Africa", "Rest of MENA"],
+                   "x": [35.2, 9.4, 4.2, 3.6, 2.6],
+                   "series": [{"name": "Amazon", "values": [8.0, 1.4, 0.4, 0.2, 0.1]},
+                              {"name": "noon", "values": [7.2, 1.1, 0.3, 0.1, 0.1]},
+                              {"name": "Local", "values": [6.0, 2.1, 0.9, 1.2, 0.6]},
+                              {"name": "Long tail", "values": [14.0, 4.8, 2.6, 2.1, 1.8]}]},
+         "takeaway": {"text": "The Gulf is the prize"}, "bullets": ["No platform holds a quarter"]}
+    out = tmp_path / "m.pptx"
+    R.render([s], str(out))
+    sl = Presentation(str(out)).slides[0]
+    ticks = [sh.text_frame.text for sh in sl.shapes if sh.name.startswith("ov_MekkoTickLabel")]
+    assert "100%" in ticks and not [sh for sh in sl.shapes if sh.name.startswith("ov_MekkoAverage")]
+
+    def spans(prefix):
+        out_ = []
+        for sh in sl.shapes:
+            if sh.name.startswith(prefix):
+                t = sh.text_frame.text.split("\n")[0]
+                z = max((r.font.size.pt for p in sh.text_frame.paragraphs for r in p.runs if r.font.size), default=11)
+                cx = (sh.left + sh.width / 2) / 914400
+                half = min(R._need_w(t, z, prefix == "ov_MekkoTotal"), sh.width / 914400) / 2   # a name wraps
+                out_.append((round(sh.top / 914400, 2), cx - half, cx + half))
+        return out_
+    for prefix in ("ov_MekkoTotal", "ov_MekkoName"):
+        got = sorted(spans(prefix))
+        for (y0, a0, b0), (y1, a1, b1) in zip(got, got[1:]):
+            assert y0 != y1 or a1 >= b0 - 0.01, (prefix, got)

@@ -1554,6 +1554,13 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
     unit_axis = str(c.get("axis") or "%").strip() not in ("%", "pct", "percent")
     if unit_axis and tots and all(abs(t - 100) <= 0.6 for t in tots):
         unit_axis = False      # shares that make 100 in every column: a % Mekko ("Ø 100%" over it said nothing)
+    own_x = isinstance(c.get("x"), list) and len(c["x"]) == k and not all(
+        abs((_num(xv) or 0.0) - t) <= max(0.02 * abs(t), 0.05) for xv, t in zip(c["x"], tots))
+    if unit_axis and not own_x:
+        # widths that are the columns' own totals with heights in the same unit scale every column twice: the Gulf
+        # filled the plot and four regions were slivers (p3 battery, market share by region and player). A Mekko of
+        # one measure is shares within columns as wide as their totals.
+        unit_axis = False
     xs = [float(v) for v in c["x"]] if isinstance(c.get("x"), list) and len(c["x"]) == k else tots
     xdec = R._decimals(xs)
     prov = _prov(ctx, c)
@@ -1588,6 +1595,12 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
         avg_w = _txt_w("Ø " + fmt_num(avg, dec, usfx), lsize, True) + 0.35
     pl, pt_ = x + ax_w, y + top
     pw = w - ax_w - avg_w - 0.05
+    cws_ = [pw * xw / (sum(xs) or 1.0) for xw in xs]
+    if any(_txt_w(cv, small) + 0.06 > cw_ for cv, cw_ in zip(cats, cws_)):
+        name_h += 2 * _lh(lsize)                          # a name too wide for its column may drop a row
+    if any(_txt_w(fmt_num(xw, R._decimals(xs), ""), lsize, True) + 0.06 > cw_ for xw, cw_ in zip(xs, cws_)):
+        top += _lh(lsize)                                 # ... and so may a total ("4.23.62.6", p3 battery)
+        pt_ = y + top
     ph = h - top - name_h - leg_h
     hmax = max(tots) if unit_axis else 1.0
     if unit_axis:
@@ -1606,6 +1619,8 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
         R._write(tb, [{"text": lab, "size": small, "numbers": False, "align": PP_ALIGN.RIGHT, "color": TC.TEXT_1}])
         ctx.track(n, lab, prov)                              # the scale of the chart's own data
     cx_ = pl
+    name_right = [-1e9, -1e9]
+    tot_right = [-1e9, -1e9]
     labels = []                                            # where segment labels sit (the average line skips them)
     for j in range(k):
         cw = pw * xs[j] / sx
@@ -1633,14 +1648,27 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
         # the column's total above it, its name under it
         ctop = pt_ + ph * (1 - (1.0 if not unit_axis else tots[j] / hmax))
         ttext = fmt_num(xs[j], xdec, "") if not unit_axis else fmt_num(tots[j], dec, usfx)
-        tb = R._box(sl, cx_ - 0.2, ctop - _lh(lsize) - 0.06, cw + 0.4, _lh(lsize) + 0.04, f"ov_MekkoTotal{j + 1}",
-                    MSO_ANCHOR.BOTTOM)
+        tw_t = max(cw + 0.4, _txt_w(ttext, lsize, True) + 0.1)
+        tx_t = cx_ + cw / 2 - tw_t / 2
+        half_t = _txt_w(ttext, lsize, True) / 2 + 0.04           # the text itself, centred on its column
+        row_t = 0 if cx_ + cw / 2 - half_t >= tot_right[0] else 1
+        tot_right[row_t] = cx_ + cw / 2 + half_t
+        tb = R._box(sl, tx_t, ctop - _lh(lsize) * (1 + row_t) - 0.06, tw_t, _lh(lsize) + 0.04,
+                    f"ov_MekkoTotal{j + 1}", MSO_ANCHOR.BOTTOM)
         tb.text_frame.word_wrap = False
         R._write(tb, [{"text": ttext, "size": lsize, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}])
         ctx.track(n, ttext, prov)
-        nb = R._box(sl, cx_, pt_ + ph + 0.04, cw, name_h - 0.04, f"ov_MekkoName{j + 1}", MSO_ANCHOR.TOP)
-        nbl = [{"text": cats[j], "size": small if _txt_w(cats[j], lsize) > cw else lsize, "numbers": False,
-                "align": PP_ALIGN.CENTER, "line_spacing": 1.0}]
+        nz = small if _txt_w(cats[j], lsize) > cw else lsize
+        word = max(cats[j].split() or [cats[j]], key=lambda t_: _txt_w(t_, nz))
+        while nz > 8 and _txt_w(word, nz) + 0.06 > cw:      # a word never breaks: "Nort / h Africa" (p3 battery)
+            nz -= 0.5
+        nw = max(cw, _txt_w(word, nz) + 0.08)
+        nx = cx_ + cw / 2 - nw / 2
+        row_n = 0 if nx >= name_right[0] - 0.02 else 1      # wider than its column and into the last name: a row
+        name_right[row_n] = nx + nw                          # down, below that name's two lines
+        ny = pt_ + ph + 0.04 + row_n * (2 * _lh(nz) + (_lh(small) if unit_axis else 0) + 0.02)
+        nb = R._box(sl, nx, ny, nw, name_h - 0.04 - (ny - pt_ - ph - 0.04), f"ov_MekkoName{j + 1}", MSO_ANCHOR.TOP)
+        nbl = [{"text": cats[j], "size": nz, "numbers": False, "align": PP_ALIGN.CENTER, "line_spacing": 1.0}]
         if unit_axis:                                     # the width basis under the name (units produced)
             nbl.append({"text": fmt_num(xs[j], xdec, ""), "size": small, "numbers": False, "color": TC.ACCENT_6,
                         "align": PP_ALIGN.CENTER, "line_spacing": 1.0})

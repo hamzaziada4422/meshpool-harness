@@ -1203,6 +1203,8 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         nat = R.chart_natural_h(c, iw)
         if nat:
             return oh + unit + nat, oh + unit + nat, oh + unit + nat
+        if c.get("kind") == "marimekko":             # its totals, names and legend sit inside the frame: at the
+            return oh + unit + 3.4, oh + unit + 3.8, 99.0   # chart minimum the plot was 0.8 in tall (p3 battery)
         return oh + unit + MIN_H["chart"], oh + unit + 3.2, 99.0
     if t == "timeline" and iw >= 4.0:                     # horizontal: the band at its largest type is its most
         ms = [m if isinstance(m, dict) else {"label": str(m)} for m in part.get("milestones") or part.get("items") or []][:8]
