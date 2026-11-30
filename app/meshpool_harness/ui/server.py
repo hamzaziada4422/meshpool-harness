@@ -156,6 +156,23 @@ LOCK = threading.Lock()
 
 # ---------- settings -----------------------------------------------------------------------------------------------
 
+def prewarm() -> None:
+    """The one-off work the page's first requests paid for, done while the window opens (audit 0.0.23, B12 and N9):
+    the version probes of the bundled programs (a first run of each, which macOS also checks), the imports behind the
+    computer use check (pyobjc), the model profiles, the skill list and the agent list. Each part is cached where it
+    is used, so /api/settings, /api/skills and /api/harnesses then answer from memory. Never raises."""
+    for part in (lambda: C.system_check(probe=False), _prewarm_skills, lambda: A.harness_info()):
+        try:
+            part()
+        except Exception:  # noqa: BLE001 - only a head start: the request does the work itself if this failed
+            pass
+
+
+def _prewarm_skills() -> None:
+    from meshpool_harness import skills as SK
+    SK.load_all()
+
+
 def get_settings() -> dict:
     from meshpool_harness import providers as PV
     from meshpool_harness import settings_api as SA
@@ -1688,6 +1705,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         ensure_defaults()
     except Exception:
         pass
+    threading.Thread(target=prewarm, daemon=True, name="meshpool-prewarm").start()   # B12, N9: before the page asks
     try:                                            # folders and chats from before projects: once, read-only
         from meshpool_harness import project_store as PS
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])

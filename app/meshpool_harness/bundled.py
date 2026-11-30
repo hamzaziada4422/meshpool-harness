@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import platform
 import sys
+import threading
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -246,12 +247,18 @@ def ffmpeg_needs_newer_macos() -> str:
 
 
 _VERSIONS: dict[tuple, str] = {}
+_VLOCK = threading.Lock()
 
 
 def program_version(exe: str, arg: str = "--version") -> str:
     """First line of `exe arg`, e.g. "pandoc 2.19.2" ("" if it does not run). Asked once per program and cached; a
     probe that hangs or fails must never break the settings page, so it is short and never raises."""
     key = (exe, arg)
+    with _VLOCK:                                  # the start-up warm-up and the first request never both run it
+        return _program_version(exe, arg, key)
+
+
+def _program_version(exe: str, arg: str, key: tuple) -> str:
     if key not in _VERSIONS:
         import subprocess
         try:
