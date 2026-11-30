@@ -5326,8 +5326,12 @@ class Agent:
                 kept = cut.rstrip() + "\n\n(This reply was cut off: the connection dropped.)"
                 self.messages.append({"role": "assistant", "content": kept})
                 self.emit({"type": "assistant", "text": kept, "streamed": False, "has_tools": False})
+            # an outage or a rate limit ends the turn with Try again: the app no longer retries a chat by itself (N2)
+            net = bool(re.search(r"HTTP 0|connection problem|timed out|urlopen error|HTTP 429|HTTP 5\d\d|rate.?limit|"
+                                 r"overloaded|Can't reach|Couldn't reach", raw, re.I))
             self.emit({"type": "error", "text": msg,
-                       **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err else {})})
+                       **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err
+                          else {"again": True} if net else {})})
             try:
                 from meshpool_harness.agent import extras as EXF
                 EXF.run_hooks(self.root, "StopFailure", {"error": msg[:2000]}, timeout=15)
