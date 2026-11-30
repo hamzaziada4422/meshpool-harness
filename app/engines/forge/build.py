@@ -2674,7 +2674,9 @@ choice or the number of items; never layout. Keep node and keep the point of the
         (out / "design.json").write_text(json.dumps(dz, indent=1, default=str))
         qa["design"] = dz
     (out / "qa.json").write_text(json.dumps(qa, indent=1, default=str))
+    from .validate_pptx import unchecked_list as _unchecked_list
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
+            "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative),
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts

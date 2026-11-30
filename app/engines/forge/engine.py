@@ -248,7 +248,7 @@ def add_to_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     return {"ok": out.exists(), "artifacts": [str(out)], "evidence": [], "turns": res.get("calls"), "reason": None,
             "answer": (f"Added {added} slide{'s' if added != 1 else ''} to {src.name}"
                        + (f" at slide {at}" if at else "") + saved +
-                       ". They follow the deck's look and were checked after rendering"
+                       ". They follow the deck's look and were " + checked_phrase(res).rstrip(". ")
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else "."))}
 
 
@@ -316,6 +316,16 @@ def panel_sentence(panel: dict | None) -> str:
     if panel.get("status") == "revise" and (deck.get("final") or {}).get("open_issues"):
         out += " Their open blocking and major issues are listed in qa.json."
     return out
+
+
+def checked_phrase(res: dict) -> str:
+    """"checked after rendering. ", or, when LibreOffice could not draw the slides, what was not checked and why. The
+    answer never says the deck was checked after rendering when it was not (0.0.23: LibreOffice failed on a Mac)."""
+    nc = [x for x in res.get("not_checked") or [] if isinstance(x, (list, tuple)) and len(x) == 2]
+    if not nc:
+        return "checked after rendering. "
+    bits = "; ".join(f"{what} was not checked ({str(why).rstrip('.')})" for what, why in nc[:3])
+    return f"checked, but {bits}. "
 
 
 def design_sentence(dz: dict | None) -> str:
@@ -409,9 +419,10 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
               + (f"in the {prof.get('name') or 'company'} look ("
                  + ("its slide master, " if look.get("template") else "") + "colours, fonts"
                  + (", logo" if (look.get("brand") or {}).get("logo") else "") + "), " if prof else "")
-              + "checked after rendering. "
+              + checked_phrase(res)
               + (f"{left} items are still flagged by the checks (listed in qa.json); rules failing: "
-                 f"{', '.join(failing) or 'none'}." if left or failing else "All checks passed."))
+                 f"{', '.join(failing) or 'none'}." if left or failing else
+                 "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += figures_sentence(res)
     answer += design_sentence(res.get("design"))
     answer += panel_sentence(res.get("panel"))

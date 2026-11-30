@@ -1328,6 +1328,10 @@ def _soffice() -> str | None:
     return office_runtime.find_soffice()
 
 
+_CONVERT_NEXT = ("Run convert_document once more: LibreOffice is often slow the first time. If it fails again, tell "
+                 "the user plainly that the file was not converted and why.")
+
+
 def convert_document(path: str, to: str = "pdf", output: str | None = None):
     src = _resolve(path)
     if not src.exists():
@@ -1370,13 +1374,15 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                 r = _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", *infilter,
                                   "--convert-to", to, "--outdir", tmp, str(src)], CONVERT_TIMEOUT)
             except subprocess.TimeoutExpired:
-                return (f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds and was stopped. The file "
-                        "may be very large or damaged."), True
+                # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is
+                # guessed, and the agent is told what to do next, never that it can be ignored (0.0.23)
+                return (f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds and was stopped, so it was "
+                        f"not converted. {_CONVERT_NEXT}"), True
             made = Path(tmp) / (src.stem + "." + to)
             if r.returncode != 0 or not made.exists():
                 from meshpool_harness import lo_run
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
-                return f"LibreOffice could not convert {src.name}: {why}", True
+                return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
         key = (_scope(), str(src.resolve()), to)
         with _convert_lock(key):
             dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
@@ -1521,11 +1527,15 @@ def _forge_tool(name):
 
 def _with_pending(out, p: Path):
     """A tool result on a workbook whose formulas have no stored results yet gets xl_values.PENDING_NOTE: meshpool
-    stores them after the turn, so the agent must not tell the user values are missing or not recalculated."""
+    stores them after the turn, so the agent must not tell the user values are missing or not recalculated. When
+    LibreOffice could not recalculate the workbook in this very check, the note says the values were not calculated
+    (xl_values.NO_VALUES_NOTE) instead of promising them."""
     try:
         if isinstance(out, tuple) and len(out) == 2 and not out[1]:
             from meshpool_harness import xl_values
-            note = xl_values.pending_note(p)
+            m = re.search(r"\[X5/not checked\] Not checked: LibreOffice could not recalculate the workbook \((.+?)\)\.?$",
+                          str(out[0]), re.M)
+            note = xl_values.pending_note(p, recalc_failed=m.group(1) if m else "")
             if note:
                 return f"{out[0]}\n{note}", out[1]
     except Exception:  # noqa: BLE001

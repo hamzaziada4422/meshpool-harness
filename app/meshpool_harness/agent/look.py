@@ -1151,6 +1151,36 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
     return {"role": "user", "content": parts}
 
 
+# A reply that tells the user a failure does not matter. A failed or skipped check is never something to ignore.
+IGNORE_RX = re.compile(r"\b(?:you can|you may|feel free to|it(?:'|’)?s safe to|it is safe to|safe to|can be|can safely be)"
+                       r"\s+(?:safely\s+)?(?:ignored?|disregard(?:ed)?)\b|\bnothing to worry about\b|"
+                       r"\b(?:ignore|disregard)\s+(?:the|that|this|any|those|these)\s+(?:[\w-]+\s+){0,3}"
+                       r"(?:fail\w*|errors?|warnings?)\b|\b(?:is|are|was|were) harmless\b", re.I)
+_SAYS_NOT_CHECKED = re.compile(r"\b(?:not|never)\s+(?:been\s+|yet\s+)?(?:checked|verified|rendered|drawn|looked at|"
+                               r"seen|recalculated)\b|\bcould(?:n(?:'|’)t| not)\s+(?:draw|render|check|verify|look at|"
+                               r"see|open|recalculate)\b|\bnot checked\b|\bunchecked\b|\bunverified\b", re.I)
+
+
+def says_unchecked(final: str) -> bool:
+    """The reply already says, honestly, that something was not checked, and does not tell the user to ignore it."""
+    t = re.sub(r"[*_`]", "", str(final or ""))
+    if IGNORE_RX.search(t):
+        return False
+    from meshpool_harness import checks as CK
+    return bool(_SAYS_NOT_CHECKED.search(t)) or CK.open_doubt(t)
+
+
+def not_looked_message(target: dict, error: str) -> str:
+    """The note to the builder when meshpool could not look at what it made: plain, with the reason and what to do."""
+    what = target.get("label") or ", ".join(os.path.basename(str(f)) for f in target.get("files") or []) or "the result"
+    err = str(error or "it could not").strip().rstrip(".")[:300]
+    return (f"[meshpool] Before you finish, meshpool tried to look at {what}, and it {err}. So how it looks was not "
+            "checked. If the cause is in your work (a file that does not open, a wrong path), fix it "
+            "now; meshpool tries to look once more after this reply. Then end with your answer as before, and if it "
+            "still was not checked, say so in one plain sentence with the reason. Do not say it was checked, and do "
+            "not tell the user to ignore it.")
+
+
 def _short(f: dict) -> str:
     base = {"sideways-scroll": "the page scrolled sideways", "past-the-edge": "content past the screen edge",
             "console": "a console error", "load": "the page did not open", "contrast": "low contrast",
@@ -1365,6 +1395,8 @@ def gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, 
                 takes = False
             res = fn(target["file"], out_dir(agent), tag, **({"request": req} if takes else {}))
         agent._check_stop()
+        if (st.get("first") or {}).get("error"):          # the first try could not look: this one is the first look
+            st.pop("first")
         st.setdefault("first", res)
         st["last"] = res
         st.setdefault("shots", []).append([str(f) for _, f in res.get("shots") or []])
@@ -1373,6 +1405,15 @@ def gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, 
         except Exception:  # noqa: BLE001
             pass
         if res.get("error") and not st["rounds"]:
+            # The look could not be made (LibreOffice did not draw the file, the browser did not start). Once, when
+            # the reply does not already say so: the builder is told it was not checked, may fix the cause, and must
+            # say it plainly; meshpool then tries once more (a cold LibreOffice often works the second time). Never a
+            # pass, never "ignore it" (0.0.23: LibreOffice failed on a Mac and the answers said to ignore it).
+            if not st.get("err_told") and not says_unchecked(final):
+                st["err_told"] = True
+                agent.messages.append({"role": "user", "content": not_looked_message(target, res["error"])})
+                agent.emit({"type": "review_round", "round": 0, "not_checked": True})
+                return True, final
             st["done"] = True
             return False, _close(agent, final, f"Checked: {res['error']}.")
         found = finding_lines(res)

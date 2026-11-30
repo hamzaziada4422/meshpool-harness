@@ -645,7 +645,7 @@ class Terminal:
         elif t == "checks_line":
             self._flush_text()
             tx = str(ev.get("text", ""))
-            self.p(st.dim("  " + (tx if tx.startswith("Checked") else "Checked: " + tx)))
+            self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)))
         elif t == "task_receipt":
             self._flush_text()
             from meshpool_harness import receipts as RC
