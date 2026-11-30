@@ -8011,9 +8011,6 @@ class Agent:
                 "workbook or model; describe the sheets, inputs and outputs in the request. To read or change a few "
                 "values in an existing workbook, openpyxl.load_workbook is fine.")
 
-    _SLIDE_PICTURE = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
-                                r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
-    _PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
     _SHAPE_EDIT = re.compile(r"\.add_shape\(|\.add_textbox\(|\.add_picture\(|\.add_connector\(|"
                              r"\.(?:left|top|width|height|rotation)\s*=(?!=)|\.fill\.|fore_color|\.font\.(?:size|color|bold)\b|"
                              r"\.line\.(?:color|width|fill)|\._element\b|\bspPr\b|\bprstGeom\b|\bsrgbClr\b")
@@ -8028,19 +8025,15 @@ class Agent:
             return ""
         asked = str(getattr(self, "_asked_text", "") or "")
         followup = bool(getattr(self, "deck_followup", ""))
-        try:
-            from meshpool_harness.agent import claims as CL
-            slides = followup or CL.asked_for_slides([asked])
-            if not slides or CL.asked_for_image([asked]):
-                return ""
-        except Exception:  # noqa: BLE001
-            return ""
-        if self._SLIDE_PICTURE.search(text) and self._PICTURE_OUT.search(text):
+        from meshpool_harness.office_intent import draws_slide_picture
+        if draws_slide_picture(text, asked, followup):
             return ("Not run: a slide is a .pptx built by the slides engine, never a picture drawn with code. "
                     + ("Use revise_slides to change the deck this chat built. " if followup else
                        "Use make_deck (one slide: slides=1) with what the slide must show. ")
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
-        if followup and re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text):
+        if not followup:
+            return ""
+        if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text):
             return ("Not run: the deck this chat built is changed with revise_slides, not by moving or recolouring its "
                     "shapes with python-pptx. Pass the user's words as the request; the engine rebuilds the slide in the "
                     "same layout family and checks it again.")

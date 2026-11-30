@@ -440,3 +440,25 @@ def test_meshpool_run_revises_a_deck_it_built(tmp_path, offline, monkeypatch):
     got = solve(f"In {deck.name}, {FOLLOW}", workdir=str(out), task_id="t2", client=w, files=[str(deck)])
     assert got["answer"].startswith(f"Rebuilt slide 1 of {deck.name}"), got["answer"]
     assert w.revisions and "arch:market_sizing" in _arch(deck)
+
+
+def test_an_outside_agent_may_not_draw_a_slide_as_a_picture(tmp_path):
+    """ACP agents (Codex, Hermes) ask meshpool before each command: on a slide turn, a command that draws the slide
+    with PIL is refused, even in Full access; the same command for an image the user asked for, or on another turn,
+    is allowed."""
+    from meshpool_harness.harnesses.acp import ACPAgent
+    a = ACPAgent.__new__(ACPAgent)
+    a.plan, a.mode, a.root, a.approve, a._stop = False, "auto", tmp_path, None, False
+    seen = []
+    a._emit = seen.append
+    opts = [{"optionId": "allow", "kind": "allow_once"}, {"optionId": "deny", "kind": "reject_once"}]
+    tc = {"kind": "execute", "title": "python3", "rawInput": {"command": ["bash", "-lc", PNG]}}
+    a._asked_text, a._deck_turn = ASK, False
+    assert a._permission({"toolCall": tc, "options": opts}) == {"outcome": "selected", "optionId": "deny"}
+    assert seen and "make_deck" in seen[0]["text"]
+    a._asked_text = ASK + ", as a PNG image"
+    assert a._permission({"toolCall": tc, "options": opts})["optionId"] == "allow"
+    a._asked_text, a._deck_turn = "Sort data.xlsx by date", False
+    assert a._permission({"toolCall": tc, "options": opts})["optionId"] == "allow"
+    a._asked_text, a._deck_turn = "fix the funnel", True
+    assert a._permission({"toolCall": tc, "options": opts})["optionId"] == "deny"

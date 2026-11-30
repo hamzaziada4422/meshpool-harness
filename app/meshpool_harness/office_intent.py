@@ -320,3 +320,23 @@ def deck_note(deck: str, root=None) -> str:
             "rules and runs its checks again. Do not move or recolour shapes with python-pptx or edit_office_file, "
             "and do not draw a picture of the slide; only a plain typo fix may use edit_office_file. Then say what "
             "changed and what the checks found.")
+
+
+# A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+                          r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
+PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
+
+
+def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
+    """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
+    slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM
+    slide was a PNG drawn with PIL)."""
+    try:
+        from meshpool_harness.agent import claims as CL
+        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_image([asked]):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    t = str(command or "")
+    return bool(PICTURE_DRAW.search(t) and PICTURE_OUT.search(t))
