@@ -15,6 +15,12 @@ slide of the deck, and its own words (title, keywords, file) say it is that kind
 whose words share the most with the slide's title, then the best scored, wins; ties go by id, so the same deck
 always gets the same layouts.
 
+A layout that fits is then drawn alone and measured against the engine's own drawing of the same slide
+(libcheck.py): it is used only when it passes every check the native slide passes, has no decorative arrow against
+the diagram's order, no gray or ghost-tint template leftovers, no more empty space and type sizes inside the deck's
+scale; otherwise the next fitting layout is tried, then the native slide is kept (MH_LIBRARY_CHECK=0 skips the
+measuring). A TAM, SAM and SOM funnel is drawn as the native market sizing diagram, never from the library.
+
 MH_LIBRARY_PICK=0 turns the step off. Nothing about the layout (its id, file or name) is written into the deck.
 """
 from __future__ import annotations
@@ -35,10 +41,12 @@ KINDS = {"funnel": (("pyramid_funnel",), r"funnel"),
 CONTENT_KEYS = ("stages", "levels", "steps", "parts", "layout", "look", "center", "hub", "spokes", "chart", "table",
                 "blocks", "takeaway", "bullets")
 _STRUCT: dict = {}
+TRIAL: dict = {"depth": 0}             # libcheck draws slides alone to measure them: no library step inside those
+LAST: list = []                        # (slide title, item, why it lost) of the last deck: what prefer decided
 
 
 def on() -> bool:
-    return os.environ.get("MH_LIBRARY_PICK", "1") != "0" and kb.available()
+    return os.environ.get("MH_LIBRARY_PICK", "1") != "0" and kb.available() and not TRIAL.get("depth")
 
 
 # ------------------------------------------------------------------ what a slide holds
@@ -417,19 +425,84 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     return lib
 
 
+_SIZING = re.compile(r"(?i)^\s*(?:TAM|SAM|SOM)\b|\b(?:total|serviceable)\s+(?:addressable|available|obtainable)\b"
+                     r"|\bobtainable market\b")
+_MONEY = re.compile(r"^\s*(?P<cur>[$\u20ac\u00a3\u00a5]|[A-Z]{3}\s?)?\s*(?P<num>\d[\d,]*(?:\.\d+)?)\s*"
+                    r"(?P<mag>tn|trillion|bn|billion|b|mn|million|m|k|thousand)?\s*$", re.I)
+
+
+def market_sizing(s: dict) -> dict | None:
+    """A funnel or pyramid whose stages are TAM, SAM and SOM, as the engine's own market sizing diagram (nested
+    circles with each tier's value, basis and share of the tier above), or None. Phase 2: for a TAM/SAM/SOM slide
+    the native market_sizing diagram beats a library funnel."""
+    if not isinstance(s, dict) or s.get("archetype") not in ("funnel", "pyramid"):
+        return None
+    items = s.get("stages") if s.get("archetype") == "funnel" else s.get("levels")
+    items = [it for it in items or [] if isinstance(it, dict)]
+    if not 2 <= len(items) <= 4:
+        return None
+    heads = [_t(it.get("label") or it.get("title")) for it in items]
+    if sum(1 for h in heads if _SIZING.search(h)) < 2:
+        return None
+    tiers, units = [], set()
+    for it, head in zip(items, heads):
+        m = _MONEY.match(_t(it.get("value")))
+        if not m:
+            return None
+        mag = (m.group("mag") or "").lower()
+        mag = {"trillion": "tn", "billion": "bn", "b": "bn", "million": "m", "mn": "m", "thousand": "k"}.get(mag, mag)
+        cur = (m.group("cur") or "").strip()
+        units.add(f"{cur}{' ' if len(cur) == 3 else ''}{mag}".strip())
+        short = re.match(r"(?i)\s*(TAM|SAM|SOM)\b", head)
+        tiers.append({"label": short.group(1).upper() if short else head,
+                      "name": head if not short or len(head) > 4 else "",
+                      "value": float(m.group("num").replace(",", "")),
+                      "basis": _t(it.get("text") or it.get("detail")),
+                      **({"prov": it["prov"]} if it.get("prov") else {})})
+    if len(units) != 1:
+        return None
+    out = {k: v for k, v in s.items() if k not in ("stages", "levels", "archetype")}
+    out.update({"archetype": "market_sizing", "unit": units.pop(), "tiers": tiers, "highlight": len(tiers) - 1})
+    return out
+
+
+def _order_texts(s: dict) -> list[str]:
+    got = units_of(s)
+    return [u["head"] or u["value"] for u in got[1]] if got else []
+
+
 def prefer(slides: list) -> list:
     """The planner step over a deck: each slide a library layout fits is drawn from it (its fallback is the slide as
-    written). A layout is used once per deck. Slides it does not fit are returned as they are."""
-    if not on():
+    written), but only when the layout beats the engine's own drawing of the slide (libcheck.compare: every check
+    the native slide passes, no arrow against the diagram's order, no gray or ghost template leftovers, no more empty
+    space, type sizes inside the deck's scale). A layout is used once per deck. A TAM/SAM/SOM funnel is drawn as
+    the native market sizing diagram. Slides it does not fit are returned as they are."""
+    if TRIAL.get("depth"):
         return slides
     out, used = [], set()
+    LAST.clear()
     for s in slides:
+        ms = market_sizing(s) if isinstance(s, dict) and not s.get("fixed") else None
+        if ms:
+            out.append(ms)
+            continue
         lib = None
-        if isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False:
+        tried: set = set()
+        for _ in range(3 if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
+                       else 0):                            # the best fitting layout, then the next, at most three
             try:
-                lib = choose(s, used)
+                lib = choose(s, used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck
                 lib = None
+            if not lib or os.environ.get("MH_LIBRARY_CHECK", "1") == "0":
+                break
+            from . import libcheck
+            why = libcheck.compare(lib, s, _order_texts(s), TRIAL.get("template"))
+            if not why:
+                break
+            LAST.append((str(s.get("title") or ""), lib["item"], why))
+            tried.add(lib["item"])
+            lib = None
         if lib:
             used.add(lib["item"])
             out.append(lib)
