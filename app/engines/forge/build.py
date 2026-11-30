@@ -1977,12 +1977,49 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             facts.extend(dossier["facts"])
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
                            or [] if isinstance(c, dict)]
-    fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
     calls = 0
     findings = ""
     if dossier:
         from engines.research.dossier import brief_block
         findings = brief_block(dossier)
+    # ---- stage 1c: a sized market. A request for TAM, SAM and SOM (or a market size) is answered with figures: the
+    # researched ones, else bands sized from labelled assumptions with the method on the slide (a live build that
+    # found nothing delivered "the evidence gives no sized TAM, SAM or SOM"). Bands the facts give that do not nest,
+    # and sums in a fact that do not hold, go to the planner as notes (engines/forge/sizing.py).
+    from engines.forge import sizing as SZ
+    request_txt = brief.split("\n--- ", 1)[0]
+    sizing_on = SZ.sizing_asked(request_txt) and not insert
+    bands_on = SZ.bands_asked(request_txt) and not insert
+    sizing_method = None
+    if bands_on:
+        findings = (findings + "\n\n" if findings else "") + SZ.BANDS_NOTE
+    if sizing_on:
+        mk, geo = SZ.market_of(request_txt)
+        ident = (dossier or {}).get("identity") or {}
+        if isinstance(ident.get("market"), dict) and ident["market"].get("name"):
+            mk, geo = ident["market"]["name"], ident["market"].get("geography") or geo
+        words = re.findall(r"[A-Za-z]{3,}", f"{mk} {geo}")
+        if SZ.sized_by(facts, words):
+            sizing_method = "sourced"
+        elif not start:
+            from engines.forge import critics as _CR
+            from engines.forge.research import next_fact_no as _nfn
+            what = (f"{mk} in {geo}" if mk and geo else mk) or request_txt[:300]
+            try:
+                got = SZ.assumption_facts(what, client, _CR.text_models(_CR.settings(rules)) or [MODEL], _nfn(facts),
+                                          task_id=f"{task_id}-sizing", known=SZ.market_facts(facts, words))
+            except Exception:  # noqa: BLE001 - no assumptions: the slide check still refuses an empty sizing
+                got = []
+            if got:
+                facts.extend(got)
+                sizing_method = "assumptions"
+                findings = (findings + "\n\n" if findings else "") + SZ.SIZING_NOTE
+    fact_notes = SZ.fact_notes(facts)
+    if fact_notes:
+        findings = (findings + "\n\n" if findings else "") + (
+            "The facts' market sizes do not reconcile; plan around it (use bands that nest, sums that hold):\n"
+            + "\n".join(f"- {m}" for m in fact_notes[:6]))
+    fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
     # ---- stage 2: storyline (ghost deck)
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
@@ -2074,7 +2111,8 @@ supports it. Choose varied archetypes that prove each title.
             qs = RS.questions_from(pn, int(os.environ.get("MH_RESEARCH_QUESTIONS") or rcaps["max_questions"]))
             if qs and rs_ok and research_steps < int(rcaps["max_research_steps"]):
                 res_ = RS.investigate(qs, facts, client=client, models=critics.text_models(cfg), out_dir=str(out),
-                                      rules=rules, task_id=f"{task_id}-research-sb{rnd}", names=subjects or None)
+                                      rules=rules, task_id=f"{task_id}-research-sb{rnd}",
+                                      names=subjects if dossier is not None else None)
                 research_steps += 1
                 new = res_["facts"]
                 facts.extend(new)
@@ -2120,6 +2158,18 @@ supports it. Choose varied archetypes that prove each title.
         plan = add_agenda(plan)
     nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
 
+    sizing_txt = ""
+    if sizing_on or fact_notes:                    # every writer sees what a sized market must hold
+        sizing_txt = ("\n\nA market sizing on this slide: the bands nest (SOM a part of SAM, SAM a part of TAM, each "
+                      "no larger than the one above, in one unit, and each band says what it is a part of), and every "
+                      "sum, gap, share and conversion stated in the title or a callout holds.")
+        if bands_on:
+            sizing_txt += " " + SZ.BANDS_NOTE
+        if sizing_method == "assumptions":
+            sizing_txt += " " + SZ.SIZING_NOTE
+        if fact_notes:
+            sizing_txt += "\nThe facts as given do not reconcile:\n" + "\n".join(f"- {m}" for m in fact_notes[:6])
+
     def one(x):
         if x.get("archetype") in ("agenda", "section_divider"):   # built from the storyline, no model call
             return {k: x.get(k) for k in ("node", "archetype", "title", "section") if x.get(k) is not None}
@@ -2149,7 +2199,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {SLIDE_SHAPE}
 {help_}{spec_txt}""", "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
                 + f"\n\nThis slide: {json.dumps(x)}\n\nFacts (cite by id):\n"
-                + "\n".join(f"{f['id']}: {f['text']}" for f in rel), f"{task_id}-c{x.get('node')}", 6000)
+                + "\n".join(f"{f['id']}: {f['text']}" for f in rel) + sizing_txt, f"{task_id}-c{x.get('node')}", 6000)
         except Exception as e:
             # the model's error is for the log and the chat, never for the user's file (a live deck carried
             # "content failed: claude-sonnet returned no JSON ..." in slide 1's speaker notes)
@@ -2218,6 +2268,9 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         for n, msgs in arith_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        sized = SZ.slide_checks(slides, sizing_on, bands_on)    # bands that nest, sums that hold (P34 on the file)
+        for n, msgs in sized.items():
+            fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P34]")] + [f"[sizing] {m}" for m in msgs]
         if os.environ.get("MH_TABLE_PRICE_CHECK") == "1":      # opt in: option rows must imply one share price
             for n, msgs in table_checks(slides).items():
                 fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
@@ -2346,7 +2399,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             s = slides[n - 1]
             ev = set(next((x.get("evidence", []) for x in story.get("slides", []) if x.get("node") == s.get("node")), []))
             rel = [f for f in facts if f["id"] in ev] or facts
-            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]")) for m in msgs):
+            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]"))
+                   for m in msgs):
                 rel = facts                                  # a thin slide needs the whole evidence base to fill
             if any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
                 msgs = list(msgs) + [substance_hint(slides, facts)]
@@ -2379,6 +2433,9 @@ choice or the number of items; never layout. Keep node and keep the point of the
             calls += 1
         return repaired
 
+    pre = SZ.slide_checks(slides, sizing_on, bands_on) if not start else {}
+    if pre:                                                  # checked on the spec before anything is drawn: the
+        repair({n: [f"[sizing] {m}" for m in v] for n, v in pre.items()}, "sizing")   # writer gets the exact error
     import copy as _copy
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
     best = None                                              # (score, round, slides): a repair round can make the deck
@@ -2496,7 +2553,8 @@ choice or the number of items; never layout. Keep node and keep the point of the
             qs = RS.questions_from(pn, int(os.environ.get("MH_RESEARCH_QUESTIONS") or rcaps["max_questions"]))
             if qs and rs_ok and research_steps < int(rcaps["max_research_steps"]):
                 res_ = RS.investigate(qs, facts, client=client, models=critics.text_models(cfg), out_dir=str(out),
-                                      rules=rules, task_id=f"{task_id}-research-{tag}", names=subjects or None)
+                                      rules=rules, task_id=f"{task_id}-research-{tag}",
+                                      names=subjects if dossier is not None else None)
                 research_steps += 1
                 facts.extend(res_["facts"])
                 research_log.append(dict(res_, step=f"deck review {tag}"))
@@ -2678,7 +2736,7 @@ choice or the number of items; never layout. Keep node and keep the point of the
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel,
-            "slides": len(slides), "design": dz, "illustrative": list(illustrative),
+            "slides": len(slides), "design": dz, "illustrative": list(illustrative), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),
             "content_failed": [f"slide {c['node']} ({c['title']}): the model's answer could not be used, so it is a "

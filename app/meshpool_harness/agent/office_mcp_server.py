@@ -1462,7 +1462,8 @@ TOOLS = {
                     "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). If the brief "
                   "is open it answers BRIEF NEEDED with questions and recommendations: ask the user, or pass "
-                  "brief_ok=true. 2 to 6 minutes.",
+                  "brief_ok=true. Put figures you found in the request with their sources; for a market size "
+                  "(TAM, SAM, SOM) each band must be a part of the one above, in one unit. 2 to 6 minutes.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,

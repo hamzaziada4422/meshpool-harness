@@ -29,6 +29,11 @@ edges of the funnel's trapezoids, and text sat on a fill it hardly stood out fro
 text boxes sat inside the trapezoids' bounding boxes.
 P33 text stays inside its shape and stands out from it: a line of text inside a trapezoid or triangle stays within
     the slanted edges at its own height, and text on a filled shape has a contrast of at least 3 to 1 with that fill.
+
+Release report, round 2 (the same slide built by the engine): a clean layout with numbers that did not reconcile.
+P34 market sizes reconcile: the bands of a sizing exhibit nest (each no larger than the one above, and a part of it),
+    and a gap, share or currency conversion stated on the slide holds within the rounding shown (sizing.py). It runs
+    on the file, so a hand edit is caught too.
 """
 from __future__ import annotations
 
@@ -49,6 +54,7 @@ NAMES = {
     "P31": "Decorations, brackets and heads keep clear of the content",
     "P32": "The cover fills its page",
     "P33": "Text stays inside its shape and stands out from it",
+    "P34": "Market sizes reconcile: bands nest and sums hold",
 }
 RULES = list(NAMES)
 
@@ -710,7 +716,7 @@ def layout_findings(path: str) -> list[str]:
 
 
 def check(path: str, brief: dict | None = None) -> list[dict]:
-    """Failures for rules P23-P27 (P27 only when the brief says which stamps it allows)."""
+    """Failures for rules P23-P34 (P27 only when the brief says which stamps it allows)."""
     try:
         from pptx import Presentation
         prs = Presentation(path)
@@ -752,6 +758,12 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
             if bad:
                 out.append(F("P27", "stray_stamp", f"Slide {n}: the stamp '{bad[0]}' was not asked for in the brief. "
                              "Remove it.", slide=n, fix_scope="renderer"))
+    try:
+        from .sizing import deck_failures
+        out += deck_failures(path, prs)
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        out.append(F("P34", "market_sizes", f"Not checked: the sizing check could not run ({type(e).__name__}).",
+                     status="not_run", severity="info", fix_scope="content"))
     if stamps is None:
         out.append(F("P27", "stray_stamp", "No brief given; stamps were not checked.", status="not_run",
                      severity="info", fix_scope="renderer"))

@@ -24,6 +24,10 @@ def figures_sentence(res: dict) -> str:
     """Where the deck's figures come from, for the reply: the slides whose figures are illustrative (a deck with no
     source file, grounded.label_unsourced), or, when nothing was flagged, the request and the cited web sources. The
     first-hour reply said "I made none up" over market figures from a report nobody gave."""
+    if res.get("sizing") == "assumptions":            # never an empty sizing, never estimates passed off as data
+        return (" No published figure sized all of this market, so the slide sizes TAM, SAM and SOM from stated "
+                "assumptions where no source does, and shows the method in a footnote. Tell the user which figures "
+                "are estimates from those assumptions and which are sourced.")
     illus = [int(n) for n in res.get("illustrative") or []]
     if illus:
         many = len(illus) > 1

@@ -309,6 +309,8 @@ def xbrl_facts(names: list[str], no: int, ticker_map: dict | None = None, fetch=
     Each fact names the form, period end, filing date and the filing's URL."""
     from engines.sheets import spreading as SP
     out: list[dict] = []
+    if not any(str(n or "").strip() for n in names or []):
+        return out
     try:
         tick = ticker_map or json.loads(SP._get(SP.TICKERS, SP.default_user_agent()))
     except Exception:  # noqa: BLE001
@@ -316,8 +318,10 @@ def xbrl_facts(names: list[str], no: int, ticker_map: dict | None = None, fetch=
     rows = list(tick.values()) if isinstance(tick, dict) else tick
     for name in dict.fromkeys(n.strip() for n in names if n.strip()):
         low = name.lower()
+        # a ticker exactly, or a name that starts the company's name as whole words ("Costco" -> COSTCO WHOLESALE
+        # CORP); a prefix of a word is not a name ("TAM" was Tamboran Resources in a live market-sizing deck)
         hit = next((r for r in rows if str(r.get("ticker", "")).lower() == low), None) or next(
-            (r for r in rows if str(r.get("title", "")).lower().startswith(low)), None)
+            (r for r in rows if re.match(re.escape(low) + r"(?![\w])", str(r.get("title", "")).lower())), None)
         if not hit:
             continue
         cik = str(hit["cik_str"]).zfill(10)
@@ -468,8 +472,10 @@ def _tickers(names: list[str], ticker_map: dict | None = None) -> list[tuple[str
     out = []
     for name in dict.fromkeys(n.strip() for n in names if n.strip()):
         low = name.lower()
+        # a ticker exactly, or a name that starts the company's name as whole words ("Costco" -> COSTCO WHOLESALE
+        # CORP); a prefix of a word is not a name ("TAM" was Tamboran Resources in a live market-sizing deck)
         hit = next((r for r in rows if str(r.get("ticker", "")).lower() == low), None) or next(
-            (r for r in rows if str(r.get("title", "")).lower().startswith(low)), None)
+            (r for r in rows if re.match(re.escape(low) + r"(?![\w])", str(r.get("title", "")).lower())), None)
         if hit:
             out.append((str(hit["title"]), str(hit["ticker"])))
     return out
@@ -604,17 +610,19 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
             q["queries"] = [x if any(n.lower() in x.lower() for n in subj) else f'"{subj[0]}" {x}'
                             for x in q["queries"]]
 
+    no_company = names is not None and not names        # the caller found no company: a market, not a firm
     def gather(q):                                     # search + read in parallel across questions
         if time.time() - t0 > budget:
             return q, None, "skipped: time budget used"
         try:
             got = corpus.search_and_read(q["queries"], per_query=max(4, n_src + 2), max_new=n_src,
                                          workers=n_src, recency=q.get("recency") or "")
-            if edgar_ok:                                # primary filings: the place a banker checks first
-                names = [w for w in _keywords(q["question"], 6).split() if w[:1].isupper() and len(w) > 2][:2]
-                if names:
-                    hits = corpus.edgar_search(" ".join(f'"{w}"' for w in names) + " " + " ".join(
-                        w for w in _keywords(q["question"], 8).split() if w not in names)[:80],
+            if edgar_ok and not no_company:             # primary filings: the place a banker checks first
+                nm = [w for w in _keywords(q["question"], 6).split() if w[:1].isupper() and len(w) > 2
+                      and not w.isupper()][:2]          # "SME", "TAM": terms, not company names
+                if nm:
+                    hits = corpus.edgar_search(" ".join(f'"{w}"' for w in nm) + " " + " ".join(
+                        w for w in _keywords(q["question"], 8).split() if w not in nm)[:80],
                         forms="10-K,10-Q,8-K,S-1,DEF 14A", start=time.strftime("%Y-01-01", time.gmtime(
                             time.time() - 2 * 365 * 86400)), n=3)
                     for h in hits[:1]:
@@ -628,10 +636,13 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
         gathered = list(ex.map(gather, qs))
     new_facts: list[dict] = []
     if edgar_ok:                                     # reported figures for every company the questions name
+        given = names is not None                    # the caller named the companies ([] = none: a market, not a firm)
         names = list(names or [])
-        for q in qs if not names else []:
+        for q in qs if not names and not given else []:
+            # capitalised names from the question; never an acronym in capitals: TAM, SAM, SOM, SME and EGP were
+            # read as tickers and filled a market-sizing deck with Tamboran, Boston Beer and EastGroup filings
             names += [w for w in _keywords(q["question"], 8).split() if w[:1].isupper() and len(w) > 2
-                      and not re.match(r"^(EV|NTM|GW|DCF|WACC|EPS|IC|CEO|CFO|FY\d*|Q\d)$", w)][:3]
+                      and not w.isupper() and not re.match(r"^(FY\d*|Q\d)$", w)][:3]
         known0 = {re.sub(r"\W+", "", f.get("text", "").lower())[:200]: f for f in facts}
         for f in xbrl_facts(names, next_fact_no(facts)):
             same = known0.get(re.sub(r"\W+", "", f["text"].lower())[:200])

@@ -4910,7 +4910,15 @@ def plan_forms(slides: list) -> list:
     chart slides alternate their composition."""
     slides = plan_chart_forms(slides)
     secs: dict = {}
+    content = [s for s in slides if isinstance(s, dict) and s.get("archetype") not in (
+        "cover", "section_divider", "agenda", "end")]
+    if len(content) <= 1:                                 # one slide is not a section of anything: no "01" in its
+        for k_, s in enumerate(slides):                   # corner (release report, a one-slide TAM/SAM/SOM ask)
+            if isinstance(s, dict) and (s.get("tracker") or s.get("section_no")):
+                slides[k_] = {k: v for k, v in s.items() if k not in ("tracker", "section_no")}
     for k_, s in enumerate(slides):                       # "01 | Section" over every content slide's title
+        if len(content) <= 1:
+            break
         if isinstance(s, dict) and s.get("archetype") not in ("cover", "section_divider", "agenda", "end",
                                                               "executive_summary") \
                 and str(s.get("section") or "").strip() and str(s.get("section")).strip().lower() != "cover":
