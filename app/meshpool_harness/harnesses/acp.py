@@ -353,7 +353,7 @@ def earlier_context(events: list, limit: int = 40000) -> str:
         size += len(r) + 1
     if not out:
         return ""
-    return ("\u200b[Meshpool] This chat started earlier, in a session you no longer have. The conversation so far, "
+    return ("\u200b[meshpool] This chat started earlier, in a session you no longer have. The conversation so far, "
             "for context (do not redo finished work; continue from where it stopped):\n\n"
             + "\n".join(reversed(out)) + "\n\n[The user's new message follows.]\n\n")
 

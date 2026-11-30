@@ -84,12 +84,28 @@ def _merge_assistant(a: dict, b: dict) -> dict:
     return out
 
 
-def normalize_roles(messages: list, strict: bool = False) -> list:
-    """Make the role sequence acceptable to strict chat templates. Returns new objects; input untouched."""
+def is_note(m: dict) -> bool:
+    """A message of its own that meshpool wrote to steer the model ("[meshpool] Every tool call in this turn failed
+    ..."), not text the user typed. Older chats carry the capitalized "[Meshpool]"."""
+    c = m.get("content") if isinstance(m, dict) else None
+    return (m.get("role") == "user" and isinstance(c, str)
+            and c.lstrip("\u200b \n").startswith(("[meshpool]", "[Meshpool]")))
+
+
+def notes_as_system(messages: list) -> list:
+    """N5 (0.0.23 audit): meshpool's notes go to a model that takes a system message mid-conversation (OpenAI) as
+    system messages, so the model reads them as instructions and does not quote them back as if the user said them.
+    Returns new objects; input untouched."""
+    return [dict(m, role="system") if i > 0 and is_note(m) else m for i, m in enumerate(messages)]
+
+
+def normalize_roles(messages: list, strict: bool = False, late_system: bool = False) -> list:
+    """Make the role sequence acceptable to strict chat templates. Returns new objects; input untouched.
+    late_system: the model takes a system message after the first slot (OpenAI), so one stays a system message."""
     msgs = copy.deepcopy(list(messages))
     # a system message anywhere but the very first slot becomes a user note
     for i, m in enumerate(msgs):
-        if i > 0 and m.get("role") == "system":
+        if i > 0 and m.get("role") == "system" and not (late_system and not strict):
             msgs[i] = {**m, "role": "user", "content": "[System note] " + _text(m.get("content"))}
     # assistant turns with nothing in them
     msgs = [m for m in msgs if not (m.get("role") == "assistant" and not m.get("tool_calls")
@@ -346,7 +362,7 @@ def _typed_by_user(m: dict) -> bool:
         first = next((p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text"), "")
     else:
         first = _text(c)
-    return not (first.startswith("Image returned by") or first.startswith(("[Meshpool]", "[meshpool]")))
+    return not (first.startswith("Image returned by") or first.startswith(("[meshpool]", "[Meshpool]")))
 
 
 def cap_images(messages: list, keep: int = 4, step: int | None = None) -> list:
@@ -604,9 +620,10 @@ def prepare(body: dict, caps: Any = None, base: str = "") -> dict:
         out["tools"] = sanitize_schemas(out["tools"], subset=bool(_cap(caps, "schema_subset", False))
                                         or is_subset_host(base))
     strict = bool(_cap(caps, "strict_roles", False))
+    late = bool(_cap(caps, "late_system", False)) and not strict and _cap(caps, "wire", "chat") != "messages"
     if "messages" in out:
         msgs = fix_tool_ids(out["messages"], _cap(caps, "tool_id_style"))
-        out["messages"] = normalize_roles(msgs, strict)
+        out["messages"] = normalize_roles(notes_as_system(msgs) if late else msgs, strict, late)
     if _cap(caps, "no_tools", False):
         out = strip_tools(out, strict)
     return out

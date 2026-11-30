@@ -136,8 +136,29 @@ def _not_reply_msg(data) -> str:
     return "The address answered, but not like a model API."
 
 
+_SEEN = threading.local()         # U4: the key's spend and limit the last check's reply carried, on this thread
+
+
+def seen_spend() -> dict:
+    """{spent, budget} (USD, None when not said) from the headers of the last check made on this thread: meshpool's
+    gateway adds X-Litellm-Key-Spend and X-Litellm-Key-Max-Budget to every reply. {} when the reply had neither."""
+    return dict(getattr(_SEEN, "spend", None) or {})
+
+
+def _note_spend(h) -> None:
+    def num(name):
+        try:
+            v = h.get(name) if h is not None else None
+            return round(float(v), 4) if v not in (None, "", "None") else None
+        except (TypeError, ValueError, AttributeError):
+            return None
+    sp, mx = num("x-litellm-key-spend"), num("x-litellm-key-max-budget")
+    _SEEN.spend = {"spent": sp, "budget": mx} if sp is not None or mx is not None else {}
+
+
 def _get(url: str, headers: dict, timeout: float = 15.0, body: dict | None = None):
     """(status, parsed JSON or None, error kind). error kind: "" | "refused" | "timeout". With `body`: a JSON POST."""
+    _SEEN.spend = {}
     hdr = {"User-Agent": "Meshpool", "Accept": "application/json", **headers}
     if body is not None:
         hdr["Content-Type"] = "application/json"
@@ -147,6 +168,7 @@ def _get(url: str, headers: dict, timeout: float = 15.0, body: dict | None = Non
         with EP.urlopen(req, timeout, refuse_redirects=True) as r:
             raw = r.read(4_000_000)
             status = r.status
+            _note_spend(getattr(r, "headers", None))
     except urllib.error.HTTPError as e:
         raw, status = e.read(200_000), e.code
     except (socket.timeout, TimeoutError):

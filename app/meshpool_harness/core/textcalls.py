@@ -534,4 +534,4 @@ def malformed_reply(text: str) -> bool:
     return bool(strong) and len(machine) * 2 >= len(lines) and not words
 
 
-MALFORMED_NUDGE = "[Meshpool] Your last message was a command, not an answer. Answer the user in plain words."
+MALFORMED_NUDGE = "[meshpool] Your last message was a command, not an answer. Answer the user in plain words."

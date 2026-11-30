@@ -425,7 +425,7 @@ def project_block(project_id: str, task: str = "", exclude=()) -> str:
 # U-C4 (0.0.21 audit): the hidden block a message carries after "\n\n\u200b" ("Today is Sunday 29 November 2026, 19:09
 # local time ...", the rules, memory) is context for the model, never part of an answer. A model that echoes the
 # message (the test kit's mock did) put it in the visible reply. strip_hidden() takes it out of what is shown.
-_HIDDEN_AT = re.compile(r"\n*\u200b(?=Today is |\[Meshpool\]|\[Session start hook\]|\(From the connected app)|\n\n\u200b")
+_HIDDEN_AT = re.compile(r"\n*\u200b(?=Today is |\[[Mm]eshpool\]|\[Session start hook\]|\(From the connected app)|\n\n\u200b")
 _DATE_LINE = re.compile(r"(?m)^[ \t>*_]*Today is (?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} "
                         r"[A-Z][a-z]+ \d{4}(?:, \d{1,2}:\d{2} local time \(UTC[+-]\d{2}:\d{2}\))?\.[ \t*_]*$")
 
@@ -439,7 +439,7 @@ def _block_starts() -> tuple:
 
 def strip_hidden(text: str) -> str:
     """text without an echo of the hidden context block: everything from its marker (a zero-width space before
-    "Today is", "[Meshpool]" ...), or from an injected date line that the block's rules follow. A reply that only
+    "Today is", "[meshpool]" ...), or from an injected date line that the block's rules follow. A reply that only
     states the date ("Today is Sunday 29 November 2026.") is an answer and is kept."""
     t = str(text or "")
     m = _HIDDEN_AT.search(t)
@@ -451,6 +451,30 @@ def strip_hidden(text: str) -> str:
             t = t[:m.start()].rstrip()
             break
     return t
+
+
+_NOTE_LINE = re.compile(r"^[ \t>*_\"'\u201c\u2018\u200b]*\[[Mm]eshpool\]")
+
+
+def strip_notes(text: str) -> str:
+    """N5 (0.0.23 audit): text without a meshpool note the model quoted back ("[meshpool] Every tool call in this turn
+    failed ..."). A note is the paragraph from a line that starts with "[meshpool]" to the next blank line. Code blocks
+    are left as they are (a log line there is the user's data)."""
+    t = str(text or "")
+    if "eshpool]" not in t:
+        return t
+    out, skip, fence, cut = [], False, False, False
+    for line in t.split("\n"):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence, skip = not fence, False
+        elif not fence and _NOTE_LINE.match(line):
+            skip = cut = True
+            continue
+        elif skip:
+            skip = bool(line.strip())
+            continue
+        out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() if cut else t
 
 
 def context_block(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,

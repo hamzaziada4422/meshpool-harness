@@ -5,6 +5,8 @@
 
 // The three things a chat may do without asking. The keys are what the server stores; the words are for people.
 const MODE_NAME = {ask: "Ask", edits: "Accept edits", auto: "Full access"};
+// U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
+const MODE_TIP = {ask: "Ask: asks before it deletes, goes online or leaves the folder", edits: "Accept edits: edits files here without asking; commands still ask", auto: "Full access: edits files and runs commands without asking. Risky commands still ask."};
 
 /* ---------- a searchable list in a popover: project, environment and repository selectors ---------- */
 // groups: [{label, items: [{id, label, desc, icon, check, note, fn}]}], footer: same item shape. Arrow keys, Enter, Esc.
@@ -179,10 +181,10 @@ function renderSel() {
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
   let left = "";
-  if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
-  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
+  if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="The project the next chat goes into" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
+  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="The folder it works in" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="The repository it works on" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
   else left = `<span class="disc">Answers can be wrong. Check what matters.</span>`;
-  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(label)}, effort: ${esc(eff)}" data-tip="Model, and how hard it thinks (effort: ${esc(eff)})" data-tip-pos="above"><span class="lbl">${esc(label)}</span><em>${esc(eff)}</em>${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="Permissions: ${esc(perm)}" data-tip="Permissions: what it may do without asking (${esc(perm)})" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
+  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(label)}, effort: ${esc(eff)}" data-tip="Model, and how hard it thinks (effort: ${esc(eff)})" data-tip-pos="above"><span class="lbl">${esc(label)}</span><em>${esc(eff)}</em>${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="Permissions: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;

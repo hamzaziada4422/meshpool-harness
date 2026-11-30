@@ -53,6 +53,7 @@ class ModelCaps:
     schema_subset: bool = False       # accepts only a simple subset of JSON schema in tools
     max_tokens_param: str = ""        # "max_completion_tokens" when max_tokens is refused
     first_byte_s: float = 0.0         # slowest observed time to the first reply byte (local servers load models)
+    late_system: bool = False         # takes a system message mid-conversation (OpenAI): meshpool's notes go as one
     source: dict = field(default_factory=dict)       # field -> where it came from (for docs and debugging)
 
     def effort(self, lane: str = "task", override: str = "") -> str:
@@ -90,6 +91,30 @@ def _hints() -> list[dict]:
         if rows is not None:
             return rows
     return []
+
+
+def _name_rows(raw: bytes):
+    try:
+        d = json.loads(raw.decode("utf-8"))
+        n = d.get("names")
+        return {str(k).lower(): str(v) for k, v in n.items() if isinstance(v, str) and v.strip()} if isinstance(n, dict) else {}
+    except (ValueError, AttributeError):
+        return None
+
+
+def display_name(model: str) -> str:
+    """The name a person reads for a model id ("meshpool-fast" -> "meshpool fast", "gpt-6.1-terra" -> "GPT 6.1
+    Terra"), from model_hints.json "names" (the data folder's copy first); "" when the table has none."""
+    from meshpool_harness import config as C
+    from meshpool_harness import fsio
+    bare = _bare(model or "").strip()
+    keys = [bare.lower(), bare.rsplit("/", 1)[-1].lower()]
+    for p in (C.home() / "model_hints.json", C.APP / "defaults" / "model_hints.json"):
+        names = fsio.parse_cached(p, _name_rows, "model-names")
+        for k in keys:
+            if names and k in names:
+                return names[k]
+    return ""
 
 
 def _host(base: str) -> str:
@@ -267,7 +292,7 @@ def resolve(base: str, model: str, profile: dict | None = None) -> ModelCaps:
     # 1. conservative defaults (above), then the name-pattern table
     for row in _hints():
         if re.search(row["match"], bare.lower()):
-            for f in ("reasoning", "parallel_tools", "reliability", "max_output", "keep_reasoning"):
+            for f in ("reasoning", "parallel_tools", "reliability", "max_output", "keep_reasoning", "late_system"):
                 if f in row:
                     put(f, row[f], "name")
             if "efforts" in row:
@@ -284,6 +309,8 @@ def resolve(base: str, model: str, profile: dict | None = None) -> ModelCaps:
     elif _local(base):
         put("cache", "none", "host")                 # Ollama, LM Studio, llama.cpp: no server-side prompt cache
         put("reliability", "low", "host")
+    if c.late_system and (h.endswith("anthropic.com") or _local(base)):
+        put("late_system", False, "host")           # the Messages API and local chat templates want one leading system
     # a reasoning parameter is only sent to endpoints that define it (a local server may not)
     if c.reasoning == "effort" and _local(base):
         put("reasoning", "none", "host")

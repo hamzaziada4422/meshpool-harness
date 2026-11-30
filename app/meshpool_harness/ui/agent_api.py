@@ -1072,6 +1072,11 @@ class Session:
             clean = _AS.strip_hidden(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
+        if t == "assistant" and "eshpool]" in str(ev.get("text") or ""):
+            from meshpool_harness import assistant as _AS     # N5: nor a meshpool note the model quoted back
+            clean = _AS.strip_notes(str(ev["text"]))
+            if clean != ev["text"]:
+                ev = dict(ev, text=clean)
         if t == "assistant" and "<" in str(ev.get("text") or ""):
             # tool markup the model wrote as text (Maya, round 3: "<invoke_placeholder> </invoke_placeholder>" three
             # times in a reply, kept in the transcript): never shown, never saved as the reply
@@ -1503,7 +1508,7 @@ class Session:
             raise ValueError("That style does not exist any more.")
         write_meta(self.id, style=style_id or ST.NORMAL)
 
-    _STOPPED_NOTE = ("\n\n\u200b[Meshpool] I stopped your previous request. Do not continue it; "
+    _STOPPED_NOTE = ("\n\n\u200b[meshpool] I stopped your previous request. Do not continue it; "
                      "answer this message instead.")
 
     def send(self, text: str, images: list | None = None, interrupt: bool = False, files: list | None = None) -> dict:
@@ -2009,12 +2014,11 @@ class Session:
         if all_failed:
             # B9: the answer must not look like success over steps that all failed. The page puts a warning on the
             # answer and opens the steps; the done check below says it instead of "all good".
+            # U2 (0.0.23 audit): said once, by this warning; no "Checked · none of the steps worked" line as well.
             n = all_failed
-            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked"})
-            self.emit({"type": "checks_line", "warn": True, "text": "Checked · none of the steps worked",
+            self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked",
                        "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
-                                   "answer says was done did not happen. Open the steps to see what went wrong."),
-                       "items": []})
+                                   "answer says was done did not happen. The steps above show what went wrong.")})
         if run:
             try:
                 from meshpool_harness import checks as CK

@@ -751,7 +751,7 @@ def test_a_call_that_runs_resets_the_refusal_count(tmp_path, monkeypatch):
     monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: "[exit 0]\nok")
     a._guarded_tool({"function": {"name": "shell", "arguments": "{}"}}, g)
     assert g["rseq"] == 0
-    monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: "[Meshpool] Not run: you already ran this")
+    monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: "[meshpool] Not run: you already ran this")
     a._guarded_tool({"function": {"name": "shell", "arguments": "{}"}}, g)
     assert g["rseq"] == 1
 
@@ -799,7 +799,7 @@ def test_a_success_or_a_changed_file_resets_the_failure_count(tmp_path, monkeypa
     monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: "[exit 0]\nok")
     a._guarded_tool({"function": {"name": "shell", "arguments": "{}"}}, g)
     assert g["fseq"] == 0 and a._failure_escalation(g) == ""
-    monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: "[Meshpool] Not run: repeat")
+    monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: "[meshpool] Not run: repeat")
     g["fseq"] = 2
     a._guarded_tool({"function": {"name": "shell", "arguments": "{}"}}, g)
     assert g["fseq"] == 2                                   # a refusal is counted by the refusal guard, not here
@@ -859,7 +859,7 @@ def test_rewriting_one_scratch_check_three_times_without_a_project_change_gets_a
         cmd = {"command": ["bash", "-lc", "cat > /tmp/check.py <<'EOF'\n" + body + "\nEOF\npython /tmp/check.py"]}
         return a._guarded_tool({"function": {"name": "shell", "arguments": json.dumps(cmd)}}, g)
     outs = [write(f"assert f({i})") for i in range(4)]
-    assert "[Meshpool] You have written /tmp/check.py 3 times" in outs[2]
+    assert "[meshpool] You have written /tmp/check.py 3 times" in outs[2]
     assert "written /tmp/check.py" not in outs[0] + outs[1] + outs[3]          # said once
     a.ws.edits = (a.ws.edits or 0) + 1                                            # a project edit resets the count
     assert "written" not in write("x") + write("y")

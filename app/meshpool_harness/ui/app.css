@@ -877,7 +877,9 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .hintline .working .wt{max-width:none;flex:0 1 auto;min-width:0}
 .hintline .working .el{flex:none}
 .composer-wrap{position:relative}
-.jumpdown{left:50%;right:auto;transform:translateX(-50%);bottom:calc(100% + 8px)}
+.jumpdown{left:50%;right:auto;transform:translateX(-50%);bottom:calc(100% + 8px);padding:8px 16px}
+/* N6: while "Jump to latest" shows, the transcript fades out under it, so the pill sits on a clear band, not on text */
+.composer-wrap.jd-on::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:52px;z-index:4;pointer-events:none;background:linear-gradient(to bottom,transparent,var(--bg) 45%)}
 #pgSteps.live{min-height:136px}#pgFiles{min-height:52px}
 
 /* the plan, and quiet transcript notes */
@@ -924,7 +926,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 @media (hover:none){.th .end .tm{opacity:0}.th .end .more{opacity:1;pointer-events:auto}}
 
 /* tooltips */
-.tip{position:fixed;z-index:90;pointer-events:none;background:var(--ink);color:var(--bg);font-size:var(--fs-xs);line-height:1.3;padding:4px 8px;border-radius:var(--r-s);display:flex;align-items:center;gap:8px;white-space:nowrap;max-width:min(320px,calc(100vw - 16px));opacity:0;transition:opacity var(--t-fast) var(--ease);box-shadow:var(--shadow)}
+.tip{position:fixed;z-index:90;pointer-events:none;background:var(--ink);color:var(--bg);font-size:var(--fs-xs);line-height:1.3;padding:4px 8px;border-radius:var(--r-s);display:flex;align-items:center;gap:8px;white-space:normal;width:max-content;max-width:min(340px,calc(100vw - 16px));opacity:0;transition:opacity var(--t-fast) var(--ease);box-shadow:var(--shadow)}
 .tip.on{opacity:1}
 .tip kbd{font:inherit;font-size:var(--fs-xs);opacity:.7;border:1px solid color-mix(in srgb,var(--bg) 35%,transparent);border-radius:4px;padding:0 4px}
 

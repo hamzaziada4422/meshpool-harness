@@ -362,7 +362,7 @@ def test_hidden_notes_do_not_switch_on_office_or_browser_tools(tmp_path, monkeyp
     a = Agent(str(tmp_path), mode="auto", emit=lambda e: None)
     a._post = lambda base, key, body, stream: ({"choices": [{"message": {"role": "assistant", "content": "ok"},
                                                  "finish_reason": "stop"}], "usage": {}}, True)
-    a.send("Fix the bug in calc.py" + CAP.SEP + "[Meshpool] Office files (.docx, .xlsx, .pptx) are made with ...")
+    a.send("Fix the bug in calc.py" + CAP.SEP + "[meshpool] Office files (.docx, .xlsx, .pptx) are made with ...")
     assert not a.office_on and not a.browser_on
     a.send("Make report.docx from notes.txt")
     assert a.office_on

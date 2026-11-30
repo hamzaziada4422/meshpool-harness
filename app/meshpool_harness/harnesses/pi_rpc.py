@@ -866,7 +866,7 @@ class PiAgent:
                         break
                     self._done.clear()
                     self._request({"type": "prompt", "message": (
-                        "[Meshpool] Your process stopped unexpectedly in the middle of this task. Carry on from "
+                        "[meshpool] Your process stopped unexpectedly in the middle of this task. Carry on from "
                         "where you left off; do not redo steps that are already done.")}, timeout=120)
                     continue
                 if self._stop and time.time() - getattr(self, "_stop_t", 1e18) > 3:
@@ -942,7 +942,7 @@ class PiAgent:
         if held:
             body = _ADDED + "\n\n".join(t for t, _ in held)
         else:                                  # Pi holds them and reads them with the next prompt
-            body = "[Meshpool] Answer the message I added while you were working."
+            body = "[meshpool] Answer the message I added while you were working."
         self.send(body, [im for _, ims in held for im in (ims or [])] or None, _show=False)
 
     def stop(self):

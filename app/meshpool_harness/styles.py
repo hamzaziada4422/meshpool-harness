@@ -187,7 +187,7 @@ def note(chat_style: str | None) -> str:
     ins = (s.get("instruction") or "").strip()
     if not ins:
         return ""
-    return (f"{SEP}[Meshpool] Writing style for your replies: {s['name']}. {ins} This only changes how you write; "
+    return (f"{SEP}[meshpool] Writing style for your replies: {s['name']}. {ins} This only changes how you write; "
             "it never overrides what the user asked for or any other instruction.")
 
 

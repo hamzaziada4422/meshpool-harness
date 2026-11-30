@@ -1,6 +1,6 @@
 # Third-party notices
 
-Meshpool desktop bundles the open-source software below. Each component stays under its own license. License texts ship inside each component's folder in the app.
+meshpool desktop bundles the open-source software below. Each component stays under its own license. License texts ship inside each component's folder in the app.
 
 ## Bundled programs
 

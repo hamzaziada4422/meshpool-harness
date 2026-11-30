@@ -278,6 +278,27 @@ def _host_table(host: str) -> dict:
     return hosts.get(host.lower(), {})
 
 
+def list_price(model: str) -> dict | None:
+    """The lab's own list price of a model (USD per 1M tokens), from the table's ``models``; None when the table has
+    none. meshpool's own routers are in the table at their rate card price, marked ``"list": false``: they have no
+    lab list price, so they are never compared with one (U6)."""
+    v = _match(_table(), model)
+    if not v or v.get("list") is False:
+        return None
+    return _mk("list", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"))
+
+
+def saved_vs_list(model: str, norm: dict, base: str = "") -> float | None:
+    """U6: what the call would have cost more at the lab's list price than at the price it was billed, in USD. Only
+    fresh input and output tokens count (the rate card has no cache prices, so no saving is claimed on them). None
+    when either price is unknown. Negative when the gateway's price is above the list price."""
+    lp, p = list_price(model), price_for(model, base)
+    if lp is None or p["in"] is None or p["out"] is None:
+        return None
+    fresh = max(0, _n(norm.get("in")) - _n(norm.get("cached")) - _n(norm.get("cache_write")))
+    return (fresh * (lp["in"] - p["in"]) + _n(norm.get("out")) * (lp["out"] - p["out"])) / 1e6
+
+
 def _mk(src: str, pin: Any, pout: Any, pc: Any = None, pw: Any = None) -> dict | None:
     i, o = _num(pin), _num(pout)
     if i is None or o is None:
@@ -525,6 +546,55 @@ def budget_cost(model: str, norm: dict, base: str = "") -> float:
     return _budget_from(cost_of(model, norm, base)[0], norm)
 
 
+# ---------------------------------------------------------------- the key's own spend (N3)
+#
+# meshpool's gateway adds X-Litellm-Key-Spend to every reply: the key's running total in USD. It is not a per-call
+# cost. Measured on llm.meshpool.ai (30 Nov 2026): three calls in a row carried the same value, and a later call carried
+# a lower value than an earlier one (the gateway's replicas cache the total and update it late). So the difference
+# between two calls is not the price of one, even when calls do not overlap: call costs come from the price table, and
+# the header is only kept on the record, to set each day's ledger cost beside what the key itself was charged.
+
+def key_spend_of(headers) -> float | None:
+    """The key's running spend from a reply's headers, or None."""
+    try:
+        v = headers.get("x-litellm-key-spend") if headers is not None else None
+    except (AttributeError, TypeError):
+        return None
+    return _num(v) if v not in (None, "", "None") else None
+
+
+def key_id(key: str) -> str:
+    """A short fingerprint of the key, so spends of two different keys are never subtracted. Not the key."""
+    return hashlib.sha256(str(key or "").encode("utf-8", "replace")).hexdigest()[:10] if key else ""
+
+
+def key_spend_extra(resp: Any, key: str) -> dict | None:
+    """The record fields for a reply's key spend (taken off the reply), or None."""
+    ks = resp.pop("_key_spend", None) if isinstance(resp, dict) else None
+    return {"key_spend": ks, "key_id": key_id(key)} if ks is not None else None
+
+
+def key_cost_by_day(records) -> dict:
+    """{day: USD} the key's own spend grew by over each local day, read from the key_spend the gateway reported on
+    this computer's calls (all of the key's use counts, on any device). A day needs a reading from an earlier day of
+    the same key, or two of its own; a total that went down (a stale replica) is skipped."""
+    rows = sorted((float(r.get("ts") or 0), str(r.get("key_id") or ""), _num(r.get("key_spend")))
+                  for r in records if isinstance(r, dict) and _num(r.get("key_spend")) is not None)
+    top: dict[str, float] = {}                         # key -> highest total seen so far
+    per: dict[tuple, list] = {}                        # (day, key) -> [highest total before the day, highest in it]
+    days: dict[str, list] = {}                         # day -> each key's growth that day
+    for ts, kid, v in rows:
+        day = time.strftime("%Y-%m-%d", time.localtime(ts))
+        k = (day, kid)
+        if k not in per:
+            per[k] = [top.get(kid, v), v]
+        per[k][1] = max(per[k][1], v)
+        top[kid] = max(top.get(kid, v), v)
+    for (day, _kid), (a, b) in per.items():
+        days.setdefault(day, []).append(max(0.0, b - a))
+    return {d: round(sum(v), 6) for d, v in days.items()}
+
+
 # ---------------------------------------------------------------- tasks
 
 _TASKS: dict[tuple[str, str], "Task"] = {}
@@ -540,7 +610,7 @@ def _safe(s: str, n: int = 60) -> str:
 
 def _empty_bucket() -> dict:
     return {"in": 0, "cached": 0, "cache_write": 0, "out": 0, "reasoning": 0, "calls": 0, "cost": 0.0,
-            "unpriced_calls": 0, "unreported_calls": 0}
+            "unpriced_calls": 0, "unreported_calls": 0, "saved": 0.0, "list_calls": 0}
 
 
 def _add(b: dict, r: dict) -> None:
@@ -551,6 +621,10 @@ def _add(b: dict, r: dict) -> None:
         b["unpriced_calls"] += 1
     else:
         b["cost"] += float(r["cost"])
+    sv = r.get("saved")
+    if isinstance(sv, (int, float)) and math.isfinite(sv) and r.get("cost") is not None:
+        b["saved"] = b.get("saved", 0.0) + float(sv)       # U6: calls that have a list price to compare with
+        b["list_calls"] = b.get("list_calls", 0) + 1
     if not r.get("reported"):
         b["unreported_calls"] += 1
 
@@ -988,6 +1062,10 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
                "in": norm["in"], "cached": norm["cached"], "cache_write": norm["cache_write"], "out": norm["out"],
                "reasoning": norm["reasoning"], "reported": bool(norm["reported"]), "est": est, "cost": cost,
                "budget_cost": _budget_from(cost, norm), "price_src": src, "pid": os.getpid()}
+        if cost is not None:
+            sv = saved_vs_list(model, norm, base)
+            if sv is not None:
+                rec["saved"] = round(sv, 9)
         if extra:
             rec.update(extra)
         chain = task.chain() if task else []

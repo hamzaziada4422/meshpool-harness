@@ -261,7 +261,8 @@ def test_a_reply_without_usage_is_charged_as_an_estimate(env):
 
 
 def test_the_gateway_host_price_comes_before_the_list_price():
-    assert usage.price_for(MODEL, "https://llm.meshpool.ai/v1")["in"] == pytest.approx(0.15 * 2.19, rel=0.01)
+    # meshpool's published rate card (catalog 2026-11-12.1); the 0.0.16 measurement was 2.19 times the list price
+    assert usage.price_for(MODEL, "https://llm.meshpool.ai/v1")["in"] == pytest.approx(0.27)
     assert usage.price_for(MODEL, "https://other.example/v1")["in"] == 0.15
     assert usage.price_for(MODEL)["in"] == 0.15
 

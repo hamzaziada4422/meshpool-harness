@@ -406,9 +406,9 @@ def for_attachments(root, question: str, see: bool, cap: int = CAP) -> tuple[str
         text = str(text or "").strip()
         if not text:
             continue
-        more = ("\n[Meshpool] The text above is cut here. Read the rest with read_document." if len(text) >= TEXT_CAP
+        more = ("\n[meshpool] The text above is cut here. Read the rest with read_document." if len(text) >= TEXT_CAP
                 else "")
-        parts.append(f"[Meshpool] The text of the attached file {d.name}:\n{text}{more}")
+        parts.append(f"[meshpool] The text of the attached file {d.name}:\n{text}{more}")
     note_, images = for_question(root, [], question, see, cap, force=True)
     return "\n\n".join(parts + ([note_] if note_ else [])), images
 
@@ -440,4 +440,4 @@ def for_question(root, messages: list, question: str, see: bool, cap: int = CAP,
     if not notes:
         return "", []
     head = "The attached file has figures." if force else "The user asks about a chart or figure."
-    return f"[Meshpool] {head}\n" + "\n\n".join(notes), images[:cap]
+    return f"[meshpool] {head}\n" + "\n\n".join(notes), images[:cap]

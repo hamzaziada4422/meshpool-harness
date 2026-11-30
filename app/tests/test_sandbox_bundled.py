@@ -1,5 +1,5 @@
 """Linux without the distribution's bubblewrap (first-hour run, 0.0.18): in Ask mode every command asked, and the only
-word on why was "[Meshpool] The command sandbox needs bubblewrap (install the bwrap package)" in the server log.
+word on why was "[meshpool] The command sandbox needs bubblewrap (install the bwrap package)" in the server log.
 
 The Linux app now carries its own bubblewrap (static, built by packaging/linux/build_bwrap.sh into vendor/bwrap), used
 when the system has none that starts. bubblewrap needs unprivileged user namespaces; where the kernel (or AppArmor)

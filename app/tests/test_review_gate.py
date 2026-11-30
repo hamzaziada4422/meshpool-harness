@@ -60,7 +60,7 @@ def test_lgtm_ends_the_turn_after_one_review(tmp_path):
 def test_findings_are_injected_and_the_turn_continues(tmp_path):
     a, out, rev, _ = _run(tmp_path, "1. f(-1) must raise ValueError; it returns 1.")
     users = [m["content"] for m in a.messages if m.get("role") == "user"]
-    assert any(u.startswith("[Meshpool] A second reviewer") and "f(-1)" in u for u in users)
+    assert any(u.startswith("[meshpool] A second reviewer") and "f(-1)" in u for u in users)
     assert out == "checked, nothing real" and len(rev) == 1       # once per request
 
 

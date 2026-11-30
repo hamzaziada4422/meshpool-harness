@@ -347,7 +347,7 @@ def test_failing_command_and_the_loop_guard(tmp_path, monkeypatch):
                                                                           {"role": "assistant", "content": "ok"}])
     a.send("go")
     outs = _outs(a)
-    assert outs[0].endswith("Output:\nx\n") and outs[2].startswith("[Meshpool] Not run: you already made this call")
+    assert outs[0].endswith("Output:\nx\n") and outs[2].startswith("[meshpool] Not run: you already made this call")
     assert "what the command printed" in outs[2]
     assert "Process exited with code 3" in outs[-1]
     assert a.trace[-1]["tool"] == "exec_command" and a.trace[-1]["ok"] is False

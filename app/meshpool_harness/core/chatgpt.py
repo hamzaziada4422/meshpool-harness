@@ -374,11 +374,15 @@ def _parts(content) -> list | str:
 
 
 def to_request(body: dict, model: str) -> dict:
-    """A chat-completions request -> the ChatGPT Codex Responses request. System messages become `instructions`
-    (the endpoint rejects system items); output limits and temperature are not accepted there."""
+    """A chat-completions request -> the ChatGPT Codex Responses request. The leading system messages become
+    `instructions` (the endpoint rejects system items) and a later one a developer item in its place; output limits and
+    temperature are not accepted there."""
     instructions, items = [], []
     for m in body.get("messages", []):
         role = m.get("role")
+        if role == "system" and items:                 # a note mid-conversation (compat.notes_as_system): in place
+            items.append({"type": "message", "role": "developer", "content": _parts(m.get("content"))})
+            continue
         if role == "system":
             instructions.append(m["content"] if isinstance(m.get("content"), str) else json.dumps(m.get("content")))
             continue

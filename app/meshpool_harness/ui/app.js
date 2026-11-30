@@ -102,7 +102,12 @@ function modelLabel(id, list) {                 // the pretty name; where it com
   return twins.length > 1 ? `${label} ${twins.findIndex(m => (m.id || m) === id) + 1}` : label;
 }
 function modelName(id) {
-  const known = {deepseek: "DeepSeek", gpt: "GPT", qwen: "Qwen", glm: "GLM", kimi: "Kimi", llama: "Llama", mistral: "Mistral", grok: "Grok", openai: "OpenAI", minimax: "MiniMax"};
+  // N3: the name the server's table gives the model ("meshpool fast", "GPT 6.1 Terra"), else one made from the id
+  let row = null; try { row = ((S.models && S.models.models) || []).find(m => m.id === id || m.id === bareModel(id)); } catch (_) { /* before the state exists */ }
+  if (row && row.display) return row.display;
+  const b = bareModel(id).split("/").pop();
+  if (/^meshpool[-_ ]/i.test(b)) return b.toLowerCase().replace(/[-_ ]+/g, " ");     // meshpool's own routers: lowercase
+  const known = {deepseek: "DeepSeek", gpt: "GPT", qwen: "Qwen", glm: "GLM", kimi: "Kimi", llama: "Llama", mistral: "Mistral", grok: "Grok", openai: "OpenAI", minimax: "MiniMax", oss: "OSS"};
   return bareModel(id).split("/").pop().split(/[-_ ]+/).map(w => known[w.toLowerCase()] || (/^v?\d/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(" ").replace(/(\d) (?=\d)/g, "$1.");
 }
 // The check's own sentence (settings_api / core/endpoint.explain) already names the cause, the service's words and what
@@ -229,11 +234,14 @@ function errHtml(e, detail) {
   return esc(msg) + (more ? ` <details class="notedet"><summary>Details</summary><div>${esc(more).replace(/\n/g, "<br>")}</div></details>` : "");
 }
 // "1 skill could not be read: name", with why under Details. Skills, and the Plugins page's skills tab (B2).
+// N8: a skill that is used although its front matter is not valid YAML (read line by line) is named too.
 function skillProblemsHtml(list) {
-  const pb = list || [];
-  if (!pb.length) return "";
-  const head = `${pb.length} skill${pb.length > 1 ? "s" : ""} could not be read: ${pb.map(p => p.name).join(", ")}. Chats work without ${pb.length > 1 ? "them" : "it"}. Fix or remove ${pb.length > 1 ? "their" : "its"} SKILL.md.`;
-  return errHtml(head, pb.map(p => `${p.path}: ${p.reason}${p.detail ? " (" + p.detail + ")" : ""}`).join("\n"));
+  const all = list || [], pb = all.filter(p => !p.loaded), lb = all.filter(p => p.loaded);
+  if (!all.length) return "";
+  const s = n => n > 1 ? "s" : "";
+  const head = [pb.length ? `${pb.length} skill${s(pb.length)} could not be read: ${pb.map(p => p.name).join(", ")}. Chats work without ${pb.length > 1 ? "them" : "it"}. Fix or remove ${pb.length > 1 ? "their" : "its"} SKILL.md.` : "",
+    lb.length ? `${lb.length} skill${s(lb.length)} ${lb.length > 1 ? "have" : "has"} front matter that is not valid YAML: ${lb.map(p => p.name).join(", ")}. meshpool read ${lb.length > 1 ? "them" : "it"} line by line. Fix ${lb.length > 1 ? "their" : "its"} SKILL.md.` : ""].filter(Boolean).join(" ");
+  return errHtml(head, all.map(p => `${p.path}: ${p.reason}${p.detail ? " (" + p.detail + ")" : ""}`).join("\n"));
 }
 // Shorten at a word boundary with an ellipsis (the full text stays in the tooltip).
 function clip(s, n) { if (s.length <= n) return s; const c = s.slice(0, n); const i = c.lastIndexOf(" "); return (i > n * 0.6 ? c.slice(0, i) : c).replace(/[,;:.]$/, "") + "…"; }
@@ -1583,7 +1591,9 @@ function setupScroll() {
   const conv = $("#conv"), col = $("#col");
   const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: "Jump to latest", type: "button"});
   // Just above the composer (its wrapper is the anchor), so it never sits on the model name or the composer's buttons.
-  ($(".composer-wrap") || conv.parentElement).appendChild(jd);
+  const jwrap = $(".composer-wrap") || conv.parentElement; jwrap.appendChild(jd);
+  // N6: the band behind the pill shows with it, wherever it is shown or hidden from
+  if (window.MutationObserver) new MutationObserver(() => jwrap.classList.toggle("jd-on", !jd.hidden)).observe(jd, {attributes: true, attributeFilter: ["hidden"]});
   jd.onclick = () => { S.pinned = true; conv.scrollTop = conv.scrollHeight; jd.hidden = true; $("#input")?.focus({preventScroll: true}); };
   conv.addEventListener("scroll", () => {
     const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
@@ -1818,7 +1828,8 @@ function groupFails(g) {
 function bumpGroup(g, done) {
   if (done) g.dataset.done = "1";
   const n = $$(".tool", g).length; const fails = groupFails(g);
-  $(".wl", g).textContent = g.dataset.allbad ? (n === 1 ? "1 step, it did not work" : `${n} steps, none worked`) : `${n} step${n === 1 ? "" : "s"}${fails ? `, ${fails} had a problem` : ""}`;
+  // U2: when every step failed, the warning on the answer says so once; the open steps show each failure
+  $(".wl", g).textContent = `${n} step${n === 1 ? "" : "s"}${fails && !g.dataset.allbad ? `, ${fails} had a problem` : ""}`;
   if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
 }
 // B9: every step of the turn failed. The answer gets a warning above it ("None of the steps worked") and the turn's
@@ -1831,6 +1842,7 @@ function stepsFailed(cur, ev) {
     if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
       const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
       w.innerHTML = `${ICON.warn}<span>${esc(ev.text || "None of the steps worked")}</span>`;
+      if (ev.summary) w.title = ev.summary;
       n.before(w); n.classList.add("allbad");
     }
   }
@@ -1840,7 +1852,20 @@ const GOAL_NEXT = "Continue working toward the goal.";
 const RESUME_NEXT = "Continue where you left off.";
 // U-C4: the hidden context a message carries after a zero-width space ("Today is ...", the rules) is never shown,
 // even when a model echoes it into its reply (the server strips it from the saved reply too: assistant.strip_hidden).
-const hideCtx = t => String(t || "").replace(/\n*\u200b(?:Today is |\[Meshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, "");
+// N5: a meshpool note the model quoted back ("[meshpool] Every tool call in this turn failed ...") is not shown: the
+// paragraph from a line that starts with it, outside code blocks (assistant.strip_notes on the server does the same)
+function stripNotes(t) {
+  t = String(t || ""); if (!/eshpool\]/.test(t)) return t;
+  let fence = false, skip = false, cut = false; const out = [];
+  for (const line of t.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; skip = false; }
+    else if (!fence && /^[ \t>*_"'\u201c\u2018\u200b]*\[[Mm]eshpool\]/.test(line)) { skip = cut = true; continue; }
+    else if (skip) { skip = !!line.trim(); continue; }
+    out.push(line);
+  }
+  return cut ? out.join("\n").replace(/\n{3,}/g, "\n\n").trim() : t;
+}
+const hideCtx = t => stripNotes(String(t || "").replace(/\n*\u200b(?:Today is |\[[Mm]eshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, ""));
 const stripGoal = t => hideCtx(t).replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
 const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming/;   // old transcripts have no retry flag
 const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
@@ -3597,7 +3622,7 @@ async function renderSection(sec) {
     const srcRows = [...SRC.map(x => x[0]), "Other"].filter(n => bySrc[n]);
     const gw = (u.gateway || []).filter(g => g.inflight || g.waiting);
     b.innerHTML = `${close}<h3>Usage</h3><p class="lead">Every model call meshpool's own agents made on this computer, including the ones its tools, checks and sub-agents made. A cost shows only where the model's price is known.</p>
-      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div></div>
+      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div>${t.saved > 0 ? `<div id="usSaved" title="What the same calls would cost at the labs' own list prices, less what they cost. Only calls whose list price is known count."><b>${esc(usd(t.saved))}</b><span>Saved vs provider list</span></div>` : ""}</div>
       ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those are estimated.</p>` : ""}
       ${gw.map(g => `<p class="pnote">Model calls running: ${g.inflight} of ${g.limit} on ${esc(g.endpoint)}${g.waiting ? `, ${g.waiting} waiting` : ""}</p>`).join("")}
       <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td>${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
@@ -3712,7 +3737,8 @@ function showOnboarding() {
     const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = "Signed in."; return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
     setTimeout(tick, 3000);
   };
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o, {keyOk: prov === "meshpool"}); };
+  let spend = null;                                 // U4: what the key check's reply said the key has spent
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o, {keyOk: prov === "meshpool", spend}); };
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = "Sign in first."; return; }
@@ -3731,7 +3757,12 @@ function showOnboarding() {
     $("#oGo").disabled = true; res.className = "res"; res.textContent = "Checking your key…";
     try {
       const r = await post("/api/onboard", {provider: prov, key, base_url: values.MESHPOOL_BASE_URL, model: values.MH_MODEL || ""});   // one request: checks the key, and only a key that works is saved, with the provider
-      if (!r.ok) { res.className = "res bad"; res.textContent = connMsg(r.detail); $("#oGo").disabled = false; return; }
+      if (!r.ok) {
+        res.className = "res bad"; res.textContent = connMsg(r.detail);
+        // U4: a key with no credit left: say where to add it
+        if (r.no_credit && prov === "meshpool") res.insertAdjacentHTML("beforeend", ` <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a>`);
+        $("#oGo").disabled = false; return; }
+      spend = r.spend || null;
       store("harness_code", null); store("harness_cowork", null);
       await finish();
     } catch (e) { res.className = "res bad"; res.textContent = e.message; $("#oGo").disabled = false; }
@@ -3916,6 +3947,14 @@ async function importPanel(box, onDone) {
    Automation when an agent controls another app), and Settings, Permissions lists them (U-OB7). Importing from other
    apps is one optional link, not a step (U-OB9). opts.keyOk: a meshpool key was just accepted (U-OB3). */
 const SCOPE_LATER = "Add your own folders any time from the sidebar.";
+// U4: after the key check, what the gateway said about the key: what it has spent and its limit, when it said
+const keyEmpty = sp => !!(sp && sp.budget != null && sp.spent != null && sp.spent >= sp.budget);
+function keySpendLine(sp) {
+  if (!sp || (sp.spent == null && sp.budget == null)) return "Key accepted.";
+  if (keyEmpty(sp)) return `Key accepted, but it has used all of its ${fmtCost(sp.budget)} limit. Calls will fail until you add credit.`;
+  const spent = sp.spent != null ? `It has spent ${fmtCost(sp.spent)} so far` : "";
+  return `Key accepted. ${spent}${sp.budget != null ? `${spent ? ", of" : "Its limit is"} ${fmtCost(sp.budget)}${spent ? " allowed" : ""}` : ""}.`;
+}
 function permStep(host, opts = {}) {
   const o = host || Object.assign(document.createElement("div"), {className: "onb", id: "onb"});
   if (!host) { if ($("#onb")) return; document.body.appendChild(o); }
@@ -3929,7 +3968,7 @@ function permStep(host, opts = {}) {
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
     ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
-    ${opts.keyOk ? `<p class="credit" id="oKeyOk">Key accepted. <a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit or manage your account at meshpool.ai</a></p>` : ""}
+    ${opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? "Add credit at meshpool.ai" : "Add credit or manage your account at meshpool.ai"}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="Where meshpool can work">
       ${opt("later", "Start without a folder", "Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.")}
       ${opt("pick", "Folders I choose", "Add one or more folders now.")}

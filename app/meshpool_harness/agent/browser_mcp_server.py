@@ -637,7 +637,8 @@ def browser_screenshot(full_page: bool = False) -> list:
         B.settle()
         B._check_where()                                  # never a picture of a site the lists do not allow
         png = B.page.screenshot(full_page=bool(full_page), type="png")
-        out = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd()) / "Meshpool outputs" / "screenshots"
+        proj = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd())     # U1: lowercase, an older folder kept
+        out = (proj / "Meshpool outputs" if (proj / "Meshpool outputs").is_dir() else proj / "meshpool outputs") / "screenshots"
         try:
             out.mkdir(parents=True, exist_ok=True)
             f = out / f"browser-{time.strftime('%Y%m%d-%H%M%S')}.png"
@@ -793,7 +794,7 @@ TOOLS = {
     "browser_tabs": Tool(browser_tabs, "List open tabs, switch to one by index, or close one by index.",
                          {"switch_to": {"type": "integer"}, "close": {"type": "integer"}}),
     "browser_screenshot": Tool(browser_screenshot, "Take a screenshot of the page (saved in the project's "
-                               "Meshpool outputs folder). Useful to check layout or for models that can see images.",
+                               "meshpool outputs folder). Useful to check layout or for models that can see images.",
                                {"full_page": {"type": "boolean"}}),
     "browser_wait": Tool(browser_wait, "Wait a few seconds for the page to finish something, then describe it.",
                          {"seconds": {"type": "number"}}),

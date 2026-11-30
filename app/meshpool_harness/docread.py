@@ -34,7 +34,7 @@ def is_image(p: Path) -> bool:
 _SLOTS = threading.BoundedSemaphore(max(1, (os.cpu_count() or 2) // 2))
 PDF_PAGES = 80                           # pages read per call when the caller does not name pages
 _CACHE_MAX = 300                         # files kept in the cache folder
-_NOT_CACHED = ("Could not read", "meshpool cannot read", "[Meshpool] ")
+_NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
 READER_VERSION = 19
