@@ -88,6 +88,9 @@ def main():
                      *[x for p in platforms(arch, want) for x in ("--platform", p)]]
                 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", *where, str(wheels[0])],
                                check=True)
+                if target:                       # its commands and data files go where a native pip puts them
+                    from cross_install import settle
+                    settle(target, target.parents[2])
                 print(f"{name} {ver}: needed macOS {v[0]}.{v[1]}, now the macOS {show} build ({wheels[0].name})")
             else:
                 left.append(f"{name} {ver}: needs macOS {v[0]}.{v[1]}, no macOS {show} build of this version")

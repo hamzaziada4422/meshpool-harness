@@ -164,3 +164,27 @@ def test_the_chromium_download_uses_a_python_this_mac_can_run(monkeypatch, tmp_p
     with pytest.raises(Stop):
         fn(tmp_path / "app", plat)
     assert used == [str(exe) if host_runs_target else "/host/python3"]
+
+
+def test_settle_puts_data_files_and_headers_where_a_native_pip_does(tmp_path):
+    """The first cross-built app (run 46502136646) had Jupyter's kernel spec and nbconvert's templates in
+    site-packages/share and greenlet's header in site-packages/include: uv's --target puts them there, a native pip
+    puts them beside the runtime, where Jupyter looks. Compared with the native build of Nov 30, file by file."""
+    ci = _load("cross_install")
+    rt = tmp_path / "python"
+    site = rt / "lib" / "python3.12" / "site-packages"
+    for rel in ("share/jupyter/kernels/python3/kernel.json", "share/jupyter/nbconvert/templates/lab/index.html.j2",
+                "include/greenlet/greenlet.h", "etc/jupyter/nbconfig/x.json", ".lock", "numpy/__init__.py"):
+        (site / rel).parent.mkdir(parents=True, exist_ok=True)
+        (site / rel).write_text(rel)
+    (site / "bin").mkdir()
+    (site / "bin" / "jupyter").write_text("#!/host/python3\nprint(1)\n")
+    (rt / "share" / "jupyter" / "kernels" / "python3").mkdir(parents=True)
+    (rt / "share" / "jupyter" / "kernels" / "python3" / "kernel.json").write_text("old")       # replaced
+    moved = ci.settle(site, rt)
+    assert moved == {"bin": 1, "share": 2, "include": 1, "etc": 1}
+    assert (rt / "share/jupyter/kernels/python3/kernel.json").read_text() == "share/jupyter/kernels/python3/kernel.json"
+    assert (rt / "share/jupyter/nbconvert/templates/lab/index.html.j2").is_file()
+    assert (rt / "include/python3.12/greenlet/greenlet.h").is_file() and (rt / "etc/jupyter/nbconfig/x.json").is_file()
+    assert (rt / "bin" / "jupyter").read_text().startswith(f"#!{rt / 'bin' / 'python3'}\n")
+    assert sorted(p.name for p in site.iterdir()) == ["numpy"]                       # packages stay, the rest moved

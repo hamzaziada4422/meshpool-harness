@@ -11,9 +11,15 @@ needs on Apple silicon only, would be left out). MACOSX_DEPLOYMENT_TARGET picks 
 pure-Python package published only as source is built here, which is fine for any CPU; a compiled one would come out
 for this machine's CPU, and packaging/mac/check_arch.py stops the build on it.
 
-Commands that pip would have put in RUNTIME/bin (pytest, ruff, playwright ...) land in site-packages/bin with this
-machine's Python on their first line: they move to RUNTIME/bin and start RUNTIME/bin/python3, the same form a native
-pip writes, so packaging/build_all.py makes them relocatable like any other build.
+An install into a folder (--target) puts what pip would put beside the runtime into that folder instead, so settle()
+moves it where a native pip puts it (checked against the native build of Nov 30 2026):
+  site-packages/bin      -> RUNTIME/bin, and each command starts RUNTIME/bin/python3, the form a native pip writes, so
+                            packaging/build_all.py makes them relocatable like any other build
+  site-packages/share    -> RUNTIME/share (Jupyter's kernel spec, nbconvert's templates: without them notebook export
+                            fails)
+  site-packages/include  -> RUNTIME/include/python3.X (C headers, such as greenlet.h)
+  site-packages/etc      -> RUNTIME/etc
+and drops the installer's lock file.
 """
 from __future__ import annotations
 
@@ -54,6 +60,35 @@ def move_scripts(src: Path, dst: Path, python: Path) -> list[str]:
     return moved
 
 
+def merge(src: Path, dst: Path) -> int:
+    """Move everything under src into dst, replacing files of the same name; remove src. Returns the files moved."""
+    n = 0
+    if not src.is_dir():
+        return n
+    for f in sorted(src.rglob("*")):
+        if f.is_dir() and not f.is_symlink():
+            continue
+        target = dst / f.relative_to(src)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        shutil.move(str(f), str(target))
+        n += 1
+    shutil.rmtree(src)
+    return n
+
+
+def settle(site: Path, runtime: Path) -> dict[str, int]:
+    """Put what an install into site-packages left there where a native pip puts it (see the module notes)."""
+    version = site.parent.name                                   # python3.12
+    moved = {"bin": len(move_scripts(site / "bin", runtime / "bin", runtime / "bin" / "python3")),
+             "share": merge(site / "share", runtime / "share"),
+             "include": merge(site / "include", runtime / "include" / version),
+             "etc": merge(site / "etc", runtime / "etc")}
+    (site / ".lock").unlink(missing_ok=True)
+    return moved
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 4 or "--" not in argv:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
@@ -67,8 +102,8 @@ def main(argv: list[str]) -> int:
                  "built from source and the bytecode match the runtime")
     subprocess.run([sys.executable, "-m", "uv", "pip", "install", "--python", sys.executable, "--target", str(site),
                     "--python-platform", triple, "--python-version", version, *rest], check=True)
-    moved = move_scripts(site / "bin", runtime / "bin", runtime / "bin" / "python3")
-    print(f"cross_install: installed for {triple} into {site}; {len(moved)} commands moved to {runtime / 'bin'}")
+    moved = settle(site, runtime)
+    print(f"cross_install: installed for {triple} into {site}; moved beside the runtime: {moved}")
     return 0
 
 
