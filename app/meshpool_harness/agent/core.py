@@ -8033,7 +8033,9 @@ class Agent:
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
         if not followup:
             return ""
-        if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text):
+        if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text) and re.search(
+                r"\.save\(|writestr|\bzip\s+-\w*[urf]|ZipFile\([^)]*['\"][wa]['\"]", text):   # a write, not a read
+            # (a live run: reading the theme's colours with unzip and grep was refused as an edit)
             return ("Not run: the deck this chat built is changed with revise_slides, not by moving or recolouring its "
                     "shapes with python-pptx. Pass the user's words as the request; the engine rebuilds the slide in the "
                     "same layout family and checks it again.")

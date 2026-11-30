@@ -382,6 +382,20 @@ def tiers_from_slide(sl: dict) -> list[tuple[str, dict]]:
 
     def walk(node):
         if isinstance(node, dict):
+            if (node.get("type") in ("market_sizing", "tam_sam_som") or node.get("archetype") in (
+                    "market_sizing", "tam_sam_som")) and node.get("unit"):
+                # the diagram's own tiers: a number and the diagram's unit ({"value": 56.8} in "US$bn"). Read as
+                # "56.8" alone they carried no figure, and a live revision was flagged for unsized bands.
+                from .diagrams.sizing import money
+                for t in node.get("tiers") or node.get("levels") or []:
+                    if not isinstance(t, dict) or not isinstance(t.get("value"), (int, float)):
+                        continue
+                    lab = str(t.get("label") or t.get("name") or "")
+                    m = TIER.search(lab)
+                    if m and m.group(1) not in named:
+                        v = float(t["value"])
+                        named[m.group(1)] = _tier_from(lab, money(v, str(node["unit"]), 1 if v < 100 else 0),
+                                                       t.get("basis") or t.get("text") or "")
             if node.get("type") == "funnel" or (node is sl and sl.get("archetype") == "funnel"):
                 for st in node.get("stages") or []:
                     if isinstance(st, dict):

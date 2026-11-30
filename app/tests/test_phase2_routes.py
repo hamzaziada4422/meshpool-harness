@@ -484,3 +484,17 @@ def test_the_office_job_gives_the_engine_the_users_own_deck(monkeypatch, tmp_pat
     cli.run_request(f"[revise deck: {deck.name}] [slides: 1] fix the funnel", [str(deck)], str(tmp_path / "job"),
                     engine="slides", client=object())
     assert seen.get("files") == [str(deck.resolve())], seen
+
+
+def test_reading_a_built_deck_is_not_refused(tmp_path, monkeypatch):
+    """Live run, turn 2: two read-only looks at the deck (its theme colours with unzip and grep, its XML with
+    ElementTree) were refused as shape edits. Only a command that saves the deck is."""
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    a = core.Agent(str(tmp_path), mode="auto", profile="work", emit=lambda e: None)
+    a._asked_text, a.deck_followup = FOLLOW, str(tmp_path / "deck.pptx")
+    read = ("f='deck.pptx'; unzip -p \"$f\" ppt/theme/theme1.xml | grep -o 'srgbClr val=\"[0-9A-F]*\"' | sort | uniq -c")
+    parse = ("python3 - <<'PY'\nfrom xml.etree import ElementTree as ET\nimport zipfile\nz = zipfile.ZipFile('deck.pptx')\n"
+             "x = ET.fromstring(z.read('ppt/slides/slide1.xml'))\nprint(len(x.findall('.//{*}srgbClr')))\nPY")
+    assert a._slide_by_hand(read) == "" and a._slide_by_hand(parse) == ""
+    assert a._slide_by_hand(SHAPES).startswith("Not run: the deck this chat built")

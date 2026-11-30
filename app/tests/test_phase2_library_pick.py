@@ -188,3 +188,39 @@ def test_us_dollar_units_read_as_money():
     from engines.forge.diagrams.sizing import money
     assert money(56.8, "US$bn", 1) == "US$56.8bn" and money(12.4, "$bn", 1) == "$12.4bn"
     assert money(1900, "EGP bn", 0) == "EGP 1.9tn"
+
+
+def test_sizing_checks_read_a_market_sizing_diagrams_own_numbers():
+    """Live revision (turn 2): a grid with a market sizing part ({"value": 56.8} in "US$bn") was flagged "the bands
+    carry no figure", and a repair round was spent on it. The numbers are read with the diagram's unit now, and a
+    SOM larger than its SAM is still caught."""
+    from engines.forge import sizing as SZ
+    part = {"type": "market_sizing", "unit": "US$bn", "form": "bars",
+            "tiers": [{"label": "TAM", "value": 56.8, "basis": "MSME credit demand"},
+                      {"label": "SAM", "value": 13.7, "basis": "MSME lending market"},
+                      {"label": "SOM", "value": 1.1, "basis": "An 8% share of the SAM"}]}
+    slide = {"archetype": "grid", "title": "Egypt's SME lending prize is US$1.1bn", "parts": [part]}
+    assert [k for k, _ in SZ.tiers_from_slide(slide)] == ["TAM", "SAM", "SOM"]
+    assert SZ.slide_checks([slide], True, True) == {}
+    part["tiers"][2]["value"] = 20.0
+    got = SZ.slide_checks([slide], True, True)
+    assert got and "do not nest" in got[1][0]
+
+
+def test_sizing_bars_are_drawn_to_scale(tmp_path):
+    """Live revision: in the bars form US$1.1bn was drawn about as long as US$13.7bn (the label's width was the bar's
+    floor). Bars follow the values now; a bar too short for its label has the label beside it."""
+    slide = {"archetype": "market_sizing", "title": "Egypt's SME lending prize is US$1.1bn", "unit": "US$bn",
+             "form": "bars", "highlight": 2, "source": SRC,
+             "tiers": [{"label": "TAM", "value": 56.8, "basis": "MSME credit demand"},
+                       {"label": "SAM", "value": 13.7, "basis": "MSME lending market"},
+                       {"label": "SOM", "value": 1.1, "basis": "An 8% share of the SAM"}]}
+    out = tmp_path / "bars.pptx"
+    R.render([slide], str(out), carry=False, density="balanced")
+    sh = {s.name: s for s in Presentation(str(out)).slides[0].shapes}
+    bars = [sh[k] for k in sorted(sh) if k.startswith("ov_SizingBar")]
+    assert len(bars) == 3
+    assert abs(bars[1].width / bars[0].width - 13.7 / 56.8) < 0.01
+    assert bars[2].width < 0.05 * bars[0].width
+    side = [k for k in sh if k.startswith("ov_SizingLabel")]
+    assert side and "US$1.1bn" in " ".join(sh[k].text_frame.text for k in side)
