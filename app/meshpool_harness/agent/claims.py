@@ -185,6 +185,39 @@ def _shape_rec(sh) -> tuple:
             sh.height or 0, text, cols)
 
 
+# Marks a reply can say it removed, by the shape names the slides engine gives them (chartforms.py, render.py).
+_MARK_NAMES = {
+    "arrow": re.compile(r"^ov_(?:Cagr|Delta)Arrow|^ov_ArrowLevel"),
+    "bracket": re.compile(r"^ov_Bracket"),
+    "cagr": re.compile(r"^ov_Cagr"),
+    "delta": re.compile(r"^ov_Delta"),
+    "total": re.compile(r"^ov_(?:Stack|Mekko)Total"),
+    "footnote": re.compile(r"(?i)footnote"),
+    "source": re.compile(r"(?i)^source(?!rule)"),
+    "subtitle": re.compile(r"(?i)subtitle"),
+}
+_MARK_WORDS = (       # (mark, what the reply calls it, what to call it back)
+    ("bracket", re.compile(r"\bbrackets?\b", re.I), "bracket"),
+    ("arrow", re.compile(r"\barrows?\b", re.I), "arrow"),
+    ("cagr", re.compile(r"\bcagr\b", re.I), "CAGR mark"),
+    ("delta", re.compile(r"\bdeltas?\b|\bdifference (?:arrow|bracket|pill|marker|label)s?\b", re.I), "difference mark"),
+    ("legend", re.compile(r"\blegends?\b", re.I), "legend"),
+    ("footnote", re.compile(r"\bfoot ?notes?\b", re.I), "footnote"),
+    ("source", re.compile(r"\bsources? (?:line|note|text|footer|credit)s?\b", re.I), "source line"),
+    ("subtitle", re.compile(r"\bsub-?titles?\b", re.I), "subtitle"),
+    ("total", re.compile(r"\b(?:(?:stack|column|bar) )?totals?\b", re.I), "total label"),
+    ("data labels", re.compile(r"\b(?:data|value) labels?\b", re.I), "value label"),
+)
+_REMOVED = re.compile(r"\b(?:remov(?:e[ds]?|ing)|gone|dropp(?:ed|ing)|delet(?:e[ds]?|ing)|taken (?:off|out|away)|"
+                      r"took (?:off|out)|cleared|got rid of|stripped|hidden|turned off|switched off|no longer "
+                      r"(?:\w+ ){0,2}?(?:shown|drawn|visible|present|there|appears?|has|have|on|in))\b|"
+                      r"\b(?:there (?:is|are) )?no (?:\w+ )?(?:" + "|".join(
+                          r"brackets?|arrows?|cagr|legends?|foot ?notes?|sub-?titles?|"
+                          r"(?:data|value) labels?|sources? (?:line|note)".split("|")) + r")\b", re.I)
+_NOT_REMOVED = re.compile(r"(?i)\b(?:not|never|didn't|did not|couldn't|could not|can't|cannot|unable|still|kept|"
+                          r"keeps?|stays?|isn't|aren't|wasn't|weren't|can|could|would|should|if|want|offer|ask)\b")
+
+
 def deck_signature(path) -> dict | None:
     """{"sha", "slides": [[shape record, ...], ...], "paras": [[paragraph text, ...]], "grid": [bool per slide]} of
     a .pptx, or None when it cannot be read."""
@@ -198,11 +231,14 @@ def deck_signature(path) -> dict | None:
         prs = Presentation(str(p))
     except Exception:  # noqa: BLE001 - a deck that cannot be read is not checked
         return None
-    slides, paras, grid, titles = [], [], [], []
+    slides, paras, grid, titles, marks = [], [], [], [], []
     for sl in prs.slides:
-        recs, ps, g, title = [], [], False, ""
+        recs, ps, g, title, mk = [], [], False, "", {}
         for sh in sl.shapes:
             recs.append(_shape_rec(sh))
+            for key, rx in _MARK_NAMES.items():
+                if rx.search(sh.name or "") and not (key == "subtitle" and "rule" in (sh.name or "").lower()):
+                    mk.setdefault(key, []).append(sh.name)
             if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
                 ps += ["".join(r.text for r in par.runs).strip() for par in sh.text_frame.paragraphs]
                 if sh.is_placeholder and getattr(sh.placeholder_format, "type", None) in (1, 3) and not title:
@@ -213,13 +249,18 @@ def deck_signature(path) -> dict | None:
                 try:
                     xml = sh.chart.part.blob.decode("utf-8", "replace")
                     g = g or bool(re.search(r"<c:(?:major|minor)Gridlines\b", xml))
+                    if re.search(r"<c:legend\b", xml):
+                        mk.setdefault("legend", []).append("the chart legend")
+                    if re.search(r'<c:showVal val="1"\s*/>', xml):
+                        mk.setdefault("data labels", []).append("the chart's value labels")
                 except Exception:  # noqa: BLE001
                     pass
         slides.append(recs)
         paras.append([x for x in ps if x])
         grid.append(g)
         titles.append(title)
-    return {"sha": sha, "slides": slides, "paras": paras, "grid": grid, "titles": titles}
+        marks.append(mk)
+    return {"sha": sha, "slides": slides, "paras": paras, "grid": grid, "titles": titles, "marks": marks}
 
 
 def deck_snapshots(root, limit: int = _MAX_DECKS) -> dict:
@@ -328,6 +369,22 @@ def _revised_slides(tool_text: str) -> set[int]:
     return {int(x) for g in m for x in re.findall(r"\d+", g)}
 
 
+def _removal_marks(sent: str) -> list[tuple[str, str]]:
+    """[(mark, name)] the sentence says were removed: a mark word in a clause that has a removal word, with no
+    "not", "still" or "can" before it ("the trend bracket and arrow are gone"). A question is not a claim."""
+    if sent.rstrip().endswith("?"):
+        return []
+    out = []
+    for clause in re.split(r"(?i);|\bbut\b|\bwhile\b|\bhowever\b|\bthough\b", sent):
+        rm = _REMOVED.search(clause)
+        if not rm or _NOT_REMOVED.search(clause[:rm.start()][-40:]) or _NOT_REMOVED.search(clause[rm.start():rm.end()]):
+            continue
+        for key, rx, name in _MARK_WORDS:
+            if rx.search(clause) and (key, name) not in out:
+                out.append((key, name))
+    return out
+
+
 def deck_contradicted(reply: str, before: dict | None, root, since: float = 0.0, tool_text: str = "") -> list:
     """(what the reply says, what the deck shows) for each claim about a deck that the deck contradicts. before:
     deck_snapshots() at the start of the turn; the decks are read again now. Only decks made or changed this turn
@@ -336,7 +393,7 @@ def deck_contradicted(reply: str, before: dict | None, root, since: float = 0.0,
     if not sents:
         return []
     want = any(_CHANGE.search(s) or _TITLE_WRAPS.search(s) or _TITLE_ONE.search(s) or _GRID.search(s)
-               or _DUPES_GONE.search(s) for s in sents)
+               or _DUPES_GONE.search(s) or _removal_marks(s) for s in sents)
     if not want:
         return []
     before = before or {}
@@ -428,6 +485,23 @@ def deck_contradicted(reply: str, before: dict | None, root, since: float = 0.0,
                     if rep:
                         out.append((f'"{said}"', f"slide {k} still shows \"{rep[0][:60]}\" twice"))
                         break
+            # a mark said to be removed that the deck still draws
+            gone = _removal_marks(sent)
+            if gone:
+                ks = [x for x in _SLIDE_NO.findall(sent) if 0 < int(x) <= n_sl]
+                ks = [int(x) for x in ks] or ([1] if n_sl == 1 else sorted(x for x in revised if 0 < x <= n_sl))
+                for k in ks:
+                    mk = (sig.get("marks") or [])[k - 1] if k - 1 < len(sig.get("marks") or []) else {}
+                    still = [(name, mk[key]) for key, name in gone if mk.get(key)]
+                    if not still:
+                        continue
+                    seen_n, parts = set(), []
+                    for name, shapes in still:
+                        if shapes[0] not in seen_n:
+                            seen_n.add(shapes[0])
+                            parts.append(f"the {name} ({', '.join(dict.fromkeys(shapes[:2]))})")
+                    out.append((f'"{said}"', f"slide {k} of {path.name} still has " + " and ".join(parts)))
+                    break
     seen, uniq = set(), []
     for p in out:
         if p[1] not in seen:

@@ -116,6 +116,17 @@ def _rounded(raw: str, unit: str, c: float, d: float) -> bool:
     return abs(d - c) <= 0.5 * 10 ** -dec + 1e-9 and (dec > 0 or c >= 1)
 
 
+def _years(cats: list, j0: int, j1: int) -> float:
+    """Periods between two columns: the years between two year labels (2025 to 2032 is 7), else the columns between.
+    The same rule as the CAGR arrow draws with (chartforms._years)."""
+    from .chartforms import _years as _y
+    return _y(list(cats), j0, j1)
+
+
+def _periods(cats: list, n: int) -> float:
+    return _years(cats, 0, n - 1) if len(cats) == n else float(n - 1)
+
+
 def _chart_derived(c: dict) -> set:
     """Numbers a chart annotation computes from the chart's data (engines/forge/chartforms.py): each category's
     total across series and each value's share of it, the growth rate between any two points of a series or of the
@@ -123,6 +134,7 @@ def _chart_derived(c: dict) -> set:
     out: set = set()
     rows = [[v for v in se.get("values") or []] for se in c.get("series") or []]
     rows = [r for r in rows if r and all(isinstance(v, (int, float)) for v in r)]
+    cats = c.get("categories") or []
     if len(rows) >= 2 and len({len(r) for r in rows}) == 1:
         tots = [sum(col) for col in zip(*rows)]
         out.update(tots)
@@ -143,7 +155,7 @@ def _chart_derived(c: dict) -> set:
                 run += r[j]
                 out.add(run)
                 if j > i and r[i] > 0 and r[j] > 0:
-                    g = (r[j] / r[i]) ** (1 / (j - i)) - 1
+                    g = (r[j] / r[i]) ** (1 / _years(cats, i, j)) - 1
                     out.update({g, g * 100})
     return out
 
@@ -870,7 +882,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                         if tot and len(se["values"]) >= 3:
                             derived.update({v / tot * 100 for v in se["values"]} | {v / tot for v in se["values"]})
                         if len(se["values"]) >= 2 and se["values"][0] > 0 and se["values"][-1] > 0:
-                            k = len(se["values"]) - 1
+                            k = _periods(c.get("categories") or [], len(se["values"]))   # years when the columns are
                             cagr = (se["values"][-1] / se["values"][0]) ** (1 / k) - 1
                             derived.update({cagr, cagr * 100})
                     derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run

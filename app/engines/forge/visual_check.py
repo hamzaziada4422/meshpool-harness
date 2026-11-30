@@ -26,6 +26,8 @@ P32 a two-column cover (title left, sections or figures right) spans at least 60
 P29 (nothing invented: a number, date or name the sources and the request do not give) is in grounded.py.
 P35 a title's share words ("most", "the majority", "nearly all", "half") hold for the chart on its slide
     (quantifiers.py; p3 battery: "Retail drove most of the growth" at 30 of 60).
+P36 a sentence that splits a change ("SME added 20m of the 30m rise since 2023") holds for the chart's own series
+    and total over that period (quantifiers.py; the total rose 38).
 
 Release report, Nov 2026 (a TAM, SAM and SOM funnel, built by hand): the description lines ran across the slanted
 edges of the funnel's trapezoids, and text sat on a fill it hardly stood out from. Neither showed in a box check: the
@@ -61,6 +63,7 @@ NAMES = {
     "P33": "Text stays inside its shape and stands out from it",
     "P34": "Market sizes reconcile: bands nest and sums hold",
     "P35": "A title's share words hold for its chart (most, half, nearly all)",
+    "P36": "A part of a change in the text holds for the chart (X of the Y rise)",
 }
 RULES = list(NAMES)
 
@@ -834,6 +837,12 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
     except Exception as e:  # noqa: BLE001 - reported, never a pass
         out.append(F("P35", "title_share", f"Not checked: the share-word check could not run ({type(e).__name__}).",
                      status="not_run", severity="info", fix_scope="content"))
+    try:
+        from .quantifiers import arith_deck_failures as _arith
+        out += _arith(path, prs)
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        out.append(F("P36", "text_arithmetic", f"Not checked: the text arithmetic check could not run "
+                     f"({type(e).__name__}).", status="not_run", severity="info", fix_scope="content"))
     if stamps is None:
         out.append(F("P27", "stray_stamp", "No brief given; stamps were not checked.", status="not_run",
                      severity="info", fix_scope="renderer"))

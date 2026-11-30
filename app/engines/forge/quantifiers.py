@@ -194,3 +194,168 @@ def deck_failures(path: str, prs=None) -> list[dict]:
                                  fix_scope="content"))
                     break
     return out
+
+
+# ---------- text arithmetic: "SME added 20m of the 30m rise since 2023" (rule P36) -------------------------------------------
+# p3 last round: a bullet said SME added 20m of the 30m rise since 2023 while the chart's totals rose 38. The share word
+# check above reads titles only; this reads every sentence of the slide that splits a change into a part and a whole
+# ("A added/contributed/drove/accounted for X of the Y rise/growth/increase/gain/change [since/from P] [to Q]", or just
+# "X of the Y rise"), and computes both changes from the chart on the slide: the named series' change and the total
+# change over the stated period (the whole run when none is stated). It speaks only when the series named is one of the
+# chart's, the period is on its axis and the numbers miss beyond rounding.
+_UNIT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
+_NUM = r"[-+]?[£$€]?\s?\d[\d,]*(?:\.\d+)?\s?(?:bn|mn|million|billion|thousand|k|m|b)?\b"
+_RISE = r"(?:rise|growth|increase|gain|change|uplift)"
+_SPLIT = re.compile(
+    r"(?i)(?P<x>" + _NUM + r")\s+of\s+the\s+(?P<y>" + _NUM + r")\s+(?:\w+\s+)?" + _RISE + r"\b"
+    r"(?:\s+(?:since|from)\s+(?P<p>(?:FY|CY)?\s*'?[\w]+))?(?:\s+to\s+(?P<q>(?:FY|CY)?\s*'?[\w]+))?")
+_VERB = re.compile(r"(?i)\b(?:added|adds|contributed|contributes|drove|drives|delivered|accounted for|accounts for)\b")
+
+
+def _amount(tok: str) -> tuple[float, float, int]:
+    """(value, unit scale, decimals shown) of "20m", "£1.2bn", "1,200"."""
+    t = tok.strip().lower().replace(",", "")
+    m = re.search(r"(\d+(?:\.(\d+))?)\s*([a-z]*)$", re.sub(r"^[-+£$€\s]+", "", t))
+    if not m:
+        return 0.0, 1.0, 0
+    return float(m.group(1)), _UNIT.get(m.group(3), 1.0), len(m.group(2) or "")
+
+
+def _chart_scale(chart: dict) -> float:
+    m = re.search(r"(?i)(?:^|[^a-z])(bn|billion|mn|million|m|k|thousand)\b", str(chart.get("unit") or ""))
+    return _UNIT.get(m.group(1).lower(), 1.0) if m else 1.0
+
+
+def _same(text_v: float, chart_v: float, dec: int, scale: float = 1.0) -> bool:
+    """Equal to the decimals the sentence shows (in the chart's unit), or within 2% (a rounded chart value)."""
+    return abs(text_v - chart_v) <= max((0.5 * 10 ** -dec + 1e-9) * scale, 0.02 * abs(chart_v))
+
+
+def _col(cats: list[str], tok: str | None) -> int | None:
+    if not tok:
+        return None
+    t = tok.strip(" .,;").lower()
+    for j, c in enumerate(cats):
+        if c.strip().lower() == t:
+            return j
+    return None
+
+
+def arith_issues(text: str, chart: dict) -> list[str]:
+    """Messages for each part-of-a-change sentence in `text` that the chart's own changes do not carry."""
+    if not isinstance(chart, dict) or str(chart.get("kind") or "column").lower() in _SKIP_KINDS:
+        return []
+    if "%" in str(chart.get("unit") or ""):
+        return []
+    cats = [str(c) for c in chart.get("categories") or []]
+    series = [s for s in chart.get("series") or [] if isinstance(s, dict)]
+    vals = [[_num(v) for v in s.get("values") or []] for s in series]
+    k = len(cats)
+    if k < 2 or not series or not all(_PERIOD.match(c) for c in cats):
+        return []
+    if any(len(v) != k or any(x is None for x in v) for v in vals):
+        return []
+    names = [str(s.get("name") or "") for s in series]
+    scale = _chart_scale(chart)
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+|\n|;", re.sub(r"\*\*|\^\w+", "", str(text or ""))):
+        m = _SPLIT.search(sent)
+        if not m:
+            continue
+        j0, j1 = _col(cats, m.group("p")), _col(cats, m.group("q"))
+        if m.group("p") and j0 is None:
+            continue                                     # a period not on the chart's axis: nothing to compute
+        if m.group("q") and j1 is None and _PERIOD.match(m.group("q")):
+            continue
+        j0 = 0 if j0 is None else j0
+        j1 = k - 1 if j1 is None else j1                 # "to 110" names a level, not a period
+        if j1 <= j0:
+            continue
+        before = sent[:m.start("x")]
+        subj = [i for i, n in enumerate(names) if _name_in(n, before)]
+        if len(subj) > 1:
+            continue                                     # two series named: a comparison, not one part
+        verb = _VERB.search(before)
+        xv, xs, xd = _amount(m.group("x"))
+        yv, ys, yd = _amount(m.group("y"))
+        total = sum(v[j1] for v in vals) - sum(v[j0] for v in vals)
+        per = [v[j1] - v[j0] for v in vals]
+        # the sentence's scale: its own suffix when the chart's unit gives one to compare with, else both as written
+        xr = xv * (xs if xs != 1.0 else scale)
+        yr = yv * (ys if ys != 1.0 else scale)
+        if scale == 1.0:
+            xr, yr = xv, yv
+        cr_total, cr_per = total * scale, [p * scale for p in per]
+        span = f"{cats[j0]} to {cats[j1]}"
+        bad = []
+        if not _same(yr, cr_total, yd, scale) and not any(_same(yr, p, yd, scale) for p in cr_per):
+            bad.append(f"the chart's total changes by {total:g}{_u(chart)} from {span}, not {m.group('y').strip()}")
+        if len(subj) == 1 and verb and not _same(xr, cr_per[subj[0]], xd, scale):
+            bad.append(f"{names[subj[0]]} changes by {per[subj[0]]:g}{_u(chart)} from {span}, not "
+                       f"{m.group('x').strip()}")
+        if bad:
+            out.append(f"\"{sent.strip()[:140]}\" does not match the chart: " + "; ".join(bad) +
+                       ". Use the figures the chart gives")
+    return out
+
+
+def _u(chart: dict) -> str:
+    return str(chart.get("unit") or "").strip().lstrip("£$€ ")[:6]
+
+
+def _slide_text(node, skip=("chart", "charts", "prov", "notes", "node", "id", "archetype", "layout", "look", "kind",
+                            "type", "icon", "_qa")) -> list[str]:
+    out: list[str] = []
+    if isinstance(node, str):
+        out.append(node)
+    elif isinstance(node, dict):
+        if node.get("type") == "chart":
+            return out
+        for key, v in node.items():
+            if key not in skip:
+                out += _slide_text(v)
+    elif isinstance(node, list):
+        for v in node:
+            out += _slide_text(v)
+    return out
+
+
+def arith_slide_checks(slides: list) -> dict[int, list[str]]:
+    """{slide no: messages} for each slide of the spec whose text splits a change the chart does not carry."""
+    out: dict[int, list[str]] = {}
+    for n, s in enumerate(slides or [], 1):
+        if not isinstance(s, dict) or s.get("fixed"):
+            continue
+        charts = _charts_of(s)
+        if not charts:
+            continue
+        text = "\n".join(_slide_text({k: v for k, v in s.items() if k not in ("chart", "charts")}))
+        for c in charts:
+            msgs = arith_issues(text, c)
+            if msgs:
+                out.setdefault(n, []).extend(msgs)
+                break
+    return out
+
+
+def arith_deck_failures(path: str, prs=None) -> list[dict]:
+    """Rule P36 on a built deck: a sentence that splits a change into a part and a whole holds for the slide's chart."""
+    from .common import failure as F
+    if prs is None:
+        from pptx import Presentation
+        prs = Presentation(path)
+    out = []
+    for n, sl in enumerate(prs.slides, 1):
+        charts = [c for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart
+                  for c in [_deck_chart(sh)] if c]
+        if not charts:
+            continue
+        text = "\n".join(p.text for sh in sl.shapes if sh.has_text_frame and not sh.name.startswith("ov_")
+                         for p in sh.text_frame.paragraphs)
+        for c in charts:
+            msgs = arith_issues(text, c)
+            if msgs:
+                out.append(F("P36", "text_arithmetic", f"Slide {n}: " + msgs[0] + ".", slide=n, measured=len(msgs),
+                             fix_scope="content"))
+                break
+    return out

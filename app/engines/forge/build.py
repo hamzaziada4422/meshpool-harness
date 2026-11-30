@@ -2351,6 +2351,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         from engines.forge import quantifiers as QT             # "most", "half" in a title hold for its chart (P35)
         for n, msgs in QT.slide_checks(slides).items():
             fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P35]")] + [f"[claim] {m}" for m in msgs]
+        for n, msgs in QT.arith_slide_checks(slides).items():   # "A added X of the Y rise" holds for its chart (P36)
+            fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         if os.environ.get("MH_TABLE_PRICE_CHECK") == "1":      # opt in: option rows must imply one share price
             for n, msgs in table_checks(slides).items():
                 fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
@@ -2589,6 +2591,9 @@ slide JSON.
     for n, v in (QT.slide_checks(slides) if not start or revise else {}).items():
         if not is_fixed(n - 1):
             pre.setdefault(n, []).extend(f"[claim] {m}" for m in v)
+    for n, v in (QT.arith_slide_checks(slides) if not start or revise else {}).items():   # "added 20m of the 30m rise"
+        if not is_fixed(n - 1):
+            pre.setdefault(n, []).extend(f"[calc] {m}" for m in v)
     if pre:                                                  # checked on the spec before anything is drawn: the
         repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
