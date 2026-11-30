@@ -165,6 +165,12 @@ def use_bundled_tools() -> None:
     # first: config.user_path); these name the rest. The speech model is a folder
     # faster-whisper loads directly (the skill's transcribe.py also tells the model hub client never to go online; that is
     # not set here, because the agent's shell is also the customer's own and their Hugging Face work must keep working).
+    if browsers_dir().is_dir():
+        # Every launch (browser use, page checks, a Playwright script the agent runs, the terminal command) finds the
+        # Chromium inside the app and never downloads a second copy to ~/Library/Caches/ms-playwright (audit 0.0.23,
+        # N4). Set, not defaulted: a value from the user's shell would send Playwright to its own cache again.
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_dir())
+        os.environ["PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"] = "1"
     model = whisper_model_dir()
     if model:
         os.environ.setdefault("MESHPOOL_WHISPER_MODEL", str(model))
