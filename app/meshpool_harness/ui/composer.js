@@ -140,7 +140,7 @@ function modelMenu(anchor) {
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? "Model · this chat" : "Model · new chats"},
-    ...(M.default ? [{label: "Auto (recommended)", desc: "meshpool picks for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: "Auto (recommended)", desc: "Your default model. meshpool picks the agent and the effort for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: "Choose a model"},
     ...(rows.length ? rows : [{label: "No models yet", desc: "Add a key in Settings to see models", fn: () => openSettings("general")}]),
     {label: "All models", more: true, fn: () => modelPop(anchor)},
