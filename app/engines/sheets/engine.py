@@ -278,6 +278,20 @@ def table_issues(path: str, request: str = "") -> list[dict]:
     return issues
 
 
+def _passed_sentence() -> str:
+    """The line for a workbook that passed the finish gate. "recalculated" only when meshpool has a LibreOffice to
+    recalculate it: without one the values were not checked, and the answer says so (0.0.23)."""
+    try:
+        from meshpool_harness.office_runtime import unavailable_reason
+        why = unavailable_reason()
+    except Exception:  # noqa: BLE001
+        why = ""
+    if why:
+        return (f"It passes the engine checks that could run. The formulas were not recalculated ({why}), so their "
+                "results were not checked.")
+    return "It passes the engine checks (recalculated, every check OK)."
+
+
 def _table_check(artifacts, ws):
     """The finish gate for a list, table or simple summary: the workbook opens and recalculates without errors and
     has the plain structure (table_issues). No Cover, Checks, input-source or model rules: those are for models."""
@@ -1193,7 +1207,7 @@ def _pipeline(task: str, ws, client, model: str, task_id: str, rv) -> dict | Non
         if Path(best["copy"]).resolve() != Path(path).resolve():
             shutil.copy2(best["copy"], path)           # deliver the best-scoring version that passed the checks
         msg = None
-    answer.append("It passes the engine checks (recalculated, every check OK)." if not msg else "Engine checks: " + msg)
+    answer.append(_passed_sentence() if not msg else "Engine checks: " + msg)
     out = {"ok": not msg, "answer": "", "artifacts": [path], "evidence": [f"engine finish check on {Path(path).name}: "
                                                                           + ("PASS" if not msg else "FAIL")],
            "turns": 1, "reason": None if not msg else "engine checks failed", "usage": {}, "recipe": recipe}

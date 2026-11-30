@@ -1638,6 +1638,75 @@ def claims_done(final: str) -> bool:
     t = re.sub(r"[*_`]", "", str(final or ""))
     return bool(_SAYS_DONE.search(t)) and not _SAYS_FAILED.search(t)
 
+
+# 0.0.23 (a Mac): LibreOffice failed during office work, and the answers kept telling the user to ignore that it failed.
+# A failed step or a check that could not run is never something to ignore: when the reply says the work is done (or
+# tells the user to ignore a failure) over such a step or check, the model is told once, in the same turn, to fix or
+# retry it, or to say plainly what did not run and why. MH_FINISH_CHECK=0 turns it off, like the other finish checks.
+UNCHECKED_NUDGE = ("[Meshpool] Your reply says the work is done, but in this turn {what}:\n- {items}\nIf you can fix it "
+                   "or run it again, do that now. If not, say plainly in your answer which step failed or which check "
+                   "did not run, and why. Do not tell the user to ignore it, and do not say the file was checked.")
+IGNORE_NUDGE = ("[Meshpool] Your reply tells the user to ignore a failure. A step that failed or a check that did not "
+                "run is never something to ignore. In this turn {what}:\n- {items}\nFix it or run it again if you can. "
+                "If not, say plainly what failed or did not run, why, and what it means for the result.")
+_OFFICE_STEP = re.compile(r"(?:^|__)(?:convert_document|check_deck|check_workbook|check_document|make_deck|add_slides|"
+                          r"make_spreadsheet|make_document|make_pdf|edit_office_file|view_output|office_task|"
+                          r"office_job_status|measure_office_file|analyze_data)$")
+_LO_WORDS = re.compile(r"\b(?:LibreOffice|soffice)\b", re.I)
+
+
+def _note_office_step(fails, name: str, ok: bool, out) -> None:
+    """Book an office step (an office tool, or any step whose error names LibreOffice) that failed; a later step of the
+    same tool that worked clears it."""
+    if not isinstance(fails, dict) or not name:
+        return
+    if ok:
+        fails.pop(name, None)
+        return
+    text = str(out or "")
+    if _OFFICE_STEP.search(name) or _LO_WORDS.search(text[:4000]):
+        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "it failed")
+        first = re.sub(r"^(?:ERROR|Error|error)\s*:\s*", "", first)
+        fails[name] = (first[:200] + ("..." if len(first) > 200 else ""))
+
+
+def says_ignore(final: str) -> bool:
+    """The reply tells the user to ignore a failure ("you can ignore the LibreOffice error", "it's safe to ignore")."""
+    from meshpool_harness.agent import look as _LK
+    return bool(_LK.IGNORE_RX.search(re.sub(r"[*_`]", "", str(final or ""))))
+
+
+def unchecked_items(fails: dict | None, run_id: str = "") -> list:
+    """What failed or could not be checked in this turn, in plain words: the office steps that failed and were not
+    done again, and the checks the turn's record says did not run."""
+    out = []
+    for name, why in (fails or {}).items():
+        out.append(f"{str(name).split('__')[-1]} failed: {why}")
+    if run_id:
+        try:
+            from meshpool_harness import checks as _CK
+            out += ["not checked: " + x for x in _CK.unchecked(run_id)]
+        except Exception:  # noqa: BLE001
+            pass
+    return list(dict.fromkeys(out))[:8]
+
+
+def unchecked_nudge(items: list, final: str) -> str:
+    """The note for a reply that says done, or says to ignore it, over a failed step or a check that did not run; ""
+    when the reply already says so plainly."""
+    if not items:
+        return ""
+    fails = any(" failed: " in x for x in items)
+    skipped = any(x.startswith("not checked: ") for x in items)
+    what = ("a step failed and a check did not run" if fails and skipped else
+            "a step failed" if fails else "a check did not run")
+    if says_ignore(final):
+        return IGNORE_NUDGE.format(what=what, items="\n- ".join(items))
+    from meshpool_harness.agent import look as _LK
+    if not claims_done(final) or _LK.says_unchecked(final):
+        return ""
+    return UNCHECKED_NUDGE.format(what=what, items="\n- ".join(items))
+
 # Round 4 (Maya, Lina): follow-up turns ended on "the tool I use to edit your page wasn't available just now" and "none
 # of my file tools were available this turn", with no call, though the request offered 24 or 25 tools. The cause was
 # the test adapter, but a model can say it on its own too. Such a reply is sent back once, with the tools' names.
@@ -2918,6 +2987,13 @@ def _cache_formula_values(root, since: float, cp=None) -> int:
                 continue
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
                 n += xl_values.fill(f)
+            if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
+                try:
+                    from meshpool_harness import checks as _CK
+                    _CK.not_checked("workbook_values", "the formula results (they were not calculated)",
+                                    xl_values.blank_reason(f), f.name)
+                except Exception:  # noqa: BLE001
+                    pass
     except Exception:  # noqa: BLE001
         pass
     return n
@@ -4667,6 +4743,7 @@ class Agent:
         g["msg0_obj"] = self.messages[g["msg0"]] if self.messages else None
         self._last_g, self._last_final = g, ""
         self._turn_steps = []                         # each step of this turn: True when it worked (or was denied)
+        self._turn_office_fails = {}                  # office / LibreOffice steps that failed and did not work after
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
             _LK.drop_look_images(self.messages[:-1])
@@ -5059,6 +5136,21 @@ class Agent:
                         g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
                         self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
                         continue
+                    if (not g.get("unchecked_nudged") and not g.get("fail_nudged") and not self.plan and not tools_off
+                            and not self._pace_wrapped and not getattr(self, "_is_grader", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
+                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")):
+                        try:
+                            from meshpool_harness import checks as _CK
+                            note = unchecked_nudge(unchecked_items(getattr(self, "_turn_office_fails", None),
+                                                                   _CK.current()), final)
+                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
+                            note = ""
+                        if note:                        # once per turn: done (or "ignore it") over a failed check
+                            g["unchecked_nudged"] = len(self.messages)
+                            self.messages.append({"role": "user", "content": note})
+                            self.emit({"type": "review_round", "not_checked": True})
+                            continue
                     from meshpool_harness.core import textcalls as _TCM
                     if not getattr(self, "reports_to_agent", False) and _TCM.malformed_reply(final):
                         # Priya, round 3: the answer was a raw shell command, a link, a machine path and "30000".
@@ -8586,6 +8678,10 @@ class Agent:
         self._open_calls.pop(cid, None)
         if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
             self._turn_steps.append(bool(ok) or bool(denied))
+        try:
+            _note_office_step(getattr(self, "_turn_office_fails", None), name, bool(ok) or bool(denied), out)
+        except Exception:  # noqa: BLE001 - bookkeeping never breaks a tool
+            pass
         from meshpool_harness.redact import redact
         from meshpool_harness.errors import tool_card    # the card: a raw exception in plain words (model text as is)
         self.emit({"type": "tool_end", "id": cid, "name": name, "ok": ok, "denied": denied,   # shown: secrets hidden

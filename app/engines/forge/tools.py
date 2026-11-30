@@ -54,20 +54,32 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
     res["failures"] += p22
     if p22:
         res["rules"]["P22"] = "fail"
-    return report_text(res, 30) + _scope_note(res), False
+    return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_deck"), False
 
 
 def _scope_note(res: dict) -> str:
     """Tell the agent which failures a rebuild can fix. Without it, renderer-scope failures (layout, type sizes,
-    typefaces) sent agents into rebuild loops they could never win."""
+    typefaces) sent agents into rebuild loops they could never win. A failure is never called something to leave
+    out: the ones that remain are named in the answer."""
     fs = [f for f in res.get("failures", []) if f.get("status") == "fail"]
     if not fs:
         return ""
     if any(f.get("fix_scope") != "content" for f in fs):
         return ("\nFailures marked /renderer or /template come from the engine's own layout; a rebuild with a new "
-                "request does not fix them. Do not rebuild for them; mention them to the user if they matter. "
+                "request does not fix them. Do not rebuild for them; tell the user which of them remain. "
                 "Rebuild at most twice for /content failures, then deliver the best version and list what remains.")
     return "\nRebuild at most twice for these, then deliver the best version and list what remains."
+
+
+def _unchecked_note(res: dict, tool: str) -> str:
+    """What to do about a check that could not run (LibreOffice did not draw the slides or recalculate the workbook):
+    try once more, and if it still cannot run, say so in the answer. It is not a pass, and the user is never told to
+    ignore it (0.0.23: LibreOffice failed on a Mac, and the answers told the user to ignore that it failed)."""
+    if not any(f.get("status") == "not_run" and f.get("unchecked") for f in res.get("failures", [])):
+        return ""
+    return (f"\nThe checks marked 'not checked' did not run, so they did not pass. Run {tool} once more. If they "
+            "still do not run, your answer must say plainly which check did not run and why, in one sentence. Do "
+            "not say the file was fully checked, and do not tell the user to ignore it.")
 
 
 def check_workbook(path: str) -> tuple[str, bool]:
@@ -76,7 +88,7 @@ def check_workbook(path: str) -> tuple[str, bool]:
     if not p.exists():
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
-    return report_text(res, 30) + _scope_note(res), False
+    return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook"), False
 
 
 def check_document(path: str) -> tuple[str, bool]:

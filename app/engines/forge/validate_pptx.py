@@ -205,20 +205,54 @@ def _unavailable(e: BaseException) -> bool:
     return is_unavailable(e)
 
 
+def _why(e: BaseException) -> str:
+    """Why LibreOffice did not draw a file, in a few plain words (the error's own text, cut short)."""
+    if _unavailable(e):
+        try:
+            from meshpool_harness.office_runtime import unavailable_reason
+            return unavailable_reason() or "LibreOffice is not available"
+        except Exception:  # noqa: BLE001
+            return "LibreOffice is not available"
+    t = " ".join(str(e).split())
+    return (t[:160] + "...") if len(t) > 160 else (t or type(e).__name__)
+
+
+def _unchecked(f: dict, what: str, why: str) -> dict:
+    """A not_run failure that was meant to run and could not: it goes to the agent's "Not checked" list and to the line
+    under the reply (checks.not_checked), never only into a status code."""
+    f["unchecked"] = {"what": what, "why": why}
+    return f
+
+
+def unchecked_list(failures: list) -> list:
+    """[(what, why)] of the checks that could not run, each once."""
+    out = []
+    for f in failures or []:
+        u = f.get("unchecked") if f.get("status") == "not_run" else None
+        if isinstance(u, dict) and (u.get("what"), u.get("why")) not in out:
+            out.append((u.get("what"), u.get("why")))
+    return out
+
+
 def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
     """P1: render with LibreOffice; every rendered text span must sit inside some text box on its slide."""
     with tempfile.TemporaryDirectory() as td:
         try:
             pdf = soffice_convert(path, "pdf", td, R["render"]["timeout_s"])
         except Exception as e:
-            failures.append(F("P1", "render", f"The deck could not be rendered by LibreOffice: {e}",
-                              fix_scope="renderer", status="not_run" if _unavailable(e) else "fail"))
+            # LibreOffice did not draw the deck (not installed, did not start, timed out): the render check could not
+            # run. That is not a fault found in the deck, and it is not a pass either: it is reported as not checked,
+            # with the reason, to the agent and under the reply (0.0.23: LibreOffice failing on a Mac read as "ignore it")
+            failures.append(_unchecked(F("P1", "render", "Not checked: LibreOffice could not draw the slides, so how "
+                                         f"they look when drawn was not checked ({_why(e)}).", fix_scope="renderer",
+                                         status="not_run"), "how the slides look when drawn", _why(e)))
             return
         try:
             pages = _pdf_spans(str(pdf))
         except ImportError:
-            failures.append(F("P1", "render_geometry", "pypdfium2 is not installed; rendered geometry was not checked.",
-                              fix_scope="renderer", status="not_run"))
+            failures.append(_unchecked(F("P1", "render_geometry", "Not checked: pypdfium2 is not installed, so the "
+                                         "drawn slides were not measured.", fix_scope="renderer", status="not_run"),
+                                       "how the slides look when drawn", "pypdfium2 is not installed"))
             return
         stats["rendered_pages"] = len(pages)
         if len(pages) != len(m["slides"]):
@@ -470,6 +504,14 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                           status="not_run" if opens else "fail", fix_scope="renderer"))
         status = {r: "not_run" for r in RULES}                # nothing else could be evaluated
         status["P0"] = "not_run" if opens else "fail"         # a file that opens was not measured, not failed
+        if opens:                                             # said as not checked, never left out of the line
+            _unchecked(failures[-1], "the deck's design rules", "the checker could not read the deck")
+            try:
+                from meshpool_harness import checks
+                checks.not_checked("deck_rules", "the deck's design rules", "the checker could not read the deck",
+                                   os.path.basename(str(path)))
+            except Exception:  # noqa: BLE001 - the recorder never changes a validation
+                pass
         return {"file": str(path), "sha256": None, "rules": status, "failures": failures,
                 "stats": {}, "evidence": [], "measurement": {}}
     try:
@@ -1009,8 +1051,10 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     try:
         failures += _visual(str(path), brief)
     except Exception as e:  # noqa: BLE001 - a visual check that cannot run is reported, never a pass
-        failures += [F(r, "visual", f"Could not run: {type(e).__name__}.", status="not_run", severity="info",
-                       fix_scope="renderer") for r in ("P23", "P24", "P25", "P26")]
+        failures += [_unchecked(F(r, "visual", f"Not checked: the visual check could not run ({type(e).__name__}).",
+                                  status="not_run", severity="info", fix_scope="renderer"),
+                                "what a reader sees at a glance", f"the check could not run: {type(e).__name__}")
+                     for r in ("P23", "P24", "P25", "P26")]
     if (brief or {}).get("brand"):
         from .requested import check as _brand_check
         failures += _brand_check(str(path), brief["brand"])
@@ -1033,7 +1077,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     rules_status = summarize(failures, RULES + _VRULES)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
-        checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)))
+        checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),
+                         unchecked=unchecked_list(failures))
         lines = failing_names(failures, rules_status)
         if lines and hasattr(checks, "_detail"):          # what did not pass, by name, in plain words
             checks._detail("deck_rules", os.path.basename(str(path)), lines)
@@ -1176,10 +1221,16 @@ def _chart_refs(n: int, c: dict, failures: list):
 
 
 def report_text(res: dict, limit: int = 40) -> str:
-    """Compact text for a repair prompt: only error/warn failures, content-scope first."""
+    """Compact text for a repair prompt: only error/warn failures, content-scope first; then each check that was meant
+    to run and could not ("Not checked: ..."), so a skipped render is never only "P1=not_run" in the head line."""
     fs = [f for f in res["failures"] if f["status"] == "fail"]
     fs.sort(key=lambda f: (f["fix_scope"] != "content", f.get("slide") or 0))
     lines = [f"[{f['rule']}/{f['fix_scope']}] {f['message']}" for f in fs[:limit]]
+    seen = set()
+    for f in res["failures"]:
+        if f.get("status") == "not_run" and f.get("unchecked") and f["message"] not in seen:
+            seen.add(f["message"])
+            lines.append(f"[{f['rule']}/not checked] {f['message']}")
     head = " ".join(f"{k}={v}" for k, v in res["rules"].items())
     return head + "\n" + "\n".join(lines)
 

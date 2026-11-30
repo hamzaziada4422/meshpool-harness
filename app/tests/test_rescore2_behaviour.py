@@ -344,8 +344,12 @@ def office(home, monkeypatch):
     return O, proj
 
 
-def test_a_workbook_whose_values_meshpool_stores_after_the_turn_says_so_in_the_tool_result(office):
+def test_a_workbook_whose_values_meshpool_stores_after_the_turn_says_so_in_the_tool_result(office, monkeypatch):
     O, proj = office
+    from meshpool_harness import office_runtime
+    # the promise holds only where meshpool has a LibreOffice to calculate the values (0.0.23: without one the note
+    # said "the values are not missing" and they were); test_failures_never_ignored.py covers the other case
+    monkeypatch.setattr(office_runtime, "unavailable_reason", lambda: "")
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.append(["Room", "Length (m)", "Width (m)", "Area (m2)"])
@@ -362,6 +366,9 @@ def test_a_workbook_whose_values_meshpool_stores_after_the_turn_says_so_in_the_t
     plain.active.append(["Kitchen", 14])
     plain.save(proj / "plain.xlsx")
     assert "stores the values" not in O.read_document("plain.xlsx")[0]
+    monkeypatch.setattr(office_runtime, "unavailable_reason", lambda: "LibreOffice is not installed")
+    out, failed = O.TOOLS["check_document"][0]("room-summary.xlsx")
+    assert not failed and "stores the values" not in out and "were not calculated or checked" in out, out
 
 
 def test_the_clarity_pass_is_not_news_for_the_user(office, monkeypatch):

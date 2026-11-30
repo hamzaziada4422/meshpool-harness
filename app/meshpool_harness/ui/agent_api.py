@@ -2035,8 +2035,11 @@ class Session:
                 if short and not all_failed:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
+                    # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked", short, re.I))
                     self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
-                               "details": sm.get("details", []), **({"look": look} if look else {})})
+                               "details": sm.get("details", []), **({"look": look} if look else {}),
+                               **({"warn": True} if warn else {})})
             except Exception:  # noqa: BLE001
                 pass
             self._ck_run = ""
@@ -3213,11 +3216,15 @@ class Session:
             if i["status"] in names:
                 names[i["status"]].append(i["text"])
         bad_gates = [g.get("name") for g in check.get("gates") or [] if g.get("ok") is False]
+        # a gate that could not run (LibreOffice did not draw the pages) is said with its reason, never left out
+        skipped_gates = [f"{g.get('name')} ({g.get('why')})" if g.get("why") else str(g.get("name"))
+                         for g in check.get("gates") or [] if g.get("ok") is None]
         text = (f"Check {st['checks']}: {GL.fmt(check['score'])}/{GL.fmt(bar)}. "
                 + ("It meets the bar." if met else f"Below the bar of {GL.fmt(bar)}.")
                 + (f" Not met: {'; '.join(names['not_met'][:4])}." if names["not_met"] else "")
                 + (f" Could not check: {'; '.join(names['unverified'][:3])}." if names["unverified"] else "")
                 + (f" Gates failed: {', '.join(bad_gates[:3])}." if bad_gates else "")
+                + (f" Gates that could not run: {'; '.join(skipped_gates[:3])}." if skipped_gates else "")
                 + (f" The check had a problem: {check['error'][:120]}." if check.get("error") else ""))
         self.emit({"type": "goal_check", "n": st["checks"], "score": check["score"], "bar": bar, "met": met,
                    "why": why, "items": check["items"], "gates": check.get("gates") or [], "error": check.get("error", ""),

@@ -830,6 +830,10 @@ class ACPAgent:
             self._emit({"type": "tool_end", "id": tid, "name": "convert_document", "ok": False, "denied": False,
                         "output": why})
             self._turn_tools -= 1                        # the engine tries instead, told what happened
+            self._convert_failed = (f"\n\n\u200b[meshpool] meshpool tried to make {dst_name} from {src.name} with its "
+                                    f"own LibreOffice, and it failed: {str(why)[:300]}. Try the meshpool-office tool "
+                                    "convert_document once more. If it fails again, tell the user plainly that "
+                                    f"{dst_name} was not made and why.")
             return None
         n = OG.page_count(dst) if fmt == "pdf" else 0
         self._emit({"type": "tool_end", "id": tid, "name": "convert_document", "ok": True, "denied": False,
@@ -1147,9 +1151,11 @@ class ACPAgent:
         try:
             self._emit({"type": "model_start"})
             self._turn_tools = 0
+            self._convert_failed = ""
             done = self._office_direct(shown)
             if done is not None:                         # a plain "make a PDF of X": meshpool did it, no engine call
                 return done
+            body += self._convert_failed                 # its own conversion failed: the engine is told, plainly
             body += self._open_file_guard(shown)
             self._ensure_session_tracked()
             if self._stop:                               # Stop pressed while the harness was starting

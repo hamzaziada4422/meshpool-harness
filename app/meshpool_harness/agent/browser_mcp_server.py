@@ -762,8 +762,11 @@ def view_output(path: str, pages: str = "") -> list:
             B.ensure()
         try:
             res = V.render(path, pages or None, _outputs_dir("views"), launch=_launcher() if k in ("web", "table") else None)
-        except (FileNotFoundError, ValueError, RuntimeError) as e:
+        except (FileNotFoundError, ValueError) as e:
             raise ToolFailed(str(e))
+        except RuntimeError as e:               # the drawing itself failed (LibreOffice, the browser): not checked
+            raise ToolFailed(f"{e}\nThe pages were not drawn, so they were not checked. Run view_output once more. If "
+                             "it fails again, say in your answer that the pages were not checked visually, and why.")
         files = [str(f) for _, f in res["shots"]]
         head = f"{Path(res['file']).name}: " + " ".join(res["notes"]) + "\nPictures saved: " + ", ".join(files)
         ocr_text = V.reading(res["shots"])

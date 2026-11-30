@@ -246,6 +246,28 @@ def _color(cell) -> str | None:
     return None
 
 
+def _why(e: BaseException) -> str:
+    """Why LibreOffice did not recalculate, in a few plain words (the error's own text, cut short)."""
+    try:
+        from meshpool_harness.office_runtime import is_unavailable, unavailable_reason
+        if is_unavailable(e):
+            return unavailable_reason() or "LibreOffice is not available"
+    except Exception:  # noqa: BLE001
+        pass
+    t = " ".join(str(e).split())
+    return (t[:160] + "...") if len(t) > 160 else (t or type(e).__name__)
+
+
+def unchecked_list(failures: list) -> list:
+    """[(what, why)] of the checks that could not run, each once."""
+    out = []
+    for f in failures or []:
+        u = f.get("unchecked") if f.get("status") == "not_run" else None
+        if isinstance(u, dict) and (u.get("what"), u.get("why")) not in out:
+            out.append((u.get("what"), u.get("why")))
+    return out
+
+
 def recalc(path: str, out_dir: str, timeout: int = 240) -> str:
     return str(soffice_convert(path, "xlsx:Calc MS Excel 2007 XML", out_dir, timeout))
 
@@ -310,12 +332,14 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     if do_recalc is None:
         do_recalc = R["recalc"]["enabled"]
     tmp = tempfile.TemporaryDirectory()
+    recalc_failed = ""
     if do_recalc:
         try:
             vals = load_workbook(recalc(path, tmp.name, R["recalc"]["timeout_s"]), data_only=True)
         except Exception as e:
-            failures.append(F("X5", "recalc", f"Headless recalculation failed: {e}", fix_scope="renderer",
-                              status="not_run"))
+            recalc_failed = _why(e)
+            failures.append(F("X5", "recalc", "Not checked: LibreOffice could not recalculate the workbook "
+                              f"({recalc_failed}).", fix_scope="renderer", status="not_run"))
     have_values = vals is not None
     if vals is None:
         vals = load_workbook(path, data_only=True)
@@ -325,6 +349,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         fcells = [(ws.title, c.coordinate) for ws in wb.worksheets for row in ws.iter_rows() for c in row
                   if isinstance(c.value, str) and c.value.startswith("=")]
         have_values = not fcells or any(vals[sh][co].value is not None for sh, co in fcells)
+    if recalc_failed:                       # meant to run and could not: said as not checked, never a pass
+        f = next(x for x in failures if x["rule"] == "X5" and x["status"] == "not_run" and x["severity"] == "error")
+        f["unchecked"] = {"what": "the formula results" if not have_values else
+                          "a fresh recalculation of the formulas (the values saved in the file were checked)",
+                          "why": f"LibreOffice could not recalculate the workbook: {recalc_failed}"}
 
     def no_values(rule, what):
         failures.append(F(rule, "values_unavailable", f"{what} not checked: the formulas have no values (no "
@@ -746,7 +775,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("workbook_rules", "workbook rules", rules_status, subject=os.path.basename(str(path)),
-                         names={f["rule"]: f.get("message", "") for f in failures if f.get("status") == "fail"})
+                         names={f["rule"]: f.get("message", "") for f in failures if f.get("status") == "fail"},
+                         unchecked=unchecked_list(failures))
         has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)
         for ws in wb.worksheets:
             for row in ws.iter_rows(max_row=3000):
@@ -766,10 +796,14 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
 
 
 def report_text(res: dict, limit: int = 40) -> str:
+    """The failures, then each check that was meant to run and could not ("Not checked: ..."), so a recalculation
+    that failed is never only "X5=not_run" in the head line."""
     fs = [f for f in res["failures"] if f["status"] == "fail"]
     fs.sort(key=lambda f: (f["severity"] != "error", f["fix_scope"] != "content"))
-    return " ".join(f"{k}={v}" for k, v in res["rules"].items()) + "\n" + "\n".join(
-        f"[{f['rule']}/{f['fix_scope']}/{f['severity']}] {f['message']}" for f in fs[:limit])
+    lines = [f"[{f['rule']}/{f['fix_scope']}/{f['severity']}] {f['message']}" for f in fs[:limit]]
+    lines += [f"[{f['rule']}/not checked] {f['message']}" for f in res["failures"]
+              if f.get("status") == "not_run" and f.get("unchecked")]
+    return " ".join(f"{k}={v}" for k, v in res["rules"].items()) + "\n" + "\n".join(lines)
 
 
 if __name__ == "__main__":

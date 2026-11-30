@@ -595,16 +595,25 @@ def _renders(p: Path, seconds: int) -> tuple[bool | None, str]:
     """Does the file render to pages? Converted to PDF in a temporary folder with LibreOffice. None: not run."""
     exe = _soffice()
     if not exe:
-        return None, "LibreOffice is not installed, so the pages were not rendered"
+        try:
+            from meshpool_harness import office_runtime as OR
+            why = OR.unavailable_reason() or "LibreOffice is not available"
+        except Exception:  # noqa: BLE001
+            why = "LibreOffice is not available"
+        return None, f"{why}, so the pages were not drawn and this was not checked"
     import tempfile
     with tempfile.TemporaryDirectory(prefix="mh-goal-render-") as td:
         try:
-            subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", td, str(p)], capture_output=True,
-                           timeout=seconds, stdin=subprocess.DEVNULL)
+            r = subprocess.run([exe, "--headless", "--convert-to", "pdf", "--outdir", td, str(p)], capture_output=True,
+                               timeout=seconds, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.TimeoutExpired) as e:
-            return None, f"the render could not run: {str(e)[:80]}"
+            return None, f"LibreOffice could not draw the pages, so this was not checked: {str(e)[:80]}"
         pdf = Path(td) / (p.stem + ".pdf")
         if not pdf.is_file() or pdf.stat().st_size < 200:
+            if getattr(r, "returncode", 0):        # LibreOffice itself failed: the file was not checked, not failed
+                tail = " ".join(((r.stderr or r.stdout or b"").decode("utf-8", "replace")).split())[-120:]
+                return None, (f"LibreOffice did not finish (exit {r.returncode}), so the pages were not drawn and this "
+                              "was not checked" + (f": {tail}" if tail else ""))
             return False, "it did not render to any page"
         return True, "renders to pages"
 
