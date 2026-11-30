@@ -975,6 +975,8 @@ class Session:
             if self.mcp.config_error:
                 txt += ". " + self.mcp.config_error
             self.emit({"type": "status", "text": txt})
+            for line in M.failure_lines(bad):          # N1: one plain line in the chat per server that did not start
+                self.emit({"type": "status", "text": line, "mcp_failed": True})
         except Exception as e:
             self.emit({"type": "status", "text": f"MCP did not start: {e}"})
             if isinstance(e, OSError) and e.errno in (errno.EMFILE, errno.ENFILE):
@@ -4654,9 +4656,16 @@ def mcp_info() -> dict:
     text = path.read_text(encoding="utf-8") if path.exists() else '{\n  "mcpServers": {}\n}\n'
     try:
         cfg = M.load_config(path)
+        try:
+            live = M.active_config(path)               # the spec the chats start (and record_health remembers)
+        except (ValueError, OSError):
+            live = cfg
         servers = [{"name": n, "enabled": not s.get("disabled"), "description": s.get("description", ""),
                     "kind": "http" if s.get("url") else "stdio",
-                    "target": s.get("url") or " ".join([s.get("command", "")] + [str(a) for a in s.get("args", [])])}
+                    "target": s.get("url") or " ".join([s.get("command", "")] + [str(a) for a in s.get("args", [])]),
+                    # N1: why its last start failed, so Settings says it (it was only in runs/mcp-logs)
+                    "problem": (M.short_reason(M.last_failure(n, live.get(n) or s))
+                                if not s.get("disabled") and M.last_failure(n, live.get(n) or s) else "")}
                    for n, s in cfg.items() if isinstance(s, dict)]
         err = ""
     except ValueError as e:

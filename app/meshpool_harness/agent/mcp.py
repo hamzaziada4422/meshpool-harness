@@ -244,6 +244,14 @@ def record_health(rows: dict) -> None:
             pass
 
 
+def last_failure(name: str, spec) -> str:
+    """The error of this exact server config's last start when that start failed (no later start worked), else ""."""
+    h = _read_health().get(name)
+    if h and not h.get("ok") and h.get("sig") == _sig(spec):
+        return str(h.get("error") or "it did not start")
+    return ""
+
+
 def recently_failed(name: str, spec) -> str | None:
     """The error, if this exact server config failed in the last 30 minutes; else None."""
     h = _read_health().get(name)
@@ -458,6 +466,44 @@ def download_failed(spec: dict, log_text: str) -> bool:
     return is_cold_start(spec or {}) and bool(_DOWNLOAD_FAILED.search(log_text or ""))
 
 
+# npm says ETARGET ("No matching version found") or E404 when the package list it has cached is older than the version
+# asked for. The pinned servers run with npm_config_prefer_offline=true, so npm trusted a list in ~/.npm/_cacache from
+# before the pin and failed on every start (audit 0.0.23, N1). One more start that asks the registry fixes it, and the
+# cache is fresh for the next ones (which run offline again).
+_STALE_NPM = re.compile(r"\b(?:ETARGET|notarget)\b|No matching version found|^npm (?:error|ERR!) (?:code )?E404\b",
+                        re.I | re.M)
+
+
+def stale_npm_cache(spec: dict, log_text: str) -> bool:
+    """npx could not find the version asked for in the package list it had: worth one start that asks the registry."""
+    cmd = re.sub(r"\.(cmd|exe|bat)$", "", Path(str((spec or {}).get("command") or "")).name.lower())
+    return cmd == "npx" and bool(_STALE_NPM.search(log_text or ""))
+
+
+def failure_lines(rows: list[dict], most: int = 3) -> list[str]:
+    """One plain line per server that did not start ("memory server could not start: <reason>"), for the chat. Servers
+    that are off or still downloading are not failures."""
+    bad = [r for r in rows or [] if r.get("status") == "error" and r.get("name")]
+    out = [f"{r['name']} server could not start: {r.get('reason') or short_reason(r.get('error'))}. "
+           "Settings, Custom tools has more." for r in bad[:most]]
+    if len(bad) > most:
+        out.append(f"{len(bad) - most} more servers could not start. Settings, Custom tools lists them.")
+    return out
+
+
+def short_reason(error: str) -> str:
+    """A server's start error as one short line for the chat and Settings: without the log pointer and the
+    "the server process exited:" lead-in."""
+    t = " ".join(str(error or "").split())
+    t = re.sub(r"\s*\(log: [^)]*\)\s*$", "", t)
+    t = re.sub(r"^the server process exited:\s*", "", t)
+    t = re.sub(r"^npm (?:error|ERR!)\s+(?:notarget\s+)?", "", t)
+    if t.startswith(OFFLINE[:40]):
+        t = "it downloads its code on first start, and that download failed. Check the internet connection or proxy"
+    t = t.rstrip(". ")
+    return (t[:177].rstrip() + "...") if len(t) > 180 else t
+
+
 _LIVE: "weakref.WeakSet" = weakref.WeakSet()      # every _Stdio started, for live_processes()
 
 
@@ -507,9 +553,10 @@ def _eof_grace() -> float:
 
 
 class _Stdio:
-    def __init__(self, name: str, spec: dict, log_dir: Path, roots: list[str]):
+    def __init__(self, name: str, spec: dict, log_dir: Path, roots: list[str], online: bool = False):
         self.spec = spec
         self.name = name
+        self.online = online                              # npx asks the registry, not its cached list (N1)
         cmd = spec["command"]
         if cmd in ("python", "python3", "py"):
             cmd = sys.executable                          # the same Python Meshpool runs on
@@ -523,6 +570,10 @@ class _Stdio:
         if roots:
             env["MESHPOOL_PROJECT"] = str(Path(roots[0]).resolve())    # not the shared os.environ: it may be another chat's
         env.update({k: str(v) for k, v in (spec.get("env") or {}).items()})
+        if online:
+            for k in [k for k in env if k.lower() == "npm_config_prefer_offline"]:
+                env.pop(k)
+            env["npm_config_prefer_online"] = "true"
         env.setdefault("PYTHONUTF8", "1")
         if exe == sys.executable:
             env["PYTHONPATH"] = str(C.APP) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
@@ -629,6 +680,13 @@ class _Stdio:
         if download_failed(self.spec, text):        # P4: offline or a strict proxy, said plainly, never a crash loop
             return OFFLINE + f" (log: {self.log.name} in runs/mcp-logs)"
         lines = [ln.strip() for ln in text.splitlines()]
+        if stale_npm_cache(self.spec, text):        # N1: npm's own words for it, not its "A complete log" footer
+            hit = next((ln for ln in lines if "No matching version found" in ln), "")
+            if hit:
+                return ("the server process exited: " + re.sub(r"^npm (?:error|ERR!)\s+(?:notarget\s+)?", "", hit)[:300]
+                        + f" (log: {self.log.name} in runs/mcp-logs)")
+        lines = [ln for ln in lines if not re.match(r"npm (?:error|ERR!) (?:A complete log|notarget In most cases|"
+                                                    r"notarget a package version)", ln)]
         skip = re.compile(r"^(npm (warn|notice)|at |node:|Node\.js v|File \"|\^+$|~+|\{|\}|status:|signal:|output:|"
                           r"pid:|stdout:|stderr:|throw err|warning: The `UV_|Traceback|Installed|Resolved|Prepared|"
                           r"Downloading|Downloaded|Updated|Updating|Building|Built)")
@@ -1283,7 +1341,18 @@ class Server:
             with e.init_lock:
                 if e.t is t and not e.ready:
                     rid = e.next_id()
-                    msg = t.request(rid, "initialize", self._init_params(), min(timeout, self._init_budget()))
+                    try:
+                        msg = t.request(rid, "initialize", self._init_params(), min(timeout, self._init_budget()))
+                    except MCPError:
+                        if not self._stale_npm(t):
+                            raise
+                        with e.lock:                # N1: once more, asking the registry for the package list
+                            if e.t is not t or self.closed:
+                                raise
+                            e.stop()
+                            e.t = t = _Stdio(self.name, self.spec, self.log_dir, self.roots, online=True)
+                        rid = e.next_id()
+                        msg = t.request(rid, "initialize", self._init_params(), min(timeout, self._init_budget()))
                     if "error" in msg:
                         er = msg["error"]
                         with e.lock:
@@ -1457,7 +1526,14 @@ class Server:
                     self.t = _Stdio(self.name, self.spec, self.log_dir, self.roots)
                     if self.closed:                    # close() ran while the process started
                         raise MCPError("closed")
-                    self._handshake(min(timeout, self._init_budget()))
+                    try:
+                        self._handshake(min(timeout, self._init_budget()))
+                    except MCPError:
+                        if not self._stale_npm(self.t) or self.closed:
+                            raise
+                        self.t.close()                 # N1: once more, asking the registry for the package list
+                        self.t = _Stdio(self.name, self.spec, self.log_dir, self.roots, online=True)
+                        self._handshake(min(timeout, self._init_budget()))
             else:
                 raise MCPError("needs either a command or a url")
             if self.closed:
@@ -1494,6 +1570,11 @@ class Server:
             if offline:
                 record_health({self.name: (getattr(self, "health_spec", None) or self.spec, False, OFFLINE)})
             self.close()
+
+    def _stale_npm(self, t) -> bool:
+        """npx failed because its cached package list predates the version asked for, and has not asked the registry
+        yet (N1)."""
+        return isinstance(t, _Stdio) and not t.online and stale_npm_cache(self.spec, t.log_text())
 
     def log_shows_failed_download(self) -> bool:
         t = self.t or (self._entry.t if self._entry is not None else None)
@@ -1656,6 +1737,7 @@ class Manager:
                 continue
             if bad is not None:                       # failed a moment ago: do not make every thread wait for it
                 s.status, s.error = "error", f"skipped, it failed recently ({bad}). Check it in Settings, MCP servers."
+                s.reason = bad
                 continue
             if lazy and s.start_lazy():
                 continue
@@ -1917,6 +1999,7 @@ class Manager:
     def status(self) -> list[dict]:
         rows = [{"name": s.name, "status": s.status, "tools": [t["name"] for t in s.tools], "error": s.error,
                  "offline": bool(getattr(s, "offline", False)),
+                 "reason": short_reason(getattr(s, "reason", "") or s.error) if s.status == "error" else "",
                  "transport": ("sse" if isinstance(s.t, _Sse) else "http") if s.spec.get("url") else "stdio",
                  "server": (s.info.get("name") or "") + (" " + s.info.get("version", "") if s.info.get("version") else "")}
                 for s in self.servers.values()]
