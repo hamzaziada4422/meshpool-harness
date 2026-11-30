@@ -1443,6 +1443,11 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
                     for x in RQ.gray_text(f)[:4]:
                         found.append({"rule": "gray-text", "msg": f"{Path(f).name}, slide {x['slide']}: "
                                       f"\"{x['text']}\" is gray (#{x['color']}){rule}", "sel": "", "views": []})
+                    for x in RQ.gray_fills(f)[:4]:     # a gray box behind a label is gray on the slide too
+                        found.append({"rule": "gray-text", "msg": f"{Path(f).name}, slide {x['slide']}: the shape "
+                                      f"behind \"{x['text']}\" is filled gray (#{x['color']}). The user ruled out "
+                                      "gray for this chat: fill it with a tint of the accent colour.", "sel": "",
+                                      "views": []})
             except Exception:  # noqa: BLE001 - a deck the checks cannot read: the render still shows it
                 pass
         elif no_gray and ext in IMG_EXT - {".svg", ".gif"}:

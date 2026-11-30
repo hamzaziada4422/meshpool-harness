@@ -16,7 +16,8 @@ What is checked, only where the figures clearly refer to one quantity in one uni
 - a share: "B is P% of C" holds when B / C is P%, and "Nx" multiples the same way;
 - a conversion: "US$11.6bn (EGP 630bn)" holds at the rate the slide states ("EGP 54.2 per US$");
 - a sized market that shows no figures (the request asked for a sized market) fails: size it from labelled
-  assumptions instead (assumption_facts()).
+  assumptions instead (assumption_facts());
+- one basis for every band: a stock (outstanding at a date) against a flow (per year) does not nest (basis_issues()).
 Every value is compared within the rounding it is shown with.
 """
 from __future__ import annotations
@@ -490,6 +491,71 @@ def tier_issues(tiers: list[tuple[str, dict]], fx: dict, sizing_asked: bool = Fa
     return out
 
 
+# ------------------------------------------------------------------ one basis for every band
+# Phase 3 (a real slide, Nov 2026): TAM was "US$13.4bn credit outstanding plus the US$43.4bn gap" and SAM "the MSME
+# lending and financing market in 2026, growing 13.8% a year"; the footnote said "TAM is a stock of credit plus the
+# measured gap; SAM is annual market size". A stock and a yearly flow do not nest, and the share between them means
+# nothing. A band's kind is read from its basis line (or a line that says "TAM is ..."): a stock (outstanding, a
+# portfolio or loan book, held at a date) or a flow (a year's market, per year, annual sales or lending). A growth
+# rate ("growing 13.8% a year") says nothing about the kind. Only a stock against a flow is flagged; a basis that says
+# neither, or both, is left alone.
+_GROWTH = re.compile(r"(?i)\b(?:grow(?:s|ing|th)?|ris(?:es|ing)|r[io]se|up|down|increas\w*|declin\w*|expand\w*|fall\w*)"
+                     r"\b[^.;,()]{0,40}?\b(?:a|per|each|every)\s+(?:year|annum)\b"
+                     r"|\d+(?:\.\d+)?\s*%\s*(?:a|per|each|every)\s+(?:year|annum)\b|\b(?:cagr|annual growth|yearly growth|"
+                     r"growth rate)\b")
+_STOCK = re.compile(r"(?i)\b(?:stock|outstanding|portfolios?|loan ?books?|books?|balances?|held|holds?|installed base|"
+                    r"cumulative|as of|as at|at (?:the )?end of|year[- ]end|end[- ]of[- ](?:year|period))\b")
+_FLOW = re.compile(r"(?i)\b(?:annual(?:ly)?|per (?:year|annum|month)|a year|each year|every year|yearly|p\.a\.|"
+                   r"run[- ]rate|revenues?|sales|spend(?:ing)?|disburse(?:d|ments?)|originat(?:ed|ions?)|turnover|"
+                   r"flows?|new (?:loans|lending)|market(?: size)?,? (?:in|for) (?:FY ?)?(?:19|20)\d\d)\b")
+_KIND_WORDS = {"stock": "a stock (an amount outstanding at one date)", "flow": "a flow (an amount per year)"}
+
+
+def basis_kind(text: str) -> str:
+    """"stock", "flow" or "" for one basis line."""
+    t = _GROWTH.sub(" ", str(text or ""))
+    st, fl = bool(_STOCK.search(t)), bool(_FLOW.search(t))
+    return "stock" if st and not fl else "flow" if fl and not st else ""
+
+
+def _stated_kinds(texts: list[str]) -> dict:
+    """{tier: kind} from lines that say what a band is: "TAM is a stock of credit ...; SAM is annual market size"."""
+    out: dict = {}
+    for t in texts:
+        for clause in re.split(r"[.;]\s+|\n", str(t or "")):
+            names = set(TIER.findall(clause))
+            if len(names) != 1:
+                continue
+            name = names.pop()
+            m = re.search(rf"\b{name}\b\s*(?:is|=|:|counts|measures|means)\s+(.+)", clause)
+            k = basis_kind(m.group(1)) if m else ""
+            if k:
+                out.setdefault(name, k)
+    return out
+
+
+def basis_issues(tiers: list[tuple[str, dict]], texts: list[str] | None = None,
+                 bases: dict | None = None) -> list[str]:
+    """One message when the bands mix a stock and a flow, with the fix: one basis for all of them. bases: {tier: its
+    whole row of text} on a built page, where a row also names the tier above ("24% of TAM")."""
+    stated = _stated_kinds(texts or [])
+    kinds = []
+    for name, t in tiers:
+        k = stated.get(name) or basis_kind((bases or {}).get(name) or t.get("text") or "")
+        if k:
+            kinds.append((name, k))
+    stock = [n for n, k in kinds if k == "stock"]
+    flow = [n for n, k in kinds if k == "flow"]
+    if not stock or not flow:
+        return []
+    num = {2: "both", 3: "all three", 4: "all four"}.get(len(tiers), "all the")
+    nm = lambda xs: " and ".join(xs)                                              # noqa: E731
+    return [f"{nm(stock)} {'is' if len(stock) == 1 else 'are'} {_KIND_WORDS['stock']} and {nm(flow)} "
+            f"{'is' if len(flow) == 1 else 'are'} {_KIND_WORDS['flow']}: they do not nest and the share between them "
+            f"means nothing. Use the same basis for {num} tiers: all outstanding at one date, or all per year, "
+            "and say it in each basis line"]
+
+
 # ------------------------------------------------------------------ the deck spec (before rendering)
 SIZING_ASK = re.compile(r"\b(?:TAM|SAM|SOM)\b|(?i:\bmarket[- ]siz\w*|\bsiz(?:e|ing)\b[^.?!]{0,40}\bmarket\b|"
                         r"\bhow (?:big|large)\b[^.?!]{0,40}\bmarket\b|\baddressable market\b)")
@@ -504,9 +570,10 @@ def bands_asked(request: str) -> bool:
     return len(set(TIER.findall(request or ""))) >= 2
 
 
-BANDS_NOTE = ("The request asks for TAM, SAM and SOM: plan them as three nested bands on one exhibit (a funnel with "
-              "stages labelled TAM, SAM and SOM, widest first), each with its figure and a line saying what it is a "
-              "part of.")
+BANDS_NOTE = ("The request asks for TAM, SAM and SOM: plan them as three nested bands on one exhibit (a market_sizing "
+              "part with tiers TAM, SAM and SOM, largest first, drawn as nested circles), each with its figure and a "
+              "basis line saying what it is a part of, all three on the same basis (all a stock at one date, or all "
+              "per year).")
 
 
 _MARKET = [re.compile(r"(?i)\bmarket (?:for|of) (?:the )?(?P<m>[\w&/-]+(?: [\w&/-]+){0,4}?) in "
@@ -534,7 +601,7 @@ def slide_issues(sl: dict, sizing_asked: bool = False, deck_fx: dict | None = No
     fx.update(rates(" \n".join(texts)))
     tiers = tiers_from_slide(sl)
     named = {n: t for n, t in tiers if n in NAMES}
-    return tier_issues(tiers, fx, sizing_asked) + text_issues(texts, named, fx)
+    return tier_issues(tiers, fx, sizing_asked) + basis_issues(tiers, texts) + text_issues(texts, named, fx)
 
 
 def slide_checks(slides: list, sizing_asked: bool = False, bands: bool = False) -> dict[int, list[str]]:
@@ -562,7 +629,7 @@ def slide_checks(slides: list, sizing_asked: bool = False, bands: bool = False) 
         if n:
             out.setdefault(n, []).append(
                 "the request asks for TAM, SAM and SOM and no slide shows them: draw the three bands on this slide "
-                "(a funnel part with stages labelled TAM, SAM and SOM, widest first), each with its figure and what "
+                "(a market_sizing part with tiers TAM, SAM and SOM, largest first), each with its figure and what "
                 "it is a part of, and keep the point of the title")
     return out
 
@@ -762,7 +829,9 @@ def deck_failures(path: str, prs=None) -> list[dict]:
         fx = dict(deck_fx, **rates(" \n".join(texts)))
         tiers = _tiers_on_page(rows)
         named = {k: v for k, v in tiers}
-        msgs = tier_issues(tiers, fx) + text_issues(texts, named, fx)
+        rows_of = {m.group(1): r["text"] for r in rows if (m := re.match(r"\s*(TAM|SAM|SOM)\b", r["text"]))
+                   and len(r["text"].split()) > 3}
+        msgs = tier_issues(tiers, fx) + basis_issues(tiers, texts, rows_of) + text_issues(texts, named, fx)
         if msgs:
             out.append(F("P34", "market_sizes", f"Slide {n}: " + "; ".join(msgs[:3]) + ".", slide=n,
                          measured=len(msgs), fix_scope="content"))

@@ -243,6 +243,117 @@ def gray_text(path: str) -> list[dict]:
     return found
 
 
+P_ = "http://schemas.openxmlformats.org/presentationml/2006/main"
+
+
+def _box(el):
+    """(x0, y0, x1, y1) in EMU of a shape's own a:xfrm, or None."""
+    x = el.find(f"{{{P_}}}spPr/{{{A}}}xfrm")
+    if x is None:
+        return None
+    off, ext = x.find(f"{{{A}}}off"), x.find(f"{{{A}}}ext")
+    if off is None or ext is None:
+        return None
+    try:
+        x0, y0 = int(off.get("x", 0)), int(off.get("y", 0))
+        return x0, y0, x0 + int(ext.get("cx", 0)), y0 + int(ext.get("cy", 0))
+    except ValueError:
+        return None
+
+
+def _shape_text(el) -> str:
+    return "".join(t.text or "" for t in el.iter(f"{{{A}}}t")).strip()
+
+
+def _gray_fill_hits(root, cols: dict) -> list:
+    """(the a:solidFill, its colour, the text it sits behind) for every gray fill behind text on one slide: a shape
+    with its own text, a shape another shape's text sits on (a label box over a bar), and a table cell with text."""
+    shapes = list(root.iter(f"{{{P_}}}sp"))
+    texts = [(b, t) for b, t in ((_box(sh), _shape_text(sh)) for sh in shapes) if b and t]
+    out = []
+    for sh in shapes:
+        fill = sh.find(f"{{{P_}}}spPr/{{{A}}}solidFill")
+        hexv = _color_of(fill, cols)
+        if not hexv or not is_gray(hexv):
+            continue
+        text = _shape_text(sh)
+        if not text:
+            b = _box(sh)
+            if b:
+                for (x0, y0, x1, y1), t in texts:
+                    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                    if b[0] <= cx <= b[2] and b[1] <= cy <= b[3]:
+                        text = t
+                        break
+        if text:
+            out.append((fill, hexv, text))
+    for tc in root.iter(f"{{{A}}}tc"):
+        fill = tc.find(f"{{{A}}}tcPr/{{{A}}}solidFill")
+        hexv = _color_of(fill, cols)
+        text = _shape_text(tc.find(f"{{{A}}}txBody")) if tc.find(f"{{{A}}}txBody") is not None else ""
+        if hexv and text and is_gray(hexv):
+            out.append((fill, hexv, text))
+    return out
+
+
+def gray_fills(path: str) -> list[dict]:
+    """Every shape or table cell filled gray behind text: [{"slide", "text", "color"}]. Under the user's "no gray"
+    rule a gray box behind a label is gray on the slide too (a live revision drew the SAM bar in the rule gray)."""
+    from lxml import etree
+    cols, _ = _theme(path)
+    found = []
+    with zipfile.ZipFile(path) as z:
+        for n in sorted((n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)),
+                        key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1))):
+            try:
+                root = etree.fromstring(z.read(n))
+            except Exception:  # noqa: BLE001
+                continue
+            for _f, hexv, text in _gray_fill_hits(root, cols):
+                found.append({"slide": int(re.search(r"(\d+)\.xml$", n).group(1)), "text": text[:40],
+                              "color": hexv})
+    return found
+
+
+def _accent_fill(fill, hexv: str) -> None:
+    """A gray fill becomes the theme's accent: a light tint for a light gray (its dark text stays readable), the
+    accent itself for a dark gray (its light text stays readable)."""
+    from lxml import etree
+    from .brand import contrast
+    for ch in list(fill):
+        fill.remove(ch)
+    c = etree.SubElement(fill, f"{{{A}}}schemeClr", val="accent1")
+    if contrast(hexv, "FFFFFF") < 4.5:
+        etree.SubElement(c, f"{{{A}}}lumMod", val="40000")    # a 60% tint: pale, and still a colour (a 75%
+        etree.SubElement(c, f"{{{A}}}lumOff", val="60000")    # tint of a blue reads as gray)
+
+
+def _unfill(path: str) -> int:
+    """Fill every gray shape or table cell behind text with the accent (a tint for a light gray), in place."""
+    from lxml import etree
+    cols, _ = _theme(path)
+    n = 0
+    tmp = path + ".unfill"
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if re.match(r"ppt/slides/slide\d+\.xml$", item.filename):
+                try:
+                    root = etree.fromstring(data)
+                except Exception:  # noqa: BLE001
+                    root = None
+                hits = _gray_fill_hits(root, cols) if root is not None else []
+                for fill, hexv, _t in hits:
+                    _accent_fill(fill, hexv)
+                if hits:
+                    n += len(hits)
+                    data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+            zout.writestr(item, data)
+    import os
+    os.replace(tmp, path)
+    return n
+
+
 def _ungray(path: str) -> int:
     """Recolour every gray run (slides and charts) to the text colour, in place. Returns how many were changed."""
     from lxml import etree
@@ -409,6 +520,17 @@ def check(path: str, spec: dict) -> list[dict]:
                          f"{' on slide' + ('s ' if len(where) > 1 else ' ') + ', '.join(map(str, where)) if where else ''}"
                          f": {eg}. Make it near-black or a strong colour.", slide=where[0] if where else None,
                          fix_scope="renderer"))
+        try:
+            boxes = gray_fills(path)
+        except Exception:  # noqa: BLE001 - checked as far as it could be; the text check above still stands
+            boxes = []
+        if boxes:
+            where = sorted({g["slide"] for g in boxes})
+            eg = "; ".join(f"\"{g['text']}\" on #{g['color']}" for g in boxes[:3])
+            out.append(F("P28", "gray_fill", f"The user asked for no gray, and {len(boxes)} shape"
+                         f"{'s' if len(boxes) != 1 else ''} behind text {'are' if len(boxes) != 1 else 'is'} filled "
+                         f"gray on slide{'s' if len(where) > 1 else ''} {', '.join(map(str, where))}: {eg}. Fill it "
+                         "with a tint of the accent colour instead.", slide=where[0], fix_scope="renderer"))
     foot = spec.get("footer")
     if foot:
         miss = []
@@ -491,4 +613,10 @@ def enforce(path: str, spec: dict) -> list[str]:
             k = 0
         if k:
             done.append(f"recoloured {k} piece{'s' if k != 1 else ''} of gray text to near-black")
+        try:
+            k = _unfill(path)
+        except Exception:  # noqa: BLE001 - the check after this still reports what is left
+            k = 0
+        if k:
+            done.append(f"filled {k} gray shape{'s' if k != 1 else ''} behind text with the accent colour")
     return done

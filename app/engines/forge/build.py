@@ -2261,6 +2261,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             content = {"slides": list(ex.map(one_as_planned, plan))}
         calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
+    if not start:                                              # TAM, SAM, SOM as nested circles unless the request
+        from engines.forge.diagrams.sizing import set_form     # asks for bars (a live build drew plain bars)
+        for s_ in slides:
+            set_form(s_, brief)
     if fixed:                                                  # model pages go in before the closing slide
         at = len(slides) - 1 if slides and slides[-1].get("archetype") in ("closing", "next_steps", "end") \
             else len(slides)
@@ -2509,6 +2513,8 @@ slide JSON.
                 for k in ("node", "section", "section_icon"):
                     if slides[n - 1].get(k) and not got.get(k):
                         got[k] = slides[n - 1][k]
+                from engines.forge.diagrams.sizing import set_form   # "make the funnel look better" on a sizing
+                set_form(got, ask, keep=True)                         # slide: circles; "as bars": bars
                 slides[n - 1] = got
                 done.add(n - 1)
         if done:

@@ -261,7 +261,7 @@ def _confirmed(p: dict, lines: list) -> bool:
 def scope_filter(v: dict, request: str, blind: bool, finding_lines: list) -> dict:
     """The verdict held to what the builder should hear. A reviewer that saw no pictures makes no visual claim unless the
     measurements show it. For a request to change something, style and layout the request did not touch (fills, print
-    setup, column widths) are not problems: the first becomes the one "also noticed" offer. Real breakage always stays."""
+    setup, column widths) are not problems: the first becomes the one "also noticed" line. Real breakage always stays."""
     scope = request_scope(request)
     keep, moved = [], []
     for p in v["problems"]:
@@ -1085,8 +1085,9 @@ def blind_spot(text: str) -> bool:
 
 
 def _also_offer(st: dict) -> str:
-    """"I also noticed <one thing outside the request>, want me to fix it?" for the user, or "". It is never sent to the
-    builder."""
+    """"I also noticed <one thing outside the request>. I left it as it is: you did not ask for it." for the user, or "".
+    It is never sent to the builder. Phase 3: the line used to end "want me to fix it?", an offer in meshpool's own
+    words under a reply the finish check sends back for offering. It states the finding and what was done."""
     evals = st.get("evals") or []
     if not evals:
         return ""
@@ -1103,7 +1104,7 @@ def _also_offer(st: dict) -> str:
             t = t[:110].rsplit(" ", 1)[0]
         t = t.strip(" ,;:")
         if _fine(t):
-            return f"I also noticed {t}, want me to fix it?"
+            return f"I also noticed {t}. I left it as it is: you did not ask for it."
     return ""
 
 
@@ -1114,7 +1115,7 @@ def summary_line(kind: str, st: dict, extra: list | None = None, note: str = "")
     The persona is at most 8 words and each item one whole phrase of at most 60 characters. Something is "still open" only
     when the last look shows it (a "could not confirm" is not evidence), or `extra`, the last measurement, has it. When the
     builder changed the page after the only verdict and no later verdict could be had, it says "changed ... after the
-    check". What the reviewer noticed outside the request follows as one offer on its own line."""
+    check". What the reviewer noticed outside the request follows as one plain line of its own, never an offer."""
     evals = st.get("evals") or []
     persona = short_persona(st.get("persona") or persona_fallback(kind))
     first, last = evals[0], evals[-1]

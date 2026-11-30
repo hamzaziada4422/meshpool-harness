@@ -4559,6 +4559,7 @@ class Agent:
         self._auto_route(text)
         asked = text                                      # what the user asked, before hook notes and @file contents
         self._asked_text = text
+        self._user_said = (list(getattr(self, "_user_said", None) or []) + [text])[-8:]   # the reply-language check
         ignored = EX.untrusted_config(self.root)
         if ignored and not getattr(self, "_trust_noted", False):
             self._trust_noted = True
@@ -5125,6 +5126,18 @@ class Agent:
                         continue
                     if self.has_steers():           # added while the checks above ran
                         continue
+                    if (not g.get("lang_nudged") and not self._pace_wrapped and not getattr(self, "_is_grader", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"):
+                        # Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). Before
+                        # the turn ends, a reply mostly in another script than the user's messages is asked for
+                        # again in the user's language: once per turn, a character count, no model call. It runs
+                        # before the other finish checks, which read English.
+                        from meshpool_harness import replytext as _RT
+                        wrong = _RT.wrong_language(self._user_texts(), final)
+                        if wrong:
+                            g["lang_nudged"] = len(self.messages)
+                            self.messages.append({"role": "user", "content": _RT.language_nudge(*wrong)})
+                            continue
                     pushed = g.get("act_nudged") or g.get("push_at")
                     if pushed and self._tool_msgs_since(pushed) == 0 and g.get("made") \
                             and (_announces_action(final) or not final.strip()):
@@ -5510,6 +5523,26 @@ class Agent:
         """Names of the tools this turn called."""
         return {str((tc.get("function") or {}).get("name") or "") for m in self.messages[g.get("msg0", 0) + 1:]
                 if m.get("role") == "assistant" for tc in m.get("tool_calls") or []}
+
+    def _user_texts(self) -> list:
+        """What the user typed in this chat, oldest first: the messages that began its turns and what they added while
+        a turn ran, without meshpool's notes, hook output or the hidden context block. A sub-agent reads its chat's:
+        its own task was written by the model, and the user reads what it says through the chat."""
+        from meshpool_harness.assistant import strip_hidden
+        src = getattr(self, "_delegate_top", None) or self
+        said = [str(t or "") for t in getattr(src, "_user_said", None) or []]
+        for m in list(getattr(src, "messages", None) or []):
+            c = m.get("content") if m.get("role") == "user" else None
+            t = c if isinstance(c, str) else " ".join(str(p.get("text") or "") for p in c or []
+                                                      if isinstance(p, dict) and p.get("type") == "text")
+            if t.startswith("[Added by the user"):
+                said.append(re.sub(r"^\[Added by the user[^\]]*\]\s*", "", t))
+        out = []
+        for t in said:
+            t = re.split(r"\n\n\[(?:Session start hook|Hook)\]\n", strip_hidden(t))[0].split("\u200b", 1)[0].strip()
+            if t:
+                out.append(t)
+        return out
 
     def _turn_ask_is_own(self, g) -> bool:
         """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
