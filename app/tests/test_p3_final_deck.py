@@ -362,3 +362,21 @@ def test_the_office_server_appends_the_users_words_to_a_slides_request(monkeypat
         OS._CALL.asked = None
     task, words = UN.split_user_words(got["request"])
     assert task == "One waterfall slide, values in millions" and words.startswith("Make a waterfall slide")
+
+
+def test_a_mekko_beside_its_argument_takes_two_thirds(tmp_path):
+    """r4 re-run, item 4: the Mekko came as an exhibit beside its argument, in the left half."""
+    s = {"archetype": "exhibit_argument", "title": "The North holds most of the region's online spend",
+         "title_right": "Win the North first",
+         "chart": dict(MEKKO["chart"]),
+         "blocks": [{"text": "The North is the largest market", "bullets": ["Local players lead it"]}],
+         "callout": {"bullets": ["Win the North first"]}}
+    out = tmp_path / "m.pptx"
+    R.render([s], str(out), carry=False)
+    sl = Presentation(str(out)).slides[0]
+    panel = next(sh for sh in sl.shapes if sh.name == "ov_ArgumentPanel")
+    assert panel.left / 914400 > 0.6 * 13.333, panel.left / 914400
+    s2 = dict(s, chart={"kind": "column", "categories": ["A", "B", "C"], "series": [{"name": "x", "values": [1, 2, 3]}]})
+    R.render([s2], str(out), carry=False)
+    panel = next(sh for sh in Presentation(str(out)).slides[0].shapes if sh.name == "ov_ArgumentPanel")
+    assert panel.left / 914400 < 0.55 * 13.333

@@ -3559,12 +3559,16 @@ def sowhat_dark(ctx) -> bool:
 def a_exhibit_argument(ctx, s, sl, n):
     """Exhibit on white (left); the argument on a grey half-panel (right) ending in a navy 'so what' with an arrow."""
     ctx.last_side = n                                   # a chart slide after it takes the other composition
-    lxx, lw = span24(0, 12)
-    split = colx24(13) + 0.05
+    c_ = s.get("chart") if isinstance(s.get("chart"), dict) else {}
+    wide = str(c_.get("kind") or "").lower() in ("marimekko", "mekko") or (      # a Mekko or a long bridge reads
+        str(c_.get("kind") or "").lower() == "waterfall" and len(c_.get("categories") or []) >= 6)   # across: two
+    a0, a1 = (16, 17) if wide else (13, 14)           # thirds of the page, the argument in the last third (p3
+    lxx, lw = span24(0, a0 - 1)                       # battery: a half-width Mekko in its names and slivers)
+    split = colx24(a0) + 0.05
     panel = _fill(sl, split, TITLE_RULE_Y + 0.02, 13.333 - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
                   TC.BACKGROUND_2, "ov_ArgumentPanel")                                              # white top
     _header(ctx, s, sl, n)                              # the standard frame: a full-width title, its rule and the
-    rx, rw = span24(14, 23)                             # section number, like every content slide
+    rx, rw = span24(a1, 23)                             # section number, like every content slide
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
     if tr:                                              # the panel's heading inside the panel, level with the
