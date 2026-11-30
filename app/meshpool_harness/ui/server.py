@@ -819,6 +819,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001 - e.g. the chat's folder is gone: the page polls instead
                 return self._send(500, _unexpected_body(e))
+        if u.path == "/api/deck-preview":             # a slide picture a deck job drew for the chat (an <img>: token in the URL)
+            q = parse_qs(u.query)
+            if q.get("t", [""])[0] != TOKEN and self.headers.get("X-Meshpool-Token") != TOKEN:
+                return self._send(403, {"error": "forbidden"})
+            from meshpool_harness.agent import office_jobs as OJ
+            p = OJ.preview_file(q.get("chat", [""])[0], q.get("f", [""])[0])
+            if p is None:
+                return self._send(404, {"error": "Not found."})
+            return self._send(200, p.read_bytes(), "image/png", {"Cache-Control": "max-age=3600"})
         if u.path == "/api/preview":                  # a file's preview: JSON, or one page as PNG (an <img> cannot send the header)
             q = parse_qs(u.query)
             if q.get("t", [""])[0] != TOKEN and self.headers.get("X-Meshpool-Token") != TOKEN:

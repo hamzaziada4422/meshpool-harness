@@ -1,0 +1,292 @@
+"""Does a library layout beat the slide as the engine draws it? (library_pick.prefer, phase 2 item 2)
+
+A layout from the user's slide library is used only when it is at least as good as the engine's own drawing of the
+same slide. Both are drawn alone into a scratch deck and measured the same way:
+
+- every check the native slide passes, the library slide passes too (text past its box, text over text, text across
+  a slanted edge or low on its fill: visual_check.layout_findings);
+- no decorative arrow points against the order of the diagram (an arrow pointing up inside a funnel that narrows
+  down, a left arrow in a left-to-right process);
+- no leftover template decoration in gray or a ghost tint (gray rims, timeline dots too pale to see);
+- the largest empty area of the body is no bigger than the native slide's (a small allowance);
+- the body text sizes stay inside the deck's own scale: no larger than the native slide's largest body text, and
+  no smaller than its smallest.
+
+Release report, Nov 2026: a library funnel came out with decorative arrows pointing up inside a funnel that narrows
+down, gray template rims and a quarter of the page empty; a library process had 22 pt callouts and near-invisible
+timeline dots. Both now lose to the native drawing.
+"""
+from __future__ import annotations
+
+import os
+import re
+import tempfile
+
+EMU = 914400
+# preset shapes that point, and where they point before rotation and flips: (dx, dy) with y down the page
+ARROWS = {"upArrow": (0, -1), "downArrow": (0, 1), "leftArrow": (-1, 0), "rightArrow": (1, 0),
+          "upArrowCallout": (0, -1), "downArrowCallout": (0, 1), "leftArrowCallout": (-1, 0),
+          "rightArrowCallout": (1, 0), "notchedRightArrow": (1, 0), "stripedRightArrow": (1, 0),
+          "curvedRightArrow": (1, 0), "curvedLeftArrow": (-1, 0), "curvedUpArrow": (0, -1),
+          "curvedDownArrow": (0, 1), "bentUpArrow": (0, -1), "triangle": (0, -1), "chevron": (1, 0),
+          "homePlate": (1, 0), "flowChartMerge": (0, 1), "flowChartExtract": (0, -1)}
+EMPTY_SLACK = 0.03                 # share of the body: a library layout may leave this much more empty
+SIZE_SLACK = 0.6                   # points
+# a value or a number on its own ("$120B", "01.", "15%", "Step 2"): figures may be set larger than words
+_NUMLIKE = re.compile(r"(?i)^[\s(]*(?:step|phase|no\.?|#)?\s*[$\u20ac\u00a3\u00a5]?\s*[A-Z]{0,3}\s*[\d.,]+\s*"
+                      r"(?:%|x|bn|b|mn|m|k|tn|pp|pts?)?[\s.):]*$")
+
+
+def _direction(el) -> tuple[float, float] | None:
+    """Where a preset arrow shape points on the page, after its flips and rotation, or None."""
+    from .component import a
+    g = el.find(f".//{a('prstGeom')}")
+    if g is None or g.get("prst") not in ARROWS:
+        return None
+    dx, dy = ARROWS[g.get("prst")]
+    xf = el.find(f".//{a('xfrm')}")
+    if xf is not None:
+        if xf.get("flipH") == "1":
+            dx = -dx
+        if xf.get("flipV") == "1":
+            dy = -dy
+        rot = int(xf.get("rot") or 0) / 60000.0
+        if rot:
+            import math
+            t = math.radians(rot)
+            dx, dy = dx * math.cos(t) - dy * math.sin(t), dx * math.sin(t) + dy * math.cos(t)
+    return dx, dy
+
+
+def _fill_hex(sp, cols: dict, line: bool = False) -> str | None:
+    """The solid fill of a shape (line=True: its outline's colour) as hex, or None."""
+    from .requested import _color_of
+    from .component import a
+    spPr = sp.find("{http://schemas.openxmlformats.org/presentationml/2006/main}spPr")
+    if spPr is None:
+        return None
+    f = spPr.find(f"{a('ln')}/{a('solidFill')}") if line else spPr.find(a("solidFill"))
+    return _color_of(f, cols) if f is not None else None
+
+
+def _gray(h: str) -> bool:
+    """A neutral gray fill: low chroma, neither near-white nor near-black."""
+    from .brand import chroma, contrast
+    return bool(h) and chroma(h) <= 0.10 and 1.25 <= contrast(h, "FFFFFF") <= 9.0
+
+
+def _ghost(h: str) -> bool:
+    """A tint so pale it barely shows on a white page."""
+    from .brand import contrast
+    return bool(h) and 1.02 <= contrast(h, "FFFFFF") < 1.3
+
+
+def _inter(a_, b_) -> float:
+    x0, y0 = max(a_[0], b_[0]), max(a_[1], b_[1])
+    x1, y1 = min(a_[0] + a_[2], b_[0] + b_[2]), min(a_[1] + a_[3], b_[1] + b_[3])
+    return max(0, x1 - x0) * max(0, y1 - y0)
+
+
+def measure(path: str, order_texts: list[str] | None = None) -> dict:
+    """What a one-slide deck shows: {"findings", "arrows_against", "gray", "ghost", "gray_text", "hidden", "empty",
+    "sizes", "order", "missing"}."""
+    from pptx import Presentation
+    from .measure_pptx import _walk
+    from .requested import _theme, gray_text
+    from . import render as R
+    from .brand import contrast
+    from .component import a
+    prs = Presentation(path)
+    W = prs.slide_width
+    sl = prs.slides[0]
+    cols, _ = _theme(path)
+    top, bottom = R.BODY_Y * EMU, R.BODY_B * EMU
+    shapes = []                                          # in drawing order: a later shape lies over an earlier one
+    for sh, _d, box in _walk(sl.shapes):
+        if box is None or sh._element.tag.endswith("}grpSp"):
+            continue
+        el = sh._element
+        text = sh.text_frame.text.strip() if getattr(sh, "has_text_frame", False) and sh.has_text_frame else ""
+        sp = el.tag.endswith("}sp") or el.tag.endswith("}cxnSp")
+        shapes.append({"el": el, "box": box, "text": text, "fill": _fill_hex(el, cols) if sp else None,
+                       "line": _fill_hex(el, cols, line=True) if sp else None,
+                       "frame": el.tag.endswith("}graphicFrame") or el.tag.endswith("}pic"),
+                       "body": top - 0.05 * EMU <= box[1] + box[3] / 2 <= bottom + 0.05 * EMU})
+    rects, sizes, texts, gray, ghost, arrows, hidden = [], [], [], 0, 0, [], 0
+    for i, s_ in enumerate(shapes):
+        x, y, w, h = s_["box"]
+        el, text, fill = s_["el"], s_["text"], s_["fill"]
+        if not s_["body"]:
+            continue
+        if text:
+            for r in el.iter(a("r")):
+                rp, t_ = r.find(a("rPr")), "".join(q.text or "" for q in r.iter(a("t"))).strip()
+                if rp is not None and rp.get("sz") and t_:
+                    sizes.append((int(rp.get("sz")) / 100, bool(_NUMLIKE.match(t_))))
+            texts.append((text, (x + w / 2, y + h / 2)))
+            rects.append(s_["box"])
+            area = max(1, w * h)                         # covered by an opaque shape drawn after it: not seen
+            if any(o["fill"] and not o["text"] and _inter(s_["box"], o["box"]) >= 0.5 * area
+                   for o in shapes[i + 1:]):
+                hidden += 1
+            continue
+        if s_["frame"] or (fill and contrast(fill, "FFFFFF") >= 1.3):
+            rects.append(s_["box"])                      # a light panel with nothing in it is still empty space
+        ink = fill or s_["line"]
+        if ink:
+            covers_text = any(t["text"] and _inter(s_["box"], t["box"]) > 0 for t in shapes)
+            if _gray(ink):
+                gray += 1
+            elif _ghost(ink) and (min(w, h) <= 0.4 * EMU or not covers_text):
+                ghost += 1
+        d = _direction(el)
+        if d:
+            arrows.append((d, (x + w / 2, y + h / 2)))
+    order, found = None, 0
+    if order_texts:
+        cs = []
+        for t in order_texts:
+            hit = next((c for tx, c in texts if t and t.lower() in tx.lower()), None)
+            if hit:
+                cs.append(hit)
+        found = len(cs)
+        if len(cs) >= 2:
+            dx, dy = cs[-1][0] - cs[0][0], cs[-1][1] - cs[0][1]
+            n = (dx * dx + dy * dy) ** 0.5 or 1
+            order = (dx / n, dy / n)
+    against = 0
+    if order:
+        for (dx, dy), _c in arrows:
+            n = (dx * dx + dy * dy) ** 0.5 or 1
+            if (dx * order[0] + dy * order[1]) / n < -0.5:
+                against += 1
+    try:
+        from .visual_check import layout_findings
+        findings = layout_findings(path)
+    except Exception:                                   # noqa: BLE001 - a deck the checker cannot read
+        findings = []
+    try:
+        gtext = len(gray_text(path))
+    except Exception:                                   # noqa: BLE001
+        gtext = 0
+    return {"findings": findings, "arrows_against": against, "gray": gray, "ghost": ghost, "gray_text": gtext,
+            "hidden": hidden, "empty": _empty_share(rects, W, top, bottom), "sizes": sorted(set(sizes)),
+            "order": order, "missing": len(order_texts or []) - found}
+
+
+def scale() -> dict:
+    """The deck's type scale in its density mode, as render.py set it: {"words": largest body size for words,
+    "figures": largest for a figure, "floor": smallest body size}."""
+    from . import render as R
+    body = ("label", "body", "lead", "cell", "head", "intro", "bullet", "callout", "exhibit")   # not the title or notes
+    words = [v for k, v in {**dict(R.ARGUMENT), **dict(R.T)}.items() if k in body and isinstance(v, (int, float))]
+    return {"words": max(words or [16]), "figures": max(28.0, float(dict(R.T).get("num") or 0)),
+            "floor": min(12.0, min(words or [12]))}
+
+
+def _empty_share(rects, W, top, bottom) -> float:
+    """The largest empty rectangle of the body, as a share of the body (a 64 x 36 grid)."""
+    import numpy as np
+    from .whitespace import largest_empty
+    from . import render as R
+    gx, gy = 64, 36
+    left, right = R.LEFT * EMU, R.RIGHT * EMU
+    bw, bh = max(1, right - left), max(1, bottom - top)
+    full = np.zeros((gy, gx), dtype=bool)
+    for x, y, w, h in rects:
+        c0, c1 = int((x - left) / bw * gx), int((x + w - left) / bw * gx + 0.999)
+        r0, r1 = int((y - top) / bh * gy), int((y + h - top) / bh * gy + 0.999)
+        full[max(0, r0):max(0, min(gy, r1)), max(0, c0):max(0, min(gx, c1))] = True
+    try:
+        area = largest_empty(~full)[0]
+    except Exception:                                   # noqa: BLE001
+        return 0.0
+    return area / float(gx * gy)
+
+
+def trial(slide: dict, template: str | None = None) -> str | None:
+    """The slide drawn alone into a scratch deck (no library step inside): its path, or None when it cannot be drawn.
+    The caller removes the folder."""
+    from . import render as R
+    from .library_pick import TRIAL
+    d = tempfile.mkdtemp(prefix="libcheck_")
+    p = os.path.join(d, "t.pptx")
+    TRIAL["depth"] = TRIAL.get("depth", 0) + 1
+    try:
+        R._render([dict(slide)], p, template or R.default_template(), carry=False)
+    except Exception:                                   # noqa: BLE001
+        return None
+    finally:
+        TRIAL["depth"] -= 1
+    return p if os.path.isfile(p) else None
+
+
+def _kinds(findings) -> dict:
+    out: dict = {}
+    for f in findings or []:
+        k = "overlap" if "overlap" in f else "fit" if ("past its box" in f or "does not fit" in f) else \
+            re.sub(r"\W+", " ", f.split(":")[0])[:30]
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
+def verdict(lib: dict, native: dict) -> list[str]:
+    """Why the library slide loses to the native one ([] when it wins or ties)."""
+    why = []
+    nk, lk = _kinds(native.get("findings")), _kinds(lib.get("findings"))
+    worse = [k for k, v in lk.items() if v > nk.get(k, 0)]
+    if worse:
+        why.append("fails checks the native slide passes: " + ", ".join(sorted(worse)))
+    if lib.get("missing", 0) > native.get("missing", 0):
+        why.append("not every item of the slide shows on it")
+    if lib.get("hidden", 0) > native.get("hidden", 0):
+        why.append(f"{lib['hidden']} text(s) covered by a shape drawn over them")
+    if lib.get("gray_text", 0) > native.get("gray_text", 0):
+        why.append("more text in gray than the native slide")
+    if lib.get("arrows_against"):
+        why.append(f"{lib['arrows_against']} decorative arrow(s) point against the diagram's order")
+    if lib.get("gray", 0):                              # the native slide's own neutral tiers are drawn on purpose;
+        why.append("leftover template decoration in gray")   # a template's gray rims and bowls are not
+    if lib.get("ghost", 0):
+        why.append("marks in a tint too pale to see")
+    if lib.get("empty", 0) > native.get("empty", 0) + EMPTY_SLACK:
+        why.append(f"more empty space ({lib['empty']:.0%} of the body against {native.get('empty', 0):.0%})")
+    sc = native.get("scale") or scale()
+    nw = [z for z, num in native.get("sizes") or [] if not num]
+    nf = [z for z, num in native.get("sizes") or []]
+    cap_w = max([sc["words"]] + nw) + SIZE_SLACK
+    cap_f = max([sc["figures"]] + nf) + SIZE_SLACK
+    floor = min([sc["floor"]] + nf) - 1.0
+    big = sorted({z for z, num in lib.get("sizes") or [] if z > (cap_f if num else cap_w)})
+    small = sorted({z for z, num in lib.get("sizes") or [] if z < floor})
+    if big:
+        why.append(f"text set at {big[-1]:g} pt, larger than the deck's scale ({cap_w - SIZE_SLACK:g} pt for words)")
+    if small:
+        why.append(f"text set at {small[0]:g} pt, smaller than the deck's scale ({floor + 1:g} pt)")
+    return why
+
+
+def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], template: str | None = None) -> list[str]:
+    """Draw both and measure them: [] when the library slide may be used, else the reasons it may not."""
+    import shutil
+    paths = []
+    try:
+        lp = trial(lib_slide, template)
+        if lp is None:
+            return ["the library layout could not be drawn"]
+        paths.append(lp)
+        lm = measure(lp, order_texts)
+        np_ = trial(native_slide, template)
+        if np_ is not None:
+            paths.append(np_)
+            nm = measure(np_, order_texts)
+        else:                                           # nothing to compare with: the absolute checks still hold
+            nm = {"findings": lm["findings"], "gray": 0, "ghost": 0, "empty": 1.0, "sizes": [], "hidden": 0,
+                  "gray_text": 0, "missing": 0}
+        nm["scale"] = scale()
+        return verdict(lm, nm)
+    except Exception as e:                              # noqa: BLE001 - a check that cannot run keeps the native
+        return [f"could not be measured ({type(e).__name__})"]
+    finally:
+        for p in paths:
+            shutil.rmtree(os.path.dirname(p), ignore_errors=True)

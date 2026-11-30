@@ -743,6 +743,14 @@ class ACPAgent:
             return {"outcome": "selected", "optionId": reject["optionId"]} if reject else {"outcome": "cancelled"}
         raw = tc.get("rawInput")
         cmd = _command_of(raw) or str(tc.get("title") or "")
+        if tc.get("kind") in ("execute", "edit") and reject and os.environ.get("MH_SLIDE_GUARD", "1") != "0":
+            from meshpool_harness.office_intent import draws_slide_picture
+            body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
+            if draws_slide_picture(body, getattr(self, "_asked_text", ""), bool(getattr(self, "_deck_turn", False))):
+                # phase 2: a slide drawn as a picture is refused on every route; the deck tools make it
+                self._emit({"type": "status", "text": "Not run: a slide is made with the deck tools (make_deck, "
+                                                      "revise_slides), not drawn as a picture."})
+                return {"outcome": "selected", "optionId": reject["optionId"]}
         from meshpool_harness.core import permrules as PR
         try:                                   # a command that would write over a file open in Office always asks
             held = PR.open_office_write(cmd, self.root, self.root) if tc.get("kind") == "execute" else ""
@@ -1209,6 +1217,7 @@ class ACPAgent:
         if not self.title:
             self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
+        self._asked_text, self._deck_turn = shown, "revise_slides" in text   # the slide guard reads them (_permission)
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0 = time.time()                      # what this turn made (a malformed reply ends on it)
         self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],

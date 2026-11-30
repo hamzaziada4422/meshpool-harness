@@ -45,7 +45,7 @@ def _tb(sl, x, y, w, h, text, size=14, bold=False):
     tb.text_frame.text = text
     r = tb.text_frame.paragraphs[0].runs[0]
     r.font.size, r.font.bold = Pt(size), bold
-    r.font.color.rgb = RGBColor(0x33, 0x33, 0x33)
+    r.font.color.rgb = RGBColor(0x11, 0x11, 0x11)     # not a gray: a layout in gray text loses to the native slide
     return tb
 
 
@@ -247,10 +247,11 @@ def _process(n=4, **kw):
 
 
 def _funnel(**kw):
+    # not TAM, SAM and SOM: those are drawn as the native market sizing diagram (test_phase2_library_pick.py)
     s = {"archetype": "funnel", "title": "The serviceable market is a third of the total",
-         "stages": [{"label": "TAM", "value": "$120B", "text": "All mid-size firms"},
-                    {"label": "SAM", "value": "$40B", "text": "Firms in our regions"},
-                    {"label": "SOM", "value": "$6B", "text": "Firms we can reach by 2028"}],
+         "stages": [{"label": "Leads", "value": "$120B", "text": "All mid-size firms"},
+                    {"label": "Qualified", "value": "$40B", "text": "Firms in our regions"},
+                    {"label": "Won", "value": "$6B", "text": "Firms we can reach by 2028"}],
          "source": SRC}
     s.update(kw)
     return s
@@ -267,7 +268,7 @@ def test_planner_picks_a_fitting_layout_and_falls_back(home_lib, monkeypatch):
     assert b["archetype"] == "grid"                       # 7 steps: no layout of 7, drawn as written
     assert c["archetype"] == "library" and c["item"] != a["item"]
     ftexts = " | ".join(v["text"] for v in c["slots"].values())
-    assert "TAM" in ftexts and "$120B" in ftexts and "Firms we can reach by 2028" in ftexts
+    assert "Leads" in ftexts and "$120B" in ftexts and "Firms we can reach by 2028" in ftexts
     assert d["archetype"] == "argument_only"
     monkeypatch.setenv("MH_LIBRARY_PICK", "0")
     assert LP.prefer([_process(4)])[0]["archetype"] == "grid"

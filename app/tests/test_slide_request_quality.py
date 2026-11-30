@@ -311,7 +311,8 @@ def test_a_drawn_png_for_a_slide_goes_back_with_the_wrong_kind_and_gray_text(tmp
     from tests.test_look_review import Model, _env, agent, call, journal, reviews, say, text_of  # noqa: F401
     from meshpool_harness.agent import look as L
     for k, v in {"MESHPOOL_HOME": str(tmp_path / "home"), "MESHPOOL_MCP": str(tmp_path / "none.json"),
-                 "MESHPOOL_API_KEY": "k", "MH_LOOK_REVIEW": "1", "MH_LOOK_REVIEWER": "0", "MH_GRADER": "0"}.items():
+                 "MESHPOOL_API_KEY": "k", "MH_LOOK_REVIEW": "1", "MH_LOOK_REVIEWER": "0", "MH_GRADER": "0",
+                 "MH_SLIDE_GUARD": "0"}.items():           # the backstop: the picture is drawn, the look flags it
         monkeypatch.setenv(k, v)
     from meshpool_harness import config as C
     from meshpool_harness.agent import core

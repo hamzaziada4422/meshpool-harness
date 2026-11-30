@@ -268,3 +268,75 @@ def office_work(text: str, files=()) -> bool:
             bool(_SHEET_NAME.search(t)) and bool(re.search(r"\b(?:workbooks?|spreadsheets?|excel)\b", t, re.I)))
     except Exception:  # noqa: BLE001
         return False
+
+
+# Phase 2 (release report, Nov 2026): after the first slide, "fix the funnel", "I don't want any gray text ever, and
+# make the funnel look better", "the numbers don't add up" and "make it look like think-cell" were done by patching
+# shapes with python-pptx (or redrawing a picture) and the slide broke a little more each round. A follow-up like that,
+# in a chat whose deck the slides engine built, is a revision of that deck: revise_slides rebuilds the slides with the
+# engine and reruns its checks.
+_REVISE_ASK = re.compile(
+    r"\b(?:fix|change|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
+    r"recolou?r|swap|replace|remove|drop|shorten|simplify|clean ?up|tidy|polish|restyle|correct|"
+    r"make (?:it|the|this|them|that|everything|all|each|every)\b|"
+    r"looks? (?:better|cleaner|nicer|bad|off|wrong|weird|cluttered|busy|like)|"
+    r"(?:don'?t|do not|never) (?:want|like|use|need)|(?:no|without|any) (?:gr[ae]y|grey)|"
+    r"(?:does|do)(?:n'?t| not) (?:look|make sense|add up|match|reconcile|fit|line up|align)|"
+    r"(?:numbers?|figures?|maths?|totals?|values?) (?:are|is) (?:wrong|off|inconsistent)|"
+    r"overlap\w*|misalign\w*|cut off|too (?:big|small|busy|dense|small|long|much|many|wide|narrow|light|dark)|"
+    r"think-?cell|mckinsey|bigger|smaller|wider|narrower|bolder|lighter|darker|ugly|messy|cramped)\b", re.I)
+_REVISE_THING = re.compile(
+    r"\b(?:slides?|decks?|funnel|charts?|titles?|text|fonts?|colou?rs?|arrows?|bars?|circles?|labels?|numbers?|"
+    r"figures?|layout|bands?|tiers?|TAM|SAM|SOM|legend|axis|footnotes?|sources?|take-?away|spacing|alignment|"
+    r"gr[ae]y|it|this|that|everything|look)\b", re.I)
+_QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|does|do|can you explain)\b[^.!]*\?\s*$",
+                            re.I)
+
+
+def deck_followup(text: str, deck) -> bool:
+    """True when a message in a chat with a built deck asks to change that deck ("fix the funnel", "no gray text",
+    "the numbers don't add up", "make it look like think-cell"), not for a new deliverable, not about code, and not
+    only a question. The chat's deck is passed in (deck: a path, or "" when the chat has none)."""
+    if not deck:
+        return False
+    t = str(text or "").split(SEP)[0].strip()
+    if not t or code_first(t) or _QUESTION_ONLY.match(t):
+        return False
+    if styled_deliverable(t) and not re.search(r"\b(?:the|this|that|my|same)\s+(?:[\w-]+\s+)?(?:slide|deck)\b", t, re.I):
+        return False                                       # "make a new deck on pricing": a new deliverable
+    return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
+
+
+def deck_note(deck: str, root=None) -> str:
+    """The hidden note that goes with a deck follow-up: the engine rebuilds the slides, nothing is patched by hand."""
+    p = Path(str(deck))
+    try:
+        shown = str(p.relative_to(Path(root))) if root else str(p)
+    except ValueError:
+        shown = str(p)
+    return (SEP + f"[meshpool] This message asks to change {p.name}, the deck the slides engine built in this chat. "
+            f"Call revise_slides with deck \"{shown}\", the user's words as the request, and the slide numbers if the "
+            "user named them. The engine rebuilds those slides in the same layout family, keeps this chat's style "
+            "rules and runs its checks again. Do not move or recolour shapes with python-pptx or edit_office_file, "
+            "and do not draw a picture of the slide; only a plain typo fix may use edit_office_file. Then say what "
+            "changed and what the checks found.")
+
+
+# A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+                          r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
+PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
+
+
+def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
+    """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
+    slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM
+    slide was a PNG drawn with PIL)."""
+    try:
+        from meshpool_harness.agent import claims as CL
+        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_image([asked]):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    t = str(command or "")
+    return bool(PICTURE_DRAW.search(t) and PICTURE_OUT.search(t))

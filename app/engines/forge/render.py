@@ -5120,6 +5120,12 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     ctx.design = {}                                       # slide number -> which path drew it (design.py)
     errors = []
     remarks: list[str] = []                               # what was cut, moved or not used, slide by slide
+    try:                                                  # the deck's own master: a library layout is measured
+        from .library_pick import TRIAL as _LPT           # against the native slide drawn on it (libcheck.py)
+        if not _LPT.get("depth"):
+            _LPT["template"] = template
+    except Exception:                                      # noqa: BLE001
+        pass
     try:
         queue = plan_forms(list(slides))
     except Exception:                                      # noqa: BLE001 - one bad slide must not lose the deck

@@ -27,6 +27,8 @@ EM_DATA = {
     ("agent/tui_render.py", EM),
     ("core/applypatch.py", "‐‑‒–—―−"),
     ("docread.py", EM),
+    ("replytext.py", EM),                    # the reply rewriter looks for em dashes to remove them (phase 2)
+    ("ui/agent_api.py", EM),                 # ... and the session checks a reply for one before calling it
 }
 
 # A path through settings written with arrows or ">" (System Settings on a Mac counts too).

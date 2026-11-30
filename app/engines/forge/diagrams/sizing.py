@@ -43,13 +43,15 @@ MIN_FRAC = 0.24            # the smallest circle, as a share of the largest's di
 
 
 # ------------------------------------------------------------------ values
-_UNIT = re.compile(r"^\s*([$€£¥]|[A-Z]{3})?\s*(bn|b|mn|mm|m|k|tn|t|thousand|million|billion|trillion)?\s*$", re.I)
+_UNIT = re.compile(r"^\s*([A-Z]{1,2}[$€£¥]|[$€£¥]|[A-Z]{3})?\s*(bn|b|mn|mm|m|k|tn|t|thousand|million|billion|"
+                   r"trillion)?\s*$", re.I)                   # "US$bn" reads US$56.8bn (a live run: "56.8 US$bn")
 _MAG = {"b": "bn", "mm": "m", "mn": "m", "billion": "bn", "million": "m", "thousand": "k", "t": "tn",
         "trillion": "tn"}
 
 
 def money(v: float, unit: str, dec: int) -> str:
-    """12.4 with "$bn" -> "$12.4bn"; with "EGP bn" -> "EGP 12.4bn"; with "users" -> "12.4 users"."""
+    """12.4 with "$bn" -> "$12.4bn"; with "US$bn" -> "US$12.4bn"; with "EGP bn" -> "EGP 12.4bn"; with "users" ->
+    "12.4 users"."""
     body = f"{v:,.{dec}f}"
     m = _UNIT.match(unit or "")
     if m and (m.group(1) or m.group(2)):
@@ -59,7 +61,7 @@ def money(v: float, unit: str, dec: int) -> str:
         while mag in up and abs(v) >= 1000:               # EGP 1,900bn reads EGP 1.9tn
             v, mag = v / 1000, up[mag]
             body = f"{v:,.{max(1, dec) if abs(v) < 100 else dec}f}".replace(".0" if v == int(v) else "\0", "")
-        sep = " " if len(cur) == 3 else ""
+        sep = " " if len(cur) == 3 and cur.isalpha() else ""
         return f"{cur}{sep}{body}{mag}"
     return f"{body} {unit}".strip()
 
@@ -254,8 +256,8 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
 
 
 def _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus):
-    """Nested bars: one per tier, left-aligned, as long as its value (at least 0.9 in), the value and the tier's
-    name on the bar, its share of the tier above and its basis line under it."""
+    """Nested bars: one per tier, left-aligned, as long as its value, the value and the tier's name on the bar (beside
+    it when the bar is too short to hold them), its share of the tier above and its basis line under it."""
     x, y, w, h = box
     k = len(ts)
     rh = min(1.25, h / k)
@@ -264,14 +266,25 @@ def _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus):
     top = vals[0] or 1.0
     for j, t in enumerate(ts):
         ry = y0 + j * rh
-        bw = max(0.9 + R._need_w(shown[j], R.bump(16), True), w * ((vals[j] or 0) / top)) if vals[j] else w * 0.5
-        bw = min(w, bw)
+        lab = P._plain(t.get("label") or t.get("name") or "")
+        need = 0.9 + R._need_w(f"{shown[j]}  {lab}", R.bump(14), True)
+        scaled = w * ((vals[j] or 0) / top) if vals[j] else w * 0.5
+        # every bar to scale (a live revision drew US$1.1bn as long as US$13.7bn, the label's width as its floor):
+        # a bar too short for its label carries it beside the bar, as think-cell does
+        bw = min(w, max(0.12, scaled))
+        inside = bw >= need
         fg = TC.BACKGROUND_1 if fills[j] in (TC.ACCENT_1, TC.ACCENT_6, TC.TEXT_2) else TC.TEXT_1
         bar = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry, bw, bh, f"ov_SizingBar{i}_{j + 1}", fill=fills[j])
-        lab = P._plain(t.get("label") or t.get("name") or "")
-        R._shape_text(bar, [{"text": f"**{shown[j]}**  {lab}", "size": R.bump(14), "numbers": False, "color": fg,
-                             "prov": t.get("prov")}], ctx, n, (x + 0.12, ry, bw - 0.2, bh), MSO_ANCHOR.MIDDLE)
-        bar.text_frame.word_wrap = False
+        tx = [{"text": f"**{shown[j]}**  {lab}", "size": R.bump(14), "numbers": False,
+               "color": fg if inside else TC.TEXT_1, "prov": t.get("prov")}]
+        if inside:
+            R._shape_text(bar, tx, ctx, n, (x + 0.12, ry, bw - 0.2, bh), MSO_ANCHOR.MIDDLE)
+            bar.text_frame.word_wrap = False
+        else:
+            side = P._shape(sl, MSO_SHAPE.RECTANGLE, x + bw + 0.08, ry, max(0.5, w - bw - 0.08), bh,
+                            f"ov_SizingLabel{i}_{j + 1}")
+            R._shape_text(side, tx, ctx, n, (x + bw + 0.08, ry, max(0.5, w - bw - 0.08), bh), MSO_ANCHOR.MIDDLE)
+            side.text_frame.word_wrap = False
         bl = []
         if j and vals[j] is not None and vals[j - 1]:
             pct = vals[j] / vals[j - 1] * 100

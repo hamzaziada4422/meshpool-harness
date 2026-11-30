@@ -144,6 +144,14 @@ function ev010(ev) {
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     under010(`<details class="chkline${ev.warn ? " warn" : ""}"><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
+  if (ev.type === "deck_preview") {    // the slides this turn made or changed, and the checks that ran (phase 2)
+    const url = f => `/api/deck-preview?chat=${encodeURIComponent(S.cur.id)}&f=${encodeURIComponent(f)}&t=${encodeURIComponent(MP.token)}`;
+    const imgs = (ev.images || []), n = Number(ev.slides) || imgs.length, nc = ev.not_checked || [];
+    const thumbs = imgs.length ? `<div class="dpthumbs">${imgs.map((f, i) => `<a href="${url(f)}" target="_blank" rel="noopener" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(ev.deck)}" loading="lazy"></a>`).join("")}</div>` : `<p class="dpnote">No preview: ${esc(String(ev.why || "the slides could not be drawn").replace(/\.$/, ""))}.</p>`;
+    const chk = ev.checks ? `<p class="dpchk">${esc(ev.checks)}</p>` : `<p class="dpnote">No checks ran on this deck in this turn.</p>`;
+    const miss = nc.length && !/Not checked/.test(ev.checks || "") ? `<p class="dpnote">Not checked: ${esc(nc.join("; "))}.</p>` : "";
+    under010(`<div class="dphead">${esc(ev.deck)}${n ? ` · ${n} slide${n === 1 ? "" : "s"}` : ""}</div>${thumbs}${chk}${miss}`, "deckpv010"); return;
+  }
   if (ev.type === "task_receipt") {
     // "cost not known (unpriced model)" on every reply said nothing new: it moves to the line's tooltip.
     const chat = chatMode();      // Chat mode: no engine or router names in the footer; the model is in the fold

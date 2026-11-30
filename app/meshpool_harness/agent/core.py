@@ -124,7 +124,7 @@ LEAN_WORK_TOOLS = ["office_task", "web_research", "fetch_url"]   # a lean Work c
 # MH_OFFICE_DIRECT=1: the tools that run an office engine's own model loop (office_task, and the office server's
 # make_* / add_slides / analyze_data). Offered only once a message asks for a new styled deliverable
 # (office_intent.styled_deliverable), and then last in the list, so offering them appends and never reorders.
-ENGINE_MCP = ("make_deck", "make_spreadsheet", "make_document", "make_pdf", "add_slides", "analyze_data")
+ENGINE_MCP = ("make_deck", "make_spreadsheet", "make_document", "make_pdf", "add_slides", "analyze_data", "revise_slides")
 
 
 def _engine_tool(name: str) -> bool:
@@ -484,7 +484,8 @@ Research budget: when the request or its files already hold sourced research, us
 mark as a gap; otherwise prefer a few authoritative sources (filings, the company's releases) over many pages, and \
 stop researching once each number you need has a source. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting; never rewrite the file's XML by hand). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
 office_task can make it: the engines carry the design system and the checks. To add or change slides in a deck the \
-user already has, use add_slides (it builds them in that deck's look and saves them into it; Undo keeps the earlier version): never write slides \
+user already has, use add_slides (it builds them in that deck's look and saves them into it; Undo keeps the earlier version); to change \
+slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
 with python-pptx code. If an engine call returns a job id, \
 wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request \
 (e.g. "exactly 10 slides; merge the two risk slides"). Run check_deck on every .pptx, check_workbook on every .xlsx \
@@ -1547,6 +1548,38 @@ def _stopped_early(final: str) -> bool:
         return False
     last_sentence = re.split(r"(?<=[.!?])\s+", last)[-1]
     return bool(_PROMISE.search(last_sentence))
+
+
+# Phase 2 (release report, Nov 2026): turns ended on "Two things worth deciding: ... Say the word and I will adjust
+# either." and "tell me a different share and I will redo that band", over work the agent could just do. A reply whose
+# last paragraphs offer more work instead of doing it is sent back once per turn (MH_FINISH_CHECK=0 turns it off).
+_OFFER_RX = re.compile(
+    r"\bsay the word\b"
+    r"|\b(?:two|three|a few|some|couple of) (?:things?|choices|decisions|options) (?:worth|you may want to|you might "
+    r"want to|to|left to|for you to) (?:decid|choos|consider|pick)"
+    r"|\b(?:want|would you like|do you want|should|shall)\b[^.?!\n]{0,40}?\b(?:me to|I)\b[^?!\n]{0,120}\?"
+    r"|\b(?:tell|let|give|send) me\b[^.!?\n]{0,140}?\b(?:and|so|then) I(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\bI (?:can|could) (?:also )?(?:change|adjust|redo|re-?do|update|add|fix|make|swap|switch|rebuild|resize|"
+    r"redraw|rework|tweak)\b[^.!?\n]{0,100}?\b(?:if you|in a minute|in minutes|should you|whenever you|on request)\b"
+    r"|\bif you(?:'d|\u2019d| would)? (?:like|want|prefer)\b[^.!?\n]{0,120}?\bI(?:'ll|\u2019ll| will| can| could)\b"
+    r"|\b(?:happy|glad) to (?:adjust|change|add|redo|update|make|fix|tweak|rework)\b", re.I)
+
+
+def offers_instead(final: str) -> str:
+    """The sentence of a reply's last two paragraphs that offers the user more work instead of doing it ("Say the word
+    and I will adjust either", "want me to fix it?"), or "". """
+    paras = [p for p in re.split(r"\n\s*\n", str(final or "").strip()) if p.strip()]
+    tail = " ".join(" ".join(re.sub(r"[*_`#>]", "", p).split()) for p in paras[-2:])
+    for sent in re.split(r"(?<=[.!?])\s+", tail):
+        if _OFFER_RX.search(sent):
+            return sent.strip()[:200]
+    return ""
+
+
+OFFER_NUDGE = ("[meshpool] Your reply ends by offering more work instead of doing it: \"{said}\". If the next step is "
+               "clear and part of what the user asked, do it now with the tools and say what you did. If it truly "
+               "needs the user's choice, ask one direct question. Otherwise end with the result and the assumptions "
+               "you made, with no offer.")
 
 
 _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review|test|fix|update|change|edit|move|"
@@ -3550,6 +3583,7 @@ class Agent:
     capability_on = False  # a message or a goal check needs a missing capability: get_capability and save_tool join
     cap_pending = ""       # a get_capability card the user has not answered (the goal loop pauses on it)
     office_engines = False  # MH_OFFICE_DIRECT=1: a message asked for a new deck, report or model (engine tools shown)
+    deck_followup = ""      # phase 2: the chat's built deck when this message asks to change it (revise_slides)
     office_c171 = False  # MH_WORK_OFFICE_STYLE=c171: this Work chat's office job sends Codex 0.171's request
     office_revisions = False  # MH_OFFICE_DIRECT=1: a message asked for tracked changes or comments (edit_office_file shown)
     chat_mode = False      # the web UI's Chat mode (not the Code tab): read_document is offered for office files
@@ -3730,8 +3764,8 @@ class Agent:
             from meshpool_harness import capabilities as CAP
             from meshpool_harness.office_intent import engines_wanted, wants_revisions
             own = str(asked or "").split(CAP.SEP)[0]
-            if self.office_engines or engines_wanted(own) or wants_revisions(own):
-                return False
+            if self.office_engines or engines_wanted(own) or wants_revisions(own) or self.deck_followup_for(own):
+                return False                         # a built deck's follow-up goes through revise_slides (phase 2)
             if self._office_panel_chat(own):
                 return False
             # A PDF is read, not edited in place: a question about one (an attached contract) on Codex's one-tool request
@@ -3748,6 +3782,32 @@ class Agent:
             return want
         except Exception:  # noqa: BLE001
             return False
+
+    def deck_followup_for(self, asked: str) -> str:
+        """The deck this chat's slides engine built when the message asks to change it ("fix the funnel", "no gray
+        text", "the numbers don't add up"), else "". The session names the chat's deck (chat_deck, from its job
+        folders); without one, the last deck an engine call in this chat reported."""
+        try:
+            from meshpool_harness.office_intent import deck_followup
+            deck = getattr(self, "chat_deck", "") or self._deck_from_messages()
+            return deck if deck and deck_followup(asked, deck) else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _deck_from_messages(self) -> str:
+        for m in reversed(self.messages[-200:]):
+            if m.get("role") != "tool":
+                continue
+            c = m.get("content")
+            t = c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or [] if isinstance(x, dict))
+            if "engine finished" not in t and "Saved as:" not in t:
+                continue
+            for f in re.findall(r"(?m)^- (.+\.pptx)\s*$|Saved as: (.+?\.pptx)", t):
+                p = Path(f[0] or f[1])
+                p = p if p.is_absolute() else Path(self.root) / p
+                if p.is_file():
+                    return str(p)
+        return ""
 
     _PANEL = "using the meshpool panel"   # office/taskpane.js buildMessage: the first message of an Office panel chat
 
@@ -4529,9 +4589,10 @@ class Agent:
                 self.capability_on = True
         except Exception:  # noqa: BLE001
             pass
+        self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: revise_slides (phase 2)
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
             from meshpool_harness.office_intent import engines_wanted, wants_revisions
-            if engines_wanted(asked):                        # a new deck, report or model: the engines join, and stay
+            if engines_wanted(asked) or self.deck_followup:  # a new deck, report or model: the engines join, and stay
                 self.office_engines = self.office_on = True
             else:                                            # Word tracked changes or comments: edit_office_file joins
                 self.office_revisions = wants_revisions(asked)   # for this message only
@@ -4561,6 +4622,9 @@ class Agent:
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
+        if self.deck_followup and "revise_slides" not in body:
+            from meshpool_harness.office_intent import deck_note
+            body += deck_note(self.deck_followup, self.root)   # phase 2: the engine rebuilds the slide, no hand edits
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):
@@ -5101,6 +5165,16 @@ class Agent:
                             "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
                             "not ask permission for work you were given. If you are truly finished or truly blocked, "
                             "say so plainly, without promising more.")})
+                        continue
+                    if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
+                            and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
+                            and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
+                            and not getattr(self, "reports_to_agent", False)
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"
+                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final)):
+                        g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
+                        self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
+                            said=offers_instead(final).replace('"', "'"))})
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()):
@@ -7921,12 +7995,17 @@ class Agent:
         """In Work, every slide and every workbook goes through the engines (make_deck, add_slides,
         make_spreadsheet, office_task): they carry the house style and the checks. A command or file that builds one
         by hand is not run; the reply says which tool to use instead. "" when the call is fine."""
-        if self.profile != "work" or name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch"):
+        if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command"):
             return ""
-        cmd = args.get("command")                    # shell (Codex style, MH_LEAN_WORK=1) takes an argv list
+        cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
         text = " ".join(str(v or "") for v in (" ".join(map(str, cmd)) if isinstance(cmd, list) else cmd,
                                                 args.get("content"), args.get("new"), args.get("input"))) + \
             " ".join(str(c) for c in args.get("commands") or [])
+        slide_note = self._slide_by_hand(text)
+        if slide_note:                               # phase 2: on every route, never a slide drawn or patched by hand
+            return slide_note
+        if self.profile != "work" or name == "exec_command":
+            return ""
         if _office_direct_on() and self._lean():     # MH_OFFICE_DIRECT=1: small office jobs are done by hand
             writes = name in ("write_file", "edit", "apply_patch") or re.search(
                 r"\.write\(|writestr|>\s*\S|sed\s+-i|\.save\(|ZipFile\([^)]*['\"][wa]['\"]", text)
@@ -7948,6 +8027,36 @@ class Agent:
                 "Not run: workbooks are never built by hand here. Use make_spreadsheet (or office_task) for a new "
                 "workbook or model; describe the sheets, inputs and outputs in the request. To read or change a few "
                 "values in an existing workbook, openpyxl.load_workbook is fine.")
+
+    _SHAPE_EDIT = re.compile(r"\.add_shape\(|\.add_textbox\(|\.add_picture\(|\.add_connector\(|"
+                             r"\.(?:left|top|width|height|rotation)\s*=(?!=)|\.fill\.|fore_color|\.font\.(?:size|color|bold)\b|"
+                             r"\.line\.(?:color|width|fill)|\._element\b|\bspPr\b|\bprstGeom\b|\bsrgbClr\b")
+
+    def _slide_by_hand(self, text: str) -> str:
+        """Phase 2 (release report, Nov 2026): a slide asked for was drawn as a picture with PIL, then patched shape by
+        shape with python-pptx over many rounds. On a turn that asks for a slide or deck (or changes the deck this
+        chat built), a command that draws a slide as a picture is not run, unless the user asked for an image; on a
+        deck follow-up, a python-pptx edit of shapes is not run (a plain text change still is). "" when it is fine.
+        MH_SLIDE_GUARD=0 turns it off (the look still flags a picture made for a slide, agent/claims.py)."""
+        if os.environ.get("MH_SLIDE_GUARD", "1") == "0":
+            return ""
+        asked = str(getattr(self, "_asked_text", "") or "")
+        followup = bool(getattr(self, "deck_followup", ""))
+        from meshpool_harness.office_intent import draws_slide_picture
+        if draws_slide_picture(text, asked, followup):
+            return ("Not run: a slide is a .pptx built by the slides engine, never a picture drawn with code. "
+                    + ("Use revise_slides to change the deck this chat built. " if followup else
+                       "Use make_deck (one slide: slides=1) with what the slide must show. ")
+                    + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
+        if not followup:
+            return ""
+        if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text) and re.search(
+                r"\.save\(|writestr|\bzip\s+-\w*[urf]|ZipFile\([^)]*['\"][wa]['\"]", text):   # a write, not a read
+            # (a live run: reading the theme's colours with unzip and grep was refused as an edit)
+            return ("Not run: the deck this chat built is changed with revise_slides, not by moving or recolouring its "
+                    "shapes with python-pptx. Pass the user's words as the request; the engine rebuilds the slide in the "
+                    "same layout family and checks it again.")
+        return ""
 
     _OFFICE_FILE = re.compile(r"\.(?:xlsx|xlsm|xls|docx|doc|pptx|ppt)\b", re.I)
     _OFFICE_READ = re.compile(r"\bunzip\b|\bzipfile\b|sharedStrings\.xml|word/document\.xml|ppt/slides/|xl/worksheets/|"

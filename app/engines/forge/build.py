@@ -1924,14 +1924,18 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
-          design_images=None, data_expectations: list | None = None) -> dict:
+          design_images=None, data_expectations: list | None = None, revise: dict | None = None) -> dict:
     """research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
     engines/forge/design.py), the archetype renderer as the fallback per slide. design_images: an image client
     (tests pass a stub).
     density: "present" (presenter-led), "balanced" (default) or "read" (dense send-ahead); see density.py. It
-    steers the storyline and content prompts, the fill checks, the renderer's type scale and the P10/P20 limits."""
+    steers the storyline and content prompts, the fill checks, the renderer's type scale and the P10/P20 limits.
+    revise: {slide number: what the user asks} with FORGE_START_FROM (a deck this engine built): those slides are
+    rewritten as asked, in the same layout family unless the user names another form, and every check runs again
+    (the sizing arithmetic included). engine.revise_deck uses it for "fix the funnel", "no gray text", "the numbers
+    don't add up"."""
     density = _density(density) or DEFAULT_DENSITY
     help_ = arch_help(density)
     global CONSULTING                                  # the decision type's playbook joins the house style for
@@ -2462,7 +2466,59 @@ choice or the number of items; never layout. Keep node and keep the point of the
             calls += 1
         return repaired
 
-    pre = SZ.slide_checks(slides, sizing_on, bands_on) if not start else {}
+    def user_revise(asks):                                   # the user's own words on a slide of a built deck
+        nonlocal calls
+        _stage(f"revising {len(asks)} slide{'s' if len(asks) != 1 else ''} as asked")
+
+        def one_(item, strict=False):
+            n, ask = item
+            s = slides[n - 1]
+            keep = s.get("archetype")
+            try:
+                return n, _call(client, MODEL, f"""Revise this one consulting slide as the user asks.
+Keep its archetype ({keep}): the same layout family, drawn by the same renderer, unless the user names another form
+of exhibit.{" Do NOT change the archetype." if strict else ""} Keep node, the point of the title and every figure with
+its prov ids unless the user says a figure is wrong. When the user says the numbers do not add up or do not
+reconcile, make them reconcile from the facts (each tier inside the one above it, shares and differences computed
+from the values, one unit) and state the basis. Change what the user asks for, keep everything else. Return the full
+slide JSON.
+{CONSULTING}
+{WRITE[density]}
+{SLIDE_SHAPE}
+{help_}""", f"The user asks:\n{ask}\n\nSlide:\n{json.dumps(s)}\n\nFacts:\n" +
+                    "\n".join(f"{f['id']}: {f['text']}" for f in facts), f"{task_id}-revise{n}", 6000)
+            except Exception:
+                return n, None
+        done = set()
+        todo = [(n, a) for n, a in sorted(asks.items()) if 0 < n <= len(slides) and not is_fixed(n - 1)]
+        for n, ask in todo:
+            n_, got = one_((n, ask))
+            calls += 1
+            # another form asked for ("as a bar chart", "turn it into a table", "use circles instead"), not the
+            # diagram named by what the user calls it ("make the funnel look better")
+            named = re.search(r"(?i)\b(?:as|into|use|using|switch to|change (?:it |this )?to|make it|redraw it as|"
+                              r"show it as|instead of the)\s+(?:a |an |the )?(?:\w+ ){0,2}?(?:chart|table|bars?|"
+                              r"columns?|funnel|pyramid|circles?|venn|matrix|timeline|process|steps|waterfall|map|"
+                              r"grid|cards?|quadrants?)\b|\binstead\b", ask)
+            if isinstance(got, dict) and got.get("archetype") != slides[n - 1].get("archetype") and not named:
+                n_, again = one_((n, ask), strict=True)      # the layout family stays unless the user names another
+                calls += 1
+                got = again if isinstance(again, dict) and again.get("archetype") == slides[n - 1].get("archetype") \
+                    else got
+            if isinstance(got, dict) and got.get("archetype") in ARCHETYPES:
+                for k in ("node", "section", "section_icon"):
+                    if slides[n - 1].get(k) and not got.get(k):
+                        got[k] = slides[n - 1][k]
+                slides[n - 1] = got
+                done.add(n - 1)
+        if done:
+            clear.append(clarity.review(slides, client, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
+            calls += 1
+        return done
+
+    if revise and start:
+        user_revise({int(k): str(v) for k, v in revise.items()})
+    pre = SZ.slide_checks(slides, sizing_on, bands_on) if not start or revise else {}
     if pre:                                                  # checked on the spec before anything is drawn: the
         repair({n: [f"[sizing] {m}" for m in v] for n, v in pre.items()}, "sizing")   # writer gets the exact error
     import copy as _copy

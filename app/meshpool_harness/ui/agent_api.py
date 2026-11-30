@@ -1106,6 +1106,9 @@ class Session:
             clean = TC.display_safe(str(ev["text"]))
             if clean != ev["text"]:
                 ev = dict(ev, text=clean)
+        if t == "assistant" and "—" in str(ev.get("text") or ""):
+            from meshpool_harness import replytext as RT        # no em dashes in what the user reads (phase 2, item 6)
+            ev = dict(ev, text=RT.dashless(str(ev["text"])))
         offer = False
         if t == "assistant" and ev.get("text") and self._no_folder_chat():
             from meshpool_harness import nofolder as NF          # "run this in a session that has a shell": a plain
@@ -1476,6 +1479,24 @@ class Session:
         if not hasattr(self.agent, "reply"):
             raise ValueError("This agent does not ask questions.")
         self.agent.reply(str(question_id or ""), answers)
+
+    def _deck_followup(self, text: str) -> str:
+        """A message that asks to change the deck the slides engine built in this chat: every agent gets the office
+        tools for it (revise_slides) and, an outside agent (Codex, Pi, Hermes), the note that says to use it. Meshpool's
+        own agents add the note themselves (core.Agent.send). Returns the note for an outside agent, else ""."""
+        try:
+            from meshpool_harness.agent import office_jobs as OJ
+            from meshpool_harness.office_intent import deck_followup, deck_note
+            deck = OJ.chat_deck(self.id)
+            if self.harness.get("type") not in ("acp", "pi"):
+                self.agent.chat_deck = deck            # core reads it for its route and its note
+                return ""
+            if not deck_followup(text, deck):
+                return ""
+            self._office_ready(edit_only=True)         # revise_slides is one of the edit tools
+            return deck_note(deck, self.workdir)
+        except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
 
     def _codex_office(self, text: str) -> bool:
         """This message's office job runs on Codex 0.171's request (core.Agent.office_c171_for)."""
@@ -2069,12 +2090,33 @@ class Session:
             except Exception:  # noqa: BLE001
                 pass
             self._ck_run = ""
+        try:                                         # phase 2: the slides this turn made, and the checks that ran
+            self._deck_preview(run)
+        except Exception:  # noqa: BLE001 - a picture never breaks a turn
+            pass
         if self.incognito:
             try:
                 from meshpool_harness import memstore as MS
                 MS.incognito_end(self.id)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _deck_preview(self, run: str = "") -> None:
+        """When this turn made or changed a deck (a slides job of this chat finished during it), the reply area shows
+        its slides (thumbnails the job drew into its own folder) and the checks that ran, with what was not checked
+        said plainly (checks.summary). The terminal prints one short line for it."""
+        from meshpool_harness.agent import office_jobs as OJ
+        got = OJ.turn_previews(self.id, float(getattr(self, "t_turn", 0) or 0) - 1)
+        if not got:
+            return
+        sm = {}
+        if run:
+            from meshpool_harness import checks as CK
+            sm = CK.summary(run)
+        for g in got[:2]:
+            self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"],
+                       "slides": g.get("slides") or 0, "images": g["images"], "why": g.get("why", ""),
+                       "checks": str(sm.get("line") or ""), "not_checked": list(sm.get("not_checked") or [])})
 
     def _after_turn(self, text: str, ev0: int, t0: float):
         text0 = text.split("\u200b")[0]
@@ -2231,6 +2273,7 @@ class Session:
                     except Exception as e:  # noqa: BLE001
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
                 body = self._body(text, images)
+                body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
                 if caps and not codex_office:           # a file the agent can make: say so, with the tools for it
                     from meshpool_harness import capabilities as CAP

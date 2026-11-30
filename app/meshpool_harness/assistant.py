@@ -32,11 +32,12 @@ NO_SCRATCH_COPIES = ("Do not make backup copies of the user's files outside the 
 LEAN_RULES = ("Never invent facts, numbers or sources: say \"I don't know\". Never claim work was done or tested when "
               "it was not. Answer first: no preamble, closing offers, em dashes or emoji. Address the user as \"you\".")
 # The office rules for Pi, only in a chat that asked for an office file.
-ENGINES_LEAN = ("Slides and workbooks: make_deck, add_slides, make_spreadsheet or office_task, never python-pptx, "
+ENGINES_LEAN = ("Slides and workbooks: make_deck, add_slides, revise_slides (a change to a deck the engine built), "
+                "make_spreadsheet or office_task, never python-pptx, "
                 "openpyxl or xlsxwriter by hand. To change a file the user has (.docx, .xlsx, .pptx), use "
                 "edit_office_file: it keeps their formatting and formulas.")
 ENGINES = ("Slides and workbooks come from the Meshpool office tools: make_deck for a deck, add_slides to add to a deck "
-           "the user has, make_spreadsheet (or office_task) for a workbook or model. Never write a .pptx or .xlsx by "
+           "the user has, revise_slides to change a deck the slides engine built in this chat, make_spreadsheet (or office_task) for a workbook or model. Never write a .pptx or .xlsx by "
            "hand with python-pptx, openpyxl, xlsxwriter or pptxgenjs; pass the user's facts and files in the request. "
            "To change a file the user already has (.docx, .xlsx, .pptx), use edit_office_file: it keeps their "
            "formatting and formulas.")

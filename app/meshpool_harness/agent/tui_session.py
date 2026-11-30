@@ -244,7 +244,8 @@ class TermFrontend:
     def answer(self) -> str:
         """The last answer without the "Checked:" line under it: -p reports that line on its own."""
         from meshpool_harness.agent import look as L
-        return L.strip_checked(self.reply(), self.checked())
+        from meshpool_harness import replytext as RT
+        return RT.dashless(L.strip_checked(self.reply(), self.checked()))
 
     @staticmethod
     def _tool_steps(a) -> int:
