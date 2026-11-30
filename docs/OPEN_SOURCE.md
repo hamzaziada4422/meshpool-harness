@@ -1,0 +1,86 @@
+# Open source in meshpool
+
+meshpool is open source under the Apache 2.0 license, and it is built on the work of other open-source projects. This page says what meshpool took from each one, how it took it, where it lives in the code, what meshpool built on top, and under which licence the original is released. Paths are under `app/meshpool_harness` unless they start with another folder.
+
+There are four ways meshpool uses another project:
+
+- **Bundled:** the program ships inside the app and runs as it is, sometimes with a small patch.
+- **Run as an agent:** meshpool starts the project's own agent and drives it, so you can choose it in the app.
+- **Code ported:** meshpool rewrote part of the project's code in its own language.
+- **Design followed:** meshpool took the idea and wrote its own code.
+
+Every licence text ships with the component it belongs to. The full list, with versions and sources, is in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+## Hermes Agent (Nous Research, MIT)
+
+- **Bundled, with a patch.** Hermes Agent 0.21.2 ships inside the app (`app/vendor/hermes`). meshpool's small patch (`packaging/hermes-acp-server.patch`) changes four files so that a cancelled turn frees the session, MCP servers come back after a restart, every command asks meshpool for approval, and saved skills avoid em dashes.
+- **Run as an agent.** You can pick Hermes in the app. meshpool drives it over the Agent Client Protocol (`harnesses/acp.py`), points it at your model and key, lets meshpool's permission mode decide each command, shares meshpool's skills, and keeps Hermes's own memory files across chats.
+- **Code ported.** The skill folder limits and a subset of the scan rules of Hermes's skills guard are ported to `tools_store.py`. meshpool applies them to tools the agent saves, next to its own risk scan and a sandboxed test run.
+- **Design followed.** meshpool's memory follows Hermes's memory layer: recalled memory is wrapped in a `<memory-context>` fence, and a streaming scrubber keeps it out of replies (`assistant.py`). Sub-agents follow Hermes's delegate_task: a sub-agent cannot ask the user, change memory, schedule work or start further sub-agents, and a placeholder goal is refused (`agent/delegate.py`).
+- **Built on top.** meshpool's own fact store and recall (kinds, scopes, history, Undo, a Memory page), and sub-agents that run inside the chat's turn with Undo and Stop, and get their own work folder when they edit.
+
+## Codex CLI (OpenAI, Apache-2.0)
+
+- **Code ported.** The apply_patch parser and matching rules are translated to Python (`core/applypatch.py`), with the same markers and the same fallback from exact to looser matching.
+- **Design followed.** The coding engine uses adapted Codex base instructions, the shell, apply_patch and update_plan tool definitions, and the exec_command format of Codex CLI 0.171 (`app/defaults/engines/codex`, `core/tools.py`). This is the default for code chats. The Seatbelt sandbox idea (writable folders, network off by a switch) and the default removal of secret-named environment variables follow Codex too (`core/sandbox.py`, `config.py`).
+- **Run as an agent.** You can pick Codex in the app. It is installed on first use at a pinned version with the app's own Node.js, and meshpool drives it over the Agent Client Protocol.
+- **Compatible with.** Sign in with ChatGPT reads the file `codex login` writes and refreshes it the way Codex does (`core/chatgpt.py`, `core/chatgpt_relay.py`). No Codex code is copied there.
+- **Built on top.** All-or-nothing patch writes, a refusal when an edit would leave code that no longer parses, a re-run of the last short check, permission modes, loop guards and compaction, and a ledger of cost for each chat.
+
+## Pi (Mario Zechner, MIT)
+
+- **Bundled.** The Pi coding agent ships inside the app (`app/vendor/pi`) and runs on the bundled Node.js.
+- **Run as an agent.** You can pick Pi in the app. meshpool drives it over Pi's RPC mode (`harnesses/pi_rpc.py`).
+- **Built on top.** meshpool writes Pi's configuration for your model and key, and puts its own approval gate in front of Pi's actions (`harnesses/pi_gate.js`). No Pi code is copied into meshpool.
+
+## OpenCode (the OpenCode authors, MIT)
+
+- **Run as an agent.** You can pick OpenCode in the app. It is installed on first use at a pinned version with npx, and meshpool drives it over the Agent Client Protocol (`harnesses/__init__.py`).
+- **Built on top.** A configuration for each chat that sets edits, commands and web fetches to ask first, and your model and key.
+
+## OpenHands (All Hands AI and the OpenHands contributors, MIT)
+
+- **Design followed.** meshpool's own agent adopts two of OpenHands' ideas for long tasks, both on automatically. Its stuck patterns stop a web, MCP or sub-agent call that keeps repeating, failing the same way, or taking turns with another call with the same results. Its summarizing condenser inspired handoff notes whose facts roll forward across summaries, so the plan, the files changed and the errors from the first steps stay. The rolling model summary is off until it is measured. The way long tool output keeps its head and tail and is saved to a file also follows OpenHands (`core/tools.py`).
+- **Run as an engine.** meshpool can run the OpenHands engine for long coding tasks, installed on first use at a pinned version (`harnesses/openhands_launch.py`). In a measurement on 14 multi-file and refactoring tasks it solved 13 against 10 for meshpool's own coding agent, at 1.82 times the cost per solved task. Auto does not use it, and the app does not offer it yet. The numbers are in [docs/results/2026-11-30-openhands-engine.md](results/2026-11-30-openhands-engine.md).
+- **Built on top.** meshpool's approvals, Stop, Undo, cost ledger and per-chat settings apply to the OpenHands engine like any other agent.
+
+## Claude Code formats
+
+- **Compatible with.** meshpool reads Claude Code's plugins and hooks, `.claude/agents` sub-agent files, `CLAUDE.md` and `.claude/rules`, so a project set up for Claude Code keeps working. No Claude Code code is copied. Claude Code itself is not offered in the app.
+
+## Other projects
+
+| Project | What meshpool took |
+|---|---|
+| Model Context Protocol | Cancelling a call on Stop or timeout, and the connector protocol itself |
+| Visual Studio Code (MIT) | The idea of reading the login shell's environment once for MCP servers |
+| Anthropic knowledge-work plugins (Apache-2.0) | Finance, legal, sales and customer-support skills |
+| Ponytail skills (MIT) | Two bundled skills |
+| Taste Skill (MIT) | A method for building and reviewing interfaces, adapted into two skills |
+| Agent Client Protocol | The protocol meshpool uses to drive Hermes, Codex, OpenCode and OpenHands, and to work inside Zed, JetBrains and T3 Code |
+| Office, data and interface libraries | python-pptx, python-docx, openpyxl, pandas, pywebview, FastAPI, Playwright, xterm.js, Mermaid and KaTeX, each under its own licence |
+| Icon sets | Lucide, Tabler, Phosphor, Iconoir, Heroicons, Bootstrap Icons, Material Symbols and Carbon |
+
+meshpool also reads the settings and skills of other agents when you import them, which is compatibility only.
+
+## Programs bundled with the app
+
+| Program | Licence | Used for |
+|---|---|---|
+| LibreOffice 26.2.7 | MPL-2.0 | Converting and rendering Office files |
+| Hermes Agent 0.21.2 | MIT | The Hermes agent |
+| Pi coding agent | MIT | The Pi agent |
+| Node.js 22 | MIT | Running Pi, add-on servers and Codex and OpenCode |
+| Python 3.12 | PSF | Running meshpool and its tools |
+| uv | MIT or Apache-2.0 | Running Python add-on servers and the OpenHands engine |
+| Git | GPL-2.0 | Checkpoints and diffs |
+| bubblewrap with libcap (Linux) | LGPL-2.0 or later; BSD-3-Clause | The command sandbox |
+| ffmpeg and pandoc | GPL-2.0 or later | Audio, video and document conversion |
+| 7-Zip (Windows installer) | LGPL-2.1 or later | Unpacking the installer |
+| Whisper base and PaddleOCR models | MIT; Apache-2.0 | Speech to text and reading scans |
+
+Codex, OpenCode and the OpenHands engine are not inside the app. They download on first use at a pinned version and run unmodified.
+
+## Full notices
+
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) lists every component with its version, licence and source. The meshpool name and logo belong to meshpool.
