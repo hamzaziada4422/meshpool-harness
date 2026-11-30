@@ -23,6 +23,12 @@ P31 decorations, brackets and heads keep clear of the content: a pointer chevron
     number or over the title rule.
 P32 a two-column cover (title left, sections or figures right) spans at least 60% of its field.
 P29 (nothing invented: a number, date or name the sources and the request do not give) is in grounded.py.
+
+Release report, Nov 2026 (a TAM, SAM and SOM funnel, built by hand): the description lines ran across the slanted
+edges of the funnel's trapezoids, and text sat on a fill it hardly stood out from. Neither showed in a box check: the
+text boxes sat inside the trapezoids' bounding boxes.
+P33 text stays inside its shape and stands out from it: a line of text inside a trapezoid or triangle stays within
+    the slanted edges at its own height, and text on a filled shape has a contrast of at least 3 to 1 with that fill.
 """
 from __future__ import annotations
 
@@ -42,6 +48,7 @@ NAMES = {
     "P30": "Source lines name the real source, once",
     "P31": "Decorations, brackets and heads keep clear of the content",
     "P32": "The cover fills its page",
+    "P33": "Text stays inside its shape and stands out from it",
 }
 RULES = list(NAMES)
 
@@ -513,6 +520,195 @@ def _p32(n, sl, out, faces):
                      fix_scope="renderer"))
 
 
+_SLANTED = {"trapezoid", "triangle", "flowChartManualOperation"}
+
+
+def _prst(sh) -> str:
+    g = sh._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}prstGeom")
+    return g.get("prst", "") if g is not None else ""
+
+
+def _flip_v(sh) -> bool:
+    x = sh._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}xfrm")
+    return x is not None and x.get("flipV") == "1"
+
+
+def _span(sh, y: float):
+    """(left, right) of a trapezoid or triangle at height y (inches), from its preset geometry: a trapezoid is narrow
+    at the top unless flipped (adj, default 25000, of the shorter side on each side); a flowchart manual operation is
+    wide at the top; a triangle comes to a point at the top (or at its adj share across)."""
+    x0, y0, x1, y1 = _rect(sh)
+    w, h = x1 - x0, y1 - y0
+    if h <= 0:
+        return x0, x1
+    t = min(1.0, max(0.0, (y - y0) / h))
+    kind = _prst(sh)
+    flip = _flip_v(sh)
+    gd = sh._element.find(".//{http://schemas.openxmlformats.org/drawingml/2006/main}gd")
+    try:
+        adj = int((gd.get("fmla") or "val 25000").split()[-1]) / 100000 if gd is not None else None
+    except ValueError:
+        adj = None
+    if kind == "triangle":
+        a = 0.5 if adj is None else adj
+        t = 1 - t if flip else t
+        return x0 + a * w * (1 - t), x0 + a * w + (1 - a) * w * t
+    if kind == "flowChartManualOperation":
+        inset = 0.2 * w
+        t = 1 - t if flip else t
+        return x0 + inset * t, x1 - inset * t
+    inset = (0.25 if adj is None else adj) * min(w, h)
+    t = 1 - t if flip else t                             # unflipped: the inset is at the top
+    return x0 + inset * (1 - t), x1 - inset * (1 - t)
+
+
+def _text_lines(sh, faces) -> list[tuple[float, float, float, str, str]]:
+    """(top, bottom, width, text, alignment) of each wrapped line of a shape's text, in inches, laid out from the top of its text
+    frame, with the frame's left and right inset; the caller places them horizontally by the paragraph alignment."""
+    from .common import font_file, text_width_in
+    from .render import METRIC
+    r = _rect(sh)
+    tf = sh.text_frame
+    m = lambda v, d: (v if v is not None else d) / EMU   # noqa: E731
+    ml, mr, mt = m(tf.margin_left, 91440), m(tf.margin_right, 91440), m(tf.margin_top, 45720)
+    width = max(0.1, r[2] - r[0] - ml - mr)
+    out, y = [], r[1] + mt
+    for p in tf.paragraphs:
+        if not p.text.strip():
+            continue
+        runs = list(p.runs)
+        size = max([ru.font.size.pt for ru in runs if ru.font.size is not None] or [18.0])
+        bold = any(ru.font.bold for ru in runs)
+        try:
+            path = font_file(faces.get("minor") or "Segoe UI", bold, False, METRIC)[0]
+        except Exception:  # noqa: BLE001
+            path = None
+        lines = _lines(p.text, width, size, path) if tf.word_wrap is not False else [p.text]
+        for ln in lines:
+            lh = size * 1.2 / 72
+            out.append((y, y + lh, text_width_in(ln, size, path), ln, str(p.alignment or "")))
+            y += lh
+    return out
+
+
+def _p33(n, sl, out, faces):
+    from .requested import _color_of
+    from .brand import contrast
+    shapes = [sh for sh in sl.shapes if _rect(sh) is not None]
+    slanted = [sh for sh in shapes if _prst(sh) in _SLANTED]
+    crossed = []
+    for sh in shapes:
+        if not getattr(sh, "has_text_frame", False) or not sh.text_frame.text.strip():
+            continue
+        r = _rect(sh)
+        hosts = [t for t in slanted if t is sh or (t is not sh and r[0] >= _rect(t)[0] - 0.02 and r[2] <= _rect(t)[2] + 0.02
+                                                    and r[1] >= _rect(t)[1] - 0.02 and r[3] <= _rect(t)[3] + 0.02)]
+        if not hosts:
+            continue
+        tf = sh.text_frame
+        ml = (tf.margin_left if tf.margin_left is not None else 91440) / EMU
+        mr = (tf.margin_right if tf.margin_right is not None else 91440) / EMU
+        for top, bot, wid, text, align in _text_lines(sh, faces):
+            if "CENTER" in align:
+                c = (r[0] + ml + r[2] - mr) / 2
+                lx, rx = c - wid / 2, c + wid / 2
+            elif "RIGHT" in align:
+                lx, rx = r[2] - mr - wid, r[2] - mr
+            else:
+                lx, rx = r[0] + ml, r[0] + ml + wid
+            for host in hosts:
+                a, b = _span(host, top)
+                c_, d = _span(host, bot)
+                if lx < max(a, c_) - 0.03 or rx > min(b, d) + 0.03:
+                    crossed.append(f"\"{text[:40]}\" crosses the edge of {host.name}")
+                    break
+            else:
+                continue
+            break
+    if crossed:
+        out.append(F("P33", "text_crosses_shape", f"Slide {n}: {'; '.join(crossed[:3])}. Shorten the line, make the "
+                     "text smaller or move it clear of the slanted edge.", slide=n, fix_scope="renderer"))
+    # text on a filled shape it hardly stands out from (the shape's own text, on its own fill)
+    cols = faces.get("_colors") or {}
+    faint = []
+    A_ = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    for sh in shapes:
+        if not getattr(sh, "has_text_frame", False) or not sh.text_frame.text.strip():
+            continue
+        sp = sh._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}spPr")
+        bg = _color_of(sp.find(A_ + "solidFill"), cols) if sp is not None else None
+        if not bg:
+            continue
+        for r_ in sh._element.iter(A_ + "r"):
+            fill = r_.find(A_ + "rPr/" + A_ + "solidFill")
+            fg = _color_of(fill, cols) if fill is not None else None
+            txt = "".join(t.text or "" for t in r_.iter(A_ + "t")).strip()
+            if fg and txt and contrast(fg, bg) < 3.0:
+                faint.append(f"\"{txt[:30]}\" (#{fg} on #{bg}, {contrast(fg, bg):.1f} to 1)")
+                break
+    if faint:
+        out.append(F("P33", "low_contrast", f"Slide {n}: text hardly stands out from its fill: {'; '.join(faint[:3])}. "
+                     "Use a darker or lighter text colour (at least 3 to 1, 4.5 to 1 for small text).", slide=n,
+                     fix_scope="renderer"))
+
+
+def layout_findings(path: str) -> list[str]:
+    """What a reader sees at once on a deck built or edited by hand (python-pptx, edit_office_file), for the look
+    step: text that runs out of its box (measure_pptx, as P5), text over other text, and P33 (text across a slanted
+    edge, text that does not stand out from its fill). The engine's own builds get the full rules in validate_pptx;
+    these are the ones that hold for any deck."""
+    from pptx import Presentation
+    prs = Presentation(path)
+    over: dict = {}
+    try:
+        from .common import load_rules
+        from .measure_pptx import measure
+        for s_ in measure(path, load_rules())["slides"]:
+            for sh in s_["shapes"]:
+                ov = sh.get("overflow") or {}
+                if ov.get("overflow_lines"):
+                    over.setdefault(s_["n"], []).append(
+                        f"\"{(sh.get('text') or '').strip().splitlines()[-1][:40]}\" runs {ov['overflow_lines']} "
+                        f"line{'s' if ov['overflow_lines'] > 1 else ''} past its box")
+    except Exception:  # noqa: BLE001 - a deck the measurer cannot read: the other checks still run
+        pass
+    faces = dict(_faces(path))
+    try:
+        from .requested import _theme as _thm
+        faces["_colors"] = _thm(path)[0]
+    except Exception:  # noqa: BLE001
+        pass
+    out: list[str] = []
+    for n, sl in enumerate(prs.slides, 1):
+        texts = []
+        for sh in sl.shapes:
+            if getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip():
+                try:
+                    r = _extent(sh, faces)
+                except Exception:  # noqa: BLE001
+                    r = None
+                if r is not None:
+                    texts.append((sh, r))
+        hits = []
+        for i, (a, ra) in enumerate(texts):
+            for b, rb in texts[i + 1:]:
+                ix, iy = _inter(ra, rb)
+                if ix > 0.05 and iy > 0.05:
+                    hits.append(f"\"{a.text_frame.text.strip()[:30]}\" overlaps \"{b.text_frame.text.strip()[:30]}\"")
+        if over.get(n):
+            out.append(f"Slide {n}: text does not fit: " + "; ".join(over[n][:3]) + ". Cut words or make the box "
+                       "bigger.")
+        if hits:
+            out.append(f"Slide {n}: text overlaps other text: " + "; ".join(hits[:3]))
+        found: list[dict] = []
+        try:
+            _p33(n, sl, found, faces)
+        except Exception:  # noqa: BLE001
+            pass
+        out += [f["message"] for f in found]
+    return out
+
+
 def check(path: str, brief: dict | None = None) -> list[dict]:
     """Failures for rules P23-P27 (P27 only when the brief says which stamps it allows)."""
     try:
@@ -529,7 +725,12 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
     out: list[dict] = []
     stamps = (brief or {}).get("stamps")
     from .requested import is_stamp, stamp_ok
-    faces = _faces(path)
+    faces = dict(_faces(path))
+    try:
+        from .requested import _theme as _thm
+        faces["_colors"] = _thm(path)[0]                 # theme colours, for P33's contrast
+    except Exception:  # noqa: BLE001
+        pass
     for n, sl in enumerate(prs.slides, 1):
         for fn in (_p23, _p24, _p25, _p30):
             try:
@@ -540,7 +741,7 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
             _p26(n, sl, out, face)
         except Exception:  # noqa: BLE001
             pass
-        for fn in (_p31, _p32):
+        for fn in (_p31, _p32, _p33):
             try:
                 fn(n, sl, out, faces)
             except Exception:  # noqa: BLE001

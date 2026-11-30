@@ -35,7 +35,10 @@
         "algorithm",
         "closure",
         "validation",
-        "debug"
+        "debug",
+        "component",
+        "animation",
+        "carousel"
       ],
       "scores": {
         "hermes": 94,
@@ -173,6 +176,7 @@
       "keywords": [
         "deck",
         "slides",
+        "slide",
         "presentation",
         "pptx",
         "ppt",
@@ -192,7 +196,10 @@
         "document",
         "proposal",
         "brief",
-        "letter"
+        "letter",
+        "one-page",
+        "exhibit",
+        "infographic"
       ],
       "scores": {
         "meshpool-work": 85,

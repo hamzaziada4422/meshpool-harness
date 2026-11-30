@@ -67,7 +67,12 @@ _BUILD = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(run\s+)?build\b|\bvite\s+build\b|
 # draw a page, so a Word file or sheet they handled is still looked at once. make_report and build_* are not meshpool
 # tools: a connected server may name a tool that way and only write the file, so those names do not count as a look.
 _LOOKED = re.compile(r"(^|__)(check_deck|view_output|read_document|measure_office_file|make_deck)$")
-_WROTE = re.compile(r"^(write_file|write|edit|edit_file|apply_patch|bash|shell|exec_command|run_python|python)$")
+_WROTE = re.compile(r"^(write_file|write|edit|edit_file|apply_patch|bash|shell|exec_command|run_python|python)$|"
+                    r"(^|__)edit_office_file$")
+_SELF_LOOK = re.compile(r"(^|__)(view_output|read_document|measure_office_file)$")
+_TEXT_LOOK = re.compile(r"(^|__)read_document$")   # reads the text only: not a look at a deck's or picture's layout
+# Findings a check measured that a reviewer's pass does not clear: the wrong kind of file, a broken chat rule.
+HARD = {"wrong-kind", "gray-text", "layout"}
 
 
 # ---------- the switch --------------------------------------------------------------------------------------------------
@@ -336,9 +341,16 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
         return None
     steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
     last_look = last_write = -1
+    # A picture the turn drew itself (PIL, matplotlib) is looked at even after the agent viewed it: its own view is
+    # not a check (release report, Nov 2026: "no overlaps, no gray text" over 15 rounds of a PNG that had both).
+    pics_only = all(p.suffix.lower() in IMG_EXT for p in files)
+    # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
+    # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
+    laid_out = any(p.suffix.lower() in IMG_EXT | {".pptx"} for p in files)
     for i, t in enumerate(steps):
         n = str(t.get("tool", "")).replace("-", "_")
-        if _LOOKED.search(n) and t.get("ok", True):
+        if _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) \
+                and not (laid_out and _TEXT_LOOK.search(n)):
             last_look = i
         elif _WROTE.match(n):
             last_write = i
@@ -1157,7 +1169,9 @@ def _short(f: dict) -> str:
             "overlap": "overlapping elements", "text-cut-off": "cut-off text", "broken-image": "a broken image",
             "placeholder": "placeholder text", "left-over-text": "placeholder text", "empty": "an empty section",
             "empty-page": "an empty page", "viewport": "no phone viewport tag",
-            "placeholder-link": "a placeholder link"}.get(f["rule"], f["rule"])
+            "placeholder-link": "a placeholder link", "wrong-kind": "a picture where a slide was asked for",
+            "gray-text": "gray text the user ruled out", "layout": "text over other text or past its shape"}.get(
+                f["rule"], f["rule"])
     name = re.search(r'"([^"]{1,28})"', f.get("sel") or "")        # the element's own text: low contrast on 'See prices'
     named = {"contrast": "low contrast", "overlap": "overlapping text", "text-cut-off": "cut-off text",
              "past-the-edge": "text past the screen edge", "empty": "an empty section",
@@ -1301,8 +1315,115 @@ def drop_look_images(messages: list) -> None:
             _drop_images([m], keep=0)
 
 
-def gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, turn: dict | None = None,
-         actions_fn=None) -> tuple[bool, str]:
+def gate(agent, g: dict, final: str, **kw) -> tuple[bool, str]:
+    """The look (_gate), then once per turn: a reply that says a problem is gone while a check of this turn found it
+    goes back to the agent (agent/claims.py)."""
+    try:
+        _tidy_scratch(agent, final)
+    except Exception:  # noqa: BLE001 - tidying never stops a turn
+        pass
+    again, final = _gate(agent, g, final, **kw)
+    if again:
+        return again, final
+    try:
+        if (not enabled() or getattr(agent, "plan", False) or getattr(agent, "_is_grader", False)
+                or getattr(agent, "_delegate_depth", 0) or g.get("claims_done")):
+            return False, final
+        g["claims_done"] = True
+        from meshpool_harness import checks as CK
+        from meshpool_harness.agent import claims as CL
+        reply = strip_checked(final, (getattr(agent, "last_look", None) or {}).get("line", ""))
+        pairs = CL.contradicted(reply, CL.found_lines(g.get("look"), CK.current()))
+        if pairs:
+            agent.messages.append({"role": "user", "content": CL.nudge(pairs)})
+            agent.emit({"type": "review_round", "claims": True})
+            return True, reply
+    except Exception as e:  # noqa: BLE001
+        try:
+            from meshpool_harness.agent.core import Interrupted
+            from meshpool_harness.core import usage
+            if isinstance(e, (Interrupted, KeyboardInterrupt, usage.BudgetExceeded)):
+                raise
+        except ImportError:
+            pass
+    return False, final
+
+
+def _added(agent) -> list[Path]:
+    """Files this turn added (not changed) in the project folder, from the chat's checkpoint journal."""
+    cp = getattr(agent, "checkpoint", None)
+    out = []
+    try:
+        ts = cp.turns() if cp is not None else []
+        if ts and not ts[-1].get("done"):
+            base = Path(cp.root)
+            out = [base / c["path"] for c in ts[-1].get("changed") or []
+                   if c.get("status") == "added" and not c.get("ambiguous")]
+    except Exception:  # noqa: BLE001
+        return []
+    return out
+
+
+def _tidy_scratch(agent, final: str) -> list[Path]:
+    """Move the check pictures the turn left in the user's folder (claims.scratch_pictures) to the chat's own look
+    folder in meshpool's data folder. They are the agent's, made this turn; the deliverable stays."""
+    import shutil
+    from meshpool_harness.agent import claims as CL
+    if not (final or "").strip():
+        return []
+    moved = []
+    for p in CL.scratch_pictures(_added(agent), final):
+        dest = out_dir(agent) / "scratch"
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(dest / f"{int(time.time())}-{p.name}"))
+            moved.append(p)
+        except OSError:
+            continue
+    if moved:
+        try:
+            agent._trace_note("look", "moved check pictures out of the project: " + ", ".join(p.name for p in moved))
+        except Exception:  # noqa: BLE001
+            pass
+    return moved
+
+
+def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
+    """Findings measured, not judged, added to a file look: a picture where the chat asked for a slide
+    (claims.wrong_kind); on a deck built by hand, text over other text, across a slanted edge or faint on its fill
+    (visual_check.layout_findings); and gray text, in a deck or a picture, when the user ruled it out for this chat
+    (chat_rules; requested.gray_text, imgcheck.gray_text). A reviewer's pass does not clear these (HARD)."""
+    from meshpool_harness.agent import claims as CL
+    files = [str(f) for f in target.get("files") or []]
+    texts = CL.user_texts(getattr(agent, "messages", []))
+    wrong = CL.wrong_kind(texts, files, getattr(agent, "root", "."))
+    found = list(res.get("findings") or [])
+    if wrong:
+        found.append({"rule": "wrong-kind", "msg": wrong, "sel": "", "views": []})
+    no_gray = "no_gray_text" in (getattr(agent, "chat_rules", None) or [])
+    rule = ". The user ruled out gray text for this chat: make it near-black or a strong colour."
+    for f in files:
+        ext = Path(f).suffix.lower()
+        if ext == ".pptx":                     # a deck built by hand: text over text, across a slanted edge, faint
+            try:
+                from engines.forge import visual_check as VC
+                found += [{"rule": "layout", "msg": m, "sel": "", "views": []} for m in VC.layout_findings(f)[:6]]
+                if no_gray:
+                    from engines.forge import requested as RQ
+                    for x in RQ.gray_text(f)[:4]:
+                        found.append({"rule": "gray-text", "msg": f"{Path(f).name}, slide {x['slide']}: "
+                                      f"\"{x['text']}\" is gray (#{x['color']}){rule}", "sel": "", "views": []})
+            except Exception:  # noqa: BLE001 - a deck the checks cannot read: the render still shows it
+                pass
+        elif no_gray and ext in IMG_EXT - {".svg", ".gif"}:
+            from meshpool_harness import imgcheck as IC
+            for line in IC.gray_text_lines(f):
+                found.append({"rule": "gray-text", "msg": line + rule, "sel": "", "views": []})
+    res["findings"] = found
+
+
+def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, turn: dict | None = None,
+          actions_fn=None) -> tuple[bool, str]:
     """At the final answer: look at what the turn made. Returns (True, final) when a review message was added and the
     model should go on, else (False, final with the "Checked:" line). Never raises, except for Stop and the budget.
     `turn` is the turn's usage total, so the reviewer's calls are counted in it."""
@@ -1364,6 +1485,11 @@ def gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, 
             except (TypeError, ValueError):
                 takes = False
             res = fn(target["file"], out_dir(agent), tag, **({"request": req} if takes else {}))
+            if not res.get("error"):
+                try:
+                    _measured_extra(agent, g, target, res)
+                except Exception:  # noqa: BLE001 - a measurement that cannot run adds nothing
+                    pass
         agent._check_stop()
         st.setdefault("first", res)
         st["last"] = res
@@ -1397,7 +1523,8 @@ def gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, 
         elif hold is not None:
             hold.close()
             hold = None
-        if verdict is not None and verdict["pass"]:
+        hard = [f for f in res.get("findings") or [] if f.get("rule") in HARD]
+        if verdict is not None and verdict["pass"] and not hard:
             st["done"] = True
             return False, _close(agent, final, summary_line(kind, st))
         if verdict is None and st["rounds"] >= MAX_ROUNDS:

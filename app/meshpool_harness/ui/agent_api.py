@@ -2312,6 +2312,14 @@ class Session:
                         commits.append(lambda lines=lines: LRN.commit(self.id, lines))
                 except Exception:  # noqa: BLE001
                     pass
+                try:                                    # a style rule the user set in this chat ("no gray text ever")
+                    from meshpool_harness import chat_rules as CR   # holds for every later turn, and is checked
+                    rules = CR.remember(self.id, text, write_meta)
+                    self.agent.chat_rules = rules        # the look step measures them on what the turn made
+                    if rules:
+                        body += CR.SEP + CR.note(rules)
+                except Exception:  # noqa: BLE001
+                    pass
                 # The Stop generation of the agent that will run the turn (a handoff above may have replaced it):
                 # a Stop from here on either trips the check below or changes the generation send() checks.
                 gen0 = getattr(self.agent, "_gen", 0)

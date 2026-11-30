@@ -21,8 +21,12 @@ SEP = "\n\n​"                  # notes only the model sees follow this (pace.S
 # character of one long unbroken token, which was quadratic (a 300 KB token held the server for minutes).
 _FILE = re.compile(r"(?<![\w.()-])[.()-]*\w[\w.()-]*\.(?:xlsx|xlsm|xls|csv|docx?|pptx?|pdf|od[tsp])\b", re.I)
 
-# The styled deliverables the engines build.
+# The styled deliverables the engines build. "a pptx" or "a ppt" with no file name is a new deck too (a file name was
+# taken out before this runs); "an exhibit" is a consulting slide; "a one-pager" or "a one-page summary" is a short
+# report.
 _NOUN = (r"(?:(?:pitch |slide |board |investor |sales )?decks?|presentations?|slides|slideshows?|power ?points?"
+         r"|pptx|ppts?|exhibits?(?!\s+(?:[a-h]|\d{1,2}|[ivx]+|to)\b)|one[- ]pagers?"
+         r"|one[- ]page (?:summary|summaries|brief|briefs|overview|report)"
          r"|reports?|memos?|memorand(?:um|a)|briefings?|white ?papers?|proposals?"
          r"|(?:financial|three[- ]statement|3[- ]statement|dcf|lbo|valuation|operating|budget|forecast(?:ing)?"
          r"|revenue|pricing|cash ?flow|p&l|saas)\s+models?"
@@ -39,12 +43,24 @@ _OLD = re.compile(r"\b(?:the|this|that|my|our|your|its|existing|current|attached
                   + _NOUN + r"\b", re.I)
 # ... unless it also asks for a new one ("... and make a deck from it").
 _FRESH = re.compile(r"\b(?:a|an|new|another|into)\s+(?:[\w&-]+\s+){0,3}?" + _NOUN + r"\b", re.I)
+# One new slide: "Make a slide that shows the TAM, SAM and SOM", "I need one slide on hiring", "make a title slide",
+# "turn this into a slide". The singular counts only after "a", "an", "one", "single", "new" or "another", with no
+# "the", "this", "for" or "to" between, so a slide that exists ("a chart for the slide", "slide 3 of deck.pptx") and
+# code ("a slide-in animation") stay out. A slide is a deck of one: the slides engine makes it and checks it.
+# (Release report, Nov 2026: "Make a slide that shows the TAM, SAM, and SOM ..." matched nothing here, so the agent
+# drew a PNG with Python over 15 rounds, with overlapping text and gray text it said were not there.)
+_ONE_SLIDE = re.compile(
+    r"\b(?:make|create|build|prepare|draft|design|produce|generate|assemble|put together|give me|need|want|into)\b"
+    r"(?:\W+[\w&'-]+){0,4}?\W+(?:a|an|one|single|1|new|another)\s+"
+    r"(?:(?!(?:the|this|that|these|my|our|your|its|to|for|on|in|of|from|with|at)\b)[\w&'-]+\s+){0,3}?"
+    r"slide\b(?![\s-]*(?:#\s*)?\d)(?!-(?:in|out|over)\b)(?!\s+(?:in|out|over)\b)", re.I)
 
 
 def styled_deliverable(text: str) -> bool:
-    """True when the message asks for a new deck, report or memo, financial model or dashboard.
+    """True when the message asks for a new deck or slide, report or memo, financial model or dashboard.
 
     styled_deliverable("Make a 10-slide pitch deck for investors")            -> True
+    styled_deliverable("Make a slide that shows the TAM, SAM and SOM")         -> True
     styled_deliverable("Turn notes.docx into a presentation")                  -> True
     styled_deliverable("Sort score.xlsx by midterm1 into sorted_score.xlsx")   -> False (an edit of a file)
     styled_deliverable("Make the report in q3.docx shorter")                   -> False (the report exists)
@@ -53,6 +69,8 @@ def styled_deliverable(text: str) -> bool:
     t = str(text or "").split(SEP)[0]
     named = bool(_FILE.search(t))
     t = _FILE.sub(" ", t)                     # "report.docx", "deck.pptx" are files, not deliverables
+    if _ONE_SLIDE.search(t) and not code_first(t):
+        return True
     if not _ASK.search(t):
         return False
     return not (named and _OLD.search(t) and not _FRESH.search(t))
@@ -208,7 +226,9 @@ _OFFICE_SUFFIX = (".xlsx", ".xlsm", ".xls", ".docx", ".doc", ".pptx", ".ppt", ".
 _OFFICE_ASK = re.compile(r"\b(?:make|create|build|add|edit|update|change|write|draft|prepare|turn|convert|export|"
                          r"shorten|extend|insert|remove|delete|rewrite|redo|fix|restyle|rebrand|summari[sz]e)\b"
                          r"(?:\W+[\w&'-]+){0,8}?\W+(?:slides?|decks?|presentations?|speaker notes|memos?|"
-                         r"spreadsheets?|workbooks?|word documents?|power ?points?|excel)\b", re.I)
+                         r"spreadsheets?|workbooks?|word documents?|power ?points?|excel|pptx|ppts?|one[- ]pagers?|"
+                         r"one[- ]page (?:summary|summaries|brief|briefs|overview|report)|"
+                         r"exhibits?(?!\s+(?:[a-h]|\d{1,2}|[ivx]+|to)\b))\b", re.I)
 
 
 def code_first(text: str) -> bool:
