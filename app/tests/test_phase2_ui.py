@@ -1,0 +1,95 @@
+"""Phase 2 in the app (Chromium, the real page; no model is called):
+- item 4: a turn that made a deck shows its slides under the reply, with the checks that ran and what was not checked;
+- item 5: with no slide library, Chat shows one hint to add templates in Settings, Slide library; it can be dismissed,
+  and the deck starter gives the hint once.
+Skipped when no Chromium can start here."""
+from __future__ import annotations
+
+import base64
+
+import pytest
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+from test_ui_bugs018 import _fake_chat, _launch, app, page  # noqa: E402,F401  (fixtures: the app, a page on it)
+
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
+def test_a_deck_turn_shows_its_slides_and_its_checks(page):  # noqa: F811
+    _fake_chat(page)
+    asked = []
+    page.route("**/api/deck-preview*", lambda route, req: (asked.append(req.url), route.fulfill(
+        status=200, content_type="image/png", body=PNG)))
+    got = page.evaluate("""async () => {
+        [{type: 'user', text: 'Make a slide that shows the TAM, SAM, and SOM', i: 0},
+         {type: 'assistant', text: 'Built egypt.pptx: one slide.', i: 1},
+         {type: 'turn_end', i: 2},
+         {type: 'deck_preview', deck: 'egypt.pptx', slides: 1, i: 3,
+          images: ['20261130-1-slides-a/preview/slide_01.png'],
+          checks: 'Checked the deck. Not checked: how the slides look when drawn (LibreOffice did not start).',
+          not_checked: ['how the slides look when drawn (LibreOffice did not start)']}].forEach(applyEv);
+        await new Promise(r => setTimeout(r, 400));
+        const box = document.querySelector('#col .deckpv010');
+        const img = box?.querySelector('img');
+        return {head: box?.querySelector('.dphead')?.textContent, n: box?.querySelectorAll('img').length,
+                src: img?.getAttribute('src') || '', loaded: img ? img.naturalWidth : 0,
+                chk: box?.querySelector('.dpchk')?.textContent || '', notes: box?.querySelectorAll('.dpnote').length,
+                after: !!box?.closest('.after010')}; }""")
+    assert got["head"] == "egypt.pptx · 1 slide", got
+    assert got["n"] == 1 and got["loaded"] == 1 and got["after"], got
+    assert "/api/deck-preview?chat=" in got["src"] and "slide_01.png" in got["src"] and "&t=" in got["src"], got
+    assert got["chk"].startswith("Checked the deck. Not checked: how the slides look"), got
+    assert got["notes"] == 0, "the not-checked part is said once"
+    assert asked, "the picture is fetched from the chat's preview route"
+    assert page.errors == [], page.errors
+
+
+def test_no_preview_and_no_checks_are_said_plainly(page):  # noqa: F811
+    _fake_chat(page, "t-pv2")
+    got = page.evaluate("""() => {
+        [{type: 'user', text: 'fix the funnel', i: 0}, {type: 'assistant', text: 'Rebuilt slide 1.', i: 1},
+         {type: 'turn_end', i: 2},
+         {type: 'deck_preview', deck: 'egypt.pptx', slides: 1, images: [], why: 'LibreOffice could not draw the slides',
+          checks: '', not_checked: [], i: 3}].forEach(applyEv);
+        const box = document.querySelector('#col .deckpv010');
+        return [...box.querySelectorAll('.dpnote')].map(x => x.textContent); }""")
+    assert got == ["No preview: LibreOffice could not draw the slides.", "No checks ran on this deck in this turn."], got
+    assert page.errors == [], page.errors
+
+
+def test_no_library_hint_on_the_home_page_once_and_dismissible(page):  # noqa: F811
+    page.route("**/api/slide-library", lambda route, req: route.fulfill(
+        status=200, content_type="application/json",
+        body='{"library": {"exists": false, "slides": 0, "templates": 0, "files": 0}, "job": {"state": "idle"}}'))
+    got = page.evaluate("""async () => {
+        localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint');
+        S.libEmpty = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; renderHero();
+        await new Promise(r => setTimeout(r, 500));
+        const card = document.querySelector('.setupcard[data-card="slidelib"]');
+        const text = card ? card.textContent : '';
+        let opened = ''; const real = window.openSettings; openSettings = s => { opened = s; };
+        const deck = [...document.querySelectorAll('.starters button')].find(b => /presentation/i.test(b.textContent));
+        deck.click(); await new Promise(r => setTimeout(r, 100));
+        const toasts1 = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
+        deck.click(); await new Promise(r => setTimeout(r, 100));
+        const hinted = document.querySelectorAll('.toast').length;
+        card.querySelector('#cardGo').click();
+        openSettings = real;
+        renderHero(); await new Promise(r => setTimeout(r, 100));
+        return {text, opened, toasts1, hinted, gone: !document.querySelector('.setupcard[data-card="slidelib"]')}; }""")
+    assert "Add your slide templates in Settings, Slide library." in got["text"], got
+    assert "Add your slide templates in Settings, Slide library." in got["toasts1"], got
+    assert got["opened"] == "library" and got["gone"] and got["hinted"] <= 1, got
+    assert page.errors == [], page.errors
+
+
+def test_no_hint_when_the_library_has_slides(page):  # noqa: F811
+    page.route("**/api/slide-library", lambda route, req: route.fulfill(
+        status=200, content_type="application/json",
+        body='{"library": {"exists": true, "slides": 42, "templates": 3, "files": 5}, "job": {"state": "idle"}}'))
+    got = page.evaluate("""async () => {
+        localStorage.removeItem('mp_cards_off'); S.libEmpty = undefined; S.mode = 'chat'; S.cur = null; renderHero();
+        await new Promise(r => setTimeout(r, 500)); renderHero();
+        return !!document.querySelector('.setupcard[data-card="slidelib"]'); }""")
+    assert got is False

@@ -460,9 +460,87 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
             _qa(j)
         except Exception:  # noqa: BLE001  the report says what is missing
             pass
+        try:                                # pictures of the slides for the chat (kept in the job folder)
+            previews(j)
+        except Exception:  # noqa: BLE001
+            pass
         j["done"] = time.time()
         if j.get("event"):
             j["event"].set()
+
+
+PREVIEW_SLIDES = 6
+PREVIEW_WIDTH = 640
+
+
+def previews(j: dict) -> list[str]:
+    """Thumbnails of the deck a slides job made or changed, for the chat (phase 2, item 4): the first slides drawn by
+    LibreOffice as PNGs in the job's own folder (<job>/preview/, meshpool's data, never the user's folder), listed in
+    preview/index.json with the deck and the time. A deck LibreOffice cannot draw gets an index with no pictures and
+    the reason. MH_DECK_PREVIEW=0 turns it off."""
+    if os.environ.get("MH_DECK_PREVIEW", "1") == "0" or j.get("engine") != "slides" or j.get("stopped"):
+        return []
+    decks = [m for m in _made(j) if m.suffix.lower() == ".pptx"]
+    if not decks:
+        return []
+    out = Path(j["out"]) / "preview"
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("slide_*.png"):
+        old.unlink()
+    idx = {"deck": str(decks[0]), "t": time.time(), "images": [], "slides": 0}
+    try:
+        from pptx import Presentation
+        idx["slides"] = len(Presentation(str(decks[0])).slides)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.forge.review import render_pngs
+        n = idx["slides"] or PREVIEW_SLIDES
+        got = render_pngs(str(decks[0]), str(out), PREVIEW_WIDTH, pages=list(range(1, min(n, PREVIEW_SLIDES) + 1)))
+        idx["images"] = [p.name for _, p in got if Path(p).is_file()]
+        for f in out.glob("*.pdf"):                   # the PDF it drew them from is not kept
+            f.unlink()
+    except Exception as e:  # noqa: BLE001 - no LibreOffice: the chat says the pictures could not be drawn
+        idx["why"] = "LibreOffice could not draw the slides" if "office" in str(e).lower() or \
+            isinstance(e, (FileNotFoundError, OSError)) else f"{type(e).__name__}"
+    (out / "index.json").write_text(json.dumps(idx))
+    return idx["images"]
+
+
+def turn_previews(scope: str, since: float) -> list[dict]:
+    """The decks slides jobs of this chat made or changed since a time (a turn's start), newest first: [{"job",
+    "deck", "slides", "images": [paths relative to the chat's job folder], "why"}]."""
+    base = scratch_root(scope)
+    out = []
+    if not scope or not base.is_dir():
+        return out
+    for d in sorted((x for x in base.iterdir() if x.is_dir() and "-slides-" in x.name), key=lambda x: x.name,
+                    reverse=True):
+        try:
+            idx = json.loads((d / "preview" / "index.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if float(idx.get("t") or 0) < since:
+            continue
+        out.append({"job": d.name, "deck": idx.get("deck", ""), "slides": idx.get("slides", 0),
+                    "images": [f"{d.name}/preview/{n}" for n in idx.get("images") or []],
+                    **({"why": idx["why"]} if idx.get("why") else {})})
+    return out
+
+
+def preview_file(scope: str, rel: str) -> Path | None:
+    """A preview picture of this chat's jobs (GET /api/deck-preview), or None: only a .png under the chat's own job
+    folder, never anything else."""
+    base = scratch_root(scope).resolve()
+    try:
+        p = (base / str(rel or "")).resolve()
+    except (OSError, ValueError):
+        return None
+    if p.suffix.lower() != ".png" or base not in p.parents or p.parent.name != "preview" or not p.is_file():
+        return None
+    return p
 
 
 def still_running(jid: str) -> str:

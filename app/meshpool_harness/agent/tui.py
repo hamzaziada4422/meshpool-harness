@@ -650,6 +650,20 @@ class Terminal:
             self._flush_text()
             tx = str(ev.get("text", ""))
             self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)))
+        elif t == "deck_preview":                  # phase 2: the slides a turn made, as one short line
+            self._flush_text()
+            n, imgs = int(ev.get("slides") or 0), list(ev.get("images") or [])
+            bits = [f"{ev.get('deck') or 'Deck'}" + (f", {n} slide{'s' if n != 1 else ''}" if n else "")]
+            bits.append(f"{len(imgs)} preview picture{'s' if len(imgs) != 1 else ''} in meshpool's data" if imgs else
+                        f"no preview ({str(ev.get('why') or 'the slides could not be drawn').rstrip('.')})")
+            chk = str(ev.get("checks") or "") or "no checks ran on it"
+            nc = [x for x in ev.get("not_checked") or [] if "Not checked" not in chk]
+            line = "Slides: " + "; ".join(bits) + ". " + chk.rstrip(".") + "." + (
+                " Not checked: " + "; ".join(nc).rstrip(".") + "." if nc else "")
+            if self.print_mode:
+                self._write(line + "\n", self.info)
+            else:
+                self.p(st.dim("  " + line))
         elif t == "task_receipt":
             self._flush_text()
             from meshpool_harness import receipts as RC

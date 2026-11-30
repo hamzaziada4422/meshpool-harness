@@ -236,3 +236,9 @@
 .col .note.goalcheck svg{width:16px;height:16px;flex:none;color:var(--warn);margin-top:2px}
 .col .note.goalcheck.gc-ok svg{color:var(--add)}
 @media (max-width:520px){.goalcard{width:calc(100% - 16px);padding:12px}.goalcard .gc-list li{grid-template-columns:minmax(0,1fr)}}
+/* the slides a turn made, under its reply (chat010.js deck_preview) */
+.deckpv010{margin:8px 0 4px;font-size:var(--fs-xs);color:var(--ink-2)}
+.deckpv010 .dphead{font-weight:600;color:var(--ink);margin-bottom:8px}
+.deckpv010 .dpthumbs{display:flex;flex-wrap:wrap;gap:8px}
+.deckpv010 .dpthumbs img{display:block;width:240px;max-width:100%;aspect-ratio:16/9;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px}
+.deckpv010 .dpchk,.deckpv010 .dpnote{margin:8px 0 0}

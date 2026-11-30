@@ -279,7 +279,17 @@ const CARDS = () => [
   {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: "Add your " + lowBrand(S.settings?.key_name || "meshpool") + " key", text: "meshpool needs a key to talk to a model. It takes a minute.", cta: "Add key", fn: () => openSettings("general")},
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: "Connect GitHub", text: "Let meshpool work on your repositories and pull requests.", cta: "Connect", fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: "Keep related work together", text: "A project gives its chats shared instructions, files and memory.", cta: "New project", fn: () => newProjectFlow()},
+  // phase 2: no slide library yet. Shown in Chat (not the Code tab) until dismissed or opened
+  {id: "slidelib", show: S.mode !== "code" && slideLibEmpty(), title: "Use your own slide templates", text: "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: "Open Slide library", fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
 ];
+// Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
+function slideLibEmpty() {
+  if (S.libEmpty === undefined) {
+    S.libEmpty = false;
+    api("/api/slide-library").then(v => { const l = v?.library || {}; S.libEmpty = !(l.exists && (l.slides || l.templates || l.files)); if (S.libEmpty && !S.cur) renderHero(); }, () => {});
+  }
+  return !!S.libEmpty;
+}
 // The chat's folder is a Git repository: the GitHub card is for those only. First-hour run, 0.0.18: it showed on a
 // plain folder of documents. Asked once per folder (the answer is kept), and the page is drawn again when it comes.
 function draftIsRepo() {
@@ -312,5 +322,11 @@ function renderHero() {
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });
   $("#cardGo")?.addEventListener("click", () => card.fn());
   $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); renderHero(); });
-  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); });
+  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); });
+}
+// The deck starter with no slide library: one hint, once (phase 2)
+function deckStarterHint(text) {
+  if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;
+  store("slidelib_hint", 1);
+  toast("Add your slide templates in Settings, Slide library.", 8000, {label: "Open", fn: () => openSettings("library")});
 }

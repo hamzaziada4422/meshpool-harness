@@ -2064,12 +2064,33 @@ class Session:
             except Exception:  # noqa: BLE001
                 pass
             self._ck_run = ""
+        try:                                         # phase 2: the slides this turn made, and the checks that ran
+            self._deck_preview(run)
+        except Exception:  # noqa: BLE001 - a picture never breaks a turn
+            pass
         if self.incognito:
             try:
                 from meshpool_harness import memstore as MS
                 MS.incognito_end(self.id)
             except Exception:  # noqa: BLE001
                 pass
+
+    def _deck_preview(self, run: str = "") -> None:
+        """When this turn made or changed a deck (a slides job of this chat finished during it), the reply area shows
+        its slides (thumbnails the job drew into its own folder) and the checks that ran, with what was not checked
+        said plainly (checks.summary). The terminal prints one short line for it."""
+        from meshpool_harness.agent import office_jobs as OJ
+        got = OJ.turn_previews(self.id, float(getattr(self, "t_turn", 0) or 0) - 1)
+        if not got:
+            return
+        sm = {}
+        if run:
+            from meshpool_harness import checks as CK
+            sm = CK.summary(run)
+        for g in got[:2]:
+            self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"],
+                       "slides": g.get("slides") or 0, "images": g["images"], "why": g.get("why", ""),
+                       "checks": str(sm.get("line") or ""), "not_checked": list(sm.get("not_checked") or [])})
 
     def _after_turn(self, text: str, ev0: int, t0: float):
         text0 = text.split("\u200b")[0]
