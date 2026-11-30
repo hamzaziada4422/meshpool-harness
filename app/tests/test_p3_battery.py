@@ -330,3 +330,14 @@ def test_a_chart_that_cannot_be_drawn_never_becomes_a_list_of_its_keys():
         {"type": "callout", "text": "The gap is structural"}]}
     out = PT.grid_fallback(s)
     assert [p["type"] for p in out["parts"]] == ["callout"]
+
+
+def test_a_tier_basis_that_only_restates_its_share_is_said_once(tmp_path):
+    """Item 1, run 3: the SAM said "46% of TAM" twice and the SOM "13% of SAM" over "12-13% of SAM"."""
+    s = _sizing_slide()
+    s["tiers"][1]["basis"] = "46% of TAM"
+    s["tiers"][2]["basis"] = "12-13% of SAM"
+    out = tmp_path / "s.pptx"
+    R.render([s], str(out))
+    text = " ".join(sh.text_frame.text for sh in Presentation(str(out)).slides[0].shapes if sh.has_text_frame)
+    assert text.count("of TAM") == 1 and "12-13% of SAM" not in text and text.count("of SAM") == 1

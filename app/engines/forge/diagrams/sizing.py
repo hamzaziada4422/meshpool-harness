@@ -44,6 +44,19 @@ MIN_BAND = 0.34            # a ring's band must hold its tier name (inches)
 MIN_FRAC = 0.24            # the smallest circle, as a share of the largest's diameter
 
 
+_SHARE_ONLY = re.compile(r"(?i)^\W*(?:about |around |roughly |~)?\d+(?:\.\d+)?(?:\s*[-\u2013]\s*\d+(?:\.\d+)?)?\s*%\s+"
+                         r"(?:share\s+)?of\s+(?:the\s+)?[\w ]{2,40}\W*$")
+
+
+def _not_share(basis: str, j: int) -> str:
+    """A tier's basis line that only restates its share of the tier above ("46% of TAM") is said once, by the share
+    line computed from the values: the slide printed "46% of TAM" twice and "13% of SAM" over "12-13% of SAM" (p3
+    battery)."""
+    return "" if j and _SHARE_ONLY.match(basis or "") else basis
+
+
+
+
 # ------------------------------------------------------------------ values
 _UNIT = re.compile(r"^\s*([A-Z]{1,2}[$€£¥]|[$€£¥]|[A-Z]{3})?\s*(bn|b|mn|mm|m|k|tn|t|thousand|million|billion|"
                    r"trillion)?\s*$", re.I)                   # "US$bn" reads US$56.8bn (a live run: "56.8 US$bn")
@@ -247,7 +260,7 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
               {"text": shown[j], "size": R.bump(22), "bold": True, "heading": True, "numbers": False,
                "color": TC.ACCENT_1 if j == focus else TC.TEXT_1, "prov": t.get("prov"), "line_spacing": 1.0,
                "space_before": 1}]
-        basis = P._plain(t.get("basis") or t.get("text") or "")
+        basis = _not_share(P._plain(t.get("basis") or t.get("text") or ""), j)
         if j and vals[j] is not None and vals[j - 1]:
             pct = vals[j] / vals[j - 1] * 100
             share = f"{pct:.0f}%" if pct >= 9.5 else f"{pct:.1f}%"
@@ -360,7 +373,7 @@ def _bars(ctx, sl, n, part, box, i, s, ts, vals, shown, fills, focus):
             pv = list(dict.fromkeys((ts[j - 1].get("prov") or []) + (t.get("prov") or []))) or None
             bl.append({"text": f"{pct:.0f}% of {prev}" if pct >= 9.5 else f"{pct:.1f}% of {prev}",
                        "size": R.bump(11), "bold": True, "numbers": False, "color": TC.TEXT_2, "prov": pv})
-        basis = P._plain(t.get("basis") or t.get("text") or "")
+        basis = _not_share(P._plain(t.get("basis") or t.get("text") or ""), j)
         if basis:
             bl.append({"text": basis, "size": R.bump(11), "numbers": False, "color": TC.ACCENT_6,
                        "prov": t.get("prov")})
