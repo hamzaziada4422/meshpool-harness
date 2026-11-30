@@ -82,7 +82,7 @@ function styleMenu(anchor) {
 /* ---------- harness: Auto (recommended) or one of the available agents ---------- */
 // The default for new chats is kept on this computer; a chat keeps the harness it started with.
 const modeHarness = () => store("harness_default") || "meshpool-auto";
-const harnessChoices = () => S.harnesses.filter(h => !h.error && h.available !== false && h.id !== "meshpool-auto");
+const harnessChoices = () => S.harnesses.filter(h => !h.error && !h.hidden && h.available !== false && h.id !== "meshpool-auto");
 function harnessShort() { const c = cfg().harness; return c === "meshpool-auto" || !c ? "Auto" : (c.startsWith("meshpool") ? "meshpool" : harness(c).name); }
 function pickHarness(id) {
   if (S.cur) { if (id === S.cur.view.harness?.id || (id === "meshpool-auto" && S.cur.auto)) return; toast("An agent can’t change mid-chat, so this started a new chat with " + (id === "meshpool-auto" ? "Auto" : harness(id).name) + "."); newThread(); }

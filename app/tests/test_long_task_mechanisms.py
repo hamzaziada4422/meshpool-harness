@@ -176,5 +176,6 @@ def test_a_summary_call_too_long_is_tried_on_a_smaller_log():
 
 
 def test_the_note_asks_for_the_state_openhands_tracks():
-    for head in ("Plan (each item with its id and status", "Code state", "Tests", "Pending", "User's requirements"):
+    for head in ("Plan (each item with its id and status", "Code state", "Tests", "Pending", "Requirements added later"):
         assert head in K.SYSTEM
+    assert "do not repeat it" in K.SYSTEM                       # the task is kept word for word: never restated

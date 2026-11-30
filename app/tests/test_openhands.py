@@ -156,10 +156,14 @@ def fake_oh(home, monkeypatch):
 
 # ---------- listed, pinned ------------------------------------------------------------------------------------------
 
-def test_openhands_is_listed_for_long_tasks(home, monkeypatch):
+def test_openhands_is_an_engine_not_an_agent_in_the_pickers(home, monkeypatch):
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)
     row = next(h for h in H.load_all() if h["id"] == "openhands")
     assert row["name"] == "OpenHands" and row["mode"] == "code" and row["type"] == "acp" and row["builtin"]
+    assert row["engine"] is True and row["hidden"] is True                    # the pickers leave hidden rows out
+    assert H.get("openhands")["id"] == "openhands"                           # Auto and --agent still reach it
+    ui = Path(A.__file__).parents[1] / "ui"
+    assert "!h.hidden" in (ui / "composer.js").read_text(encoding="utf-8").split("const harnessChoices", 1)[1][:200]
     assert row["tagline"] == "Long software-engineering and research tasks"
     assert row["available"] is True and row["ready"] is True and row["providers"] == ["key", "chatgpt"]
     assert "openhands" in H.RESERVED and "openhands" in H.FIRST_USE and "openhands" not in H.NOT_SHIPPED
@@ -178,10 +182,15 @@ def test_the_command_line_is_pinned():
     assert "@latest" not in json.dumps(oh) and ">=" not in json.dumps(oh)
 
 
-def test_not_in_the_routing_table_so_auto_never_picks_it(home, monkeypatch):
+def test_auto_holds_the_engine_back_as_measured(home, monkeypatch):
     from meshpool_harness import harness_router as HRT
     t = HRT.table()
     assert all("openhands" not in (c.get("scores") or {}) for c in t["categories"].values())
+    e = t["engines"]["openhands"]
+    assert e["route"] is False and "1.5x" in e["rule"]                       # the measured verdict, in the table
+    m = e["measured"]
+    assert m["openhands"]["solved"] == 13 and m["meshpool-code (profile c171)"]["solved"] == 10
+    assert m["openhands"]["cost_usd_per_solved"] / m["meshpool-code (profile c171)"]["cost_usd_per_solved"] > 1.5
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)
     for text in ("fix the failing test", "research the market and write a report", "refactor this repo"):
         r = HRT.route(text, "code")
@@ -251,8 +260,12 @@ def test_anthropic_style_endpoint(home, monkeypatch):
 
 def test_the_process_starts_with_the_chats_settings(fake_oh):
     make, calls = fake_oh
-    a = make(mode="auto")
+    evs = []
+    a = make(mode="auto", events=evs)
     a.send("hello")
+    lines = [e["text"] for e in evs if e["type"] == "status"]
+    assert lines[:2] == ["Working on this with the OpenHands engine.",
+                         "Starting the OpenHands engine. The first time, it downloads itself once (about a minute)."]
     env = calls("initialize")[0]["env"]
     assert env["OPENHANDS_PERSISTENCE_DIR"].endswith(os.path.join("chats", a.id))
     assert env["OPENAI_API_KEY"] == "mk-test-123456789" and env["OPENHANDS_SUPPRESS_BANNER"] == "1"

@@ -30,10 +30,12 @@ MAX_NOTE = 12_000                # characters of summary kept
 SYSTEM = ("You write a handoff note for an AI agent that will continue a long task after its earlier messages are "
           "removed to save space. Use only facts in the log and in the previous note. Plain sentences, no flattery, "
           "no em dashes. Keep exact file paths, names, numbers, error messages and decisions. Everything in the "
-          "previous note that is still true stays in the new one. Use these headings, leaving out any that do not "
-          "apply: User's requirements, Plan (each item with its id and status, exactly as written), Done, Pending, "
-          "Current state, Code state (files, functions, data structures), Tests (failing cases, exact errors, "
-          "output), Learned (facts, constraints, user preferences), Problems still open, Next steps. Under 700 words.")
+          "previous note that is still true stays in the new one. The user's task is kept word for word above the note: "
+          "do not repeat it. Use these headings, leaving out any that do not apply, and keep each to what the next "
+          "steps need: Requirements added later (clarifications the user gave after the task), Plan (each item with "
+          "its id and status, exactly as written), Done, Pending, Code state (files, functions, data structures), "
+          "Tests (failing cases, exact errors), Learned (facts, constraints, user preferences), Problems still open, "
+          "Next steps. Under 700 words.")
 MARK = "[Earlier steps of this task were summarized"
 _FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ")
 

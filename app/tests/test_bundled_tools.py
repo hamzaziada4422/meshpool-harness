@@ -216,13 +216,13 @@ def test_source_checkout_leaves_path_alone(app, monkeypatch):
 
 
 def test_packaged_app_runs_codex_opencode_and_openhands_with_its_own_npx_and_uvx(app, monkeypatch):
-    """Codex, OpenCode and OpenHands are offered in the app: installed on first use by the app's own npx and uvx,
+    """Codex, OpenCode and the OpenHands engine run in the app: installed on first use by the app's own npx and uvx,
     never by a copy found on the computer. Without them the agent is listed as unavailable, with a plain reason."""
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)   # the customer's npx
     from meshpool_harness.harnesses.acp import ACPAgent, ACPError
     rows = {h["id"]: h for h in harnesses.load_all()}
     for hid, what in (("codex", "Node.js"), ("opencode", "Node.js"), ("openhands", "uv")):
-        assert rows[hid]["available"] is False and not rows[hid].get("hidden")
+        assert rows[hid]["available"] is False and bool(rows[hid].get("hidden")) == (hid == "openhands")  # an engine
         assert f"needs the {what} that comes with meshpool" in rows[hid]["unsupported"]
     with pytest.raises(ACPError, match="needs the Node.js that comes with meshpool"):
         ACPAgent(dict(harnesses.CODEX, builtin=True), str(app))._start()
@@ -232,7 +232,8 @@ def test_packaged_app_runs_codex_opencode_and_openhands_with_its_own_npx_and_uvx
     uvx = _file(app.parent / "uv" / "uvx")
     rows = {h["id"]: h for h in harnesses.load_all()}
     for hid in ("codex", "opencode", "openhands"):
-        assert rows[hid]["available"] is True and not rows[hid].get("unsupported") and not rows[hid].get("hidden")
+        assert rows[hid]["available"] is True and not rows[hid].get("unsupported")
+        assert bool(rows[hid].get("hidden")) == (hid == "openhands")      # OpenHands is an engine, not in the pickers
         assert harnesses.unsupported(hid) == ""
     assert harnesses.runner("npx") == str(npx) and harnesses.runner("uvx") == str(uvx) == bundled.bundled_uvx()
     assert harnesses.npx() == str(npx)                                    # the ChatGPT sign-in too
@@ -364,7 +365,8 @@ def test_auto_routing_never_picks_codex_or_opencode_in_the_packaged_app(app, mon
     from meshpool_harness import harness_router as HRT
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     table = {"categories": {"general": {"keywords": [], "scores": {"codex": 99, "opencode": 98, "openhands": 97, "meshpool-code": 50,
-                                                                   "meshpool-work": 50}}}}
+                                                                   "meshpool-work": 50}}},
+             "engines": {"openhands": {"route": False}}}          # the shipped table holds OpenHands back (measured)
     monkeypatch.setattr(HRT, "table", lambda: table)
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)
     _file(app.parent / "node" / "bin" / "npx")                     # they can run: Auto still leaves them to the user
@@ -373,6 +375,9 @@ def test_auto_routing_never_picks_codex_or_opencode_in_the_packaged_app(app, mon
     r = HRT.route("fix the failing test", "code")
     assert r["harness"] in ("meshpool-code", "meshpool-work")
     assert all(x["harness"] not in ("codex", "opencode", "openhands") for x in r["ranking"])
+    assert harnesses.auto_skip("codex") and not harnesses.auto_skip("openhands")   # the engine: the table decides
+    table["engines"]["openhands"]["route"] = True
+    assert HRT.route("fix the failing test", "code")["harness"] == "openhands"
 
 
 def test_convert_document_opens_a_pdf_as_text_for_word_and_refuses_what_cannot_work(tmp_path, monkeypatch):

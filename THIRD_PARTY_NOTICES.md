@@ -31,7 +31,7 @@ These are not inside the app. The first message to one of these agents downloads
 
 | Component | License | How it is run | Source |
 |---|---|---|---|
-| OpenHands CLI 1.16.0 (`openhands` on PyPI) and the OpenHands SDK it pins (`openhands-sdk`, `openhands-tools`, `openhands-workspace` 1.21.0 and 1.11.1), All Hands AI and the OpenHands contributors | MIT | downloaded on first use with uvx, pinned version (`uvx --exclude-newer 2026-11-14 --from openhands==1.16.0`), started by `app/meshpool_harness/harnesses/openhands_launch.py` | https://github.com/OpenHands/OpenHands-CLI and https://github.com/OpenHands/software-agent-sdk |
+| OpenHands CLI 1.16.0 (`openhands` on PyPI) and the OpenHands SDK it pins (`openhands-sdk`, `openhands-tools`, `openhands-workspace` 1.21.0 and 1.11.1), All Hands AI and the OpenHands contributors | MIT | the OpenHands engine meshpool runs for long coding tasks: downloaded on first use with uvx, pinned version (`uvx --exclude-newer 2026-11-14 --from openhands==1.16.0`), started by `app/meshpool_harness/harnesses/openhands_launch.py` | https://github.com/OpenHands/OpenHands-CLI and https://github.com/OpenHands/software-agent-sdk |
 | Codex ACP adapter 2.6.0 (`@agentclientprotocol/codex-acp`), with OpenAI Codex | Apache-2.0 | downloaded on first use with npx, pinned version | https://github.com/agentclientprotocol/codex-acp and https://github.com/openai/codex |
 | OpenCode 1.19.5 (`opencode-ai`), the opencode authors | MIT | downloaded on first use with npx, pinned version | https://github.com/sst/opencode |
 
@@ -63,6 +63,8 @@ These are not inside the app. The first message to one of these agents downloads
 |---|---|---|
 | Model Context Protocol specification, `notifications/cancelled` and initialize timeouts (modelcontextprotocol.io) | MIT | Cancelling an MCP call on Stop or timeout (`app/meshpool_harness/agent/mcp.py`) |
 | Visual Studio Code, shell environment resolution (`src/vs/platform/shell/node/shellEnv.ts`, Microsoft) | MIT | Reading the login shell's environment once for MCP servers, with a recursion guard (`login_shell_env` in `agent/mcp.py`); re-implemented, not copied |
+| OpenHands SDK 1.21.0 (`openhands-sdk`, OpenHands contributors), its stuck detector (`conversation/stuck_detector.py`: the same action and observation, the same action failing, two actions taking turns) | MIT | Refusing a web, MCP or sub-agent call that repeats one of those patterns, in meshpool's own agent loop (`_stuck_cycle` in `app/meshpool_harness/agent/core.py`); re-implemented, not copied |
+| OpenHands SDK 1.21.0 (`openhands-sdk`, OpenHands contributors), its rolling summarizing condenser (`context/condenser/llm_summarizing_condenser.py` and `prompts/summarizing_prompt.j2`: each summary written from the previous one, the state it tracks, retrying on a smaller input) | MIT | How a long task's handoff note rolls forward across compactions (`app/meshpool_harness/agent/compaction.py`); re-implemented, not copied |
 
 ## Python packages
 

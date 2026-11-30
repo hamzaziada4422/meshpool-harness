@@ -99,6 +99,11 @@ OPENHANDS = {"id": "openhands", "name": "OpenHands", "mode": "code", "type": "ac
              "model_in_config": True,
              # a sub-agent's steps are not streamed: a quiet turn is not a hung one for 20 minutes (MH_ACP_IDLE_S wins)
              "idle_s": 1200,
+             # an engine meshpool runs for long coding tasks (Auto, where measured better), not an agent in the
+             # pickers; `meshpool -p --agent openhands` still names it
+             "engine": True, "hidden": True,
+             "engine_line": "Working on this with the OpenHands engine.",
+             "start_line": "Starting the OpenHands engine. The first time, it downloads itself once (about a minute).",
              "tagline": "Long software-engineering and research tasks",
              "description": ("OpenHands, the open-source agent for long software-engineering and research tasks, on "
                              "your meshpool key, another API key or your ChatGPT sign-in. It installs on first use. "
@@ -503,10 +508,11 @@ def unsupported(hid: str) -> str:
 
 
 def auto_skip(hid: str) -> bool:
-    """Auto never starts a download the user did not choose: in the packaged app an agent installed on first use is
-    picked by hand only."""
+    """Auto never starts a download the user did not choose: in the packaged app Codex and OpenCode, installed on first
+    use, are picked by hand only. The OpenHands engine is Auto's to start (it says so in the chat) once routing.json
+    lets it (harness_router: "engines")."""
     from meshpool_harness import bundled
-    return hid in FIRST_USE and bundled.packaged()
+    return hid in FIRST_USE and hid != "openhands" and bundled.packaged()
 
 
 def _npx_agent(h: dict, available: bool | None = None, **extra) -> dict:

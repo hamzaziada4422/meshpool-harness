@@ -115,7 +115,10 @@ def route(text: str, kind: str = "cowork", category: str | None = None, model: s
         c["scores"] = {**(c.get("scores") or {}), **{h: v["score"] for h, v in meas.items()}}
         c["cost_usd"] = {**(c.get("cost_usd") or {}), **{h: v["cost_usd"] for h, v in meas.items() if "cost_usd" in v}}
         c["seconds"] = {**(c.get("seconds") or {}), **{h: v["seconds"] for h, v in meas.items() if "seconds" in v}}
-    quality = {h: float(s) for h, s in (c.get("scores") or {}).items()}
+    # an engine meshpool runs for others (OpenHands) is routed only once its measurement passed the rule written next
+    # to it in the table ("engines": route true); until then Auto leaves it out, whatever a category says
+    held = {h for h, e in (t.get("engines") or {}).items() if isinstance(e, dict) and not e.get("route")}
+    quality = {h: float(s) for h, s in (c.get("scores") or {}).items() if h not in held}
     for hid, bonus in ((t.get("mode_bonus") or {}).get(kind) or {}).items():
         if hid in quality:                      # a harness with no score in a category is never picked for it
             quality[hid] += bonus

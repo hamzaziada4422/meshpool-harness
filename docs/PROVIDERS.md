@@ -15,11 +15,10 @@ The message box has two separate choices:
   | Hermes | Ongoing work: remembers what it learns across chats |
   | Codex | Terminal and command-line work, on GPT models |
   | OpenCode | The open-source coding agent, with its own tools and plans |
-  | OpenHands | Long software-engineering and research tasks |
 
-  Codex, OpenCode and OpenHands install on first use at a pinned version: Codex and OpenCode with npx, OpenHands with uvx. The meshpool app runs them with its own Node.js and uv, never a copy found on the computer. The first message of such an agent needs the internet once; when the download fails the chat says so and nothing else runs. Claude Code is not offered in the app.
+  Codex and OpenCode install on first use at a pinned version with npx. The meshpool app runs them with its own Node.js, never a copy found on the computer. The first message needs the internet once; when the download fails the chat says so and nothing else runs. In the app, Auto never picks them (it would start a download the user did not choose): they are picked by hand. Claude Code is not offered in the app.
 
-  Auto never picks an agent that would download itself first: in the app, Codex, OpenCode and OpenHands are picked by hand. OpenHands has no measured results yet, so it has no score in `app/defaults/routing.json` and Auto never picks it anywhere.
+  meshpool also has an engine that is not in this menu: OpenHands, for long software-engineering tasks (see below). The menu does not offer it; Auto may start it, and `meshpool -p --agent openhands` names it.
 
 - **Model (provider):** where inference runs. Pick it in the model pill. A row of tabs comes first: **Meshpool** (or your own endpoint) and **ChatGPT**. The models for that provider are listed below the tabs. A provider that is not set up shows **Sign in** or **Add a key** instead.
 
@@ -30,7 +29,7 @@ Sign-up asks for one provider, and that provider sets the defaults. You can conn
 | Provider | Credentials | Agents that can use it | Model id |
 |---|---|---|---|
 | Meshpool (or another OpenAI-compatible endpoint) | `MESHPOOL_API_KEY`, `MESHPOOL_BASE_URL` | every agent | `deepseek-v4.1-flash` |
-| ChatGPT subscription | The Codex sign-in in `~/.codex/auth.json` | every agent (Pi, Hermes, OpenCode and OpenHands through the local relay) | `chatgpt:<model>` |
+| ChatGPT subscription | The Codex sign-in in `~/.codex/auth.json` | every agent (Pi, Hermes, OpenCode and the OpenHands engine through the local relay) | `chatgpt:<model>` |
 
 Meshpool does not support Claude or Gemini accounts: their makers' terms let a subscription sign-in run only their own agents, so Meshpool keeps to providers every agent can use.
 
@@ -38,9 +37,22 @@ A model's provider is a prefix on its id. An id with no prefix runs on the API k
 
 In a running Codex chat, a model from another provider starts a new chat, because Codex signs in once when it starts.
 
-## OpenHands
+## The OpenHands engine
 
-OpenHands runs as `uvx --exclude-newer 2026-11-14 --from openhands==1.16.0 python -I openhands_launch.py acp`: the OpenHands CLI (MIT, with the OpenHands SDK) and its Agent Client Protocol server, driven by the same ACP client as Codex, OpenCode and Hermes (`app/meshpool_harness/harnesses/acp.py`).
+OpenHands (the OpenHands CLI 1.16.0 and the OpenHands SDK, MIT) is an engine meshpool runs for long, multi-file coding tasks. The user sees meshpool: the chat says "Working on this with the OpenHands engine.", and the first start says it downloads itself once. It runs as `uvx --exclude-newer 2026-11-14 --from openhands==1.16.0 python -I openhands_launch.py acp`, driven by the same ACP client as Codex, OpenCode and Hermes (`app/meshpool_harness/harnesses/acp.py`), in the chat's folder, with the chat's model and key, meshpool's approvals, Stop, the usual checkpoints (Undo) and the usage ledger.
+
+**When Auto uses it.** Only where it measured better: it must solve at least as many tasks as meshpool code on the same tasks and model, and cost at most 1.5x as much per solved task (`engines` in `app/defaults/routing.json`). Measured on 30 Nov 2026 on DeepSeek V4.1 Flash, 14 tasks of the v2 eval (8 multi-file, 6 refactoring), one run each, graded by code (`testkit/loop/bench.py --arms profile:c171,openhands`):
+
+| Engine | Solved | Cost per solved task | Time per solved task |
+|---|---|---|---|
+| meshpool code (profile c171) | 10 of 14 | $0.0038 | 33 s |
+| OpenHands | 13 of 14 | $0.0069 | 47 s |
+
+OpenHands solved more (too few tasks to call it beyond chance) at 1.82x the cost per solved task, over the 1.5x limit, so Auto does not send work to it yet. Turning it on is one line in the table (`"route": true`) once a larger run passes the rule. Its one miss was the endpoint refusing a request ("The request was rejected as invalid"), not a wrong answer.
+
+**Long tasks in meshpool's own agent, after OpenHands.** Two of OpenHands' long-task mechanisms now run automatically in meshpool code and work, with no setting: its stuck patterns (a web, MCP or sub-agent call that returned the same thing 3 times, failed 3 times, or took turns with another call 3 times with the same results is refused with the reason; replayed against 0.0.24 those loops ran 10 times out of 10, now 3, 3 and 6) and its rolling condenser (each handoff note is written from the previous note in full and keeps the plan with its ids and statuses, the code state and the tests; files changed and commands run count from the start of the task; a failed summary is retried on a smaller log and never drops the previous one). `MH_STUCK_PATTERNS=0` turns the stuck patterns off.
+
+How the engine is wired:
 
 - **Model and key:** its ACP server reads only its settings file, so meshpool writes one per chat (`<data folder>/openhands/chats/<chat>/agent_settings.json`, `OPENHANDS_PERSISTENCE_DIR`). The file names a LiteLLM model (`openai/<model>` on the key endpoint, the Azure relay or the ChatGPT relay; `anthropic/<model>` on an Anthropic-style endpoint) and the summarizing condenser for long tasks. The key stays in the environment (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`), never in the file. A new model or effort in the chat restarts OpenHands on the next message and reopens the same session.
 - **Approvals:** OpenHands runs in its always-ask mode whatever the meshpool setting, and asks once for the actions it is about to run. meshpool reads those actions from the tool calls OpenHands announced and applies Ask, Accept edits, Full access and Plan to them like any other agent: reads and to-do lists never ask, edits are let through in Accept edits, commands get the usual command card. OpenHands' own "Always proceed" is kept by meshpool (it is sent to OpenHands as a plain yes), and its risk-based option is not offered.

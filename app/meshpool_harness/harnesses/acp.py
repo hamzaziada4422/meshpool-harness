@@ -564,6 +564,8 @@ class ACPAgent:
             self._log_from = (log_dir / f"{m.get('id', 'acp')}.log").stat().st_size   # this start's lines only
         except OSError:
             self._log_from = 0
+        if m.get("start_line"):                 # an engine meshpool starts itself (OpenHands): say what is happening
+            self._emit({"type": "status", "text": m["start_line"]})
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
         self._p = subprocess.Popen([exe, *[str(a) for a in m.get("args", [])]], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(self.root), env=env, **kw)
@@ -1391,6 +1393,8 @@ class ACPAgent:
         self._turn_t0 = time.time()                      # what this turn made (a malformed reply ends on it)
         self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
                     "plan": self.plan})
+        if self.manifest.get("engine_line"):     # the user sees meshpool, and which engine does the work
+            self._emit({"type": "status", "text": self.manifest["engine_line"]})
         self.save()                                       # the thread survives a restart mid-turn
         body = text
         if self.plan:
