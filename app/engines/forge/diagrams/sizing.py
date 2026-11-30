@@ -45,7 +45,7 @@ MIN_FRAC = 0.24            # the smallest circle, as a share of the largest's di
 
 
 _SHARE_ONLY = re.compile(r"(?i)^\W*(?:about |around |roughly |~)?\d+(?:\.\d+)?(?:\s*[-\u2013]\s*\d+(?:\.\d+)?)?\s*%\s+"
-                         r"(?:share\s+)?of\s+(?:the\s+)?[\w ]{2,40}\W*$")
+                         r"(?:share\s+)?of\s+(?:the\s+)?(?:[A-Z]{2,5}|tier above|one above)\W*$")
 
 
 def _not_share(basis: str, j: int) -> str:
