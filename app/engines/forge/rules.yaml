@@ -33,6 +33,8 @@ pptx:
     max_bottom_share_by_density:  # the renderer first grows exhibits, then type, then the rhythm, so what is left is
       present: 0.25             # missing substance, sent back to the writer with the facts the deck has not used)
     bottom_exempt: [cover, section_divider, agenda, appendix_divider, end, closing, next_steps]
+    max_column_blank: 0.55      # lopsided: a third of the body blank under this share while a column beside it
+                                # runs to the foot (a lone takeaway beside a full-height diagram)
     body_top_in: 1.55           # forge body band for the thin check: under the title block, down to the source rule
     foot_rule_in: 7.02
   bookends:                     # P16: opening/closing slides the brief asks for

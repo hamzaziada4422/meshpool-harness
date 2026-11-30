@@ -270,3 +270,52 @@ def test_a_mekko_of_one_measure_shows_shares_and_its_narrow_columns_stay_legible
         got = sorted(spans(prefix))
         for (y0, a0, b0), (y1, a1, b1) in zip(got, got[1:]):
             assert y0 != y1 or a1 >= b0 - 0.01, (prefix, got)
+
+
+def _sizing_slide(**kw):
+    from tests.test_phase3_sizing import REAL
+    import copy
+    s = {"archetype": "market_sizing", "id": "s", "node": "1", "unit": "US$bn", "form": "circles",
+         "title": "Egypt's SME lending prize is US$1.1bn, inside a US$13.7bn reachable market",
+         "tiers": copy.deepcopy(REAL["tiers"]), "exhibit_title": "Egypt MSME credit, US$bn, end 2025",
+         "takeaway": {"text": "Win share of the US$13.7bn reachable market, not the US$43.4bn gap"},
+         "source": "Source: CBE"}
+    s.update(kw)
+    return s
+
+
+def test_a_lone_takeaway_is_the_band_under_a_full_width_diagram(tmp_path):
+    """Coordinator, p3fix render: a market_sizing slide with no bullets put its takeaway at the top of the right
+    third, with an empty block under it."""
+    from engines.forge.diagrams import as_grid
+    g = as_grid(_sizing_slide())
+    assert g["layout"] == "halves_v" and [p["type"] for p in g["parts"]] == ["market_sizing", "callout"]
+    assert as_grid(_sizing_slide(bullets=["Banks lend 7-8% of their books to MSMEs"]))["layout"] == "main_side"
+    out = tmp_path / "s.pptx"
+    R.render([_sizing_slide()], str(out))
+    sl = Presentation(str(out)).slides[0]
+    band = next(sh for sh in sl.shapes if sh.has_text_frame and "Win share" in sh.text_frame.text)
+    circles = [sh for sh in sl.shapes if sh.name.startswith("ov_SizingCircle")]
+    assert band.top > max(c.top + c.height for c in circles) and band.width / 914400 > 10
+
+
+def _has_lo():
+    import shutil as _sh
+    return bool(_sh.which("soffice") or _sh.which("libreoffice"))
+
+
+@pytest.mark.skipif(not _has_lo(), reason="LibreOffice needed")
+def test_p20_flags_a_lone_takeaway_over_an_empty_third(tmp_path):
+    from engines.forge.diagrams import as_grid
+    from engines.forge.validate_pptx import validate
+    from engines.forge.validate_xlsx import load_rules
+    old = as_grid(_sizing_slide())
+    old["layout"], old["_keep_layout"] = "main_side", True       # the layout before the fix
+    old["parts"][1] = {"type": "text", "heading": "", "lead": old["parts"][1]["text"], "bullets": []}
+    old["archetype"] = "grid"
+    for s, bad in ((old, True), (_sizing_slide(), False)):
+        out = tmp_path / f"{bad}.pptx"
+        R.render([s], str(out))
+        res = validate(str(out), load_rules(), render=True)
+        got = [f for f in res["failures"] if f["rule"] == "P20" and f.get("check") == "lopsided"]
+        assert bool(got) == bad, res["failures"]

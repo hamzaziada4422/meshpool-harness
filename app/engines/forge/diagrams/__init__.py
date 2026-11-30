@@ -100,14 +100,20 @@ def as_grid(s: dict) -> dict:
     tk = tk if isinstance(tk, dict) else ({"text": str(tk)} if tk else {})
     bullets = [b if isinstance(b, dict) else {"text": str(b)} for b in s.get("bullets") or []]
     parts = [part]
-    if tk.get("text") or bullets:
+    lone = bool(tk.get("text")) and not bullets and not (isinstance(s.get("callout"), dict) and (
+        s["callout"].get("bullets") or s["callout"].get("text")))
+    if lone:
+        # a takeaway with nothing under it is the so-what band under the diagram, which takes the full width: beside
+        # it, one bold line sat at the top of an empty third of the slide (p3 battery, the TAM/SAM/SOM circles)
+        parts.append({"type": "callout", "text": tk["text"], "prov": tk.get("prov")})
+    elif tk.get("text") or bullets:
         parts.append({"type": "text", "heading": "", "lead": tk.get("text", ""), "prov": tk.get("prov"),
                       "bullets": bullets})
     if isinstance(s.get("callout"), dict) and (s["callout"].get("bullets") or s["callout"].get("text")):
         parts.append(dict(s["callout"], type="callout"))
     out = {k: v for k, v in s.items() if k in ("title", "source", "notes", "node", "id", "section", "density",
                                                 "footnotes", "gaps", "tags", "title_prov", "_cont")}
-    lay = "full" if len(parts) == 1 else ("main_side" if len(parts) == 2 else "main_stack")
+    lay = "full" if len(parts) == 1 else "halves_v" if lone else ("main_side" if len(parts) == 2 else "main_stack")
     out.update(archetype="grid", layout=s.get("layout") or lay, look=s.get("look") or "editorial", parts=parts,
                _keep_layout=not s.get("layout"))
     return out

@@ -465,6 +465,19 @@ def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
                               "slide is missing (more evidence, a breakdown, a comparison, the implication), or merge "
                               "this slide with its neighbour. Never pad with filler.", slide=s["n"],
                               measured=round(e["share"], 2), limit=limit))
+        # lopsided: one column of the body stops near its top while the column beside it runs to the foot: a lone
+        # takeaway over an empty third of the slide beside a full-height diagram (p3 battery; 17% of the body, under
+        # the dead-space limit, because the block is narrow)
+        lop = Wd.get("max_column_blank")
+        if lop and s.get("archetype"):
+            from .whitespace import strip_ends
+            ends = strip_ends(doc[i], W, H, Wd.get("body_top_in", 1.55), Wd.get("foot_rule_in", 7.02) - 0.45)
+            if min(ends) <= 0.15 and max(ends) >= lop and max(ends) < 1.0:
+                k = ends.index(max(ends))
+                failures.append(F("P20", "lopsided", f"Slide {s['n']}: the {('left', 'middle', 'right')[k]} third of "
+                                  f"the body is blank under its first {1 - max(ends):.0%} while the column beside it "
+                                  "runs to the foot. Put the short part under the exhibit or let the exhibit take the "
+                                  "width.", slide=s["n"], measured=round(max(ends), 2), limit=lop))
         # thin: the composition ends well above the body's foot (a band of white under it, not a block in it)
         thin_lim = (Wd.get("max_bottom_share_by_density") or {}).get(s.get("density"), Wd.get("max_bottom_share"))
         if thin_lim and s.get("archetype") and s.get("archetype") not in set(Wd.get("bottom_exempt") or []):
