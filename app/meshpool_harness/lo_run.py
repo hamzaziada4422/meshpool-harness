@@ -176,7 +176,11 @@ def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     except subprocess.TimeoutExpired:
         if not cold:
             raise
-        r = _run_once(cmd, float(timeout))             # LibreOffice is checked by now: the second start is quick
+        try:
+            r = _run_once(cmd, float(timeout))         # LibreOffice is checked by now: the second start is quick
+        except subprocess.TimeoutExpired:
+            mark_warm(exe)                             # it hung twice: not a cold start, so later runs get no retry
+            raise
     mark_warm(exe)
     return r
 

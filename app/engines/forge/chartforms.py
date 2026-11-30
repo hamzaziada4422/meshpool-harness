@@ -78,7 +78,8 @@ DIFF_PT = 1.0              # difference arrow weight
 CAGR_ABOVE = 0.146         # the CAGR arrow starts and ends this far above the value labels
 RUN_ABOVE = 0.30           # a difference run sits this far above the highest label it spans (think-cell 0.21)
 END_STEP = 0.13            # arrows that end on one label sit side by side, this far apart
-LEG_CLEAR = 0.04           # a leg ends this far above the label it points at (think-cell)
+LEG_CLEAR = 0.12           # a leg (and its head) ends this far above the label it points at: think-cell uses 0.04,
+# but a review here read a head 0.08 in over the label as touching it (visual_check keeps heads 0.1 in away)
 LABEL_CLEAR = 0.10         # a pill or a label keeps this far from any value label (visual_check.BRACKET_CLEAR)
 LEVEL_PT = 0.5             # level lines (dashed)
 VALUE_PT = 0.75            # value line (long dash)

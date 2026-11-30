@@ -433,7 +433,7 @@ _BRACKET = ("ov_DeltaArrow", "ov_Head_Delta", "ov_DeltaLabel", "ov_CagrArrow", "
             "ov_TargetLabel", "ov_Bracket", "ov_LevelLabel", "ov_ArrowLevel", "ov_Head_Level")
 CLEAR = 0.06          # inches a decoration keeps from the content it sits beside
 BRACKET_CLEAR = 0.1   # and a bracket's label (its pill) from a value label (0.08 in read as touching)
-LEG_CLEAR = 0.03      # a bracket's line or arrow head may come this close to the label it points at: think-cell ends
+LEG_CLEAR = 0.03      # a bracket's plain line may come this close to the label it points at: think-cell ends
 # its legs 0.04 in above the labels (measured on the library); a pill or label keeps BRACKET_CLEAR from every label
 
 
@@ -524,7 +524,8 @@ def _p31(n, sl, out, faces):
         if not (sh.name or "").startswith(_BRACKET):
             continue
         d = _vis_rect(sh)
-        clear = BRACKET_CLEAR if "Label" in (sh.name or "") else LEG_CLEAR
+        nm = sh.name or ""                                # a pill, a label or an arrow head keeps BRACKET_CLEAR: a
+        clear = BRACKET_CLEAR if ("Label" in nm or nm.startswith("ov_Head")) else LEG_CLEAR   # head 0.08 in over a label read as touching
         if _is_line(sh):                                  # a line by its path, never its bounding box (a diagonal
             lb = next((lb for lb in labels if _seg_hits(sh, _grow(lb[:4], clear))), None)    # CAGR arrow's box
         else:                                                                                 # covers the bars)
