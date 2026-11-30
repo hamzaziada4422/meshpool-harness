@@ -132,6 +132,23 @@ def _slot_value(v):
     return "text", str(v), prov
 
 
+# A layout's chart slot draws the form its design shows: the donut and pie layouts were drawn as clustered columns
+# (layouts.json marks every chart slot "col"). The kind is the layout's, whatever the slot's chart says; a layout that
+# pairs the chart with its own legend rows draws no chart legend.
+SLOT_CHART = {"12ed48": {"kind": "doughnut", "legend": False}, "a31663": {"kind": "pie"}}
+_CK = {"col": "column", "bar": "bar", "line": "line", "pie": "pie", "doughnut": "doughnut"}
+
+
+def slot_chart(lay: dict, o: dict, val: dict) -> dict:
+    """The chart a layout's chart slot draws: the slot's data in the layout's own chart form."""
+    c = dict(val)
+    fixed = SLOT_CHART.get(lay.get("id"), {})
+    c.update(fixed)
+    if not fixed:
+        c.setdefault("kind", _CK.get(o.get("ck", "col"), "column"))
+    return c
+
+
 def _slots_of(s: dict) -> dict:
     """{slot number (int): value} from {"1": text} or [{"k": 1, "text": ...}]; bad keys are left to schema_errors."""
     raw = s.get("slots")
@@ -194,6 +211,10 @@ def schema_errors(s: dict) -> list[str]:
             if kind != "chart" or not val.get("categories") or not val.get("series"):
                 errs.append(f"slot {k} is a chart ({holds}): give {{'kind', 'categories', 'series': "
                             "[{'name', 'values'}]}")
+            else:
+                from . import render as R
+                o = next((o_ for o_ in lay["sh"] if o_.get("p") == "chart" and o_.get("s") == k), {})
+                errs += [f"slot {k} (chart): {e}" for e in R.chart_problems(slot_chart(lay, o, val))]
         elif role == "table":
             if kind != "rows" or len(val) < 2 or not all(isinstance(r, list) for r in val):
                 errs.append(f"slot {k} is a table ({holds}): give rows as a list of lists, the header row first")
@@ -420,9 +441,7 @@ def a_layout(ctx, s, sl, n):
             _line(sl, o, x, y, w, h, name)
             continue
         if p == "chart":
-            c = dict(it["val"])
-            c.setdefault("kind", o.get("ck", "col"))
-            R._chart(ctx, sl, n, c, x, y, w, h, name)
+            R._chart(ctx, sl, n, slot_chart(lay, o, it["val"]), x, y, w, h, name)
             continue
         if p == "table":
             rows = [[str(c) for c in r] for r in it["val"]]

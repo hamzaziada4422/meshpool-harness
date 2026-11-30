@@ -86,7 +86,8 @@ def _bars(gf) -> list[tuple]:
     if bar is None or bar.find("c:barDir", C_NS) is None or bar.find("c:barDir", C_NS).get("val") != "col":
         return []
     grouping = bar.find("c:grouping", C_NS)
-    if grouping is not None and grouping.get("val") not in ("clustered", None):
+    stacked = grouping is not None and grouping.get("val") in ("stacked", "percentStacked")
+    if grouping is not None and grouping.get("val") not in ("clustered", "stacked", "percentStacked", None):
         return []
     ml = cs.find(".//c:plotArea/c:layout/c:manualLayout", C_NS)
     if ml is None:
@@ -115,6 +116,15 @@ def _bars(gf) -> list[tuple]:
     bw = group / len(series)
     yv = lambda v: py + ph * (1 - (v - mn) / (mx - mn))   # noqa: E731
     out = []
+    if stacked:                                           # one bar per category: the whole stack
+        pct = grouping.get("val") == "percentStacked"
+        for j in range(len(cats)):
+            tot = sum(max(0.0, se.values[j] or 0.0) for se in series if j < len(se.values))
+            if tot <= 0:
+                continue
+            x0 = px + band * j + (band - group) / 2
+            out.append((x0, yv(1.0 if pct else tot), x0 + group, yv(0.0), str(cats[j])))
+        return out
     for k, se in enumerate(series):
         for j, v in enumerate(se.values):
             if v is None or j >= len(cats):
@@ -290,6 +300,24 @@ def _vis_rect(sh):
     return r
 
 
+def _is_line(sh) -> bool:
+    return (sh._element.tag or "").endswith("}cxnSp")
+
+
+def _seg_hits(sh, r) -> bool:
+    """Does the connector's straight path pass through rectangle r?"""
+    try:
+        x0, y0, x1, y1 = sh.begin_x / EMU, sh.begin_y / EMU, sh.end_x / EMU, sh.end_y / EMU
+    except Exception:  # noqa: BLE001
+        return False
+    for k in range(41):
+        t = k / 40
+        px, py = x0 + t * (x1 - x0), y0 + t * (y1 - y0)
+        if r[0] < px < r[2] and r[1] < py < r[3]:
+            return True
+    return False
+
+
 def _grow(r, d):
     return (r[0] - d, r[1] - d, r[2] + d, r[3] + d)
 
@@ -395,9 +423,11 @@ def _p30(n, sl, out):
 
 _DECOR = re.compile(r"^ov_(?:FlowPointer|Chevron|Pointer(?!Mark))")
 _BRACKET = ("ov_DeltaArrow", "ov_Head_Delta", "ov_DeltaLabel", "ov_CagrArrow", "ov_Head_Cagr", "ov_CagrLabel",
-            "ov_TargetLabel")
+            "ov_TargetLabel", "ov_Bracket", "ov_LevelLabel", "ov_ArrowLevel", "ov_Head_Level")
 CLEAR = 0.06          # inches a decoration keeps from the content it sits beside
-BRACKET_CLEAR = 0.1   # and a bracket, its arrow head or its label from a value label (0.08 in read as touching)
+BRACKET_CLEAR = 0.1   # and a bracket's label (its pill) from a value label (0.08 in read as touching)
+LEG_CLEAR = 0.03      # a bracket's line or arrow head may come this close to the label it points at: think-cell ends
+# its legs 0.04 in above the labels (measured on the library); a pill or label keeps BRACKET_CLEAR from every label
 
 
 def _content(sl, skip=()):
@@ -463,11 +493,18 @@ def _p31(n, sl, out, faces):
                 ("the chart" if getattr(hit, "has_chart", False) and hit.has_chart else hit.name)
             bad.append(f"the decoration {sh.name} sits on or against '{what}'")
     labels = [lb for gf in sl.shapes if getattr(gf, "has_chart", False) and gf.has_chart for lb in _labels(gf)]
+    labels += [(*_extent(sh, faces), sh.text_frame.text.strip()) for sh in sl.shapes      # stack totals and other
+               if (sh.name or "").startswith(("ov_StackTotal", "ov_AreaLabel")) and sh.has_text_frame   # drawn labels
+               and _extent(sh, faces) is not None]
     for sh in sl.shapes:                                  # a bracket, arrow head or its label against a value label
         if not (sh.name or "").startswith(_BRACKET):
             continue
         d = _vis_rect(sh)
-        lb = next((lb for lb in labels if d is not None and _hits(_grow(d, BRACKET_CLEAR), lb[:4], -0.001)), None)
+        clear = BRACKET_CLEAR if "Label" in (sh.name or "") else LEG_CLEAR
+        if _is_line(sh):                                  # a line by its path, never its bounding box (a diagonal
+            lb = next((lb for lb in labels if _seg_hits(sh, _grow(lb[:4], clear))), None)    # CAGR arrow's box
+        else:                                                                                 # covers the bars)
+            lb = next((lb for lb in labels if d is not None and _hits(_grow(d, clear), lb[:4], -0.001)), None)
         if lb is not None:
             bad.append(f"{'the bracket' if 'Label' not in sh.name else 'the label'} "
                        f"{('' + sh.text_frame.text.strip()[:24] + ' ') if sh.has_text_frame and sh.text_frame.text.strip() else ''}"

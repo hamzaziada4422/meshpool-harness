@@ -20,7 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pptx import Presentation
-from pptx.chart.data import BubbleChartData, CategoryChartData
+from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
@@ -1038,13 +1038,19 @@ def _bubble_drawn(ctx, sl, n, c, x, y, w, h):
     yc = c.get("y_cross", y0)
     ax_x, _ = to(xc, y0)
     _, ax_y = to(x0, yc)
-    # one native bubble chart; its plot area is pinned to the geometry the label solver works in
-    cd = BubbleChartData()
+    # one native bubble chart (a scatter: an XY chart with small round markers); its plot area is pinned to the
+    # geometry the label solver works in
+    scatter = bool(c.get("_scatter"))
+    cd = XyChartData() if scatter else BubbleChartData()
     se_ = cd.add_series(c.get("series_name", "items"))
     for p in pts:
-        se_.add_data_point(p["x"], p["y"], p.get("size", 1))
+        if scatter:
+            se_.add_data_point(p["x"], p["y"])
+        else:
+            se_.add_data_point(p["x"], p["y"], p.get("size", 1))
     h_frame = h - title_h
-    gf = sl.shapes.add_chart(XL_CHART_TYPE.BUBBLE, Inches(x), Inches(y), Inches(w), Inches(h_frame), cd)
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER if scatter else XL_CHART_TYPE.BUBBLE, Inches(x), Inches(y),
+                             Inches(w), Inches(h_frame), cd)
     positive_axis_ids(gf.chart)
     gf.name = "Chart"
     ch = gf.chart
@@ -1055,18 +1061,30 @@ def _bubble_drawn(ctx, sl, n, c, x, y, w, h):
     plot = ch.plots[0]
     smax = max(p.get("size", 1) for p in pts)
     dmax = c.get("max_diameter", 0.95)
-    plot.bubble_scale = int(max(10, min(300, round(dmax / (0.25 * min(pw, ph)) * 100))))
+    if not scatter:
+        plot.bubble_scale = int(max(10, min(300, round(dmax / (0.25 * min(pw, ph)) * 100))))
     ser = plot.series[0]
+    if scatter:
+        from pptx.enum.chart import XL_MARKER_STYLE
+        ser.format.line.fill.background()
+        ser.marker.style = XL_MARKER_STYLE.CIRCLE
+        ser.marker.size = max(4, int(round(dmax * 72)))
     for i, p in enumerate(pts):
         pt = ser.points[i]
-        pt.format.fill.solid()
-        pt.format.fill.fore_color.theme_color = TC.ACCENT_1 if p.get("focus") else (TC.ACCENT_5 if p.get("muted") else TC.TEXT_2)
-        pt.format.line.color.theme_color = TC.BACKGROUND_1
-        pt.format.line.width = Pt(0.75)
-    xm, ym = c.get("x_major", (x1 - x0) / 7), c.get("y_major", (y1 - y0) / 7)
+        col = TC.ACCENT_1 if p.get("focus") else (TC.ACCENT_5 if p.get("muted") else TC.TEXT_2)
+        fmt_ = pt.marker.format if scatter else pt.format
+        fmt_.fill.solid()
+        fmt_.fill.fore_color.theme_color = col
+        fmt_.line.color.theme_color = TC.BACKGROUND_1
+        fmt_.line.width = Pt(0.75)
+    from .chartforms import nice_step, step_format, _horizontal_ticks
+    xm, ym = c.get("x_major") or nice_step(x1 - x0, 6), c.get("y_major") or nice_step(y1 - y0, 6)
     for ax, (lo, hi), major in ((ch.category_axis, (x0, x1), xm), (ch.value_axis, (y0, y1), ym)):
         ax.has_major_gridlines = False
         ax.tick_labels.font.size = Pt(tick)
+        ax.tick_labels.number_format = step_format(major)       # 2.5, never 16.4285714285714
+        ax.tick_labels.number_format_is_linked = False
+        _horizontal_ticks(ax)
         ax.format.line.color.theme_color = TC.TEXT_1
         ax.format.line.width = Pt(0.75)
         ax.tick_label_position = XL_TICK_LABEL_POSITION.LOW
@@ -1288,7 +1306,7 @@ def _chart_box(kind, ncat, nser, x, y, w, h):
     """Size the chart frame to its data: a 3-bar chart is not stretched into slabs across the slide."""
     per = 1 + 0.45 * (max(1, nser) - 1)
     legend = 0.35 if nser > 1 else 0
-    if kind in ("bar", "stacked_bar"):
+    if kind in ("bar", "stacked_bar", "pct_stacked_bar"):
         h = min(h, ncat * BAR_SLOT_MAX * (per if kind == "bar" else 1) + 0.45 + legend)
     return x, y, w, h
 
@@ -1331,17 +1349,19 @@ def chart_natural_h(c: dict, w: float) -> float | None:
     nser = len(c.get("series") or [])
     if kind == "range":
         return 0.42 + 0.34 + 0.7 * max(1, len(cats))
-    if kind in ("bar", "stacked_bar") and not _stands_up(kind, cats):
+    if kind in ("bar", "stacked_bar", "pct_stacked_bar") and not _stands_up(kind, cats):
         return _chart_box(kind, len(cats), nser, 0, 0, w, 99.0)[3]
+    if kind == "tornado":
+        return 0.45 + BAR_SLOT_MAX * max(1, len(cats))
     return None
 
 
 def _gap_for(kind, ncat, nser, w, h):
     """Gap width (% of a bar) that keeps columns at most ~0.95in and bars ~0.45in thick inside a full frame."""
     clustered = kind in ("bar", "column")
-    dim = (h if kind in ("bar", "stacked_bar") else w) * 0.85
+    dim = (h if kind in ("bar", "stacked_bar", "pct_stacked_bar") else w) * 0.85
     slot = dim / max(1, ncat)
-    cap = 0.38 if kind in ("bar", "stacked_bar") else 0.7       # slim bars, as in a hand-made exhibit
+    cap = 0.38 if kind in ("bar", "stacked_bar", "pct_stacked_bar") else 0.7   # slim bars, as in a hand-made exhibit
     group = cap * (max(1, nser) if clustered else 1)
     return int(max(50, min(400, (slot / group - 1) * 100)))
 
@@ -1625,6 +1645,11 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         return _stats(ctx, sl, n, c, x, y, w, h)
     if c.get("kind") == "bubble":
         return _bubble_drawn(ctx, sl, n, c, x, y, w, h)
+    from . import chartforms as CF
+    if CF.kind_problems(c):                               # never a clustered column in place of the kind asked for
+        raise ValueError("; ".join(CF.kind_problems(c)))
+    if CF.handles(c):                                     # 100% stacked, stacked with totals, area, pie, doughnut,
+        return CF.draw(ctx, sl, n, c, x, y, w, h, name)   # tornado, combo, marimekko, scatter, the full grammar
     kind = c.get("kind", "column")
     cats = [str(v) for v in c["categories"]]
     series = c["series"]
@@ -1673,8 +1698,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     else:
         for se in series:
             cd.add_series(se["name"], [None if v is None else float(v) for v in se["values"]], fmt)
-    gf = sl.shapes.add_chart(_KIND.get(kind, XL_CHART_TYPE.COLUMN_CLUSTERED), Inches(x), Inches(y), Inches(w),
-                             Inches(h), cd)
+    gf = sl.shapes.add_chart(_KIND[kind], Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
     gf.name = name
     ch = gf.chart
@@ -2712,6 +2736,10 @@ def chart_problems(c: dict) -> list[str]:
         return []
     if c.get("kind") == "range":
         return range_problems(c)
+    from . import chartforms as CF
+    kp = CF.kind_problems(c) + CF.annotation_problems(c)
+    if kp or c.get("kind") == "scatter":
+        return kp
     cats = [str(x) for x in c.get("categories") or []]
     series = [se for se in c.get("series") or [] if isinstance(se, dict)]
     out = []
@@ -2734,12 +2762,13 @@ def chart_problems(c: dict) -> list[str]:
     if len(cats) < 2 and c.get("kind") != "waterfall":
         out.append("a chart with one bar shows nothing; give >= 3 comparable categories or use a stat stack")
     sunits = {bool(re.search(r"%|cagr|share|rate|growth", str(se.get("name", "")), re.I)) for se in series}
-    if len(series) > 1 and len(sunits) > 1:
+    if len(series) > 1 and len(sunits) > 1 and c.get("kind") != "combo":   # a combo puts the rate on its own axis
         out.append("the series mix a percentage with an absolute measure; one chart, one unit")
     if len(units) > 1 or (len(series) == 1 and vals and min(abs(v) for v in vals) > 0
                           and max(abs(v) for v in vals) / min(abs(v) for v in vals) > (10 if len(cats) <= 3 else 40)
                           and len(cats) <= 5
-                          and c.get("kind") != "waterfall" and not c.get("delta")):   # a stated multiple is the point
+                          and c.get("kind") not in ("waterfall", "pie", "doughnut", "marimekko", "tornado")
+                          and not c.get("delta")):   # a stated multiple is the point
         out.append("the chart mixes different measures or units in one series; show one measure in one unit")
     if len(series) == 1 and vals and sorted(vals) == [float(i) for i in range(1, len(vals) + 1)]:
         out.append("the values are ranks 1..n, not quantities; rank in a table or ordered list instead")
@@ -2874,7 +2903,8 @@ def schema_errors(s: dict) -> list[str]:
     if a == "exhibit_argument" and not s.get("title_right"):
         errs.append("'title_right' is missing: the right half's title continues the left title's thought")
     c = s.get("chart") or {}
-    if c and c.get("kind") not in ("bubble", "stats") and (not c.get("categories") or not c.get("series")):
+    if c and c.get("kind") not in ("bubble", "stats") and not (c.get("kind") == "scatter" and c.get("points")) \
+            and (not c.get("categories") or not c.get("series")):
         errs.append("chart needs 'categories' and 'series' [{name, values}] with one value per category")
     errs += chart_problems(c) if c.get("kind") != "stats" else []
     return errs
