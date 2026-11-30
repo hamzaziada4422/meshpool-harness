@@ -13,10 +13,10 @@ on:
         type: choice
         options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes, mac-arm64-publish]
         default: windows
-      attempt:
-        description: "mac-arm64-publish only: which try this is (the workflow counts these itself)."
-        type: string
-        default: "1"
+      skip_arm64_smoke:
+        description: "Publish without starting the Apple silicon app on an Apple silicon machine (when GitHub has none). The release page then says it was built and checked on an Intel Mac only."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -186,37 +186,37 @@ jobs:
       - id: plan
         run: |
           set -euo pipefail
-          x64='{"arch":"x64","plat":"mac-x64","runner":"macos-15-intel","dmg":"Meshpool-Intel","pbs":"x86_64-apple-darwin","rt":"rt-macx64","wheels":"x86_64","clang":"x86_64"}'
-          # Apple silicon on two pools at once: whichever gets a runner and passes supplies Meshpool.dmg (on Nov 19
-          # macos-26 answered within minutes while macos-15 never did). The app targets macOS 11 on either.
-          a26='{"arch":"arm64","plat":"mac-arm64","runner":"macos-26","dmg":"Meshpool","pbs":"aarch64-apple-darwin","rt":"rt-mac","wheels":"arm64","clang":"arm64"}'
-          a15='{"arch":"arm64","plat":"mac-arm64","runner":"macos-15","dmg":"Meshpool","pbs":"aarch64-apple-darwin","rt":"rt-mac","wheels":"arm64","clang":"arm64"}'
+          x64='{"arch":"x64","plat":"mac-x64","runner":"macos-15-intel","dmg":"Meshpool-Intel","pbs":"x86_64-apple-darwin","rt":"rt-macx64","wheels":"x86_64","clang":"x86_64","cross":"0"}'
+          # The Apple silicon app is built on the Intel pool too (cross: an Intel Mac cannot run it): GitHub's Apple
+          # silicon pool has often given no machine at all since November 2026, while the Intel pool answers in
+          # seconds. mac-arm64-smoke starts it on Apple silicon when that pool has a machine.
+          arm='{"arch":"arm64","plat":"mac-arm64","runner":"macos-15-intel","dmg":"Meshpool","pbs":"aarch64-apple-darwin","rt":"rt-mac","wheels":"arm64","clang":"arm64","cross":"1"}'
           if [ "${{ inputs.platforms }}" = mac-arm64-publish ]; then
             [ "${{ github.ref }}" = refs/heads/main ] || { echo "::error::mac-arm64-publish runs from main only"; exit 1; }
             TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)
             ref=$(gh api "repos/${{ github.repository }}/commits/$TAG" --jq .sha)
-            echo "Apple silicon app for $TAG from $ref (try ${{ inputs.attempt }})"
-            echo "matrix=[$a26,$a15]" >> "$GITHUB_OUTPUT"
+            # the cross build needs that commit's own packaging scripts (from 0.0.25 on)
+            gh api "repos/${{ github.repository }}/contents/packaging/mac/cross_install.py?ref=$ref" --jq .name >/dev/null 2>&1 \
+              || { echo "::error::$TAG was released before the Apple silicon app could be built on an Intel Mac: it keeps the Intel app (Rosetta), and the next release carries the native one."; exit 1; }
+            echo "Apple silicon app for $TAG from $ref"
+            echo "matrix=[$arm]" >> "$GITHUB_OUTPUT"
           else
             ref=$GITHUB_SHA
-            echo "matrix=[$x64,$a26,$a15]" >> "$GITHUB_OUTPUT"
+            echo "matrix=[$x64,$arm]" >> "$GITHUB_OUTPUT"
           fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
   mac:
-    # One job per architecture, each on a runner of its own CPU, so every app is built and smoke-tested natively.
-    # Intel runs on GitHub's Intel pool. Apple silicon runs on the arm64 pool, which since November 2026 often gives no
-    # runner at all ("not acquired by Runner of type hosted", cancelled after 15 minutes, see docs/plan/CI_LOCAL.md):
-    # that leg may fail without stopping the release, and the publish step then ships the Intel app for Apple silicon
-    # too (it runs under Rosetta). mac-arm64-retry then keeps asking for an Apple silicon runner and mac-arm64-attach
-    # puts the native app into the release once one is given.
+    # One job per app, both on GitHub's Intel pool. The Intel app is built and smoke-tested natively. The Apple silicon
+    # app is cross-built: its Python packages are installed for arm64 by uv (packaging/mac/cross_install.py), every
+    # program in it is checked to carry arm64 code (packaging/mac/check_arch.py) and to need macOS 11 at most, and
+    # mac-arm64-smoke starts it on an Apple silicon machine when GitHub has one (see docs/plan/CI_LOCAL.md).
     needs: [mac-plan]
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.mac-plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    continue-on-error: ${{ matrix.arch == 'arm64' }}
     timeout-minutes: 150          # the Intel runner has 4 slower cores; one app is still about an hour
     env:
       MAC_ARCHS: ${{ matrix.arch }}       # repack.sh and sign.sh work on this architecture's app only
@@ -231,7 +231,9 @@ jobs:
         run: |
           set -euo pipefail
           echo "runner: $(uname -m), macOS $(sw_vers -productVersion)"
-          [ "$(uname -m)" = "${{ matrix.clang }}" ] || { echo "this runner is $(uname -m), not ${{ matrix.clang }}"; exit 1; }
+          CROSS=${{ matrix.cross }}
+          if [ "$CROSS" = 1 ]; then [ "$(uname -m)" = x86_64 ] || { echo "the cross build runs on an Intel Mac, this is $(uname -m)"; exit 1; }
+          else [ "$(uname -m)" = "${{ matrix.clang }}" ] || { echo "this runner is $(uname -m), not ${{ matrix.clang }}"; exit 1; }; fi
           # every network fetch is retried: one server timing out (seen: kernel.org) must not cost a whole release
           retry() { local i; for i in 1 2 3 4; do "$@" && return 0; echo "retry $i/4 in $((i * 15)) s: $*"; sleep $((i * 15)); done; return 1; }
           mkdir -p deps && cd deps
@@ -241,16 +243,38 @@ jobs:
           retry gh release download "$PBS" --repo astral-sh/python-build-standalone -p "$asset" --clobber
           mkdir -p "${{ matrix.rt }}" && tar -xzf "$asset" -C "${{ matrix.rt }}" && rm "$asset"
           PY="${{ matrix.rt }}/python/bin/python3"
+          HOSTPY=$PY
+          if [ "$CROSS" = 1 ]; then
+            # a Python of the same version for this Intel Mac: it installs the packages for arm64, precompiles them
+            # (the bytecode is the same for both CPUs) and runs Playwright's download of the arm64 Chromium
+            host=$(printf '%s\n' "$assets" | grep -E "^cpython-3\.12\.[0-9]+\+[0-9]+-x86_64-apple-darwin-install_only\.tar\.gz$" | head -1)
+            retry gh release download "$PBS" --repo astral-sh/python-build-standalone -p "$host" --clobber
+            mkdir -p rt-host && tar -xzf "$host" -C rt-host && rm "$host"
+            HOSTPY="$PWD/rt-host/python/bin/python3"
+            retry "$HOSTPY" -m pip install -q --retries 10 --timeout 60 uv
+            { echo "MESHPOOL_HOST_PYTHON=$HOSTPY"; echo "MAC_HOST_PYTHON=$HOSTPY"; } >> "$GITHUB_ENV"
+          fi
           clone_hermes() { rm -rf vendor-hermes; git -c core.autocrlf=false clone -q https://github.com/NousResearch/hermes-agent vendor-hermes; }
           retry clone_hermes
           (cd vendor-hermes && git checkout -q "$HERMES_COMMIT" && git apply --ignore-whitespace ../../packaging/hermes-acp-server.patch && rm -rf .git)
-          "$PY" ../packaging/hermes_requirements.py vendor-hermes > hermes-req.txt
+          "$HOSTPY" ../packaging/hermes_requirements.py vendor-hermes > hermes-req.txt
           # cryptography stopped shipping Intel Mac builds after 48.0.1; use that on Intel rather than compile from source
           if [ "${{ matrix.arch }}" = x64 ]; then sed -i '' 's/^cryptography==.*/cryptography==48.0.1/' hermes-req.txt; fi
           # The Mac apps open on macOS 11 and later. Anything pip has to compile targets 11 too.
-          MACOSX_DEPLOYMENT_TARGET=11.0 retry "$PY" -m pip install -q --retries 10 --timeout 60 --prefer-binary \
-            -c ../packaging/mac/constraints.txt -r ../packaging/requirements-cli.txt -r hermes-req.txt $RUNTIME_EXTRAS
-          "$PY" ../packaging/mac/old_macos_wheels.py "${{ matrix.wheels }}" 11.0
+          if [ "$CROSS" = 1 ]; then
+            SITE="$PWD/${{ matrix.rt }}/python/lib/python3.12/site-packages"
+            MACOSX_DEPLOYMENT_TARGET=11.0 retry "$HOSTPY" ../packaging/mac/cross_install.py "${{ matrix.rt }}/python" \
+              aarch64-apple-darwin -- -q -c ../packaging/mac/constraints.txt -r ../packaging/requirements-cli.txt \
+              -r hermes-req.txt $RUNTIME_EXTRAS
+            "$HOSTPY" ../packaging/mac/old_macos_wheels.py "${{ matrix.wheels }}" 11.0 --target "$SITE"
+            # build_all.py downloads the arm64 Chromium with this machine's Python: the same Playwright as the app's
+            PWV=$(find "$SITE" -maxdepth 1 -name 'playwright-*.dist-info' | sed 's/.*playwright-\(.*\)\.dist-info/\1/')
+            retry "$HOSTPY" -m pip install -q --retries 10 --timeout 60 "playwright==$PWV"
+          else
+            MACOSX_DEPLOYMENT_TARGET=11.0 retry "$PY" -m pip install -q --retries 10 --timeout 60 --prefer-binary \
+              -c ../packaging/mac/constraints.txt -r ../packaging/requirements-cli.txt -r hermes-req.txt $RUNTIME_EXTRAS
+            "$PY" ../packaging/mac/old_macos_wheels.py "${{ matrix.wheels }}" 11.0
+          fi
           CURL=(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30)
           sums=$(retry "${CURL[@]}" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)
           NODE=$(printf '%s\n' "$sums" | grep -oE 'node-v22\.[0-9.]+-darwin-arm64\.tar\.gz' | head -1 | sed 's/-darwin-arm64.tar.gz//')
@@ -270,7 +294,10 @@ jobs:
           [ -z "$bad" ] || { echo "links that codesign rejects:"; echo "$bad"; exit 1; }
           # the pruned LibreOffice draws a deck, recalculates a workbook and converts a document, in the app's own Python
           R=$APP/Contents/Resources
-          "$R/python/bin/python3" packaging/verify_lo_prune.py "$R/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice"
+          # (not on the cross build: this Intel Mac cannot run the Apple silicon LibreOffice; mac-arm64-smoke does)
+          if [ "${{ matrix.cross }}" != 1 ]; then
+            "$R/python/bin/python3" packaging/verify_lo_prune.py "$R/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice"
+          fi
       - name: Launcher, sign, disk image
         env:
           # Signing and notarization. Empty until the owner's Apple Developer account is set up; sign.sh then does
@@ -298,51 +325,16 @@ jobs:
           if [ -f "$D/node" ]; then rm "$D/node" && ln -s ../../../../../../node/bin/node "$D/node"; fi
           grep -q "LSMinimumSystemVersion</key><string>$min</string>" dist-src/app-mac-$a/Meshpool.app/Contents/Info.plist || { echo "Info.plist does not say macOS $min"; exit 1; }
           python3 packaging/mac/check_minos.py dist-src/app-mac-$a/Meshpool.app $min --arch $arch "${exempt[@]}"
+          # every program and library carries this app's CPU (a package compiled on the build Mac would not)
+          python3 packaging/mac/check_arch.py dist-src/app-mac-$a/Meshpool.app $arch
           bash packaging/mac/repack.sh "$PWD/dist-src"
           ls -la dist-src/out
       - name: Smoke test the disk image (what a user downloads) before anything is published
         # normally a few minutes (smoke, the tool health check, LibreOffice, Hermes); more on the Intel runner's 4 slow
-        # cores. A hang must not burn the job.
+        # cores. A hang must not burn the job. The cross-built Apple silicon app is smoke-tested in mac-arm64-smoke.
+        if: matrix.cross != '1'
         timeout-minutes: 45
-        run: |
-          set -euo pipefail
-          VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
-          # this step's own calls of the app's python3 (smoke.py, tool_health.py ...) are not the app: like the
-          # launchers, they must not write bytecode into it, or the signature check at the end fails for them. The
-          # app's processes set this themselves; the agent's shell gets PYTHONPYCACHEPREFIX instead (config.user_env).
-          export PYTHONDONTWRITEBYTECODE=1
-          f=${{ matrix.dmg }}
-          T=$(mktemp -d)
-          MNT=$(hdiutil attach -nobrowse -readonly "dist-src/out/$f.dmg" | awk '/Volumes/{print substr($0, index($0,"/Volumes"))}')
-          ditto "$MNT/meshpool.app" "$T/Meshpool.app"      # the image holds meshpool.app (packaging/mac/repack.sh)
-          for try in 1 2 3 4; do
-            if hdiutil detach -quiet "$MNT"; then break; fi
-            if [ "$try" = 4 ]; then hdiutil detach -force "$MNT"; else sleep $((try * 5)); fi
-          done
-          R="$T/Meshpool.app/Contents/Resources"
-          echo "== $f.dmg on $(uname -m)"
-          "$R/python/bin/python3" packaging/smoke.py --app "$R/app" --version "$VER"
-          # every tool the agent can be offered, called once for real, offline (docs/dev/TOOLS_HEALTH.md)
-          "$R/python/bin/python3" packaging/tool_health.py --app "$R/app" --version "$VER"
-          # the pruned LibreOffice (packaging/lo_prune.py) must still draw a deck, recalculate a workbook and convert a document
-          "$R/python/bin/python3" packaging/verify_lo_prune.py "$R/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice"
-          # ...and again in the environment the app really runs in: its launcher sets PYTHONHOME (and PYTHONPATH in app
-          # mode) for every child, which python3 called directly above does not (0.0.23: LibreOffice failed on real Macs)
-          PYTHONPATH="$R/app" "$T/Meshpool.app/Contents/MacOS/Meshpool" packaging/verify_lo_prune.py "$R/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice"
-          # the pruned Hermes (bundled_tools.hermes_ignore) must still start its ACP adapter and finish a turn against a mock model
-          "$R/python/bin/python3" packaging/verify_hermes_prune.py "$R/app/vendor/hermes"
-          # the terminal command as a person types it after "Install the command line tool" (a link on PATH): a
-          # foreground job of an interactive zsh that shows its prompt, ends with /exit and Ctrl+C, and gives the shell
-          # back. --slow-rc: a .zshrc slower than the login-environment probe (0.0.21: "suspended (tty output)")
-          mkdir -p "$T/bin" && ln -sf "$R/meshpool" "$T/bin/meshpool"
-          PATH="$T/bin:$PATH" "$R/python/bin/python3" packaging/cli_pty_smoke.py --cmd meshpool
-          PATH="$T/bin:$PATH" "$R/python/bin/python3" packaging/cli_pty_smoke.py --cmd meshpool --slow-rc
-          # the app never writes into its own folder (audit 0.0.21, B1): after everything above ran the copied app
-          # (chats, the agent's shell, MCP servers, the terminal command), its signature must still verify. Without
-          # the Developer ID secrets the app is ad hoc-signed (repack.sh), so the check means something either way.
-          codesign --verify --deep --strict "$T/Meshpool.app" || {
-            echo "the smoke test wrote into the app:"; codesign --verify --deep --strict -vvvv "$T/Meshpool.app" 2>&1 | head -40; exit 1; }
-          rm -rf "$T"
+        run: bash packaging/mac/smoke_dmg.sh "dist-src/out/${{ matrix.dmg }}.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-${{ matrix.arch }}-${{ matrix.runner }}
@@ -706,12 +698,49 @@ jobs:
           (cd check && sha256sum -c Meshpool-Linux-x64.tar.gz.sha256)
           gh release view "$TAG" --json assets -q '.assets[].name' | sort
 
+  mac-arm64-smoke:
+    # The Apple silicon app is built on an Intel Mac, which cannot run it. Here it is started for real on Apple silicon,
+    # with the same smoke test as every Mac build (packaging/mac/smoke_dmg.sh), on two macOS versions. GitHub's Apple
+    # silicon pool often has no machine (since November 2026): a leg that gets none is cancelled after about 15 minutes
+    # without running a step. publish and mac-arm64-attach then say the app was not started on Apple silicon; a leg
+    # that ran and failed keeps the app out of the release. Nothing here is retried.
+    needs: [mac-plan, mac]
+    # only where its result decides something (a release, or replacing the Intel stand-in): a build-only trial would just
+    # show GitHub's capacity cancellations as a red run
+    if: >-
+      always() && needs.mac.result == 'success' &&
+      (github.event_name == 'release' || inputs.platforms == 'both' || inputs.platforms == 'mac-arm64-publish') &&
+      !inputs.skip_arm64_smoke
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.mac-plan.outputs.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-arm64-*
+          path: built
+      - name: Smoke test the Apple silicon disk image on Apple silicon
+        run: |
+          set -euo pipefail
+          [ "$(uname -m)" = arm64 ] || { echo "this runner is $(uname -m), not arm64"; exit 1; }
+          bash packaging/mac/smoke_dmg.sh "$(find built -path '*mac-arm64-*' -name Meshpool.dmg | head -1)"
+
   publish:
-    needs: [mac, windows, linux]
+    needs: [mac, windows, linux, mac-arm64-smoke]
     # Only a full build publishes: a one-platform trial run builds and checks, and stops there. always(): the Apple
     # silicon leg of `mac` may end without a runner (see the mac job); what has to exist is checked below, by file.
     if: always() && (github.event_name == 'release' || inputs.platforms == 'both') && needs.windows.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read                 # this run's jobs: did mac-arm64-smoke run, and how did it end
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -726,11 +755,14 @@ jobs:
           [ -s built/windows/Meshpool-Setup.exe ] || { echo "::error::Meshpool-Setup.exe was not built, so nothing is published"; exit 1; }
           [ -s built/mac-x64-macos-15-intel/Meshpool-Intel.dmg ] || { echo "::error::Meshpool-Intel.dmg was not built, so nothing is published"; exit 1; }
           cp built/windows/Meshpool-Setup.exe built/mac-x64-macos-15-intel/Meshpool-Intel.dmg dist/
-          # Apple silicon: the native app from whichever pool gave a runner and passed; else the Intel app, which runs
-          # there under Rosetta (the updater moves those Macs to the native app once a release carries it).
-          for d in built/mac-arm64-macos-26 built/mac-arm64-macos-15; do
-            if [ -s "$d/Meshpool.dmg" ]; then cp "$d/Meshpool.dmg" dist/; echo "Apple silicon build from ${d#built/mac-arm64-}"; break; fi
-          done
+          # Apple silicon: the app cross-built on the Intel pool, unless its smoke test ran on Apple silicon and failed.
+          # Then, or when it was not built, Meshpool.dmg is the Intel app, which runs there under Rosetta.
+          smoke=$(bash packaging/mac/arm64_smoke_status.sh "${{ github.repository }}" "$GITHUB_RUN_ID")
+          arm=$(find built -path '*mac-arm64-*' -name Meshpool.dmg | head -1)
+          if [ -n "$arm" ] && [ "$smoke" != failed ]; then cp "$arm" dist/; echo "Apple silicon app: $arm (smoke test on Apple silicon: $smoke)"; fi
+          if [ -s dist/Meshpool.dmg ] && [ "$smoke" = not-run ]; then
+            printf '\n**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac and was not started on an Apple silicon Mac before release.\n' >> packaging/release-notes.md
+          fi
           # Linux: in the release when its job built and checked it (a failed Linux leg never stops Mac and Windows)
           if [ -s built/linux/Meshpool-Linux-x64.tar.gz ]; then
             cp built/linux/Meshpool-Linux-x64.tar.gz dist/
@@ -738,9 +770,9 @@ jobs:
             echo "::warning::No Linux build in this run (${{ needs.linux.result }}): this release has no Linux download."
           fi
           if [ ! -s dist/Meshpool.dmg ]; then
-            echo "::warning::No Apple silicon build in this run (${{ needs.mac.result }}): Meshpool.dmg is the Intel app, which Apple silicon Macs run under Rosetta."
+            echo "::warning::No Apple silicon app in this release (build: ${{ needs.mac.result }}, smoke test on Apple silicon: $smoke): Meshpool.dmg is the Intel app, which Apple silicon Macs run under Rosetta."
             cp dist/Meshpool-Intel.dmg dist/Meshpool.dmg
-            printf '\n**Apple silicon Macs:** this release has no native Apple silicon build (GitHub had no Apple silicon runner for it), so Meshpool.dmg is the Intel app, which runs under Rosetta. The next release with a native build replaces it automatically.\n' >> packaging/release-notes.md
+            printf '\n**Apple silicon Macs:** this release has no native Apple silicon app, so Meshpool.dmg is the Intel app, which runs under Rosetta. The next release with a native app replaces it automatically.\n' >> packaging/release-notes.md
           fi
       - name: Attach to the release
         run: |
@@ -798,10 +830,13 @@ jobs:
     # The new file goes up under a name the updater ignores, takes Meshpool.dmg's name in one call, and the checksums
     # follow seconds later. A download caught in between is checked again against the new checksums
     # (updater._installer), and the update manifest and every other file stay exactly as published.
-    needs: [mac-plan, mac]
+    needs: [mac-plan, mac, mac-arm64-smoke]
     if: always() && inputs.platforms == 'mac-arm64-publish' && needs.mac-plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read                 # this run's jobs: did mac-arm64-smoke run, and how did it end
     outputs:
       attached: ${{ steps.attach.outputs.attached }}
     steps:
@@ -824,8 +859,13 @@ jobs:
           dmg=""      # no runner, no artifact: there may be no built folder at all
           [ -d built ] && dmg=$(find built -path '*mac-arm64-*' -name Meshpool.dmg -size +1M | head -1)
           if [ -z "$dmg" ]; then
-            echo "::warning::No Apple silicon build in this run (${{ needs.mac.result }}): $TAG keeps the Intel app as Meshpool.dmg for now."
-            echo "attached=no" >> "$GITHUB_OUTPUT"; exit 0
+            echo "::error::No Apple silicon app was built in this run (${{ needs.mac.result }}): $TAG keeps the Intel app as Meshpool.dmg."
+            echo "attached=no" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          smoke=$(bash packaging/mac/arm64_smoke_status.sh "$REPO" "$GITHUB_RUN_ID")
+          if [ "$smoke" = failed ]; then
+            echo "::error::The Apple silicon app failed its smoke test on Apple silicon: $TAG keeps the Intel app as Meshpool.dmg."
+            echo "attached=no" >> "$GITHUB_OUTPUT"; exit 1
           fi
           release() { gh api "repos/$REPO/releases/tags/$TAG" > rel.json; }
           field() { jq -r --arg n "$1" --arg f "$2" '.assets[] | select(.name == $n) | .[$f] // empty' rel.json; }
@@ -854,46 +894,12 @@ jobs:
           jq -r '.assets[] | select(.name != "SHA256SUMS.txt" and (.name | endswith(".sha256") | not)) | "\(.digest | ltrimstr("sha256:"))  \(.name)"' rel.json | sort -k2 > published.txt
           sort -k2 SHA256SUMS.txt | diff - published.txt
           mkdir -p check && gh release download "$TAG" --dir check --pattern SHA256SUMS.txt && cmp check/SHA256SUMS.txt SHA256SUMS.txt
-          # the release page keeps its text and loses only the Rosetta note that publish added
+          # the release page keeps its text; its Apple silicon line now says what was checked
           jq -r .body rel.json | { grep -v '^\*\*Apple silicon Macs:\*\*' || true; } > notes.md
+          if [ "$smoke" = not-run ]; then
+            printf '\n**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac and was not started on an Apple silicon Mac before release.\n' >> notes.md
+          fi
           gh release edit "$TAG" --notes-file notes.md
-          echo "$TAG now has the native Apple silicon app (sha256 $new)."
+          echo "$TAG now has the native Apple silicon app (sha256 $new; smoke test on Apple silicon: $smoke)."
           echo "attached=yes" >> "$GITHUB_OUTPUT"
 
-  mac-arm64-retry:
-    # GitHub's Apple silicon pool can give no runner for hours ("not acquired by Runner of type hosted", "capacity
-    # constraints"). When a release went out without its native Apple silicon app, or a mac-arm64-publish run was given
-    # no runner, this waits half an hour and starts mac-arm64-publish again, up to 8 tries (about 6 hours). An Apple
-    # silicon build that ran and failed is not retried: that needs a fix, not another try.
-    needs: [mac, publish, mac-arm64-attach]
-    if: >-
-      always() && (
-      ((github.event_name == 'release' || inputs.platforms == 'both') && needs.publish.result == 'success') ||
-      (inputs.platforms == 'mac-arm64-publish' && needs.mac-arm64-attach.outputs.attached != 'yes' &&
-      needs.mac-arm64-attach.outputs.attached != 'already'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Ask again for an Apple silicon runner
-        run: |
-          set -euo pipefail
-          REPO=${{ github.repository }}
-          gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("mac (arm64"))]' > legs.json
-          if [ "$(jq '[.[] | select(.conclusion == "success")] | length' legs.json)" != 0 ]; then
-            echo "This run built the Apple silicon app: nothing to retry."; exit 0
-          fi
-          if [ "$(jq '[.[] | select((.steps | length) > 0)] | length' legs.json)" != 0 ]; then
-            echo "::error::An Apple silicon build ran and failed: it needs a fix, not another try."; exit 1
-          fi
-          n=${{ inputs.attempt || '1' }}
-          if [ "$n" -ge 8 ]; then
-            echo "::warning::No Apple silicon runner after $n tries: the release keeps the Intel app as Meshpool.dmg. Run mac-arm64-publish by hand later."
-            exit 0
-          fi
-          echo "No Apple silicon runner was given (try $n). Asking again in 30 minutes."
-          sleep 1800
-          gh api -X POST "repos/$REPO/actions/workflows/release.yml/dispatches" -f ref=main \
-            -f "inputs[platforms]=mac-arm64-publish" -f "inputs[attempt]=$((n + 1))"

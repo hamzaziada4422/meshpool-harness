@@ -58,5 +58,10 @@ for f in "$OUT/bin/git" "$OUT/libexec/git-core/git-remote-http" "$OUT/libexec/gi
   [ -z "$libs" ] || bad="$bad $f: $libs;"
 done
 [ -z "$bad" ] || { echo "build_git.sh: links libraries a customer's Mac does not have:$bad"; exit 1; }
-if [ "$ARCH" = x86_64 ]; then v="$(arch -x86_64 "$OUT/bin/git" --version)"; else v="$("$OUT/bin/git" --version)"; fi
+# An Intel Mac cannot run the Apple silicon Git (the release builds that app on an Intel Mac, because GitHub's Apple
+# silicon machines are often unavailable): the architecture and library checks above still ran, and the Apple
+# silicon smoke test runs it.
+if [ "$ARCH" = x86_64 ]; then v="$(arch -x86_64 "$OUT/bin/git" --version)"
+elif [ "$(uname -m)" = arm64 ]; then v="$("$OUT/bin/git" --version)"
+else v="not run here (an Intel Mac cannot run Apple silicon programs)"; fi
 echo "Git $VER built for $PLAT into $OUT: $v"

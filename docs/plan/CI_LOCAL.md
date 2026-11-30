@@ -125,20 +125,26 @@ standard runners free) and not the 5-job macOS concurrency limit (that makes job
 release workflow's `probe` choice asks every macOS pool for a runner at once: on Nov 19 the Intel pool
 (`macos-15-intel`, `macos-26-intel`) answered in seconds and the arm64 pool never did.
 
-So each Mac app builds on a runner of its own CPU and is smoke-tested natively. The Intel app is required; the Apple
-silicon leg may end without a runner, and then the release ships the Intel app as Meshpool.dmg too (Rosetta), says so
-in the release notes, and the updater (`updater._rosetta`) moves those Macs to the native app with the next release
-that has one.
+The shortage is GitHub's: community discussions #211885 and #212069 report the same cancellations from Nov 2 to Nov 30
+with no fix, re-running only works by luck, and the status page stays green. So the release no longer depends on that
+pool to build. Both Mac apps build on the Intel pool. The Apple silicon one is cross-built:
 
-The pool comes and goes: from Nov 27 to the early hours of Nov 30 both arm64 labels took every job, and on the
-afternoon of Nov 30 neither took any (0.0.24 went out with the Intel stand-in). So a release no longer waits for a
-person to notice. When a release (or a `both` run) publishes without the native app because no arm64 runner was given,
-its `mac-arm64-retry` job waits 30 minutes and starts the workflow again with `mac-arm64-publish`, up to 8 tries
-(about 6 hours; public repository, so the waiting costs nothing). That run builds only the Apple silicon app, from the
-commit of the current public release (`mac-plan`), smoke-tests it like any release build, and `mac-arm64-attach` puts
-it into that release in place of the Intel stand-in: only while Meshpool.dmg is still byte-for-byte the Intel app, the
-new file is uploaded under a name the updater ignores (`Meshpool.dmg.uploading`), renamed to Meshpool.dmg in one call,
-and then SHA256SUMS.txt (changed in that one line only) replaces the old one. The updater re-reads the checksums when a
-download does not match (`updater._installer`), so a download caught in the seconds between still installs. An arm64
-build that ran and failed is never retried: the retry job fails so the error is seen. To start it by hand, run the
-workflow from main with `mac-arm64-publish`.
+- **Python packages.** An Intel Mac cannot run the arm64 runtime's own pip, so `packaging/mac/cross_install.py` has uv
+  install them for `aarch64-apple-darwin` with `MACOSX_DEPLOYMENT_TARGET=11.0`. uv also evaluates environment markers
+  for the target; pip's `--platform` does not, and would leave out nemo-relay (Hermes needs it on Apple silicon only).
+  Checked against the native build of Nov 30: the same 168 packages, the only differences a newer pandas patch release
+  and pip, which the runtime already has.
+- **Host Python.** A python-build-standalone 3.12 for x86_64 installs the packages, precompiles the bytecode
+  (`MAC_HOST_PYTHON` in `repack.sh`; bytecode does not depend on the CPU) and runs Playwright's download of the arm64
+  Chromium (`MESHPOOL_HOST_PYTHON` in `build_all.py`). `old_macos_wheels.py --target` swaps wheels in the arm64 runtime.
+- **Checks.** `check_minos.py --arch arm64` as before, and `check_arch.py`: every program and library must carry arm64
+  code. A package compiled from source on the Intel Mac would not, and stops the build. The two files that are Intel
+  only on purpose (pandoc 2.19.2, which has no Apple silicon build, and a debugpy helper) are listed with the reason.
+- **Smoke test on Apple silicon.** `mac-arm64-smoke` runs the same smoke test as every Mac build
+  (`packaging/mac/smoke_dmg.sh`) on `macos-26` and `macos-15`, once, when the pool has a machine. A leg that ran and
+  failed keeps the app out of the release (publish ships the Intel app as Meshpool.dmg instead). When no leg got a
+  machine, the release ships the cross-built app and its page says it was not started on Apple silicon.
+- **No retries.** Nothing re-runs a job that was not acquired; the workflow never starts itself again.
+
+`mac-arm64-publish` (run from main) builds the Apple silicon app from the current public release's commit and puts it
+into that release in place of the Intel stand-in, with the same smoke-test rule (`mac-arm64-attach`).
