@@ -23,6 +23,11 @@ Every user can have a slide library of their own, and every deck meshpool builds
   and `.emf` icons (named by the SVG's own id or title, else the file name; tags from the file and folder names; only
   SVGs are drawn, as native shapes), and chart presets from native chart parts and from a charts `.json` (type,
   grouping, direction, series count, colours, number format, data labels).
+- Every import writes `00-READ-ME-FIRST.md` into the library folder (never the repo): an index for the slide agent,
+  under 4 KB, made from what is there (layouts by category, templates, chart styles by type, icons by theme), how
+  to use each kind with meshpool's tools, the review checklist, and the limits (sample numbers are never client data,
+  licensed files stay local, what was not imported and why). A compact form goes into the storyline prompt
+  (`build.layout_catalogue`), the `slide_layouts` tool and the `make_deck` and `add_slides` tool descriptions.
 - Thumbnails come from the LibreOffice the app uses (the bundled one), run through `lo_run.run_soffice` in a throwaway
   profile; every file is written in the library folder or the system's temporary folder.
 

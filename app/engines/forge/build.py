@@ -236,7 +236,18 @@ OPENERS = ("cover", "section_divider", "end")            # title pages: only whe
 SIDE_PANEL = {"bar_takeaway", "column_trend", "line_trend", "stacked_composition", "waterfall_bridge", "table_focus",
               "table_highlight", "benchmark"}
 def layout_catalogue() -> str:
-    """The built-in layouts the storyline may pick (engines/forge/layouts.py), one compact line each."""
+    """The built-in layouts the storyline may pick (engines/forge/layouts.py), one compact line each, then the
+    user's slide library in a few lines when there is one (engines/forge/library.py agent_note)."""
+    try:
+        from engines.forge.library import agent_note
+        lib = agent_note()
+    except Exception:                                        # noqa: BLE001 - no library, the prompt as before
+        lib = ""
+    cat = _builtin_catalogue()
+    return (cat + "\n" + lib).strip() if lib else cat
+
+
+def _builtin_catalogue() -> str:
     try:
         from engines.forge import layouts as LY
         items = LY.offered()                                 # only the layouts that render clean

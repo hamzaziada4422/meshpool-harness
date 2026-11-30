@@ -421,3 +421,47 @@ def test_cli_library_add_and_status(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Added 4 slides, 2 icons and 2 chart styles" in out and "from 1 templates and 2 presentations" in out
     assert cli.main(["library"]) == 0 and "chart styles" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ the agent's index (READ-ME-FIRST)
+def test_readme_written_on_import_from_what_is_there(home_lib, tmp_path):
+    from meshpool_harness import config as C
+    lib = C.home() / "slide-library"
+    more = tmp_path / "more"
+    more.mkdir()
+    data = _as_template(_deck_bytes(lambda p: (_process_slide(p),)))
+    zin = zipfile.ZipFile(io.BytesIO(data))
+    with zipfile.ZipFile(more / "cut-slide.pptx", "w") as z:          # a slide that lost its links
+        for it in zin.infolist():
+            if it.filename != "ppt/slides/_rels/slide1.xml.rels":
+                z.writestr(it.filename, zin.read(it.filename))
+    (more / "catalogue.json").write_text(json.dumps({"templates": []}))  # not a charts file
+    LIB.import_path(more)
+    p = lib / "00-READ-ME-FIRST.md"
+    t = p.read_text()
+    assert len(t.encode()) < 4096
+    for part in ("READ ME FIRST", "## What is here", "## Read these first", "## How to use each kind",
+                 "## Review before you hand it over", "## Limits", "`slide_layouts`", "`make_deck`", "`check_deck",
+                 "`find_icon`", "Look at the rendered slide", "takeaway", "overlapping", "traces to a source",
+                 "alt text", "style rules", "never client data", "stay on this computer"):
+        assert part in t, part
+    assert "| Slide layouts | 4 |" in t and "processes 2" in t and "funnels and pyramids 1" in t
+    assert "| Templates | 1 |" in t and "| Chart styles | 2 |" in t and "stacked column 1" in t and "bar 1" in t
+    assert "rocket" in t
+    assert "lost their links" in t and "not a list of chart descriptions" in t
+    assert not list(ROOT.rglob("00-READ-ME-FIRST.md"))                 # never in the repo or the app
+
+
+def test_planner_and_office_tools_load_the_index(home_lib, monkeypatch):
+    from engines.forge import build as B
+    from engines.forge import tools as FT
+    from meshpool_harness.agent import office_mcp_server as OM
+    note = LIB.agent_note()
+    assert note.startswith("The user's slide library is in use: 4 slide layouts") and len(note) < 1200
+    assert note in B.layout_catalogue()
+    assert note in FT.slide_layouts("Revenue grew in four steps")[0]
+    tl = OM.tools()
+    assert note in tl["make_deck"].description and note in tl["add_slides"].description
+    monkeypatch.setenv("MESHPOOL_KB", "/nonexistent-library")             # no library: nothing is added
+    assert LIB.agent_note() == "" and "slide library" not in B.layout_catalogue()
+    assert "slide library is in use" not in OM.tools()["make_deck"].description

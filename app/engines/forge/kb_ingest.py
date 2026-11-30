@@ -460,6 +460,7 @@ def ingest_files(files: list[Path], thumbs: bool = True, tier: str = "business",
             if why:                                        # counted with the reason, never a failure
                 stats["broken"] += 1
                 stats.setdefault("broken_files", []).append(str(f))
+                stats.setdefault("broken_reason", {})[str(f)] = why
                 stats.setdefault("broken_why", {}).setdefault(why, 0)
                 stats["broken_why"][why] += 1
                 continue

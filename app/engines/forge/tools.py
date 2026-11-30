@@ -231,6 +231,13 @@ def slide_layouts(message: str, kind: str = "all", show_references: bool | None 
     kind = kind if kind in ("all", "consulting", "financial_services") else "all"
     show = os.environ.get("MH_SHOW_REFERENCES") == "1" if show_references is None else bool(show_references)
     lines = [f"Layouts for: {message.strip()[:160]}"]
+    try:                                                   # the user's slide library: its index, compact
+        from .library import agent_note
+        note = agent_note()
+    except Exception:                                      # noqa: BLE001
+        note = ""
+    if note:
+        lines.append(note)
     for i, sug in enumerate(suggest_layouts(message), 1):
         pr = kb.priors(sug["archetype"], kind)
         ref = pr["reference"]

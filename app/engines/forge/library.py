@@ -92,6 +92,7 @@ def _db(r: Path | None = None) -> sqlite3.Connection:
             kind TEXT, file TEXT, sha TEXT, sig TEXT, drawable INT);
         CREATE TABLE IF NOT EXISTS charts(id TEXT PRIMARY KEY, sig TEXT UNIQUE, type TEXT, grouping TEXT,
             direction TEXT, n_series INT, data TEXT, source TEXT);
+        CREATE TABLE IF NOT EXISTS unused(sha TEXT PRIMARY KEY, name TEXT, why TEXT);
     """)
     return con
 
@@ -240,6 +241,7 @@ def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
             errors += st.get("errors", 0)
             broken.update(st.get("broken_why") or {})
             unused = set(st.get("broken_files") or [])
+            why_of = st.get("broken_reason") or {}
             for f, h in decks:
                 try:
                     for pr in presets_from_deck(f.read_bytes()):
@@ -251,6 +253,8 @@ def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
                 for f, h in decks:
                     kind = "unused" if str(f) in unused else ("template" if f.suffix.lower() == ".potx" else "deck")
                     con.execute("INSERT OR REPLACE INTO sources VALUES (?,?,?,?,?)", (h, f.name, kind, time.time(), 0))
+                    if kind == "unused":
+                        con.execute("INSERT OR REPLACE INTO unused VALUES (?,?,?)", (h, f.name, why_of.get(str(f), "")))
                     added["templates"] += kind == "template"
                 con.commit()
         done0 = len(decks)
@@ -278,10 +282,18 @@ def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
                     con.commit()
             except (ValueError, TypeError):
                 errors += 1
-        say(1.0, "Done")
+                with _db(r) as con:
+                    con.execute("INSERT OR REPLACE INTO unused VALUES (?,?,?)",
+                                (h, f.name, "a .json file that is not a list of chart descriptions"))
+                    con.commit()
         kb._EMPTY.clear()
         _ICON_CACHE.clear()
         _PRESET_CACHE.clear()
+        try:
+            write_readme(r)
+        except Exception:                                  # noqa: BLE001 - the index never fails an import
+            pass
+        say(1.0, "Done")
         return {"added": added, "skipped": skipped, "errors": errors, "cancelled": bool(stop()), "counts": counts(),
                 "not_used": [{"files": k, "why": w} for w, k in broken.items()]}
     finally:
@@ -302,8 +314,11 @@ def _words(text: str) -> list[str]:
 
 
 def _stem(w: str) -> str:
-    return w[:-3] + "y" if w.endswith("ies") and len(w) > 4 else (w[:-1] if len(w) > 3 and w.endswith("s")
-                                                                  and not w.endswith("ss") else w)
+    if w.endswith("ies") and len(w) > 4:
+        return w[:-3] + "y"
+    if w.endswith(("sses", "xes", "ches", "shes")):
+        return w[:-2]
+    return w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
 
 
 def _svg_name(svg: str) -> str:
@@ -351,6 +366,8 @@ def add_icon(path: Path, data: bytes, sha: str | None = None, rel: Path | None =
         name = " ".join(w for w in stem_words if not re.fullmatch(r"\d+", w))[-60:]
     words = sorted({_stem(w) for w in _words(name)})
     tags = sorted({_stem(w) for w in stem_words + folder_words} - set(words))[:30]
+    order = [w for w in folder_words + stem_words if not re.fullmatch(r"\d+", w)]
+    category = " ".join(dict.fromkeys(_stem(w) for w in order))[:120]     # the file's words in order, for the index
     with _db(r) as con:
         if con.execute("SELECT 1 FROM icons WHERE sha = ? OR (sig IS NOT NULL AND sig = ?)", (sha, sig)).fetchone():
             con.execute("INSERT OR IGNORE INTO sources VALUES (?,?,?,?,?)", (sha, path.name, "icon", time.time(), 0))
@@ -361,7 +378,7 @@ def add_icon(path: Path, data: bytes, sha: str | None = None, rel: Path | None =
         (r / rel_file).write_bytes(data)
         con.execute("INSERT OR REPLACE INTO icons VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (sha[:20], name.strip()[:80], " ".join(words), " ".join(tags),
-                     " ".join(folder_words[:6]), ext.lstrip("."), rel_file, sha, sig, drawable))
+                     category, ext.lstrip("."), rel_file, sha, sig, drawable))
         con.execute("INSERT OR REPLACE INTO sources VALUES (?,?,?,?,?)", (sha, path.name, "icon", time.time(), 1))
         con.commit()
     return True
@@ -663,6 +680,131 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
     return True
 
 
+# ------------------------------------------------------------------ the agent's index (READ-ME-FIRST)
+README = "00-READ-ME-FIRST.md"
+CATEGORY_WORDS = {"pyramid_funnel": "funnels and pyramids", "process_flow": "processes", "cycle": "cycles",
+                  "timeline_roadmap": "timelines", "gantt": "plans", "agenda_toc": "agendas", "chart": "charts",
+                  "table": "tables", "matrix_framework": "matrices", "venn_overlap": "Venn diagrams",
+                  "hierarchy_org": "org charts", "text_layout": "text layouts", "kpi_metrics": "KPI pages",
+                  "shape_basic": "single shapes", "other": "other"}
+
+
+def _summary(r: Path) -> dict:
+    """What the library holds, from its tables: slides by category, chart presets by type, icons by theme, and
+    the files that were not used with why."""
+    out = {"cats": {}, "charts": {}, "icon_themes": {}, "icon_names": [], "unused": {}, "c": counts()}
+    lab = r / "library" / "labels.sqlite"
+    if not lab.is_file():
+        return out
+    with _db(r) as con:
+        try:
+            for cat, n in con.execute("SELECT category, count(*) FROM ingested WHERE scope = 'full_slide' "
+                                      "GROUP BY category ORDER BY count(*) DESC, category"):
+                out["cats"][cat] = n
+        except sqlite3.Error:
+            pass
+        for t, g, d, n in con.execute("SELECT type, grouping, direction, count(*) FROM charts GROUP BY type, "
+                                      "grouping, direction ORDER BY count(*) DESC, type"):
+            name = {"col": "column", "bar": "bar"}.get(d or "", t) if t == "bar" else t
+            out["charts"][" ".join(x for x in ((g if g not in (None, "standard", "clustered") else ""), name) if x)] = n
+        rows = [dict(x) for x in con.execute("SELECT name, category, drawable, kind FROM icons")]
+        for why, n in con.execute("SELECT why, count(*) FROM unused GROUP BY why ORDER BY count(*) DESC"):
+            out["unused"][why or "not readable"] = n
+    if rows:                                               # a theme: the first words of an icon's file that most
+        common = {}                                        # icons do not share (a vendor or folder prefix)
+        for x in rows:
+            for w in set((x["category"] or "").split()):
+                common[w] = common.get(w, 0) + 1
+        shared = {w for w, k in common.items() if k > 0.6 * len(rows)}
+        for x in rows:
+            ws = [w for w in (x["category"] or "").split() if w not in shared][:2]
+            theme = " ".join(ws) or "other"
+            out["icon_themes"][theme] = out["icon_themes"].get(theme, 0) + 1
+        out["icon_names"] = sorted({" ".join(_words(x["name"])) for x in rows if x["drawable"] and _words(x["name"])})
+    return out
+
+
+def readme_text(r: Path | None = None, compact: bool = False) -> str:
+    """The agent's index of the library, from what is in it (under 4 KB; compact: a few lines for a prompt)."""
+    r = r or root()
+    sm = _summary(r)
+    c = sm["c"]
+    cats = ", ".join(f"{CATEGORY_WORDS.get(k, k.replace('_', ' '))} {n}" for k, n in list(sm["cats"].items())[:10])
+    charts = ", ".join(f"{k} {n}" for k, n in list(sm["charts"].items())[:8])
+    if compact:
+        return (f"The user's slide library is in use: {c['slides']} slide layouts ({cats or 'none'}), "
+                f"{c['charts']} chart styles ({charts or 'none'}), {c['icons_drawn']} icons drawn as shapes. Write "
+                "funnel, pyramid, cycle and process slides as usual: the engine draws one from a fitting library "
+                "layout in the deck's theme, with the slide's own words; charts take a library style of the same "
+                "kind, with the deck's numbers only. Never copy a library sample number or text.")
+    themes = ", ".join(f"{k} {n}" for k, n in sorted(sm["icon_themes"].items(), key=lambda kv: -kv[1])[:8])
+    names = ", ".join(sm["icon_names"][:24])
+    unused = "".join(f"\n  - {n} file{'s' if n != 1 else ''}: {w}." for w, n in sm["unused"].items()) or " none."
+    return f"""# Slide library - READ ME FIRST
+
+You build slides for this user. This index is written by meshpool on every import, from what is in the library.
+Read it before you build. Nothing here is client data.
+
+## What is here
+
+| Kind | How many | Use it for |
+|---|---|---|
+| Slide layouts | {c['slides']} | {cats or 'none yet'} |
+| Templates | {c['templates']} | split into the layouts above (and {c['decks']} other presentation{'' if c['decks'] == 1 else 's'}) |
+| Chart styles | {c['charts']} | {charts or 'none yet'} |
+| Icons | {c['icons']} ({c['icons_drawn']} drawn as shapes) | {themes or 'none yet'} |
+
+## Read these first, in this order
+
+1. This file.
+2. `slide_layouts` with the slide's action title: the layouts that prove it, library ones included.
+3. The chat's own style rules and the brief.
+
+## How to use each kind
+
+- Layouts: call `make_deck` (or `add_slides`) as usual. A funnel, pyramid, cycle or process slide whose number
+  of items matches a library layout is drawn from it natively in the deck's theme, with the slide's own words.
+  The slide as written is the fallback. Do not copy layouts or hand-draw slides.
+- Charts: give real numbers in the request or files. A library style of the same kind (stacked column, bar, line)
+  sets colours as theme slots and the gap; values, labels and number format are the deck's own.
+- Icons: steps, options and drivers get a one-word icon meaning. A library icon whose name matches is drawn as a
+  shape in a theme colour; otherwise a built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
+- Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
+
+## Review before you hand it over
+
+- Look at the rendered slide. A slide you have not looked at is not finished.
+- The title is the takeaway: one sentence with a verb.
+- Nothing clipped, cut off or overlapping; no empty block of a third of the page.
+- Every number traces to a source fact; the source line names it.
+- Charts and icons carry alt text that says what they show.
+- The chat's style rules win over any layout's look.
+
+## Limits
+
+- Numbers and text in library charts and layouts are samples. They are never client data and never go on a slide.
+- Licensed templates and icons stay on this computer. Never copy them into a deliverable as files.
+- Only SVG icons are drawn; PNG and EMF icons are kept and counted.
+- Not imported:{unused}
+"""
+
+
+def write_readme(r: Path | None = None) -> Path:
+    """Write the index into the library folder (never the repo or the app). Returns its path."""
+    r = r or root()
+    p = r / README
+    p.write_text(readme_text(r), encoding="utf-8")
+    return p
+
+
+def agent_note() -> str:
+    """The compact index for a prompt, or '' when the library is off."""
+    try:
+        return readme_text(compact=True) if kb.available() else ""
+    except Exception:                                      # noqa: BLE001 - a prompt never fails on the library
+        return ""
+
+
 # ------------------------------------------------------------------ CLI (meshpool library ..., python -m)
 def main(argv=None) -> int:
     import argparse
@@ -698,7 +840,7 @@ def main(argv=None) -> int:
         print(f"No slide library yet. Add one with: meshpool library add PATH\n({c['path']})")
         return 0
     print(f"Slide library: {c['path']}\n  {c['slides']} slides from {c['templates']} templates and "
-          f"{c['decks']} presentations\n  {c['icons']} icons ({c['icons_drawn']} can be drawn as "
+          f"{c['decks']} presentation{'' if c['decks'] == 1 else 's'}\n  {c['icons']} icons ({c['icons_drawn']} can be drawn as "
           f"shapes)\n  {c['charts']} chart styles\n  {'In use when meshpool builds slides.' if c['on'] else 'Empty.'}")
     return 0
 
