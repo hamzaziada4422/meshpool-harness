@@ -1482,11 +1482,9 @@ TOOLS = {
                       "a typo; never patch shapes with python-pptx. slides: slide numbers (optional). 2 to 5 minutes.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
-    "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). If the brief "
-                  "is open it answers BRIEF NEEDED with questions and recommendations: ask the user, or pass "
-                  "brief_ok=true. Put figures you found in the request with their sources; for a market size "
-                  "(TAM, SAM, SOM) each band must be a part of the one above, in one unit. Give the user's figures "
-                  "in the user's units: with none given, no currency or millions. 2 to 6 minutes.",
+    "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
+                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass figures you found with"
+                  " their sources, and the user's figures in the user's own units. TAM, SAM and SOM nest, in one unit. 2 to 6 minutes.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,

@@ -263,7 +263,9 @@ _KEEP_MIN = 40                       # what is left must say something: at least
 
 def _needed_question(sent: str) -> bool:
     s = sent.strip()
-    return s.endswith("?") and bool(_CHOICE_Q.search(s))
+    # Any question stays: "Shall I retry the commit with signing off?" asks consent the agent needs (Omar, round 4).
+    # Offers phrased as questions are handled by the turn's one nudge, which asks the model to act or ask plainly.
+    return s.endswith("?")
 
 
 def _ends_in_code(body: str) -> bool:
