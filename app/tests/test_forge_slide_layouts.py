@@ -18,6 +18,7 @@ def test_suggestions_follow_the_message():
 
 def test_tool_text_without_the_knowledge_base(monkeypatch):
     monkeypatch.delenv("MESHPOOL_KB", raising=False)
+    monkeypatch.setenv("MESHPOOL_BUILTIN_KB", "off")        # no library at all: the built-in one is off too
     monkeypatch.delenv("MH_SHOW_REFERENCES", raising=False)
     text, err = T.slide_layouts("Two supply risks need owners this quarter", kind="consulting")
     assert not err and "risk_matrix" in text and "Reference pages (consulting)" in text

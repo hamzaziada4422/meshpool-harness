@@ -1,6 +1,6 @@
 """The slide library in the app: Settings, Slide library (GET/POST /api/slide-library) and `meshpool library`.
 
-A user adds a folder or a .zip of their own templates, icons and chart files; the import runs in the background
+meshpool comes with a built-in slide library (read-only, in the app; shown in Settings with its count). A user adds a folder or a .zip of their own templates, icons and chart files; the import runs in the background
 (one at a time) with progress, and adds only files it has not seen (engines/forge/library.py does the work). The
 library is a folder in the user's data folder (config.home()/slide-library), never inside the app: every deck
 meshpool builds from then on uses it (engines/forge/library_pick.py, library.style_chart, the library icons).
@@ -43,7 +43,7 @@ def view() -> dict:
         picker = False
     with LOCK:
         job = dict(JOB)
-    return {"library": _lib().counts(), "job": job, "picker": picker}
+    return {"library": _lib().counts(), "job": job, "picker": picker, "sources": _lib().sources()}
 
 
 def _run(path: str) -> None:
@@ -98,7 +98,8 @@ def api_view() -> dict:
 
 
 def api_action(body: dict) -> dict:
-    """{"action": "add", "path"} | {"action": "pick"} | {"action": "cancel"} | {"action": "remove"}."""
+    """{"action": "add", "path"} | {"action": "pick"} | {"action": "cancel"} | {"action": "remove", "name"?}. Built-in
+    items are never removed (ValueError with a plain message)."""
     act = (body or {}).get("action") or "add"
     if act == "add":
         return start(body.get("path") or "")
@@ -118,7 +119,7 @@ def api_action(body: dict) -> dict:
         with LOCK:
             if JOB.get("state") == "running":
                 raise ValueError("An import is running. Stop it first.")
-        res = _lib().remove()
+        res = _lib().remove(str(body.get("name") or "").strip() or None)
         if not res["removed"]:
             raise ValueError(res["why"])
         with LOCK:
@@ -129,7 +130,7 @@ def api_action(body: dict) -> dict:
 
 
 def cli(argv: list[str]) -> int:
-    """meshpool library [status] | add PATH [--no-thumbs] | remove"""
+    """meshpool library [status] | list | add PATH [--no-thumbs] | remove [NAME]"""
     if argv[:1] == ["add"]:
         _check_location()
     return _lib().main(argv or ["status"])

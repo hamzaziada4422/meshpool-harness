@@ -7,6 +7,11 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".svg", ".emf", ".wmf"}
 
 
+# The one library that is allowed in the repo: the built-in slide library, think-cell material included with their
+# permission (see its NOTICE.md). Nothing else from a knowledge base may land here.
+BUILTIN = ROOT / "app" / "engines" / "forge" / "data" / "slide-library"
+
+
 def _tracked() -> list[Path]:
     try:
         out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
@@ -17,14 +22,15 @@ def _tracked() -> list[Path]:
 
 def test_no_large_pptx_in_repo():
     big = [str(p.relative_to(ROOT)) for p in _tracked()
-           if p.suffix.lower() in (".pptx", ".potx", ".ppt") and p.exists() and p.stat().st_size > 1_000_000]
+           if p.suffix.lower() in (".pptx", ".potx", ".ppt") and p.exists() and p.stat().st_size > 1_000_000
+           and BUILTIN not in p.parents]
     assert not big, f"PowerPoint files over 1 MB are not allowed in the repo (knowledge base content?): {big}"
 
 
 def test_no_images_in_forge_data():
     data = ROOT / "app" / "engines" / "forge" / "data"
     imgs = [str(p.relative_to(ROOT)) for p in _tracked()
-            if data in p.parents and p.suffix.lower() in IMAGES]
+            if data in p.parents and BUILTIN not in p.parents and p.suffix.lower() in IMAGES]
     assert not imgs, f"no images under app/engines/forge/data (numbers only): {imgs}"
 
 

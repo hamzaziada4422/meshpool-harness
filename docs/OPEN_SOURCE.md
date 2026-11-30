@@ -78,6 +78,7 @@ meshpool also reads the settings and skills of other agents when you import them
 | ffmpeg and pandoc | GPL-2.0 or later | Audio, video and document conversion |
 | 7-Zip (Windows installer) | LGPL-2.1 or later | Unpacking the installer |
 | Whisper base and PaddleOCR models | MIT; Apache-2.0 | Speech to text and reading scans |
+| think-cell slide library (not open source) | think-cell's permission, not Apache-2.0 | The built-in slide library: layouts, chart styles and icons for decks |
 
 Codex, OpenCode and the OpenHands engine are not inside the app. They download on first use at a pinned version and run unmodified.
 

@@ -9,11 +9,16 @@ and is never committed. This module reads the folder named by the MESHPOOL_KB en
     MESHPOOL_KB/library/golden.jsonl      the golden set (best items, near duplicates removed)
     MESHPOOL_KB/thumbs/<id>.webp          one thumbnail per item
 
-Where it is: MESHPOOL_KB when set; otherwise the user's own slide library in the data folder,
-config.home()/slide-library, which the app fills from Settings (or `meshpool library add PATH`; library.py). When the
-folder is missing or holds no item, every call returns an empty result and Forge behaves exactly as without it; the
-log says once that the knowledge base is off. Nothing in the repo points at user content. Items cut from the user's own uploads (group
-`examples_uploaded`) are left out of every result unless a call asks for them.
+Where it is. Two libraries are read together, the user's first:
+  1. the user's own library: MESHPOOL_KB when set, else config.home()/slide-library in the data folder, which the app
+     fills from Settings (or `meshpool library add PATH`; library.py). Imports write only here.
+  2. the built-in library that ships with meshpool, engines/forge/data/slide-library (think-cell material, included
+     with its permission; see its NOTICE.md). It is read-only and always there: nothing writes inside it, and its
+     thumbnails and caches go to the data folder. When MESHPOOL_KB is set it is the only library, as before.
+     MESHPOOL_BUILTIN_KB=off turns the built-in library off; another path replaces it (tests).
+Every item says where it comes from in its "origin" ("yours" or "built-in"). When no library holds an item, every call
+returns an empty result and Forge behaves exactly as without it; the log says once that the knowledge base is off.
+Items cut from the user's own uploads (group `examples_uploaded`) are left out of every result unless a call asks.
 
     python -m engines.forge.kb search "process flow 5 steps" --limit 5
     python -m engines.forge.kb score | labels FILE.jsonl... | golden | audit | similar ID | priors ARCHETYPE
@@ -57,6 +62,8 @@ ARCH_CATEGORIES = {
 
 
 LIBRARY_DIR = "slide-library"          # the user's own library, inside the data folder (config.home())
+BUILTIN_DIR = Path(__file__).resolve().parent / "data" / "slide-library"     # ships with meshpool, read-only
+USER, BUILTIN = "yours", "built-in"    # where an item comes from (its "origin")
 ITEMS_SCHEMA = ("CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, grp TEXT, counted INT, scope TEXT, category "
                 "TEXT, subcategory TEXT, source TEXT, source_file TEXT, slide_no INT, title TEXT, text_sample TEXT, "
                 "n_nodes INT, presets TEXT, colors TEXT, fonts TEXT, w_in REAL, h_in REAL, area_pct REAL, slide_w INT, "
@@ -117,6 +124,47 @@ def root() -> Path | None:
     return r if _has_items(r) else None
 
 
+def builtin_root() -> Path | None:
+    """The built-in library, or None when it is off (MESHPOOL_BUILTIN_KB=off), missing, empty, or MESHPOOL_KB is set
+    (that folder is then the only library). Read-only: nothing is ever written inside it."""
+    if os.environ.get("MESHPOOL_KB", "").strip():
+        return None
+    v = os.environ.get("MESHPOOL_BUILTIN_KB", "").strip()
+    if v.lower() in ("off", "0", "no", "none"):
+        return None
+    r = Path(v).expanduser() if v else BUILTIN_DIR
+    return r if (r / "library" / "components.db").is_file() and _has_items(r) else None
+
+
+def roots() -> list[tuple[str, Path]]:
+    """Every library that holds items, as (origin, folder), the user's own first."""
+    out = []
+    u = root()
+    if u is not None:
+        out.append((USER, u))
+    b = builtin_root()
+    if b is not None:
+        out.append((BUILTIN, b))
+    return out
+
+
+def origin_root(origin: str | None) -> Path | None:
+    """The folder of the library an item comes from (its "origin")."""
+    for o, r in roots():
+        if o == (origin or USER):
+            return r
+    return None
+
+
+def cache_dir() -> Path:
+    """Where thumbnails and caches for the built-in library are written: the data folder, never the app folder."""
+    try:
+        from meshpool_harness import config as C
+        return C.home() / "slide-library-cache"
+    except Exception:                                      # noqa: BLE001 - the engine runs without the app too
+        return Path.home() / ".meshpool" / "slide-library-cache"
+
+
 def create(r: Path | None = None) -> Path:
     """Make an empty library at r (default: location()) with the items table the reader expects. Returns r."""
     r = Path(r or location())
@@ -132,12 +180,13 @@ def create(r: Path | None = None) -> Path:
 
 
 def available() -> bool:
-    """True when the knowledge base is set up and holds items. Logs once when it is off."""
-    if root() is not None:
+    """True when a library holds items (the user's own or the built-in one). Logs once when it is off."""
+    if roots():
         return True
     if not _WARNED["off"]:
         _WARNED["off"] = True
-        log.info("slide knowledge base off: no library with items (MESHPOOL_KB or the data folder's slide-library)")
+        log.info("slide knowledge base off: no library with items (MESHPOOL_KB, the data folder's slide-library or "
+                 "the built-in library)")
     return False
 
 
@@ -145,20 +194,45 @@ def _labels_path(r: Path) -> Path:
     return r / "library" / "labels.sqlite"
 
 
+class _Con(sqlite3.Connection):
+    """A connection that knows the origin of its main library and of the attached built-in one."""
+    origins = (USER, BUILTIN)
+
+
+def _ro(path: Path) -> str:
+    return f"file:{path}?mode=ro"
+
+
 def connect(write: bool = False) -> sqlite3.Connection | None:
-    """components.db read-only, with labels.sqlite attached as `lab` (created on write). A write connection also
-    opens a library that holds no item yet (an import adds the first ones)."""
-    r = root()
-    if r is None and write and (location() / "library" / "components.db").is_file():
-        r = location()
-    if r is None:
+    """The libraries' tables, read-only: components.db of the first library as main, its labels.sqlite attached as
+    `lab`; when the built-in library comes after the user's, it is attached as `bi_main` and `bi`. A write
+    connection is the user's library only (it also opens one that holds no item yet: an import adds the first
+    ones) and never touches the built-in one."""
+    if write:
+        r = root()
+        if r is None and (location() / "library" / "components.db").is_file():
+            r = location()
+        layers = [(USER, r)] if r is not None else []
+    else:
+        layers = roots()
+    if not layers:
         return None
-    con = sqlite3.connect(f"file:{r / 'library' / 'components.db'}?mode=ro", uri=True, timeout=30)
+    (o0, r0), rest = layers[0], layers[1:]
+    con = sqlite3.connect(_ro(r0 / "library" / "components.db"), uri=True, timeout=30, factory=_Con)
     con.row_factory = sqlite3.Row
-    lp = _labels_path(r)
-    if write or lp.exists():
-        con.execute("ATTACH DATABASE ? AS lab", (str(lp),))
-        _ensure_labels(con)
+    con.origins = (o0, rest[0][0] if rest else BUILTIN)
+    lp = _labels_path(r0)
+    if o0 == USER:
+        if write or lp.exists():
+            con.execute("ATTACH DATABASE ? AS lab", (str(lp),))
+            _ensure_labels(con)
+    elif lp.is_file():                                     # the built-in library as main: read-only, never written
+        con.execute("ATTACH DATABASE ? AS lab", (_ro(lp),))
+    if rest:
+        rr = rest[0][1]
+        con.execute("ATTACH DATABASE ? AS bi_main", (_ro(rr / "library" / "components.db"),))
+        if _labels_path(rr).is_file():
+            con.execute("ATTACH DATABASE ? AS bi", (_ro(_labels_path(rr)),))
     return con
 
 
@@ -181,16 +255,33 @@ _ITEM_COLS = ("id, grp, scope, category, subcategory, source, source_file, slide
 
 
 def _items_sql(con) -> str:
-    """All items: the original table plus ingested rows, with labels and scores when present."""
-    has_lab = any(r[1] == "lab" for r in con.execute("PRAGMA database_list"))
-    base = f"SELECT rowid AS rid, {_ITEM_COLS} FROM main.items"
-    if has_lab:
-        base += f" UNION ALL SELECT -rowid AS rid, {_ITEM_COLS} FROM lab.ingested"
-        return (f"SELECT b.*, COALESCE(l.category, b.category) AS cat, l.quality, l.usable, l.descr, l.style, "
-                f"s.score, g.rank AS golden FROM ({base}) b LEFT JOIN lab.labels l ON l.id = b.id "
-                f"LEFT JOIN lab.scores s ON s.id = b.id LEFT JOIN lab.golden g ON g.id = b.id")
-    return (f"SELECT b.*, b.category AS cat, NULL AS quality, NULL AS usable, NULL AS descr, NULL AS style, "
-            f"NULL AS score, NULL AS golden FROM ({base}) b")
+    """All items: the original table plus ingested rows of every attached library, with labels and scores when
+    present. Each row carries its "origin". An item of the built-in library with the id of one of the user's is hidden."""
+    attached = {r[1] for r in con.execute("PRAGMA database_list")}
+    o0 = getattr(con, "origins", (USER, BUILTIN))
+    parts = [(f"SELECT rowid AS rid, {_ITEM_COLS}, '{o0[0]}' AS origin FROM main.items", o0[0])]
+    labs = []
+    if "lab" in attached:
+        parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, '{o0[0]}' AS origin FROM lab.ingested", o0[0]))
+        labs.append("lab")
+    if "bi_main" in attached:
+        parts.append((f"SELECT rowid AS rid, {_ITEM_COLS}, '{o0[1]}' AS origin FROM bi_main.items", o0[1]))
+    if "bi" in attached:
+        parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, '{o0[1]}' AS origin FROM bi.ingested", o0[1]))
+        labs.append("bi")
+    base = " UNION ALL ".join(p for p, _ in parts)
+    if len({o for _, o in parts}) > 1:                       # both libraries: the user's copy of an id wins
+        base = (f"SELECT * FROM ({base}) x WHERE x.origin = '{o0[0]}' OR x.id NOT IN "
+                f"(SELECT id FROM ({base}) WHERE origin = '{o0[0]}')")
+    if not labs:
+        return (f"SELECT b.*, b.category AS cat, NULL AS quality, NULL AS usable, NULL AS descr, NULL AS style, "
+                f"NULL AS score, NULL AS golden FROM ({base}) b")
+    union = lambda t, cols: " UNION ALL ".join(f"SELECT {cols} FROM {s}.{t}" for s in labs)   # noqa: E731
+    return (f"SELECT b.*, COALESCE(l.category, b.category) AS cat, l.quality, l.usable, l.descr, l.style, "
+            f"s.score, g.rank AS golden FROM ({base}) b "
+            f"LEFT JOIN ({union('labels', 'id, category, quality, usable, descr, style')}) l ON l.id = b.id "
+            f"LEFT JOIN ({union('scores', 'id, score')}) s ON s.id = b.id "
+            f"LEFT JOIN ({union('golden', 'id, rank')}) g ON g.id = b.id")
 
 
 def _row(r: sqlite3.Row) -> dict:
@@ -268,16 +359,19 @@ def item(item_id: str) -> dict | None:
 def thumbnail(item_id: str) -> Path | None:
     """The item's thumbnail file, or None."""
     it = item(item_id)
-    r = root()
+    r = origin_root(it.get("origin")) if it else None
     if not it or r is None:
         return None
+    if it.get("origin") == BUILTIN:                        # the built-in folder holds none; the data folder may
+        p = cache_dir() / "thumbs" / f"{item_id}.webp"
+        return p if p.is_file() else None
     p = r / (it.get("thumb") or f"thumbs/{item_id}.webp")
     return p if p.is_file() else None
 
 
 def item_file(item_id: str) -> Path | None:
     it = item(item_id)
-    r = root()
+    r = origin_root(it.get("origin")) if it else None
     if not it or r is None or not it.get("file"):
         return None
     p = r / it["file"]

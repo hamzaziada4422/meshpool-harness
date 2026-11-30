@@ -55,6 +55,7 @@ These are not inside the app. The first message to one of these agents downloads
 | 7-Zip 25.01 (`7zr.exe`, inside the Windows installer: unpacks the program files appended to it) | LGPL-2.1-or-later (the unRAR code is not used) | https://www.7-zip.org |
 | Taste Skill, method for building and reviewing user interfaces (`app/defaults/skills/build-ui`, `ui-review`; adapted, not copied), Copyright (c) 2026 Leonxlnx | MIT | https://github.com/Leonxlnx/taste-skill |
 | Anthropic knowledge-work plugins: finance, legal, sales and customer-support skills (`app/defaults/skills`) | Apache-2.0 | https://github.com/anthropics/knowledge-work-plugins |
+| think-cell slide library (`app/engines/forge/data/slide-library`): slide layouts, chart styles and icons by think-cell, included in meshpool with think-cell's permission. It is not covered by meshpool's Apache-2.0 license, and it may not be reused outside meshpool. Notice in `app/engines/forge/data/slide-library/NOTICE.md` | think-cell's terms (not open source) | https://www.think-cell.com |
 | Hermes Agent (Nous Research), Copyright (c) 2025 Nous Research: the skill folder rules of `tools/skill_manager_tool.py` (name pattern, size limits) and a subset of the scan rules and trust policy of `tools/skills_guard.py`, ported to `app/meshpool_harness/tools_store.py` (rules adapted, no Hermes code imported) | MIT | https://github.com/NousResearch/hermes-agent |
 
 ## Designs followed (no code copied)

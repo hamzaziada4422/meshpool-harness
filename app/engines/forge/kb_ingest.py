@@ -18,6 +18,7 @@ import io
 import json
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 from pathlib import Path
@@ -442,6 +443,15 @@ def ingest_files(files: list[Path], thumbs: bool = True, tier: str = "business",
     con = kb.connect(write=True)
     try:
         seen = {row[0] for row in con.execute("SELECT hash FROM lab.ingested WHERE hash IS NOT NULL")}
+        b = kb.builtin_root()                              # a slide the built-in library already has is not added again
+        if b is not None and (b / "library" / "labels.sqlite").is_file():
+            bc = sqlite3.connect(f"file:{b / 'library' / 'labels.sqlite'}?mode=ro", uri=True, timeout=10)
+            try:
+                seen |= {row[0] for row in bc.execute("SELECT hash FROM ingested WHERE hash IS NOT NULL")}
+            except sqlite3.Error:
+                pass
+            finally:
+                bc.close()
         have = {row[0] for row in con.execute("SELECT id FROM lab.ingested")}
     finally:
         con.close()

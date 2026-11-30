@@ -1,9 +1,11 @@
-"""The user's slide library: what a user adds from the app (Settings, Slide library) or with `meshpool library add
-PATH`, and what Forge reads from it while it builds slides.
+"""The slide libraries: the one that ships with meshpool, and the user's own, which a user adds to from the app
+(Settings, Slide library) or with `meshpool library add PATH`. Forge reads both while it builds slides.
 
-The library is a folder in the user's data folder (kb.default_root(): <config.home()>/slide-library), or the folder
-MESHPOOL_KB names. Nothing in the repo points at user content and nothing from it is committed or shipped: a library
-holds the user's own templates, possibly copyrighted by their vendors, for the user's own decks.
+The built-in library is a read-only folder in the app (engines/forge/data/slide-library, think-cell material
+included with its permission; see its NOTICE.md). Nothing here writes to it: imports, removals and caches go to the
+user's library or the data folder. The user's own library is a folder in the user's data folder
+(kb.default_root(): <config.home()>/slide-library), or the folder MESHPOOL_KB names (then the only library). It holds
+the user's own templates, possibly copyrighted by their vendors, for the user's own decks, and is never shipped.
 
     <library>/library/components.db        the items table the reader expects (empty for a user library)
     <library>/library/labels.sqlite        ingested slides (kb_ingest), scores, and this module's tables:
@@ -62,7 +64,18 @@ def root() -> Path:
 
 
 def exists() -> bool:
+    """True when the user's own library exists (the built-in one is not counted)."""
     return (root() / "library" / "components.db").is_file()
+
+
+def _rdb(r: Path) -> sqlite3.Connection | None:
+    """labels.sqlite of a library, read-only (works for the built-in library, which is never written), or None."""
+    lab = r / "library" / "labels.sqlite"
+    if not lab.is_file():
+        return None
+    con = sqlite3.connect(f"file:{lab}?mode=ro", uri=True, timeout=10)
+    con.row_factory = sqlite3.Row
+    return con
 
 
 def ensure() -> Path:
@@ -97,14 +110,9 @@ def _db(r: Path | None = None) -> sqlite3.Connection:
     return con
 
 
-def counts() -> dict:
-    """{"slides", "templates", "files", "icons", "icons_drawn", "charts", "path", "on"} of the library."""
-    r = root()
-    out = {"path": str(r), "on": False, "slides": 0, "templates": 0, "decks": 0, "files": 0, "icons": 0, "icons_drawn": 0,
-           "charts": 0, "exists": exists(), "own": (r / MARKER).is_file(),
-           "env": bool(os.environ.get("MESHPOOL_KB", "").strip())}
-    if not out["exists"]:
-        return out
+def _counts_of(r: Path) -> dict:
+    """{"slides", "templates", "decks", "files", "icons", "icons_drawn", "charts"} of the library in folder r."""
+    out = {"slides": 0, "templates": 0, "decks": 0, "files": 0, "icons": 0, "icons_drawn": 0, "charts": 0}
     try:
         con = sqlite3.connect(f"file:{r / 'library' / 'components.db'}?mode=ro", uri=True, timeout=10)
         try:
@@ -113,39 +121,130 @@ def counts() -> dict:
             con.close()
     except sqlite3.Error:
         pass
-    if (r / "library" / "labels.sqlite").is_file():
-        with _db(r) as con:
-            q = lambda sql: con.execute(sql).fetchone()[0]          # noqa: E731
-            try:
-                out["slides"] += q("SELECT count(*) FROM ingested WHERE scope = 'full_slide'")
-            except sqlite3.Error:
-                pass
-            out["templates"] = q("SELECT count(*) FROM sources WHERE kind = 'template'")
-            out["decks"] = q("SELECT count(*) FROM sources WHERE kind = 'deck'")
-            out["files"] = q("SELECT count(*) FROM sources")
-            out["icons"] = q("SELECT count(*) FROM icons")
-            out["icons_drawn"] = q("SELECT count(*) FROM icons WHERE drawable = 1")
-            out["charts"] = q("SELECT count(*) FROM charts")
+    con = _rdb(r)
+    if con is not None:
+        try:
+            for key, sql in (("slides", "SELECT count(*) FROM ingested WHERE scope = 'full_slide'"),
+                             ("templates", "SELECT count(*) FROM sources WHERE kind = 'template'"),
+                             ("decks", "SELECT count(*) FROM sources WHERE kind = 'deck'"),
+                             ("files", "SELECT count(*) FROM sources"), ("icons", "SELECT count(*) FROM icons"),
+                             ("icons_drawn", "SELECT count(*) FROM icons WHERE drawable = 1"),
+                             ("charts", "SELECT count(*) FROM charts")):
+                try:
+                    out[key] += con.execute(sql).fetchone()[0]
+                except sqlite3.Error:
+                    pass
+        finally:
+            con.close()
+    return out
+
+
+def counts() -> dict:
+    """What the user's own library holds ("slides", "templates", "decks", "files", "icons", "icons_drawn", "charts",
+    "path", "exists", "own", "env"), "builtin": the same counts for the built-in library (None when it is off), and
+    "on": True when any library is in use."""
+    r = root()
+    out = {"path": str(r), "on": False, "slides": 0, "templates": 0, "decks": 0, "files": 0, "icons": 0,
+           "icons_drawn": 0, "charts": 0, "exists": exists(), "own": (r / MARKER).is_file(),
+           "env": bool(os.environ.get("MESHPOOL_KB", "").strip()), "builtin": None}
+    if out["exists"]:
+        out.update(_counts_of(r))
+    b = kb.builtin_root()
+    if b is not None:
+        out["builtin"] = dict(_counts_of(b), path=str(b))
     out["on"] = kb.available()
     return out
 
 
-def remove() -> dict:
-    """Delete the library folder, only when meshpool made it (the marker is there) and MESHPOOL_KB does not point at
-    it. Returns {"removed": bool, "why"}."""
+def sources() -> list[dict]:
+    """Every imported file of every library: {"name", "kind", "origin", "items"}; the built-in library's first."""
+    out = []
+    for origin, r in reversed(kb.roots()):
+        con = _rdb(r)
+        if con is None:
+            continue
+        try:
+            for x in con.execute("SELECT name, kind, items FROM sources ORDER BY name"):
+                out.append({"name": x["name"], "kind": x["kind"], "origin": origin, "items": x["items"]})
+        except sqlite3.Error:
+            pass
+        finally:
+            con.close()
+    return out
+
+
+BUILTIN_WHY = ("That is part of the built-in slide library that comes with meshpool, so it cannot be removed. "
+               "What you added yourself can be.")
+
+
+def _forget() -> None:
+    kb._EMPTY.clear()
+    _ICON_CACHE.clear()
+    _PRESET_CACHE.clear()
+
+
+def _in(r: Path | None, t: str) -> bool:
+    """True when the library in folder r has an imported file named t, or a slide with id t (or from file t)."""
+    con = _rdb(r) if r is not None else None
+    if con is None:
+        return False
+    try:
+        return bool(con.execute("SELECT 1 FROM sources WHERE name = ?", (t,)).fetchone()
+                    or con.execute("SELECT 1 FROM ingested WHERE id = ? OR source_file = ?", (t, t)).fetchone())
+    except sqlite3.Error:
+        return False
+    finally:
+        con.close()
+
+
+def remove(target: str | None = None) -> dict:
+    """Without a target: delete the user's library folder, only when meshpool made it (the marker is there) and
+    MESHPOOL_KB does not point at it. With a target (an imported file's name, or a slide's id): take that one out of
+    the user's library. Built-in items are never removed; the message says so. Returns {"removed": bool, "why"}."""
+    if target:
+        return remove_item(target)
     r = root()
     if os.environ.get("MESHPOOL_KB", "").strip():
         return {"removed": False, "why": "The library is set by MESHPOOL_KB. Unset it to use the library in the "
                                          "data folder."}
     if not r.exists():
-        return {"removed": False, "why": "There is no slide library."}
+        return {"removed": False, "why": "You have not added a library of your own. The built-in slide library comes "
+                                         "with meshpool and cannot be removed."
+                if kb.builtin_root() is not None else "There is no slide library."}
     if not (r / MARKER).is_file():
         return {"removed": False, "why": "This folder was not made by meshpool, so it is left as it is."}
     shutil.rmtree(r, ignore_errors=True)
-    kb._EMPTY.clear()
-    _ICON_CACHE.clear()
-    _PRESET_CACHE.clear()
+    _forget()
     return {"removed": not r.exists(), "why": ""}
+
+
+def remove_item(target: str) -> dict:
+    """Take one imported file (by its name) or one slide (by its id) out of the user's library, with the slides,
+    icons and files that came from it. A built-in item is refused with a plain message."""
+    t = str(target).strip()
+    own = root() if exists() else None
+    if not _in(own, t):
+        if _in(kb.builtin_root(), t):
+            return {"removed": False, "why": BUILTIN_WHY}
+        return {"removed": False, "why": f"Nothing named {t} is in your own library."}
+    r = own
+    with _db(r) as con:
+        rows = list(con.execute("SELECT id, file, thumb FROM ingested WHERE id = ? OR source_file = ?", (t, t)))
+        shas = [x[0] for x in con.execute("SELECT sha FROM sources WHERE name = ?", (t,))]
+        icons = list(con.execute("SELECT id, file FROM icons WHERE sha IN (%s)" % ",".join("?" * len(shas)),
+                                 shas)) if shas else []
+        for x in rows:
+            con.execute("DELETE FROM ingested WHERE id = ?", (x["id"],))
+            for f in (x["file"], x["thumb"] or f"thumbs/{x['id']}.webp"):
+                if f:
+                    (r / f).unlink(missing_ok=True)
+        for x in icons:
+            con.execute("DELETE FROM icons WHERE id = ?", (x["id"],))
+            (r / x["file"]).unlink(missing_ok=True)
+        con.execute("DELETE FROM sources WHERE name = ?", (t,))
+        con.commit()
+    _forget()
+    return {"removed": True, "why": "", "slides": len(rows), "icons": len(icons)}
 
 
 # ------------------------------------------------------------------ import
@@ -388,26 +487,34 @@ _ICON_CACHE: dict = {}
 
 
 def _icon_rows() -> list[dict]:
-    r = root()
-    lab = r / "library" / "labels.sqlite"
-    if not lab.is_file():
+    """The drawable SVG icons of every library (the user's first), each with the folder it is in ("root")."""
+    layers = kb.roots()
+    try:
+        key = tuple((str(r), (r / "library" / "labels.sqlite").stat().st_mtime_ns) for _, r in layers)
+    except OSError:
         return []
-    key = (str(r), lab.stat().st_mtime_ns)
     if key not in _ICON_CACHE:
         _ICON_CACHE.clear()
-        try:
-            with _db(r) as con:
-                _ICON_CACHE[key] = [dict(x) for x in con.execute(
+        rows = []
+        for _, r in layers:
+            con = _rdb(r)
+            if con is None:
+                continue
+            try:
+                rows += [dict(x, root=str(r)) for x in con.execute(
                     "SELECT id, name, words, tags, file FROM icons WHERE drawable = 1 AND kind = 'svg' ORDER BY id")]
-        except sqlite3.Error:
-            _ICON_CACHE[key] = []
+            except sqlite3.Error:
+                pass
+            finally:
+                con.close()
+        _ICON_CACHE[key] = rows
     return _ICON_CACHE[key]
 
 
 def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
     """The library icon for a meaning, or None. An icon matches when every word of its name is among the meaning's
     words (and those of the built-in icon it maps to, in `extra`); the most words matched wins."""
-    if os.environ.get("MH_LIBRARY_ICONS", "1") == "0" or not exists():
+    if os.environ.get("MH_LIBRARY_ICONS", "1") == "0" or not kb.roots():
         return None
     q = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + [w for e in extra or [] for w in _words(e)]}
     if not q:
@@ -425,7 +532,7 @@ def icon_svg(key: str, extra: list[str] | None = None) -> str | None:
     row = icon_search(key, extra)
     if not row:
         return None
-    p = root() / row["file"]
+    p = Path(row["root"]) / row["file"]
     try:
         return p.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -570,21 +677,26 @@ def chart_presets(kind: str, n_series: int) -> list[dict]:
     if os.environ.get("MH_LIBRARY_CHARTS", "1") == "0" or kind not in KIND_SPEC or not kb.available():
         return []
     t, g, d = KIND_SPEC[kind]
-    r = root()
-    lab = r / "library" / "labels.sqlite"
+    layers = kb.roots()
     try:
-        key = (str(r), lab.stat().st_mtime_ns, kind, n_series)
+        key = (tuple((str(r), (r / "library" / "labels.sqlite").stat().st_mtime_ns) for _, r in layers), kind, n_series)
     except OSError:
         return []
     if key in _PRESET_CACHE:
         return _PRESET_CACHE[key]
-    try:
-        with _db(r) as con:
-            rows = [json.loads(x["data"]) for x in con.execute(
+    rows = []
+    for _, r in layers:
+        con = _rdb(r)
+        if con is None:
+            continue
+        try:
+            rows += [json.loads(x["data"]) for x in con.execute(
                 "SELECT data FROM charts WHERE type = ? AND COALESCE(grouping, '') = ? AND COALESCE(direction, '') = ? "
                 "ORDER BY id", (t, g or "", d or ""))]
-    except sqlite3.Error:
-        rows = []
+        except sqlite3.Error:
+            pass
+        finally:
+            con.close()
     usable = [x for x in rows if sum(1 for c in (x.get("colors") or [])[:max(1, n_series)] if c) >= max(1, n_series)]
     usable.sort(key=lambda x: (abs(x["n_series"] - n_series), json.dumps(x, sort_keys=True)))
     if len(_PRESET_CACHE) > 64:
@@ -692,11 +804,11 @@ CATEGORY_WORDS = {"pyramid_funnel": "funnels and pyramids", "process_flow": "pro
 def _summary(r: Path) -> dict:
     """What the library holds, from its tables: slides by category, chart presets by type, icons by theme, and
     the files that were not used with why."""
-    out = {"cats": {}, "charts": {}, "icon_themes": {}, "icon_names": [], "unused": {}, "c": counts()}
-    lab = r / "library" / "labels.sqlite"
-    if not lab.is_file():
+    out = {"cats": {}, "charts": {}, "icon_themes": {}, "icon_names": [], "unused": {}, "c": _counts_of(r)}
+    con = _rdb(r)
+    if con is None:
         return out
-    with _db(r) as con:
+    try:
         try:
             for cat, n in con.execute("SELECT category, count(*) FROM ingested WHERE scope = 'full_slide' "
                                       "GROUP BY category ORDER BY count(*) DESC, category"):
@@ -710,6 +822,8 @@ def _summary(r: Path) -> dict:
         rows = [dict(x) for x in con.execute("SELECT name, category, drawable, kind FROM icons")]
         for why, n in con.execute("SELECT why, count(*) FROM unused GROUP BY why ORDER BY count(*) DESC"):
             out["unused"][why or "not readable"] = n
+    finally:
+        con.close()
     if rows:                                               # a theme: the first words of an icon's file that most
         common = {}                                        # icons do not share (a vendor or folder prefix)
         for x in rows:
@@ -724,15 +838,31 @@ def _summary(r: Path) -> dict:
     return out
 
 
+def _all_summary() -> dict:
+    """The summaries of every library in use, added together."""
+    sums = [_summary(r) for _, r in kb.roots()] or [_summary(root())]
+    out = sums[0]
+    for x in sums[1:]:
+        for k in ("cats", "charts", "icon_themes", "unused"):
+            for name, n in x[k].items():
+                out[k][name] = out[k].get(name, 0) + n
+        out["icon_names"] = sorted(set(out["icon_names"]) | set(x["icon_names"]))
+        out["c"] = {k: out["c"][k] + x["c"][k] for k in out["c"]}
+    return out
+
+
 def readme_text(r: Path | None = None, compact: bool = False) -> str:
-    """The agent's index of the library, from what is in it (under 4 KB; compact: a few lines for a prompt)."""
-    r = r or root()
-    sm = _summary(r)
+    """The agent's index of a library, from what is in it (under 4 KB; compact: a few lines for a prompt, for every
+    library in use when r is not given)."""
+    sm = _summary(r) if r is not None else _all_summary() if compact else _summary(root())
     c = sm["c"]
     cats = ", ".join(f"{CATEGORY_WORDS.get(k, k.replace('_', ' '))} {n}" for k, n in list(sm["cats"].items())[:10])
     charts = ", ".join(f"{k} {n}" for k, n in list(sm["charts"].items())[:8])
     if compact:
-        return (f"The user's slide library is in use: {c['slides']} slide layouts ({cats or 'none'}), "
+        who = {(kb.USER,): "The user's slide library is", (kb.BUILTIN,): "meshpool's built-in slide library is",
+               (kb.USER, kb.BUILTIN): "meshpool's built-in slide library and the user's own are"}.get(
+            tuple(o for o, _ in kb.roots()), "The slide library is")
+        return (f"{who} in use: {c['slides']} slide layouts ({cats or 'none'}), "
                 f"{c['charts']} chart styles ({charts or 'none'}), {c['icons_drawn']} icons drawn as shapes. Write "
                 "funnel, pyramid, cycle and process slides as usual: the engine draws one from a fitting library "
                 "layout in the deck's theme, with the slide's own words; charts take a library style of the same "
@@ -792,6 +922,9 @@ Read it before you build. Nothing here is client data.
 def write_readme(r: Path | None = None) -> Path:
     """Write the index into the library folder (never the repo or the app). Returns its path."""
     r = r or root()
+    b = kb.builtin_root()
+    if b is not None and r.resolve() == b.resolve():
+        raise ValueError("The built-in slide library is read-only.")
     p = r / README
     p.write_text(readme_text(r), encoding="utf-8")
     return p
@@ -814,7 +947,9 @@ def main(argv=None) -> int:
     a_.add_argument("path")
     a_.add_argument("--no-thumbs", action="store_true")
     sub.add_parser("status")
-    sub.add_parser("remove")
+    sub.add_parser("list")
+    rm = sub.add_parser("remove")
+    rm.add_argument("name", nargs="?", help="a file or slide of your own library; without it, your whole library")
     a = ap.parse_args(argv)
     if a.cmd == "add":
         last = [-1]
@@ -832,13 +967,26 @@ def main(argv=None) -> int:
             print(f"Not used: {nu['files']} file{'s' if nu['files'] != 1 else ''}, because {nu['why']}.")
         a.cmd = "status"
     if a.cmd == "remove":
-        r = remove()
-        print("Removed the slide library." if r["removed"] else r["why"])
+        r = remove(a.name)
+        print(("Removed " + (a.name if a.name else "the slide library") + ".") if r["removed"] else r["why"])
         return 0 if r["removed"] else 1
-    c = counts()
-    if not c["exists"]:
-        print(f"No slide library yet. Add one with: meshpool library add PATH\n({c['path']})")
+    if a.cmd == "list":
+        rows = sources()
+        for x in rows:
+            print(f"{x['origin']:<9} {x['kind']:<9} {x['name']}")
+        print(f"{len(rows)} imported file{'' if len(rows) == 1 else 's'}. Built-in ones cannot be removed.")
         return 0
+    c = counts()
+    b = c.get("builtin")
+    if b:
+        print(f"Built-in slide library (comes with meshpool, read-only):\n  {b['slides']} slides from "
+              f"{b['templates']} templates\n  {b['icons']} icons ({b['icons_drawn']} can be drawn as shapes)\n"
+              f"  {b['charts']} chart styles")
+    if not c["exists"]:
+        print(("You have not added slide templates of your own yet. Add them with: meshpool library add PATH"
+               if b else "No slide library yet. Add one with: meshpool library add PATH") + f"\n({c['path']})")
+        return 0
+    print("Your own slide library:" if b else "Slide library:", end=" ")
     print(f"Slide library: {c['path']}\n  {c['slides']} slides from {c['templates']} templates and "
           f"{c['decks']} presentation{'' if c['decks'] == 1 else 's'}\n  {c['icons']} icons ({c['icons_drawn']} can be drawn as "
           f"shapes)\n  {c['charts']} chart styles\n  {'In use when meshpool builds slides.' if c['on'] else 'Empty.'}")

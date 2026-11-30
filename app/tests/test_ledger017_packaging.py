@@ -189,6 +189,13 @@ def _package_data_matches(rel: Path, globs: dict) -> bool:
     for p in pats:
         if p == "**/*" or (("/" not in sub) and fnmatch.fnmatch(sub, p)):
             return True
+    # a package's glob with folders in it ("data/slide-library/**/*" under "engines.forge"): fnmatch's * crosses "/"
+    for key, ps in globs.items():
+        base = Path(*key.split(".")) if key != "*" else None
+        if base is not None and base in rel.parents:
+            inner = rel.relative_to(base).as_posix()
+            if any("/" in p and fnmatch.fnmatch(inner, p.replace("**/*", "*")) for p in ps):
+                return True
     return False
 
 
