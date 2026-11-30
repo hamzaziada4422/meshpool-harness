@@ -7,7 +7,7 @@
 
 <h1 align="center">meshpool: the best-value AI agent harness</h1>
 
-<p align="center"><strong>One desktop agent for code, documents, spreadsheets, decks and research, on any model.</strong></p>
+<p align="center"><strong>An open-source desktop agent that brings code, documents, spreadsheets, decks and research into one app, on any model.</strong></p>
 
 <p align="center">
   <a href="https://github.com/hamzaziada4422/meshpool-harness/releases"><img alt="Latest version (beta)" src="https://img.shields.io/github/v/release/hamzaziada4422/meshpool-harness?include_prereleases&label=version%20(beta)&color=1670E8"></a>
@@ -16,7 +16,7 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-16181D"></a>
 </p>
 
-meshpool is the best overall AI agent harness for the money, and it is open source under the Apache 2.0 license. It gets more done per dollar. On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
+meshpool writes real Word, Excel (with live formulas), PowerPoint and PDF files and checks them before you get them. It researches with sources and makes charts from your own files. It picks the right agent for each request and uses the best parts of other open-source agents automatically. meshpool's coding engine follows Codex CLI's open-source design, it runs Pi, Hermes Agent, Codex and OpenCode as agents, its memory fence and sub-agents follow Hermes Agent, and its long-task loop guards follow OpenHands ([what it draws from each project](docs/OPEN_SOURCE.md)). On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
 > **meshpool is a beta (currently 0.0.24).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
@@ -60,7 +60,7 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 | **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. Add your own slide templates and it uses them. |
 | **Spreadsheets** | Excel models with live formulas, recalculated and checked. |
 | **Data and research** | Answers and charts from CSV and Excel files, and web research with sources. |
-| **Any agent, any model** | meshpool's own agents, Codex, Pi, Hermes and OpenCode, and the OpenHands engine for long coding tasks ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
+| **Any agent, any model** | meshpool's own agents, Pi, Hermes, Codex and OpenCode (Codex and OpenCode are installed on first use) ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
 | **Other apps** | Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md)). |
 
 <p align="center">
@@ -111,7 +111,7 @@ meshpool. With the same model, gateway and tasks it solved 326 tasks to Codex CL
 meshpool, for value. It solved 42 of 42 Office-7 tasks (Codex 41), 13 of 15 deck tasks (Codex 11) and 10 of 12 SpreadsheetBench tasks (Codex 9), at 0.76x to 0.94x of Codex's cost per solved task. Codex solved one more OfficeBench task (12 vs 11). meshpool builds real, editable files and checks layout, formulas and numbers before you get them.
 
 ### Does it work with any model?
-Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. It can also run Codex, Pi, Hermes and OpenCode as its agents, and OpenHands as an engine for long coding tasks.
+Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. It can also run Pi, Hermes, Codex and OpenCode as its agents in the app. Codex and OpenCode are installed on first use.
 
 ## Honest limits
 
@@ -127,4 +127,5 @@ Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or 
 - **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs, and bring the Git, pull request and CI panels to the terminal app.
 - **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
 - **License:** Apache 2.0 ([LICENSE](LICENSE)).
+- **Open source:** what meshpool took from other projects, and how, is in [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md).
 - **Credits:** meshpool bundles open-source software under its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The meshpool name and logo belong to meshpool.
