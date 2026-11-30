@@ -128,6 +128,7 @@ def _save_copy(jid: str, want: str) -> str:
         except OSError:                          # another disk, a locked file: a copy is better than nothing
             shutil.copy2(made[0], dest)
         done = OJ.JOBS[jid]["saved_as"] = str(dest)
+        OJ.note_delivered(jid)                   # the deck under its new name is the one a follow-up revises
     try:
         shown = str(Path(done).relative_to(_project()))
     except ValueError:
@@ -199,6 +200,17 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
     deck" left a second deck beside the first."""
     n = max(1, min(int(slides or 1), 12))
     return _engine("slides", f"[add to deck: {deck}] {request} ({n} slide{'s' if n != 1 else ''})",
+                   [deck] + [f for f in files or [] if f != deck])
+
+
+def revise_slides(deck: str, request: str, slides: list | None = None, files: list | None = None):
+    """The user's follow-up on a deck the slides engine built in this chat ("fix the funnel", "no gray text", "the
+    numbers don't add up", "make it look like think-cell"): the engine rebuilds the slides the request is about from
+    the deck's own plan, in the same layout family and with the chat's style rules, draws the deck again and reruns
+    every check, then saves it in place (Undo keeps the earlier version). Phase 2: the old chat patched shapes by hand
+    with python-pptx and broke the slide."""
+    nums = ",".join(str(int(n)) for n in slides or [] if str(n).strip().isdigit())
+    return _engine("slides", f"[revise deck: {deck}] [slides: {nums}] {request}",
                    [deck] + [f for f in files or [] if f != deck])
 
 
@@ -1460,6 +1472,13 @@ TOOLS = {
                    "instead. Never hand-write slides with python-pptx. 2 to 5 minutes.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
+    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat, as the user "
+                      "asks (fix the funnel, no gray text, the numbers don't add up, a better look): the engine "
+                      "rebuilds those slides in the same layout family, reruns its checks and saves the deck in "
+                      "place. Use it for any change beyond a typo; never patch shapes with python-pptx. slides: the "
+                      "slide numbers, or leave it out to let the request say. 2 to 5 minutes.",
+                      {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
+                       "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). If the brief "
                   "is open it answers BRIEF NEEDED with questions and recommendations: ask the user, or pass "
                   "brief_ok=true. Put figures you found in the request with their sources; for a market size "
@@ -1580,7 +1599,8 @@ def _as_mcp(fn, props: dict):
     return call
 
 
-EDIT_TOOLS = ("edit_office_file", "read_document", "convert_document", "check_deck", "check_workbook", "check_document")
+EDIT_TOOLS = ("edit_office_file", "read_document", "convert_document", "check_deck", "check_workbook", "check_document",
+              "revise_slides")
 
 
 def tools() -> dict:
@@ -1598,7 +1618,7 @@ def tools() -> dict:
         lib = ""
 
     def desc(k, d):
-        if lib and k in ("make_deck", "add_slides"):
+        if lib and k in ("make_deck", "add_slides", "revise_slides"):
             d = f"{d} {lib}"
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d

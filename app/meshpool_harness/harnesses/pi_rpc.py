@@ -131,7 +131,14 @@ def office_direct(task: str = "") -> dict:
     server (convert_document, make_deck, ...) is one tool_search away."""
     kinds = {OFFICE_CHECK[e] for e in re.findall(r"\.(xlsx|xlsm|csv|pptx|docx)\b",
                                                                       str(task or "").split("\n\n\u200b")[0].lower())}
-    return {**OFFICE_DIRECT, **{k: "direct" for k in (kinds or set(OFFICE_CHECK.values()))}}
+    out = {**OFFICE_DIRECT, **{k: "direct" for k in (kinds or set(OFFICE_CHECK.values()))}}
+    try:                                     # phase 2: a slide or deck asked for, or a built deck to change, gets the
+        from meshpool_harness import capabilities as CAP      # deck tools up front: Pi drew a slide with PIL once
+        if "presentation" in CAP.needs(task) or "revise_slides" in str(task or ""):
+            out.update({"make_deck": "direct", "add_slides": "direct", "revise_slides": "direct"})
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def pi_skills_all() -> bool:

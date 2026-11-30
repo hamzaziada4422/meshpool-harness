@@ -306,7 +306,39 @@ def deliver(jid: str) -> list[Path]:
             got.append(dest)
             shas[str(dest.resolve())] = _sha_of(dest)
         j["delivered"], j["delivered_sha"] = [str(p) for p in got], shas
+        note_delivered(jid)
         return _made(j)
+
+
+def note_delivered(jid: str) -> None:
+    """Which files in the user's folder this run made (delivered, or moved to the name the user asked for), kept in
+    its job folder: a later "fix the funnel" finds the run's plan (engines/forge/engine.py source_run, chat_deck)."""
+    j = JOBS.get(jid) or {}
+    try:
+        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": [str(p) for p in _made(j)]}))
+    except (OSError, KeyError, TypeError):
+        pass
+
+
+def chat_deck(scope: str) -> str:
+    """The deck the slides engine last delivered in this chat (its delivered.json in the chat's job folders), when it
+    is still there; "" otherwise. A follow-up ("fix the funnel") is a revision of it (office_intent.deck_followup)."""
+    try:
+        base = scratch_root(scope)
+        if not scope or str(scope).startswith("pid") or not base.is_dir():
+            return ""
+        for d in sorted((x for x in base.iterdir() if x.is_dir() and "-slides-" in x.name), key=lambda x: x.name,
+                        reverse=True):
+            try:
+                files = json.loads((d / "delivered.json").read_text()).get("files") or []
+            except (OSError, ValueError):
+                continue
+            for f in files:
+                if str(f).lower().endswith(".pptx") and Path(f).is_file():
+                    return str(f)
+    except OSError:
+        pass
+    return ""
 
 
 def start(engine: str, request: str, paths: list[str], root: Path, scope: str = "",
