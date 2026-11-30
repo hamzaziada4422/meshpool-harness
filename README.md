@@ -60,7 +60,7 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 | **Documents and decks** | It reads, edits and creates Word, PowerPoint and PDF files, built as real editable files and checked before you get them. Add your own slide templates and it uses them. |
 | **Spreadsheets** | Excel models with live formulas, recalculated and checked. |
 | **Data and research** | Answers and charts from CSV and Excel files, and web research with sources. |
-| **Any agent, any model** | meshpool's own agents, Codex, Pi, Hermes and OpenCode ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
+| **Any agent, any model** | meshpool's own agents, Codex, Pi, Hermes and OpenCode, and the OpenHands engine for long coding tasks ([providers](docs/PROVIDERS.md)), 58 connectors, any MCP server, skills, memory you can see and edit, goals, scheduled tasks and sub-agents. |
 | **Other apps** | Zed, JetBrains and T3 Code through `meshpool acp` ([setup](docs/setup/acp.md)). |
 
 <p align="center">
@@ -111,7 +111,7 @@ meshpool. With the same model, gateway and tasks it solved 326 tasks to Codex CL
 meshpool, for value. It solved 42 of 42 Office-7 tasks (Codex 41), 13 of 15 deck tasks (Codex 11) and 10 of 12 SpreadsheetBench tasks (Codex 9), at 0.76x to 0.94x of Codex's cost per solved task. Codex solved one more OfficeBench task (12 vs 11). meshpool builds real, editable files and checks layout, formulas and numbers before you get them.
 
 ### Does it work with any model?
-Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. It can also run Codex, Pi, Hermes and OpenCode as its agents.
+Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. It can also run Codex, Pi, Hermes and OpenCode as its agents, and OpenHands as an engine for long coding tasks.
 
 ## Honest limits
 

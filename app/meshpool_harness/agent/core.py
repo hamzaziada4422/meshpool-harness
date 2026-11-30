@@ -6020,6 +6020,10 @@ class Agent:
                 return ("[meshpool] Not run: you are repeating yourself. This command (or this pair of commands) "
                         "has just run again and again, and no file changed in between. Running it once more changes "
                         "nothing. Do something different, or answer with what you have.")
+        cycle = self._stuck_cycle(nm, key, runs, edits)
+        if cycle:
+            g["refused"] = g.get("refused", 0) + 1
+            return cycle
         if os.environ.get("MH_REPEAT_WINDOW") == "1":
             stuck = (sum(1 for r in runs if r[0] == key and r[2] == edits and r[3]) >= 3
                      and len({r[1] for r in runs if r[0] == key and r[2] == edits}) == 1)
@@ -6100,6 +6104,48 @@ class Agent:
         runs.append((key, h, edits, failed, str(out)[:240], sig, oom))   # a failed call counts for the failure breaker; a read for the read breaker
         del runs[:-12]
         return out
+
+    # OpenHands' stuck detector (openhands-sdk 1.21, conversation/stuck_detector.py, MIT), its three call patterns for
+    # the tools meshpool's own guards above did not cover (web, MCP, sub-agents and the like; shell commands and reads
+    # have their own rules): the same call with the same result 4 times, the same call failing 3 times whatever the
+    # error says, and two calls taking turns with the same results 3 times each. Replayed against meshpool 0.0.24 the
+    # looping call ran 10 times out of 10 in each of these (tests/test_stuck_patterns.py); now the next run is refused
+    # with the reason, as the other guards do. A changed file resets it, and polls (status, wait, logs) may repeat.
+    _STUCK_SKIP = {"bash", "bash_many", "shell", "exec_command", "bash_start", "bash_output", "todo_write",
+                   "update_plan", "ask_user", "finish", "think", "wait", "sleep",
+                   "apply_patch", "edit", "write_file", "notebook_edit", "multi_edit"}   # edits: their own guards
+    _STUCK_POLL = re.compile(r"status|wait|poll|progress|watch|logs?\b|get_run|check_run|job|queue|sleep", re.I)
+
+    @staticmethod
+    def _tool_error(out: str) -> bool:
+        return bool(re.match(r"\s*(?:ERROR\b|Error\b|\[exit [1-9]\d*\]|Tool error|Failed\b)", str(out or "")))
+
+    def _stuck_cycle(self, name: str, key: str, runs: list, edits: int) -> str:
+        """The refusal for a call that would continue one of OpenHands' stuck patterns, or ""."""
+        if os.environ.get("MH_STUCK_PATTERNS", "1") == "0" or name in self._STUCK_SKIP or \
+                self._STUCK_POLL.search(name) or self._inspection(name, key.split(":", 1)[-1]):
+            return ""
+        tail = []
+        for r in reversed(runs):                       # the calls since the last file change, newest last
+            if r[2] != edits:
+                break
+            tail.insert(0, r)
+        same = [r for r in tail[-3:] if r[0] == key]
+        if len(tail) >= 3 and len(same) == 3:
+            if len({r[1] for r in same}) == 1:
+                return ("[meshpool] Not run: this exact call has run three times in a row and returned the same "
+                        "thing each time. A fourth run will not change it. Use what you have, change the request, "
+                        "or finish and say what is blocking you.")
+            if all(self._tool_error(r[4]) for r in same):
+                return ("[meshpool] Not run: this exact call has failed three times in a row. Read the last error "
+                        "and change the call, try another source or tool, or finish and say what failed.")
+        if len(tail) >= 6:
+            w = tail[-6:]
+            if key in (w[-1][0], w[-2][0]) and w[0][0] != w[1][0] and all(w[i][0] == w[i + 2][0] and w[i][1] == w[i + 2][1]
+                                                              for i in range(4)):
+                return ("[meshpool] Not run: you are going round in a circle. These two calls have taken turns three "
+                        "times with the same results. Use what you have, or try something different.")
+        return ""
 
     @staticmethod
     def _inspection(name: str, args: str) -> bool:

@@ -1037,7 +1037,7 @@ function harnessPop(anchor) {
   const cur = cfg().harness;
   const groups = [["any", "Automatic"], ["cowork", "For documents and research"], ["code", "For code"]];
   const html = `<div class="pl">${groups.map(([m, lb]) => {
-    const hs = S.harnesses.filter(h => !h.error && h.available !== false && h.mode === m); if (!hs.length) return "";
+    const hs = S.harnesses.filter(h => !h.error && !h.hidden && h.available !== false && h.mode === m); if (!hs.length) return "";
     return `<div class="grp">${lb}</div>` + hs.map(h => `<button class="opt" data-id="${esc(h.id)}" title="${esc(h.description || "")}" ${h.ready === false ? "style='opacity:.6'" : ""}><span class="ol">${esc(h.name)}${h.ready === false ? " · needs setup" : ""}<span class="od">${esc(h.ready === false ? (h.setup || "") : (h.tagline || h.description || ""))}</span></span>${h.id === cur ? `<span class="on">${ICON.check}</span>` : ""}</button>`).join("");
   }).join("")}</div><div class="pf"><button class="opt" id="hManage">${ICON.plus}<span class="ol">Add or manage agents</span></button></div>`;
   const p = openPop(anchor, html, {width: 380});

@@ -833,7 +833,7 @@ class Session:
                 raise ValueError(f"{self.harness['name']} cannot run yet. {self.harness.get('setup') or ''}".strip())
             self.kind = kind if kind in HR.MODES else self.harness.get("mode", "code")
             if self.harness["type"] in ("acp", "pi"):
-                if self.harness.get("unsupported"):        # Codex, OpenCode in the packaged app
+                if self.harness.get("unsupported"):        # Claude Code, or the app's own npx/uvx is missing
                     raise ValueError(self.harness["unsupported"])
                 if not self.harness.get("available"):
                     raise ValueError(f"{self.harness['name']} is not installed on this computer. "

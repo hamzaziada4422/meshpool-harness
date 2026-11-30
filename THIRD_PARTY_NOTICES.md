@@ -25,6 +25,16 @@ meshpool desktop bundles the open-source software below. Each component stays un
 | OpenAI Codex CLI 0.171.0 (openai/codex), Copyright 2025 OpenAI: its base instructions and its `exec_command` tool definition and result format, as captured from one of its requests (`docs/results/codex171-request`), used by meshpool's "c171" harness profile, the default for code chats (`app/defaults/engines/codex/prompt-171.md`, `app/meshpool_harness/core/tools.py`); modified by meshpool (see the NOTICE comment in `prompt-171.md`) | Apache-2.0 | https://github.com/openai/codex |
 | OpenAI Codex CLI (openai/codex), Copyright 2025 OpenAI: the idea of its macOS Seatbelt sandbox (writable folders listed, network off by a switch; meshpool's profile allows by default and denies writes, while Codex's denies by default) and its `shell_environment_policy` default excludes (drop variables named like KEY, SECRET, TOKEN unless allowed) were followed in `app/meshpool_harness/core/sandbox.py` and `config.py` (`scrub_env`); the code is written anew in Python, no Codex source is copied | Apache-2.0 | https://github.com/openai/codex |
 
+## Agents downloaded on first use
+
+These are not inside the app. The first message to one of these agents downloads its pinned version from the public registry with the app's own uv or Node.js, and it runs unmodified.
+
+| Component | License | How it is run | Source |
+|---|---|---|---|
+| OpenHands CLI 1.16.0 (`openhands` on PyPI) and the OpenHands SDK it pins (`openhands-sdk`, `openhands-tools`, `openhands-workspace` 1.21.0 and 1.11.1), All Hands AI and the OpenHands contributors | MIT | the OpenHands engine meshpool runs for long coding tasks: downloaded on first use with uvx, pinned version (`uvx --exclude-newer 2026-11-14 --from openhands==1.16.0`), started by `app/meshpool_harness/harnesses/openhands_launch.py` | https://github.com/OpenHands/OpenHands-CLI and https://github.com/OpenHands/software-agent-sdk |
+| Codex ACP adapter 2.6.0 (`@agentclientprotocol/codex-acp`), with OpenAI Codex | Apache-2.0 | downloaded on first use with npx, pinned version | https://github.com/agentclientprotocol/codex-acp and https://github.com/openai/codex |
+| OpenCode 1.19.5 (`opencode-ai`), the opencode authors | MIT | downloaded on first use with npx, pinned version | https://github.com/sst/opencode |
+
 ## Bundled content (icons and skills)
 
 | Component | License | Source |
@@ -58,6 +68,8 @@ meshpool desktop bundles the open-source software below. Each component stays un
 | OpenAI Codex CLI sign-in (`auth.json`, token refresh, public client id) | Apache-2.0 | Sign in with ChatGPT (`app/meshpool_harness/core/chatgpt.py`, `core/chatgpt_relay.py`): reads the file `codex login` writes and refreshes it the way Codex does; no code copied |
 | OpenHands software agent SDK, `openhands/sdk/utils/truncate.py` | MIT | Long tool output keeps its head and tail and is saved to a file whose path the model sees (`app/meshpool_harness/core/tools.py`, `Workspace._cap`); no code copied |
 | Visual Studio Code, shell environment resolution (`src/vs/platform/shell/node/shellEnv.ts`, Microsoft) | MIT | Reading the login shell's environment once for MCP servers, with a recursion guard (`login_shell_env` in `agent/mcp.py`); re-implemented, not copied |
+| OpenHands SDK 1.21.0 (`openhands-sdk`, OpenHands contributors), its stuck detector (`conversation/stuck_detector.py`: the same action and observation, the same action failing, two actions taking turns) | MIT | Refusing a web, MCP or sub-agent call that repeats one of those patterns, in meshpool's own agent loop (`_stuck_cycle` in `app/meshpool_harness/agent/core.py`); re-implemented, not copied |
+| OpenHands SDK 1.21.0 (`openhands-sdk`, OpenHands contributors), its rolling summarizing condenser (`context/condenser/llm_summarizing_condenser.py` and `prompts/summarizing_prompt.j2`: each summary written from the previous one, the state it tracks, retrying on a smaller input) | MIT | How a long task's handoff note rolls forward across compactions (`app/meshpool_harness/agent/compaction.py`); re-implemented, not copied |
 
 ## Python packages
 
