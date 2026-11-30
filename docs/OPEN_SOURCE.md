@@ -40,8 +40,14 @@ Every licence text ships with the component it belongs to. The full list, with v
 
 ## OpenHands (All Hands AI and the OpenHands contributors, MIT)
 
-- **Design followed.** meshpool's own agent adopts two of OpenHands' ideas for long tasks, both on automatically. Its stuck patterns stop a web, MCP or sub-agent call that keeps repeating, failing the same way, or taking turns with another call with the same results. Its summarizing condenser inspired handoff notes whose facts roll forward across summaries, so the plan, the files changed and the errors from the first steps stay. The rolling model summary is off until it is measured. The way long tool output keeps its head and tail and is saved to a file also follows OpenHands (`core/tools.py`).
-- **Run as an engine.** meshpool can run the OpenHands engine for long coding tasks, installed on first use at a pinned version (`harnesses/openhands_launch.py`). In a measurement on 14 multi-file and refactoring tasks it solved 13 against 10 for meshpool's own coding agent, at 1.82 times the cost per solved task. Auto does not use it, and the app does not offer it yet. The numbers are in [docs/results/2026-11-30-openhands-engine.md](results/2026-11-30-openhands-engine.md).
+- **Design followed.** OpenHands' long-task layer is part of meshpool's own agent, on automatically:
+  - **Stuck detection.** A call that keeps repeating, fails the same way, or takes turns with another call with the same results is stopped with the reason, so the agent changes course.
+  - **Rolling summaries.** As a long session is summarised, the plan, the files changed and the errors from the first steps carry forward, and from the second summary on each note builds on the one before it.
+  - **Finish critic.** On a long code task the agent is sent back once when it says it is done but changed nothing that was asked for, or changed code after its last test run (`agent/critic.py`, after OpenHands' critics).
+  - **Task tracker.** Each step of the plan can carry a note that stays in view as the agent works (`agent/planning.py`).
+  - **Requirement check.** Before a long task ends, the agent re-reads the request and checks each requirement against its work.
+  - **Long output.** Long tool output keeps its head and tail and is saved to a file (`core/tools.py`).
+- **Run as an engine.** meshpool can run the OpenHands engine for long coding tasks, installed on first use at a pinned version (`harnesses/openhands_launch.py`). In a measurement on 14 multi-file and refactoring tasks it solved 13 against 10 for meshpool's own coding agent, at 1.82 times the cost per solved task. Its long-task layer now runs inside meshpool's own agent at meshpool's cost, so the separate engine stays out of Auto and the app menus. The numbers are in [docs/results/2026-11-30-openhands-engine.md](results/2026-11-30-openhands-engine.md).
 - **Built on top.** meshpool's approvals, Stop, Undo, cost ledger and per-chat settings apply to the OpenHands engine like any other agent.
 
 ## Claude Code formats
