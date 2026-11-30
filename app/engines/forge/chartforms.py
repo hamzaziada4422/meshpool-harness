@@ -540,6 +540,16 @@ class Plan:
         self.ends: dict = {}   # category -> arrows that already end or start there
 
 
+def _years(cats: list, j0: int, j1: int) -> float:
+    """The periods a CAGR runs over: the years between two year labels ("2025" to "2032" is 7, also with only those
+    two columns drawn; p3 battery: "+207% p.a." for 410 to 1,260 over 2025 to 2032), else the columns between."""
+    m0 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j0])) if j0 < len(cats) else None
+    m1 = re.fullmatch(r"\s*(?:FY|CY)?\s*((?:19|20)\d\d)\s*[AEFPB]?\s*", str(cats[j1])) if j1 < len(cats) else None
+    if m0 and m1 and int(m1.group(1)) > int(m0.group(1)):
+        return float(int(m1.group(1)) - int(m0.group(1)))
+    return float(j1 - j0)
+
+
 def cagr_label(g: float, style: str, dec: int) -> str:
     pct = g * 100
     sign = "+" if pct >= 0 else "−"
@@ -648,7 +658,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         if not a or not b or a <= 0 or b <= 0:
             P.notes.append("a CAGR needs positive values at both ends")
             continue
-        g = (b / a) ** (1 / (j1 - j0)) - 1
+        g = (b / a) ** (1 / _years(cats, j0, j1)) - 1
         st = str(sp.get("style") or ("arrow" if style == "focus" else "elbow")).lower()
         st = "arrow" if st in ("arrow", "straight", "diagonal") else "elbow"
         dec = sp.get("decimals")

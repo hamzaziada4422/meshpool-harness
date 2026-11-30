@@ -2348,6 +2348,9 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         sized = SZ.slide_checks(slides, sizing_on, bands_on)    # bands that nest, sums that hold (P34 on the file)
         for n, msgs in sized.items():
             fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P34]")] + [f"[sizing] {m}" for m in msgs]
+        from engines.forge import quantifiers as QT             # "most", "half" in a title hold for its chart (P35)
+        for n, msgs in QT.slide_checks(slides).items():
+            fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P35]")] + [f"[claim] {m}" for m in msgs]
         if os.environ.get("MH_TABLE_PRICE_CHECK") == "1":      # opt in: option rows must imply one share price
             for n, msgs in table_checks(slides).items():
                 fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
@@ -2406,6 +2409,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
     from engines.forge import grounded as GR
     grounded_log: list[str] = []
     illustrative: list[int] = []                  # slides whose figures nothing gives (a deck with no source file)
+    illus_some: list[int] = []                    # ... of those, the slides where only some figures are unsourced
 
     def tidy():
         """What the brief did not ask for never reaches the page: a "Preliminary" or "Draft" stamp the brief does not
@@ -2416,9 +2420,19 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             grounded_log[:] = GR.ground(slides, GR.sources(brief, facts), GR.request_of(brief), _today())
         except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
             grounded_log[:] = [f"grounding skipped: {type(e).__name__}"]
+        try:                                  # a unit no source gives, and callouts that restate the request,
+            from engines.forge import units as UN  # come off before drawing (units.py, p3 battery: "GBP m" on a
+            words = UN.user_words()           # bridge the user gave without units, "5 milestones" as a big number)
+            grounded_log.extend(UN.drop_invented_units(slides, GR.request_of(brief), GR.sources(brief, facts),
+                                                       words, facts))
+            grounded_log.extend(UN.drop_filler_stats(slides, GR.request_of(brief) + "\n" + words))
+        except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
+            grounded_log.append(f"unit check skipped: {type(e).__name__}")
         if not GR.has_sources(brief):         # no source file: a figure nothing gives is labelled illustrative
             try:
-                illustrative[:] = GR.label_unsourced(slides, GR.sources(brief, facts), GR.request_of(brief), _today())
+                illus_some.clear()
+                illustrative[:] = GR.label_unsourced(slides, GR.sources(brief, facts), GR.request_of(brief), _today(),
+                                                     mixed=illus_some)
             except Exception as e:  # noqa: BLE001 - P29 after rendering still flags what is left
                 grounded_log.append(f"illustrative labels skipped: {type(e).__name__}")
         try:
@@ -2569,9 +2583,14 @@ slide JSON.
         # when only slide 2 was to become a Gantt (p3 battery)
         is_fixed = lambda i: fixed_(i) or i not in asked_  # noqa: E731
         user_revise({int(k): str(v) for k, v in revise.items()})
-    pre = SZ.slide_checks(slides, sizing_on, bands_on) if not start or revise else {}
+    pre = {n: [f"[sizing] {m}" for m in v] for n, v in
+           (SZ.slide_checks(slides, sizing_on, bands_on) if not start or revise else {}).items()}
+    from engines.forge import quantifiers as QT              # a title's "most" or "half" against its own chart
+    for n, v in (QT.slide_checks(slides) if not start or revise else {}).items():
+        if not is_fixed(n - 1):
+            pre.setdefault(n, []).extend(f"[claim] {m}" for m in v)
     if pre:                                                  # checked on the spec before anything is drawn: the
-        repair({n: [f"[sizing] {m}" for m in v] for n, v in pre.items()}, "sizing")   # writer gets the exact error
+        repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
     best = None                                              # (score, round, slides): a repair round can make the deck
@@ -2854,7 +2873,9 @@ slide JSON.
     (out / "facts.json").write_text(json.dumps(facts + [f for v in verify_calcs(slides, facts, rules)[0].values()
                                                          for f in v], indent=1))
     res.pop("measurement", None)
-    (out / "qa.json").write_text(json.dumps(dict(res, rounds=rounds, unresolved=left), indent=1, default=str))
+    (out / "qa.json").write_text(json.dumps(dict(res, rounds=rounds, unresolved=left,   # what the renderer could not
+                                                 render_errors=list((r or {}).get("errors") or [])),   # draw, kept:
+                                            indent=1, default=str))   # p3 battery lost why a chart became words
     (out / "clarity.json").write_text(json.dumps(clear, indent=1, default=str))
     verdict = review_verdict(reviews)
     panel = panel_report(sb, deck_hist, panel_final, research_log, panel_on, insert)
@@ -2872,7 +2893,7 @@ slide JSON.
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel,
-            "slides": len(slides), "design": dz, "illustrative": list(illustrative), "sizing": sizing_method,
+            "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),
             "content_failed": [f"slide {c['node']} ({c['title']}): the model's answer could not be used, so it is a "
