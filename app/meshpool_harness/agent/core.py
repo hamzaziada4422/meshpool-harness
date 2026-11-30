@@ -289,6 +289,7 @@ def _trim_codex(text: str) -> str:
 
 T.SCHEMAS.setdefault("ask_user", ASK.SCHEMA)
 from meshpool_harness.agent import planning as _PLAN  # noqa: E402
+from meshpool_harness.agent import critic as _CRITIC  # noqa: E402
 from meshpool_harness.hrouter import packs as _PACKS  # noqa: E402  language packs: the diagnostics tool
 T.SCHEMAS.setdefault("diagnostics", _PACKS.SCHEMA)
 T.SCHEMAS.setdefault("find_skill", T._fn(
@@ -433,7 +434,8 @@ T.SCHEMAS.setdefault("todo_write", T._fn(
     "todo_write", "Keep a short plan for multi-step work. Send the whole list each time with each item's status. "
     "The user sees it as a checklist.",
     {"items": {"type": "array", "items": {"type": "object", "properties": {
-        "content": T.S, "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]}},
+        "content": T.S, "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
+        "notes": T.S},
         "required": ["content", "status"]}}}, ["items"]))
 T.SCHEMAS.setdefault("office_task", T._fn(
     "office_task", "Hand a document job to Meshpool's office engines and get the finished file back. Use it for "
@@ -5152,6 +5154,23 @@ class Agent:
                             if fb:
                                 self.messages.append({"role": "user", "content": fb})
                                 continue
+                    if (route is not None and route.family == "code" and not self.plan and not tools_off
+                            and not self._pace_wrapped and not g.get("critic_nudged") and self._turn_ask_is_own(g)
+                            and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
+                            and _CRITIC.enabled(self._plan_needed)):
+                        # OpenHands' finish critics, rule-based and once per turn: no change after a request for one,
+                        # or source edited after the last test run (agent/critic.py). No model call.
+                        g["critic_nudged"] = True
+                        try:
+                            from meshpool_harness.agent import grader as GR
+                            changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
+                            why = _CRITIC.verdict(getattr(self, "_asked_text", ""), changed,
+                                                  self.ws.commands[g.get("cmds0", 0):], self.ws.edits, _is_test_cmd)
+                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
+                            why = ""
+                        if why:
+                            self.messages.append({"role": "user", "content": why})
+                            continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
                     if (V3 or self._plan_needed) and left and self._todo_touched and not g["todo_nudged"] \
                             and not self.plan and not cx:
@@ -8871,7 +8890,8 @@ class Agent:
                                type="plan", entries=items))
                 out = "Plan updated"
             elif name == "todo_write":
-                items = [{"content": str(i.get("content", "")), "status": i.get("status", "pending")}
+                items = [{"content": str(i.get("content", "")), "status": i.get("status", "pending"),
+                          **({"notes": str(i["notes"])[:300]} if i.get("notes") else {})}
                          for i in args.get("items") or [] if isinstance(i, dict)]
                 self._todos, self._todo_touched = items, True
                 self.emit(dict(_PLAN.state(items) or {"items": [], "current": 0, "total": 0, "done": 0},
