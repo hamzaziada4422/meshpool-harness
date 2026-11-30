@@ -88,11 +88,12 @@ CLASSIC = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]
 FOCUS = [TC.ACCENT_1, TC.ACCENT_6, TC.ACCENT_5, TC.BACKGROUND_2]
 SLICE = [TC.ACCENT_1, TC.ACCENT_6, TC.ACCENT_5, TC.TEXT_2, TC.ACCENT_4, TC.ACCENT_2]
 DARK = {TC.TEXT_1, TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_6}   # white text reads on these
-STYLE = {"name": None}     # deck default chart style (render(chart_style=...)); None: "classic"
+STYLE = {"name": None}     # deck default chart style (or FORGE_CHART_STYLE=focus); None: "classic"
 
 
 def style_of(c: dict) -> str:
-    s = str(c.get("style") or STYLE["name"] or "classic").strip().lower()
+    import os
+    s = str(c.get("style") or STYLE["name"] or os.environ.get("FORGE_CHART_STYLE") or "classic").strip().lower()
     return "focus" if s in ("focus", "think-cell", "thinkcell", "tc") else "classic"
 
 
@@ -947,6 +948,9 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     stacked = kind in STACKED
     nser = len(series)
     totals_on = (stacked and nser >= 2 and c.get("totals", True) is not False) or (stacked and c.get("totals"))
+    if kind in PCT and c.get("totals") is None and all(
+            abs(sum(_num(se["values"][j]) or 0 for se in series) - 100) < 0.6 for j in range(len(cats))):
+        totals_on = False                                  # the values are already shares: "100" says nothing
     # label size from the bar slot (14 pt in the focus style when the labels fit)
     slot = ((w if not horizontal else 3.0) / max(1, len(cats))) * (0.62 if not horizontal else 1.0)
     texts = [fmt_num(v, dec, usfx) for v in allv[:60]]
@@ -1236,6 +1240,8 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
     colors = {}
     for k_, j in enumerate(order):
         colors[j] = SLICE[k_ % len(SLICE)]
+    if isinstance(c.get("_colors"), list) and len(c["_colors"]) >= len(cats):   # a layout's own legend swatches
+        colors = {j: c["_colors"][j] for j in range(len(cats))}
     for j in range(len(cats)):
         pt = ser.points[j]
         pt.format.fill.solid()
@@ -1547,7 +1553,9 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
         tb = R._box(sl, x, yy - 0.12, ax_w - 0.08, 0.24, f"ov_MekkoTickLabel{len(sl.shapes)}", MSO_ANCHOR.MIDDLE)
         tb.text_frame.word_wrap = False
         R._write(tb, [{"text": lab, "size": small, "numbers": False, "align": PP_ALIGN.RIGHT, "color": TC.TEXT_1}])
+        ctx.track(n, lab, prov)                              # the scale of the chart's own data
     cx_ = pl
+    labels = []                                            # where segment labels sit (the average line skips them)
     for j in range(k):
         cw = pw * xs[j] / sx
         acc = 0.0
@@ -1567,6 +1575,9 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
                                      "align": PP_ALIGN.CENTER}], ctx, n, (cx_, y1, cw, sh_), MSO_ANCHOR.MIDDLE)
                 shp.text_frame.word_wrap = False
                 ctx.track(n, text, prov)
+                tw_ = _txt_w(text, small) + 0.2
+                labels.append((cx_ + cw / 2 - tw_ / 2, y1 + sh_ / 2 - _lh(small) / 2 - 0.03,
+                               cx_ + cw / 2 + tw_ / 2, y1 + sh_ / 2 + _lh(small) / 2 + 0.03))
             acc += seg if not unit_axis else v
         # the column's total above it, its name under it
         ctop = pt_ + ph * (1 - (1.0 if not unit_axis else tots[j] / hmax))
@@ -1577,15 +1588,25 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
         R._write(tb, [{"text": ttext, "size": lsize, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}])
         ctx.track(n, ttext, prov)
         nb = R._box(sl, cx_, pt_ + ph + 0.04, cw, name_h - 0.04, f"ov_MekkoName{j + 1}", MSO_ANCHOR.TOP)
-        R._write(nb, [{"text": cats[j], "size": small if _txt_w(cats[j], lsize) > cw else lsize, "numbers": False,
-                       "align": PP_ALIGN.CENTER, "line_spacing": 1.0}])
+        nbl = [{"text": cats[j], "size": small if _txt_w(cats[j], lsize) > cw else lsize, "numbers": False,
+                "align": PP_ALIGN.CENTER, "line_spacing": 1.0}]
         if unit_axis:                                     # the width basis under the name (units produced)
+            nbl.append({"text": fmt_num(xs[j], xdec, ""), "size": small, "numbers": False, "color": TC.ACCENT_6,
+                        "align": PP_ALIGN.CENTER, "line_spacing": 1.0})
             ctx.track(n, fmt_num(xs[j], xdec, ""), prov)
+        R._write(nb, nbl)
         cx_ += cw
     _line(sl, pl, pt_ + ph, pl + pw, pt_ + ph, "ov_MekkoBase", TC.TEXT_1, 0.75)
     if avg is not None:
         ya = pt_ + ph * (1 - avg / hmax)
-        _line(sl, pl, ya, pl + pw + 0.05, ya, "ov_MekkoAverage", TC.TEXT_1, 0.75, "dash")
+        cur, runs = pl, []
+        for a_, _, b_, _ in sorted(r_ for r_ in labels if r_[1] <= ya <= r_[3]):
+            if a_ > cur + 0.05:
+                runs.append((cur, a_))
+            cur = max(cur, b_)
+        runs.append((cur, pl + pw + 0.05))
+        for k_, (a_, b_) in enumerate(runs):              # broken around the segment labels it would cross
+            _line(sl, a_, ya, b_, ya, "ov_MekkoAverage" + (str(k_ + 1) if k_ else ""), TC.TEXT_1, 0.75, "dash")
         mk = R._fill(sl, pl + pw + 0.06, ya - 0.07, 0.12, 0.14, TC.TEXT_1, "ov_MekkoAverageMark",
                      MSO_SHAPE.ISOSCELES_TRIANGLE)
         mk.rotation = 270

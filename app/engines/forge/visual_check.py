@@ -19,8 +19,9 @@ P24 also fails a row of a grid or table left blank under a column the other rows
 P30 source lines name the real source, once: no "the project fact base", "dossier" or fact ids in a source line or
     footnote, and no footnote that only repeats the source line.
 P31 decorations, brackets and heads keep clear of the content: a pointer chevron squeezed against a panel, a
-    difference bracket or its head within 0.1 in of a value label, a column head that wraps up into the section
-    number or over the title rule.
+    difference bracket's or CAGR arrow's pill within 0.1 in of a value label or a stack total (its lines and heads
+    within 0.03 in: think-cell ends the legs 0.04 in above the label they point at; a line is checked along its
+    path, not its bounding box), a column head that wraps up into the section number or over the title rule.
 P32 a two-column cover (title left, sections or figures right) spans at least 60% of its field.
 P29 (nothing invented: a number, date or name the sources and the request do not give) is in grounded.py.
 
@@ -480,6 +481,21 @@ def _labels(gf) -> list[tuple]:
     return out
 
 
+def _legend_rect(gf):
+    """A chart legend placed at a fixed spot (the forge's annotated charts): (x0, y0, x1, y1, "the legend")."""
+    try:
+        ml = gf.chart._chartSpace.find(".//c:legend/c:layout/c:manualLayout", C_NS)
+    except Exception:  # noqa: BLE001
+        return None
+    if ml is None:
+        return None
+    fx, fy, fw, fh = (_float(ml, f"c:{k}", C_NS) for k in ("x", "y", "w", "h"))
+    if None in (fx, fy, fw, fh):
+        return None
+    x, y, w, h = gf.left / EMU, gf.top / EMU, gf.width / EMU, gf.height / EMU
+    return (x + w * fx, y + h * fy, x + w * (fx + fw), y + h * (fy + fh), "the legend")
+
+
 def _p31(n, sl, out, faces):
     bad = []
     content = _content(sl)
@@ -493,6 +509,8 @@ def _p31(n, sl, out, faces):
                 ("the chart" if getattr(hit, "has_chart", False) and hit.has_chart else hit.name)
             bad.append(f"the decoration {sh.name} sits on or against '{what}'")
     labels = [lb for gf in sl.shapes if getattr(gf, "has_chart", False) and gf.has_chart for lb in _labels(gf)]
+    labels += [lg for gf in sl.shapes if getattr(gf, "has_chart", False) and gf.has_chart     # a fixed legend
+               for lg in [_legend_rect(gf)] if lg is not None]
     labels += [(*_extent(sh, faces), sh.text_frame.text.strip()) for sh in sl.shapes      # stack totals and other
                if (sh.name or "").startswith(("ov_StackTotal", "ov_AreaLabel")) and sh.has_text_frame   # drawn labels
                and _extent(sh, faces) is not None]

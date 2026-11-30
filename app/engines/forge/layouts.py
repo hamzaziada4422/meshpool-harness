@@ -135,7 +135,8 @@ def _slot_value(v):
 # A layout's chart slot draws the form its design shows: the donut and pie layouts were drawn as clustered columns
 # (layouts.json marks every chart slot "col"). The kind is the layout's, whatever the slot's chart says; a layout that
 # pairs the chart with its own legend rows draws no chart legend.
-SLOT_CHART = {"12ed48": {"kind": "doughnut", "legend": False}, "a31663": {"kind": "pie"}}
+SLOT_CHART = {"12ed48": {"kind": "doughnut", "legend": False, "_colors": ["accent1", "accent5", "tx1"]},
+              "a31663": {"kind": "pie"}}       # the donut's slices take the colours of the layout's legend swatches
 _CK = {"col": "column", "bar": "bar", "line": "line", "pie": "pie", "doughnut": "doughnut"}
 
 
@@ -144,6 +145,8 @@ def slot_chart(lay: dict, o: dict, val: dict) -> dict:
     c = dict(val)
     fixed = SLOT_CHART.get(lay.get("id"), {})
     c.update(fixed)
+    if fixed.get("_colors"):
+        c["_colors"] = [ROLE[k] for k in fixed["_colors"]]
     if not fixed:
         c.setdefault("kind", _CK.get(o.get("ck", "col"), "column"))
     return c

@@ -231,7 +231,8 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
             rn, cyn = rs[j + 1], bottom - rs[j + 1]
             if abs(aim - cyn) < rn:                       # inside the next circle's height: start past its edge
                 half = max(half, math.sqrt(max(0.0, rn * rn - (aim - cyn) ** 2)) + 0.12)
-        sx = cx + max(0.06, half - 0.14) if j + 1 < k else cx + r * 0.45
+        inner_lab = R._need_w(P._plain(t.get("label") or "") if (t := ts[j]) else "", R.bump(14), True)
+        sx = cx + max(0.06, half - 0.14) if j + 1 < k else cx + max(r * 0.45, min(r * 0.8, inner_lab / 2 + 0.12))
         dot = P._shape(sl, MSO_SHAPE.OVAL, sx - 0.035, aim - 0.035, 0.07, 0.07, f"ov_SizingDot{i}_{j + 1}",
                        fill=TC.TEXT_1)
         dot.name = f"ov_SizingDot{i}_{j + 1}"

@@ -1069,6 +1069,9 @@ def _bubble_drawn(ctx, sl, n, c, x, y, w, h):
         ser.format.line.fill.background()
         ser.marker.style = XL_MARKER_STYLE.CIRCLE
         ser.marker.size = max(4, int(round(dmax * 72)))
+        ser.marker.format.fill.solid()                       # the series' marker colour (LibreOffice reads it,
+        ser.marker.format.fill.fore_color.theme_color = TC.TEXT_2   # not the points' own)
+        ser.marker.format.line.color.theme_color = TC.BACKGROUND_1
     for i, p in enumerate(pts):
         pt = ser.points[i]
         col = TC.ACCENT_1 if p.get("focus") else (TC.ACCENT_5 if p.get("muted") else TC.TEXT_2)
@@ -1210,7 +1213,8 @@ def _bubble_drawn(ctx, sl, n, c, x, y, w, h):
         lay_.append(mlx)
         occupied.append((bx, by, lw, lh))
     if c.get("x_title"):                                   # below the chart frame, not laid over it
-        _write(_box(sl, x + w - 3.2, y + h_frame + 0.02, 3.2, 0.26, "XTitle"),
+        xl_ = max([colx24(i) for i in range(COLS) if colx24(i) <= x + w - 3.2] or [x])    # on the grid (P7)
+        _write(_box(sl, xl_, y + h_frame + 0.02, x + w - xl_, 0.26, "XTitle"),
                [{"text": c["x_title"], "size": tick, "numbers": False, "align": PP_ALIGN.RIGHT}])
     data = "; ".join(f"{p.get('label') or 'point'}: x={p['x']}, y={p['y']}, size={p.get('size', 1)}" for p in pts)
     _alt(gf, f"Bubble chart. {data}"[:900])

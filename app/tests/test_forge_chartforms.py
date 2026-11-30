@@ -149,6 +149,11 @@ def test_layouts_donut_and_pie_slots_draw_their_form(tmp_path):
         charts = [sh for sh in prs.slides[0].shapes if getattr(sh, "has_chart", False) and sh.has_chart]
         assert charts and f"<c:{tag}>" in _xml(charts[0]), lid
         assert "<c:barChart>" not in _xml(charts[0])
+        if lid == "12ed48":                                # slices in the colours of the layout's legend swatches
+            from pptx.enum.dml import MSO_THEME_COLOR as TC
+            pts = charts[0].chart.plots[0].series[0].points
+            assert [pts[j].format.fill.fore_color.theme_color for j in range(3)] == [TC.ACCENT_1, TC.ACCENT_5,
+                                                                                    TC.TEXT_1]
 
 
 def test_bubble_ticks_are_round_numbers_lying_flat(tmp_path):
