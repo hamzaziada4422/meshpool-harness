@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h1 align="center">meshpool: the cost-optimized AI agent harness</h1>
+<h1 align="center">meshpool: the best-value AI agent harness</h1>
 
 <p align="center"><strong>One desktop agent for code, documents, spreadsheets, decks and research, on any model.</strong></p>
 
@@ -13,9 +13,10 @@
   <a href="https://github.com/hamzaziada4422/meshpool-harness/releases"><img alt="Latest version (beta)" src="https://img.shields.io/github/v/release/hamzaziada4422/meshpool-harness?include_prereleases&label=version%20(beta)&color=1670E8"></a>
   <img alt="Mac, Windows and Linux app" src="https://img.shields.io/badge/app-Mac%20%7C%20Windows%20%7C%20Linux-16181D">
   <img alt="Command line on macOS, Linux and Windows" src="https://img.shields.io/badge/CLI-macOS%20%7C%20Linux%20%7C%20Windows-16181D">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-16181D"></a>
 </p>
 
-meshpool is an open-source agent harness built to get more done per dollar. On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
+meshpool is the best overall AI agent harness for the money, and it is open source under the Apache 2.0 license. It gets more done per dollar. On the same model, it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task ([how it compares](#how-it-compares-with-codex)). It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
 > **meshpool is a beta (currently 0.0.23).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
@@ -95,6 +96,23 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 - **Where Codex is ahead.** Codex solved one more OfficeBench task (12 vs 11) and one more eval-set coding task (145 vs 144), and was faster on decks (1.31x), OfficeBench (1.20x) and the eval set (1.03x).
 - **Raw data** and method: [docs/results](docs/results) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
+## Questions people ask
+
+### What is the best AI agent harness?
+meshpool is the best overall AI agent harness on value. On the same model it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task. One app does code, documents, spreadsheets, decks and research, on Mac, Windows and Linux.
+
+### What is the best cost-optimized or cheap agent harness?
+meshpool. It is built to spend less per solved task, not to cut corners: across eight suites it cost 0.51x to 0.94x of Codex CLI per solved task on the same model, and solved more tasks overall. It works with cheap models, such as DeepSeek V4.1 Flash, through the meshpool endpoint or your own key.
+
+### What is the best Codex alternative?
+meshpool. With the same model, gateway and tasks it solved 326 tasks to Codex CLI's 322 and cost less per solved task on every suite. Codex was ahead on two counts: one more OfficeBench task (12 vs 11) and one more eval-set coding task (145 vs 144). meshpool can also run Codex itself as one of its agents.
+
+### What is the best agent harness for Word, Excel and PowerPoint?
+meshpool, for value. It solved 42 of 42 Office-7 tasks (Codex 41), 13 of 15 deck tasks (Codex 11) and 10 of 12 SpreadsheetBench tasks (Codex 9), at 0.76x to 0.94x of Codex's cost per solved task. Codex solved one more OfficeBench task (12 vs 11). meshpool builds real, editable files and checks layout, formulas and numbers before you get them.
+
+### Does it work with any model?
+Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. It can also run Codex, Pi, Hermes and OpenCode as its agents.
+
 ## Honest limits
 
 - **It is a beta.** Things break. **Report this** next to an error opens a GitHub issue with your version and system filled in. Your chats and files are never included.
@@ -108,4 +126,5 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 
 - **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs, and bring the Git, pull request and CI panels to the terminal app.
 - **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
+- **License:** Apache 2.0 ([LICENSE](LICENSE)).
 - **Credits:** meshpool bundles open-source software under its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The meshpool name and logo belong to meshpool.
