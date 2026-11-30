@@ -114,6 +114,8 @@ def test_C_23_requirements_cover_imports():
                 continue
             if p.name == "lo_worker.py":                      # runs in LibreOffice's own Python (uno), not meshpool's
                 continue
+            if p.name == "openhands_launch.py":               # runs in OpenHands' own Python (uvx), not meshpool's
+                continue
             try:
                 tree = ast.parse(p.read_text(encoding="utf-8"))
             except (SyntaxError, UnicodeDecodeError):
