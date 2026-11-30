@@ -28,8 +28,9 @@ def has_dash(text: str) -> bool:
     return DASH in str(text or "")
 
 
-def _plain(seg: str) -> str:
-    """One stretch of prose (no code): its em dashes in words."""
+def _plain(seg: str, mid: bool = False) -> str:
+    """One stretch of prose (no code): its em dashes in words. mid: the stretch follows inline code on its line, so
+    its start is not a line start ("`deck.pptx` — one slide" keeps its comma: the re-run read "`deck.pptx`one slide")."""
     if DASH not in seg:
         return seg
     seg = re.sub(r"(?<=\d)\s*" + DASH + r"\s*(?=\d)", "-", seg)                 # 5—6 -> 5-6
@@ -56,7 +57,7 @@ def _plain(seg: str) -> str:
     seg = re.sub(r"[ \t]*" + DASH + r"[ \t]*", ", ", seg)
     seg = re.sub(r",\s*,", ",", seg)
     seg = re.sub(r",\s*([.:;!?])", r"\1", seg)
-    seg = re.sub(r"(^|\n)([ \t]*), ", r"\1\2", seg)                              # never a line that starts ", "
+    seg = re.sub(r"(\n)([ \t]*), " if mid else r"(^|\n)([ \t]*), ", r"\1\2", seg)   # never a line that starts ", "
     seg = re.sub(r"\.\.(?!\.)", ".", seg)
     return seg
 
@@ -64,11 +65,13 @@ def _plain(seg: str) -> str:
 def _prose(text: str) -> str:
     """The text with its inline code spans kept as they are."""
     out, at = [], 0
+    mid = False
     for m in _INLINE.finditer(text):
-        out.append(_plain(text[at:m.start()]))
+        out.append(_plain(text[at:m.start()], mid))
         out.append(m.group(0))
         at = m.end()
-    out.append(_plain(text[at:]))
+        mid = True
+    out.append(_plain(text[at:], mid))
     return "".join(out)
 
 

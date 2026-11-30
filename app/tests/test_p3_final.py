@@ -154,3 +154,15 @@ def test_the_offer_is_dropped_above_the_looks_checked_line(env):
     out = a._without_trailing_offer(reply + "\n\n" + line, {"msg0": 0})
     assert out.endswith(line) and "unless you want" not in out and "a real overlap to fix." in out, out
     assert "unless you want" not in a.messages[-1]["content"]
+
+
+def test_the_rerun_endings():
+    """The re-run (r6, item 1): turn 2's whole reply was "I'll have the slides engine rebuild the slide, no gray
+    anywhere, and a stronger funnel." with no call; turn 1 ended "I can clean that single character if you want";
+    and "`deck.pptx` — one slide" was shown as "`deck.pptx`one slide"."""
+    assert core._announces_action("I'll have the slides engine rebuild the slide, no gray anywhere, and a stronger "
+                                  "funnel.")
+    assert core.offers_instead("One cosmetic item remains. I can clean that single character if you want.")
+    assert RT.dashless("**File:** `Egypt.pptx` — one slide, in your folder.") == \
+        "**File:** `Egypt.pptx`, one slide, in your folder."
+    assert RT.dashless("— a line") == "a line"

@@ -1560,7 +1560,7 @@ _OFFER_RX = re.compile(
     r"|\b(?:want|would you like|do you want|should|shall)\b[^.?!\n]{0,40}?\b(?:me to|I)\b[^?!\n]{0,120}\?"
     r"|\b(?:tell|let|give|send) me\b[^.!?\n]{0,140}?\b(?:and|so|then) I(?:'ll|\u2019ll| will| can| could)\b"
     r"|\bI (?:can|could) (?:also )?(?:change|adjust|redo|re-?do|update|add|fix|make|swap|switch|rebuild|resize|"
-    r"redraw|rework|tweak)\b[^.!?\n]{0,100}?\b(?:if you|in a minute|in minutes|should you|whenever you|on request)\b"
+    r"redraw|rework|tweak|clean|cut|drop|remove|shorten|tidy|move|trim|replace|rename)\b[^.!?\n]{0,100}?\b(?:if you|in a minute|in minutes|should you|whenever you|on request)\b"
     r"|\bif you(?:'d|\u2019d| would)? (?:like|want|prefer)\b[^.!?\n]{0,120}?\bI(?:'ll|\u2019ll| will| can| could)\b"
     r"|\b(?:happy|glad) to (?:adjust|change|add|redo|update|make|fix|tweak|rework)\b"
     # p3 battery: replies still ended on offers after the nudge. "one line back and I'll do it"; "When the file tools
@@ -1610,7 +1610,9 @@ _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review
              # slide." ended the first turn with no call and no deck: research and planning verbs are promises too
              r"research|gather|collect|compile|investigate|explore|dig|pull|source|prepare|assemble|analy[sz]e|"
              r"estimate|size|model|sketch|plan|outline|design|lay|map|scope|structure|get|pick|choose|work|query|"
-             r"browse|study|look\s+up|put\s+together|set\s+up)")
+             r"browse|study|look\s+up|put\s+together|set\s+up|"
+             # the re-run: "I'll have the slides engine rebuild the slide, no gray anywhere" was the whole reply
+             r"have\s+(?:the|a|an|it|them|that|this|my)\b)")
 _ACT_PROMISE = re.compile(r"\b(?:I'll|I will|I'm going to|I am going to|let me|next,? I(?:'ll| will)|now I(?:'ll| will))"
                           r"\s+(?:(?:now|first|then|quickly|also|just|next|go ahead and|go and|start by)\s+){0,2}"
                           + _ACT_VERB + r"\b", re.I)
