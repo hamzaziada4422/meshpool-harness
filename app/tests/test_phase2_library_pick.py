@@ -181,3 +181,10 @@ def test_the_check_can_be_turned_off(tmp_path, monkeypatch, off):
     _library(tmp_path, monkeypatch, zz_funnel=_funnel_layout(arrows=True))
     monkeypatch.setenv(off, "0")
     assert LP.prefer([_funnel()])[0]["archetype"] == "library"
+
+
+def test_us_dollar_units_read_as_money():
+    """A live run's market sizing read "56.8 US$bn"."""
+    from engines.forge.diagrams.sizing import money
+    assert money(56.8, "US$bn", 1) == "US$56.8bn" and money(12.4, "$bn", 1) == "$12.4bn"
+    assert money(1900, "EGP bn", 0) == "EGP 1.9tn"

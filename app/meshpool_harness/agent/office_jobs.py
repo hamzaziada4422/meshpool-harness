@@ -524,7 +524,14 @@ def turn_previews(scope: str, since: float) -> list[dict]:
             continue
         if float(idx.get("t") or 0) < since:
             continue
-        out.append({"job": d.name, "deck": idx.get("deck", ""), "slides": idx.get("slides", 0),
+        deck = str(idx.get("deck") or "")
+        if not Path(deck).is_file():                   # moved to the name the user asked for (save_as) since
+            try:
+                deck = next((f for f in json.loads((d / "delivered.json").read_text()).get("files") or []
+                             if str(f).lower().endswith(".pptx")), deck)
+            except (OSError, ValueError):
+                pass
+        out.append({"job": d.name, "deck": deck, "slides": idx.get("slides", 0),
                     "images": [f"{d.name}/preview/{n}" for n in idx.get("images") or []],
                     **({"why": idx["why"]} if idx.get("why") else {})})
     return out

@@ -107,7 +107,7 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
         if len(r.engines) > 1:
             task += f"\n\nYou are step {i + 1} of {len(r.engines)} ({' -> '.join(r.engines)}); do only the {name} part."
         kw = {"files": inputs} if name in ("data", "sheets", "research", "credit") else {}
-        if name == "slides" and (researched or request.lstrip().startswith("[add to deck:")):
+        if name == "slides" and (researched or request.lstrip().startswith(("[add to deck:", "[revise deck:"))):
             kw = {"files": inputs}                   # research facts, or the user's own deck (by its real path)
         if model:                                # the model chosen in settings or in the chat, for every engine
             kw["model"] = model

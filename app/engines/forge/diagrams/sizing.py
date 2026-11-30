@@ -43,13 +43,15 @@ MIN_FRAC = 0.24            # the smallest circle, as a share of the largest's di
 
 
 # ------------------------------------------------------------------ values
-_UNIT = re.compile(r"^\s*([$€£¥]|[A-Z]{3})?\s*(bn|b|mn|mm|m|k|tn|t|thousand|million|billion|trillion)?\s*$", re.I)
+_UNIT = re.compile(r"^\s*([A-Z]{1,2}[$€£¥]|[$€£¥]|[A-Z]{3})?\s*(bn|b|mn|mm|m|k|tn|t|thousand|million|billion|"
+                   r"trillion)?\s*$", re.I)                   # "US$bn" reads US$56.8bn (a live run: "56.8 US$bn")
 _MAG = {"b": "bn", "mm": "m", "mn": "m", "billion": "bn", "million": "m", "thousand": "k", "t": "tn",
         "trillion": "tn"}
 
 
 def money(v: float, unit: str, dec: int) -> str:
-    """12.4 with "$bn" -> "$12.4bn"; with "EGP bn" -> "EGP 12.4bn"; with "users" -> "12.4 users"."""
+    """12.4 with "$bn" -> "$12.4bn"; with "US$bn" -> "US$12.4bn"; with "EGP bn" -> "EGP 12.4bn"; with "users" ->
+    "12.4 users"."""
     body = f"{v:,.{dec}f}"
     m = _UNIT.match(unit or "")
     if m and (m.group(1) or m.group(2)):
@@ -59,7 +61,7 @@ def money(v: float, unit: str, dec: int) -> str:
         while mag in up and abs(v) >= 1000:               # EGP 1,900bn reads EGP 1.9tn
             v, mag = v / 1000, up[mag]
             body = f"{v:,.{max(1, dec) if abs(v) < 100 else dec}f}".replace(".0" if v == int(v) else "\0", "")
-        sep = " " if len(cur) == 3 else ""
+        sep = " " if len(cur) == 3 and cur.isalpha() else ""
         return f"{cur}{sep}{body}{mag}"
     return f"{body} {unit}".strip()
 

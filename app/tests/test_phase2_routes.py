@@ -462,3 +462,25 @@ def test_an_outside_agent_may_not_draw_a_slide_as_a_picture(tmp_path):
     assert a._permission({"toolCall": tc, "options": opts})["optionId"] == "allow"
     a._asked_text, a._deck_turn = "fix the funnel", True
     assert a._permission({"toolCall": tc, "options": opts})["optionId"] == "deny"
+
+
+def test_the_office_job_gives_the_engine_the_users_own_deck(monkeypatch, tmp_path):
+    """A live run: revise_slides got the job folder's staged copy of the deck, so the rebuilt slide was saved as
+    "<name> (updated).pptx" beside the user's deck instead of in place. The engine now gets the deck by its real
+    path, as add_slides does."""
+    from meshpool_harness import cli
+    seen = {}
+
+    class Stub:
+        @staticmethod
+        def solve(task, **kw):
+            seen.update(kw)
+            return {"ok": True, "answer": "a", "artifacts": []}
+    monkeypatch.setattr(cli, "_engine", lambda name: Stub)
+    monkeypatch.setenv("MESHPOOL_API_KEY", "dummy")
+    deck = tmp_path / "proj" / "egypt.pptx"
+    deck.parent.mkdir()
+    Presentation().save(str(deck))
+    cli.run_request(f"[revise deck: {deck.name}] [slides: 1] fix the funnel", [str(deck)], str(tmp_path / "job"),
+                    engine="slides", client=object())
+    assert seen.get("files") == [str(deck.resolve())], seen
