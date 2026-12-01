@@ -1586,7 +1586,7 @@ function waitNote(secs, stuck, again) {
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
-function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) S.pinned = true; if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; $(".jumpdown")?.setAttribute("hidden", ""); } }
+function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; $(".jumpdown")?.setAttribute("hidden", ""); } }
 // A card that needs an answer (an approval, a question): brought into view only for a reader at the end. Someone who
 // scrolled up to read is not pulled down (owner, Dec 2026: "I need to be able to swipe away without it constantly
 // bringing me back"); the pill says an answer is waiting instead.
@@ -1602,23 +1602,30 @@ function setupScroll() {
   const jwrap = $(".composer-wrap") || conv.parentElement; jwrap.appendChild(jd);
   // N6: the band behind the pill shows with it, wherever it is shown or hidden from
   if (window.MutationObserver) new MutationObserver(() => jwrap.classList.toggle("jd-on", !jd.hidden)).observe(jd, {attributes: true, attributeFilter: ["hidden"]});
-  jd.onclick = () => { S.pinned = true; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = "Jump to latest"; $("#input")?.focus({preventScroll: true}); };
+  jd.onclick = () => { S.pinned = true; S.userScrollAt = 0; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = "Jump to latest"; $("#input")?.focus({preventScroll: true}); };
   // The reader moving up lets go of the end at once, by any amount: a trackpad swipe comes in small steps, and with the
   // old rule (pinned while less than 80 px from the end) each streamed line snapped it back before it got that far.
+  // A scroll the reader made is told from one the page made (new text growing under a reader who follows the end):
+  // a wheel, a touch, a key or a press on the scroll bar marks the next second as the reader's.
+  const mine = () => { S.userScrollAt = Date.now(); };
   const away = () => { if (S.view === "chat" && S.cur && conv.scrollHeight > conv.clientHeight + 1) S.pinned = false; };
-  conv.addEventListener("wheel", e => { if (e.deltaY < 0) away(); }, {passive: true});
+  conv.addEventListener("wheel", e => { mine(); if (e.deltaY < 0) away(); }, {passive: true});
   let touchY = null;
-  conv.addEventListener("touchstart", e => { touchY = e.touches[0]?.clientY ?? null; }, {passive: true});
-  conv.addEventListener("touchmove", e => { const y = e.touches[0]?.clientY; if (touchY !== null && y > touchY + 2) away(); }, {passive: true});
-  conv.addEventListener("keydown", e => { if (["PageUp", "ArrowUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey)) away(); });
+  conv.addEventListener("touchstart", e => { mine(); touchY = e.touches[0]?.clientY ?? null; }, {passive: true});
+  conv.addEventListener("touchmove", e => { mine(); const y = e.touches[0]?.clientY; if (touchY !== null && y > touchY + 2) away(); }, {passive: true});
+  conv.addEventListener("keydown", e => { if (["PageUp", "ArrowUp", "Home", "PageDown", "ArrowDown", "End", " "].includes(e.key)) mine(); if (["PageUp", "ArrowUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey)) away(); });
+  conv.addEventListener("mousedown", e => { if (e.target === conv) mine(); });   // the scroll bar
   conv.addEventListener("scroll", () => {
     const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
     if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; return; }   // a chat being drawn, not the reader
-    if (S.convTop !== undefined && conv.scrollTop < S.convTop - 2 && gap > 2) away();          // dragged up (the scroll bar)
-    if (gap < 8) S.pinned = true;                       // back at the very end: follow it again
+    const reader = Date.now() - (S.userScrollAt || 0) < 1000;
+    if (reader && ((S.convTop !== undefined && conv.scrollTop < S.convTop - 2 && gap > 2) || gap >= 80)) away();
+    if (gap < 8) S.pinned = true;                       // at the very end: follow it
+    else if (S.pinned && !reader) conv.scrollTop = conv.scrollHeight;   // the page moved, not the reader: keep following
     S.convTop = conv.scrollTop;
-    if (S.pinned || gap < 160) jd.textContent = "Jump to latest";
-    jd.hidden = gap < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
+    const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
+    if (S.pinned || g < 160) jd.textContent = "Jump to latest";
+    jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
   if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }

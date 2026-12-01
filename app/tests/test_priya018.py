@@ -230,7 +230,7 @@ def test_the_reader_keeps_their_place_when_a_panel_opens(app):
         assert end["gap"] < 80 and not end["pill"], end
         page.evaluate("() => closePreview()")
         page.wait_for_timeout(500)
-        mid = page.evaluate("""() => { const c = document.querySelector('#conv'); S.settling = false; c.scrollTop = Math.round((c.scrollHeight - c.clientHeight) / 2); return 1; }""")
+        mid = page.evaluate("""() => { const c = document.querySelector('#conv'); S.settling = false; c.dispatchEvent(new WheelEvent('wheel', {deltaY: -1})); c.scrollTop = Math.round((c.scrollHeight - c.clientHeight) / 2); return 1; }""")
         page.wait_for_timeout(300)
         probe = """() => { const c = document.querySelector('#conv'), top = c.getBoundingClientRect().top;
             for (const k of document.querySelector('#col').children) { const r = k.getBoundingClientRect(); if (r.bottom > top + 1) return [k.textContent.slice(0, 40), Math.round(r.top - top)]; } }"""
@@ -465,7 +465,7 @@ def test_the_jump_to_latest_pill_is_not_moved_by_the_layout_slide(app):
     page = _page(app, 1440)
     try:
         _reading(page, turns=10)
-        page.evaluate("() => { S.settling = false; const c = document.querySelector('#conv'); c.scrollTop = 200; }")
+        page.evaluate("() => { S.settling = false; const c = document.querySelector('#conv'); c.dispatchEvent(new WheelEvent('wheel', {deltaY: -1})); c.scrollTop = 200; }")
         page.wait_for_function("() => !document.querySelector('.jumpdown').hidden")
         got = page.evaluate("""() => { const jd = document.querySelector('.jumpdown'); const before = getComputedStyle(jd).transform;
             toggleSide(); const anim = jd.getAnimations().filter(a => a.id === 'flip').length; return {before, anim, now: getComputedStyle(jd).transform}; }""")
