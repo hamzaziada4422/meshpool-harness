@@ -1,0 +1,69 @@
+"""The exhibits a banker names lead the deck and are checked in the built file (owner, Dec 2026: comps, the football
+field and the risks page were missing from a pitch book that asked for them)."""
+from engines.forge.engine import asked_first, missing_exhibits
+
+ASK = ("Include: situation overview, trading comps vs 6 peers, a football field valuation summary, an LBO returns "
+       "summary at 5.5x leverage, and key risks")
+
+
+def test_named_pages_rank_first_in_the_users_order():
+    pages = [{"archetype": "grid", "title": "Revenue compounds 18% a year", "rank": 4},
+             {"archetype": "football_field", "title": "Methods put enterprise value at $3bn", "rank": 1},
+             {"archetype": "benchmark", "title": "Peers are valued at a median 20x", "rank": 3},
+             {"archetype": "grid", "title": "A sponsor earns 22% IRR", "rank": 9}]
+    asked_first(pages, ASK)
+    order = [p["title"] for p in sorted(pages, key=lambda p: p["rank"])]
+    assert order[:3] == ["Peers are valued at a median 20x", "Methods put enterprise value at $3bn",
+                         "A sponsor earns 22% IRR"]
+
+
+def test_missing_exhibits_reads_the_built_deck(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    for t in ("Situation overview: the target", "Peers trade at 20x EV / EBITDA", "A sponsor earns 22% IRR"):
+        s = prs.slides.add_slide(prs.slide_layouts[5])
+        s.shapes.title.text = t
+        s.shapes.add_textbox(Inches(1), Inches(2), Inches(4), Inches(1)).text_frame.text = "body"
+    p = tmp_path / "d.pptx"
+    prs.save(p)
+    miss = missing_exhibits(ASK, str(p))
+    assert "football field" in miss and "risks" in miss
+    assert "trading comps" not in miss and "LBO returns" not in miss and "situation overview" not in miss
+
+
+def test_named_slides_no_computed_page_covers_go_to_the_planner():
+    from engines.forge.engine import narrative_topics
+    fixed = [{"archetype": "football_field", "title": "Methods put enterprise value at $3bn"},
+             {"archetype": "grid", "title": "A sponsor earns 22% IRR"}]
+    assert narrative_topics(ASK, fixed) == ["situation overview", "trading comps", "risks"]
+    assert narrative_topics(ASK, []) == []
+
+
+def test_one_slide_asked_keeps_only_the_computed_page(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge.engine import keep_only
+    prs = Presentation()
+    for t in ("Cover", "Peers are valued at a median 12.6x EV/EBITDA", "Next steps"):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        s.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = t
+        pg = s.shapes.add_textbox(Inches(9), Inches(7), Inches(1), Inches(0.3))
+        pg.name = "Firm"
+        pg.text_frame.text = str(len(prs.slides))
+    p = tmp_path / "d.pptx"
+    prs.save(p)
+    assert keep_only(str(p), "Peers are valued at a median 12.6x EV/EBITDA")
+    out = Presentation(p)
+    assert len(out.slides) == 1
+    texts = [sh.text_frame.text for sh in out.slides[0].shapes]
+    assert "Peers are valued at a median 12.6x EV/EBITDA" in texts and "1" in texts
+
+
+def test_plain_words_for_a_small_deck_set_the_count():
+    from engines.forge.brief import slide_count
+    assert slide_count("need the excel and a few slides for my md") == 4
+    assert slide_count("a couple of slides on the deal") == 3
+    assert slide_count("a short deck on the market") == 5
+    assert slide_count("make 6 slides") == 6
+    assert slide_count("a deck on the market") is None

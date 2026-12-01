@@ -1953,7 +1953,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
-          design_images=None, data_expectations: list | None = None, revise: dict | None = None) -> dict:
+          design_images=None, data_expectations: list | None = None, revise: dict | None = None,
+          required_topics: list | None = None) -> dict:
     """research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
@@ -2029,6 +2030,19 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                    + ". No other slide: no cover, no executive summary, no agenda, "
                    "no closing slide of its own; ")
         closing = ""
+    if required_topics and fixed and not insert:
+        # the user listed the deck's contents (owner, Dec 2026: "include: situation overview, comps, football field,
+        # LBO returns and key risks" came back with an executive summary and next steps instead of the overview and
+        # the risks): the computed pages cover some, these slides the rest, and nothing else is planned
+        room = narrative_n - (0 if bare else 1)
+        topics = list(required_topics)[:max(1, room)]
+        opening = (("" if bare else 'slide 1 is the cover (node "0"); ')
+                   + "then exactly these slides, one per topic, in this order, each titled with its point on that "
+                   "topic: " + "; ".join(f"{t}" for t in topics)
+                   + ". No executive summary, no agenda and no closing or next-steps slide of their own "
+                   "(the user's list leaves no room for them); ")
+        closing = ""
+        narrative_n = len(topics) + (0 if bare else 1)
     if insert:     # slides added to a deck the user already has: its own cover, agenda and close stay as they are
         opening = ("these slides go into an existing deck after its own slides: NO cover, NO agenda, NO divider and "
                    "NO closing slide, only content slides (charts, tables, comparisons) that make the brief's points; ")

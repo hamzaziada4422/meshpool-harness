@@ -10,7 +10,8 @@ which model is plugged in.
     if pipeline.applies(task):
         res = pipeline.build(task, ws, client, model, task_id)     # {"path", "inputs", "missing", "notes"}
 
-Recipes: capital allocation (return cash vs fund growth, buybacks, special dividends, uses of cash).
+Recipes: capital allocation (return cash vs fund growth, buybacks, special dividends, uses of cash); LBO and
+take-private (engines/sheets/recipe_deal.py: operating model, debt schedule, returns grids, comps, football field).
 MH_SHEETS_PIPELINE=0 sends every request to the agent instead.
 """
 from __future__ import annotations
@@ -61,6 +62,12 @@ def applies(task: str) -> str | None:
     t = task or ""
     if CAPITAL_ALLOCATION.search(t):
         return "capital_allocation"
+    from engines.sheets import recipe_deal
+    if recipe_deal.applies(t):                    # LBO / take-private: operating model, debt, returns, comps
+        return "lbo"
+    if recipe_deal.applies_comps(t) and not re.search(r"(?i)\bdcf\b|three[- ]statement|merger|accretion|"
+                                                      r"precedent|income statement|balance sheet", t):
+        return "comps"                            # comps alone: peers from filings, multiples as formulas
     return "capital_allocation" if _WEAK_CA.search(t) and not _OTHER_MODEL.search(t) else None
 
 
@@ -120,6 +127,13 @@ def _num(v):
 def build(task: str, ws, client, model: str, task_id: str = "sheets") -> dict:
     """Write the workbook into ws.root. Returns {"path", "inputs", "missing", "notes"}; raises when inputs are missing."""
     from engines.sheets import builder as B
+    if applies(task) == "lbo":
+        from engines.sheets import recipe_deal
+        return recipe_deal.build(task, ws, client, model, task_id)
+    if applies(task) == "comps":
+        from engines.sheets import recipe_deal
+        res = recipe_deal.build_comps(recipe_deal.ask_peers(task, client, model, task_id), ws.root)
+        return dict(res, inputs={}, missing=[])
     got = ask_inputs(task, client, model, task_id)
     raw = got.get("inputs") or {}
     inputs, missing = {}, []

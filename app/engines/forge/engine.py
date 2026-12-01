@@ -493,6 +493,145 @@ def design_sentence(dz: dict | None) -> str:
     return out + "."
 
 
+# what a banker names in a request -> the computed page that shows it, and how to find it in the built deck
+EXHIBITS = [
+    ("trading comps", r"\bcomps\b|comparable compan|trading comparables|peer (?:set|multiples|trading)",
+     ("benchmark",), r"peers?|ev ?/ ?ebitda|comparable"),
+    ("football field", r"football[- ]field|valuation (?:summary|range)", ("football_field",), r"enterprise value|per share|methods"),
+    ("LBO returns", r"\blbo\b|sponsor returns?|\birr\b|returns? summary|leveraged buy", ("lbo",),
+     r"\birr\b|sponsor|returns?"),
+    ("returns sensitivity", r"sensitivit", ("returns_grid", "dcf_sensitivity"), r"sensitiv|irr (?:stays|ranges)|entry and exit"),
+    ("DCF", r"\bdcf\b|discounted cash", ("dcf",), r"\bdcf\b|discounted"),
+    ("precedent transactions", r"precedent", ("precedent",), r"precedent|deals paid"),
+    ("risks", r"\brisks?\b", (), r"\brisks?\b|downside|could (?:go wrong|break)"),
+    ("situation overview", r"situation overview|company overview|business overview", (),
+     r"overview|situation|the (?:target|company|business)"),
+]
+
+
+def _page_kind(p: dict) -> str:
+    t = str(p.get("title") or "").lower()
+    a = p.get("archetype") or ""
+    if a == "football_field":
+        return "football_field"
+    if a == "benchmark" or "peers are valued" in t:
+        return "benchmark"
+    if "precedent" in t or "deals paid" in t:
+        return "precedent"
+    if "sponsor earns" in t:
+        return "lbo"
+    if t.startswith("irr stays"):
+        return "returns_grid"
+    if "sensitiv" in t:
+        return "dcf_sensitivity"
+    if "dcf" in t:
+        return "dcf"
+    return a
+
+
+def asked_first(pages: list[dict], words: str) -> list[dict]:
+    """Computed pages the user named rank ahead of the rest (so a short deck keeps them), in the user's order."""
+    w = str(words or "")
+    order = []
+    for label, ask, kinds, _ in EXHIBITS:
+        m = re.search(ask, w, re.I)
+        if m and kinds:
+            order.append((m.start(), kinds))
+    order.sort()
+    for p in pages:
+        k = _page_kind(p)
+        hit = next((i for i, (_, kinds) in enumerate(order) if k in kinds), None)
+        if hit is not None:
+            p["rank"] = -100 + hit
+    return pages
+
+
+def missing_exhibits(words: str, pptx: str) -> list[str]:
+    """Exhibits the user named that no slide title or body carries (the check is on the built file)."""
+    try:
+        from pptx import Presentation
+        texts = []
+        for sl in Presentation(pptx).slides:
+            texts.append(" ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame", False)
+                                  and sh.has_text_frame))
+        blob = "\n".join(texts).lower()
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for label, ask, _, found in EXHIBITS:
+        if re.search(ask, str(words or ""), re.I) and not re.search(found, blob, re.I):
+            out.append(label)
+    return out
+
+
+def keep_only(pptx: str, title: str) -> bool:
+    """Drop every slide but the one whose text starts with the title (the computed page the user asked for alone)."""
+    try:
+        from pptx import Presentation
+        prs = Presentation(pptx)
+        want = re.sub(r"\s+", " ", str(title)).strip().lower()[:60]
+        idx = next((i for i, sl in enumerate(prs.slides) if want and want in re.sub(
+            r"\s+", " ", " ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame", False)
+                                  and sh.has_text_frame)).lower()), None)
+        if idx is None:
+            return False
+        ids = prs.slides._sldIdLst
+        for i, sid in reversed(list(enumerate(list(ids)))):
+            if i != idx:
+                prs.part.drop_rel(sid.rId)
+                ids.remove(sid)
+        for sh in prs.slides[0].shapes:              # a lone page has no section number and is page 1
+            if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+                t = sh.text_frame.text.strip()
+                runs = sh.text_frame.paragraphs[0].runs
+                if sh.name.endswith("SectionNo") and t.isdigit() and runs:
+                    runs[0].text = ""
+                elif sh.name == "Firm" and t.isdigit() and runs:
+                    runs[0].text = "1"
+        prs.save(pptx)
+        return True
+    except Exception as e:  # noqa: BLE001
+        print(f"one-slide trim skipped: {type(e).__name__}: {e}", file=sys.stderr)
+        return False
+
+
+def narrative_topics(words: str, fixed: list[dict]) -> list[str]:
+    """Exhibits the user named that no computed page covers (a situation overview, the risks; comps when no peer
+    could be sourced), in the user's order: the planner must write a slide for each."""
+    w = str(words or "")
+    have = {_page_kind(p) for p in fixed or []}
+    hits = []
+    for label, ask, kinds, _ in EXHIBITS:
+        m = re.search(ask, w, re.I)
+        if m and not (set(kinds) & have):
+            hits.append((m.start(), label))
+    return [lab for _, lab in sorted(hits)] if fixed else []
+
+
+def model_first(task: str, workdir: str, task_id: str, client=None, model: str | None = None) -> dict | None:
+    """A deck about an LBO or take-private with no model attached: the model is built first by the sheets engine's
+    LBO recipe (engines/sheets/recipe_deal.py), so every number on the deal pages is a formula output, never a figure
+    the model wrote into a slide (owner, Dec 2026: a live deck quoted a 2.36x / 18.7% return from a web tutorial and
+    said "8% EBITDA growth" against the user's 25%). None when it does not apply or the build fails."""
+    from engines.sheets import recipe_deal
+    deal, comps = recipe_deal.applies(task), recipe_deal.applies_comps(task)
+    if os.environ.get("MH_DECK_MODEL_FIRST", "1") == "0" or not (deal or comps):
+        return None
+    try:
+        from meshpool_harness.core.client import LiveClient
+        from meshpool_harness.providers import configured_model
+        c = client or LiveClient("forge_model")
+        if not deal:                                   # comps on their own: peers from filings, not the model
+            return recipe_deal.build_comps(recipe_deal.ask_peers(task, c, configured_model(model), task_id), workdir)
+        spec = recipe_deal.source_peers(recipe_deal.clean(recipe_deal.ask_inputs(task, c, configured_model(model),
+                                                                                  task_id)),
+                                        want=recipe_deal.peers_wanted(task))
+        return recipe_deal.build_from(spec, workdir)
+    except Exception as e:  # noqa: BLE001 - the deck still builds, without computed deal pages
+        print(f"model-first build skipped: {type(e).__name__}: {e}", file=sys.stderr)
+        return None
+
+
 def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
           model: str | None = None, density: str | None = None, options: dict | None = None, **_) -> dict:
     from engines.forge import units as _UN
@@ -540,11 +679,17 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     from engines.forge.finance_pages import finance_workbook, pages_from_workbook
     cands = list(files or []) + [str(p) for p in Path(workdir).glob("*.xls*") if not p.name.startswith("~$")]
     wbk = finance_workbook(cands)
+    built_model = None
+    if not wbk and not re.search(r"\b(no|without) (model|valuation) pages\b", task, re.I):
+        built_model = model_first(task, workdir, task_id, client, model)   # an LBO deck: the model is built first
+        wbk = (built_model or {}).get("path")
     if wbk and not re.search(r"\b(no|without) (model|valuation) pages\b", task, re.I):
         try:                                                    # banker pages computed from the model's outputs
             fixed, extra = pages_from_workbook(wbk)
         except Exception as e:                                  # noqa: BLE001 - the deck still builds without them
             print(f"model pages skipped: {type(e).__name__}: {e}", file=sys.stderr)
+    if fixed:                                                   # the pages the user named come first (owner, Dec
+        fixed = asked_first(fixed, words or task)               # 2026: comps, football field, LBO were dropped)
     nfin = len(fixed)
     expect = None
     try:                    # chart pages computed from the user's own csv/xlsx (the pivot the request asks for), P22
@@ -567,7 +712,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         look["theme"] = {**(th if isinstance(th, dict) else {"palette": th} if th else {}), "icon_set": iset}
     from engines.forge.design import mode_from as design_mode
     from engines.forge import select as SEL
-    kw_ = dict(density=mode, fixed_pages=fixed, extra_facts=extra, data_expectations=expect or None, research=(options or {}).get("research"),
+    kw_ = dict(density=mode, fixed_pages=fixed, extra_facts=extra, data_expectations=expect or None,
+               required_topics=narrative_topics(words or task, fixed) or None, research=(options or {}).get("research"),
                design=design_mode(task, options), **look)
     # One slide asked for ("Make a slide that shows the TAM, SAM and SOM"): that slide alone, no cover and no closing
     # slide around it. Release report, Nov 2026: a live build of it planned a cover and two content slides.
@@ -583,6 +729,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     else:
         res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)
     pptx = res["pptx"]
+    if slides == 1 and fixed:                    # "one slide: trading comps": the computed page alone (a live run of
+        keep_only(pptx, sorted(fixed, key=lambda p: p.get("rank", 99))[0].get("title") or "")   # it made four)
     failing = [k for k, v in res["rules"].items() if v == "fail"]
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
     try:
@@ -606,6 +754,12 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     answer += figures_sentence(res)
     answer += design_sentence(res.get("design"))
     answer += panel_sentence(res.get("panel"))
+    if built_model:                                            # the Excel model behind the numbers, delivered too
+        answer += (f" The numbers come from {Path(built_model['path']).name}, built first with live formulas: "
+                   + " ".join(built_model.get("notes") or []))
+    miss = missing_exhibits(words or task, pptx)
+    if miss:
+        answer += " Not in the deck although asked for: " + ", ".join(miss) + "."
     rv = res.get("review") or {}
     if rv.get("score") is not None:                            # the partner review's verdict, said plainly
         answer += (f" Partner review: {rv['score']}/10, "
@@ -616,5 +770,6 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         answer += f" ({rv['note']}.)" if rv.get("score") is not None else f" {rv['note'][0].upper()}{rv['note'][1:]}."
     if res.get("content_failed"):                              # said in the chat; never written into the file
         answer += " Not written: " + "; ".join(res["content_failed"]) + "."
-    return {"ok": Path(pptx).exists(), "answer": answer, "artifacts": [pptx], "evidence": [],
+    return {"ok": Path(pptx).exists(), "answer": answer,
+            "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None}

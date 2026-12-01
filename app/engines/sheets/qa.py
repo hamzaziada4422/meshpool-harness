@@ -394,7 +394,8 @@ def model_gaps(xlsx_path: str) -> list[str]:
                                 and any(n.endswith("_bear") for n in names)):
         out.append("No scenarios: put the drivers in B.scenario_book (base / bull / bear with one switch named "
                    "scenario) and show all three with B.scenario_summary")
-    if len(used) >= 2:
+    sponsor = "lbo_irr" in names and not dcf        # an LBO / take-private: methods frame the price, not weighted
+    if len(used) >= 2 and not sponsor:
         if "weighted_value_per_share" not in names:
             out.append(f"{len(used)} valuation methods ({', '.join(used)}) but no weighting: use B.valuation_summary "
                        "to decide which methods fit and weight them, with the weights as editable inputs")
