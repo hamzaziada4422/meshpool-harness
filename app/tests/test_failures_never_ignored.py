@@ -422,4 +422,4 @@ def test_the_workbook_engine_says_recalculated_only_when_it_could(monkeypatch):
     s = SE._passed_sentence()
     assert "recalculated, every check OK" not in s and "were not recalculated (LibreOffice is not installed)" in s
     monkeypatch.setattr(office_runtime, "unavailable_reason", lambda: "")
-    assert SE._passed_sentence() == "It passes the engine checks (recalculated, every check OK)."
+    assert SE._passed_sentence().startswith("I recalculated it and every check passes")

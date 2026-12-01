@@ -39,6 +39,7 @@ def _names(wb) -> dict[str, tuple[str, str]]:
 class Book:
     def __init__(self, path: str):
         self.path = path
+        self.src = Path(path).name                 # the source line names the workbook the reader can open
         self.v, self.f = _recalc(path)
         self.names = _names(self.f)
         self.facts: list[dict] = []
@@ -51,7 +52,7 @@ class Book:
 
     def fact(self, text: str, where: str) -> str:
         fid = f"W{len(self.facts) + 1}"
-        self.facts.append({"id": fid, "text": text, "source": f"{FIRM_SRC}, {where}"})
+        self.facts.append({"id": fid, "text": text, "source": f"{self.src}, {where}"})
         return fid
 
     def find(self, text: str, exact: bool = True):
@@ -181,7 +182,7 @@ def football_field(bk: Book) -> dict | None:
                       "marker": marker, "highlight_categories": [c for c in cats if c.lower().startswith("weighted")]},
             "takeaway": {"text": ("Enterprise value by method, $m, low to high" if ev_mode else
                                   "Value per share by method, low to high")}, "bullets": bullets[:4],
-            "source": {"text": f"{FIRM_SRC} ({ws.title} tab); {basis}", "prov": prov},
+            "source": {"text": f"{bk.src} ({ws.title} tab); {basis}", "prov": prov},
             **({"footnotes": [f"Not shown: {', '.join(dropped)}: the model's low case is zero or negative per share, "
                               "so it gives no range"]} if dropped else {})}
 
@@ -243,7 +244,7 @@ def comps(bk: Book, prefix: str = "comps_", kind: str = "Trading comparables", s
     nm = sum(1 for r in table_rows for v in r if v == "NM")
     if nm:
         bullets.append({"text": "Loss-making rows show NM and drop out of the statistics"})
-    notes = ["NM: not meaningful (negative or zero denominator); excluded from the statistics"] if nm else []
+    notes = ["NM: not meaningful (negative or zero denominator, or above 100x); excluded from the statistics"] if nm else []
     first = len(table_rows)
     if style == "benchmark":                            # peers lined up, one panel per multiple, median lines
         def raw(lab):
@@ -271,26 +272,26 @@ def comps(bk: Book, prefix: str = "comps_", kind: str = "Trading comparables", s
                 **{q: (None if v is None else v * k_) for q, v in st.items()}})
         bullets = [b for b in bullets if not b["text"].startswith("Loss-making")]
         if nm:
-            bullets.append({"text": "NM: not meaningful (a loss); the company drops out of that median"})
+            bullets.append({"text": "NM: not meaningful (negative, or above 100x); the company drops out of that median"})
         src_txt = bk.sources(ws, hr)
         if "SEC XBRL" in src_txt:                       # filed figures: one line for the method, the rows in the model
             day = re.findall(r"close (\d{4}-\d{2}-\d{2})", src_txt)
             src_txt = ("Company 10-K filings (SEC XBRL), latest fiscal year; EBITDA = operating income + D&A; debt and "
                        "cash at the latest balance sheet; share prices at close" + (f" on {day[0]}" if day else "")
-                       + f"; {FIRM_SRC} ({ws.title} tab, source by row)")
+                       + f"; {bk.src} ({ws.title} tab, source by row)")
         ill = ["Peer figures are illustrative placeholders, not market data: replace them from filings and current "
                "prices before this page is shared"] if "illustrative" in src_txt.lower() else []
         return {"archetype": "benchmark", "fixed": True, "title": title, "title_prov": prov,
                 "benchmark": {"companies": names, "panels": panels, "logos": logos or {}},
                 **({"footnotes": ([acq_note] if is_prec else []) + ill} if is_prec or ill else {}),
                 "takeaway": {"text": "Dashed line: median; dotted lines: 25th and 75th percentiles"},
-                "bullets": bullets[:4], "source": {"text": src_txt or f"{FIRM_SRC} ({ws.title} tab)",
+                "bullets": bullets[:4], "source": {"text": src_txt or f"{bk.src} ({ws.title} tab)",
                                                    "prov": prov}}
     return {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
             "bullets": bullets,
             "table": {"columns": [lab for lab, _ in cols], "rows": table_rows + stats,
                       "highlight_rows": [first], "italic_rows": [first + 1, first + 2]},
-            "source": {"text": bk.sources(ws, hr) or f"{FIRM_SRC} ({ws.title} tab)", "prov": prov},
+            "source": {"text": bk.sources(ws, hr) or f"{bk.src} ({ws.title} tab)", "prov": prov},
             "footnotes": notes}
 
 
@@ -356,7 +357,7 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
             "bullets": [{"text": f"Terminal value is {_pct(g['tv_share'])} of enterprise value"},
                         {"text": f"Exit-multiple cross-check: {fmt_value(_num(g['per_share_exit']), '$')} per share"},
                         {"text": f"WACC {_pct(g['wacc'])}; free cash flow from the integrated statements"}],
-            "source": {"text": f"{FIRM_SRC} (DCF tab)", "prov": prov}}
+            "source": {"text": f"{bk.src} (DCF tab)", "prov": prov}}
 
 
 def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
@@ -391,7 +392,7 @@ def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
             "bullets": [{"text": f"Base case in the centre: {fmt_value(vals[2][2], '$')}"},
                         {"text": f"Highest WACC and lowest growth: {fmt_value(vals[4][0], '$')}"},
                         {"text": f"Lowest WACC and highest growth: {fmt_value(vals[0][4], '$')}"}],
-            "source": {"text": f"{FIRM_SRC} (DCF tab sensitivity grid)", "prov": prov}}
+            "source": {"text": f"{bk.src} (DCF tab sensitivity grid)", "prov": prov}}
 
 
 SUMMARY_LINES = [("Revenue ($m)", "Revenue", "usd"), ("Revenue growth (%)", "Growth", "pct"),
@@ -467,9 +468,9 @@ def financial_summary(bk: Book, sheet: str = "Model") -> dict | None:
     return {"archetype": "grid", "fixed": True, "layout": "halves_v" if len(parts) == 2 else "full",
             "title": title, "title_prov": prov, "parts": parts,
             "footnotes": [b["text"] for b in bullets],
-            "source": {"text": (f"{FIRM_SRC} ({sheet} tab: integrated income statement, balance sheet and cash flow); "
+            "source": {"text": (f"{bk.src} ({sheet} tab: integrated income statement, balance sheet and cash flow); "
                                 "historical year from company filings") if "Net income ($m)" in where else
-                       f"{FIRM_SRC} ({sheet} tab: operating forecast); LTM column from the stated inputs",
+                       f"{bk.src} ({sheet} tab: operating forecast); LTM column from the stated inputs",
                        "prov": prov}}
 
 
@@ -495,7 +496,7 @@ def scenario_chart(bk: Book) -> dict | None:
             "bullets": [{"text": f"The bull case adds {fmt_value(u - b, '$')} per share to the base"},
                         {"text": f"The bear case takes {fmt_value(b - d, '$')} off it"},
                         {"text": "Each case moves every driver to the end of its evidenced range"}],
-            "source": {"text": f"{FIRM_SRC} (pinned Base / Bull / Bear case tabs)", "prov": prov}}
+            "source": {"text": f"{bk.src} (pinned Base / Bull / Bear case tabs)", "prov": prov}}
 
 
 def weighting_table(bk: Book) -> dict | None:
@@ -530,7 +531,7 @@ def weighting_table(bk: Book) -> dict | None:
                                  "highlight_categories": [short(lead)]}}],
             "footnotes": ["Scores 0-1 per factor (quarter balls); weight = normalised product, rounded to 5%; "
                           "the reason for each score is in the model"] + [x["text"] for x in _not_used(ws, hr)],
-            "source": {"text": f"{FIRM_SRC} ({ws.title} tab)", "prov": prov}}
+            "source": {"text": f"{bk.src} ({ws.title} tab)", "prov": prov}}
 
 
 def _not_used(ws, weight_hdr: int) -> list[dict]:
@@ -572,6 +573,12 @@ def lbo_page(bk: Book) -> dict | None:
     rows.append(["Price a sponsor could pay ($ per share)", f"{fmt_value(_num(lo), '$')}-{fmt_value(_num(hi), '$')}"])
     prov = [bk.fact(f"LBO: IRR {_pct(irr)}, money multiple {_x(moic)}; a sponsor could pay "
                     f"{fmt_value(_num(lo), '$')}-{fmt_value(_num(hi), '$')} per share", "lbo_irr, lbo_floor_low/high")]
+    h_lo, h_hi = _num(bk.name("lbo_irr_low")), _num(bk.name("lbo_irr_high"))
+    mx_lo, mx_hi = _num(bk.name("lbo_max_ev_low")), _num(bk.name("lbo_max_ev_high"))
+    if None not in (h_lo, h_hi, mx_lo, mx_hi):      # a live cover put the 20% price next to the 25% hurdle
+        prov.append(bk.fact(f"Most a sponsor could pay: ${mx_hi:,.0f}m of enterprise value at a {_pct(h_lo)} hurdle "
+                            f"IRR, ${mx_lo:,.0f}m at a {_pct(h_hi)} hurdle", "lbo_max_ev_high (lower hurdle), "
+                            "lbo_max_ev_low (higher hurdle)"))
     hdr = next((rr for rr in range(r, ws.max_row + 1) if ws.cell(row=rr, column=2).value == "Entry"), None)
     series = []
     if hdr:
@@ -612,13 +619,13 @@ def lbo_page(bk: Book) -> dict | None:
                       f"${ev_hi:,.0f}m of enterprise value" if private else
                       f"A sponsor earns {_pct(irr)} at this price and could pay up to {fmt_value(_num(hi), '$')} per share"),
             "title_prov": prov, "parts": parts,
-            "source": {"text": f"{FIRM_SRC} (LBO tab, operating forecast from the "
+            "source": {"text": f"{bk.src} (LBO tab, operating forecast from the "
                                f"{'Model tab' if private else 'integrated statements'})", "prov": prov}}
 
 
 def returns_grid(bk: Book) -> dict | None:
     """IRR by entry and exit multiple (the LBO recipe's Returns tab), as a heat grid with the base case boxed."""
-    hit = bk.find("Entry multiple (rows) \\ exit multiple (columns)")
+    hit = bk.find("Entry EV / ", exact=False)
     base = _num(bk.name("lbo_irr"))
     if not hit or base is None:
         return None
@@ -633,8 +640,9 @@ def returns_grid(bk: Book) -> dict | None:
     prov = [bk.fact(f"Sponsor IRR ranges from {_pct(min(flat))} to {_pct(max(flat))} across entry "
                     f"{cols[1]}-{cols[-1]} and exit multiples; base case {_pct(base)}", f"{ws.title}!B{hr + 1}:F{hr + 5}")]
     under = sum(1 for v in flat if hurdle is not None and v < hurdle)
+    basis = "revenue" if "revenue (rows)" in str(ws.cell(row=hr, column=1).value or "") else "EBITDA"
     title = (f"IRR stays between {_pct(min(flat))} and {_pct(max(flat))} for entry and exit multiples of "
-             f"{rows[0][0]}-{rows[-1][0]}")
+             f"{rows[0][0]}-{rows[-1][0]} {basis}")
     bullets = [{"text": f"Base case: {_pct(base)} at {_x(bk.name('lbo_entry_multiple'))} in and out"}]
     if hurdle is not None:
         bullets.append({"text": (f"{under} of 25 cases fall below the {_pct(hurdle)} hurdle" if under else
@@ -642,9 +650,10 @@ def returns_grid(bk: Book) -> dict | None:
     return {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov, "bullets": bullets,
             "table": {"columns": cols, "rows": rows, "keep_table": True,
                       "heat_grid": {"center": 100 * (hurdle if hurdle is not None else base), "base": [2, 3]}},
-            "footnotes": ["Rows: entry EV / LTM EBITDA; columns: exit EV / EBITDA. Debt is sized on LTM EBITDA, so the "
-                          "debt schedule is the same in every cell"],
-            "source": {"text": f"{FIRM_SRC} ({ws.title} tab, on the LBO tab's debt schedule)", "prov": prov}}
+            "footnotes": [str(ws.cell(row=hr, column=1).value).replace(" (rows)", " in rows;").replace(
+                " (columns)", " in columns") + ". Debt is sized on LTM EBITDA, so the debt schedule is the same in "
+                "every cell"],
+            "source": {"text": f"{bk.src} ({ws.title} tab, on the LBO tab's debt schedule)", "prov": prov}}
 
 
 def merger_page(bk: Book) -> dict | None:
@@ -672,7 +681,7 @@ def merger_page(bk: Book) -> dict | None:
                                  "heat_grid": {"center": 0.0, "base": [2, 3]}}},
                       {"type": "stats", "heading": "Base case", "items": tiles}],
             "footnotes": ["Heat map: blue accretive, orange dilutive, boxed cell = the proposed terms"],
-            "source": {"text": f"{FIRM_SRC} ({ws.title} tab)", "prov": prov}}
+            "source": {"text": f"{bk.src} ({ws.title} tab)", "prov": prov}}
 
 
 def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:

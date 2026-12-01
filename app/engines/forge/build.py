@@ -2013,6 +2013,19 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                  "their own (the pages below have them, computed from the model); never estimate or interpolate a "
                  "number the model does not state:\n" + "\n".join(f"- {p['title']}" for p in fixed)
                  if fixed else "")
+    methods = [c for p in fixed if p.get("archetype") == "football_field"
+               for c in ((p.get("chart") or {}).get("categories") or [])]
+    if fixed and any(p.get("archetype") in ("football_field", "benchmark") or "sponsor earns" in
+                     str(p.get("title", "")).lower() for p in fixed):
+        # independent review, Dec 2026: a next-steps slide told the MD to "approve the $1,125m bid" nobody asked for,
+        # and gave equity of $562.5m against the model's $741m
+        fixed_txt += ("\nPresent the analysis; do not recommend a bid, a price, an approval or any other decision "
+                      "the request does not ask for. Quote the model's figures exactly as the W facts state them, with "
+                      "the same label (which hurdle goes with which price, which year, EV or equity); never compute a "
+                      "new figure from them.")
+    if methods:                                 # a live summary named a DCF and precedents the model did not have
+        fixed_txt += ("\nThe valuation methods in the model are exactly these: " + "; ".join(methods) + ". Name no "
+                      "other method (no DCF, precedent transactions, sum-of-the-parts or any other unless listed).")
     ends = bookends(brief) if not insert else {"opening": False, "closing": False}
     bare = not insert and no_cover(brief)
     outline = asked_outline(brief, narrative_n) if not insert and not fixed else []

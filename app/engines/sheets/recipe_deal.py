@@ -62,19 +62,32 @@ in code; you supply only the inputs. Rules:
 - A value the request does not give is a labelled assumption with a one-line rationale a VP would accept
   (software D&A and capex are usually 2-5% of revenue; say why).
 - Each input's "source" is "user request", a fact id (e.g. "F3") or "assumption".
+- Anchors: the figures the user states are the model's inputs on the user's own basis. If the user states EBITDA
+  (not revenue), put it in "anchors.ebitda_ltm" and give revenue_ltm and margin_ltm as assumptions that multiply to
+  it. If the entry or exit multiple is stated on revenue ("6.0x revenue"), set "entry_basis" / "exit_basis" to
+  "revenue" and give the revenue multiple in "entry_rev_multiple" / "exit_rev_multiple" ("exit at the entry multiple"
+  keeps the entry's basis). Otherwise the basis is "ebitda".
+- Never assume a sector, product or company the request does not name: call it "Target" and keep sector-specific
+  assumptions out of the rationale unless the request gives the sector.
+- When the request gives no entry price, give your best entry multiple as an assumption; it is re-anchored on the
+  sourced peer median when peers are found.
 - Debt: give the tranches the request describes. When it gives only total leverage (e.g. 5.5x), split it into a
   term loan B and senior notes the way the request says, or 4.0x term loan B (SOFR + spread as one all-in rate,
   1% a year scheduled repayment, cash sweep) and the rest unsecured notes (fixed coupon, no repayment, no sweep).
-- Peers: when the request asks for trading comps (or names peers), list the peers it names, or real US-listed peers
-  a banker would use, still listed today (not acquired or delisted), with their tickers, two more than the request
-  asks for (8 when it gives no number), best first: the extras stand in for any without filed data. Give no market
-  data: it is fetched from SEC filings and market prices in code.
+- Peers: ONLY when the request asks for comps, peers, a football field or a valuation range. List the peers it
+  names, or real US-listed peers a banker would use: the same business model (vertical vs horizontal software,
+  subscription vs licence), a similar size (revenue within about a third to five times the target's; never
+  mega-caps for a mid-cap target) and growth, still listed today (not acquired or delisted), with their tickers, two
+  more than the request asks for (8 when it gives no number), best first: the extras stand in for any without filed
+  data. Give no market data: it is fetched from SEC filings and market prices in code.
 Units: money in $ millions, rates and margins as decimals, multiples in times, shares in millions.
 Return ONLY JSON:
 {"company": "short name", "title": "workbook title", "first_year": 2027, "years": 5,
  "inputs": {"<name>": {"value": number, "source": "...", "rationale": "one line"}},
  "tranches": [{"label": "Term Loan B", "multiple": 4.0, "rate": 0.085, "amort": 0.01, "sweep": true,
                "source": "...", "rationale": "..."}],
+ "anchors": {"ebitda_ltm": null, "entry_basis": "ebitda", "entry_rev_multiple": null, "exit_basis": "ebitda",
+             "exit_rev_multiple": null},
  "peers": [{"name": "Veeva Systems", "ticker": "VEEV"}]}
 with exactly these input names:
 """
@@ -87,6 +100,9 @@ PEER_TAGS = {
     "op_income": [("us-gaap", "OperatingIncomeLoss")],
     "da": [("us-gaap", "DepreciationDepletionAndAmortization"), ("us-gaap", "DepreciationAndAmortization"),
            ("us-gaap", "DepreciationAmortizationAndAccretionNet"), ("us-gaap", "Depreciation")],
+    "sbc": [("us-gaap", "ShareBasedCompensation"), ("us-gaap", "AllocatedShareBasedCompensationExpense")],
+    "sti": [("us-gaap", "ShortTermInvestments"), ("us-gaap", "MarketableSecuritiesCurrent"),
+            ("us-gaap", "AvailableForSaleSecuritiesDebtSecuritiesCurrent")],
     "cash": [("us-gaap", "CashAndCashEquivalentsAtCarryingValue"),
              ("us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")],
     "shares": [("dei", "EntityCommonStockSharesOutstanding")],
@@ -104,8 +120,12 @@ DEBT_CURRENT = [("us-gaap", "DebtCurrent"), ("us-gaap", "LongTermDebtCurrent"), 
 
 def _debt(facts: dict) -> tuple[float, str, str]:
     """(total debt, as-of date, how) at the latest balance sheet that reports it."""
-    tot = _latest(_points(facts, DEBT_TOTAL, "USD", False))
-    nc = _latest(_points(facts, DEBT_NONCURRENT, "USD", False))
+    def top(tags):
+        pts = _points(facts, tags, "USD", False)
+        u = _latest(pts)
+        return max((x for x in pts if x.get("end") == u["end"]), key=lambda x: float(x["val"])) if u else None
+    tot = top(DEBT_TOTAL)
+    nc = top(DEBT_NONCURRENT)
     end = max([u["end"] for u in (tot, nc) if u] or [""])
     if not end:
         return 0.0, "", "no debt tagged"
@@ -183,7 +203,7 @@ def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dic
             rev = _latest(_points(facts, PEER_TAGS["revenue"], "USD", True))
             fy = rev.get("end") if rev else None
             for key, tags in PEER_TAGS.items():
-                annual = key in ("revenue", "op_income", "da")
+                annual = key in ("revenue", "op_income", "da", "sbc")
                 pts = _points(facts, tags, "shares" if key == "shares" else "USD", annual)
                 u = _latest(pts, fy if annual else None)            # the P&L lines on the same fiscal year
                 if u and not annual and fy and _days(fy, u.get("end", "")) < -200:
@@ -192,6 +212,8 @@ def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dic
                     u = _latest(_points(facts, SHARES_FALLBACK, "shares", False))
                 if u:
                     vals[key], srcs[key] = float(u["val"]), u
+            if "sti" in vals and "cash" in vals and srcs["sti"].get("end") != srcs["cash"].get("end"):
+                vals.pop("sti")                                     # investments at another date: left out
             debt, d_end, d_how = _debt(facts)
             if fy and d_end and _days(fy, d_end) < -200:
                 debt, d_how = 0.0, "no current debt tagged"     # a debt tag the company stopped using
@@ -213,10 +235,12 @@ def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dic
         rev = srcs["revenue"]
         got.append({"name": ((labels or {}).get(name) or _display(str(hit["title"])))[:40],
                     "ticker": tic, "price": price, "shares": vals["shares"] / 1e6,
-                    "debt": debt / 1e6, "cash": vals.get("cash", 0) / 1e6,
-                    "revenue": vals["revenue"] / 1e6, "ebitda": (vals["op_income"] + vals.get("da", 0)) / 1e6,
-                    "source": f"{tic}: {rev.get('form')} FY to {rev.get('end')} (SEC XBRL; EBITDA = operating income "
-                              f"+ D&A{'' if 'da' in vals else ', D&A not tagged'}; debt {d_how}); price close {day}",
+                    "debt": debt / 1e6, "cash": (vals.get("cash", 0) + vals.get("sti", 0)) / 1e6,
+                    "revenue": vals["revenue"] / 1e6,
+                    "ebitda": (vals["op_income"] + vals.get("da", 0) + vals.get("sbc", 0)) / 1e6,
+                    "source": f"{tic}: {rev.get('form')} FY to {rev.get('end')} (SEC XBRL; adj. EBITDA = operating income "
+                              f"+ D&A + stock comp{'' if 'da' in vals else ', D&A not tagged'}{'' if 'sbc' in vals else ', stock comp not tagged'}"
+                              f"; cash incl. short-term investments; debt {d_how}); price close {day}",
                     "illustrative": False})
     return got, failed
 
@@ -319,8 +343,27 @@ def clean(spec: dict) -> dict:
               if isinstance(p, dict) and (p.get("ticker") or p.get("name"))]
     labels = {str(p.get("ticker")).strip(): str(p.get("name")).strip()[:40] for p in spec.get("peers") or []
               if isinstance(p, dict) and p.get("ticker") and p.get("name")}
-    return {"cleaned": True, "peer_names": wanted[:10], "peer_labels": labels, "company": company, "title": str(spec.get("title") or f"{company} LBO model")[:90],
+    an = spec.get("anchors") if isinstance(spec.get("anchors"), dict) else {}
+    anchors = {"ebitda_ltm": _num(an.get("ebitda_ltm")) if (_num(an.get("ebitda_ltm")) or 0) > 0 else None,
+               "entry_rev": _num(an.get("entry_rev_multiple")) if str(an.get("entry_basis")).lower() == "revenue"
+               and (_num(an.get("entry_rev_multiple")) or 0) > 0 else None,
+               "exit_rev": _num(an.get("exit_rev_multiple")) if str(an.get("exit_basis")).lower() == "revenue"
+               and (_num(an.get("exit_rev_multiple")) or 0) > 0 else None}
+    return {"cleaned": True, "anchors": anchors, "peer_names": wanted[:10], "peer_labels": labels, "company": company, "title": str(spec.get("title") or f"{company} LBO model")[:90],
             "first_year": first, "years": years, "inputs": inputs, "tranches": tranches, "peers": peers[:12]}
+
+
+def describe(wb, desc: dict) -> None:
+    """Fill the cover's tab descriptions and open the workbook on Outputs (reviewers looked for the returns on tab 8)."""
+    c = wb["Cover"]
+    for r in range(9, 30):
+        tab = c.cell(row=r, column=2).value
+        if tab in desc and not c.cell(row=r, column=3).value:
+            c.cell(row=r, column=3, value=desc[tab])
+    if "Outputs" in wb.sheetnames:
+        wb.active = wb.sheetnames.index("Outputs")
+        for ws in wb.worksheets:
+            ws.sheet_view.tabSelected = ws.title == "Outputs"
 
 
 def _slug(text: str) -> str:
@@ -337,7 +380,8 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     labels = [f"FY{y}E" for y in years]
     middle = ("Inputs", "Model", "LBO", "Returns") + (("Comps",) if s["peers"] else ()) + ("Valuation", "Outputs")
     wb = B.banker_workbook(s["title"], "What a financial sponsor earns, and the most it could pay, on stated terms",
-                           author="meshpool", date=time.strftime("%Y-%m-%d"), middle=middle)
+                           author="", date=time.strftime("%Y-%m-%d"), middle=middle)
+    an = s.get("anchors") or {}
 
     # ---- Inputs
     inp = wb["Inputs"]
@@ -349,6 +393,24 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
         if nm in sections:
             book.section(sections[nm])
         it = s["inputs"][nm]
+        if nm == "margin_ltm" and an.get("ebitda_ltm"):        # the user's EBITDA is the input; the margin follows
+            book.add("EBITDA, last twelve months ($m)", an["ebitda_ltm"], "usd", name="ebitda_ltm_in",
+                     source="user request", rationale="As stated")
+            book.link(label, "=ebitda_ltm_in/revenue_ltm", fmt, name=nm, source="EBITDA / revenue above",
+                      rationale="Follows from the stated EBITDA and the assumed revenue")
+            continue
+        if nm == "lbo_entry_multiple" and an.get("entry_rev"):  # "entry at 6.0x revenue": the revenue multiple is
+            book.add("Entry multiple, EV / LTM revenue (x)", an["entry_rev"], "x", name="entry_ev_rev",   # the input
+                     source="user request", rationale="As stated")
+            book.link(label, "=entry_ev_rev/margin_ltm", fmt, name=nm, source="Revenue multiple / margin",
+                      rationale="The same price on EBITDA")
+            continue
+        if nm == "lbo_exit_multiple" and an.get("exit_rev"):
+            book.add("Exit multiple, EV / revenue (x)", an["exit_rev"], "x", name="exit_ev_rev",
+                     source=it["source"], rationale=it["rationale"] or "As stated")
+            book.link(label, "=exit_ev_rev/margin_last", fmt, name=nm, source="Revenue multiple / final margin",
+                      rationale="The same exit price on final-year EBITDA")
+            continue
         book.add(label, it["value"], fmt, name=nm, source=it["source"], rationale=it["rationale"])
     book.section("Debt financing (multiples of LTM EBITDA)")
     tr_names = []
@@ -364,8 +426,8 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
         tr_names.append({"label": t["label"], "multiple": f"{k}_x", "rate": f"{k}_rate", "amort": f"{k}_amort",
                          "sweep": t["sweep"]})
     book.section("Derived")
-    book.link("LTM EBITDA ($m)", "=revenue_ltm*margin_ltm", "usd", name="lbo_ltm_ebitda",
-              source="Revenue x margin above")
+    book.link("LTM EBITDA ($m)", "=ebitda_ltm_in" if an.get("ebitda_ltm") else "=revenue_ltm*margin_ltm", "usd",
+              name="lbo_ltm_ebitda", source="Stated above" if an.get("ebitda_ltm") else "Revenue x margin above")
 
     # ---- Model: operating forecast, years in columns C.. (B is LTM), the LBO links to these rows by key
     m = wb["Model"]
@@ -420,24 +482,28 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     B.title(rw, "Sponsor IRR by entry and exit multiple")
     debt0 = "(" + "+".join(f"LBO!$B${lr[f'src_{i}']}" for i in range(len(tr_names))) + ")"
     gc = [L(2 + j) for j in range(5)]
-    rw["A4"] = "Entry multiple (rows) \\ exit multiple (columns)"
+    ent_rev, ex_rev = bool(an.get("entry_rev")), bool(an.get("exit_rev"))
+    rw["A4"] = (f"Entry EV / {'LTM revenue' if ent_rev else 'LTM EBITDA'} (rows) \\ exit EV / "
+                f"{'revenue' if ex_rev else 'EBITDA'} (columns)")
     rw["A4"].font = B.Font(name=B.FONT, bold=True)
-    B._f(rw, "D4", "=lbo_exit_multiple", "x")
+    B._f(rw, "D4", "=exit_ev_rev" if ex_rev else "=lbo_exit_multiple", "x")
     B._f(rw, "C4", "=D4-sens_step", "x")
     B._f(rw, "B4", "=C4-sens_step", "x")
     B._f(rw, "E4", "=D4+sens_step", "x")
     B._f(rw, "F4", "=E4+sens_step", "x")
-    B._f(rw, "A7", "=lbo_entry_multiple", "x")
+    B._f(rw, "A7", "=entry_ev_rev" if ent_rev else "=lbo_entry_multiple", "x")
     B._f(rw, "A6", "=A7-sens_step", "x")
     B._f(rw, "A5", "=A6-sens_step", "x")
     B._f(rw, "A8", "=A7+sens_step", "x")
     B._f(rw, "A9", "=A8+sens_step", "x")
     LL = L(2 + n)                                   # the LBO's final-year column
+    entry_base = "revenue_ltm" if ent_rev else "lbo_ltm_ebitda"
+    exit_base = f"Model!${LC}${rows['revenue']}" if ex_rev else f"LBO!${LL}${lr['ebitda']}"
     for rr in range(5, 10):
         for c in gc:
             B._f(rw, f"{c}{rr}",
-                 f'=IFERROR((({c}$4*LBO!${LL}${lr["ebitda"]}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
-                 f'($A{rr}*lbo_ltm_ebitda*(1+lbo_fees_pct)-{debt0}))^(1/LBO!$B${lr["years"]})-1,"NM")', "pct")
+                 f'=IFERROR((({c}$4*{exit_base}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
+                 f'($A{rr}*{entry_base}*(1+lbo_fees_pct)-{debt0}))^(1/LBO!$B${lr["years"]})-1,"NM")', "pct")
     B.define_name(wb, "returns_irr_base", "Returns!$D$7")
     rw["A11"] = "Money multiple (MOIC) by entry and exit multiple"
     rw["A11"].font = B.Font(name=B.FONT, bold=True)
@@ -447,8 +513,8 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
         B._f(rw, f"A{rr}", f"=A{5 + k}", "x")
         for c in gc:
             B._f(rw, f"{c}{rr}",
-                 f'=IFERROR(({c}$11*LBO!${LL}${lr["ebitda"]}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
-                 f'($A{rr}*lbo_ltm_ebitda*(1+lbo_fees_pct)-{debt0}),"NM")', "x")
+                 f'=IFERROR(({c}$11*{exit_base}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
+                 f'($A{rr}*{entry_base}*(1+lbo_fees_pct)-{debt0}),"NM")', "x")
     B.widths(rw, default=12, first=44)
     B.add_check(wb, "Returns grid: the centre cell equals the LBO's IRR", "=IFERROR(returns_irr_base-lbo_irr,1)",
                 sheet="Checks")
@@ -458,7 +524,7 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     if s["peers"]:
         cw = wb["Comps"]
         B.title(cw, "Trading comparables ($m, except per share)")
-        B.comps_table(cw, 3, s["peers"], calcs=nm_calcs(wb))
+        B.comps_table(cw, 3, s["peers"], inputs=PEER_INPUTS, calcs=nm_calcs(wb))
         if any(p["illustrative"] for p in s["peers"]):
             cw.cell(row=cw.max_row + 2, column=1,
                     value="Rows sourced 'Illustrative, not market data' are placeholders: replace them with the "
@@ -509,31 +575,79 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
         out.cell(row=i, column=1, value=lab)
         B._f(out, f"B{i}", expr, fmt)
     B.define_name(wb, "deal_exit_ev", f"LBO!$B${lr['exit_ev']}")
+    describe(wb, {"Model": "Operating forecast: revenue, EBITDA, D&A, capex and working capital by year.",
+                  "LBO": "Sources and uses, debt schedule with the cash sweep, exit, IRR and MOIC.",
+                  "Returns": "IRR and MOIC by entry and exit multiple.",
+                  "Comps": "Peers' multiples from their latest 10-K and the last close, source by row.",
+                  "Valuation": "Football field: enterprise value by method against the purchase price.",
+                  "Outputs": "The answer: returns, the price, leverage. Start here."})
     B.widths(out, {"A": 50, "B": 18})
     safe = re.sub(r"[^\w]+", "_", company).strip("_")[:50] or "Target"
     path = Path(root) / (name or f"{safe}_LBO_model.xlsx")
     wb.save(path)
     ill = [p["name"] for p in s["peers"] if p["illustrative"]]
-    notes = [f"Built by the LBO recipe in code: {len(INPUTS) + 3 * len(tr_names)} inputs, each with its source, a "
-             f"{n}-year operating forecast ({labels[0]}-{labels[-1]}), {len(tr_names)} debt tranche"
-             f"{'s' if len(tr_names) != 1 else ''} with a cash sweep, IRR and MOIC grids by entry and exit multiple"
-             + (f", trading comps on {len(s['peers'])} peers" if s["peers"] else "")
-             + " and a football field; every other number is a formula."]
-    assumed = [k for k, it in s["inputs"].items() if it["source"].lower().startswith("assum")]
-    if assumed:
-        notes.append("Assumptions, not given in the request: " + ", ".join(assumed) + ".")
-    if ill:
-        notes.append("Peer figures for " + ", ".join(ill) + " are illustrative placeholders, not market data; "
-                     "replace them from filings before sharing.")
-    if s.get("peers") and not ill:
-        notes.append("Peer figures come from each company's latest 10-K (SEC XBRL) and the last market close, cited "
-                     "row by row on the Comps tab.")
-    if s.get("peers_failed"):
-        notes.append("Not in the comps (no filed figures found): " + ", ".join(s["peers_failed"]) + ".")
-    if s.get("peers_dropped") is not None and not s.get("peers") and s.get("peer_names"):
-        notes.append("Trading comps left out: fewer than three peers could be sourced from filings.")
+    notes = plain_notes(s, path, tr_names, labels)
     return {"path": str(path), "inputs": s["inputs"], "missing": [], "notes": notes, "years": years,
             "illustrative_peers": ill}
+
+
+PLAIN = {n: lab for n, lab, _, _ in INPUTS}
+
+
+def _shown(v, fmt: str) -> str:
+    return (f"{v:.1%}" if fmt == "pct" else f"{v:.1f}x" if fmt == "x" else f"${v:,.0f}m" if fmt == "usd"
+            else f"{v:,.1f}")
+
+
+def headline(path: str) -> str:
+    """The answer in one sentence, read from the recalculated workbook's Outputs (empty without LibreOffice)."""
+    try:
+        from engines.sheets.qa import recalc_values
+        v = recalc_values(path)
+        return str(v["Outputs"]["B4"].value or "").strip() if "Outputs" in v.sheetnames else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
+    """What the chat says about the model, in words an analyst who has never used an AI tool reads at a glance:
+    the answer first, the numbers they gave, the assumptions made for them and where to change them (reviewers:
+    "Built by the LBO recipe in code" and names like da_pct were unreadable, and the IRR was never stated)."""
+    fmts = {n: f for n, _, f, _ in INPUTS}
+    an = s.get("anchors") or {}
+    given, assumed = [], []
+    for k, it in s["inputs"].items():
+        if k == "sens_step":
+            continue
+        lab = PLAIN.get(k, k).split(" (")[0].replace(", last twelve months", "").lower()
+        txt = f"{lab} {_shown(it['value'], fmts.get(k, 'num'))}"
+        (assumed if it["source"].lower().startswith("assum") else given).append(txt)
+    if an.get("ebitda_ltm"):
+        given.insert(0, f"EBITDA ${an['ebitda_ltm']:,.0f}m")
+    if an.get("entry_rev"):
+        given.append(f"entry at {an['entry_rev']:.1f}x revenue")
+    out = []
+    h = headline(str(path))
+    if h:
+        out.append(h)
+    out.append(f"The model covers {labels[0]}-{labels[-1]}: operating forecast, sources and uses, a debt schedule "
+               f"that pays debt down from cash flow, IRR and money-multiple tables by entry and exit multiple"
+               + (", trading comps" if s.get("peers") else "") + " and a valuation summary. Every number outside "
+               "the Inputs tab is a formula, so changing a blue input updates the whole file.")
+    if given:
+        out.append("Your numbers, used as given: " + "; ".join(given) + ".")
+    if assumed:
+        out.append("Assumptions I made because the request did not give them (check these first, on the Inputs "
+                   "tab): " + "; ".join(assumed) + ".")
+    if s.get("peers"):
+        out.append("Peer figures come from each company's latest annual report (10-K) and last closing share price, "
+                   "with EBITDA adjusted for stock compensation and cash including short-term investments; each row "
+                   "names its source on the Comps tab.")
+    if s.get("peers_failed"):
+        out.append("Left out of the comps because no filed figures were found: " + ", ".join(s["peers_failed"]) + ".")
+    if s.get("peer_names") and not s.get("peers") and s.get("peers_dropped") is not None:
+        out.append("No comps: fewer than three of the peers could be found in filings, and I did not make figures up.")
+    return out
 
 
 def peers_wanted(task: str) -> int | None:
@@ -542,22 +656,54 @@ def peers_wanted(task: str) -> int | None:
     return int(m.group(1)) if m and 2 <= int(m.group(1)) <= 20 else None
 
 
-def source_peers(spec: dict, want: int | None = None, **kw) -> dict:
+ASKS_PEERS = re.compile(r"(?i)\bcomps\b|comparable|peers?\b|football[- ]field|valuation (?:range|summary)|"
+                        r"trading multiples|what (?:is it|it's) worth")
+
+
+def anchor_entry(spec: dict) -> dict:
+    """An entry price the request does not give is set at the sourced peers' median EV / EBITDA (a live deck priced a
+    25% grower at 15x against a 40x peer median and called it a 62% discount); the exit follows when it was also an
+    assumption. A price the user gave is never touched."""
+    ins = spec.get("inputs") or {}
+    ent, ex = ins.get("lbo_entry_multiple") or {}, ins.get("lbo_exit_multiple") or {}
+    an = spec.get("anchors") or {}
+    vals = sorted((p["price"] * p["shares"] + p["debt"] - p["cash"]) / p["ebitda"] for p in spec.get("peers") or []
+                  if p.get("ebitda", 0) > 0 and 0 < (p["price"] * p["shares"] + p["debt"] - p["cash"]) / p["ebitda"] <= 100)
+    if len(vals) < 3 or an.get("entry_rev") or not str(ent.get("source", "")).lower().startswith("assum"):
+        return spec
+    med = vals[len(vals) // 2] if len(vals) % 2 else (vals[len(vals) // 2 - 1] + vals[len(vals) // 2]) / 2
+    med = round(med, 1)
+    ins = dict(ins, lbo_entry_multiple={"value": med, "source": "assumption",
+                                        "rationale": f"No price given: set at the sourced peers' median EV / adj. "
+                                                     f"EBITDA ({med:.1f}x, Comps tab)"})
+    if str(ex.get("source", "")).lower().startswith("assum") and not an.get("exit_rev"):
+        ins["lbo_exit_multiple"] = {"value": med, "source": "assumption",
+                                    "rationale": "Exit at the entry multiple: no multiple expansion assumed"}
+    step = max(1.0, round(med / 10))
+    ins["sens_step"] = dict(ins.get("sens_step") or {}, value=step)
+    return dict(spec, inputs=ins)
+
+
+def source_peers(spec: dict, want: int | None = None, task: str | None = None, **kw) -> dict:
     """Replace the model's peer list with filed and market figures (peer_data). Peers that cannot be sourced are
     dropped and named; with fewer than three sourced, the comps are left out rather than invented."""
     names = spec.get("peer_names") or []
+    if task is not None and not ASKS_PEERS.search(task):     # comps nobody asked for are left out
+        return dict(spec, peers=[], peer_names=[])
     if not names or os.environ.get("MH_PEER_DATA", "1") == "0":
         return spec
     rows, failed = peer_data(names, labels=spec.get("peer_labels"), **kw)
     if want and len(rows) > want:                   # the stand-ins are not needed: the request's count, best first
         rows = rows[:want]
+    if len(rows) >= 3:
+        spec = anchor_entry(dict(spec, peers=rows))
     spec = dict(spec, peers=rows if len(rows) >= 3 else [], peers_failed=failed,
                 peers_dropped=[r["name"] for r in rows] if len(rows) < 3 else [])
     return spec
 
 
 def build(task: str, ws, client, model: str, task_id: str = "sheets") -> dict:
-    spec = source_peers(clean(ask_inputs(task, client, model, task_id)), want=peers_wanted(task))
+    spec = source_peers(clean(ask_inputs(task, client, model, task_id)), want=peers_wanted(task), task=task)
     return build_from(spec, ws.root)
 
 
@@ -572,6 +718,12 @@ fetched from SEC filings and market prices in code. Return ONLY JSON:
  "peers": [{"name": "Veeva Systems", "ticker": "VEEV"}]}"""
 
 
+PEER_INPUTS = [("price", "Share price ($)", "usd2"), ("shares", "Diluted shares (m)", "num"),
+               ("debt", "Total debt ($m)", "usd"), ("cash", "Cash and short-term investments ($m)", "usd"),
+               ("revenue", "Revenue, last fiscal year ($m)", "usd"),
+               ("ebitda", "Adj. EBITDA, last fiscal year ($m)", "usd")]
+
+
 def nm_calcs(wb) -> list:
     """The comps formulas with the convention bankers use: a multiple above the cap (100x, a named input) or on a
     negative figure is NM and drops out of the statistics (a live table showed Datadog at 12,962.5x EV / EBITDA)."""
@@ -581,7 +733,7 @@ def nm_calcs(wb) -> list:
     for k, lab, expr, fmt in B.COMPS_CALCS:
         if fmt == "x":
             expr = f'IF(ISNUMBER({expr}),IF({expr}>comps_nm_cap,"NM",{expr}),"NM")'
-        out.append((k, lab, expr, fmt))
+        out.append((k, lab.replace(" LTM", ""), expr, fmt))
     return out
 
 
@@ -612,10 +764,10 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
         raise RuntimeError("fewer than three peers could be sourced from filings: " + ", ".join(failed or names))
     title = str(spec.get("title") or "Trading comparables")[:90]
     wb = B.banker_workbook(title, "Peers' trading multiples from their latest 10-K and the last market close",
-                           author="meshpool", date=time.strftime("%Y-%m-%d"), middle=("Comps", "Outputs"))
+                           author="", date=time.strftime("%Y-%m-%d"), middle=("Comps", "Outputs"))
     cw = wb["Comps"]
     B.title(cw, "Trading comparables ($m, except per share)")
-    t = B.comps_table(cw, 3, rows, calcs=nm_calcs(wb))
+    t = B.comps_table(cw, 3, rows, inputs=PEER_INPUTS, calcs=nm_calcs(wb))
     out = wb["Outputs"]
     B.title(out, "Outputs: the answer first")
     B.header(out, 3, ["Measure", "Value"])
@@ -627,6 +779,8 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
         out.cell(row=i, column=1, value=lab)
         B._f(out, f"B{i}", f"={nm}", fmt)
     B.widths(out, {"A": 40, "B": 16})
+    describe(wb, {"Comps": "Peers' multiples from their latest 10-K and the last close, source by row.",
+                  "Outputs": "Median and quartile multiples. Start here."})
     safe = re.sub(r"[^\w]+", "_", title).strip("_")[:50] or "Comps"
     path = Path(root) / (name or f"{safe}.xlsx")
     wb.save(path)

@@ -77,7 +77,7 @@ def test_pages_carry_the_workbook_numbers(books):
     sc = next(p for p in pages if p["archetype"] == "bar_takeaway")
     assert sc["chart"]["series"][0]["values"] == pytest.approx(
         [named("bear_value_per_share"), named("base_value_per_share"), named("bull_value_per_share")])
-    assert all(f["source"].startswith("Meshpool model") for f in facts) and len(facts) >= len(pages)
+    assert all(f["source"].startswith("model.xlsx") for f in facts) and len(facts) >= len(pages)
     p2, _ = pages_from_workbook(str(books / "val.xlsx"))
     comps = next(p for p in p2 if p["title"].startswith("Peers are valued"))
     assert comps["archetype"] == "benchmark"
@@ -168,8 +168,14 @@ def test_forge_engine_finds_the_model_workbook(books, monkeypatch, tmp_path):
 
     def fake_build(brief, out_dir, slides_wanted, **kw):
         got.update(kw, slides_wanted=slides_wanted)
+        from pptx import Presentation
+        from pptx.util import Inches
+        prs = Presentation()
+        for pg in kw.get("fixed_pages") or []:          # the computed pages, as the renderer would title them
+            prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(
+                Inches(1), Inches(1), Inches(8), Inches(1)).text_frame.text = pg["title"]
         p = Path(out_dir) / "deck.pptx"
-        p.write_bytes(b"x")
+        prs.save(p)
         return {"pptx": str(p), "rules": {}, "unresolved": {}, "calls": 1}
     monkeypatch.setattr(BLD, "build", fake_build)
     shutil.copy(books / "model.xlsx", tmp_path / "model.xlsx")
@@ -177,7 +183,7 @@ def test_forge_engine_finds_the_model_workbook(books, monkeypatch, tmp_path):
                    client=object())
     # the computed pages count inside the 8 slides asked for; the model still writes at least 3
     assert got["fixed_pages"] and got["slides_wanted"] == 8 and len(got["fixed_pages"]) <= 5
-    assert "computed from model.xlsx" in out["answer"]
+    assert "drawn straight from model.xlsx" in out["answer"] and "football field" in out["answer"]
 
 
 def test_comps_page_needs_recalculated_medians(books, monkeypatch):

@@ -564,6 +564,89 @@ def missing_exhibits(words: str, pptx: str) -> list[str]:
     return out
 
 
+METHODS = [("a DCF", r"\bdcf\b|discounted cash flow", r"\bdcf\b|discounted"),
+           ("precedent transactions", r"precedent", r"precedent"),
+           ("a sum-of-the-parts", r"sum[- ]of[- ](?:the[- ])?parts|\bsotp\b", r"sum[- ]of|sotp")]
+
+
+def invented_methods(pptx: str, fixed: list[dict], words: str) -> list[str]:
+    """Valuation methods the deck names that no computed page or football-field row has and the user did not ask for
+    (DeepFinance's failure: a confident claim from nowhere)."""
+    if not fixed:
+        return []
+    have = " ".join([str(p.get("title") or "") for p in fixed] + [
+        c for p in fixed for c in ((p.get("chart") or {}).get("categories") or [])]).lower()
+    try:
+        from pptx import Presentation
+        blob = " ".join(sh.text_frame.text for sl in Presentation(pptx).slides for sh in sl.shapes
+                        if getattr(sh, "has_text_frame", False) and sh.has_text_frame).lower()
+    except Exception:  # noqa: BLE001
+        return []
+    return [lab for lab, said, own in METHODS if re.search(said, blob) and not re.search(own, have)
+            and not re.search(said, str(words or ""), re.I)]
+
+
+PAGE_NAMES = {"football_field": "football field", "benchmark": "trading comps", "lbo": "LBO returns",
+              "returns_grid": "IRR sensitivity", "dcf": "DCF", "dcf_sensitivity": "DCF sensitivity",
+              "precedent": "precedent transactions", "grid": "financial summary", "table_focus": "table"}
+
+
+_MONEY = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)\s?(bn|b|billion|m|mm|million)\b", re.I)
+
+
+def unmatched_money(pptx: str, wbk: str, words: str) -> list[str]:
+    """Dollar amounts on the slides that are neither a value in the (recalculated) model nor in the user's request,
+    within rounding: the narrative slides are written by the model, and a reviewer found "$562.5m of equity" where
+    the model had $741m."""
+    try:
+        from engines.sheets.qa import recalc_values
+        from pptx import Presentation
+        v = recalc_values(wbk)
+        vals = [abs(float(c)) for ws in v.worksheets for row in ws.iter_rows(values_only=True) for c in row
+                if isinstance(c, (int, float)) and not isinstance(c, bool) and abs(float(c)) >= 1]
+        blob = " ".join(sh.text_frame.text for sl in Presentation(pptx).slides for sh in sl.shapes
+                        if getattr(sh, "has_text_frame", False) and sh.has_text_frame)
+    except Exception:  # noqa: BLE001
+        return []
+    stated = {round(float(m.group(1).replace(",", "")) * (1000 if m.group(2).lower().startswith("b") else 1), 1)
+              for m in _MONEY.finditer(str(words or ""))}
+    out = []
+    for m in _MONEY.finditer(blob):
+        x = float(m.group(1).replace(",", "")) * (1000 if m.group(2).lower().startswith("b") else 1)
+        tol = max(0.6, abs(x) * 0.006)                     # "$1,183m" for 1,183.3; "$1.2bn" for 1,183
+        if m.group(2).lower().startswith("b"):
+            tol = max(tol, 50.0)
+        if any(abs(x - y) <= tol for y in vals) or any(abs(x - y) <= tol for y in stated):
+            continue
+        out.append(m.group(0))
+    return list(dict.fromkeys(out))
+
+
+def computed_pages(pptx: str, fixed: list[dict]) -> list[str]:
+    """Plain names of the computed pages that made it into the file (a live answer said "football field, comps, DCF,
+    statements" for a one-slide comps deck, and "5 of them computed" for a 4-slide deck)."""
+    try:
+        from pptx import Presentation
+        texts = [re.sub(r"\s+", " ", " ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame",
+                                                                                                  False)
+                                               and sh.has_text_frame)).lower() for sl in Presentation(pptx).slides]
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for p in fixed or []:
+        t = re.sub(r"\s+", " ", str(p.get("title") or "")).strip().lower()[:50]
+        if t and any(t in x for x in texts):
+            out.append(PAGE_NAMES.get(_page_kind(p), "model page"))
+    return list(dict.fromkeys(out))
+
+
+def plain_rules(codes: list[str]) -> str:
+    """Failing rule ids in words ("slides are not too dense; every number has a source")."""
+    from engines.forge.validate_pptx import RULE_NAMES
+    names = [RULE_NAMES.get(c, c) for c in codes]
+    return "; ".join(n[0].lower() + n[1:] for n in names) or "none"
+
+
 def keep_only(pptx: str, title: str) -> bool:
     """Drop every slide but the one whose text starts with the title (the computed page the user asked for alone)."""
     try:
@@ -625,7 +708,7 @@ def model_first(task: str, workdir: str, task_id: str, client=None, model: str |
             return recipe_deal.build_comps(recipe_deal.ask_peers(task, c, configured_model(model), task_id), workdir)
         spec = recipe_deal.source_peers(recipe_deal.clean(recipe_deal.ask_inputs(task, c, configured_model(model),
                                                                                   task_id)),
-                                        want=recipe_deal.peers_wanted(task))
+                                        want=recipe_deal.peers_wanted(task), task=task)
         return recipe_deal.build_from(spec, workdir)
     except Exception as e:  # noqa: BLE001 - the deck still builds, without computed deal pages
         print(f"model-first build skipped: {type(e).__name__}: {e}", file=sys.stderr)
@@ -738,9 +821,10 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         made = len(Presentation(pptx).slides)               # what is in the file, not what was planned
     except Exception:  # noqa: BLE001
         made = wanted
-    answer = (f"Built {Path(pptx).name}: {made} slide{'s' if made != 1 else ''} in the forge design system ({mode} density), "
-              + (f"{nfin} of them computed from {Path(wbk).name} (football field, comps, DCF, statements), "
-                 if nfin else "")
+    shown = computed_pages(pptx, fixed)                       # the model's pages that are in the file
+    answer = (f"Built {Path(pptx).name}: {made} slide{'s' if made != 1 else ''}, "
+              + (f"{len(shown)} of them drawn straight from {Path(wbk).name} ({', '.join(shown)}), "
+                 if shown and wbk else "")
               + (f"{len(expect)} chart page{'s' if len(expect) != 1 else ''} computed from "
                  f"{', '.join(dict.fromkeys(e['file'] for e in expect))}, "
                  if expect else "")
@@ -748,18 +832,27 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  + ("its slide master, " if look.get("template") else "") + "colours, fonts"
                  + (", logo" if (look.get("brand") or {}).get("logo") else "") + "), " if prof else "")
               + checked_phrase(res)
-              + (f"{left} items are still flagged by the checks (listed in qa.json); rules failing: "
-                 f"{', '.join(failing) or 'none'}." if left or failing else
+              + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}, "
+                 f"listed in qa.json; rules failing: {', '.join(failing) or 'none'})." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += figures_sentence(res)
     answer += design_sentence(res.get("design"))
     answer += panel_sentence(res.get("panel"))
     if built_model:                                            # the Excel model behind the numbers, delivered too
-        answer += (f" The numbers come from {Path(built_model['path']).name}, built first with live formulas: "
-                   + " ".join(built_model.get("notes") or []))
+        answer = (" ".join((built_model.get("notes") or [])[:1]) + " " if built_model.get("notes") else "") + answer
+        answer += (f" Every number on the deal pages comes from {Path(built_model['path']).name}, which is attached: "
+                   + " ".join((built_model.get("notes") or [])[1:]))
     miss = missing_exhibits(words or task, pptx)
     if miss:
         answer += " Not in the deck although asked for: " + ", ".join(miss) + "."
+    loose = unmatched_money(pptx, wbk, words or task) if wbk else []
+    if loose:
+        answer += (" Check before sending: " + "; ".join(loose[:4]) + (" (and more)" if len(loose) > 4 else "")
+                   + " on the slides " + ("is" if len(loose) == 1 else "are") + " not a figure in the model.")
+    extra_m = invented_methods(pptx, fixed, words or task)
+    if extra_m:
+        answer += (" Check before sending: the deck mentions " + " and ".join(extra_m) + ", which the model does not "
+                   "contain.")
     rv = res.get("review") or {}
     if rv.get("score") is not None:                            # the partner review's verdict, said plainly
         answer += (f" Partner review: {rv['score']}/10, "

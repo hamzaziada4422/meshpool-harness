@@ -67,3 +67,45 @@ def test_plain_words_for_a_small_deck_set_the_count():
     assert slide_count("a short deck on the market") == 5
     assert slide_count("make 6 slides") == 6
     assert slide_count("a deck on the market") is None
+
+
+def test_a_method_the_model_does_not_have_is_flagged(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge.engine import invented_methods
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    s.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = \
+        "DCF, trading comps and precedent transactions set the value range"
+    p = tmp_path / "d.pptx"
+    prs.save(p)
+    fixed = [{"archetype": "football_field", "title": "Methods put enterprise value at $1bn",
+              "chart": {"categories": ["Trading comps, EV / LTM EBITDA", "LBO: most a sponsor could pay"]}}]
+    assert invented_methods(str(p), fixed, "an LBO deck") == ["a DCF", "precedent transactions"]
+    assert invented_methods(str(p), fixed, "an LBO deck with a DCF and precedents") == []
+
+
+def test_dollar_figures_not_in_the_model_are_flagged(tmp_path, monkeypatch):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import engine as E
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    s.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(1)).text_frame.text = \
+        "Sponsor equity is $562.5m against a $1,125m price; revenue reaches $402m and debt is $1.2bn"
+    p = tmp_path / "d.pptx"
+    prs.save(p)
+
+    class WS:
+        def iter_rows(self, values_only=True):
+            return iter([(1125.0, 740.6, 401.9, 1183.3)])
+
+    class V:
+        worksheets = [WS()]
+    monkeypatch.setattr("engines.sheets.qa.recalc_values", lambda path: V())
+    assert E.unmatched_money(str(p), "m.xlsx", "an LBO, 250m revenue") == ["$562.5m"]    # $1.2bn rounds 1,183
+
+
+def test_failing_rules_are_named_in_words():
+    from engines.forge.engine import plain_rules
+    assert plain_rules(["P10", "P13"]) == "slides are not too dense; every number has a source"

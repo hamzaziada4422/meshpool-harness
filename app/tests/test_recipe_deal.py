@@ -198,5 +198,52 @@ def test_a_near_zero_ebitda_peer_is_nm(tmp_path, monkeypatch):
     res = R.build_from(spec, tmp_path)
     v = recalc_values(res["path"])["Comps"]
     hdr = [c.value for c in v[4]]
-    col = hdr.index("EV / EBITDA LTM (x)") + 1
+    col = hdr.index("EV / EBITDA (x)") + 1
     assert v.cell(row=5, column=col).value == "NM"
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+def test_the_users_ebitda_and_revenue_multiples_are_the_inputs(tmp_path, monkeypatch):
+    """Review, Dec 2026: "$50m EBITDA" was derived from an invented revenue, and "6.0x revenue" was typed in as
+    30x EBITDA with the exit and the grid on EBITDA."""
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    from openpyxl import load_workbook
+    from engines.sheets.qa import recalc_values
+    spec = json.loads(json.dumps(SPEC))
+    spec["anchors"] = {"ebitda_ltm": 80, "entry_basis": "revenue", "entry_rev_multiple": 6.0,
+                       "exit_basis": "revenue", "exit_rev_multiple": 6.0}
+    res = R.build_from(spec, tmp_path)
+    f = load_workbook(res["path"])
+    names = {k.lower() for k in f.defined_names.keys()}
+    assert {"ebitda_ltm_in", "entry_ev_rev", "exit_ev_rev"} <= names
+    v = recalc_values(res["path"])
+    ins = {v["Inputs"].cell(row=r, column=1).value: v["Inputs"].cell(row=r, column=2).value for r in range(4, 60)}
+    assert ins["EBITDA, last twelve months ($m)"] == 80 and ins["Entry multiple, EV / LTM revenue (x)"] == 6.0
+    assert ins["Entry multiple, EV / LTM EBITDA (x)"] == pytest.approx(30.0)          # 6.0 / 20%
+    assert "revenue (rows)" in v["Returns"]["A4"].value and v["Returns"]["D4"].value == 6.0
+    assert v["Returns"]["D7"].value == pytest.approx(v["Outputs"]["B15"].value)          # grid centre = the IRR
+    assert f.active.title == "Outputs"
+
+
+def test_an_unstated_price_is_anchored_on_the_peers_and_a_stated_one_is_not():
+    peers = [{"price": 10, "shares": 100, "debt": 0, "cash": 0, "ebitda": e} for e in (50, 40, 25)]   # 20x, 25x, 40x
+    spec = {"inputs": {"lbo_entry_multiple": {"value": 15, "source": "assumption"},
+                       "lbo_exit_multiple": {"value": 15, "source": "assumption"}, "sens_step": {"value": 1}},
+            "peers": peers, "anchors": {}}
+    out = R.anchor_entry(spec)
+    assert out["inputs"]["lbo_entry_multiple"]["value"] == 25.0 and out["inputs"]["lbo_exit_multiple"]["value"] == 25.0
+    spec["inputs"]["lbo_entry_multiple"]["source"] = "user request"
+    assert R.anchor_entry(spec)["inputs"]["lbo_entry_multiple"]["value"] == 15
+
+
+def test_comps_nobody_asked_for_are_left_out():
+    s = R.source_peers({"peer_names": ["A", "B", "C"], "peers": []},
+                       task="make me a spreadsheet showing returns buying at 10x with 5x debt")
+    assert s["peers"] == [] and s["peer_names"] == []
+
+
+def test_the_chat_summary_is_plain():
+    s = R.clean(SPEC)
+    notes = " ".join(R.plain_notes(s, "/nonexistent.xlsx", [{"label": "TLB"}], ["FY2027E", "FY2031E"]))
+    assert "da_pct" not in notes and "recipe" not in notes.lower()
+    assert "depreciation and amortisation / revenue 3.0%" in notes and "Inputs tab" in notes
