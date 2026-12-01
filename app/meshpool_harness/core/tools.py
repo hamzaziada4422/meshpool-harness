@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -1584,7 +1585,8 @@ class Workspace:
         parts = [x for x in pattern.replace("\\", "/").split("/") if x not in ("", ".")]
         if not parts:
             raise ValueError(f"Unacceptable pattern: {pattern!r}")
-        dirs_only = pattern.replace("\\", "/").endswith("/") or parts[-1] == "**"
+        # a trailing ** is folders only up to Python 3.12 and files and folders from 3.13, as pathlib is
+        dirs_only = pattern.replace("\\", "/").endswith("/") or (parts[-1] == "**" and sys.version_info < (3, 13))
         magic = re.compile(r"[*?\[]")
         n = 0
         while n < len(parts) and not magic.search(parts[n]) and parts[n] != "**":
@@ -1612,8 +1614,9 @@ class Workspace:
             for nm, is_dir in names:
                 if self._glob_hit(rest, rel + [nm]):
                     p = Path(dp, nm)
-                    if rest[-1] == "**" and p.is_symlink():
+                    if rest[-1] == "**" and p.is_symlink() and sys.version_info < (3, 13):
                         continue                              # a final ** lists real folders only, as pathlib's
+                                                              # (3.13's lists every entry, links included)
                     if not dirs_only or is_dir or p.is_dir():
                         yield p
             if depth is not None and len(rel) + 1 >= depth:

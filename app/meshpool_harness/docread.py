@@ -119,8 +119,14 @@ def ole_kind(p: Path) -> str:
             import olefile
             with olefile.OleFileIO(str(p)) as ole:
                 return "encrypted" if ole.exists("EncryptedPackage") or ole.exists("EncryptionInfo") else "ole"
-        except Exception:  # noqa: BLE001  no olefile, or a damaged container: the signature is enough to say so
-            return "encrypted"
+        except Exception:  # noqa: BLE001  no olefile, or a damaged container: the stream names are stored in
+            try:                # UTF-16 in the container's directory, so the encrypted package's name is found
+                with open(p, "rb") as fh:       # without parsing it (an old binary .doc renamed .docx was called
+                    raw = fh.read(8 * 1024 * 1024)      # password-protected when olefile was missing)
+                return "encrypted" if "EncryptedPackage".encode("utf-16-le") in raw or \
+                    "EncryptionInfo".encode("utf-16-le") in raw else "ole"
+            except OSError:
+                return "encrypted"
     except OSError:
         return ""
 
