@@ -283,7 +283,8 @@ def comps(bk: Book, prefix: str = "comps_", kind: str = "Trading comparables", s
                                                                str(ws.cell(row=r, column=ws.max_column).value or ""))}
                          or set(re.findall(r"close (\d{4}-\d{2}-\d{2})", src_txt)))[-1:]
             src_txt = ("Company filings (SEC XBRL): revenue and adj. EBITDA (operating income + D&A + stock comp) for the "
-                       "latest fiscal year; debt, cash and short-term investments at the latest balance sheet; share "
+                       "last twelve months where the 10-Qs give it, else the latest fiscal year; debt, cash and "
+                       "short-term investments at the latest balance sheet; share "
                        "prices at close" + (f" on {day[0]}" if day else "")
                        + f"; {bk.src} ({ws.title} tab, source by row)")
         ill = ["Peer figures are illustrative placeholders, not market data: replace them from filings and current "

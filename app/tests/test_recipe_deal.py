@@ -1,6 +1,7 @@
 """The LBO recipe (engines/sheets/recipe_deal.py): one model call for the inputs, the workbook written in code.
 Owner, Dec 2026: the agentic engine took 50 calls on an LBO and saved a workbook failing 10 checks."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -295,3 +296,37 @@ def test_peers_far_larger_than_the_target_are_left_out(monkeypatch):
 def test_the_prompt_fades_a_stated_growth_rate_and_holds_unstated_growth_flat():
     assert "fades in a\n  straight line to a mature rate" in R.PROMPT
     assert "no growth at all, hold revenue growth at 0%" in R.PROMPT
+
+
+def test_ltm_is_the_fiscal_year_plus_this_ytd_less_last_ytd():
+    facts = json.loads(json.dumps(FACTS))
+    g = facts["facts"]["us-gaap"]
+    rev = g["RevenueFromContractWithCustomerExcludingAssessedTax"]["units"]["USD"]
+    rev += [_u(600e6, "2026-06-30", "2026-01-01", "10-Q"), _u(450e6, "2025-06-30", "2025-01-01", "10-Q")]
+    oi = g["OperatingIncomeLoss"]["units"]["USD"]
+    oi += [_u(100e6, "2026-06-30", "2026-01-01", "10-Q"), _u(70e6, "2025-06-30", "2025-01-01", "10-Q")]
+    g["DepreciationDepletionAndAmortization"]["units"]["USD"] += [
+        _u(30e6, "2026-06-30", "2026-01-01", "10-Q"), _u(25e6, "2025-06-30", "2025-01-01", "10-Q")]
+    rows, _ = R.peer_data(["ACME"], fetch_facts=lambda cik: facts, fetch_price=lambda t: (20.0, "2026-11-30"),
+                          tickers={"0": {"cik_str": 1, "ticker": "ACME", "title": "ACME CORP"}})
+    r = rows[0]
+    assert r["revenue"] == 1150 and r["ebitda"] == 150 + 30 + 55       # 1000 + 600 - 450; (150+30) + (50+5)
+    assert "LTM to 2026-06-30" in r["source"]
+
+
+def test_da_filed_in_parts_is_added_up():
+    facts = json.loads(json.dumps(FACTS))
+    g = facts["facts"]["us-gaap"]
+    del g["DepreciationDepletionAndAmortization"]
+    g["DepreciationNonproduction"] = {"units": {"USD": [_u(15e6, "2025-12-31", "2025-01-01")]}}
+    g["AmortizationOfIntangibleAssets"] = {"units": {"USD": [_u(33e6, "2025-12-31", "2025-01-01")]}}
+    rows, _ = R.peer_data(["ACME"], fetch_facts=lambda cik: facts, fetch_price=lambda t: (20.0, "2026-11-30"),
+                          tickers={"0": {"cik_str": 1, "ticker": "ACME", "title": "ACME CORP"}})
+    assert rows[0]["ebitda"] == 150 + 48
+
+
+def test_the_preview_opens_on_the_tab_the_workbook_opens_on(tmp_path):
+    from meshpool_harness.ui.previews import _active_sheet
+    res = R.build_from(SPEC, tmp_path)
+    from openpyxl import load_workbook
+    assert _active_sheet(Path(res["path"])) == load_workbook(res["path"]).sheetnames.index("Outputs")

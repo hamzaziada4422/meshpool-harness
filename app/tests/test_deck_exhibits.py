@@ -166,3 +166,66 @@ def test_a_writer_drawn_chart_the_model_does_not_hold_is_dropped():
 def test_writer_planned_valuation_exhibits_are_not_charts_when_the_model_has_pages():
     from engines.forge.build import VALUATION_ARCHETYPES
     assert {"football_field", "benchmark"} <= VALUATION_ARCHETYPES
+
+
+def _deck(tmp_path, lines):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    for t in lines:
+        prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(
+            Inches(1), Inches(1), Inches(8), Inches(1)).text_frame.text = t
+    p = tmp_path / "deck.pptx"
+    prs.save(p)
+    (tmp_path / "facts.json").write_text('[{"id": "W1", "text": "Sponsor IRR 27.1%; 20% hurdle; 25% hurdle"}]')
+    return p
+
+
+class _Fixes:
+    def __init__(self, fixes):
+        self.fixes = fixes
+
+    def chat(self, **kw):
+        import json
+        return {"choices": [{"message": {"content": json.dumps({"fixes": self.fixes})}}]}
+
+
+def _texts(p):
+    from pptx import Presentation
+    return [sh.text_frame.text for sl in Presentation(p).slides for sh in sl.shapes]
+
+
+def test_claim_repair_applies_a_right_fix_and_undoes_a_wrong_one(tmp_path, monkeypatch):
+    from engines.forge import engine as E
+    monkeypatch.setattr(E, "model_verdicts", lambda wbk: "VERDICT: base-case IRR 27.1%")
+    p = _deck(tmp_path, ["The base case clears 25% but not 20%", "Peers are valued at a median 26.3x"])
+    hc = {"n": 0}
+
+    def fake_hurdles(pptx, wbk):                     # the deterministic check, as the model's 27.1% would judge it
+        t = " ".join(_texts(pptx))
+        return ['"clears 20% but not 25%"'] if "clears 20% but not 25%" in t else \
+            ['"clears 25% but not 20%"'] if "clears 25% but not 20%" in t else []
+    monkeypatch.setattr(E, "hurdle_claims", fake_hurdles)
+    fixed = [{"title": "Peers are valued at a median 26.3x"}]
+    n = E.repair_claims(str(p), str(tmp_path), "m.xlsx", "an LBO", _Fixes(
+        [{"slide": 1, "old": "The base case clears 25% but not 20%", "new": "The base case clears both 20% and 25%"},
+         {"slide": 2, "old": "Peers are valued at a median 26.3x", "new": "Peers are valued at a median 20%"}]),
+        "m", fixed=fixed)
+    assert n == 1 and "The base case clears both 20% and 25%" in _texts(p)
+    assert "Peers are valued at a median 26.3x" in _texts(p)                   # the model's page is never edited
+    p = _deck(tmp_path, ["The base case clears 25% but not 20%"])
+    n = E.repair_claims(str(p), str(tmp_path), "m.xlsx", "an LBO", _Fixes(
+        [{"slide": 1, "old": "The base case clears 25% but not 20%", "new": "The base case clears 20% but not 25%"}]),
+        "m")
+    assert n == 0 and "The base case clears 25% but not 20%" in _texts(p)      # a wrong correction is undone
+
+
+def test_claim_repair_ignores_added_qualifiers_and_unknown_numbers(tmp_path, monkeypatch):
+    from engines.forge import engine as E
+    monkeypatch.setattr(E, "model_verdicts", lambda wbk: "")
+    monkeypatch.setattr(E, "hurdle_claims", lambda pptx, wbk: [])
+    p = _deck(tmp_path, ["A growth miss tightens coverage", "Equity is $741m"])
+    n = E.repair_claims(str(p), str(tmp_path), "m.xlsx", "an LBO", _Fixes(
+        [{"slide": 1, "old": "A growth miss tightens coverage", "new": "A growth miss tightens coverage (illustrative)"},
+         {"slide": 2, "old": "Equity is $741m", "new": "Equity is $562m"}]), "m")
+    assert n == 0

@@ -592,6 +592,158 @@ PAGE_NAMES = {"football_field": "football field", "benchmark": "trading comps", 
               "precedent": "precedent transactions", "grid": "financial summary", "table_focus": "table"}
 
 
+CLAIMS_PROMPT = """You check an investment-banking deck against its financial model before an MD sees it. Below are
+the model's facts (exact figures) and the text of each slide. Find every title, sentence or bullet that states
+something the facts contradict: a wrong figure, a figure under the wrong label, a hurdle cleared or missed the wrong
+way, a period mislabelled, a claim of growth or margin the model does not run, a method the model does not have.
+For each, give a corrected replacement that keeps the same meaning and length, uses only figures that appear in the
+facts or the request, and keeps the deck's style (no new claims). Leave correct text alone. Return ONLY JSON:
+{"fixes": [{"slide": 2, "old": "exact text as it appears on the slide", "new": "corrected text", "why": "short"}]}"""
+
+
+def _paras(prs):
+    for n, sl in enumerate(prs.slides, 1):
+        for sh in sl.shapes:
+            if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+                for para in sh.text_frame.paragraphs:
+                    yield n, para
+
+
+def _computed_slides(prs, fixed) -> set[int]:
+    """Slide numbers that are the model's own pages (their text holds a computed page's title): never edited."""
+    titles = [re.sub(r"\s+", " ", str(p.get("title") or "")).strip().lower()[:50] for p in fixed or []]
+    out = set()
+    for n, sl in enumerate(prs.slides, 1):
+        t = re.sub(r"[\s\x0b]+", " ", " ".join(sh.text_frame.text for sh in sl.shapes
+                                              if getattr(sh, "has_text_frame", False) and sh.has_text_frame)).lower()
+        if any(x and x in t for x in titles):
+            out.add(n)
+    return out
+
+
+def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, model: str | None = None,
+                  fixed: list | None = None) -> int:
+    """One model call reads the model's facts and the deck's text and proposes corrections for what contradicts the
+    model; a correction is applied only when the text is found on that slide, every number in it is in the facts or
+    the request, and it is no more than a fifth longer (it must still fit). Returns the number applied.
+    Final review, Dec 2026: "The base case clears 25% but not 20%" at a 27.1% IRR; "the price sits at the top of the
+    EBITDA range" for an entry at the median."""
+    try:
+        from pptx import Presentation
+        facts = json.loads((Path(workdir) / "facts.json").read_text())
+        facts = facts if isinstance(facts, list) else facts.get("facts", [])
+        ftxt = "\n".join(f"{f.get('id')}: {f.get('text')}" for f in facts if isinstance(f, dict))[:24000]
+        ftxt = model_verdicts(wbk) + "\n" + ftxt
+        prs = Presentation(pptx)
+        locked = _computed_slides(prs, fixed)
+        slides_txt = {}
+        for n, para in _paras(prs):
+            if n in locked:
+                continue
+            t = re.sub(r"[\s\x0b]+", " ", para.text).strip()
+            if len(t) > 12:
+                slides_txt.setdefault(n, []).append(t)
+        body = "\n\n".join(f"Slide {n}:\n" + "\n".join(f"- {t}" for t in ts) for n, ts in slides_txt.items())
+        from meshpool_harness.core.client import LiveClient
+        from meshpool_harness.providers import configured_model
+        c = client or LiveClient("forge_claims")
+        r = c.chat(model=configured_model(model), messages=[
+            {"role": "system", "content": CLAIMS_PROMPT},
+            {"role": "user", "content": f"Request:\n{str(words)[:3000]}\n\nModel facts:\n{ftxt}\n\nDeck:\n{body[:20000]}"}],
+            max_tokens=4000, temperature=0.0, task_id="claims", extra={"response_format": {"type": "json_object"}})
+        txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        fixes = json.loads(txt[txt.find("{"): txt.rfind("}") + 1]).get("fixes") or []
+    except Exception as e:  # noqa: BLE001 - the deterministic checks still run
+        print(f"claim repair skipped: {type(e).__name__}: {e}", file=sys.stderr)
+        return 0
+    allowed = set()
+    for t in [ftxt, str(words)]:
+        for x in re.findall(r"\d[\d,]*(?:\.\d+)?", t):
+            allowed.add(float(x.replace(",", "")))
+
+    def ok_numbers(text: str) -> bool:
+        for x in re.findall(r"\d[\d,]*(?:\.\d+)?", text):
+            v = float(x.replace(",", ""))
+            if not any(abs(v - a) <= max(0.051, abs(a) * 0.006) for a in allowed) and v not in (1, 2, 3, 4, 5):
+                return False
+        return True
+    done = 0
+    before = set(hurdle_claims(pptx, wbk))
+    backup = Path(pptx).read_bytes()
+    for f in fixes[:12]:
+        if not isinstance(f, dict):
+            continue
+        old, new, n = str(f.get("old") or "").strip(), str(f.get("new") or "").strip(), f.get("slide")
+        if not old or not new or old == new or len(new) > len(old) * 1.2 + 10 or not ok_numbers(new):
+            continue
+        if new.startswith(old) or re.sub(r"\s*\([^)]*\)", "", new).strip() == old:
+            continue                                   # a qualifier added is not a correction
+        for sn, para in _paras(prs):
+            if sn != n or sn in locked:
+                continue
+            t = re.sub(r"[\s\x0b]+", " ", para.text).strip()
+            if old in t and para.runs:
+                para.runs[0].text = t.replace(old, new)
+                for extra in para.runs[1:]:
+                    extra._r.getparent().remove(extra._r)
+                done += 1
+                break
+    if done:
+        prs.save(pptx)
+        if set(hurdle_claims(pptx, wbk)) - before:   # a correction that is itself wrong is undone (a live repair
+            Path(pptx).write_bytes(backup)          # turned "clears 25% but not 20%" into "clears 20% but not 25%"
+            return 0                                # at a 27.1% IRR)
+    return done
+
+
+def model_verdicts(wbk: str) -> str:
+    """The figures the claims are judged on, computed here, never left to the reader: the base-case IRR against each
+    hurdle, with the price that earns it."""
+    try:
+        from engines.sheets.qa import recalc_values
+        v = recalc_values(wbk)
+
+        def nm(n):
+            loc = v.defined_names.get(n)
+            sh, cell = str(loc.attr_text).replace("$", "").split("!")
+            return float(v[sh.strip("'")][cell].value)
+        irr, lo, hi = nm("lbo_irr"), nm("lbo_irr_low"), nm("lbo_irr_high")
+        out = [f"VERDICT: base-case IRR {irr:.1%}; it {'clears' if irr >= lo else 'does not clear'} the {lo:.0%} "
+               f"hurdle and {'clears' if irr >= hi else 'does not clear'} the {hi:.0%} hurdle."]
+        try:
+            out.append(f"VERDICT: most a sponsor could pay is ${nm('lbo_max_ev_high'):,.0f}m at the {lo:.0%} hurdle and "
+                       f"${nm('lbo_max_ev_low'):,.0f}m at the {hi:.0%} hurdle.")
+        except Exception:  # noqa: BLE001
+            pass
+        if "Valuation" in v.sheetnames:              # where the price sits against each method's range
+            ws = v["Valuation"]
+            rows = [(ws.cell(row=r, column=1).value, ws.cell(row=r, column=2).value, ws.cell(row=r, column=3).value)
+                    for r in range(1, ws.max_row + 1)]
+            price = next((b for a, b, _ in rows if isinstance(a, str) and a.startswith("Purchase enterprise value")
+                          and isinstance(b, (int, float))), None)
+            for a, lo_, hi_ in rows:
+                if price is not None and isinstance(lo_, (int, float)) and isinstance(hi_, (int, float)) and a \
+                        and not str(a).startswith("Purchase"):
+                    pos = ("below the range" if price < lo_ else "above the range" if price > hi_ else
+                           "in the lower half of the range" if price <= (lo_ + hi_) / 2 else
+                           "in the upper half of the range")
+                    out.append(f"VERDICT: the ${price:,.0f}m price is {pos} of {a} (${lo_:,.0f}m-${hi_:,.0f}m).")
+        if "LBO" in v.sheetnames:                    # how heavy the debt service is, first and last year
+            ws = v["LBO"]
+            lab = {str(ws.cell(row=r, column=1).value or ""): r for r in range(1, ws.max_row + 1)}
+            ri = next((r for k, r in lab.items() if k.startswith("Cash interest")), None)
+            re_ = next((r for k, r in lab.items() if k.startswith("EBITDA")), None)
+            if ri and re_:
+                vals = [(ws.cell(row=ri, column=c).value, ws.cell(row=re_, column=c).value) for c in range(3, ws.max_column + 1)]
+                vals = [(-a, b) for a, b in vals if isinstance(a, (int, float)) and isinstance(b, (int, float)) and b]
+                if vals:
+                    out.append(f"VERDICT: cash interest is {vals[0][0] / vals[0][1]:.0%} of EBITDA in the first year and "
+                               f"{vals[-1][0] / vals[-1][1]:.0%} in the last.")
+        return "\n".join(out)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def hurdle_claims(pptx: str, wbk: str) -> list[str]:
     """Sentences that say the base case clears (or misses) a hurdle the model's IRR does not: "clears 25% but not
     20%" at a 27.1% IRR (final review)."""
@@ -831,6 +983,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if wbk and not re.search(r"\b(no|without) (model|valuation) pages\b", task, re.I):
         try:                                                    # banker pages computed from the model's outputs
             fixed, extra = pages_from_workbook(wbk)
+            for line in [x for x in model_verdicts(wbk).splitlines() if x]:   # the hurdle verdicts, computed
+                extra.append({"id": f"W{len(extra) + 1}", "text": line.replace("VERDICT: ", ""),
+                              "source": f"{Path(wbk).name}, LBO tab"})
         except Exception as e:                                  # noqa: BLE001 - the deck still builds without them
             print(f"model pages skipped: {type(e).__name__}: {e}", file=sys.stderr)
     if fixed:                                                   # the pages the user named come first (owner, Dec
@@ -917,6 +1072,11 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     miss = missing_exhibits(words or task, pptx)
     if miss:
         answer += " Not in the deck although asked for: " + ", ".join(miss) + "."
+    if wbk and os.environ.get("MH_CLAIM_REPAIR", "1") != "0":   # titles and sentences checked against the model
+        fixed_n = repair_claims(pptx, workdir, wbk, words or task, client, model, fixed=fixed)
+        if fixed_n:
+            answer += (f" I corrected {fixed_n} sentence{'s' if fixed_n != 1 else ''} on the slides that did not match "
+                       "the model.")
     loose = unmatched_money(pptx, wbk, words or task) if wbk else []
     if loose:
         answer += (" Check before sending: " + "; ".join(loose[:4]) + (" (and more)" if len(loose) > 4 else "")

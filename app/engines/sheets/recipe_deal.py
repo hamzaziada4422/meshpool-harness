@@ -107,7 +107,8 @@ PEER_TAGS = {
                 ("us-gaap", "SalesRevenueNet")],
     "op_income": [("us-gaap", "OperatingIncomeLoss")],
     "da": [("us-gaap", "DepreciationDepletionAndAmortization"), ("us-gaap", "DepreciationAndAmortization"),
-           ("us-gaap", "DepreciationAmortizationAndAccretionNet"), ("us-gaap", "Depreciation")],
+           ("us-gaap", "DepreciationAmortizationAndAccretionNet"), ("us-gaap", "OtherDepreciationAndAmortization"),
+           ("us-gaap", "DepreciationAmortizationAndOther")],
     "sbc": [("us-gaap", "ShareBasedCompensation"), ("us-gaap", "AllocatedShareBasedCompensationExpense")],
     "sti": [("us-gaap", "ShortTermInvestments"), ("us-gaap", "MarketableSecuritiesCurrent"),
             ("us-gaap", "AvailableForSaleSecuritiesDebtSecuritiesCurrent")],
@@ -115,6 +116,11 @@ PEER_TAGS = {
              ("us-gaap", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents")],
     "shares": [("dei", "EntityCommonStockSharesOutstanding")],
 }
+# D&A in parts, one of each group at most: depreciation, then amortisation of intangibles (expensed and in cost of
+# sales). Veeva files one total under OtherDepreciationAndAmortization; Bentley files only the parts.
+DA_PARTS = [[("us-gaap", "Depreciation"), ("us-gaap", "DepreciationNonproduction")],
+            [("us-gaap", "AmortizationOfIntangibleAssets")],
+            [("us-gaap", "CostOfGoodsAndServicesSoldAmortization")]]
 # Debt: a total tag (current portion included), or the non-current and current tags added on the same date. Mixing
 # them double-counted Tyler's convertible ($600m in LongTermDebt and again in DebtCurrent).
 DEBT_TOTAL = [("us-gaap", "LongTermDebt"), ("us-gaap", "DebtLongtermAndShorttermCombinedAmount"),
@@ -184,6 +190,24 @@ def _display(title: str) -> str:
                     else w.capitalize() for w in words) or title
 
 
+def _ltm(facts: dict, tags, fy: dict | None) -> tuple[float | None, str]:
+    """Last twelve months = the fiscal year + this year's year-to-date - last year's year-to-date (10-Q), the way a
+    banker builds LTM. Returns (value, period end) or (None, "") when the 10-Qs do not give both year-to-dates."""
+    if not fy or not fy.get("end"):
+        return None, ""
+    pts = [u for u in _points(facts, tags, "USD", False) if u.get("start") and u.get("form") in ("10-Q", "10-Q/A")]
+    ytd = [u for u in pts if 0 < _days(fy["end"], u["start"]) <= 5 and _days(fy["end"], u["end"]) > 60]
+    if not ytd:
+        return None, ""
+    cur = max(ytd, key=lambda u: (u["end"], u.get("filed", "")))
+    span = _days(cur["start"], cur["end"])
+    prior = [u for u in pts if abs(_days(u["end"], cur["end"]) - 365) <= 8 and abs(_days(u["start"], u["end"]) - span) <= 8]
+    if not prior:
+        return None, ""
+    pr = max(prior, key=lambda u: u.get("filed", ""))
+    return float(fy["val"]) + float(cur["val"]) - float(pr["val"]), cur["end"]
+
+
 def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dict | None = None,
               labels: dict | None = None) -> tuple[list, list]:
     """Comps rows from filings and market prices, never from the model: for each peer its latest fiscal-year revenue
@@ -222,9 +246,30 @@ def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dic
                     vals[key], srcs[key] = float(u["val"]), u
             if "sti" in vals and "cash" in vals and srcs["sti"].get("end") != srcs["cash"].get("end"):
                 vals.pop("sti")                                     # investments at another date: left out
+            if "da" not in vals and fy:                         # D&A filed only in parts (Bentley): depreciation
+                parts = [_latest(_points(facts, tags, "USD", True), fy) for tags in DA_PARTS]   # + amortisation
+                if any(parts):
+                    vals["da"] = sum(float(u["val"]) for u in parts if u)
             debt, d_end, d_how = _debt(facts)
             if fy and d_end and _days(fy, d_end) < -200:
                 debt, d_how = 0.0, "no current debt tagged"     # a debt tag the company stopped using
+            ltm_end = ""
+            if fy and os.environ.get("MH_PEER_LTM", "1") != "0":   # LTM when the 10-Qs give it, every line or none
+                got_ltm = {}
+                for key in ("revenue", "op_income", "da", "sbc"):
+                    if key in vals:
+                        fyp = _latest(_points(facts, PEER_TAGS[key], "USD", True), fy)
+                        v, e = _ltm(facts, PEER_TAGS[key], fyp)
+                        if v is None:
+                            break
+                        got_ltm[key], ltm_end = v, e
+                else:
+                    if got_ltm and all(k in got_ltm for k in ("revenue", "op_income")):
+                        vals.update(got_ltm)
+                    else:
+                        ltm_end = ""
+                if len(got_ltm) < len([k for k in ("revenue", "op_income", "da", "sbc") if k in vals]):
+                    ltm_end = ""
             if fy and _days(fy, time.strftime("%Y-%m-%d")) > 550:
                 vals.pop("revenue", None)                           # stale: no 10-K in the last 18 months
             if fetch_price:
@@ -246,7 +291,8 @@ def peer_data(names: list[str], fetch_facts=None, fetch_price=None, tickers: dic
                     "debt": debt / 1e6, "cash": (vals.get("cash", 0) + vals.get("sti", 0)) / 1e6,
                     "revenue": vals["revenue"] / 1e6,
                     "ebitda": (vals["op_income"] + vals.get("da", 0) + vals.get("sbc", 0)) / 1e6,
-                    "source": f"{tic}: P&L {rev.get('form')} FY to {rev.get('end')}; balance sheet "
+                    "source": (f"{tic}: P&L LTM to {ltm_end} (FY to {rev.get('end')} + year to date, 10-Q)" if ltm_end
+                               else f"{tic}: P&L {rev.get('form')} FY to {rev.get('end')}") + "; balance sheet "
                               f"{(srcs.get('cash') or {}).get('form', '')} at {(srcs.get('cash') or {}).get('end', '')}"
                               f" (SEC XBRL; adj. EBITDA = operating income "
                               f"+ D&A + stock comp{'' if 'da' in vals else ', D&A not tagged'}{'' if 'sbc' in vals else ', stock comp not tagged'}"
@@ -698,9 +744,10 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
         out.append("The returns depend mostly on the " + ", ".join(guessed[:-1]) + " and " + guessed[-1]
                    + " I assumed; tell me yours and I will rebuild it.")
     if s.get("peers"):
-        out.append("Peer figures come from each company's latest annual report (10-K) and last closing share price, "
-                   "with EBITDA adjusted for stock compensation and cash including short-term investments; each row "
-                   "names its source on the Comps tab.")
+        out.append("Peer figures come from each company's filings (the last twelve months where its quarterly reports "
+                   "give them, else the last annual report) and last closing share price, with EBITDA adjusted for "
+                   "stock compensation and cash including short-term investments; each row names its source and "
+                   "period on the Comps tab.")
     if s.get("peers_failed"):
         out.append("Left out of the comps (no annual report in the last 18 months: acquired, delisted or not a US "
                    "filer): " + ", ".join(s["peers_failed"]) + ".")
@@ -790,8 +837,8 @@ fetched from SEC filings and market prices in code. Return ONLY JSON:
 
 PEER_INPUTS = [("price", "Share price ($)", "usd2"), ("shares", "Diluted shares (m)", "num"),
                ("debt", "Total debt ($m)", "usd"), ("cash", "Cash and short-term investments ($m)", "usd"),
-               ("revenue", "Revenue, last fiscal year ($m)", "usd"),
-               ("ebitda", "Adj. EBITDA, last fiscal year ($m)", "usd")]
+               ("revenue", "Revenue, LTM ($m)", "usd"),
+               ("ebitda", "Adj. EBITDA, LTM ($m)", "usd")]
 
 
 def nm_calcs(wb) -> list:

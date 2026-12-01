@@ -142,7 +142,9 @@ async function openPreview(root, path) {
       PVX.poll = setTimeout(load, 1000); return;
     }
     if (m.kind === "text" || m.kind === "md") return edLoad(root, path, id);      // text and code open in the editor
-    PVX.m = m; PVX.page = 0; pvBody();
+    PVX.m = m; PVX.page = 0;
+    if (m.sheets && Number.isInteger(m.active)) PVX.sheet = Math.min(m.active, m.sheets.length - 1);   // the tab Excel opens on
+    pvBody();
   };
   load();
 }

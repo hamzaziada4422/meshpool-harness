@@ -354,6 +354,19 @@ def _number(v, fmt) -> str:
     return sign + pre + text + post
 
 
+def _active_sheet(p: Path) -> int:
+    """The tab the workbook opens on in Excel (a model saved to open on its Outputs tab opens there here too)."""
+    try:
+        import openpyxl
+        wb = openpyxl.load_workbook(p, read_only=True)
+        try:
+            return max(0, min(int(wb.active.title and wb.sheetnames.index(wb.active.title)), MAX_SHEETS - 1))
+        finally:
+            wb.close()
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def _xlsx_sheets(p: Path) -> list[dict]:
     """Each sheet's rows as text, as Excel shows them: the cached value of a formula (the formula itself when the file
     was never calculated), numbers in the cell's number format. A sheet also lists its formulas by "row:col" for
@@ -477,7 +490,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
             return base | {"kind": "none", "note": "This file is too large to preview. meshpool cannot show it here."}
         if p.suffix.lower() in (".xlsx", ".xlsm"):
             try:
-                return base | {"state": "ready", "sheets": _xlsx_sheets(p)}
+                return base | {"state": "ready", "sheets": _xlsx_sheets(p), "active": _active_sheet(p)}
             except Exception:  # noqa: BLE001 - a workbook openpyxl cannot read: let LibreOffice draw it
                 import zipfile
                 kind = "zip" if zipfile.is_zipfile(p) else ole_kind(p)
