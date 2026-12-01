@@ -2,6 +2,11 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.26**
+- **No more LibreOfficePython crash windows on a Mac.** meshpool now runs LibreOffice the way Hermes Agent does: only the plain convert command, with a fresh profile each time, and never LibreOffice's own Python, which crashed on some Macs and put up a crash window each time. Every agent (meshpool, Hermes, Pi, Codex, OpenCode) gets the same dependable `soffice`, and conversions in the project work whether or not the step was asked about first.
+- **Scroll up while a reply is coming in, and it stays where you put it.** The chat no longer pulls you back to the bottom with every new line or card. When something needs your answer, the button at the bottom says so, and the chat follows again once you scroll back down.
+- **Your words drive the slides.** The slides engine now builds from what you wrote, with the agent's own notes second, and a slide count you give wins. Before, it worked from the agent's summary of your request. This holds for Hermes, Pi and Codex too.
+
 **New in 0.0.25**
 - **Long tasks, the OpenHands way, inside meshpool's own agent.** Each summary of a long session builds on the one before it. Before a long task ends, the agent re-reads the request and checks each requirement against its work. A finish check sends it back once when it says it is done but changed nothing that was asked for, or changed code after its last test run. Plan steps can carry notes that stay in view. None of this costs a short task anything.
 - **A built-in slide library.** Every install now comes with a library of professional slide layouts, chart styles and icons, and meshpool uses a layout from it when it beats its own on the checks. Add your own templates on top in Settings, Slide library, or with `meshpool library add PATH`.
