@@ -15,6 +15,18 @@ from tests.test_ui_bugs018 import _code_chat, app, page, sync_api  # noqa: E402,
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the shell typed into here is bash")
 
+
+@pytest.fixture(scope="module", autouse=True)
+def _bash():
+    """The lines typed here are bash (read -p is a prompt in bash, a coprocess in zsh): the app, started once for the
+    module, opens bash when it exists, whatever the login shell of the machine running the tests (zsh failed the
+    prompt step)."""
+    import shutil
+    with pytest.MonkeyPatch.context() as mp:
+        if shutil.which("bash"):
+            mp.setenv("SHELL", shutil.which("bash"))
+        yield
+
 BUF = """() => { const st = Object.values(PTY).find(x => x.wrap.isConnected); if (!st) return "";
   const b = st.term.buffer.active, out = []; for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true));
   return out.join("\\n"); }"""
