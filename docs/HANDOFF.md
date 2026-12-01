@@ -1,3 +1,53 @@
+# Handoff: current state (1 December 2026), read this first
+
+The sections after this one are an older handoff (the November harness-router sprint) and are kept for history.
+
+## Where things stand
+
+- **Branch:** `claude/busy-feynman-x4srsx`, pushed, nothing uncommitted. Open as draft PR #53 against `main`
+  (finance decks and models). `main` already holds everything up to PR #52 (0.0.26 LibreOffice, scroll and slide
+  fixes). PR #53 merges cleanly into `main`; until it is merged, start new work from this branch, or merge #53 first
+  and branch from `main`, so the next change does not conflict with it.
+- **Version:** 0.0.26 in `app/meshpool_harness/__init__.py`, `app/pyproject.toml`, the Windows winres file and the
+  README. **0.0.26 is not released.** Release notes for it are in `packaging/release-notes.md` and
+  `docs/RELEASE_HISTORY.md`. A release is one run of `.github/workflows/release.yml` from `main`
+  (`platforms=both`, `skip_arm64_smoke=true` was used for 0.0.25); only the owner decides when.
+- **CI:** the test workflow runs on pushes to `main`, not on pull requests. GitHub Actions minutes are tight: run
+  the suite locally first and push to `main` once.
+
+## Running the tests
+
+From `app/`: `MH_ALLOW_SYSTEM_SOFFICE=1 python3 -m pytest -q -p no:cacheprovider tests` (about 50 minutes, about
+7,750 tests; LibreOffice must be installed). Run `tests`, not the whole folder: `vendor/hermes/tests` has its own
+conftest and fails collection. Last run on this branch: 7,750 passed, 0 failed (Python 3.13). `olefile` is a
+declared dependency; install the requirements first.
+
+## What PR #53 added (finance decks and models)
+
+- `app/engines/sheets/recipe_deal.py`: LBO / take-private and comps models built in code from one model call for
+  the inputs; peers from SEC XBRL (LTM from 10-Qs) and market closes.
+- `app/engines/forge/engine.py`: a deal or comps deck builds the model first; named exhibits kept and checked;
+  one-slide trim; claim repair against the model (`repair_claims`, `model_verdicts`); figure and hurdle checks.
+- `app/engines/forge/finance_pages.py`, `build.py`, `parts.py`: pages from the model, planner rules, risk tables.
+- Tests: `tests/test_recipe_deal.py`, `tests/test_deck_exhibits.py`, `tests/test_deck_by_hand_guard.py`.
+
+## Known gaps (from five rounds of independent review)
+
+- No take-private premium, offer price per share or 52-week range analysis.
+- Peers are chosen by the model and not confirmed with the user before building.
+- Model-written slide wording can still contradict the model in cases the checks do not cover; the reply flags
+  what it finds ("Check before sending").
+- The reviews were AI reviewers playing bankers; real analysts have not tried it yet.
+
+## Owner's standing rules
+
+Do not push, release or message anyone without asking the owner first. No secrets in the repo, the ledger or the
+logs. Do not break existing tests. Ask before changing the licence, adding a paid dependency, adding telemetry that
+sends data off the device, changing how credentials are stored, or sending file contents to a third party. Write
+meshpool in lowercase, in plain sentences, with no em dashes.
+
+---
+
 # Handoff: MeshPool harness router, V2 sprint (continue from here)
 
 You are picking up the MeshPool harness-router work. Read this whole file first, then
