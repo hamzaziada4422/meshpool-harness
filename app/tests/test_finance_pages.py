@@ -77,7 +77,7 @@ def test_pages_carry_the_workbook_numbers(books):
     sc = next(p for p in pages if p["archetype"] == "bar_takeaway")
     assert sc["chart"]["series"][0]["values"] == pytest.approx(
         [named("bear_value_per_share"), named("base_value_per_share"), named("bull_value_per_share")])
-    assert all(f["source"].startswith("model.xlsx") for f in facts) and len(facts) >= len(pages)
+    assert all(f["source"].startswith("model.xlsx") for f in facts) and len(facts) >= len(pages)   # audit trail
     p2, _ = pages_from_workbook(str(books / "val.xlsx"))
     comps = next(p for p in p2 if p["title"].startswith("Peers are valued"))
     assert comps["archetype"] == "benchmark"

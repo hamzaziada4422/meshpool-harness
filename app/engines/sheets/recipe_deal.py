@@ -621,12 +621,20 @@ def _shown(v, fmt: str) -> str:
             else f"{v:,.1f}")
 
 
-def headline(path: str) -> str:
-    """The answer in one sentence, read from the recalculated workbook's Outputs (empty without LibreOffice)."""
+def headline(path: str, exit_assumed: bool = False) -> str:
+    """The answer in one sentence, read from the recalculated workbook's Outputs (empty without LibreOffice). When
+    the exit multiple was assumed, the IRR at the lowest exit on the grid follows it (MD review: a 30x exit on a
+    business growing 5% carried the headline)."""
     try:
         from engines.sheets.qa import recalc_values
         v = recalc_values(path)
-        return str(v["Outputs"]["B4"].value or "").strip() if "Outputs" in v.sheetnames else ""
+        out = str(v["Outputs"]["B4"].value or "").strip() if "Outputs" in v.sheetnames else ""
+        if exit_assumed and "Returns" in v.sheetnames:
+            low_x, irr = v["Returns"]["B4"].value, v["Returns"]["B7"].value
+            if isinstance(low_x, (int, float)) and isinstance(irr, (int, float)):
+                out += (f" The exit multiple is my assumption: exiting at {low_x:.1f}x instead, the IRR is "
+                        f"{irr:.1%} (Returns tab).")
+        return out
     except Exception:  # noqa: BLE001
         return ""
 
@@ -657,7 +665,8 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
     if lev and any(str(t.get("source", "")).lower().startswith("user") for t in s.get("tranches") or []):
         given.append(f"debt {lev:.1f}x EBITDA")
     out = []
-    h = headline(str(path))
+    h = headline(str(path), exit_assumed=str((s["inputs"].get("lbo_exit_multiple") or {}).get("source", "")).lower()
+                 .startswith(("assum", "peer")) and not an.get("exit_rev"))
     if h:
         out.append(h)
     out.append(f"The model covers {labels[0]}-{labels[-1]}: operating forecast, sources and uses, a debt schedule "

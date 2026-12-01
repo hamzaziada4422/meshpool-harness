@@ -39,7 +39,10 @@ def _names(wb) -> dict[str, tuple[str, str]]:
 class Book:
     def __init__(self, path: str):
         self.path = path
-        self.src = Path(path).name                 # the source line names the workbook the reader can open
+        # the source line names the model, not an internal file name (MD review: no working-file names in a
+        # client footer); the facts keep the file and cell for the audit trail
+        self.src = "Transaction model"
+        self.file = Path(path).name
         self.v, self.f = _recalc(path)
         self.names = _names(self.f)
         self.facts: list[dict] = []
@@ -52,7 +55,7 @@ class Book:
 
     def fact(self, text: str, where: str) -> str:
         fid = f"W{len(self.facts) + 1}"
-        self.facts.append({"id": fid, "text": text, "source": f"{self.src}, {where}"})
+        self.facts.append({"id": fid, "text": text, "source": f"{self.file}, {where}"})
         return fid
 
     def find(self, text: str, exact: bool = True):
@@ -276,7 +279,9 @@ def comps(bk: Book, prefix: str = "comps_", kind: str = "Trading comparables", s
             bullets.append({"text": "NM: not meaningful (negative, or above 100x); the company drops out of that median"})
         src_txt = bk.sources(ws, hr)
         if "SEC XBRL" in src_txt:                       # filed figures: one line for the method, the rows in the model
-            day = re.findall(r"close (\d{4}-\d{2}-\d{2})", src_txt)
+            day = sorted({d for r in rows for d in re.findall(r"close (\d{4}-\d{2}-\d{2})",
+                                                               str(ws.cell(row=r, column=ws.max_column).value or ""))}
+                         or set(re.findall(r"close (\d{4}-\d{2}-\d{2})", src_txt)))[-1:]
             src_txt = ("Company filings (SEC XBRL): revenue and adj. EBITDA (operating income + D&A + stock comp) for the "
                        "latest fiscal year; debt, cash and short-term investments at the latest balance sheet; share "
                        "prices at close" + (f" on {day[0]}" if day else "")
