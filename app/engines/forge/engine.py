@@ -592,6 +592,34 @@ PAGE_NAMES = {"football_field": "football field", "benchmark": "trading comps", 
               "precedent": "precedent transactions", "grid": "financial summary", "table_focus": "table"}
 
 
+def hurdle_claims(pptx: str, wbk: str) -> list[str]:
+    """Sentences that say the base case clears (or misses) a hurdle the model's IRR does not: "clears 25% but not
+    20%" at a 27.1% IRR (final review)."""
+    try:
+        from engines.sheets.qa import recalc_values
+        from pptx import Presentation
+        from openpyxl.utils.cell import range_boundaries   # noqa: F401 - openpyxl present
+        v = recalc_values(wbk)
+        loc = v.defined_names.get("lbo_irr")
+        sh, cell = str(loc.attr_text).replace("$", "").split("!")
+        irr = float(v[sh.strip("'")][cell].value) * 100
+        blob = " ".join(sh_.text_frame.text for sl in Presentation(pptx).slides for sh_ in sl.shapes
+                        if getattr(sh_, "has_text_frame", False) and sh_.has_text_frame)
+        blob = re.sub(r"[\s\x0b]+", " ", blob)           # titles break lines with a vertical tab
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for m in re.finditer(r"(?i)\b(clears?|meets?|beats?|above)\b[^.;:]{0,40}?(\d{1,2})%[^.;:]{0,30}?\b(?:but )?not "
+                         r"(?:the )?(\d{1,2})%", blob):
+        a, b = float(m.group(2)), float(m.group(3))
+        if not (irr >= a and irr < b):
+            out.append(f'"{m.group(0).strip()}" (the base-case IRR is {irr:.1f}%)')
+    for m in re.finditer(r"(?i)\b(?:clears?|meets?|beats?)\b(?: the| a)? (\d{1,2})% hurdle", blob):
+        if irr < float(m.group(1)):
+            out.append(f'"{m.group(0).strip()}" (the base-case IRR is {irr:.1f}%)')
+    return list(dict.fromkeys(out))
+
+
 _MONEY = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)\s?(bn|b|billion|m|mm|million)\b", re.I)
 
 
@@ -667,6 +695,13 @@ def qa_after(qa_path: Path, kept) -> list | None:
               for f in fl if f.get("slide") in (None, kept)]
         qa["failures"] = fl
         qa["note"] = f"Trimmed to the one slide asked for (slide {kept} of the build)."
+        try:                                         # the QA file names the deck that was delivered
+            import hashlib
+            deck = Path(qa_path).parent / "deck.pptx"
+            if deck.exists():
+                qa["sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
+        except OSError:
+            pass
         try:
             Path(qa_path).write_text(json.dumps(qa, indent=1))
         except OSError:
@@ -886,6 +921,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if loose:
         answer += (" Check before sending: " + "; ".join(loose[:4]) + (" (and more)" if len(loose) > 4 else "")
                    + " on the slides " + ("is" if len(loose) == 1 else "are") + " not a figure in the model.")
+    wrong_h = hurdle_claims(pptx, wbk) if wbk else []
+    if wrong_h:
+        answer += " Check before sending: " + "; ".join(wrong_h[:3]) + "."
     extra_m = invented_methods(pptx, fixed, words or task)
     if extra_m:
         answer += (" Check before sending: the deck mentions " + " and ".join(extra_m) + ", which the model does not "

@@ -66,7 +66,10 @@ in code; you supply only the inputs. Rules:
   first year's rate). A margin the request gives without a path stays flat unless it says it expands. When the
   request gives no growth at all, hold revenue growth at 0% in every year and the margin flat: the headline must
   not rest on growth nobody stated.
-- Each input's "source" is "user request", a fact id (e.g. "F3") or "assumption".
+- Each input's "source" is "user request" ONLY for a number the request states in words or figures (a final-year
+  growth or margin you chose is an "assumption", even when it equals a stated figure), a fact id (e.g. "F3") or
+  "assumption". A take-private target is a listed company: when its share count is not given, say "share count not
+  given", never "private company".
 - Anchors: the figures the user states are the model's inputs on the user's own basis. If the user states EBITDA
   (not revenue), put it in "anchors.ebitda_ltm" and give revenue_ltm and margin_ltm as assumptions that multiply to
   it. If the entry or exit multiple is stated on revenue ("6.0x revenue"), set "entry_basis" / "exit_basis" to
@@ -575,10 +578,13 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     for ref in ("A3", "A4"):
         out[ref].font = B.Font(name=B.FONT, bold=True)
     out["B3"] = (f"What does a sponsor earn buying {company} at the entry multiple, and what is the most it could pay?")
-    B._f(out, "B4", '="At "&TEXT(lbo_entry_multiple,"0.0x")&" LTM EBITDA ($"&TEXT(LBO!B' + str(lr["ev"]) +
+    ent_txt = ('TEXT(entry_ev_rev,"0.0x")&" LTM revenue' if an.get("entry_rev") else
+               'TEXT(lbo_entry_multiple,"0.0x")&" LTM EBITDA')
+    ex_txt = 'TEXT(exit_ev_rev,"0.0x")&" revenue' if an.get("exit_rev") else 'TEXT(lbo_exit_multiple,"0.0x")&"'
+    B._f(out, "B4", '="At "&' + ent_txt + ' ($"&TEXT(LBO!B' + str(lr["ev"]) +
          ',"#,##0")&"m EV) with "&TEXT(LBO!B' + str(lr["lev"]) + ',"0.0x")&" leverage, the sponsor earns "&'
          'IFERROR(TEXT(lbo_irr,"0.0%"),"NM")&" IRR and "&IFERROR(TEXT(lbo_moic,"0.00x"),"NM")&" over "&'
-         'TEXT(LBO!B' + str(lr["years"]) + ',"0")&" years, exiting at "&TEXT(lbo_exit_multiple,"0.0x")&". To earn "&'
+         'TEXT(LBO!B' + str(lr["years"]) + ',"0")&" years, exiting at "&' + ex_txt + '. To earn "&'
          'TEXT(lbo_irr_low,"0%")&" it could pay up to $"&TEXT(lbo_max_ev_high,"#,##0")&"m of enterprise value; to earn "&'
          'TEXT(lbo_irr_high,"0%")&", up to $"&TEXT(lbo_max_ev_low,"#,##0")&"m."')
     out["B3"].alignment = out["B4"].alignment = B.Alignment(wrap_text=False, vertical="top")
@@ -678,6 +684,11 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
                "the Inputs tab is a formula, so changing a blue input updates the whole file.")
     if given:
         out.append("Your numbers, used as given: " + "; ".join(given) + ".")
+    terms = [f"{t['label']} {t['multiple']:.1f}x EBITDA at {t['rate']:.1%}"
+             + (f", {t['amort']:.0%} a year repaid" if t.get("amort") else "")
+             + (", cash sweep" if t.get("sweep") else "") for t in s.get("tranches") or []]
+    if terms:
+        out.append("Debt: " + "; ".join(terms) + ".")
     if assumed:
         out.append("Assumptions I made because the request did not give them (check these first, on the Inputs "
                    "tab): " + "; ".join(assumed) + ".")

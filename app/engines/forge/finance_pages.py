@@ -41,9 +41,9 @@ class Book:
         self.path = path
         # the source line names the model, not an internal file name (MD review: no working-file names in a
         # client footer); the facts keep the file and cell for the audit trail
-        self.src = "Transaction model"
         self.file = Path(path).name
         self.v, self.f = _recalc(path)
+        self.src = "Transaction model" if "LBO" in self.f.sheetnames or "DCF" in self.f.sheetnames else "Comps model"
         self.names = _names(self.f)
         self.facts: list[dict] = []
 
@@ -451,7 +451,8 @@ def financial_summary(bk: Book, sheet: str = "Model") -> dict | None:
     if mr:
         a, b = _num(ws.cell(row=mr, column=first_f).value), _num(ws.cell(row=mr, column=last).value)
         if a is not None and b is not None:
-            bullets.append({"text": f"EBITDA margin moves from {_pct(a)} to {_pct(b)}"})
+            bullets.append({"text": f"EBITDA margin held at {_pct(a)}" if _pct(a) == _pct(b) else
+                            f"EBITDA margin moves from {_pct(a)} to {_pct(b)}"})
     for lab, txt in (("Cash ($m)", "Cash"), ("Term debt ($m)", "Term debt")):
         r = where.get(lab)
         if r:

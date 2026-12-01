@@ -2003,6 +2003,9 @@ def drop_mislabelled_stats(slides: list, facts: list) -> list[str]:
     return log
 
 
+VALUATION_ARCHETYPES = {"football_field", "benchmark", "waterfall_bridge"}
+
+
 # how a planned slide on a topic the user named reads (engine.EXHIBITS labels)
 TOPIC_WORDS = {"situation overview": r"overview|situation|the (?:asset|target|company|business)|\b\$?\d+m\b.*revenue|"
                                      r"growing|grows",
@@ -2328,6 +2331,10 @@ supports it. Choose varied archetypes that prove each title.
         plan = plan[:narrative_n - 1] + plan[-1:]
     # The brief's slide count is a hard limit (P16): the storyline model often plans one or two slides more than
     # asked, and the bookends add one; the agenda and the executive summary fit inside the count, never on top.
+    if fixed:                                    # the model's pages are the only valuation exhibits (final review: a
+        for x in plan:                           # writer-planned football field drew $900m-$900m bars and a hurdle
+            if x.get("archetype") in VALUATION_ARCHETYPES:   # claim the model contradicts)
+                x["archetype"] = "argument_only"
     plan, cut = fit_count(plan, narrative_n)
     if cut:
         story["cut_to_fit_count"] = cut

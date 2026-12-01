@@ -161,3 +161,8 @@ def test_a_writer_drawn_chart_the_model_does_not_hold_is_dropped():
     facts = [{"id": "W9", "text": "Sponsor IRR: 31.5% at the lowest entry; 16.1% at the highest; base case 22.4%"}]
     log = drop_mislabelled_stats(slides, facts)
     assert [p["type"] for p in slides[0]["parts"]] == ["text"] and len(slides[1]["parts"]) == 1 and len(log) == 1
+
+
+def test_writer_planned_valuation_exhibits_are_not_charts_when_the_model_has_pages():
+    from engines.forge.build import VALUATION_ARCHETYPES
+    assert {"football_field", "benchmark"} <= VALUATION_ARCHETYPES
