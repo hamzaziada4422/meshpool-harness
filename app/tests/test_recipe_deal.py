@@ -290,3 +290,8 @@ def test_peers_far_larger_than_the_target_are_left_out(monkeypatch):
     monkeypatch.setattr(R, "peer_data", lambda names, **kw: (rows, []))
     s = R.source_peers({"peer_names": ["A", "B", "C", "Huge"], "inputs": {"revenue_ltm": {"value": 400}}})
     assert [p["name"] for p in s["peers"]] == ["A", "B", "C"] and s["peers_too_big"] == ["Huge"]
+
+
+def test_the_prompt_fades_a_stated_growth_rate_and_holds_unstated_growth_flat():
+    assert "fades in a\n  straight line to a mature rate" in R.PROMPT
+    assert "no growth at all, hold revenue growth at 0%" in R.PROMPT

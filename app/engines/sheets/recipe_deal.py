@@ -61,8 +61,11 @@ in code; you supply only the inputs. Rules:
   margin and show the arithmetic in the rationale.
 - A value the request does not give is a labelled assumption with a one-line rationale a VP would accept
   (software D&A and capex are usually 2-5% of revenue; say why).
-- When the request gives no growth and no margin path, the base case holds them flat (revenue growth 0% in every
-  year, final margin equal to today's): the headline must not rest on growth nobody stated.
+- Growth: a growth rate the request gives without a path is the first forecast year's rate, and growth fades in a
+  straight line to a mature rate by the final year (say which and why; about 10% for software, never above the
+  first year's rate). A margin the request gives without a path stays flat unless it says it expands. When the
+  request gives no growth at all, hold revenue growth at 0% in every year and the margin flat: the headline must
+  not rest on growth nobody stated.
 - Each input's "source" is "user request", a fact id (e.g. "F3") or "assumption".
 - Anchors: the figures the user states are the model's inputs on the user's own basis. If the user states EBITDA
   (not revenue), put it in "anchors.ebitda_ltm" and give revenue_ltm and margin_ltm as assumptions that multiply to
