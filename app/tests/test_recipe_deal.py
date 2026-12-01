@@ -283,3 +283,10 @@ def test_an_entry_set_at_the_peer_median_moves_with_the_comps(tmp_path, monkeypa
     med = next(v["Comps"].cell(row=r, column=11).value for r in range(1, 30)
                if v["Comps"].cell(row=r, column=1).value == "Median")
     assert names["Entry multiple, EV / LTM EBITDA (x)"] == pytest.approx(med)
+
+
+def test_peers_far_larger_than_the_target_are_left_out(monkeypatch):
+    rows = [{"name": n, "revenue": r} for n, r in (("A", 900), ("B", 1200), ("C", 2500), ("Huge", 7000))]
+    monkeypatch.setattr(R, "peer_data", lambda names, **kw: (rows, []))
+    s = R.source_peers({"peer_names": ["A", "B", "C", "Huge"], "inputs": {"revenue_ltm": {"value": 400}}})
+    assert [p["name"] for p in s["peers"]] == ["A", "B", "C"] and s["peers_too_big"] == ["Huge"]

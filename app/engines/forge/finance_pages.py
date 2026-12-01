@@ -139,7 +139,8 @@ def football_field(bk: Book) -> dict | None:
         return None                                              # "Methods put ..." page with a single LBO bar)
     mk_row = last_row + 2
     mk_lab, mk_val = ws.cell(row=mk_row, column=1).value, _num(ws.cell(row=mk_row, column=2).value)
-    marker = {"label": re.sub(r"\s*\(.*\)$", "", str(mk_lab)), "value": mk_val} if mk_lab and mk_val is not None else None
+    marker = {"label": re.sub(r"\s*\(\$m\)$", ", $m", re.sub(r"\s*\((?!\$m\)).*\)$", "", str(mk_lab))),
+              "value": mk_val} if mk_lab and mk_val is not None else None
     prov = [bk.fact(f"{c}: {money(lo)} to {money(hi)}" + ("" if ev_mode else " per share"), f"{ws.title}!B{r}:C{r}")
             for c, lo, hi, r in zip(cats, lows, highs, rows)]
     lo, hi = min(lows), max(highs)
@@ -173,7 +174,7 @@ def football_field(bk: Book) -> dict | None:
                 bullets.append({"text": f"Below the {mlab}: {', '.join(below).lower()}"})
     widest = max(zip(cats, lows, highs), key=lambda t: t[2] - t[1])
     bullets.append({"text": f"Widest range: {widest[0]} ({money(widest[1])}-{money(widest[2])})"})
-    basis = ("ranges are 25th-75th percentiles for multiples applied to LTM figures, and the LBO price at the "
+    basis = ("ranges are 25th-75th percentiles of the peers' multiples applied to the target's LTM figures, and the LBO price at the "
              "sponsor's hurdle IRRs; enterprise value, $m") if ev_mode else \
         "ranges are 25th-75th percentiles for multiples and the Gordon / exit-multiple pair for the DCF"
     return {"archetype": "football_field", "fixed": True, "title": title, "title_prov": prov[-1:],
@@ -603,7 +604,7 @@ def lbo_page(bk: Book) -> dict | None:
     srcs = [x for x in rows if x not in uses and x[0] not in ("Total sources",)]
     tiles = [{"value": _pct(irr), "label": "Sponsor IRR"}, {"value": _x(moic), "label": "Money multiple"},
              {"value": _x(lev), "label": "Entry debt / LTM EBITDA"},
-             ({"value": f"${ev_lo:,.0f}-{ev_hi:,.0f}m", "label": "Most a sponsor could pay (EV)"} if private else
+             ({"value": f"${ev_lo:,.0f}-{ev_hi:,.0f}m", "label": "Sponsor's maximum EV"} if private else
               {"value": f"${_num(lo):,.0f}-{_num(hi):,.0f}", "label": "Price a sponsor could pay ($)"})]
     parts = []
     if len(series) >= 1 and len(series[0]["values"]) >= 3:
@@ -638,8 +639,10 @@ def returns_grid(bk: Book) -> dict | None:
     rows = [[_x(ws.cell(row=r, column=1).value)] + [_pct(v) for v in row] for r, row in zip(range(hr + 1, hr + 6), grid)]
     flat = [v for row in grid for v in row]
     hurdle = _num(bk.name("lbo_irr_low"))
-    prov = [bk.fact(f"Sponsor IRR ranges from {_pct(min(flat))} to {_pct(max(flat))} across entry "
-                    f"{cols[1]}-{cols[-1]} and exit multiples; base case {_pct(base)}", f"{ws.title}!B{hr + 1}:F{hr + 5}")]
+    lo_r, hi_r = rows[0][0], rows[-1][0]
+    prov = [bk.fact(f"Sponsor IRR: {_pct(max(flat))} buying at the lowest entry ({lo_r}) and selling at the highest "
+                    f"exit ({cols[-1]}); {_pct(min(flat))} buying at the highest entry ({hi_r}) and selling at the "
+                    f"lowest exit ({cols[1]}); base case {_pct(base)}", f"{ws.title}!B{hr + 1}:F{hr + 5}")]
     under = sum(1 for v in flat if hurdle is not None and v < hurdle)
     basis = "revenue" if "revenue (rows)" in str(ws.cell(row=hr, column=1).value or "") else "EBITDA"
     title = (f"IRR stays between {_pct(min(flat))} and {_pct(max(flat))} for entry and exit multiples of "

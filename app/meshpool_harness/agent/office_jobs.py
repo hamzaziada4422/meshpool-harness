@@ -607,6 +607,7 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
     # "passed" only when nothing is flagged: an engine's ok means "a file was made", and a headline saying "passed"
     # above a list of failing rules sent the agent into rebuild after rebuild (seen live: 8 deck builds, 20 minutes).
     flagged = "rules failing:" in notes and not re.search(r"rules failing:\s*(none)?\s*$", notes, re.M) \
+        or "Checks that did not fully pass:" in notes \
         or bool(re.search(r"forge rules failing: (?!none)", qa))
     if not res.get("ok"):
         checks = "did not all pass (review the file)"
@@ -658,7 +659,8 @@ _RECALC = re.compile(r"[^.\n]*\b(?:did not|didn't|not|without|could not|couldn't
 
 
 # A build whose figures are not all sourced: forge's illustrative slides, or P29 ("nothing invented") still failing.
-UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\brules failing:[^\n]*\bP29\b|\bP29\b[^\n]*\bfail")
+UNSOURCED = _UNSOURCED = re.compile(r"(?i)\bare illustrative\b|\bare not from a file the user gave\b|\brules failing:[^\n]*\bP29\b|\bP29\b[^\n]*\bfail|"
+                                    r"did not fully pass:[^\n]*no number the sources do not support")
 
 
 def _plain_notes(notes: str) -> str:

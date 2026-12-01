@@ -120,3 +120,44 @@ def test_qa_after_a_one_slide_trim_keeps_that_slide(tmp_path):
                                           {"rule": "P5", "status": "warn", "slide": 3}]}))
     assert [f["rule"] for f in qa_after(q, 3)] == ["P11"]
     assert all(f["slide"] == 1 for f in json.loads(q.read_text())["failures"])
+
+
+def test_a_risk_matrix_part_becomes_a_table_not_bullets():
+    from engines.forge.parts import grid_fallback, matrix_as_table
+    part = {"type": "challenge_matrix", "columns": ["Risk", "How it hits", "What we watch"],
+            "rows": [{"label": "**Multiple contraction**", "cells": [
+                {"lead": "**Exit below entry**", "bullets": [{"text": "13.8% IRR at the low end"}]},
+                {"lead": "Entry at 24x-36x"}]}]}
+    t = matrix_as_table(part)
+    assert t["type"] == "table" and t["table"]["columns"] == ["Risk", "How it hits", "What we watch"]
+    assert t["table"]["rows"][0] == ["Multiple contraction", "Exit below entry: 13.8% IRR at the low end",
+                                     "Entry at 24x-36x"]
+    s = grid_fallback({"archetype": "grid", "title": "Four risks", "parts": [part]})
+    assert s["parts"][0]["type"] == "table"
+
+
+def test_a_big_number_not_in_its_cited_fact_is_dropped():
+    from engines.forge.build import drop_mislabelled_stats
+    slides = [{"parts": [{"type": "stats", "items": [
+        {"value": "25%", "label": "Peer median EV / adj. EBITDA", "prov": ["W6"]},
+        {"value": "30.1x", "label": "Peer median EV / adj. EBITDA", "prov": ["W6"]},
+        {"value": "14.8%", "label": "Revenue CAGR", "prov": ["F2"]}]}]}]
+    facts = [{"id": "W6", "text": "Trading comparables EV/EBITDA median 30.1x, 25th percentile 25.8x"}]
+    log = drop_mislabelled_stats(slides, facts)
+    assert len(log) == 1 and [i["value"] for i in slides[0]["parts"][0]["items"]] == ["30.1x", "14.8%"]
+
+
+def test_the_job_report_still_sees_flags_in_plain_words():
+    from meshpool_harness.agent import office_jobs as OJ
+    assert OJ.UNSOURCED.search("Checks that did not fully pass: no number the sources do not support (2 items)")
+
+
+def test_a_writer_drawn_chart_the_model_does_not_hold_is_dropped():
+    from engines.forge.build import drop_mislabelled_stats
+    slides = [{"parts": [{"type": "chart", "prov": ["W9"], "chart": {"kind": "column", "categories": list("abcde"),
+                                                                     "series": [{"name": "IRR", "values": [36.0, 28.6, 22.4, 16.9, 11.5]}]}},
+                         {"type": "text", "lead": "x"}]},
+              {"fixed": True, "parts": [{"type": "chart", "prov": ["W9"], "chart": {"series": [{"values": [1, 2]}]}}]}]
+    facts = [{"id": "W9", "text": "Sponsor IRR: 31.5% at the lowest entry; 16.1% at the highest; base case 22.4%"}]
+    log = drop_mislabelled_stats(slides, facts)
+    assert [p["type"] for p in slides[0]["parts"]] == ["text"] and len(slides[1]["parts"]) == 1 and len(log) == 1

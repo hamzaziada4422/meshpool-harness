@@ -1529,6 +1529,30 @@ def words_only_to_argument(s: dict) -> dict | None:
     return out
 
 
+def matrix_as_table(p: dict) -> dict:
+    """A challenge matrix written as a part of a grid slide (risks x how they hit x what we watch) has no part
+    renderer: it fell back to plain text and showed its column heads as bullets (review, Dec 2026). It is a table."""
+    if p.get("type") not in ("challenge_matrix", "text_matrix", "matrix") or not p.get("rows"):
+        return p
+    cols = [str(c) for c in p.get("columns") or []]
+    rows = []
+    for r in p.get("rows") or []:
+        if not isinstance(r, dict):
+            continue
+        cells = []
+        for c in r.get("cells") or []:
+            c = c if isinstance(c, dict) else {"lead": str(c)}
+            bits = [str(c.get("lead") or "")] + [str(b.get("text") if isinstance(b, dict) else b)
+                                                 for b in (c.get("bullets") or [])[:1]]
+            cells.append(": ".join(x.replace("**", "").strip() for x in bits if x and x.strip()))
+        rows.append([str(r.get("label") or "").replace("**", "").strip()] + cells)
+    width = max([len(cols)] + [len(r) for r in rows])
+    cols = (cols + [""] * width)[:width] if cols else [""] * width
+    rows = [(r + [""] * width)[:width] for r in rows]
+    return {"type": "table", "heading": p.get("heading") or "", "table": {"columns": cols, "rows": rows},
+            **({"prov": p["prov"]} if p.get("prov") else {})}
+
+
 def a_grid(ctx, s, sl, n):
     arg = words_only_to_argument(s)
     if arg is not None:                                  # never a words-only slide: compose it with a visual per block
@@ -1536,7 +1560,7 @@ def a_grid(ctx, s, sl, n):
         s.update(arg)
         return R.a_argument_only(ctx, s, sl, n)
     R._header(ctx, s, sl, n)
-    parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+    parts = [matrix_as_table(p) for p in s.get("parts") or [] if isinstance(p, dict)]
     _share_scale(parts)
     look = s.get("look") or "editorial"
     if look not in LOOKS:
@@ -1725,6 +1749,7 @@ def grid_fallback(s: dict) -> dict:
     for i, p in enumerate(s.get("parts") or [], 1):
         if not isinstance(p, dict):
             continue
+        p = matrix_as_table(p)                             # a risk matrix is a table, never its keys as bullets
         if not part_errors(p, i):
             keep.append(p)
             continue

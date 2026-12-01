@@ -663,7 +663,8 @@ def qa_after(qa_path: Path, kept) -> list | None:
         return None
     fl = [f for f in qa.get("failures") or [] if isinstance(f, dict)]
     if kept:
-        fl = [dict(f, slide=1) for f in fl if f.get("slide") in (None, kept)]
+        fl = [dict(f, slide=1, message=re.sub(rf"\bSlide {kept}\b", "Slide 1", str(f.get("message") or "")))
+              for f in fl if f.get("slide") in (None, kept)]
         qa["failures"] = fl
         qa["note"] = f"Trimmed to the one slide asked for (slide {kept} of the build)."
         try:
@@ -799,6 +800,10 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
             print(f"model pages skipped: {type(e).__name__}: {e}", file=sys.stderr)
     if fixed:                                                   # the pages the user named come first (owner, Dec
         fixed = asked_first(fixed, words or task)               # 2026: comps, football field, LBO were dropped)
+        if re.search(r"(?i)illustrative", words or task):       # "numbers labelled as illustrative": on every page
+            for p_ in fixed:
+                p_["footnotes"] = list(p_.get("footnotes") or []) + [
+                    "Illustrative: built on stated and assumed inputs, not company guidance"]
     nfin = len(fixed)
     expect = None
     try:                    # chart pages computed from the user's own csv/xlsx (the pivot the request asks for), P22
@@ -863,8 +868,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  + ("its slide master, " if look.get("template") else "") + "colours, fonts"
                  + (", logo" if (look.get("brand") or {}).get("logo") else "") + "), " if prof else "")
               + checked_phrase(res)
-              + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}, "
-                 f"listed in qa.json; rules failing: {', '.join(failing) or 'none'})." if left or failing else
+              + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}; "
+                 "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += figures_sentence(res)
     answer += design_sentence(res.get("design"))

@@ -1951,6 +1951,58 @@ def _stage(text: str) -> None:
         pass
 
 
+def _nums(text: str) -> list[float]:
+    t = re.sub(r"\b\d+(?:st|nd|rd|th)\b", " ", str(text or ""))       # "25th percentile" is not a 25
+    return [float(x.replace(",", "")) for x in re.findall(r"-?\d[\d,]*(?:\.\d+)?", t)]
+
+
+def drop_mislabelled_stats(slides: list, facts: list) -> list[str]:
+    """A big number that cites model facts (W ids) but appears in none of them is mislabelled: review, Dec 2026, a
+    "25%" tile labelled "peer median EV / adj. EBITDA" cited the fact that gave 30.1x. The tile goes."""
+    by_id = {str(f.get("id")): str(f.get("text") or "") for f in facts or [] if isinstance(f, dict)}
+    log = []
+    for si, sl_ in enumerate(slides or []):
+        for part in [sl_] + [p for p in sl_.get("parts") or [] if isinstance(p, dict)]:
+            items = part.get("items") if part.get("type") == "stats" or "items" in part else None
+            if not isinstance(items, list):
+                continue
+            keep = []
+            for it in items:
+                prov = [str(x) for x in (it.get("prov") or [])] if isinstance(it, dict) else []
+                cited = [by_id[x] for x in prov if x in by_id]
+                v = _nums(it.get("value")) if isinstance(it, dict) else []
+                if v and prov and all(x.startswith("W") for x in prov) and len(cited) == len(prov) and not any(
+                        abs(v[0] - y) <= max(0.051, abs(y) * 0.006) or abs(v[0] - y * 100) <= 0.051
+                        for t in cited for y in _nums(t)):
+                    log.append(f"slide {si + 1}: dropped '{it.get('value')} {it.get('label', '')}' (not in {prov})")
+                    continue
+                keep.append(it)
+            if len(keep) != len(items):
+                part["items"] = keep
+        if sl_.get("fixed"):
+            continue
+        parts = [p for p in sl_.get("parts") or [] if isinstance(p, dict)]
+        for part in list(parts):                       # review round 3: a writer-drawn IRR sensitivity chart quoted
+            if part.get("type") != "chart":            # 36.0% and 28.6% where the model had 31.5% and 26.4%
+                continue
+            c = part.get("chart") if isinstance(part.get("chart"), dict) else part
+            prov = [str(x) for x in (part.get("prov") or c.get("prov") or [])]
+            for se in c.get("series") or []:
+                prov += [str(x) for x in (se.get("prov") or [])] if isinstance(se, dict) else []
+            if not prov or not all(x.startswith("W") for x in prov):
+                continue
+            cited = " ".join(by_id.get(x, "") for x in prov)
+            have = _nums(cited)
+            vals = [float(v) for se in c.get("series") or [] if isinstance(se, dict)
+                    for v in se.get("values") or [] if isinstance(v, (int, float))]
+            miss = [v for v in vals if not any(abs(v - y) <= max(0.051, abs(y) * 0.006) or abs(v - y * 100) <= 0.051
+                                               or abs(v * 100 - y) <= 0.051 for y in have)]
+            if vals and len(miss) > len(vals) / 2:
+                sl_["parts"] = [p for p in sl_.get("parts") or [] if p is not part]
+                log.append(f"slide {si + 1}: dropped a chart whose values are not in the model ({prov})")
+    return log
+
+
 # how a planned slide on a topic the user named reads (engine.EXHIBITS labels)
 TOPIC_WORDS = {"situation overview": r"overview|situation|the (?:asset|target|company|business)|\b\$?\d+m\b.*revenue|"
                                      r"growing|grows",
@@ -2486,6 +2538,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             grounded_log.extend(UN.drop_invented_units(slides, GR.request_of(brief), GR.sources(brief, facts),
                                                        words, facts))
             grounded_log.extend(UN.drop_filler_stats(slides, GR.request_of(brief) + "\n" + words))
+            grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
         if not GR.has_sources(brief):         # no source file: a figure nothing gives is labelled illustrative

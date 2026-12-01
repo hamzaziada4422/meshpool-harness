@@ -61,6 +61,8 @@ in code; you supply only the inputs. Rules:
   margin and show the arithmetic in the rationale.
 - A value the request does not give is a labelled assumption with a one-line rationale a VP would accept
   (software D&A and capex are usually 2-5% of revenue; say why).
+- When the request gives no growth and no margin path, the base case holds them flat (revenue growth 0% in every
+  year, final margin equal to today's): the headline must not rest on growth nobody stated.
 - Each input's "source" is "user request", a fact id (e.g. "F3") or "assumption".
 - Anchors: the figures the user states are the model's inputs on the user's own basis. If the user states EBITDA
   (not revenue), put it in "anchors.ebitda_ltm" and give revenue_ltm and margin_ltm as assumptions that multiply to
@@ -679,6 +681,9 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
     if s.get("peers_failed"):
         out.append("Left out of the comps (no annual report in the last 18 months: acquired, delisted or not a US "
                    "filer): " + ", ".join(s["peers_failed"]) + ".")
+    if s.get("peers_too_big"):
+        out.append("Left out as far larger than the target (revenue over nine times its): "
+                   + ", ".join(s["peers_too_big"]) + ".")
     if s.get("peer_names") and not s.get("peers") and s.get("peers_dropped") is not None:
         out.append("No comps: fewer than three of the peers could be found in filings, and I did not make figures up.")
     return out
@@ -729,6 +734,12 @@ def source_peers(spec: dict, want: int | None = None, task: str | None = None, *
     if not names or os.environ.get("MH_PEER_DATA", "1") == "0":
         return spec
     rows, failed = peer_data(names, labels=spec.get("peer_labels"), **kw)
+    rev = ((spec.get("inputs") or {}).get("revenue_ltm") or {}).get("value") or 0
+    if rev > 0:                                     # review: $85bn chip-design names priced a $400m SaaS target
+        big = [r for r in rows if r.get("revenue", 0) > 9 * rev]
+        if big and len(rows) - len(big) >= 3:
+            rows = [r for r in rows if r not in big]
+            spec = dict(spec, peers_too_big=[r["name"] for r in big])
     if want and len(rows) > want:                   # the stand-ins are not needed: the request's count, best first
         rows = rows[:want]
     if len(rows) >= 3:
