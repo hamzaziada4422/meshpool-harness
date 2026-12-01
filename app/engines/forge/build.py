@@ -220,8 +220,10 @@ CONSULTING = """House style (always, whatever the brief says about look):
 - One exhibit across the page with its so-what under it is the norm. Put an argument beside the exhibit only when it
   has 3-4 points of its own; give each point a 2-4 word header. Blocks side by side share their top and bottom
   edges: never a column that stops short of the one beside it.
-- The last slide is the decision and the next steps. An owner, a date, a target or a meeting appears only where
-  the brief or the facts give it; never invent one.
+- The last slide is the decision and the next steps, unless the request lists the deck's contents without a decision
+  or next steps: then each slide is the topic it was planned for (a risks slide shows the risks), and no slide asks
+  for an approval. An owner, a date, a target or a meeting appears only where the brief or the facts give it; never
+  invent one.
 - Source lines name the report's title, the file's name or the cited web page, never "fact base", "dossier" or fact ids,
   and never a report, survey or study the facts do not give. With no file and no fact for a figure, make the point
   without the figure (an illustrative figure is labelled so on the slide).
@@ -1949,11 +1951,85 @@ def _stage(text: str) -> None:
         pass
 
 
+def _nums(text: str) -> list[float]:
+    t = re.sub(r"\b\d+(?:st|nd|rd|th)\b", " ", str(text or ""))       # "25th percentile" is not a 25
+    return [float(x.replace(",", "")) for x in re.findall(r"-?\d[\d,]*(?:\.\d+)?", t)]
+
+
+def drop_mislabelled_stats(slides: list, facts: list) -> list[str]:
+    """A big number that cites model facts (W ids) but appears in none of them is mislabelled: review, Dec 2026, a
+    "25%" tile labelled "peer median EV / adj. EBITDA" cited the fact that gave 30.1x. The tile goes."""
+    by_id = {str(f.get("id")): str(f.get("text") or "") for f in facts or [] if isinstance(f, dict)}
+    log = []
+    for si, sl_ in enumerate(slides or []):
+        for part in [sl_] + [p for p in sl_.get("parts") or [] if isinstance(p, dict)]:
+            items = part.get("items") if part.get("type") == "stats" or "items" in part else None
+            if not isinstance(items, list):
+                continue
+            keep = []
+            for it in items:
+                prov = [str(x) for x in (it.get("prov") or [])] if isinstance(it, dict) else []
+                cited = [by_id[x] for x in prov if x in by_id]
+                v = _nums(it.get("value")) if isinstance(it, dict) else []
+                if v and prov and all(x.startswith("W") for x in prov) and len(cited) == len(prov) and not any(
+                        abs(v[0] - y) <= max(0.051, abs(y) * 0.006) or abs(v[0] - y * 100) <= 0.051
+                        for t in cited for y in _nums(t)):
+                    log.append(f"slide {si + 1}: dropped '{it.get('value')} {it.get('label', '')}' (not in {prov})")
+                    continue
+                keep.append(it)
+            if len(keep) != len(items):
+                part["items"] = keep
+        if sl_.get("fixed"):
+            continue
+        deal = any(x.get("fixed") for x in slides or [] if isinstance(x, dict))
+        parts = [p for p in sl_.get("parts") or [] if isinstance(p, dict)]
+        if sl_.get("chart") and isinstance(sl_["chart"], dict):
+            parts.append({"type": "chart", "chart": sl_["chart"], "prov": sl_.get("title_prov"), "_slide": True})
+        for part in list(parts):                       # review round 3: a writer-drawn IRR sensitivity chart quoted
+            if part.get("type") != "chart":            # 36.0% and 28.6% where the model had 31.5% and 26.4%
+                continue
+            c = part.get("chart") if isinstance(part.get("chart"), dict) else part
+            prov = [str(x) for x in (part.get("prov") or c.get("prov") or [])]
+            for se in c.get("series") or []:
+                prov += [str(x) for x in (se.get("prov") or [])] if isinstance(se, dict) else []
+            if deal:                                   # a deck built on a model: a chart the writer drew must
+                cited = " ".join(by_id.values())       # hold figures the facts give (review: made-up revenue bars)
+            elif not prov or not all(x.startswith("W") for x in prov):
+                continue
+            else:
+                cited = " ".join(by_id.get(x, "") for x in prov)
+            have = _nums(cited)
+            vals = [float(v) for se in c.get("series") or [] if isinstance(se, dict)
+                    for v in se.get("values") or [] if isinstance(v, (int, float))]
+            miss = [v for v in vals if not any(abs(v - y) <= max(0.051, abs(y) * 0.006) or abs(v - y * 100) <= 0.051
+                                               or abs(v * 100 - y) <= 0.051 for y in have)]
+            if vals and len(miss) > len(vals) / 2:
+                if part.get("_slide"):                 # a chart archetype: its words stay, the chart goes
+                    sl_.pop("chart", None)
+                    sl_["archetype"] = "argument_only"
+                sl_["parts"] = [p for p in sl_.get("parts") or [] if p is not part]
+                log.append(f"slide {si + 1}: dropped a chart whose values are not in the model ({prov})")
+    return log
+
+
+VALUATION_ARCHETYPES = {"football_field", "benchmark", "waterfall_bridge"}
+
+
+# how a planned slide on a topic the user named reads (engine.EXHIBITS labels)
+TOPIC_WORDS = {"situation overview": r"overview|situation|the (?:asset|target|company|business)|\b\$?\d+m\b.*revenue|"
+                                     r"growing|grows",
+               "risks": r"risk|downside|could (?:cut|break|hurt)|threat|challenge_matrix",
+               "trading comps": r"peer|comps|comparable|benchmark", "football field": r"football|methods put",
+               "LBO returns": r"irr|sponsor|returns?", "DCF": r"\bdcf\b|discounted",
+               "precedent transactions": r"precedent|deals paid"}
+
+
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
-          design_images=None, data_expectations: list | None = None, revise: dict | None = None) -> dict:
+          design_images=None, data_expectations: list | None = None, revise: dict | None = None,
+          required_topics: list | None = None) -> dict:
     """research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
@@ -2012,6 +2088,21 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                  "their own (the pages below have them, computed from the model); never estimate or interpolate a "
                  "number the model does not state:\n" + "\n".join(f"- {p['title']}" for p in fixed)
                  if fixed else "")
+    methods = [c for p in fixed if p.get("archetype") == "football_field"
+               for c in ((p.get("chart") or {}).get("categories") or [])]
+    if fixed and any(p.get("archetype") in ("football_field", "benchmark") or "sponsor earns" in
+                     str(p.get("title", "")).lower() for p in fixed):
+        # independent review, Dec 2026: a next-steps slide told the MD to "approve the $1,125m bid" nobody asked for,
+        # and gave equity of $562.5m against the model's $741m
+        fixed_txt += ("\nPresent the analysis; do not recommend a bid, a price, an approval or any other decision "
+                      "the request does not ask for. Quote the model's figures exactly as the W facts state them, with "
+                      "the same label (which hurdle goes with which price, which year, EV or equity); never compute a "
+                      "new figure from them. Say which hurdle the base case clears and which it does not; describe "
+                      "growth and margins the way the model runs them (e.g. 25% today, fading to 10%); say where the "
+                      "price sits against each valuation method, not against the range as a whole.")
+    if methods:                                 # a live summary named a DCF and precedents the model did not have
+        fixed_txt += ("\nThe valuation methods in the model are exactly these: " + "; ".join(methods) + ". Name no "
+                      "other method (no DCF, precedent transactions, sum-of-the-parts or any other unless listed).")
     ends = bookends(brief) if not insert else {"opening": False, "closing": False}
     bare = not insert and no_cover(brief)
     outline = asked_outline(brief, narrative_n) if not insert and not fixed else []
@@ -2029,6 +2120,19 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                    + ". No other slide: no cover, no executive summary, no agenda, "
                    "no closing slide of its own; ")
         closing = ""
+    if required_topics and fixed and not insert:
+        # the user listed the deck's contents (owner, Dec 2026: "include: situation overview, comps, football field,
+        # LBO returns and key risks" came back with an executive summary and next steps instead of the overview and
+        # the risks): the computed pages cover some, these slides the rest, and nothing else is planned
+        room = narrative_n - (0 if bare else 1)
+        topics = list(required_topics)[:max(1, room)]
+        opening = (("" if bare else 'slide 1 is the cover (node "0"); ')
+                   + "then exactly these slides, one per topic, in this order, each titled with its point on that "
+                   "topic: " + "; ".join(f"{t}" for t in topics)
+                   + ". No executive summary, no agenda and no closing or next-steps slide of their own "
+                   "(the user's list leaves no room for them); ")
+        closing = ""
+        narrative_n = len(topics) + (0 if bare else 1)
     if insert:     # slides added to a deck the user already has: its own cover, agenda and close stay as they are
         opening = ("these slides go into an existing deck after its own slides: NO cover, NO agenda, NO divider and "
                    "NO closing slide, only content slides (charts, tables, comparisons) that make the brief's points; ")
@@ -2217,12 +2321,29 @@ supports it. Choose varied archetypes that prove each title.
                               and not (bare and x.get("archetype") == "cover")
                               and not (outline and x.get("archetype") == "executive_summary")], ends)
     # a brief that says "no cover" gets none, even when the model plans one (live build)
+    if fixed and required_topics and len(plan) > narrative_n:
+        # the user's list decides what stays: the cover, then the slides on the topics they named (a live trim kept
+        # the executive summary and dropped the situation overview the request listed first)
+        keep = [x for x in plan if x.get("archetype") == "cover"][:1]
+        for t in required_topics:
+            pat = TOPIC_WORDS.get(t, re.escape(t))
+            hit = next((x for x in plan if x not in keep and x.get("archetype") not in ("cover", "executive_summary",
+                                                                                       "agenda", "closing")
+                        and re.search(pat, f"{x.get('title', '')} {x.get('archetype', '')}", re.I)), None)
+            if hit:
+                keep.append(hit)
+        rest = [x for x in plan if x not in keep]
+        plan = [x for x in plan if x in keep] + rest[:max(0, narrative_n - len(keep))]
     if fixed and len(plan) > narrative_n:
         # The model often plans more than asked when model pages exist, and the extra slides restate (or worse,
         # re-estimate) those pages' numbers. Keep the opening slides and the closing one, at the asked length.
         plan = plan[:narrative_n - 1] + plan[-1:]
     # The brief's slide count is a hard limit (P16): the storyline model often plans one or two slides more than
     # asked, and the bookends add one; the agenda and the executive summary fit inside the count, never on top.
+    if fixed:                                    # the model's pages are the only valuation exhibits (final review: a
+        for x in plan:                           # writer-planned football field drew $900m-$900m bars and a hurdle
+            if x.get("archetype") in VALUATION_ARCHETYPES:   # claim the model contradicts)
+                x["archetype"] = "argument_only"
     plan, cut = fit_count(plan, narrative_n)
     if cut:
         story["cut_to_fit_count"] = cut
@@ -2308,6 +2429,11 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
     if fixed:                                                  # model pages go in before the closing slide
         at = len(slides) - 1 if slides and slides[-1].get("archetype") in ("closing", "next_steps", "end") \
             else len(slides)
+        last_t = (required_topics or [None])[-1]
+        if last_t and len(slides) > 1 and at == len(slides) and re.search(
+                TOPIC_WORDS.get(last_t, re.escape(last_t)), f"{slides[-1].get('title', '')} "
+                                                            f"{slides[-1].get('archetype', '')}", re.I):
+            at = len(slides) - 1                               # "... LBO returns, and key risks": the risks close it
         slides[at:at] = fixed
         plan[at:at] = [{"node": p.get("node"), "title": p.get("title"), "archetype": p.get("archetype")} for p in fixed]
         nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
@@ -2428,6 +2554,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             grounded_log.extend(UN.drop_invented_units(slides, GR.request_of(brief), GR.sources(brief, facts),
                                                        words, facts))
             grounded_log.extend(UN.drop_filler_stats(slides, GR.request_of(brief) + "\n" + words))
+            grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
         if not GR.has_sources(brief):         # no source file: a figure nothing gives is labelled illustrative

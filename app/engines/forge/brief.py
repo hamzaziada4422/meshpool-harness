@@ -74,7 +74,16 @@ def slide_count(text: str) -> int | None:
         found.sort(key=lambda m: bool(m.group(1)) and bool(_PAGES_ONLY.search(m.group(0).strip())))
         if found:
             return min(int(found[0].group(1) or found[0].group(2)), 60)
-    return 1 if one_slide(text) else None
+    if one_slide(text):
+        return 1
+    m = _FEW.search(text or "")                    # "a few slides for my MD" built ten (live run, Dec 2026)
+    return FEW_COUNTS.get(re.sub(r"^a\s+", "", m.group(1).lower()).split()[0]) if m else None
+
+
+# words for a small number of slides, as a non-technical user writes them
+_FEW = re.compile(r"(?i)\b(a few|few|a couple(?: of)?|couple(?: of)?|a handful of|handful of|several|a short)\s+"
+                  r"(?:\w+\s+){0,2}?(?:slides?|pages?|deck)\b")
+FEW_COUNTS = {"few": 4, "couple": 3, "handful": 5, "several": 6, "short": 5}
 
 
 def one_slide(text: str) -> bool:

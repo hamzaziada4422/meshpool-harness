@@ -8217,6 +8217,12 @@ class Agent:
         asked = str(getattr(self, "_asked_text", "") or "")
         followup = bool(getattr(self, "deck_followup", ""))
         from meshpool_harness.office_intent import draws_slide_picture
+        from meshpool_harness.office_intent import builds_deck_by_hand
+        if not followup and builds_deck_by_hand(text, asked):
+            return ("Not run: the user asked for slides, and slides are built by the slides engine, not with "
+                    "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
+                    "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
+                    "checks every page.")
         if draws_slide_picture(text, asked, followup):
             return ("Not run: a slide is a .pptx built by the slides engine, never a picture drawn with code. "
                     + ("Use revise_slides to change the deck this chat built. " if followup else

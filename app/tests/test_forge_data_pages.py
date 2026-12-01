@@ -203,7 +203,7 @@ def test_a_lost_chart_fails_p22_and_reaches_the_answer(monkeypatch, tmp_path):
     out = FE.solve(REQ + ", 3 slides", workdir=str(tmp_path / "w"), task_id="t", client=object(), files=[str(csv)])
     qa = json.loads((tmp_path / "w" / "qa.json").read_text())
     assert qa["rules"]["P22"] == "fail" and any(f["rule"] == "P22" for f in qa["failures"])
-    assert "rules failing: P22" in out["answer"]
+    assert "charts hold the data asked for" in out["answer"]
 
 
 def test_check_deck_reports_p22_with_the_data_files(tmp_path):

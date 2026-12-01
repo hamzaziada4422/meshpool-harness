@@ -336,6 +336,23 @@ PICTURE_DRAW = re.compile(r"\bImageDraw\b|\bfrom PIL\b|\bimport PIL\b|\bmatplotl
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
 
 
+DECK_BY_HAND = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|pptxgenjs|PptxGenJS")
+_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b", re.I)
+
+
+def builds_deck_by_hand(command: str, asked: str) -> bool:
+    """True when a turn that asks for slides runs code that builds a deck itself (python-pptx Presentation(),
+    add_slide, pptxgenjs) instead of calling the slides engine, and the user did not ask for code (owner, Dec 2026:
+    "the slides are not using the engine"; outside the Work profile nothing stopped it)."""
+    try:
+        from meshpool_harness.agent import claims as CL
+        if not CL.asked_for_slides([asked]) or _CODE_ASKED.search(str(asked or "")):
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(DECK_BY_HAND.search(str(command or "")))
+
+
 def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
     """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
     slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM

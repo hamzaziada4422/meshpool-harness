@@ -287,9 +287,9 @@ def _passed_sentence() -> str:
     except Exception:  # noqa: BLE001
         why = ""
     if why:
-        return (f"It passes the engine checks that could run. The formulas were not recalculated ({why}), so their "
+        return (f"It passes the file checks that could run. The formulas were not recalculated ({why}), so their "
                 "results were not checked.")
-    return "It passes the engine checks (recalculated, every check OK)."
+    return "I recalculated it and every check passes: no errors, no typed-in numbers in formulas, and the Checks tab is OK."
 
 
 def _table_check(artifacts, ws):
