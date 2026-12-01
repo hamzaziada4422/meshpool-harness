@@ -143,7 +143,10 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
     spent = client.spent() if hasattr(client, "spent") else None
     arts = list(dict.fromkeys(a for x in results for a in (x.get("artifacts") or [])))
     bad = next((x for x in results if not x.get("ok")), None)
-    return {"answer": (results[-1].get("answer") or "") if results else "", "artifacts": arts,
+    answer = (results[-1].get("answer") or "") if results else ""
+    if [x.get("engine") for x in results] == ["sheets", "slides"]:   # "the excel and a few slides": both are
+        answer = "\n\n".join(x.get("answer") for x in results if x.get("answer"))   # delivered, both are said
+    return {"answer": answer, "artifacts": arts,
             "reason": (bad.get("reason") or "") if bad else "", "task_id": task_id, "route": {"engines": r.engines, "confidence": r.confidence, "reason": r.reason,
                                          "used_model_call": r.used_model_call},
             "ok": all(x.get("ok") for x in results) and len(results) == len(r.engines),

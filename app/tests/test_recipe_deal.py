@@ -247,3 +247,39 @@ def test_the_chat_summary_is_plain():
     notes = " ".join(R.plain_notes(s, "/nonexistent.xlsx", [{"label": "TLB"}], ["FY2027E", "FY2031E"]))
     assert "da_pct" not in notes and "recipe" not in notes.lower()
     assert "depreciation and amortisation / revenue 3.0%" in notes and "Inputs tab" in notes
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+def test_a_higher_stated_ebitda_raises_the_irr(tmp_path, monkeypatch):
+    """Review round 2: a typed final margin made $60m of EBITDA earn less than $50m."""
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    from engines.sheets.qa import recalc_values
+    irr = []
+    for e in (50, 60):
+        spec = json.loads(json.dumps(SPEC))
+        spec["anchors"] = {"ebitda_ltm": e}
+        spec["inputs"]["revenue_ltm"]["value"] = 500
+        spec["inputs"]["margin_ltm"]["value"] = 0.10
+        spec["inputs"]["margin_last"]["value"] = 0.10
+        spec["inputs"]["lbo_entry_multiple"]["value"] = 10
+        spec["inputs"]["lbo_exit_multiple"]["value"] = 10
+        res = R.build_from(spec, tmp_path, name=f"e{e}.xlsx")
+        irr.append(recalc_values(res["path"])["Returns"]["D7"].value)
+    assert irr[1] > irr[0]
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+def test_an_entry_set_at_the_peer_median_moves_with_the_comps(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    from engines.sheets.qa import recalc_values
+    spec = R.clean(SPEC)
+    spec["peers"] = [p for p in spec["peers"] if not p["illustrative"]]
+    spec["inputs"]["lbo_entry_multiple"]["source"] = "assumption"
+    spec["inputs"]["lbo_exit_multiple"]["source"] = "assumption"
+    spec = R.anchor_entry(spec)
+    res = R.build_from(spec, tmp_path)
+    v = recalc_values(res["path"])
+    names = {v["Inputs"].cell(row=r, column=1).value: v["Inputs"].cell(row=r, column=2).value for r in range(4, 60)}
+    med = next(v["Comps"].cell(row=r, column=11).value for r in range(1, 30)
+               if v["Comps"].cell(row=r, column=1).value == "Median")
+    assert names["Entry multiple, EV / LTM EBITDA (x)"] == pytest.approx(med)

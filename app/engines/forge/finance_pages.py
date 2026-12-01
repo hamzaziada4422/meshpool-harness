@@ -135,8 +135,8 @@ def football_field(bk: Book) -> dict | None:
         keep = [i for i, lo_ in enumerate(lows) if not (lo_ is not None and lo_ <= 0)]   # left out and footnoted
         rows, cats = [rows[i] for i in keep], [cats[i] for i in keep]
         lows, highs = [lows[i] for i in keep], [highs[i] for i in keep]
-    if not cats or any(v is None for v in lows + highs):
-        return None
+    if len(cats) < 2 or any(v is None for v in lows + highs):    # one bar is not a football field (review: a
+        return None                                              # "Methods put ..." page with a single LBO bar)
     mk_row = last_row + 2
     mk_lab, mk_val = ws.cell(row=mk_row, column=1).value, _num(ws.cell(row=mk_row, column=2).value)
     marker = {"label": re.sub(r"\s*\(.*\)$", "", str(mk_lab)), "value": mk_val} if mk_lab and mk_val is not None else None
@@ -276,8 +276,9 @@ def comps(bk: Book, prefix: str = "comps_", kind: str = "Trading comparables", s
         src_txt = bk.sources(ws, hr)
         if "SEC XBRL" in src_txt:                       # filed figures: one line for the method, the rows in the model
             day = re.findall(r"close (\d{4}-\d{2}-\d{2})", src_txt)
-            src_txt = ("Company 10-K filings (SEC XBRL), latest fiscal year; EBITDA = operating income + D&A; debt and "
-                       "cash at the latest balance sheet; share prices at close" + (f" on {day[0]}" if day else "")
+            src_txt = ("Company filings (SEC XBRL): revenue and adj. EBITDA (operating income + D&A + stock comp) for the "
+                       "latest fiscal year; debt, cash and short-term investments at the latest balance sheet; share "
+                       "prices at close" + (f" on {day[0]}" if day else "")
                        + f"; {bk.src} ({ws.title} tab, source by row)")
         ill = ["Peer figures are illustrative placeholders, not market data: replace them from filings and current "
                "prices before this page is shared"] if "illustrative" in src_txt.lower() else []

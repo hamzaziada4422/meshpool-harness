@@ -53,7 +53,7 @@ def test_one_slide_asked_keeps_only_the_computed_page(tmp_path):
         pg.text_frame.text = str(len(prs.slides))
     p = tmp_path / "d.pptx"
     prs.save(p)
-    assert keep_only(str(p), "Peers are valued at a median 12.6x EV/EBITDA")
+    assert keep_only(str(p), "Peers are valued at a median 12.6x EV/EBITDA") == 2
     out = Presentation(p)
     assert len(out.slides) == 1
     texts = [sh.text_frame.text for sh in out.slides[0].shapes]
@@ -109,3 +109,14 @@ def test_dollar_figures_not_in_the_model_are_flagged(tmp_path, monkeypatch):
 def test_failing_rules_are_named_in_words():
     from engines.forge.engine import plain_rules
     assert plain_rules(["P10", "P13"]) == "slides are not too dense; every number has a source"
+
+
+def test_qa_after_a_one_slide_trim_keeps_that_slide(tmp_path):
+    import json
+    from engines.forge.engine import qa_after
+    q = tmp_path / "qa.json"
+    q.write_text(json.dumps({"failures": [{"rule": "P10", "status": "fail", "slide": 2},
+                                          {"rule": "P11", "status": "fail", "slide": 3},
+                                          {"rule": "P5", "status": "warn", "slide": 3}]}))
+    assert [f["rule"] for f in qa_after(q, 3)] == ["P11"]
+    assert all(f["slide"] == 1 for f in json.loads(q.read_text())["failures"])

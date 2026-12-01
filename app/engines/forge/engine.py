@@ -6,6 +6,7 @@ The model writes the storyline and the slide content as JSON; the forge renderer
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -643,11 +644,36 @@ def computed_pages(pptx: str, fixed: list[dict]) -> list[str]:
 def plain_rules(codes: list[str]) -> str:
     """Failing rule ids in words ("slides are not too dense; every number has a source")."""
     from engines.forge.validate_pptx import RULE_NAMES
-    names = [RULE_NAMES.get(c, c) for c in codes]
+    more = {"P23": "Chart labels sit clear of the bars", "P24": "No empty boxes", "P25": "No sentence is cut off",
+            "P26": "No single word left on a line of its own", "P27": "No stray stamps or markers",
+            "P28": "The requested brand is applied", "P29": "No number the sources do not support",
+            "P30": "Source lines are complete", "P31": "Nothing is crowded", "P32": "The cover is filled",
+            "P33": "Text is legible against its background", "P34": "Market sizes add up",
+            "P35": "Title shares are supported", "P36": "Arithmetic in the text is right"}
+    names = [RULE_NAMES.get(c) or more.get(c, c) for c in codes]
     return "; ".join(n[0].lower() + n[1:] for n in names) or "none"
 
 
-def keep_only(pptx: str, title: str) -> bool:
+def qa_after(qa_path: Path, kept) -> list | None:
+    """The failing checks in qa.json, the same list the answer counts (review: the answer said 7 and the file had 8).
+    After a one-slide trim (kept = the 1-based slide kept), the file keeps only that slide's findings, as slide 1."""
+    try:
+        qa = json.loads(Path(qa_path).read_text())
+    except Exception:  # noqa: BLE001
+        return None
+    fl = [f for f in qa.get("failures") or [] if isinstance(f, dict)]
+    if kept:
+        fl = [dict(f, slide=1) for f in fl if f.get("slide") in (None, kept)]
+        qa["failures"] = fl
+        qa["note"] = f"Trimmed to the one slide asked for (slide {kept} of the build)."
+        try:
+            Path(qa_path).write_text(json.dumps(qa, indent=1))
+        except OSError:
+            pass
+    return [f for f in fl if f.get("status") == "fail"]
+
+
+def keep_only(pptx: str, title: str) -> int | None:
     """Drop every slide but the one whose text starts with the title (the computed page the user asked for alone)."""
     try:
         from pptx import Presentation
@@ -657,7 +683,7 @@ def keep_only(pptx: str, title: str) -> bool:
             r"\s+", " ", " ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame", False)
                                   and sh.has_text_frame)).lower()), None)
         if idx is None:
-            return False
+            return None
         ids = prs.slides._sldIdLst
         for i, sid in reversed(list(enumerate(list(ids)))):
             if i != idx:
@@ -672,10 +698,10 @@ def keep_only(pptx: str, title: str) -> bool:
                 elif sh.name == "Firm" and t.isdigit() and runs:
                     runs[0].text = "1"
         prs.save(pptx)
-        return True
+        return idx + 1
     except Exception as e:  # noqa: BLE001
         print(f"one-slide trim skipped: {type(e).__name__}: {e}", file=sys.stderr)
-        return False
+        return None
 
 
 def narrative_topics(words: str, fixed: list[dict]) -> list[str]:
@@ -812,10 +838,15 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     else:
         res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)
     pptx = res["pptx"]
+    kept = None
     if slides == 1 and fixed:                    # "one slide: trading comps": the computed page alone (a live run of
-        keep_only(pptx, sorted(fixed, key=lambda p: p.get("rank", 99))[0].get("title") or "")   # it made four)
+        kept = keep_only(pptx, sorted(fixed, key=lambda p: p.get("rank", 99))[0].get("title") or "")   # it made four)
     failing = [k for k, v in res["rules"].items() if v == "fail"]
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
+    qa_fails = qa_after(Path(pptx).parent / "qa.json", kept)   # the counts come from the file the user gets
+    if qa_fails is not None:
+        failing = sorted({f.get("rule") for f in qa_fails if f.get("rule")}, key=lambda r: int(str(r)[1:] or 0))
+        left = len(qa_fails)
     try:
         from pptx import Presentation
         made = len(Presentation(pptx).slides)               # what is in the file, not what was planned
@@ -840,8 +871,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     answer += panel_sentence(res.get("panel"))
     if built_model:                                            # the Excel model behind the numbers, delivered too
         answer = (" ".join((built_model.get("notes") or [])[:1]) + " " if built_model.get("notes") else "") + answer
-        answer += (f" Every number on the deal pages comes from {Path(built_model['path']).name}, which is attached: "
-                   + " ".join((built_model.get("notes") or [])[1:]))
+        rest = " ".join((built_model.get("notes") or [])[1:])
+        answer += (f" Every number on the deal pages comes from {Path(built_model['path']).name}, which is attached"
+                   + (f". {rest}" if rest else "."))
     miss = missing_exhibits(words or task, pptx)
     if miss:
         answer += " Not in the deck although asked for: " + ", ".join(miss) + "."

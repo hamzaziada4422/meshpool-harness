@@ -220,8 +220,10 @@ CONSULTING = """House style (always, whatever the brief says about look):
 - One exhibit across the page with its so-what under it is the norm. Put an argument beside the exhibit only when it
   has 3-4 points of its own; give each point a 2-4 word header. Blocks side by side share their top and bottom
   edges: never a column that stops short of the one beside it.
-- The last slide is the decision and the next steps. An owner, a date, a target or a meeting appears only where
-  the brief or the facts give it; never invent one.
+- The last slide is the decision and the next steps, unless the request lists the deck's contents without a decision
+  or next steps: then each slide is the topic it was planned for (a risks slide shows the risks), and no slide asks
+  for an approval. An owner, a date, a target or a meeting appears only where the brief or the facts give it; never
+  invent one.
 - Source lines name the report's title, the file's name or the cited web page, never "fact base", "dossier" or fact ids,
   and never a report, survey or study the facts do not give. With no file and no fact for a figure, make the point
   without the figure (an illustrative figure is labelled so on the slide).
@@ -1949,6 +1951,15 @@ def _stage(text: str) -> None:
         pass
 
 
+# how a planned slide on a topic the user named reads (engine.EXHIBITS labels)
+TOPIC_WORDS = {"situation overview": r"overview|situation|the (?:asset|target|company|business)|\b\$?\d+m\b.*revenue|"
+                                     r"growing|grows",
+               "risks": r"risk|downside|could (?:cut|break|hurt)|threat|challenge_matrix",
+               "trading comps": r"peer|comps|comparable|benchmark", "football field": r"football|methods put",
+               "LBO returns": r"irr|sponsor|returns?", "DCF": r"\bdcf\b|discounted",
+               "precedent transactions": r"precedent|deals paid"}
+
+
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
@@ -2022,7 +2033,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         fixed_txt += ("\nPresent the analysis; do not recommend a bid, a price, an approval or any other decision "
                       "the request does not ask for. Quote the model's figures exactly as the W facts state them, with "
                       "the same label (which hurdle goes with which price, which year, EV or equity); never compute a "
-                      "new figure from them.")
+                      "new figure from them. Say which hurdle the base case clears and which it does not; describe "
+                      "growth and margins the way the model runs them (e.g. 25% today, fading to 10%); say where the "
+                      "price sits against each valuation method, not against the range as a whole.")
     if methods:                                 # a live summary named a DCF and precedents the model did not have
         fixed_txt += ("\nThe valuation methods in the model are exactly these: " + "; ".join(methods) + ". Name no "
                       "other method (no DCF, precedent transactions, sum-of-the-parts or any other unless listed).")
@@ -2244,6 +2257,19 @@ supports it. Choose varied archetypes that prove each title.
                               and not (bare and x.get("archetype") == "cover")
                               and not (outline and x.get("archetype") == "executive_summary")], ends)
     # a brief that says "no cover" gets none, even when the model plans one (live build)
+    if fixed and required_topics and len(plan) > narrative_n:
+        # the user's list decides what stays: the cover, then the slides on the topics they named (a live trim kept
+        # the executive summary and dropped the situation overview the request listed first)
+        keep = [x for x in plan if x.get("archetype") == "cover"][:1]
+        for t in required_topics:
+            pat = TOPIC_WORDS.get(t, re.escape(t))
+            hit = next((x for x in plan if x not in keep and x.get("archetype") not in ("cover", "executive_summary",
+                                                                                       "agenda", "closing")
+                        and re.search(pat, f"{x.get('title', '')} {x.get('archetype', '')}", re.I)), None)
+            if hit:
+                keep.append(hit)
+        rest = [x for x in plan if x not in keep]
+        plan = [x for x in plan if x in keep] + rest[:max(0, narrative_n - len(keep))]
     if fixed and len(plan) > narrative_n:
         # The model often plans more than asked when model pages exist, and the extra slides restate (or worse,
         # re-estimate) those pages' numbers. Keep the opening slides and the closing one, at the asked length.
@@ -2335,6 +2361,11 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
     if fixed:                                                  # model pages go in before the closing slide
         at = len(slides) - 1 if slides and slides[-1].get("archetype") in ("closing", "next_steps", "end") \
             else len(slides)
+        last_t = (required_topics or [None])[-1]
+        if last_t and len(slides) > 1 and at == len(slides) and re.search(
+                TOPIC_WORDS.get(last_t, re.escape(last_t)), f"{slides[-1].get('title', '')} "
+                                                            f"{slides[-1].get('archetype', '')}", re.I):
+            at = len(slides) - 1                               # "... LBO returns, and key risks": the risks close it
         slides[at:at] = fixed
         plan[at:at] = [{"node": p.get("node"), "title": p.get("title"), "archetype": p.get("archetype")} for p in fixed]
         nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]

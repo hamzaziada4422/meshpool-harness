@@ -2030,7 +2030,7 @@ def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, t
                  f"=({xeq}/(1+{irr})^{yrs}+{debt0})/(1+{N['fees']})")
         define_name(wb, f"lbo_max_ev_{key}", _abs(ws, mx))
         ps = one(f"floor_{key}", f"Value per share a sponsor could pay at the {lab} hurdle IRR ($)",
-                 f"=IF({N['shares']}=0,0,({mx}-{N['debt']}+{N['cash']})/{N['shares']})", "usd2")
+                 f'=IF({N["shares"]}=0,"n/a: no listed shares",({mx}-{N["debt"]}+{N["cash"]})/{N["shares"]})', "usd2")
         define_name(wb, f"lbo_floor_{key}", _abs(ws, ps))
     if "Checks" in wb.sheetnames:
         add_check(wb, f"{title_text}: sources equal uses", f"={_q(ws.title)}!B{rows['sources']}-{_q(ws.title)}!B{rows['uses']}")
