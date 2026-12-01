@@ -1619,9 +1619,12 @@ function setupScroll() {
     const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
     if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; return; }   // a chat being drawn, not the reader
     const reader = Date.now() - (S.userScrollAt || 0) < 1000;
-    if (reader && ((S.convTop !== undefined && conv.scrollTop < S.convTop - 2 && gap > 2) || gap >= 80)) away();
+    const up = S.convTop !== undefined && conv.scrollTop < S.convTop - 2;
+    // moved up: by the reader, any amount lets go; by the page (find, a card brought into view, a resize keeping the
+    // line being read), when that leaves it far from the end, as before
+    if (up && gap > 2 && (reader || gap >= 80)) away();
     if (gap < 8) S.pinned = true;                       // at the very end: follow it
-    else if (S.pinned && !reader) conv.scrollTop = conv.scrollHeight;   // the page moved, not the reader: keep following
+    else if (S.pinned && !up) conv.scrollTop = conv.scrollHeight;   // new text grew under a reader who follows the end
     S.convTop = conv.scrollTop;
     const g = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
     if (S.pinned || g < 160) jd.textContent = "Jump to latest";
