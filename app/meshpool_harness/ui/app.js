@@ -1586,7 +1586,15 @@ function waitNote(secs, stuck, again) {
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
-function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) S.pinned = true; if (S.pinned) { c.scrollTop = c.scrollHeight; $(".jumpdown")?.setAttribute("hidden", ""); } }
+function scrollConv(force) { const c = $("#conv"); if (!c) return; if (force) S.pinned = true; if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; $(".jumpdown")?.setAttribute("hidden", ""); } }
+// A card that needs an answer (an approval, a question): brought into view only for a reader at the end. Someone who
+// scrolled up to read is not pulled down (owner, Dec 2026: "I need to be able to swipe away without it constantly
+// bringing me back"); the pill says an answer is waiting instead.
+function answerWaiting() {
+  if (S.pinned) return scrollConv(true);
+  const jd = $(".jumpdown"); if (!jd) return;
+  jd.textContent = "A question is waiting"; jd.hidden = false;
+}
 function setupScroll() {
   const conv = $("#conv"), col = $("#col");
   const jd = Object.assign(document.createElement("button"), {className: "jumpdown", hidden: true, textContent: "Jump to latest", type: "button"});
@@ -1594,14 +1602,26 @@ function setupScroll() {
   const jwrap = $(".composer-wrap") || conv.parentElement; jwrap.appendChild(jd);
   // N6: the band behind the pill shows with it, wherever it is shown or hidden from
   if (window.MutationObserver) new MutationObserver(() => jwrap.classList.toggle("jd-on", !jd.hidden)).observe(jd, {attributes: true, attributeFilter: ["hidden"]});
-  jd.onclick = () => { S.pinned = true; conv.scrollTop = conv.scrollHeight; jd.hidden = true; $("#input")?.focus({preventScroll: true}); };
+  jd.onclick = () => { S.pinned = true; conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; jd.hidden = true; jd.textContent = "Jump to latest"; $("#input")?.focus({preventScroll: true}); };
+  // The reader moving up lets go of the end at once, by any amount: a trackpad swipe comes in small steps, and with the
+  // old rule (pinned while less than 80 px from the end) each streamed line snapped it back before it got that far.
+  const away = () => { if (S.view === "chat" && S.cur && conv.scrollHeight > conv.clientHeight + 1) S.pinned = false; };
+  conv.addEventListener("wheel", e => { if (e.deltaY < 0) away(); }, {passive: true});
+  let touchY = null;
+  conv.addEventListener("touchstart", e => { touchY = e.touches[0]?.clientY ?? null; }, {passive: true});
+  conv.addEventListener("touchmove", e => { const y = e.touches[0]?.clientY; if (touchY !== null && y > touchY + 2) away(); }, {passive: true});
+  conv.addEventListener("keydown", e => { if (["PageUp", "ArrowUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey)) away(); });
   conv.addEventListener("scroll", () => {
     const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight;
-    if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; return; }   // a chat being drawn, not the reader
-    S.pinned = gap < 80; jd.hidden = gap < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
+    if (S.settling && S.pinned) { if (gap > 1) conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; return; }   // a chat being drawn, not the reader
+    if (S.convTop !== undefined && conv.scrollTop < S.convTop - 2 && gap > 2) away();          // dragged up (the scroll bar)
+    if (gap < 8) S.pinned = true;                       // back at the very end: follow it again
+    S.convTop = conv.scrollTop;
+    if (S.pinned || gap < 160) jd.textContent = "Jump to latest";
+    jd.hidden = gap < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } if (S.pinned) conv.scrollTop = conv.scrollHeight; else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   wakeFrame();
 }
 
@@ -2008,7 +2028,7 @@ function applyEvRaw(ev) {
         try { await post(`/api/agent/${cur.id}/answer`, {id: ev.id, decision: b.dataset.d, note: $("input", d)?.value || ""}); clearTimeout(cur.pollT); poll(); }
         catch (e) { $$("button", d).forEach(x => x.disabled = false); toast(e.message); }
       });
-      scrollConv(true); break; }
+      answerWaiting(); break; }
     case "approval_done": { for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st && /approval|waiting/i.test(st.textContent)) { st.textContent = ""; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.prun || TOOL_RUN[nm] || TOOL_LABEL[nm] || nm; } }
       const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/\?$/, ""); } if (a) a.outerHTML = `<div class="note">${ev.closed ? "Closed when meshpool restarted." : ev.decision === "stopped" ? "Stopped before running." : ev.decision === "timeout" ? "No answer in time." : ev.reason ? esc(ev.reason) : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? `Denied. Your note: ${esc(d.dataset.note)}` : "Denied.") : ev.decision === "save" ? "Allowed, and saved for this folder." : ev.decision === "always" || /always|session/.test(ev.decision) ? "Allowed for this chat." : "Allowed."}</div>`;
         const g = d.previousElementSibling; if (g?.classList.contains("work") && d === col.lastElementChild) { $(".rows", g).appendChild(d); cur.group = g; } } break; }
@@ -2202,7 +2222,7 @@ function questionCard(ev, add) {
   d.addEventListener("keydown", e => qKeys(e, d));
   sync();
   if (!ev.timeout_s) $$("button, input", d).forEach(x => x.disabled = true);   // answered at once (no one to ask)
-  scrollConv(true);
+  answerWaiting();
   if (ev.timeout_s && document.activeElement === document.body) $(".qopt[aria-checked=true], .qopt", d)?.focus({preventScroll: true});
 }
 // Keys for the open question: inside the card, and from an empty message box so the reader never has to reach for the mouse.
