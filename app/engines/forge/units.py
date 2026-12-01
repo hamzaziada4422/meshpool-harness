@@ -30,6 +30,37 @@ USER_END = "\n[[end of the user's own words]]"
 _LOCAL = threading.local()
 
 
+def latest_first(messages: list) -> str:
+    """The user's recent messages for the slides engine, newest first and labelled: a count, a look or a rule the user
+    just gave wins over one from an earlier message wherever the engine reads the first match."""
+    ms = [str(m or "").strip() for m in messages if str(m or "").strip()]
+    if not ms:
+        return ""
+    out = "Latest message:\n" + ms[-1]
+    if len(ms) > 1:
+        out += "\n\nEarlier messages:\n" + "\n\n".join(reversed(ms[:-1]))
+    return out[:3000]
+
+
+def latest_of(words: str) -> str:
+    """The user's latest message out of latest_first()'s text (all of it when it is not labelled)."""
+    w = str(words or "")
+    if not w.startswith("Latest message:\n"):
+        return w
+    return w[len("Latest message:\n"):].split("\n\nEarlier messages:\n", 1)[0]
+
+
+def lead_with_user_words(task: str, words: str) -> str:
+    """The build's brief: the user's own words first, the agent's request after them as notes (owner, Dec 2026: "the
+    prompt is the main driver and it kept ignoring it"; the engine had planned the deck from the agent's paraphrase
+    alone and used the user's words only for units). Unchanged when there are no words or the request holds them."""
+    w = str(words or "").strip()
+    if not w or w in str(task or ""):
+        return task
+    return (f"The user's own words (they decide; follow every instruction in them):\n{w}\n\n"
+            f"The assistant's request (notes; where it differs from the user's words, the user's words win):\n{task}")
+
+
 def with_user_words(request: str, words: str) -> str:
     w = str(words or "").strip()[:3000].replace("[[", "[ [")
     return f"{request}{USER_MARK}{w}{USER_END}" if w else request

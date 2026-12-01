@@ -136,6 +136,15 @@ def _save_copy(jid: str, want: str) -> str:
     return f"\nSaved as: {shown} (the file the user asked for; edit this one)."
 
 
+def _asked_file() -> str:
+    """The user's latest messages that an outside agent's chat wrote for this server (acp.asked_file), or ""."""
+    f = os.environ.get("MESHPOOL_ASKED_FILE")
+    try:
+        return Path(f).read_text(encoding="utf-8")[:3000] if f else ""
+    except OSError:
+        return ""
+
+
 def _scope() -> str:
     """The chat this call serves (the app sends _chat with each call; an outside harness sets MH_CHAT_ID), else this
     server process: builds are counted per chat."""
@@ -1586,7 +1595,7 @@ def _as_mcp(fn, props: dict):
         _CALL.project = args.pop("_project", None) or priv.get("_project")
         _CALL.model = args.pop("_model", None) or priv.get("_model")    # and its model (else the engine uses MH_MODEL)
         _CALL.chat = args.pop("_chat", None) or priv.get("_chat")       # and the chat: builds and usage are per chat
-        _CALL.asked = args.pop("_asked", None) or priv.get("_asked")    # and the user's own words (units, counts)
+        _CALL.asked = args.pop("_asked", None) or priv.get("_asked") or _asked_file()   # and the user's own words
         extra = sorted(k for k in args if k not in props) if props else []
         from meshpool_harness.core import usage as _U
         try:

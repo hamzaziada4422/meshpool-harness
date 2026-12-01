@@ -8821,7 +8821,8 @@ class Agent:
                 out = self._lazy.stub(name, getattr(self, "_lazy_all", [])) or "tool not loaded"
             elif is_mcp:
                 if name.rsplit("__", 1)[-1] in ("make_deck", "add_slides", "revise_slides"):
-                    words = "\n".join(self._user_texts()[-3:])[-3000:].strip()
+                    from engines.forge.units import latest_first
+                    words = latest_first(self._user_texts()[-3:])
                     if words:                          # the user's own words: the slides engine keeps a unit on the
                         args = {**args, "_asked": words}   # user's figures only when the user gave it (units.py)
                 out, err = self._wait(self.mcp.call, name, args, on_stop=getattr(self.mcp, "abort_calls", None))

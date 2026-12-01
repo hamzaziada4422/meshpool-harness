@@ -169,6 +169,13 @@ def stop_file(chat: str) -> Path:
     return C.runs_dir() / "sessions" / chat / "stop"
 
 
+def asked_file(chat: str) -> Path:
+    """The user's latest messages in a chat, for meshpool's office server started for an outside agent: a slides call
+    from Hermes, Pi or Codex carries no _asked argument, so the slides engine saw only the agent's wording of the request
+    (owner, Dec 2026: "it did nothing I told it to do"). Written at the start of every turn."""
+    return C.runs_dir() / "sessions" / chat / "asked.txt"
+
+
 def stamp_stop(chat: str) -> None:
     if not chat:
         return
@@ -337,6 +344,7 @@ def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
                     env["MH_CHAT_ID"] = chat                  # browser view; scheduled tasks keep the mode; office builds per chat
                 if chat:
                     env["MESHPOOL_STOP_FILE"] = str(stop_file(chat))   # the chat's Stop reaches its sub-agents
+                    env["MESHPOOL_ASKED_FILE"] = str(asked_file(chat))  # the user's own words reach the slides engine
                 if os.environ.get("PYTHONPYCACHEPREFIX"):        # never write caches inside the signed app
                     env["PYTHONPYCACHEPREFIX"] = os.environ["PYTHONPYCACHEPREFIX"]
                 else:
@@ -1389,6 +1397,13 @@ class ACPAgent:
             self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._asked_text, self._deck_turn = shown, "revise_slides" in text   # the slide guard reads them (_permission)
+        try:                                             # the user's own words for the office server (asked_file)
+            from engines.forge.units import latest_first
+            from meshpool_harness import fsio
+            prev = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"][-2:]
+            fsio.atomic_write_text(asked_file(self.id), latest_first(prev + [shown]), fsync=False)
+        except Exception:  # noqa: BLE001 - a nicety for the slides engine; the turn goes on without it
+            pass
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0 = time.time()                      # what this turn made (a malformed reply ends on it)
         self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
