@@ -1981,7 +1981,10 @@ def drop_mislabelled_stats(slides: list, facts: list) -> list[str]:
                 part["items"] = keep
         if sl_.get("fixed"):
             continue
+        deal = any(x.get("fixed") for x in slides or [] if isinstance(x, dict))
         parts = [p for p in sl_.get("parts") or [] if isinstance(p, dict)]
+        if sl_.get("chart") and isinstance(sl_["chart"], dict):
+            parts.append({"type": "chart", "chart": sl_["chart"], "prov": sl_.get("title_prov"), "_slide": True})
         for part in list(parts):                       # review round 3: a writer-drawn IRR sensitivity chart quoted
             if part.get("type") != "chart":            # 36.0% and 28.6% where the model had 31.5% and 26.4%
                 continue
@@ -1989,15 +1992,21 @@ def drop_mislabelled_stats(slides: list, facts: list) -> list[str]:
             prov = [str(x) for x in (part.get("prov") or c.get("prov") or [])]
             for se in c.get("series") or []:
                 prov += [str(x) for x in (se.get("prov") or [])] if isinstance(se, dict) else []
-            if not prov or not all(x.startswith("W") for x in prov):
+            if deal:                                   # a deck built on a model: a chart the writer drew must
+                cited = " ".join(by_id.values())       # hold figures the facts give (review: made-up revenue bars)
+            elif not prov or not all(x.startswith("W") for x in prov):
                 continue
-            cited = " ".join(by_id.get(x, "") for x in prov)
+            else:
+                cited = " ".join(by_id.get(x, "") for x in prov)
             have = _nums(cited)
             vals = [float(v) for se in c.get("series") or [] if isinstance(se, dict)
                     for v in se.get("values") or [] if isinstance(v, (int, float))]
             miss = [v for v in vals if not any(abs(v - y) <= max(0.051, abs(y) * 0.006) or abs(v - y * 100) <= 0.051
                                                or abs(v * 100 - y) <= 0.051 for y in have)]
             if vals and len(miss) > len(vals) / 2:
+                if part.get("_slide"):                 # a chart archetype: its words stay, the chart goes
+                    sl_.pop("chart", None)
+                    sl_["archetype"] = "argument_only"
                 sl_["parts"] = [p for p in sl_.get("parts") or [] if p is not part]
                 log.append(f"slide {si + 1}: dropped a chart whose values are not in the model ({prov})")
     return log

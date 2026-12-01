@@ -612,7 +612,7 @@ def _paras(prs):
 def _computed_slides(prs, fixed) -> set[int]:
     """Slide numbers that are the model's own pages (their text holds a computed page's title): never edited."""
     titles = [re.sub(r"\s+", " ", str(p.get("title") or "")).strip().lower()[:50] for p in fixed or []]
-    out = set()
+    out = set(fixed_slides(getattr(prs, "_mp_path", "") or "")) if getattr(prs, "_mp_path", "") else set()
     for n, sl in enumerate(prs.slides, 1):
         t = re.sub(r"[\s\x0b]+", " ", " ".join(sh.text_frame.text for sh in sl.shapes
                                               if getattr(sh, "has_text_frame", False) and sh.has_text_frame)).lower()
@@ -635,6 +635,7 @@ def repair_claims(pptx: str, workdir: str, wbk: str, words: str, client=None, mo
         ftxt = "\n".join(f"{f.get('id')}: {f.get('text')}" for f in facts if isinstance(f, dict))[:24000]
         ftxt = model_verdicts(wbk) + "\n" + ftxt
         prs = Presentation(pptx)
+        prs._mp_path = pptx
         locked = _computed_slides(prs, fixed)
         slides_txt = {}
         for n, para in _paras(prs):
@@ -813,6 +814,9 @@ def computed_pages(pptx: str, fixed: list[dict]) -> list[str]:
                                                and sh.has_text_frame)).lower() for sl in Presentation(pptx).slides]
     except Exception:  # noqa: BLE001
         return []
+    fx = fixed_slides(pptx)
+    if fx and len(fx) <= len(texts):
+        return list(dict.fromkeys(PAGE_NAMES.get(_page_kind(x), "model page") for x in fx.values()))
     out = []
     for p in fixed or []:
         t = re.sub(r"\s+", " ", str(p.get("title") or "")).strip().lower()[:50]
@@ -861,13 +865,30 @@ def qa_after(qa_path: Path, kept) -> list | None:
     return [f for f in fl if f.get("status") == "fail"]
 
 
-def keep_only(pptx: str, title: str) -> int | None:
+def fixed_slides(pptx: str) -> dict[int, dict]:
+    """The model's own pages in the built deck, by slide number, from the slides.json the build wrote beside it (a
+    title can be reworded on the way, so a title match missed the comps page and a "one slide" deck kept four)."""
+    try:
+        from pptx import Presentation
+        d = json.loads((Path(pptx).parent / "slides.json").read_text())
+        sl = d if isinstance(d, list) else d.get("slides") or []
+        if len(sl) != len(Presentation(pptx).slides):
+            return {}
+        return {i: x for i, x in enumerate(sl, 1) if isinstance(x, dict) and x.get("fixed")}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def keep_only(pptx: str, title: str, archetype: str | None = None) -> int | None:
     """Drop every slide but the one whose text starts with the title (the computed page the user asked for alone)."""
     try:
         from pptx import Presentation
         prs = Presentation(pptx)
         want = re.sub(r"\s+", " ", str(title)).strip().lower()[:60]
-        idx = next((i for i, sl in enumerate(prs.slides) if want and want in re.sub(
+        fx = fixed_slides(pptx)
+        pick = next((n for n, x in fx.items() if archetype and x.get("archetype") == archetype), None) or \
+            next(iter(fx), None)
+        idx = pick - 1 if pick else next((i for i, sl in enumerate(prs.slides) if want and want in re.sub(
             r"\s+", " ", " ".join(sh.text_frame.text for sh in sl.shapes if getattr(sh, "has_text_frame", False)
                                   and sh.has_text_frame)).lower()), None)
         if idx is None:
@@ -886,6 +907,15 @@ def keep_only(pptx: str, title: str) -> int | None:
                 elif sh.name == "Firm" and t.isdigit() and runs:
                     runs[0].text = "1"
         prs.save(pptx)
+        try:                                         # slides.json describes the delivered deck
+            sj = Path(pptx).parent / "slides.json"
+            d = json.loads(sj.read_text())
+            sl = d if isinstance(d, list) else d.get("slides") or []
+            if idx < len(sl):
+                keep = [sl[idx]]
+                sj.write_text(json.dumps(keep if isinstance(d, list) else dict(d, slides=keep), indent=1))
+        except (OSError, ValueError):
+            pass
         return idx + 1
     except Exception as e:  # noqa: BLE001
         print(f"one-slide trim skipped: {type(e).__name__}: {e}", file=sys.stderr)
@@ -992,6 +1022,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         fixed = asked_first(fixed, words or task)               # 2026: comps, football field, LBO were dropped)
         if re.search(r"(?i)illustrative", words or task):       # "numbers labelled as illustrative": on every page
             for p_ in fixed:
+                if p_.get("archetype") == "benchmark":         # peers' figures are filed, not illustrative
+                    continue
                 p_["footnotes"] = list(p_.get("footnotes") or []) + [
                     "Illustrative: built on stated and assumed inputs, not company guidance"]
     nfin = len(fixed)
@@ -1035,7 +1067,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     pptx = res["pptx"]
     kept = None
     if slides == 1 and fixed:                    # "one slide: trading comps": the computed page alone (a live run of
-        kept = keep_only(pptx, sorted(fixed, key=lambda p: p.get("rank", 99))[0].get("title") or "")   # it made four)
+        top = sorted(fixed, key=lambda p: p.get("rank", 99))[0]
+        kept = keep_only(pptx, top.get("title") or "", top.get("archetype"))   # (a live run of it made four)
     failing = [k for k, v in res["rules"].items() if v == "fail"]
     left = sum(len(v) for v in (res.get("unresolved") or {}).values())
     qa_fails = qa_after(Path(pptx).parent / "qa.json", kept)   # the counts come from the file the user gets

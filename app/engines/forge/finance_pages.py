@@ -618,7 +618,7 @@ def lbo_page(bk: Book) -> dict | None:
         parts.append({"type": "chart", "heading": "Debt by tranche, $m: paid down from cash flow",
                       "chart": {"kind": "stacked_column", "categories": years, "unit": "", "decimals": 0,
                                 "series": series}})
-    parts.append({"type": "stats", "heading": "Returns and the floor", "items": tiles})
+    parts.append({"type": "stats", "heading": "Returns and the most a sponsor could pay", "items": tiles})
     parts.append({"type": "table", "heading": "Sources and uses, $m",
                   "table": {"columns": ["Item", "$m"], "rows": [[a.replace("Purchase enterprise value", "Purchase EV")
                                                                 .replace("Transaction and financing fees", "Fees"), b]

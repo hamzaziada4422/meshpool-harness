@@ -684,6 +684,13 @@ def headline(path: str, exit_assumed: bool = False) -> str:
         from engines.sheets.qa import recalc_values
         v = recalc_values(path)
         out = str(v["Outputs"]["B4"].value or "").strip() if "Outputs" in v.sheetnames else ""
+        if "Outputs" in v.sheetnames:                 # the equity cheque, said (review: 78-82% never mentioned)
+            meas = {str(v["Outputs"].cell(row=r, column=1).value or ""): v["Outputs"].cell(row=r, column=2).value
+                    for r in range(5, 25)}
+            eq = meas.get("Sponsor equity share of sources (%)")
+            if isinstance(eq, (int, float)):
+                out += f" Sponsor equity is {eq:.0%} of the funding" + (
+                    ", high for an LBO because the debt is sized on EBITDA, not on the price." if eq > 0.6 else ".")
         if exit_assumed and "Returns" in v.sheetnames:
             low_x, irr = v["Returns"]["B4"].value, v["Returns"]["B7"].value
             if isinstance(low_x, (int, float)) and isinstance(irr, (int, float)):
@@ -743,6 +750,8 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
     if len(guessed) >= 2:                               # the same prompt gave 9.9% and 28.6% on two runs
         out.append("The returns depend mostly on the " + ", ".join(guessed[:-1]) + " and " + guessed[-1]
                    + " I assumed; tell me yours and I will rebuild it.")
+    out.append("Simplifications to know: interest is charged on opening debt balances, cash earns nothing, and "
+               "there is no revolver, minimum cash or cap on interest deductibility.")
     if s.get("peers"):
         out.append("Peer figures come from each company's filings (the last twelve months where its quarterly reports "
                    "give them, else the last annual report) and last closing share price, with EBITDA adjusted for "
@@ -835,7 +844,7 @@ fetched from SEC filings and market prices in code. Return ONLY JSON:
  "peers": [{"name": "Veeva Systems", "ticker": "VEEV"}]}"""
 
 
-PEER_INPUTS = [("price", "Share price ($)", "usd2"), ("shares", "Diluted shares (m)", "num"),
+PEER_INPUTS = [("price", "Share price ($)", "usd2"), ("shares", "Shares outstanding, basic (m)", "num"),
                ("debt", "Total debt ($m)", "usd"), ("cash", "Cash and short-term investments ($m)", "usd"),
                ("revenue", "Revenue, LTM ($m)", "usd"),
                ("ebitda", "Adj. EBITDA, LTM ($m)", "usd")]
@@ -904,8 +913,10 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     safe = re.sub(r"[^\w]+", "_", title).strip("_")[:50] or "Comps"
     path = Path(root) / (name or f"{safe}.xlsx")
     wb.save(path)
-    notes = [f"{len(rows)} peers, each from its latest annual report (10-K) and last closing share price; equity "
-             "value, EV and the multiples are formulas, and each row names its source on the Comps tab."]
+    notes = [f"{len(rows)} peers from their filings (the last twelve months where the quarterly reports give them, "
+             "else the last annual report) and the last closing share price; equity value, EV and the multiples are "
+             "formulas, and each row names its source and period on the Comps tab. Share counts are basic (the "
+             "filing's cover), so equity values are slightly understated against diluted counts."]
     if failed:
         notes.append("Left out (no annual report in the last 18 months: acquired, delisted or not a US filer): "
                      + ", ".join(failed) + ".")

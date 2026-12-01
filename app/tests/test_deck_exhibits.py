@@ -229,3 +229,27 @@ def test_claim_repair_ignores_added_qualifiers_and_unknown_numbers(tmp_path, mon
         [{"slide": 1, "old": "A growth miss tightens coverage", "new": "A growth miss tightens coverage (illustrative)"},
          {"slide": 2, "old": "Equity is $741m", "new": "Equity is $562m"}]), "m")
     assert n == 0
+
+
+def test_in_a_model_deck_a_writer_chart_with_made_up_values_goes():
+    from engines.forge.build import drop_mislabelled_stats
+    slides = [{"fixed": True, "archetype": "grid", "parts": []},
+              {"archetype": "column_trend", "title": "Revenue grows", "chart": {"kind": "column",
+               "categories": ["a", "b", "c"], "series": [{"name": "Revenue", "values": [594, 677, 754]}]}},
+              {"archetype": "column_trend", "title": "Revenue grows", "chart": {"kind": "column",
+               "categories": ["a", "b", "c"], "series": [{"name": "Revenue", "values": [606, 712, 810]}]}}]
+    facts = [{"id": "W1", "text": "Revenue $606m, $712m, $810m by FY2030E"}]
+    drop_mislabelled_stats(slides, facts)
+    assert "chart" not in slides[1] and slides[1]["archetype"] == "argument_only"
+    assert "chart" in slides[2]
+
+
+def test_a_one_slide_trim_rewrites_slides_json(tmp_path):
+    import json
+    from engines.forge.engine import keep_only
+    p = _deck(tmp_path, ["Cover", "Peers trade at a median 24.0x", "Next steps"])
+    (tmp_path / "slides.json").write_text(json.dumps([{"title": "Cover"},
+                                                      {"title": "Peers trade", "fixed": True, "archetype": "benchmark"},
+                                                      {"title": "Next"}]))
+    assert keep_only(str(p), "Peers are valued at a median 24.0x", "benchmark") == 2   # a reworded title still found
+    assert [x["title"] for x in json.loads((tmp_path / "slides.json").read_text())] == ["Peers trade"]
