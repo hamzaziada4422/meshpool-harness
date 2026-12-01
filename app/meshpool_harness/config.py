@@ -992,6 +992,57 @@ def python_shim_dir(env: dict | None = None) -> str:
     return str(d)
 
 
+_OFFICE_BIN: dict = {}
+
+
+def office_launcher_dir(env: dict | None = None) -> str:
+    """A folder in the user's cache with `soffice` and `libreoffice` programs that run meshpool's LibreOffice through
+    soffice_cli.py (a fresh profile and a clean environment for every command, as Hermes Agent's skills do), or ""
+    when it cannot be made. It goes on every agent's PATH in place of LibreOffice's own program folder, which also
+    holds LibreOffice's python (python.exe on Windows) that a `python` typed in the shell would otherwise run.
+    Windows gets .cmd programs for cmd and PowerShell and plain ones for Git Bash."""
+    py = bundled_python()
+    script = APP / "meshpool_harness" / "soffice_cli.py"
+    if not py or not script.is_file():
+        return ""
+    d = cache_dir(env) / "office-bin"
+    if os.name == "nt":
+        fpy, fscript = py.replace("\\", "/"), str(script).replace("\\", "/")
+        if '"' in py or '"' in str(script):
+            return ""
+        files = {f"{n}.cmd": f'@echo off\r\nrem meshpool\'s LibreOffice for the agents. Made by meshpool.\r\n'
+                             f'"{py}" -E -s -B "{script}" %*\r\n' for n in ("soffice", "libreoffice")}
+        files.update({n: f'#!/bin/sh\n# meshpool\'s LibreOffice for the agents. Made by meshpool.\n'
+                         f'exec "{fpy}" -E -s -B "{fscript}" "$@"\n' for n in ("soffice", "libreoffice")})
+    else:
+        if "'" in py or "'" in str(script):
+            return ""
+        files = {n: "#!/bin/sh\n# meshpool's LibreOffice for the agents (a fresh profile for every command). Made by "
+                    f"meshpool; it is made again when missing.\nexec '{py}' -E -s -B '{script}' \"$@\"\n"
+                 for n in ("soffice", "libreoffice")}
+    if _OFFICE_BIN.get(str(d)) == files and all((d / n).is_file() for n in files):
+        return str(d)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        for n, body in files.items():
+            p = d / n
+            try:
+                same = p.read_text(encoding="utf-8") == body
+            except OSError:
+                same = False
+            if not same:
+                tmp = d / f".{n}.{os.getpid()}.tmp"
+                tmp.write_text(body, encoding="utf-8", newline="")
+                tmp.chmod(0o755)
+                os.replace(tmp, p)
+            elif os.name != "nt" and not os.access(p, os.X_OK):
+                p.chmod(0o755)
+    except OSError:
+        return ""
+    _OFFICE_BIN[str(d)] = files
+    return str(d)
+
+
 def user_path(path: str, env: dict | None = None) -> str:
     """PATH for the agent's shell in the app: the app's own python folders are taken out, the python3 program in the
     user's cache (python_shim_dir) goes first, and only when that cannot be made do the app's folders come back, last."""

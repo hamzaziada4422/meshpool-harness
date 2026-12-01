@@ -363,27 +363,33 @@ def main():
     terminal_pty(proj)
 
     step("kept LibreOffice session")
-    # One LibreOffice for many conversions (meshpool_harness/lo_session.py). It needs LibreOffice's own Python with
-    # uno next to the bundled copy; without it every conversion quietly falls back to a fresh LibreOffice, so the
-    # release must fail here instead.
+    # One LibreOffice for many conversions (meshpool_harness/lo_session.py), on Linux. It needs LibreOffice's own Python
+    # with uno next to the bundled copy; without it every conversion quietly falls back to a fresh LibreOffice, so the
+    # release must fail here instead. On a Mac and on Windows the session is off: LibreOffice's Python crashed on a
+    # Mac and macOS showed a crash window each time (Dec 2026), so there every conversion must work without ever
+    # starting it.
     from meshpool_harness import lo_session, office_runtime
     from engines.forge.common import soffice_convert
     exe = office_runtime.find_soffice()
     if not exe or not lo_session.real_office(exe):
         raise SystemExit(f"smoke: FAILED, no bundled LibreOffice ({exe!r})")
-    if not lo_session.lo_python(exe):
+    kept = lo_session.enabled()
+    if kept and not lo_session.lo_python(exe):
         raise SystemExit(f"smoke: FAILED, LibreOffice's own Python with uno is missing next to {exe}")
     os.environ["MH_CONVERT_CACHE"] = "0"
     for i in range(2):
         pdf = soffice_convert(str(proj / "smoke.docx"), "pdf", str(tmp / f"lo{i}"))
         if pdf.read_bytes()[:4] != b"%PDF":
-            raise SystemExit("smoke: FAILED, the kept LibreOffice did not write a PDF")
+            raise SystemExit("smoke: FAILED, LibreOffice did not write a PDF")
     st = lo_session.stats().get(exe) or {}
-    if st.get("starts") != 1 or st.get("jobs") != 2:
+    if kept and (st.get("starts") != 1 or st.get("jobs") != 2):
         raise SystemExit(f"smoke: FAILED, the kept LibreOffice session did not do the work: {st}")
+    if not kept and lo_session.stats():
+        raise SystemExit(f"smoke: FAILED, LibreOffice's Python was started where it must not be: {lo_session.stats()}")
     lo_session.close_all()
     os.environ.pop("MH_CONVERT_CACHE")
-    step("kept LibreOffice converted 2 files with 1 start")
+    step("kept LibreOffice converted 2 files with 1 start" if kept else
+         "2 files converted with the one-off soffice command, LibreOffice's Python never started")
 
     step("server and a chat")
     mport, uport = free_port(), free_port()

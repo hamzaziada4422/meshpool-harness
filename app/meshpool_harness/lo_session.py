@@ -17,7 +17,12 @@ which has the uno module) converts each file in it. A conversion then costs only
   LibreOffice did not answer in time, tries once more before giving up. A session whose connection to LibreOffice
   broke (LibreOffice crashed or quit under its worker) is started afresh on the next call.
 - Documents are opened hidden, read-only, with macros never run and links never updated.
-- MH_LO_RESIDENT=0 turns it off.
+- On by default on Linux only. On a Mac, LibreOffice's Python (LibreOfficePython) crashed when meshpool started it, and
+  every crash put up macOS's "LibreOfficePython quit unexpectedly" window and took the focus (owner, Dec 2026: "15
+  times in 10 mins"); each process doing office work tried it again. Windows is left off for the same reason: its
+  crashes can show an error window too. There, every conversion is the one-off `soffice --convert-to` with a profile
+  of its own, as Hermes Agent's office skills run it: nothing ever starts LibreOffice's Python.
+- MH_LO_RESIDENT=1 turns it on anywhere, MH_LO_RESIDENT=0 off.
 """
 from __future__ import annotations
 
@@ -43,7 +48,11 @@ WORKER = Path(__file__).with_name("lo_worker.py")
 
 
 def enabled() -> bool:
-    return os.environ.get("MH_LO_RESIDENT", "1") != "0"
+    """The kept session (and so LibreOffice's Python) is used: MH_LO_RESIDENT=1 or 0 when set, else Linux only."""
+    v = os.environ.get("MH_LO_RESIDENT", "").strip()
+    if v in ("0", "1"):
+        return v == "1"
+    return sys.platform.startswith("linux")
 
 
 def idle_s() -> float:

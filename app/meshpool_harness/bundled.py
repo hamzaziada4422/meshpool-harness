@@ -126,8 +126,12 @@ def front_dirs() -> list:
     if bundled_uv():                                  # `uvx pkg==1.2.3` in mcp.json runs the app's own uv
         front.insert(1 if node_dir().is_dir() else 0, str(uv_dir()))
     lo = vendor_dir("libreoffice") / ("LibreOffice.app/Contents/MacOS" if sys.platform == "darwin" else "program")
-    if lo.is_dir():                                   # so vendored skills that look for `soffice` find ours
-        front.append(str(lo))
+    if lo.is_dir():                                   # so skills and agents that look for `soffice` find ours...
+        office = C.office_launcher_dir()              # ...through soffice_cli.py: a fresh profile for every command,
+        if office:                                    # the clean environment, as Hermes Agent runs it
+            front.append(office)
+        elif sys.platform == "darwin":                # no launcher: LibreOffice's own folder, which on a Mac holds no
+            front.append(str(lo))                     # python (on Windows and Linux it does, so it stays off PATH)
     for name, exe in (("ffmpeg", bundled_ffmpeg()), ("pandoc", bundled_pandoc())):
         if exe and not (name == "ffmpeg" and ffmpeg_needs_newer_macos()):
             front.append(str(Path(exe).parent))       # `ffmpeg` and `pandoc` by name run Meshpool's own copies

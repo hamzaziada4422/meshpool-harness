@@ -42,7 +42,10 @@ def _bundled_exe() -> str | None:
 
 
 def _system_copy() -> str | None:
-    hit = shutil.which("soffice") or shutil.which("libreoffice")
+    # past meshpool's own `soffice` for the agents (it is first on PATH and runs this very function)
+    path = os.pathsep.join(d for d in os.environ.get("PATH", "").split(os.pathsep)
+                           if d and not _launcher(os.path.join(d, "soffice")))
+    hit = shutil.which("soffice", path=path) or shutil.which("libreoffice", path=path)
     if hit:
         return hit
     cands: list[Path] = []
@@ -53,6 +56,15 @@ def _system_copy() -> str | None:
     elif sys.platform == "darwin":
         cands.append(Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"))
     return next((str(c) for c in cands if c.exists()), None)
+
+
+def _launcher(path: str) -> bool:
+    """meshpool's own `soffice` program for the agents (config.office_launcher_dir), not a LibreOffice."""
+    try:
+        return Path(path).resolve().parent.name == "office-bin" and "meshpool" in Path(path).read_text(
+            encoding="utf-8", errors="replace")[:400]
+    except OSError:
+        return False
 
 
 def resolve() -> tuple[str | None, str]:
