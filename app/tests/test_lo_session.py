@@ -225,3 +225,22 @@ def test_a_busy_session_hands_the_job_back_instead_of_waiting(lo, tmp_path, monk
     finally:
         s.lock.release()
     assert LS.convert(lo, str(_docx(tmp_path / "c.docx", "c")), "pdf", str(tmp_path / "o")) is not None
+
+
+@pytest.mark.parametrize("plat, on", [("darwin", False), ("win32", False), ("linux", True)])
+def test_libreoffices_python_never_starts_on_a_mac_or_windows_by_default(monkeypatch, plat, on):
+    """Owner, Dec 2026: "LibreOfficePython has failed 15 times in 10 mins". On a Mac, LibreOffice's own Python crashed
+    when the kept session started it, and macOS put up a crash window for every try. Off by default there and on
+    Windows: conversions use the one-off soffice command, as Hermes Agent does, and never start that Python."""
+    from meshpool_harness import lo_session as L
+    monkeypatch.delenv("MH_LO_RESIDENT", raising=False)
+    monkeypatch.setattr(L.sys, "platform", plat)
+    assert L.enabled() is on
+    started = []
+    monkeypatch.setattr(L, "lo_python", lambda exe: started.append(exe) or None)
+    monkeypatch.setattr(L, "real_office", lambda exe: True)
+    L._SESSIONS.clear()
+    assert L.convert("/x/soffice", "/tmp/a.docx", "pdf", "/tmp") is None
+    assert (started == []) is (not on)                       # LibreOffice's Python is not even looked for
+    monkeypatch.setenv("MH_LO_RESIDENT", "1")
+    assert L.enabled() is True

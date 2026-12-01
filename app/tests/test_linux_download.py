@@ -100,8 +100,14 @@ def test_the_linux_app_puts_its_libreoffice_on_path(monkeypatch, tmp_path):
     monkeypatch.setattr(bundled, "git_dirs", lambda: [])
     monkeypatch.setattr(bundled, "node_dir", lambda: tmp_path / "node")
     monkeypatch.setenv("PATH", "/usr/bin")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     bundled.use_bundled_tools()
-    assert str(prog) in os.environ["PATH"].split(os.pathsep)
+    path = os.environ["PATH"].split(os.pathsep)
+    # `soffice` runs meshpool's LibreOffice through its launcher; LibreOffice's program folder, which also holds
+    # LibreOffice's own python, stays off PATH (a `python` typed in the shell ran it)
+    launcher = tmp_path / "cache" / "meshpool" / "office-bin"
+    assert str(launcher) in path and (launcher / "soffice").is_file() and str(prog) not in path
 
 
 def test_the_linux_download_is_its_own_kind_and_updates_by_hand(monkeypatch, tmp_path):

@@ -124,7 +124,7 @@ def test_jump_to_latest_sits_on_a_clear_band_not_on_the_text(page):
     _fake_chat(page, "t-jump")
     page.evaluate("""() => { const evs = [{type: 'user', text: 'long', i: 0}];
         for (let k = 1; k < 40; k++) evs.push({type: 'assistant', text: '- item ' + k + ' with a few words of text', i: k});
-        evs.forEach(applyEv); S.cur.ready = true; const c = document.querySelector('#conv'); c.scrollTop = 0; c.dispatchEvent(new Event('scroll')); }""")
+        evs.forEach(applyEv); S.cur.ready = true; const c = document.querySelector('#conv'); c.dispatchEvent(new WheelEvent('wheel', {deltaY: -1})); c.scrollTop = 0; c.dispatchEvent(new Event('scroll')); }""")
     page.wait_for_function("() => !document.querySelector('.jumpdown').hidden")
     got = page.evaluate("""() => { const jd = document.querySelector('.jumpdown'), w = jd.parentElement, st = getComputedStyle(w, '::before');
         const r = jd.getBoundingClientRect(), wr = w.getBoundingClientRect();
@@ -243,3 +243,45 @@ def test_an_echoed_meshpool_note_is_not_shown(page):
         return [...document.querySelectorAll('#col .msg-ai')].map(e => e.textContent).join('|'); }""")
     assert "Every tool call" not in got and "Here is the fix." in got and "All done." in got, got
     assert "a log line" in got, got                       # inside a code block it is the user's data
+
+
+def test_a_small_swipe_up_while_a_reply_streams_is_not_pulled_back(page):
+    """Owner, Dec 2026: "I need to be able to swipe away without it constantly bringing me back". A trackpad swipe comes
+    in small steps; the chat followed the end while the reader was less than 80 px from it, so each streamed line
+    snapped a slow swipe back. Now any move up lets go, a card that needs an answer does not pull the reader down
+    (the pill says so instead), and reaching the end follows it again."""
+    _fake_chat(page, "t-swipe")
+    page.evaluate("""() => { const evs = [{type: 'user', text: 'long', i: 0}];
+        for (let k = 1; k < 40; k++) evs.push({type: 'assistant', text: '- item ' + k + ' with a few words of text', i: k});
+        evs.forEach(applyEv); S.cur.ready = true; scrollConv(true); }""")
+    gap = "() => { const c = document.querySelector('#conv'); return c.scrollHeight - c.scrollTop - c.clientHeight; }"
+    frames = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))))"
+    state = ("() => { const c = document.querySelector('#conv'); return {gap: c.scrollHeight - c.scrollTop - c.clientHeight, "
+             "pinned: S.pinned, settling: S.settling, top: c.scrollTop, height: c.scrollHeight, client: c.clientHeight}; }")
+
+    def at_end(why):
+        try:
+            page.wait_for_function(f"() => ({gap})() < 2", timeout=10000)
+        except Exception:  # noqa: BLE001 - say what the chat looked like
+            raise AssertionError(f"{why}: not at the end: {page.evaluate(state)}") from None
+    at_end("opened")                                                    # following the end (however slow the machine)
+    box = page.locator("#conv").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, -30)                                            # one small step of a swipe up
+    page.wait_for_function("() => S.pinned === false")
+    page.evaluate(frames)
+    top = page.evaluate("() => document.querySelector('#conv').scrollTop")
+    page.evaluate("""() => { for (let k = 40; k < 70; k++) applyEv({type: 'assistant', text: '- streamed line ' + k, i: k}); }""")
+    page.evaluate(frames)                                               # the resize observer has run by now
+    assert page.evaluate("() => S.pinned") is False
+    assert abs(page.evaluate("() => document.querySelector('#conv').scrollTop") - top) < 2      # left where the reader put it
+    page.evaluate("() => applyEv({type: 'approval', id: 'ap1', i: 70, title: 'Run ls', kind: 'bash', detail: 'ls'})")
+    page.evaluate(frames)
+    assert abs(page.evaluate("() => document.querySelector('#conv').scrollTop") - top) < 2
+    assert page.evaluate("() => document.querySelector('.jumpdown').textContent") == "A question is waiting"
+    page.evaluate("() => document.querySelector('.jumpdown').click()")      # back to the end: it follows again
+    page.wait_for_function("() => S.pinned === true")
+    page.evaluate("""() => { for (let k = 71; k < 80; k++) applyEv({type: 'assistant', text: '- more ' + k, i: k}); }""")
+    at_end("after Jump to latest and more lines")
+    assert page.evaluate("() => S.pinned") is True
+    assert page.errors == [], page.errors

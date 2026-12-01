@@ -496,15 +496,16 @@ def design_sentence(dz: dict | None) -> str:
 def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
           model: str | None = None, density: str | None = None, options: dict | None = None, **_) -> dict:
     from engines.forge import units as _UN
-    task, words = _UN.split_user_words(task or "")    # the user's own words, for units and counts (units.py)
-    _UN.set_user_words(words)
+    task, words = _UN.split_user_words(task or "")    # the user's own words: units and counts (units.py), and the
+    _UN.set_user_words(words)                           # brief itself (lead_with_user_words), on every path below
     m = REVISE_RE.match(task or "")
     if m:                                                       # revise_slides: the user's follow-up on a built deck
         name = m.group(1).strip()
         deck = next((f for f in files or [] if Path(f).name == Path(name).name), None) or str(Path(workdir) / name)
         if not Path(deck).is_file():
             return {"ok": False, "answer": f"The deck {name} was not found.", "artifacts": [], "reason": "error"}
-        return revise_deck(task[m.end():], deck, workdir=workdir, task_id=task_id, client=client, files=files,
+        return revise_deck(_UN.lead_with_user_words(task[m.end():], words), deck, workdir=workdir, task_id=task_id,
+                           client=client, files=files,
                            model=model, density=density, slides_given=m.group(2) or "")
     if not ADD_RE.match(task or ""):                            # `meshpool run` / `meshpool work`: "fix the funnel
         deck = _named_deck(task, files, workdir)                # in deck.pptx" on a deck this engine built
@@ -519,13 +520,17 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         deck = next((f for f in files or [] if Path(f).name == Path(name).name), None) or str(Path(workdir) / name)
         if not Path(deck).is_file():
             return {"ok": False, "answer": f"The deck {name} was not found.", "artifacts": [], "reason": "error"}
-        return add_to_deck(task[m.end():], deck, workdir=workdir, task_id=task_id, client=client,
+        return add_to_deck(_UN.lead_with_user_words(task[m.end():], words), deck, workdir=workdir, task_id=task_id,
+                           client=client,
                            files=[f for f in files or [] if f != deck] + [deck], model=model, density=density)
     from engines.forge.build import build
     from engines.forge.brief import complete, slide_count
+    task = _UN.lead_with_user_words(task, words)                 # the user's words lead the brief
     attached = _inputs(workdir, files)                          # the CLI passes no files: the work folder's inputs
     # an open brief (audience, density, length, look) gets the recommended answers (engines/forge/brief.py)
     n = (options or {}).get("slides")                           # an explicit slides field wins over the wording
+    if not n and words:                                         # ...and so does a count in the user's latest message
+        n = slide_count(_UN.latest_of(words))                   # ("one slide", "3 slides"), over the agent's wording
     task = complete(task, attached, {"slides": n} if n else None)
     if model:
         os.environ.setdefault("FORGE_MODEL", model)

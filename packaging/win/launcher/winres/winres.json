@@ -9,7 +9,7 @@
       "0409": {
         "identity": {
           "name": "Meshpool",
-          "version": "0.0.25.0"
+          "version": "0.0.26.0"
         },
         "description": "meshpool",
         "minimum-os": "win10",
@@ -33,16 +33,16 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.0.25.0",
-          "product_version": "0.0.25.0"
+          "file_version": "0.0.26.0",
+          "product_version": "0.0.26.0"
         },
         "info": {
           "0409": {
             "CompanyName": "meshpool",
             "FileDescription": "meshpool",
-            "FileVersion": "0.0.25",
+            "FileVersion": "0.0.26",
             "ProductName": "meshpool",
-            "ProductVersion": "0.0.25",
+            "ProductVersion": "0.0.26",
             "OriginalFilename": "Meshpool.exe",
             "LegalCopyright": "meshpool"
           }

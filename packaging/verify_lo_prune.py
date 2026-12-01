@@ -297,8 +297,8 @@ def run(soffice: str, work: Path, files: dict[str, Path]) -> dict:
     try:
         from meshpool_harness import lo_session
         st = lo_session.stats().get(soffice)
-        why = ("" if st else "no Python with uno beside it" if lo_session.real_office(soffice)
-               and not lo_session.lo_python(soffice) else "not started")
+        why = ("" if st else "off on this system" if not lo_session.enabled() else "no Python with uno beside it"
+               if lo_session.real_office(soffice) and not lo_session.lo_python(soffice) else "not started")
         print(f"  kept LibreOffice session: {st['starts']} start(s), {st['jobs']} job(s)" if st and st["jobs"]
               else f"  kept LibreOffice session: not used ({why or 'no job ran in it'})", flush=True)
         lo_session.close_all()

@@ -2205,10 +2205,14 @@ class Workspace:
                                    encoding="utf-8", cwd=cwd)
                 elif bash:
                     offline = command.strip() in self.__dict__.get("sbx_offline", ())   # ran without a question
+                    # LibreOffice conversions in the project only: outside the sandbox, where LibreOffice can start
+                    # (on a Mac it cannot in a command that ran without a question); sandbox.office_only says why
+                    office = _SB.requested(mode) and _SB.office_only(command, self.root, cwd)
                     if login and _C.packaged():
                         command = _login_path_prefix() + command
-                    r = self._proc(_SB.wrap([bash, "-lc" if login else "-c", command], self.root, cwd=cwd, mode=mode,
-                                            offline=offline), env, timeout_s, cwd=cwd)
+                    argv = [bash, "-lc" if login else "-c", command]
+                    r = self._proc(argv if office else _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline),
+                                   env, timeout_s, cwd=cwd)
                 elif os.name == "nt":                            # no Git Bash: PowerShell, not cmd.exe
                     r = self._proc(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                                     "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command],
@@ -2272,7 +2276,9 @@ class Workspace:
             args, shell = [bash, "-c", command], False
             if os.name != "nt":
                 from meshpool_harness.core import sandbox as _SB
-                args = _SB.wrap(args, self.root, mode=self.get_mode() if self.get_mode else None)
+                mode = self.get_mode() if self.get_mode else None
+                if not (_SB.requested(mode) and _SB.office_only(command, self.root)):    # as in _run
+                    args = _SB.wrap(args, self.root, mode=mode)
             else:
                 args = [bash, "-c", fix_nul_redirect(command)]
         elif os.name == "nt":

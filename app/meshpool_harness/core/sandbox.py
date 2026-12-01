@@ -14,6 +14,7 @@ the listed folders; see THIRD_PARTY_NOTICES.md. Windows has neither, and says so
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -293,6 +294,108 @@ def _locked(root: Path) -> list[str]:
     if m.exists():
         out.append(os.path.realpath(str(m)))
     return list(dict.fromkeys(out))
+
+
+# ---------------------------------------------------------------- LibreOffice commands outside the sandbox
+_OFFICE_PROGS = {"soffice", "libreoffice", "soffice.exe", "soffice.bin", "soffice.com", "soffice.cmd",
+                 "libreoffice.cmd"}
+_OFFICE_FLAGS = {"--headless", "--invisible", "--norestore", "--nolockcheck", "--nologo", "--nodefault",
+                 "--nofirststartwizard", "--calc", "--writer", "--impress", "--draw", "--math", "--web", "--global",
+                 "--cat"}
+_OFFICE_VALUE = {"--convert-to", "--outdir", "--infilter"}
+_SHELL_META = re.compile(r"[|<>`]|\$[({]|(?<!&)&(?!&)")
+
+
+def _office_args(args: list[str], cwd: str) -> tuple[list[str], str] | None:
+    """(input files, output folder) of one soffice command that converts or prints to the console, or None when it
+    does anything else (opens a window, runs a macro, prints, takes a profile of its own, a flag not known here)."""
+    files, outdir, convert = [], cwd, False
+    it = iter(args)
+    for a in it:
+        if a.startswith("-"):                            # LibreOffice takes -flag and --flag alike
+            key = "--" + a.lstrip("-").split("=", 1)[0]
+            val = a.split("=", 1)[1] if "=" in a else None
+            if key in _OFFICE_FLAGS and val is None:
+                convert = convert or key == "--cat"
+                continue
+            if key in _OFFICE_VALUE:
+                if val is None:
+                    val = next(it, None)
+                if not val:
+                    return None
+                if key == "--convert-to":
+                    convert = True
+                elif key == "--outdir":
+                    outdir = os.path.join(cwd, os.path.expanduser(val))
+                continue
+            return None                                  # -env:..., --print-to-file, --accept=, macro options ...
+        if "://" in a or a.lower().startswith(("macro:", "vnd.sun.star", "slot:", "service:", ".uno:")):
+            return None
+        files.append(os.path.join(cwd, os.path.expanduser(a)))
+    return (files, outdir) if convert and files else None
+
+
+def office_only(script: str, root, cwd=None) -> bool:
+    """True when a shell command does nothing but LibreOffice conversions of files the sandbox would let it read, into
+    folders the sandbox would let it write (the project, or the system's temp folders), with `mkdir` and `cd`
+    around them. Such a command runs outside the sandbox (core/tools.py): there LibreOffice needs a local socket to
+    start, which a command that ran without a question cannot open on a Mac (its network is cut), and that made
+    `soffice --convert-to` work or fail depending on whether the step was asked. Hermes Agent never sandboxes it.
+    Anything else in the command (a pipe, a redirect, another program, a macro, a path elsewhere) keeps the sandbox."""
+    import glob
+    import shlex
+    import tempfile
+    text = str(script or "").strip()
+    if not text or _SHELL_META.search(text) or "\\\n" in text:
+        return False
+    root_r = os.path.realpath(str(root))
+    out_ok = [root_r] + [os.path.realpath(p) for p in ("/tmp", "/var/tmp", tempfile.gettempdir()) if os.path.isdir(p)]
+    locked = _locked(Path(root))
+    hd, hf = _hidden(Path(root))
+    secret = [os.path.realpath(str(p)) for p in hd + hf]
+    here = os.path.realpath(str(cwd or root))
+
+    home = os.path.realpath(str(Path.home()))
+
+    def writable(p: str) -> bool:
+        rp = os.path.realpath(p)
+        if _under(rp, home) and not _under(rp, root_r):          # the home folder only where the project is
+            return False
+        return any(_under(rp, b) for b in out_ok) and not any(_under(rp, b) for b in locked) and \
+            not any(_under(rp, s) for s in secret)
+
+    def readable(p: str) -> bool:
+        hits = glob.glob(p) if any(c in p for c in "*?[") else [p]
+        return bool(hits) and all(not any(_under(os.path.realpath(h), s) for s in secret) for h in hits)
+
+    seen = False
+    for part in re.split(r"&&|;|\n", text):
+        try:
+            words = shlex.split(part, posix=True)
+        except ValueError:
+            return False
+        if not words:
+            continue
+        prog = os.path.basename(words[0]).lower()
+        if prog == "cd" and len(words) == 2:
+            here = os.path.realpath(os.path.join(here, os.path.expanduser(words[1])))
+            continue
+        if prog == "mkdir":
+            dirs = [w for w in words[1:] if w not in ("-p", "--parents")]
+            if not dirs or any(w.startswith("-") for w in dirs) or \
+                    not all(writable(os.path.join(here, os.path.expanduser(d))) for d in dirs):
+                return False
+            continue
+        if prog not in _OFFICE_PROGS:
+            return False
+        got = _office_args(words[1:], here)
+        if got is None:
+            return False
+        files, outdir = got
+        if not writable(outdir) or not all(readable(f) for f in files):
+            return False
+        seen = True
+    return seen
 
 
 def _office_profile() -> str | None:
