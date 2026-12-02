@@ -162,6 +162,178 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
     return True
 
 
+# Folders a build or an install makes again: deleting one loses nothing that cannot be brought back.
+_REGEN_DIRS = frozenset({"node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache",
+                         ".hypothesis", ".next", ".nuxt", ".svelte-kit", "dist", "build", ".cache", ".turbo",
+                         ".parcel-cache", ".gradle", "target", ".tox", ".nox", "coverage", "htmlcov", "Pods",
+                         ".terraform", ".angular", ".expo"})
+_TREE_LIMIT = 20000          # a folder with more entries than this is not walked: its delete asks
+
+
+def _regen(p: Path, r: Path) -> bool:
+    """p is (or is inside) a build, cache or dependency folder within the project."""
+    try:
+        rel = p.relative_to(r).parts
+    except ValueError:
+        return False
+    return any(x in _REGEN_DIRS or x.endswith(".egg-info") for x in rel)
+
+
+def _git_restorable(p: Path, r: Path) -> bool:
+    """Every file at p is committed in the project's git repository and unchanged, with nothing untracked or
+    ignored under it: `git checkout` brings it all back."""
+    import subprocess
+    try:
+        rel = os.path.relpath(str(p), str(r))
+        if rel.startswith(".."):
+            return False
+        ls = subprocess.run(_look_git("-C", str(r), "ls-files", "-z", "--", rel), capture_output=True, timeout=10,
+                            stdin=subprocess.DEVNULL)
+        if ls.returncode != 0 or not ls.stdout.strip(b"\0"):
+            return False                                     # not in git at all
+        st = subprocess.run(_look_git("-C", str(r), "status", "--porcelain=v1", "-z", "--ignored",
+                                      "--untracked-files=all", "--", rel),
+                            capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+        if st.returncode != 0:
+            return False
+        return not [e for e in st.stdout.decode("utf-8", "replace").split("\0")
+                    if len(e) > 3 and not _regen(Path(os.path.join(str(r), e[3:])), r)]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+
+
+def _undo_keeps(p: Path, r: Path) -> bool:
+    """Undo (checkpoints.py) holds a copy of every file at p, so a delete there can be put back."""
+    from meshpool_harness import checkpoints as CK
+    try:
+        rules = CK._ignore_rules(r)
+    except Exception:  # noqa: BLE001
+        return False
+
+    def kept(f: Path) -> bool:
+        try:
+            rel = f.relative_to(r).as_posix().split("/")
+            if f.is_symlink() or f.stat().st_size > CK.MAX_FILE:
+                return False
+        except (OSError, ValueError):
+            return False
+        return not any(CK._ignored("/".join(rel[:i]), i < len(rel), rules) for i in range(1, len(rel) + 1))
+    if p.is_symlink() or p.is_file():
+        return kept(p) if not p.is_symlink() else True       # deleting a link never deletes what it points to
+    n = 0
+    for dp, dns, fns in os.walk(str(p)):
+        dns[:] = [d for d in dns if not _regen(Path(dp) / d, r)]
+        if ".git" in dns:
+            return False                                     # a repository's history inside it
+        for f in fns:
+            n += 1
+            if n > _TREE_LIMIT or not kept(Path(dp) / f):
+                return False
+    return True
+
+
+def _git_would_lose(r: Path, cwd: Path, clean_flags: list | None) -> list | None:
+    """The paths a `git clean` with these flags (asked as a dry run, which never deletes), or a discard of uncommitted
+    changes (clean_flags None: reset --hard, checkout -- ., restore .), would remove or overwrite. None when git cannot
+    tell."""
+    import subprocess
+
+    def git(*a):
+        return subprocess.run(_look_git("-C", str(cwd), *a), capture_output=True, timeout=15, stdin=subprocess.DEVNULL)
+    try:
+        top = git("rev-parse", "--show-toplevel").stdout.decode("utf-8", "replace").strip()
+        if not top:
+            return None
+        if clean_flags is not None:
+            letters = "".join(f[1:] for f in clean_flags if f.startswith("-") and not f.startswith("--"))
+            dry = ["clean", "-n"] + ["-" + c for c in "dxX" if c in letters]
+            dry += [f for f in clean_flags if not f.startswith("-")]
+            out = git(*dry)
+            if out.returncode != 0:
+                return None
+            return [Path(os.path.realpath(os.path.join(str(cwd), ln[len("Would remove "):].strip())))
+                    for ln in out.stdout.decode("utf-8", "replace").splitlines() if ln.startswith("Would remove ")]
+        out = git("status", "--porcelain=v1", "-z", "--untracked-files=no")
+        if out.returncode != 0:
+            return None
+        return [Path(os.path.realpath(os.path.join(top, e[3:])))
+                for e in out.stdout.decode("utf-8", "replace").split("\0") if len(e) > 3]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _recoverable(p: Path, r: Path, undo: bool) -> bool:
+    """A delete or overwrite of p can be undone: p is not there, is a build or cache folder in the project, is
+    committed in git and unchanged, or (with Undo on) every file in it has a copy in Undo."""
+    if not (p.exists() or p.is_symlink()):
+        return True
+    if not _within(p, r, strict=True) or ".git" in p.relative_to(r).parts:
+        return False                                         # outside the project, or git's own history
+    return _regen(p, r) or _git_restorable(p, r) or (undo and _undo_keeps(p, r))
+
+
+def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> bool:
+    """Full access asks only before this: a command that deletes or overwrites data that cannot be brought back.
+    Brought back means: Undo has a copy (`undo`: this chat's checkpoints are on), git has it committed, it is a build,
+    cache or dependency folder, or it is scratch in a temp folder. Not a delete, so never asked here: sudo, a script
+    piped from the web, chmod, git branch -D (the reflog keeps the commits). Always asked: force pushes and remote
+    deletes, stash drop, disk wipes, DROP TABLE, recursive deletes on Windows, and deletes whose targets the command
+    does not spell out ($VAR, ~, backticks). `made`: full paths of files this chat created, which the user never had.
+    """
+    if not cmd:
+        return False
+    plain_rm = bool(re.search(r"(?:^|[\s;&|(])rm\s", cmd))
+    if not DESTRUCTIVE.search(cmd) and not plain_rm:
+        return False
+    r = Path(os.path.realpath(str(root)))
+    here = Path(os.path.realpath(str(cwd))) if cwd is not None else r
+    for seg in _segments(cmd) or [cmd]:
+        for m in DESTRUCTIVE.finditer(seg):
+            s = re.sub(r"\s+", " ", m.group(0).strip()).lower()
+            if s == "sudo" or s.startswith("chmod") or re.match(r"(curl|wget)\b", s):
+                continue                                     # not a delete (what sudo runs is matched on its own)
+            if re.search(r"\bbranch -d\b", s):
+                continue                                     # git keeps the commits (reflog): it can be brought back
+            if s.startswith("rm"):
+                continue                                     # judged below, target by target
+            if re.search(r"\b(reset --hard|checkout --|checkout \.|restore |clean )", s):
+                if re.search(r"[$`~]", seg):
+                    return True
+                words = _tokens(seg) or []
+                clean = None
+                if "clean" in words:
+                    clean = words[words.index("clean") + 1:]
+                hit = _git_would_lose(r, here, clean)
+                if hit is None or not all(_recoverable(p, r, undo) for p in hit):
+                    return True
+                continue
+            return True                                      # push --force, stash drop, mkfs, DROP TABLE, ...
+    if not plain_rm:
+        return False
+    if re.search(r"[$`~]", cmd):
+        return True                                          # targets the command does not spell out
+    import glob as _glob
+    targets = []
+    for t in _rm_targets(cmd, r, cwd):
+        if any(ch in t.name for ch in "*?["):
+            targets += [Path(os.path.realpath(g)) for g in _glob.glob(str(t))]
+        else:
+            targets.append(t)
+    if any(t == r or t in r.parents for t in targets):
+        return True                                          # the project itself, or a folder holding it
+    temps = _temp_roots()
+
+    mine = {os.path.realpath(str(m)) for m in (made or ())}
+
+    def ok(t: Path) -> bool:                                 # the project's own rules first: a project may live in /tmp
+        if str(t) in mine and (t.is_file() or t.is_symlink()):
+            return True                                      # the agent's own scratch file (dev6: rm -f debug.py)
+        if _within(t, r, strict=True) or not (t.exists() or t.is_symlink()):
+            return _recoverable(t, r, undo)
+        return any(_within(t, tb, strict=True) for tb in temps)
+    return not all(ok(t) for t in targets)
+
+
 def commands_of(name: str, args: dict) -> list[str]:
     """The shell command strings a tool call runs ([] for a tool that runs none)."""
     from meshpool_harness.core import tools as T

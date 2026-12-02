@@ -1,0 +1,399 @@
+"""CI/CD guard rails for the built-in agents: a code review before anything ships, and a wait for GitHub Actions after.
+
+1. Review before CI/CD. A shell command that pushes, opens or merges a pull request, starts a workflow, publishes a
+   package or deploys (`ci_action`) first gets the change reviewed by Open Code Review (alibaba/open-code-review,
+   Apache-2.0, the `ocr` CLI, run through npx at a pinned version, on the chat's own model endpoint and key). Findings
+   at or above MH_OCR_BLOCK (default high: critical and high) stop the command, and the agent gets them to fix; lower
+   ones ride along with the result. Sending the same tree again goes ahead (the agent judged the findings), and a
+   review that cannot run never blocks: the result says it was not reviewed and why. MH_PRE_CI_REVIEW=0 turns it off.
+
+2. Wait for GitHub Actions. After a push, `gh pr create` or `gh workflow run` succeeds on a GitHub repository, the
+   runs it started are waited for (MH_CI_WAIT_MIN, default 30 min; MH_CI_WAIT=0 turns it off) and their results come
+   back in the same tool result, with the failed jobs' failing steps and the end of their logs. The agent never polls
+   with sleep, and Stop ends the wait at once. Auth: the `gh` CLI when it is signed in, else GH_TOKEN or GITHUB_TOKEN.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+OCR_PKG = "@alibaba-group/open-code-review@1.14.5"
+_SEV = {"critical": 4, "blocker": 4, "high": 3, "major": 3, "error": 3, "medium": 2, "moderate": 2, "warning": 2,
+        "low": 1, "minor": 1, "info": 0, "nit": 0, "suggestion": 0}
+
+# --------------------------------------------------------------------------------------------- what counts as CI/CD
+_GIT_PUSH = re.compile(r"(?:^|[\s;&|(])git(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+push\b(?![^;&|\n]*--(?:dry-run|delete)\b)"
+                       r"(?![^;&|\n]*\s-n\b)")
+_GH_SHIP = re.compile(r"(?:^|[\s;&|(])gh\s+(?:pr\s+(?:create|merge|ready)|workflow\s+run|release\s+create)\b")
+_DEPLOY = re.compile(
+    r"(?:^|[\s;&|(])(?:"
+    r"(?:npm|pnpm|yarn|bun)\s+publish|cargo\s+publish|twine\s+upload|(?:poetry|uv|flit|hatch)\s+publish|gem\s+push|"
+    r"docker\s+(?:image\s+)?push|podman\s+push|"
+    r"vercel(?:\s+deploy|\s+--prod)|netlify\s+deploy|(?:fly|flyctl)\s+deploy|firebase\s+deploy|"
+    r"wrangler\s+(?:deploy|publish)|railway\s+up|(?:serverless|sls)\s+deploy|eb\s+deploy|"
+    r"kubectl\s+(?:apply|rollout|set\s+image)|helm\s+(?:install|upgrade)|terraform\s+apply|pulumi\s+up|"
+    r"gcloud\s+(?:[\w-]+\s+)*deploy|aws\s+(?:[\w-]+\s+)*deploy|az\s+(?:[\w-]+\s+)*deploy|heroku\s+(?:[\w:-]+\s+)*deploy"
+    r")\b", re.I)
+_CI_START = re.compile(r"(?:^|[\s;&|(])gh\s+(?:pr\s+create|workflow\s+run)\b")
+
+
+def ci_action(cmd: str) -> str:
+    """What kind of CI/CD step the command is ("push", "pr", "deploy"), or "" for anything else."""
+    c = str(cmd or "")
+    if _GIT_PUSH.search(c):
+        return "push"
+    if _GH_SHIP.search(c):
+        return "pr"
+    if _DEPLOY.search(c):
+        return "deploy"
+    return ""
+
+
+def starts_ci(cmd: str) -> bool:
+    """The command starts GitHub Actions runs worth waiting for: a push, a new pull request, a workflow run."""
+    c = str(cmd or "")
+    return bool(_GIT_PUSH.search(c) or _CI_START.search(c))
+
+
+# ------------------------------------------------------------------------------------------------------------ git
+def _git(root, *args, timeout: float = 20) -> tuple[int, str]:
+    try:
+        r = subprocess.run(["git", "-C", str(root), "-c", "core.fsmonitor=false", *args], capture_output=True,
+                           timeout=timeout, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout.decode("utf-8", "replace").strip()
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+
+
+def _default_base(root) -> str:
+    code, out = _git(root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    if code == 0 and out:
+        return out.replace("refs/remotes/", "", 1)
+    for b in ("origin/main", "origin/master", "main", "master"):
+        if _git(root, "rev-parse", "--verify", "--quiet", b)[0] == 0:
+            return b
+    return ""
+
+
+def review_range(root, cmd: str, kind: str) -> dict:
+    """What to review before this step: {"from": ref} for commits not yet on the base, {"workspace": True} for
+    uncommitted work (a deploy ships the folder), or {} when there is nothing new."""
+    if _git(root, "rev-parse", "--is-inside-work-tree")[0] != 0:
+        return {}
+    base = ""
+    if kind == "pr":
+        m = re.search(r"(?:--base|-B)[=\s]+(\S+)", cmd)
+        if m:
+            b = m.group(1).strip("'\"")
+            base = f"origin/{b}" if _git(root, "rev-parse", "--verify", "--quiet", f"origin/{b}")[0] == 0 else b
+    if not base:
+        code, up = _git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+        base = up if code == 0 and up and kind != "pr" else ""
+    base = base or _default_base(root)
+    if base and _git(root, "rev-list", "--count", f"{base}..HEAD")[1] not in ("", "0"):
+        return {"from": base}
+    if kind == "deploy" and _git(root, "status", "--porcelain")[1]:
+        return {"workspace": True}
+    if not base and _git(root, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0:
+        return {"commit": "HEAD"}                     # no base to compare with: the newest commit
+    return {}
+
+
+def tree_key(root, rng: dict) -> str:
+    """One key for the exact code a review saw: base, HEAD and the uncommitted diff."""
+    h = hashlib.sha256(json.dumps(rng, sort_keys=True).encode())
+    for args in (("rev-parse", rng.get("from") or "HEAD"), ("rev-parse", "HEAD")):
+        h.update(_git(root, *args)[1].encode())
+    if rng.get("workspace"):
+        h.update(_git(root, "diff", "HEAD")[1].encode("utf-8", "replace"))
+        h.update(_git(root, "status", "--porcelain")[1].encode("utf-8", "replace"))
+    return h.hexdigest()[:24]
+
+
+# ---------------------------------------------------------------------------------------------- Open Code Review
+def _npx():
+    try:
+        from meshpool_harness.harnesses import runner
+        return runner("npx")
+    except Exception:  # noqa: BLE001
+        return shutil.which("npx")
+
+
+def ocr_command() -> list | None:
+    """argv that starts the reviewer: MH_OCR_BIN (an installed `ocr`), else npx with the pinned package."""
+    own = os.environ.get("MH_OCR_BIN", "").strip()
+    if own:
+        return [own]
+    npx = _npx()
+    return [npx, "-y", OCR_PKG] if npx else None
+
+
+def ocr_env(base: str, key: str, model: str) -> dict:
+    """The reviewer's environment: the chat's own endpoint, key and model, its config kept in meshpool's folder."""
+    from meshpool_harness import config as C
+    env = dict(os.environ)
+    home = Path(C.home()) / "open-code-review"
+    home.mkdir(parents=True, exist_ok=True)
+    b = (base or "").rstrip("/")
+    anthropic = "anthropic.com" in b or b.endswith("/anthropic")
+    if anthropic:
+        url = b + ("/messages" if b.endswith("/v1") else "/v1/messages")
+    else:
+        url = b if b.endswith("/chat/completions") else b + "/chat/completions"
+    env.update({"OCR_HOME": str(home), "OCR_NO_UPDATE": "1", "OCR_LLM_URL": url, "OCR_LLM_TOKEN": key or "none",
+                "OCR_LLM_MODEL": os.environ.get("MH_OCR_MODEL", "").strip() or model,
+                "OCR_LLM_PROTOCOL": "anthropic" if anthropic else "openai",
+                "OCR_USE_ANTHROPIC": "true" if anthropic else "false"})
+    return env
+
+
+def findings(data) -> list[dict]:
+    """The review comments in Open Code Review's JSON ({"comments": [{path, start_line, end_line, severity, category,
+    content, suggestion_code}]}), worst first, duplicates (same place, same severity) once."""
+    out, seen = [], set()
+    for c in (data or {}).get("comments") or []:
+        if not isinstance(c, dict):
+            continue
+        sev = str(c.get("severity") or "").lower()
+        k = (c.get("path"), c.get("start_line"), c.get("end_line"), sev)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append({"path": str(c.get("path") or ""), "start": c.get("start_line") or 0, "end": c.get("end_line") or 0,
+                    "severity": sev or "unknown", "category": str(c.get("category") or ""),
+                    "text": re.sub(r"\s+", " ", str(c.get("content") or "")).strip(),
+                    "fix": str(c.get("suggestion_code") or "")})
+    return sorted(out, key=lambda f: -_SEV.get(f["severity"], 1))
+
+
+def block_level() -> int:
+    return _SEV.get(os.environ.get("MH_OCR_BLOCK", "high").strip().lower(), 3)
+
+
+def run_review(root, rng: dict, base: str, key: str, model: str, timeout_s: float | None = None,
+               popen=subprocess.Popen, should_stop=None) -> dict:
+    """Run Open Code Review on rng. -> {"ok": True, "findings": [...], "summary": str} or {"ok": False, "why": str}."""
+    argv = ocr_command()
+    if not argv:
+        return {"ok": False, "why": "Node.js (npx) is not available to run Open Code Review"}
+    out = Path(tempfile.mkdtemp(prefix="mh-ocr-")) / "review.json"
+    cmd = argv + ["review", "--audience", "agent", "--format", "json", "--output", str(out),
+                  "--timeout", str(int(os.environ.get("MH_OCR_TIMEOUT_MIN", "10") or 10))]
+    eff = os.environ.get("MH_OCR_EFFORT", "").strip().lower()
+    if eff in ("low", "medium", "high"):
+        cmd += ["--effort", eff]
+    if rng.get("from"):
+        cmd += ["--from", rng["from"]]
+    elif rng.get("commit"):
+        cmd += ["--commit", rng["commit"]]
+    limit = timeout_s if timeout_s is not None else float(os.environ.get("MH_OCR_WAIT_MIN", "25") or 25) * 60
+    try:
+        p = popen(cmd, cwd=str(root), env=ocr_env(base, key, model), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                  stdin=subprocess.DEVNULL)
+    except OSError as e:
+        return {"ok": False, "why": f"Open Code Review did not start ({e})"}
+    t0 = time.time()
+    while p.poll() is None:
+        if should_stop and should_stop():
+            p.kill()
+            return {"ok": False, "why": "stopped", "stopped": True}
+        if time.time() - t0 > limit:
+            p.kill()
+            return {"ok": False, "why": f"Open Code Review took longer than {int(limit // 60)} min"}
+        time.sleep(0.5)
+    err = (p.stderr.read() if p.stderr else b"") or b""
+    err = err.decode("utf-8", "replace") if isinstance(err, bytes) else str(err)
+    try:
+        data = json.loads(out.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        tail = " ".join(err.strip().splitlines()[-3:])[:300]
+        return {"ok": False, "why": f"Open Code Review failed (exit {p.returncode})" + (f": {tail}" if tail else "")}
+    finally:
+        shutil.rmtree(out.parent, ignore_errors=True)
+    if str(data.get("status") or "complete").lower() not in ("complete", "partial") and not data.get("comments"):
+        return {"ok": False, "why": "Open Code Review did not finish: " + str(data.get("message") or data.get("status"))[:300]}
+    return {"ok": True, "findings": findings(data), "summary": str(data.get("message") or "")}
+
+
+def report(res: dict, blocking: bool) -> str:
+    """The text the agent gets: what the review found, and what to do about it."""
+    fs = res.get("findings") or []
+    lvl = block_level()
+    lines = []
+    for f in fs[:25]:
+        where = f["path"] + (f":{f['start']}" + (f"-{f['end']}" if f["end"] and f["end"] != f["start"] else "")
+                             if f["start"] else "")
+        lines.append(f"- [{f['severity']}{'/' + f['category'] if f['category'] else ''}] {where}: {f['text'][:600]}"
+                     + (f"\n  Suggested: {f['fix'][:400]}" if f["fix"] and _SEV.get(f["severity"], 1) >= lvl else ""))
+    more = f"\n- ... and {len(fs) - 25} more" if len(fs) > 25 else ""
+    if blocking:
+        return ("[meshpool] Not run: Open Code Review checked the change before this CI/CD step and found problems "
+                "that would likely break it:\n" + "\n".join(lines) + more + "\n\nFix them, commit, and run the same "
+                "command again (the review runs again on the new code). If a finding is wrong, say why in one line "
+                "and send the same command again unchanged: it then goes ahead.")
+    if not fs:
+        return "[meshpool] Open Code Review checked the change before this step: no findings."
+    return ("[meshpool] Open Code Review checked the change before this step; nothing blocking, but look at these:\n"
+            + "\n".join(lines) + more)
+
+
+# -------------------------------------------------------------------------------------------- GitHub Actions wait
+def github_slug(root) -> str:
+    """owner/repo of the origin remote when it is on github.com, else ""."""
+    code, url = _git(root, "remote", "get-url", "origin")
+    if code != 0:
+        return ""
+    m = re.search(r"github\.com[:/]+([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url)
+    return f"{m.group(1)}/{m.group(2)}" if m else ""
+
+
+class GitHub:
+    """GitHub's REST API through the gh CLI (its own sign-in), else a token from GH_TOKEN or GITHUB_TOKEN."""
+
+    def __init__(self, run=subprocess.run, urlopen=urllib.request.urlopen):
+        self.run, self.urlopen = run, urlopen
+        self.gh = shutil.which("gh")
+        self.token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+
+    def get(self, path: str, raw: bool = False):
+        if self.gh:
+            try:
+                r = self.run([self.gh, "api", path], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+                if r.returncode == 0:
+                    body = r.stdout.decode("utf-8", "replace")
+                    return body if raw else json.loads(body or "null")
+            except (OSError, subprocess.SubprocessError, ValueError):
+                pass
+        req = urllib.request.Request("https://api.github.com/" + path.lstrip("/"),
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "meshpool",
+                                              **({"Authorization": "Bearer " + self.token} if self.token else {})})
+        with self.urlopen(req, timeout=60) as r:
+            body = r.read().decode("utf-8", "replace")
+        return body if raw else json.loads(body or "null")
+
+
+def _fmt_dur(s: float) -> str:
+    s = int(max(0, s))
+    return f"{s // 60} min {s % 60:02d} s" if s >= 60 else f"{s} s"
+
+
+def _log_tail(text: str, n: int = 60) -> str:
+    keep = []
+    for ln in str(text or "").splitlines():
+        ln = re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z\s?", "", ln)       # the timestamp on every line
+        if ln.strip():
+            keep.append(ln[:400])
+    err = [i for i, ln in enumerate(keep) if re.search(r"##\[error\]|error|failed|Traceback|FAIL", ln, re.I)]
+    if err:                                                      # the first error and what follows it, then the end
+        a = max(0, err[0] - 10)
+        head = keep[a:a + n // 2]
+        tail = keep[-(n // 2):]
+        return "\n".join(head + (["..."] if a + n // 2 < len(keep) - n // 2 else []) +
+                         [x for x in tail if x not in head])
+    return "\n".join(keep[-n:])
+
+
+def wait_for_runs(root, sha: str = "", since: float = 0.0, event: str = "", stop=None, emit=None, sleep=time.sleep,
+                  gh: GitHub | None = None, timeout_s: float | None = None, appear_s: float = 90.0) -> str:
+    """Wait for the GitHub Actions runs on `sha` (or, with `event`, those of that event created after `since`) to end,
+    and say how each went; a failed one with its failed jobs, steps and log ends. "" when the repository is not on
+    GitHub or GitHub cannot be reached at all."""
+    slug = github_slug(root)
+    if not slug:
+        return ""
+    gh = gh or GitHub()
+    limit = timeout_s if timeout_s is not None else float(os.environ.get("MH_CI_WAIT_MIN", "30") or 30) * 60
+    t0, told, last, delay = time.time(), "", None, 10.0
+    say = emit or (lambda _t: None)
+    q = f"repos/{slug}/actions/runs?per_page=50" + (f"&head_sha={sha}" if sha else "")
+    if event:
+        q += f"&event={event}&created=%3E%3D" + urllib.parse.quote(time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                                                   time.gmtime(since - 5)))
+    runs: list = []
+    while True:
+        if stop and stop():
+            return "[meshpool] Stopped waiting for GitHub Actions."
+        try:
+            runs = (gh.get(q) or {}).get("workflow_runs") or []
+        except Exception as e:  # noqa: BLE001 - a network blip: try again until the wait ends
+            if time.time() - t0 > limit:
+                return f"[meshpool] Could not read GitHub Actions for {slug}: {e}"
+            runs = runs or []
+        waited = time.time() - t0
+        if not runs and waited > appear_s:
+            return (f"[meshpool] GitHub Actions: no workflow run started for {sha[:10] or 'this'} on {slug} within "
+                    f"{_fmt_dur(appear_s)}; this push may not trigger any workflow.")
+        live = [r for r in runs if r.get("status") != "completed"]
+        if runs and not live:
+            break
+        if waited > limit:
+            names = ", ".join(f"{r.get('name')} ({r.get('status')})" for r in live)
+            return (f"[meshpool] GitHub Actions still running after {_fmt_dur(waited)}: {names}. Check again later "
+                    f"with `gh run list --commit {sha}`" + (" or wait with `gh run watch`." if sha else "."))
+        now = f"{len(runs) - len(live)} of {len(runs)} done" if runs else "waiting for the runs to start"
+        if now != told or (last and time.time() - last > 120):
+            told, last = now, time.time()
+            say(f"Waiting for GitHub Actions on {slug}: {now} ({_fmt_dur(waited)}). Press Stop to end the wait.")
+        sleep(delay)
+        delay = min(30.0, delay + 5)
+    # done: say how each went
+    lines, failed = [], []
+    for r in sorted(runs, key=lambda r: str(r.get("name"))):
+        concl = r.get("conclusion") or "unknown"
+        lines.append(f"- {r.get('name')}: {concl} ({r.get('html_url')})")
+        if concl not in ("success", "skipped", "neutral"):
+            failed.append(r)
+    head = (f"[meshpool] GitHub Actions on {slug} for {(sha or runs[0].get('head_sha') or '')[:10]} finished after "
+            f"{_fmt_dur(time.time() - t0)}: " + ("all passed." if not failed else f"{len(failed)} of {len(runs)} failed."))
+    out = [head] + lines
+    budget = int(os.environ.get("MH_CI_LOG_CHARS", "12000") or 12000)
+    for r in failed[:4]:
+        try:
+            jobs = (gh.get(f"repos/{slug}/actions/runs/{r['id']}/jobs?per_page=50") or {}).get("jobs") or []
+        except Exception:  # noqa: BLE001
+            jobs = []
+        for j in [j for j in jobs if j.get("conclusion") not in ("success", "skipped", "neutral", None)][:3]:
+            steps = [s.get("name") for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
+            out.append(f"\nFailed job: {j.get('name')}" + (f" (step: {', '.join(steps)})" if steps else ""))
+            try:
+                log = _log_tail(gh.get(f"repos/{slug}/actions/jobs/{j['id']}/logs", raw=True))
+            except Exception as e:  # noqa: BLE001
+                log = f"(log not readable: {e})"
+            if budget > 0:
+                out.append(log[:budget])
+                budget -= len(log)
+    if failed:
+        out.append("\nFix the cause, commit and push again: the new runs are waited for the same way.")
+    return "\n".join(out)
+
+
+def ci_wait_after(root, cmd: str, started: float, stop=None, emit=None) -> str:
+    """After a CI-starting command succeeded: wait for the runs it started and say how they went ("" to add nothing)."""
+    if os.environ.get("MH_CI_WAIT", "1") == "0" or not starts_ci(cmd):
+        return ""
+    if re.search(r"(?:^|[\s;&|(])gh\s+workflow\s+run\b", cmd):
+        return wait_for_runs(root, since=started, event="workflow_dispatch", stop=stop, emit=emit)
+    code, sha = _git(root, "rev-parse", "HEAD")
+    if code != 0 or not sha:
+        return ""
+    if _GIT_PUSH.search(cmd):                          # pushed a branch other than HEAD's: wait on that one's tip
+        try:
+            w = shlex.split(cmd.split("&&")[-1])
+        except ValueError:
+            w = []
+        if "push" in w:
+            refs = [a for a in w[w.index("push") + 1:] if not a.startswith("-")][1:]
+            if refs and ":" not in refs[0] and refs[0] != "HEAD":
+                c2, s2 = _git(root, "rev-parse", "--verify", "--quiet", refs[0])
+                sha = s2 if c2 == 0 and s2 else sha
+    return wait_for_runs(root, sha=sha, stop=stop, emit=emit)

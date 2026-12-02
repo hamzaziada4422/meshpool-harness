@@ -109,10 +109,10 @@ def test_full_access_says_what_it_allows(page):
     """U5: the amber "Full access" chip gave no hint of what it lets the agent do."""
     page.evaluate("() => { setMode('auto'); renderBar(); }")
     tip = page.evaluate("() => document.querySelector('#aPill').dataset.tip")
-    assert tip.startswith("Full access: edits files and runs commands without asking"), tip
-    assert "Risky commands still ask" in tip and len(tip) < 100 and "—" not in tip
+    assert tip.startswith("Full access: works on its own until done"), tip
+    assert "before a delete it can't undo" in tip and len(tip) < 100 and "—" not in tip
     page.hover("#aPill")
-    assert _tip(page).startswith("Full access: edits files"), "no tooltip"
+    assert _tip(page).startswith("Full access: works on its own"), "no tooltip"
     assert page.evaluate("() => document.querySelector('.tip.on').getBoundingClientRect().height") < 60   # two lines at most
     page.evaluate("() => { setMode('ask'); renderBar(); }")
     assert page.evaluate("() => document.querySelector('#aPill').dataset.tip").startswith("Ask: asks before")

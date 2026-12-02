@@ -69,8 +69,11 @@ def test_shell_argv_is_scanned_as_the_script_it_runs(tmp_path):
         assert _destructive({"command": argv}), argv
     assert not _destructive({"command": ["ls", "-la"]})
     a, asked = _agent(tmp_path, mode="auto")
-    assert a._permit("shell", {"command": ["rm", "-rf", "build"]})[0] is False     # Full access still asks
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "notes.txt").write_text("the user's own, not in git")
+    assert a._permit("shell", {"command": ["rm", "-rf", "data"]})[0] is False      # Full access still asks: no way back
     assert asked and asked[0]["scope"] == "once"
+    assert a._permit("shell", {"command": ["rm", "-rf", "build"]}) == (True, "")   # a build folder: nothing is lost
 
 
 # 3 -------------------------------------------------------------------------------------------------------------
@@ -248,11 +251,13 @@ def test_preload_skips_fifos_symlinks_and_big_files(tmp_path, monkeypatch):
 def test_a_bare_allow_rule_does_not_skip_the_destructive_question(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_ALLOW", "bash")
     a, asked = _agent(tmp_path, mode="auto")
-    assert a._permit("bash", {"command": "rm -rf build"})[0] is False
-    assert asked == [{"kind": "bash", "title": "Run this destructive command?", "detail": "rm -rf build",
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "notes.txt").write_text("the user's own, not in git")
+    assert a._permit("bash", {"command": "rm -rf data"})[0] is False
+    assert asked == [{"kind": "bash", "title": "Run this destructive command?", "detail": "rm -rf data",
                       "scope": "once"}]
-    monkeypatch.setenv("MH_ALLOW", "bash:rm -rf build*")              # a command pattern the user wrote still does
-    assert a._permit("bash", {"command": "rm -rf build"}) == (True, "")
+    monkeypatch.setenv("MH_ALLOW", "bash:rm -rf data*")               # a command pattern the user wrote still does
+    assert a._permit("bash", {"command": "rm -rf data"}) == (True, "")
 
 
 def test_p_mode_reports_the_destructive_card_by_its_command():

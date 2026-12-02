@@ -34,6 +34,7 @@ These are not inside the app. The first message to one of these agents downloads
 | OpenHands CLI 1.16.0 (`openhands` on PyPI) and the OpenHands SDK it pins (`openhands-sdk`, `openhands-tools`, `openhands-workspace` 1.21.0 and 1.11.1), All Hands AI and the OpenHands contributors | MIT | the OpenHands engine meshpool runs for long coding tasks: downloaded on first use with uvx, pinned version (`uvx --exclude-newer 2026-11-14 --from openhands==1.16.0`), started by `app/meshpool_harness/harnesses/openhands_launch.py` | https://github.com/OpenHands/OpenHands-CLI and https://github.com/OpenHands/software-agent-sdk |
 | Codex ACP adapter 2.6.0 (`@agentclientprotocol/codex-acp`), with OpenAI Codex | Apache-2.0 | downloaded on first use with npx, pinned version | https://github.com/agentclientprotocol/codex-acp and https://github.com/openai/codex |
 | OpenCode 1.19.5 (`opencode-ai`), the opencode authors | MIT | downloaded on first use with npx, pinned version | https://github.com/sst/opencode |
+| Open Code Review 1.14.5 (`@alibaba-group/open-code-review`), Alibaba | Apache-2.0 | downloaded on first use with npx, pinned version | https://github.com/alibaba/open-code-review |
 
 ## Bundled content (icons and skills)
 

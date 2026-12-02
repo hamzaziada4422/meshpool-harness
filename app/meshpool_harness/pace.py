@@ -51,8 +51,10 @@ def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
         return "deep"
     if has_files or len(t) > 400 or t.count("\n") > 4:
         return "normal"
-    if _MAKE.search(t) and _FILES.search(t):
-        return "normal"                       # a deliverable or a change to the project: not a quick question
+    if _FILES.search(t):
+        return "normal"                       # about the project's code or files ("why does test_x.py fail?"): real
+                                              # work that the quick note's 3-step cut-off and "do not change files"
+                                              # stopped half way (owner, Dec 2026: long tasks cut short)
     from meshpool_harness import capabilities as CAP
     if CAP.needs(t):
         return "normal"                       # a PowerPoint, document, workbook or PDF: never a 30-second answer

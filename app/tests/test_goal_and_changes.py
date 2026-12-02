@@ -67,8 +67,8 @@ def test_goal_pauses_for_the_user_errors_and_no_progress(monkeypatch):
 
 
 def test_runs_stop_only_at_a_very_high_ceiling_by_default(tmp_path):
-    # S-08/G-04: 200 steps per reply by default (MH_MAX_STEPS, 0 = none); the next message continues
-    assert Agent(str(tmp_path))._step_cap() == 200
+    # no step cap by default (owner, Dec 2026: long tasks run to the end); MH_MAX_STEPS or max_steps sets one
+    assert Agent(str(tmp_path))._step_cap() == 0
     assert Agent(str(tmp_path), max_steps=12)._step_cap() == 12
 
 

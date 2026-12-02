@@ -289,7 +289,10 @@ def test_ask_edits_and_auto_modes(tmp_path):
     assert e._permit("exec_command", {"cmd": "make"})[0] is False and asked[-1][2] == "make"   # commands still ask
     f = _agent(root, mode="auto")
     assert f._permit("exec_command", {"cmd": "touch y"}) == (True, "")
-    assert f._permit("exec_command", {"cmd": "rm -rf build"})[0] is False        # no one to approve a destructive one
+    (root / "data").mkdir()
+    (root / "data" / "notes.txt").write_text("the user's own, not in git")
+    assert f._permit("exec_command", {"cmd": "rm -rf data"})[0] is False         # no one to approve a delete with no way back
+    assert f._permit("exec_command", {"cmd": "rm -rf build"}) == (True, "")      # a build folder: nothing is lost
     seen = []
     g = _agent(root, mode="auto", approve=lambda k, t, d: (seen.append((t, d)) or ("no", "")))
     g._permit("exec_command", {"cmd": "git reset --hard", "workdir": "sub"})

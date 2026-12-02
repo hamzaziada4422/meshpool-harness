@@ -6,7 +6,7 @@
 // The three things a chat may do without asking. The keys are what the server stores; the words are for people.
 const MODE_NAME = {ask: "Ask", edits: "Accept edits", auto: "Full access"};
 // U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
-const MODE_TIP = {ask: "Ask: asks before it deletes, goes online or leaves the folder", edits: "Accept edits: edits files here without asking; commands still ask", auto: "Full access: edits files and runs commands without asking. Risky commands still ask."};
+const MODE_TIP = {ask: "Ask: asks before it deletes, goes online or leaves the folder", edits: "Accept edits: edits files here without asking; commands still ask", auto: "Full access: works on its own until done. Asks only questions, or before a delete it can't undo."};
 
 /* ---------- a searchable list in a popover: project, environment and repository selectors ---------- */
 // groups: [{label, items: [{id, label, desc, icon, check, note, fn}]}], footer: same item shape. Arrow keys, Enter, Esc.

@@ -42,7 +42,7 @@ def test_the_session_is_written_whole_and_marked_unfinished_while_running(tmp_pa
     a.save()
     from meshpool_harness import session_store as SS
     assert SS.read(a.dir)["unfinished"] is False   # a mid-turn save is a journal append, read through the store
-    assert a._step_cap() >= 100
+    assert a._step_cap() == 0                      # no cap by default: a long task runs to the end
 
 
 def test_a_text_only_model_gets_the_files_text_when_ocr_is_missing(tmp_path, monkeypatch):

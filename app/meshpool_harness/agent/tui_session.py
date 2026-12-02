@@ -23,11 +23,13 @@ DENIED_NOTE = ("Not run: this needs a person's yes, and in -p mode nobody can an
                "say in your reply what was not done.")
 # Full access (--auto) still asks before a command that deletes recursively, rewrites git history or uses sudo
 # (core._destructive): "re-run with --auto" would be wrong advice for those, to the model and to the user alike.
-DESTRUCTIVE_NOTE = ("Not run: this command deletes or rewrites things (rm -r/-f, git reset --hard, sudo...), which "
-                    "always needs a person's yes, even in full access, and nobody can answer in -p mode. Do not retry "
-                    "it: get the result another way (a new folder or file name instead of deleting one, for example).")
-DESTRUCTIVE_HINT = ("commands that delete recursively, rewrite git history or use sudo always need a yes, even with "
-                    "--auto: allow a specific one with --allowed-tools \"bash:rm -rf build*\", or run it yourself.")
+DESTRUCTIVE_NOTE = ("Not run: this command deletes or overwrites things that cannot be brought back (rm -r/-f of "
+                    "files not in git, git reset --hard over uncommitted work, a force push...), which always needs a "
+                    "person's yes, even in full access, and nobody can answer in -p mode. Do not retry it: get the "
+                    "result another way (a new folder or file name instead of deleting one, for example).")
+DESTRUCTIVE_HINT = ("deletes that cannot be undone (files not in git, uncommitted work, force pushes) always need a "
+                    "yes, even with --auto: allow a specific one with --allowed-tools \"bash:rm -rf build*\", or run "
+                    "it yourself.")
 
 
 def _denied(ev: dict) -> dict:
