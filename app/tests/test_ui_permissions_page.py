@@ -41,7 +41,7 @@ def test_the_three_choices_save_what_they_say(page):
     page.wait_for_selector(".toast:has-text('Full access')")
     page.wait_for_selector("#mbody :text('New chats start in Full access')")
     assert _vals(page)["MH_AGENT_PERMISSIONS"] == "auto"
-    assert "without asking" in page.inner_text("#mbody")
+    assert "works on its own" in page.inner_text("#mbody")
 
     page.select_option("#permAuto", "0")                                        # leaving Full access sets Ask again
     page.wait_for_selector("#mbody :text('asks before every command')")
