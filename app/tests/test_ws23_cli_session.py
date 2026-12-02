@@ -453,11 +453,13 @@ def test_p_unreachable_endpoint_fails_at_once_with_the_address(monkeypatch, proj
 def test_p_auto_explains_a_refused_destructive_command(monkeypatch, proj, capfd):
     """Full access still asks before rm -rf; in -p the refusal said "re-run with --auto" (it was) and listed the
     action as "destructive"."""
-    seen = script(monkeypatch, _call("bash", {"command": "rm -rf build"}), "I left build alone")
+    (proj / "data").mkdir(exist_ok=True)
+    (proj / "data" / "dump.bin").write_bytes(b"x" * 2_100_000)      # not in git, too big for Undo: nothing brings it back
+    seen = script(monkeypatch, _call("bash", {"command": "rm -rf data"}), "I left data alone")
     rc, out, err = run_main(proj, capfd, prompt="clean up", json_out="json", auto=True)
     res = json.loads(out.strip().splitlines()[-1])
-    assert rc == 3 and res["denied"][0]["command"] == "rm -rf build" and res["denied"][0]["kind"] == "bash"
-    assert "`rm -rf build`" in err and "even with --auto" in err and "re-run with --auto" not in err
+    assert rc == 3 and res["denied"][0]["command"] == "rm -rf data" and res["denied"][0]["kind"] == "bash"
+    assert "`rm -rf data`" in err and "even with --auto" in err and "re-run with --auto" not in err
     told = next(m["content"] for m in seen[-1] if m.get("role") == "tool")
     assert "even in full access" in told and "Re-run with --auto" not in told
 

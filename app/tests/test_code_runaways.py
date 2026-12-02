@@ -68,6 +68,8 @@ def test_destructive_gate_uses_the_exemption_only_with_a_root(tmp_path, monkeypa
 
 
 def test_headless_auto_runs_a_scratch_delete_and_still_refuses_a_real_one(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "main.py").write_text("print(1)\n")     # not in git, no Undo: nothing brings it back
     a = CORE.Agent(str(tmp_path), mode="auto")
     a.approve = None
     assert a._permit("bash", {"command": "rm -rf __pycache__"})[0]

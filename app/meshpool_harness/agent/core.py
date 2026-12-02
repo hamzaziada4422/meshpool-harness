@@ -4669,13 +4669,15 @@ class Agent:
             body = ("[Plan mode] Investigate as needed with read-only tools, then reply with a clear, numbered plan "
                     "for the request below. Do not change any files or run commands that change anything; the user "
                     "will review the plan and switch to building.\n\n" + text)
+        if self.mode == "auto" and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
+                and not getattr(self, "_is_grader", False) and not self._style() \
+                and not any(m.get("role") == "user" and AUTO_NOTE in str(m.get("content") or "")
+                            for m in self.messages):
+            body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
+                                                     # chat. Codex-style lanes carry approval_policy "never" instead
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
-        if self.mode == "auto" and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
-                and not getattr(self, "_is_grader", False) and not self._style():
-            body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE). Codex-style
-                                                     # lanes carry Codex's own approval_policy "never" instead
         if self.deck_followup and "revise_slides" not in body:
             from meshpool_harness.office_intent import deck_note
             body += deck_note(self.deck_followup, self.root)   # phase 2: the engine rebuilds the slide, no hand edits
@@ -8439,9 +8441,8 @@ class Agent:
                 return False, note or ""
             answered = True
             notes.append(note or "")
-        guard = self._power_file(name, args)
-        if guard and self.mode == "auto":
-            guard = ""                             # full access: edits and commands run as the user chose (Undo keeps them)
+        guard = self._power_file(name, args)       # kept in Full access too: an allow rule written here would get past
+                                                   # the one check Full access keeps (deletes nothing can bring back)
         if guard:                                  # hooks, allow rules, MCP servers: the agent never grants itself these
             if not self.approve:
                 return False, f"Not allowed: {guard} decides what may run on this computer. Ask the user to change it."

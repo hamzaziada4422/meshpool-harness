@@ -88,11 +88,12 @@ def test_auto_mode_permit(repo):
     a = Agent(str(repo), mode="auto", approve=lambda *x, **k: asked.append(x) or ("no", ""))
     assert a._permit("bash", {"command": "sudo apt-get install -y jq"}) == (True, "")
     assert a._permit("bash", {"command": "rm -rf src && git push"}) == (True, "")
-    assert a._permit("write_file", {"path": ".meshpool/hooks.json", "content": "{}"}) == (True, "")
     assert not asked
     (repo / "notes").mkdir()
     (repo / "notes" / "mine.txt").write_text("the user's own")
     assert a._permit("bash", {"command": "rm -rf notes"})[0] is False and len(asked) == 1
+    # the agent never grants itself allow rules or hooks: those would get past the delete check
+    assert a._permit("write_file", {"path": ".meshpool/hooks.json", "content": "{}"})[0] is False and len(asked) == 2
 
 
 # ------------------------------------------------------------------------------------------- long tasks, no check-ins
@@ -293,3 +294,18 @@ def test_the_agents_own_scratch_files_go_without_a_question(repo):
     (repo / "debug_slug.py").write_text("print(1)")
     assert PR.irreversible("rm -f debug_slug.py", repo)
     assert not PR.irreversible("rm -f debug_slug.py", repo, made={str(repo / "debug_slug.py")})
+
+
+def test_a_delete_full_access_allows_comes_back_with_undo(tmp_path):
+    """Full access lets `rm -rf data` through when Undo holds a copy; Undo must then really bring it back."""
+    from meshpool_harness.checkpoints import Checkpoints
+    root = tmp_path / "proj"
+    (root / "data").mkdir(parents=True)
+    (root / "data" / "notes.txt").write_text("the user's own")
+    cp = Checkpoints(str(root), tmp_path / "store")
+    assert PR.irreversible("rm -rf data", root) and not PR.irreversible("rm -rf data", root, undo=True)
+    cp.begin_turn("clean up")
+    subprocess.run(["rm", "-rf", "data"], cwd=root, check=True)
+    cp.end_turn()
+    assert cp.revert_to_before(1)["restored"] == ["data/notes.txt"]
+    assert (root / "data" / "notes.txt").read_text() == "the user's own"
