@@ -157,6 +157,19 @@ function billingText(key) {
   }
   return key.set ? "A meshpool key is saved on this computer. Open your account to add credit, see invoices or create another key." : "No meshpool key is saved yet. Open your account to get one.";
 }
+// Claude Code on this computer: its version, what `claude auth status` says it runs on, Sign in with Claude (Anthropic's
+// own page, through the CLI), Sign out, and making it the default Code agent. Never a provider: only that agent uses it.
+function claudeRow(l) {
+  const plan = l.method === "claude.ai", run = l.signin && (l.signin.running || l.signin.failed);
+  const state = run ? claudeSigninLine(l.signin)
+    : `<small>${esc(!l.version_ok ? (l.note || "Update Claude Code first.") : l.signed_in ? "Runs on " + (l.runs_on || "its own sign-in") + (plan && l.plan ? " · " + l.plan : "") + "." : (l.note || "Not signed in."))}</small>`;
+  const extra = l.signed_in && l.note ? `<small>${esc(l.note)}</small>` : "";
+  const btns = [];
+  if (l.version_ok && !(plan && l.signed_in) && !l.signin?.running) btns.push(`<button class="btn ${l.signed_in ? "" : "primary"}" id="lgClaudeIn">Sign in with Claude</button>`);
+  if (plan && l.signed_in) btns.push(`<button class="btn" id="lgClaudeOut">Sign out</button>`);
+  if (l.signed_in) btns.push(l.active ? `<span class="badge added">In use</span>` : `<button class="btn primary" id="lgCode">Use for Code chats</button>`);
+  return `<li><span class="tg"><b>Claude Code (your Claude plan)</b><small>${esc(l.version || "")}${l.path ? " · " + esc(shortPath(l.path)) : ""}</small><span id="lgClaudeState">${state}</span>${extra}<small>${esc(CLAUDE_TERMS)}</small></span><span class="stact">${btns.join("")}</span></li>`;
+}
 // Base URL and key -> Test connection -> the endpoint's models -> pick the default -> Save. Logins already on this
 // computer come first. The key is never shown: a saved one reads "•••• 1234" with a Change link.
 async function providerPage(b, close) {
@@ -178,7 +191,7 @@ async function providerPage(b, close) {
       if (!l.found) found.push(row("ChatGPT", "Use your ChatGPT plan with meshpool's agents.", "Sign in with ChatGPT", "lgChatgptIn"));
       else if (l.usable === false) found.push(row("ChatGPT", esc(l.note || "Signed in, but this sign-in can't be used here."), "", ""));
       else found.push(row("ChatGPT", `Signed in with the Codex CLI${l.account ? " as " + esc(l.account) : ""}${l.plan ? " · " + esc(l.plan) : ""}`, l.active ? "Using" : "Use", "lgChatgpt", l.active ? "In use" : ""));
-    } else if (l.kind === "claude_code" && l.found) found.push(row("Claude Code is installed", `${esc(l.version || "")} ${l.path ? "· " + esc(shortPath(l.path)) : ""}`, l.active ? "Using" : "Use as an agent", "lgCode", l.active ? "In use" : ""));
+    } else if (l.kind === "claude_code" && l.found) found.push(claudeRow(l));
     else if (l.kind === "env_key" && l.found) found.push(row(`${esc(l.env)} found in your environment`, `${esc(l.key_hint || "")}${l.base_url ? " · " + esc(PV_host(l.base_url)) : ""}`, "Use", "lgEnv-" + l.env));
   }
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
@@ -269,6 +282,23 @@ async function providerPage(b, close) {
   const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
   $("#lgChatgpt", b)?.addEventListener("click", () => useLogin("chatgpt"));
   $("#lgCode", b)?.addEventListener("click", () => useLogin("claude_code"));
+  $("#lgClaudeIn", b)?.addEventListener("click", async () => {
+    let r; try { r = await post("/api/harness-login", {id: "claude-agent"}); } catch (err) { return toast(err.message, 6000); }
+    toast(r.message, 8000);
+    const t0 = Date.now(), tick = async () => {
+      if (!$("#lgClaudeIn", b) && !$("#lgClaudeState", b)) return;          // the page was left
+      const now = (await api("/api/provider/logins").catch(() => ({logins: []}))).logins.find(x => x.kind === "claude_code") || {};
+      if (now.signed_in || now.signin?.failed || !now.signin?.running || Date.now() - t0 > 600000) { await loadHarnesses(); renderBar(); providerPage(b, close); if (now.signed_in) toast("Claude Code is signed in."); return; }
+      const st = $("#lgClaudeState", b); if (st) st.innerHTML = claudeSigninLine(now.signin);
+      setTimeout(tick, 3000);
+    };
+    setTimeout(tick, 1500);
+  });
+  $("#lgClaudeOut", b)?.addEventListener("click", async () => {
+    if (!await ask({title: "Sign out of Claude Code?", text: "This runs `claude auth logout`: Claude Code is signed out on this computer, in your terminal too.", ok: "Sign out"})) return;
+    try { const r = await post("/api/harness-logout", {id: "claude-agent"}); toast(r.message, 6000); } catch (err) { toast(err.message, 6000); }
+    await loadHarnesses(); renderBar(); providerPage(b, close);
+  });
   $("#lgChatgptIn", b)?.addEventListener("click", async () => { try { const r = await post("/api/harness-login", {id: "codex"}); toast(r.message || "Finish signing in in the Browser panel.", 6000); setTimeout(() => { if ($("#pvBase", b)) providerPage(b, close); }, 6000); } catch (err) { toast(err.message, 6000); } });
   for (const l of logins.filter(x => x.kind === "env_key" && x.found)) $("#lgEnv-" + l.env, b)?.addEventListener("click", () => {
     st.env = l.env; st.base = l.base_url || st.base; st.wire = l.wire || "auto"; $("#pvBase", b).value = st.base;

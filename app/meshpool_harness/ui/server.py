@@ -1237,8 +1237,14 @@ class Handler(BaseHTTPRequestHandler):
                 from meshpool_harness import harnesses as HRS
                 b = self._json()
                 hid = HRS.LEGACY.get(b.get("id", ""), b.get("id", ""))
-                which = "codex" if hid == "codex" else HRS.LOGINS.get(hid, hid)
-                return self._send(200, HRS.login(which))     # by harness id (codex) or by provider (chatgpt)
+                which = "codex" if hid == "codex" else "claude" if hid in ("claude-agent", "claude") else \
+                    HRS.LOGINS.get(hid, hid)
+                return self._send(200, HRS.login(which))     # by harness id (codex, claude-agent) or provider (chatgpt)
+            if u.path == "/api/harness-logout":       # Claude Code's own `claude auth logout`
+                from meshpool_harness import harnesses as HRS
+                b = self._json()
+                which = "claude" if b.get("id", "") in ("claude-agent", "claude") else b.get("id", "")
+                return self._send(200, HRS.logout(which))
             if u.path == "/api/import-context":
                 # context from ChatGPT, Claude or another assistant: pasted answer, pasted instructions, or an export
                 from meshpool_harness import importer as IM

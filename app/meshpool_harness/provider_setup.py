@@ -6,7 +6,7 @@
   save(...)    one atomic settings write: base URL, key (kept when omitted), wire, default model. The default model is
                never checked against a list from another endpoint, only against a fresh test of this very endpoint+key.
   logins()     what is already signed in on this computer (read-only, no network): the Codex CLI's ChatGPT sign-in,
-               an installed Claude Code CLI, API keys in the environment.
+               Claude Code (version, `claude auth status --json`, never its credential files), API keys in the environment.
   use(...)     switch to one of them.
 """
 from __future__ import annotations
@@ -16,10 +16,8 @@ import http.client
 import json
 import os
 import re
-import shutil
 import socket
 import ssl
-import subprocess
 import threading
 import time
 import urllib.error
@@ -587,28 +585,38 @@ def chatgpt_login() -> dict:
     return out
 
 
-_VERSIONS: dict = {}
-
-
 def claude_code() -> dict:
+    """The Claude Code CLI on this computer and what it says it is signed in with (`claude auth status --json`, through
+    core/claude_signin.py). Nothing under ~/.claude is ever opened. method: the CLI's authMethod ("claude.ai" for a
+    Claude plan, "api_key", "oauth_token"); env_credential: the key in the environment that Claude Code uses first."""
+    from meshpool_harness.core import claude_signin as CS
     out = {"kind": "claude_code", "found": False, "version": None, "path": None,
-           "active": (C.read().get("MH_HARNESS_CODE") or "") == "claude-agent"}
+           "active": (C.read().get("MH_HARNESS_CODE") or "") == "claude-agent",
+           "version_ok": False, "min_version": CS.min_version(), "signed_in": False, "method": "", "account": None,
+           "plan": None, "env_credential": CS.env_credential(), "note": ""}
     from meshpool_harness import harnesses as HR
-    if HR.unsupported("claude-agent"):            # the installed app does not carry its adapter yet: not offered
+    if HR.unsupported("claude-agent"):            # this install cannot start its adapter (no bundled npx): not offered
         return out
-    exe = shutil.which("claude")
+    exe = CS.executable()
     if not exe:
         return out
-    out.update(found=True, path=exe)
-    try:
-        mt = os.stat(exe).st_mtime
-        if _VERSIONS.get(exe, (0, ""))[0] != mt:
-            r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=8)
-            m = re.search(r"\d+(?:\.\d+)+", r.stdout or "")
-            _VERSIONS[exe] = (mt, m.group(0) if m else "")
-        out["version"] = _VERSIONS[exe][1] or None
-    except (OSError, subprocess.SubprocessError):
-        pass
+    out.update(found=True, path=exe, version=CS.version(exe))
+    out["version_ok"] = CS.version_ok(out["version"])
+    if not out["version_ok"]:
+        out["note"] = (f"Claude Code {out['version']} is older than {CS.min_version()}. Update it (claude update)."
+                       if out["version"] else "Claude Code did not report its version.")
+        return out
+    st = CS.status()
+    out.update(signed_in=st["ok"], method=st["method"], account=st["email"] if st["ok"] else None,
+               plan=st["plan"] if st["ok"] else None, runs_on=CS.runs_on(st) if st["ok"] else "")
+    if not st["ok"]:
+        out["note"] = st["reason"]
+    elif out["env_credential"] and st["method"] != "claude.ai":
+        out["note"] = (f"Claude Code uses {out['env_credential']} from your environment before a Claude plan "
+                       "sign-in. meshpool does not change it.")
+    run = HR.login_progress("claude")
+    if run:
+        out["signin"] = run
     return out
 
 
@@ -652,8 +660,16 @@ def use(kind: str, **kw) -> dict:
         if not info["found"]:
             raise SetupError("Claude Code is not installed on this computer (no `claude` command). Install it, sign "
                              "in once with `claude`, then try again.")
+        if not info["version_ok"]:
+            raise SetupError(info["note"] or f"Claude Code is older than {info['min_version']}. Update it first.")
+        if not info["signed_in"]:
+            raise SetupError((info["note"] + " " if info["note"] else "") + "Sign in with Claude first, or set "
+                             "ANTHROPIC_API_KEY.")
+        # Only the default Code agent changes: the provider, the model and Meshpool's own agents stay as they are.
         C.write({"MH_HARNESS_CODE": "claude-agent"})
         os.environ["MH_HARNESS_CODE"] = "claude-agent"
-        return {"ok": True, "kind": "claude_code", "harness": "claude-agent", "version": info["version"]}
+        return {"ok": True, "kind": "claude_code", "harness": "claude-agent", "version": info["version"],
+                "runs_on": info.get("runs_on", ""),
+                "message": f"New Code chats use Claude Code, on {info.get('runs_on') or 'its own sign-in'}."}
     raise SetupError("Unknown sign-in. Use kind chatgpt or claude_code; for an API key from your environment, "
                      "test and save with env.")

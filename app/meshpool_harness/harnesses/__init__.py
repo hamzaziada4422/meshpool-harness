@@ -66,16 +66,37 @@ OPENCODE = {"id": "opencode", "name": "OpenCode", "mode": "code", "type": "acp",
             "tagline": "The open-source coding agent, with its own tools and plans",
             "description": ("OpenCode, the popular open-source coding agent, on your meshpool key, another API key or "
                             "your ChatGPT sign-in. Uses your connected apps and skills.")}
-# Claude Code, over ACP through the Claude agent adapter. It runs under the user's own Claude Code sign-in on this
-# computer (`claude`); Meshpool never reads that sign-in, only starts the agent, and the agent talks to Anthropic as
-# the user's own Claude Code. Listed only when the `claude` command is installed.
+# Claude Code, over ACP through the Claude agent adapter. It runs on what Claude Code itself is signed in with on this
+# computer: an Anthropic key in the environment, or the user's own Claude plan (`claude auth login --claudeai`, on
+# Anthropic's page). Meshpool never reads that sign-in (core/claude_signin.py asks the CLI), only starts the agent.
+# It is the one agent that runs on a Claude plan: Meshpool's own agents never do, and there is no Claude provider in
+# the model picker (providers.SUPPORTS). Listed only when the `claude` command is installed. docs/PROVIDERS.md.
 CLAUDE_ACP = "@agentclientprotocol/claude-agent-acp@0.109.0"
 CLAUDE_AGENT = {"id": "claude-agent", "name": "Claude Code", "mode": "code", "type": "acp", "models": "harness",
                 "login": "claude", "command": "npx", "args": ["-y", CLAUDE_ACP], "share_mcp": True,
                 "install": NODE_NOTE,
+                # The adapter's mode ids (claude-agent-acp 0.109.0, session-mode.js). Manual asks before every edit and
+                # command, and Meshpool applies Ask to each. Full access asks for nothing; in a session where the adapter
+                # does not offer bypassPermissions, _ask_mode falls back to Manual and Meshpool approves each request
+                # itself. Undo scans the folder per turn, so it covers every mode. (Checked against the real adapter on
+                # 3 Dec 2026: session/new lists default, acceptEdits, plan, auto, bypassPermissions; each set_mode works.)
+                "modes": {"ask": "default", "edits": "acceptEdits", "auto": "bypassPermissions"},
+                "plan_mode": "plan",
+                # Claude Code's own command sandbox (session/new _meta, acp.ACPAgent._claude_meta): on, fails to start
+                # rather than run unsandboxed, writes only inside the chat's folder. Its sandbox refuses the local socket
+                # LibreOffice needs, so office conversions go through meshpool's office tools (_sandbox_note).
+                "claude_sandbox": True, "no_soffice_in": ["ask", "edits", "auto"],
+                # The client name the adapter reports to Claude Code: Meshpool's own, not the CLI's entry point.
+                "env": {"CLAUDE_AGENT_SDK_CLIENT_APP": "meshpool-harness"},
                 "tagline": "Anthropic's coding agent, on your own Claude Code sign-in",
-                "description": ("Anthropic's Claude Code agent, started the way you run it in a terminal: it uses "
-                                "the Claude Code sign-in already on this computer, never an API key from meshpool.")}
+                "description": ("Anthropic's Claude Code agent on what Claude Code is signed in with on this computer: "
+                                "your Anthropic API key, or your own Claude plan (Sign in with Claude). Only this agent "
+                                "uses that sign-in; meshpool never reads it. Anthropic has not confirmed that a plan "
+                                "may be used this way: an API key is the recommended way.")}
+# Set by a Claude Code session for the processes it starts (a Meshpool started from inside Claude Code would pass them
+# on), plus CLAUDE_CODE_EXECUTABLE: with it the adapter passes the chat's MCP servers, with their keys, on the CLI's
+# command line. Without it they go over stdin to the CLI the adapter brings.
+CLAUDE_ENV_UNSET = ("CLAUDE_CODE_EXECUTABLE",)
 # OpenHands: the open-source agent for long software-engineering and research tasks, over ACP (`openhands acp`). The
 # pinned CLI (MIT; it brings the OpenHands SDK) installs on first use with uvx, on Python 3.12, with its dependencies
 # as published up to OPENHANDS_EXCLUDE_NEWER, so nothing floats. openhands_launch.py starts it (see there why).
@@ -471,9 +492,10 @@ def _available(d: dict) -> bool:
 
 # Agents installed on first use at a pinned version by a package runner: Codex and OpenCode with npx, OpenHands with
 # uvx. The packaged app runs them with its own Node and uv only (bundled.py), never a system npx or uvx.
-FIRST_USE = ("codex", "opencode", "openhands")
-# Claude Code is not offered in the packaged app: its ACP adapter is left out on purpose.
-NOT_SHIPPED = ("claude-agent",)
+FIRST_USE = ("codex", "opencode", "openhands", "claude-agent")
+# Agents left out of the packaged app on purpose. Claude Code ships since the Claude Code sign-in decision
+# (docs/PROVIDERS.md): its adapter starts with the app's own npx, and the `claude` CLI is the one on the computer.
+NOT_SHIPPED: tuple = ()
 
 
 def runner(cmd: str) -> str | None:
@@ -492,8 +514,8 @@ def _builtin(hid: str) -> dict | None:
 
 
 def unsupported(hid: str) -> str:
-    """Why a built-in agent cannot run in this copy of meshpool, or "". In the packaged app: Claude Code is not
-    offered, and an agent installed on first use needs the app's own Node.js or uv."""
+    """Why a built-in agent cannot run in this copy of meshpool, or "". In the packaged app: an agent installed on
+    first use (Claude Code's adapter too) needs the app's own Node.js or uv, and one in NOT_SHIPPED is not offered."""
     from meshpool_harness import bundled
     if not bundled.packaged():
         return ""
@@ -510,8 +532,11 @@ def unsupported(hid: str) -> str:
 def auto_skip(hid: str) -> bool:
     """Auto never starts a download the user did not choose: in the packaged app Codex and OpenCode, installed on first
     use, are picked by hand only. The OpenHands engine is Auto's to start (it says so in the chat) once routing.json
-    lets it (harness_router: "engines")."""
+    lets it (harness_router: "engines"). Claude Code is never Auto's pick, anywhere: it may run on the user's Claude
+    plan, which only the user starts."""
     from meshpool_harness import bundled
+    if hid == CLAUDE_AGENT["id"]:
+        return True
     return hid in FIRST_USE and hid != "openhands" and bundled.packaged()
 
 
@@ -542,7 +567,7 @@ def load_all() -> list[dict]:
     out.append(_npx_agent(OPENCODE))
     out.append(_npx_agent(OPENHANDS))
     if shutil.which("claude"):                       # Claude Code is installed (and signed in by the user themselves)
-        out.append(_npx_agent(CLAUDE_AGENT))
+        out.append(_npx_agent(CLAUDE_AGENT, **claude_state()))
     out.insert(0, dict(AUTO, available=True, builtin=True, **credentials("meshpool-auto")))
     if folder().exists():
         for p in sorted(folder().glob("*.json")):
@@ -573,22 +598,56 @@ def examples() -> list[dict]:
 
 
 def signed_in(which: str) -> bool:
-    """Whether the Codex (ChatGPT) sign-in already exists on this computer (it never reads the secret)."""
+    """Whether a sign-in already exists on this computer: Codex's ChatGPT sign-in, or what Claude Code reports
+    (`claude auth status --json`). Neither secret is ever read."""
     try:
         if which == "codex":
             from meshpool_harness.core import chatgpt as CG
             return bool(CG.signin_state()["ok"])      # a rejected or API-key sign-in is not a ready one
+        if which == "claude":
+            from meshpool_harness.core import claude_signin as CS
+            return bool(CS.status()["ok"])
     except Exception:  # noqa: BLE001
         return False
     return False
+
+
+def claude_state() -> dict:
+    """The Claude Code agent row's readiness, from the CLI (core/claude_signin.py): ready, runs_on, setup, the sign-in
+    the CLI reports, and the session names its process must not inherit. default_for() honours `ready`."""
+    from meshpool_harness.core import claude_signin as CS
+    out = {"env_unset": sorted({*CS.SESSION_VARS, *CS.session_vars(), *CLAUDE_ENV_UNSET}),
+           "signed_in": False, "auth_method": "", "account": None, "claude_plan": None, "runs_on": "",
+           "env_credential": CS.env_credential()}
+    v = CS.version()
+    if not CS.version_ok(v):
+        out.update(ready=False, setup=(f"Claude Code {v} is older than {CS.min_version()}. Update it (claude update), "
+                                       "then sign in." if v else "Claude Code did not report its version. Run "
+                                       "`claude --version` in a terminal to check it."), version_ok=False)
+        return out
+    st = CS.status()
+    out.update(ready=st["ok"], version_ok=True, auth_method=st["method"], runs_on=CS.runs_on(st) if st["ok"] else "",
+               signed_in=st["ok"] and st["method"] == "claude.ai", account=st["email"] if st["ok"] else None,
+               claude_plan=st["plan"] if st["ok"] else None)
+    if not st["ok"]:
+        out["setup"] = "Sign in with Claude: Settings, Models and providers."
+        out["setup_reason"] = st["reason"]
+    run = login_progress("claude")
+    if run:
+        out["signin"] = run
+    return out
 
 
 def npx() -> str:
     return runner("npx") or "npx"             # the packaged app: its own Node's npx
 
 
-LOGIN_TIMEOUT_S = 600                     # an abandoned ChatGPT sign-in is stopped after this long
-_LOGIN: dict = {"proc": None}             # the `npx codex login` this process started
+LOGIN_TIMEOUT_S = 600                     # an abandoned sign-in (ChatGPT or Claude) is stopped after this long
+_LOGIN: dict = {"proc": None, "which": ""}  # the sign-in this process started: `npx codex login` or `claude auth login`
+# What the running Claude sign-in printed that Meshpool shows: Anthropic's sign-in link (when no browser opened) and
+# whether the CLI could not save the login. Kept in memory only, never written or logged.
+_CLAUDE_RUN: dict = {"url": "", "failed": False, "done": False}
+LOGIN_NAMES = {"codex": "ChatGPT", "claude": "Claude"}
 _LOGIN_LOCK = threading.Lock()
 _LOGIN_ATEXIT = [False]
 
@@ -660,6 +719,10 @@ def _clear_login(proc) -> None:
     from meshpool_harness import fsio
     with _LOGIN_LOCK:
         if _LOGIN["proc"] is proc:
+            if _LOGIN.get("which") == "claude":
+                _CLAUDE_RUN["done"] = True
+                from meshpool_harness.core import claude_signin as CS
+                CS.clear_cache()               # signed in (or not): the next status asks the CLI again
             _LOGIN["proc"] = None
     try:
         with fsio.file_lock(_login_file(), timeout=5):
@@ -683,7 +746,8 @@ def _login_watchdog(proc) -> None:
 
 
 def stop_login() -> None:
-    """Stop the ChatGPT sign-in this app started, with its whole process tree. Called when the app quits."""
+    """Stop the sign-in this app started (ChatGPT or Claude), with its whole process tree. Called when the app
+    quits."""
     with _LOGIN_LOCK:
         proc, _LOGIN["proc"] = _LOGIN["proc"], None
     if proc is None:
@@ -739,7 +803,8 @@ def reap_stale_login() -> bool:
         _login_file().unlink(missing_ok=True)
         return False
     cl = _cmdline(pid)
-    if "codex" not in cl or "login" not in cl:
+    tool = "claude" if rec.get("which") == "claude" else "codex"     # an older record names no tool: Codex's
+    if tool not in cl or "login" not in cl:
         return False                                  # the pid now belongs to something else: leave it alone
     for sig in (signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
         try:
@@ -773,12 +838,104 @@ def _login_running() -> bool:
     return fresh and _pid_alive(rec.get("pid"))
 
 
-def login(which: str) -> dict:
-    """Start the official ChatGPT sign-in (Codex's own login), which opens the browser by itself. One at a time: a
-    second click (or a second Meshpool) finds it running instead of fighting it for the sign-in port."""
+def _running_which() -> str:
+    """Which sign-in the open one is ("codex" or "claude"), from this process or the pid file another one wrote."""
+    from meshpool_harness import fsio
+    proc = _LOGIN["proc"]
+    if proc is not None and proc.poll() is None:
+        return _LOGIN.get("which") or "codex"
+    try:
+        rec = fsio.read_json(_login_file(), None)
+    except (fsio.CorruptFile, OSError, ValueError):
+        return "codex"
+    return (rec.get("which") if isinstance(rec, dict) else "") or "codex"
+
+
+def _start_login(which: str, cmd: list, capture: bool) -> dict | tuple:
+    """Start one sign-in command in its own process group, recorded in the shared pid file, with the 600 s watchdog.
+    One at a time across every kind and every Meshpool: a second click finds the first one running. Returns the
+    "already" answer (a dict) or (proc,) when this call started it."""
     import subprocess
     import time
     from meshpool_harness import fsio
+    if os.name != "nt" and shutil.which("timeout"):
+        # a time limit the sign-in keeps even if this app is killed and its watchdog with it
+        cmd = ["timeout", "-k", "10", str(LOGIN_TIMEOUT_S), *cmd]
+    try:
+        with _LOGIN_LOCK, fsio.file_lock(_login_file(), timeout=10):
+            if _login_running():
+                other = _running_which()
+                name = LOGIN_NAMES.get(other, "")
+                return {"ok": True, "already": True, "which": other,
+                        "message": (f"The {name} sign-in is already open in your browser. Finish it there, or wait "
+                                    "a moment and try again.") if other == which else
+                                   (f"A {name} sign-in is still open. Finish or close it first, then try again.")}
+            flags = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
+            env = None
+            if which == "claude":
+                from meshpool_harness.core import claude_signin as CS
+                env = CS.clean_env()
+            out = subprocess.PIPE if capture else subprocess.DEVNULL
+            try:
+                proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT if capture else subprocess.DEVNULL,
+                                        stdin=subprocess.DEVNULL, env=env, **flags)
+            except OSError as e:
+                raise ValueError(f"Could not start the sign-in: {e}")
+            _LOGIN["proc"], _LOGIN["which"] = proc, which
+            if which == "claude":
+                _CLAUDE_RUN.update(url="", failed=False, done=False)
+            fsio.atomic_write_json(_login_file(), {"pid": proc.pid, "started": time.time(), "owner": os.getpid(),
+                                                   "which": which})
+    except TimeoutError:
+        raise ValueError("Another sign-in is starting. Try again in a moment.")
+    if capture:
+        threading.Thread(target=_watch_claude_login, args=(proc,), daemon=True).start()
+    threading.Thread(target=_login_watchdog, args=(proc,), daemon=True).start()
+    if not _LOGIN_ATEXIT[0]:
+        import atexit
+        _LOGIN_ATEXIT[0] = True
+        atexit.register(stop_login)
+    return (proc,)
+
+
+def _watch_claude_login(proc) -> None:
+    """Read what `claude auth login` prints, for two things only: Anthropic's sign-in link (shown when no browser
+    opened) and the "couldn't save your login" failure. Nothing it prints is stored or logged, and nothing is ever
+    typed into it: a code Anthropic's page shows goes to the CLI, never through Meshpool."""
+    from meshpool_harness.core import claude_signin as CS
+    try:
+        for raw in proc.stdout:
+            line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+            if CS.LOGIN_FAILED.search(line):
+                _CLAUDE_RUN["failed"] = True
+            m = CS.LOGIN_URL.search(line)
+            if m and not _CLAUDE_RUN["url"]:
+                _CLAUDE_RUN["url"] = m.group(0)
+    except (OSError, ValueError):
+        pass
+
+
+def login_progress(which: str) -> dict:
+    """The Claude sign-in this process started, for the agent row: {running, url, failed}. {} when there is none."""
+    if which != "claude" or (_LOGIN.get("which") != "claude" and not _CLAUDE_RUN["done"]):
+        return {}
+    proc = _LOGIN["proc"]
+    running = bool(proc is not None and proc.poll() is None and _LOGIN.get("which") == "claude")
+    if not running and not _CLAUDE_RUN["failed"]:
+        return {}
+    out = {"running": running, "failed": bool(_CLAUDE_RUN["failed"])}
+    if running and _CLAUDE_RUN["url"]:
+        out["url"] = _CLAUDE_RUN["url"]
+    if _CLAUDE_RUN["failed"]:
+        out["message"] = ("Claude Code could not save your login on this computer. Run `claude auth login` in a "
+                          "terminal to see why.")
+    return out
+
+
+def login(which: str) -> dict:
+    """Start an official sign-in. "codex": the ChatGPT sign-in (Codex's own login), which opens the browser by itself.
+    "claude": Claude Code's own `claude auth login --claudeai`, on Anthropic's page. One at a time: a second click (or
+    a second Meshpool) finds it running instead of fighting it for the sign-in port."""
     if which == "codex" and unsupported("codex"):      # the app's own Node.js is missing from this install
         raise ValueError("Signing in with ChatGPT needs Codex. " + unsupported("codex") + " Or use the meshpool API "
                          "key or another API key.")
@@ -786,34 +943,51 @@ def login(which: str) -> dict:
         if not runner("npx"):
             raise ValueError("Signing in with ChatGPT needs Node.js (npx), which was not found. Install Node.js, or use "
                              "an API key instead.")
-        cmd = [npx(), "-y", CODEX_CLI, "login"]
-        if os.name != "nt" and shutil.which("timeout"):
-            # a time limit the sign-in keeps even if this app is killed and its watchdog with it
-            cmd = ["timeout", "-k", "10", str(LOGIN_TIMEOUT_S), *cmd]
-        try:
-            with _LOGIN_LOCK, fsio.file_lock(_login_file(), timeout=10):
-                if _login_running():
-                    return {"ok": True, "already": True,
-                            "message": "The ChatGPT sign-in is already open in your browser. Finish it there, or wait "
-                                       "a moment and try again."}
-                flags = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                            stdin=subprocess.DEVNULL, **flags)
-                except OSError as e:
-                    raise ValueError(f"Could not start the sign-in: {e}")
-                _LOGIN["proc"] = proc
-                fsio.atomic_write_json(_login_file(), {"pid": proc.pid, "started": time.time(), "owner": os.getpid()})
-        except TimeoutError:
-            raise ValueError("Another sign-in is starting. Try again in a moment.")
-        threading.Thread(target=_login_watchdog, args=(proc,), daemon=True).start()
-        if not _LOGIN_ATEXIT[0]:
-            import atexit
-            _LOGIN_ATEXIT[0] = True
-            atexit.register(stop_login)
+        got = _start_login("codex", [npx(), "-y", CODEX_CLI, "login"], capture=False)
+        if isinstance(got, dict):
+            return got
         return {"ok": True, "message": "Your browser opens for the ChatGPT sign-in. Come back here when it says you "
                                        "are signed in."}
+    if which == "claude":
+        return _claude_login()
     raise ValueError("Unknown sign-in.")
+
+
+def _claude_login() -> dict:
+    import time
+    from meshpool_harness.core import claude_signin as CS
+    # One user, one computer: the app's server answers on 127.0.0.1 only, with the per-launch key (ui/server.py),
+    # so this is never offered to another person or another machine.
+    exe = CS.executable()
+    if not exe:
+        raise ValueError("Signing in with Claude needs Claude Code on this computer (the `claude` command). Install it "
+                         "from Anthropic, or use an API key.")
+    v = CS.version(exe)
+    if not CS.version_ok(v):
+        raise ValueError(f"Claude Code {v or '(unknown version)'} is older than {CS.min_version()}. Update it (claude "
+                         "update), then sign in.")
+    got = _start_login("claude", CS.login_argv(exe), capture=True)
+    if isinstance(got, dict):
+        return got
+    end = time.monotonic() + 2                    # the link, when the CLI prints it at once (no browser here)
+    while time.monotonic() < end and not _CLAUDE_RUN["url"] and got[0].poll() is None:
+        time.sleep(0.05)
+    out = {"ok": True, "message": "Anthropic's sign-in page opens in your browser. Sign in with your Claude account "
+                                  "there; come back here when it says you are signed in."}
+    if _CLAUDE_RUN["url"]:
+        out["url"] = _CLAUDE_RUN["url"]
+        out["message"] += " If no browser opened, open the link shown."
+    return out
+
+
+def logout(which: str) -> dict:
+    """Sign out of an official sign-in. Only Claude Code's is offered here (`claude auth logout`, 30 s)."""
+    if which != "claude":
+        raise ValueError("Unknown sign-out.")
+    from meshpool_harness.core import claude_signin as CS
+    if _LOGIN.get("which") == "claude":
+        stop_login()                              # a sign-in still open ends first
+    return CS.logout()
 
 
 def get(hid: str, model: str | None = None) -> dict:
@@ -839,7 +1013,7 @@ def _manifest_env(hid: str) -> dict:
     """The environment a built-in harness itself needs, apart from any provider's credentials."""
     if hid == "hermes":
         return dict((_bundled_hermes() or {}).get("env") or {})
-    h = next((h for h in (*BUILTIN, PI, AUTO, CODEX, OPENCODE, OPENHANDS) if h["id"] == hid), None)
+    h = next((h for h in (*BUILTIN, PI, AUTO, CODEX, OPENCODE, OPENHANDS, CLAUDE_AGENT) if h["id"] == hid), None)
     return dict((h or {}).get("env") or {})
 
 

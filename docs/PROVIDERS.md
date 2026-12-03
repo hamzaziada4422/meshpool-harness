@@ -15,8 +15,9 @@ The message box has two separate choices:
   | Hermes | Ongoing work: remembers what it learns across chats |
   | Codex | Terminal and command-line work, on GPT models |
   | OpenCode | The open-source coding agent, with its own tools and plans |
+  | Claude Code | Anthropic's coding agent, on your own Claude Code sign-in (listed only when `claude` is installed) |
 
-  Codex and OpenCode install on first use at a pinned version with npx. The meshpool app runs them with its own Node.js, never a copy found on the computer. The first message needs the internet once; when the download fails the chat says so and nothing else runs. In the app, Auto never picks them (it would start a download the user did not choose): they are picked by hand. Claude Code is not offered in the app.
+  Codex, OpenCode and Claude Code's ACP adapter install on first use at a pinned version with npx. The meshpool app runs them with its own Node.js, never a copy found on the computer. The first message needs the internet once; when the download fails the chat says so and nothing else runs. In the app, Auto never picks them (it would start a download the user did not choose): they are picked by hand. Auto never picks Claude Code anywhere (see [Claude Code sign-in](#claude-code-sign-in)).
 
   meshpool also has an engine that is not in this menu: OpenHands, for long software-engineering tasks (see below). The menu does not offer it; Auto may start it, and `meshpool -p --agent openhands` names it.
 
@@ -31,7 +32,50 @@ Sign-up asks for one provider, and that provider sets the defaults. You can conn
 | Meshpool (or another OpenAI-compatible endpoint) | `MESHPOOL_API_KEY`, `MESHPOOL_BASE_URL` | every agent | `deepseek-v4.1-flash` |
 | ChatGPT subscription | The Codex sign-in in `~/.codex/auth.json` | every agent (Pi, Hermes, OpenCode and the OpenHands engine through the local relay) | `chatgpt:<model>` |
 
-Meshpool does not support Claude or Gemini accounts: their makers' terms let a subscription sign-in run only their own agents, so Meshpool keeps to providers every agent can use.
+There is no Claude or Gemini provider: their makers' terms let a subscription sign-in run only their own agents, so the providers above stay the ones every agent can use. The one exception is the Claude Code agent, which can run on your own Claude plan; see the next section. It is not a provider and has no tab in the model picker.
+
+## Claude Code sign-in
+
+Decision of 3 Dec 2026, by the maintainer, who accepted the risk below. It reverses the earlier rule that Meshpool does not support Claude accounts, for one agent only.
+
+**What it is.** The Claude Code agent (`claude-agent`) is Anthropic's Claude Code, started through the ACP adapter `@agentclientprotocol/claude-agent-acp@0.109.0`. It runs on whatever Claude Code itself is signed in with on your computer. Settings, Models and providers has a **Claude Code (your Claude plan)** row with **Sign in with Claude**, **Sign out** and **Use for Code chats**; the Agents page has the same Sign in and Sign out.
+
+**What Meshpool does and does not do.**
+
+- Sign in runs `claude auth login --claudeai`. The sign-in completes on Anthropic's own page. Meshpool never asks for, receives, types in or forwards the code or token; it reads the CLI's output only to show Anthropic's link when no browser opens and to catch "couldn't save your login". Sign out runs `claude auth logout`.
+- Meshpool never reads Claude Code's credential store (`~/.claude/.credentials.json`, the macOS keychain item, the Windows Credential Manager entry). The row's state comes from `claude auth status --json`, of which Meshpool keeps four fields: `loggedIn`, `authMethod`, `email`, `subscriptionType` (`core/claude_signin.py`).
+- Meshpool never calls Anthropic's API with a plan token and has no relay for it. Only the Claude Code agent runs on the sign-in. Meshpool Code, Work, Auto, Pi, Hermes, Codex, OpenCode and OpenHands never do; `providers.SUPPORTS` lists no Claude provider, and a `claude-*` model in Meshpool Code still runs on your API key endpoint.
+- Auto never picks Claude Code. You pick it, per chat or as the default Code agent.
+- One person, one computer: the app's server answers on 127.0.0.1 only, and nothing offers the sign-in to another person or machine.
+- `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` are never set or removed. When one is set, Claude Code uses it before the plan sign-in, and the agent row says which one runs ("ANTHROPIC_API_KEY from your environment").
+- Minimum Claude Code version: 2.1.232. An older one is shown as needing an update and is not used.
+
+**Recommended:** an Anthropic API key (or Amazon Bedrock, Google Cloud's Agent Platform, Microsoft Foundry), which is the method Anthropic tells products built on the Agent SDK to use. Set `ANTHROPIC_API_KEY` in the environment that starts meshpool.
+
+**What Anthropic says.** Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance), re-read on 3 Dec 2026:
+
+- Claude.ai sign-in (OAuth) is meant only for people who buy Claude Free, Pro, Max, Ultra, Team and Enterprise plans, for ordinary use of Claude Code and Anthropic's own apps.
+- Products built on Claude, including Agent SDK products, should use an API key. Third parties may not offer Claude.ai login in their own apps, may not route requests through Free, Pro, Max or Ultra credentials for their users, and may not collect, store or intermediate Claude.ai credentials or session tokens. Sign-in must complete through Anthropic's own flow.
+- This does not stop an end user from signing in to the unmodified Claude Code binary with their own plan.
+- Plan usage limits assume ordinary, individual use. Anthropic may enforce these rules without notice.
+- New since 6 Oct 2026: running Claude Code in a product requires agreeing to Anthropic's Commercial Terms of Service (unless agreed otherwise), keeping the binary unmodified with every sign-in method intact, and having each end user sign in with their own key or plan. A product may say in plain text that it runs Claude Code, but may not use the Claude Code or Anthropic names or logos in its own product or feature names, or suggest Anthropic endorses it.
+
+Anthropic has not confirmed that a plan sign-in used through Meshpool is allowed. Whether Meshpool has agreed to the Commercial Terms is not recorded here.
+
+**Risk by use.**
+
+| Use | Risk with a Claude plan sign-in |
+|---|---|
+| Your own work, on your own computer, with you at it | Unclear. You sign in to Anthropic's unmodified CLI on Anthropic's page, which Anthropic allows, but Meshpool starts that sign-in and drives the agent. Scheduled tasks or long unattended runs on the Claude Code agent can go past "ordinary, individual" use. |
+| Sharing it with other people (a shared computer, a team, a hosted server) | Not supported. Other people's requests would run on one person's plan. Meshpool does not offer it. |
+
+**How the agent is started.** `npx -y @agentclientprotocol/claude-agent-acp@0.109.0` in the chat's folder, with the environment of meshpool minus what a parent Claude Code session leaves (`CLAUDECODE`, `CLAUDE_CODE_SESSION_*`, `CLAUDE_CODE_ENTRYPOINT` and the others in `claude_signin.SESSION_VARS`; the three `CLAUDE_CODE_HOST_AUTH_*` names stay). `CLAUDE_CODE_EXECUTABLE` is removed too: with it the adapter passes the chat's MCP servers, keys included, on the command line; without it they go over stdin to the Claude Code CLI the adapter brings (Anthropic's `@anthropic-ai/claude-agent-sdk` package, unmodified). That CLI shares the sign-in of the `claude` you installed. The adapter reports the client name `meshpool-harness` (`CLAUDE_AGENT_SDK_CLIENT_APP`); the CLI's entry point is left as the adapter sets it.
+
+- **Modes:** Ask is the adapter's Manual mode (`default`), Accept edits is `acceptEdits`, Full access is `bypassPermissions` (Manual in a session where the adapter does not offer it, and meshpool approves each request), Plan is `plan`. Undo scans the folder per turn and covers every mode.
+- **Sandbox:** Claude Code's command sandbox is on for every chat, it refuses to start rather than run commands unsandboxed, no command runs outside it, and commands may write only inside the chat's folder (`session/new` `_meta.claudeCode.options.sandbox`). Sandboxed commands still ask meshpool. Where the sandbox cannot start (on Linux it needs bubblewrap and socat) the chat says so and another agent must be used.
+- **Helpers:** meshpool's MCP servers are passed in `session/new`, as for the other agents.
+
+The packaged app offers Claude Code too (phase 1): the adapter starts with the app's own npx, and `claude` is the one installed on the computer. A copy of `claude` managed by meshpool is not part of this change.
 
 A model's provider is a prefix on its id. An id with no prefix runs on the API key endpoint. `app/meshpool_harness/providers.py` turns the id into the endpoint, key and wire to use. It also lists each provider's models for the picker and records which agents can use which provider (`SUPPORTS`). `harnesses.credentials()` gives each agent the environment and config its process starts with, for the provider of the chat's model.
 

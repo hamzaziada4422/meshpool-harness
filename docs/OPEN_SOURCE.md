@@ -52,7 +52,12 @@ Every licence text ships with the component it belongs to. The full list, with v
 
 ## Claude Code formats
 
-- **Compatible with.** meshpool reads Claude Code's plugins and hooks, `.claude/agents` sub-agent files, `CLAUDE.md` and `.claude/rules`, so a project set up for Claude Code keeps working. No Claude Code code is copied. Claude Code itself is not offered in the app.
+- **Compatible with.** meshpool reads Claude Code's plugins and hooks, `.claude/agents` sub-agent files, `CLAUDE.md` and `.claude/rules`, so a project set up for Claude Code keeps working. No Claude Code code is copied.
+- **Run as an agent.** You can pick Claude Code in the app when the `claude` command is installed. meshpool starts it through the ACP adapter `@agentclientprotocol/claude-agent-acp` (Zed Industries, Apache-2.0), installed on first use at a pinned version, and drives it over the Agent Client Protocol. It runs on Claude Code's own sign-in; see [Claude Code sign-in](PROVIDERS.md#claude-code-sign-in).
+
+## Meshpool Bot (Meshpool sp. z o.o., PolyForm Noncommercial 1.0.0)
+
+- **Design followed.** The Claude Code sign-in follows how Meshpool Bot handles it: the `claude auth login --claudeai` and `claude auth logout` commands, the "couldn't save your login" failure, the 2.1.232 minimum version, reading `claude auth status --json` with a time limit and an output cap, removing the variables a parent Claude Code session leaves, and the sandbox rules (on, fail when unavailable, no unsandboxed commands, writes only in the chat's folders). meshpool wrote its own Python (`core/claude_signin.py`, `harnesses/__init__.py`, `harnesses/acp.py`). No Meshpool Bot code was copied: its licence does not allow it in an Apache-2.0 project. Meshpool Bot's reader of Claude Code's stored credentials was not followed at all.
 
 ## Other projects
 
