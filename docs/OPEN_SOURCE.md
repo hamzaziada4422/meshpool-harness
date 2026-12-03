@@ -50,6 +50,13 @@ Every licence text ships with the component it belongs to. The full list, with v
 - **Run as an engine.** meshpool can run the OpenHands engine for long coding tasks, installed on first use at a pinned version (`harnesses/openhands_launch.py`). In a measurement on 14 multi-file and refactoring tasks it solved 13 against 10 for meshpool's own coding agent, at 1.82 times the cost per solved task. Its long-task layer now runs inside meshpool's own agent at meshpool's cost, so the separate engine stays out of Auto and the app menus. The numbers are in [docs/results/2026-11-30-openhands-engine.md](results/2026-11-30-openhands-engine.md).
 - **Built on top.** meshpool's approvals, Stop, Undo, cost ledger and per-chat settings apply to the OpenHands engine like any other agent.
 
+## ECC, Everything Claude Code (Affaan Mustafa, MIT)
+
+- **Bundled.** 17 general engineering skills (test-driven development, verification loop, security review, coding standards, API and backend patterns, Python patterns and testing, E2E testing, git workflow, error handling, database migrations, Postgres, codebase onboarding, architecture decision records, search first) and 13 sub-agents (planner, architect, code reviewer, security reviewer, TDD guide, build-error resolver, refactor cleaner, doc updater, Python, TypeScript and database reviewers, silent-failure hunter, code simplifier). They are copies of upstream commit `4adeee6732a12d1540f49a4d50a38ce8c97f9a53` with their contents unchanged, except that each skill's folder and `name:` line gain an `ecc-` prefix so they cannot clash with the user's own (`app/defaults/skills/ecc-*`, `skills.py`).
+- **Where they appear.** The skills are offered on first run like the other shipped skills, and the Plugins page lists them as one built-in plugin, "Everything Claude Code (ECC)", that switches them on or off together (`plugins.py`). The sub-agents are copied once into the data folder's `agents/` and can be deleted or edited (`agent/subagents.py`).
+- **Left out.** ECC's hooks run shell commands on events, so none is installed or shipped, not even switched off. Its scripts, installer, slash commands, rules (meshpool reads rules per project from `.claude/rules`) and the many language- and domain-specific skills are not included either. Nothing from ECC runs at load time.
+- **Licence.** MIT; the text and a notice are in `app/defaults/licenses/ecc`.
+
 ## Claude Code formats
 
 - **Compatible with.** meshpool reads Claude Code's plugins and hooks, `.claude/agents` sub-agent files, `CLAUDE.md` and `.claude/rules`, so a project set up for Claude Code keeps working. No Claude Code code is copied.

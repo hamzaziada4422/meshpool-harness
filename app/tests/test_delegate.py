@@ -945,8 +945,8 @@ def test_an_untrusted_projects_agents_are_ignored_and_yours_win(monkeypatch, _en
     home = _env.parent / "mphome"
     monkeypatch.setenv("MESHPOOL_HOME", str(home))
     _saved_agent(_env, name="reviewer", tools="", trust=False)              # the repo's: all tools, untrusted
-    assert SA.definitions(_env) == {}
-    (home / "agents").mkdir(parents=True)
+    assert not {n for n in SA.definitions(_env) if not (home / "agents" / f"ecc-{n}.md").is_file()}   # only shipped ECC ones
+    (home / "agents").mkdir(parents=True, exist_ok=True)
     (home / "agents" / "reviewer.md").write_text("---\nname: reviewer\ntools: Read\nmodel: inherit\n---\nMine.\n")
     from meshpool_harness import trust as TR
     TR.trust(_env)

@@ -54,9 +54,32 @@ def folders(root) -> list[Path]:
 _NO_MODEL = {"inherit", "default", "sonnet", "opus", "haiku", "fast", "best", "auto"}   # Claude Code words: the chat's model
 
 
+def ensure_defaults() -> None:
+    """Offer each shipped sub-agent (defaults/agents/*.md, e.g. the ECC ones) once, by copying it into <home>/agents.
+    The names offered are remembered in agents/.defaults-installed, so one the user deleted or edited stays that way."""
+    import json
+    src, dst = C.APP / "defaults" / "agents", C.home() / "agents"
+    if not src.is_dir():
+        return
+    marker = dst / ".defaults-installed"
+    try:
+        done = set(json.loads(marker.read_text(encoding="utf-8"))) if marker.exists() else set()
+        new = [f for f in sorted(src.glob("*.md")) if f.name not in done]
+        if not new:
+            return
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in new:
+            if not (dst / f.name).exists():
+                (dst / f.name).write_bytes(f.read_bytes())
+        marker.write_text(json.dumps(sorted(done | {f.name for f in new})), encoding="utf-8")
+    except (OSError, ValueError):
+        pass                                          # read-only folder or damaged marker: the next call tries again
+
+
 def definitions(root) -> dict[str, dict]:
     """name -> {name, description, tools (None for all), model, prompt, path}."""
     from meshpool_harness import skills as SK
+    ensure_defaults()
     out: dict[str, dict] = {}
     for d in folders(root):
         try:

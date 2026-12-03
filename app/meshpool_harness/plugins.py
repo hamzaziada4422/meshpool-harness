@@ -48,6 +48,11 @@ BUILTIN = [
      "description": "Buy-side valuation work: deal analysis, trading comps, precedent transactions, spreading and "
                     "three-statement models, DCF, method selection and weighting, and an assumption book where every "
                     "input has a driver and a source."},
+    {"id": "ecc", "name": "Everything Claude Code (ECC)", "prefix": "ecc-", "source": "ECC (Affaan Mustafa, MIT)",
+     "license": "MIT",
+     "description": "Engineering skills from ECC: test-driven development, verification, security review, coding "
+                    "standards, API and backend patterns, Python, Postgres, migrations, E2E testing and git workflow. "
+                    "Its planner, reviewer and other sub-agents are saved too. No ECC hooks are installed."},
     {"id": "finance", "name": "Finance (accounting)", "prefix": "finance-", "source": KNOWLEDGE_WORK,
      "license": "Apache-2.0",
      "description": "Month-end close, journal entries, reconciliations, financial statements, variance analysis, "
