@@ -1034,7 +1034,7 @@ function popKey(k) {
   opts.forEach((o, i) => o.classList.toggle("act", i === S.popAct)); opts[S.popAct].scrollIntoView({block: "nearest"});
 }
 // The Claude Code agent may run on the user's own Claude plan (docs/PROVIDERS.md). Said wherever that sign-in is offered.
-const CLAUDE_TERMS = "Only the Claude Code agent uses this sign-in, on this computer, for you alone. meshpool never reads it. Anthropic has not confirmed that a Claude plan may be used this way and can limit an account; an Anthropic API key is the recommended way.";
+const CLAUDE_TERMS = "Only the Claude Code agent uses this sign-in, on this computer, for you alone. meshpool never reads it. Your own agreement with Anthropic applies to this usage; meshpool does not check it, and Anthropic has not confirmed that a Claude plan may be used this way and can limit an account. An Anthropic API key is the recommended way.";
 function claudeSigninLine(s) {   // the running Claude sign-in: Anthropic's link when no browser opened, or why it failed
   if (!s) return "";
   if (s.failed) return `<small class="bad">${esc(s.message || "Claude Code could not save your login.")}</small>`;
