@@ -4763,6 +4763,7 @@ class Agent:
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
         self._stuck = {}                             # agent/stuck.py: failing check runs of this turn
+        self._ci_stop = False                        # three failed CI rounds in a row: no push until the next turn
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
 
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
@@ -8740,6 +8741,10 @@ class Agent:
         (cicd.py). -> (text that stops the call, "") when it found something serious; ("", note for the result)
         otherwise. A review that cannot run never stops anything: the note says it was not reviewed."""
         from meshpool_harness import cicd as CI
+        if getattr(self, "_ci_stop", False) and isinstance(args, dict) and CI.ci_rounds() \
+                and any(CI.ci_action(c) == "push" for c in PR.commands_of(name, args)):
+            return ("[meshpool] Not run: three pushes in a row have failed CI. Do not push again in this turn: report "
+                    "what fails, what you tried and what you think the cause is."), ""
         if os.environ.get("MH_PRE_CI_REVIEW", "1") == "0" or self.plan or not isinstance(args, dict):
             return "", ""
         cmds = [c for c in PR.commands_of(name, args) if CI.ci_action(c)]
@@ -8815,7 +8820,34 @@ class Agent:
             raise
         except Exception as e:  # noqa: BLE001 - CI status is extra: never fail the push over it
             return f"\n\n[meshpool] Could not read GitHub Actions: {e}"
-        return ("\n\n" + res) if res else ""
+        return ("\n\n" + res + self._ci_compare(res)) if res else ""
+
+    def _ci_compare(self, res: str) -> str:
+        """MH_CI_ROUNDS: after a push whose CI failed, say whether it is the same failure as on the previous push, a new
+        one, or the third round in a row (then no further push this turn). A pass clears the count."""
+        from meshpool_harness import cicd as CI
+        limit = CI.ci_rounds()
+        if not limit or getattr(self, "_is_grader", False):
+            return ""
+        sigs = self.__dict__.setdefault("_ci_fail_sigs", [])
+        sig = CI.ci_failure_sig(res)
+        if not sig:
+            if "all passed" in res:
+                sigs.clear()                      # a pass: the next failure starts a new count
+            return ""
+        prev = sigs[-1] if sigs else ""
+        sigs.append(sig)
+        if len(sigs) >= limit:
+            self._ci_stop = True                  # refused by _ci_gate until the turn ends
+            return ("\n\n[meshpool] Three pushes in a row have failed CI. Do not push again in this turn: report what "
+                    "fails, what you tried and what you think the cause is.")
+        if prev == sig:
+            return ("\n\n[meshpool] CI failed the same way as on the previous push, so that fix did not work. "
+                    "Reproduce the failing step locally and change approach before pushing again.")
+        if prev:
+            return ("\n\n[meshpool] CI now fails differently from the previous push: the earlier failure looks fixed. "
+                    "Work on this one.")
+        return ""
 
     def _irreversible(self, name: str, args: dict) -> bool:
         """Full access: this shell call deletes or overwrites something that cannot be brought back (permrules.

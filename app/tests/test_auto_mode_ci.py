@@ -493,3 +493,85 @@ def test_a_dollar_outside_rm_does_not_make_a_temp_delete_ask(tmp_path):
     assert not PR.irreversible("cd /tmp && rm -rf repro && sed -i 's/^import x$/y/' repro/a.py", r)
     assert PR.irreversible("cd $D && rm -rf build2", r) and PR.irreversible("rm -rf $HOME/x", r)
     assert PR.irreversible("find . | xargs rm -rf", r)                # targets nobody can read: ask
+
+
+# ------------------------------------------------------------------------------- consecutive CI failures are compared
+def _report(repo, test="test_x"):
+    """A real wait_for_runs report for one run that failed on `test`."""
+    if "origin" not in subprocess.run(["git", "-C", str(repo), "remote"], capture_output=True, text=True).stdout:
+        git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+
+    class GH(FakeGH):
+        def get(self, path, raw=False):
+            if path.endswith("/logs"):
+                return f"2026-12-01T10:00:01.0Z FAILED tests/test_a.py::{test}\nend"
+            return super().get(path, raw=raw)
+    run = {"id": 1, "name": "CI", "status": "completed", "conclusion": "failure",
+           "html_url": "https://github.com/acme/app/actions/runs/1", "head_sha": "abc"}
+    return CI.wait_for_runs(repo, sha="abc", gh=GH([[run]]), sleep=lambda s: None)
+
+
+def _report_pass(repo):
+    if "origin" not in subprocess.run(["git", "-C", str(repo), "remote"], capture_output=True, text=True).stdout:
+        git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+    run = {"id": 1, "name": "CI", "status": "completed", "conclusion": "success", "head_sha": "abc"}
+    return CI.wait_for_runs(repo, sha="abc", gh=FakeGH([[run]]), sleep=lambda s: None)
+
+
+def test_ci_failure_sig_ignores_links_and_timings_and_tells_failures_apart(repo):
+    a = _report(repo)
+    assert CI.ci_failure_sig(a) != ""
+    assert CI.ci_failure_sig(a.replace("runs/1", "runs/77")) == CI.ci_failure_sig(a)
+    assert CI.ci_failure_sig(a.replace("test_x", "test_y")) != CI.ci_failure_sig(a)
+    assert CI.ci_failure_sig(_report_pass(repo)) == ""
+
+
+def _push_chat(repo, monkeypatch, reports, replies):
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    it = iter(reports)
+    monkeypatch.setattr(CI, "ci_wait_after", lambda root, cmd, started, stop=None, emit=None: next(it, ""))
+    a = _scripted(repo, lambda n, body: replies[n])
+    a.send("push it")
+    return [m["content"] for m in a.messages if m.get("role") == "tool"]
+
+
+PUSH = "git push origin main || true"
+
+
+def _push(i):
+    return _bash(i, f"git push origin main || echo {i}")
+
+
+def test_the_same_ci_failure_twice_says_the_fix_did_not_work(repo, monkeypatch):
+    r = _report(repo)
+    tools = _push_chat(repo, monkeypatch, [r, r], {0: _bash(0, PUSH), 1: _bash(1, PUSH), 2: {"content": "ok"}})
+    assert "failed the same way" not in tools[0] and "CI failed the same way as on the previous push" in tools[1]
+
+
+def test_a_different_ci_failure_says_the_earlier_one_looks_fixed(repo, monkeypatch):
+    r = _report(repo)
+    tools = _push_chat(repo, monkeypatch, [r, r.replace("test_x", "test_y")],
+                       {0: _bash(0, PUSH), 1: _bash(1, PUSH), 2: {"content": "ok"}})
+    assert "CI now fails differently" in tools[1]
+
+
+def test_three_failed_rounds_stop_the_pushes_of_that_turn(repo, monkeypatch):
+    r = _report(repo)
+    replies = {0: _push(0), 1: _push(1), 2: _push(2), 3: _push(3), 4: {"content": "ok"}}
+    tools = _push_chat(repo, monkeypatch, [r, r, r, r], replies)
+    assert "Three pushes in a row have failed CI" in tools[2]
+    assert "Not run" in tools[3] and "three pushes in a row" in tools[3]
+
+
+def test_a_passing_round_clears_the_count(repo, monkeypatch):
+    r, ok = _report(repo), _report_pass(repo)
+    tools = _push_chat(repo, monkeypatch, [r, ok, r], {0: _bash(0, PUSH), 1: _bash(1, PUSH), 2: _bash(2, PUSH),
+                                                       3: {"content": "ok"}})
+    assert "failed the same way" not in tools[2] and "fails differently" not in tools[2]
+
+
+def test_ci_rounds_zero_turns_the_comparison_off(repo, monkeypatch):
+    monkeypatch.setenv("MH_CI_ROUNDS", "0")
+    r = _report(repo)
+    tools = _push_chat(repo, monkeypatch, [r, r], {0: _bash(0, PUSH), 1: _bash(1, PUSH), 2: {"content": "ok"}})
+    assert "failed the same way as on the previous push" not in tools[1]
