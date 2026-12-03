@@ -119,3 +119,19 @@ def test_a_skipped_nudge_is_only_logged_at_debug_level(repo, caplog):
         a = _run(repo, SOFT)
     assert any("skipped" in r.getMessage() and r.levelno == logging.DEBUG for r in caplog.records)
     assert not [e for e in a.events if "budget" in str(e.get("text", "")).lower() and e.get("type") != "assistant"]
+
+
+def test_checks_of_the_work_are_never_skipped_by_the_budget(repo):
+    """Three "go ahead" nudges spend the budget; a check that still fails after the edit is still sent back."""
+    (repo / "tests").mkdir(exist_ok=True)
+    def script(n, body):
+        if n == 0:
+            return _bash(0, "echo x = 2 > mod.py && python3 -m pytest -q nope_dir; exit 1"), "stop"
+        if n <= 3:
+            return {"content": SOFT[n - 1]}, "stop"
+        return {"content": "All done, it works."}, "stop"
+    a = _scripted(repo, script)
+    a.send("fix mod.py")
+    sent = [str(m["content"]) for m in a.messages if m["role"] == "user" and str(m["content"]).startswith("[meshpool]")]
+    work = [i for i, m in enumerate(sent) if "The last check after your change failed" in m or "did not work" in m]
+    assert work and work[0] >= 3, sent                                  # sent after three soft nudges spent the budget

@@ -5116,7 +5116,7 @@ class Agent:
                             and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
                             and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)
                             and self._nudge_ok(g, "auto_go")):
-                        self._nudged(g)
+                        self._nudged(g, "auto_go")
                         g["auto_go"] = g.get("auto_go", 0) + 1   # Full access: "Shall I proceed?" is not a stop
                         self.messages.append({"role": "user", "content": AUTO_GO})
                         continue
@@ -5126,7 +5126,7 @@ class Agent:
                         from meshpool_harness.core.finishing import scope_report
                         rep = scope_report(self.ws, done="reply")
                         if rep:
-                            self._nudged(g)
+                            self._nudged(g, "scope")
                             self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
@@ -5195,13 +5195,15 @@ class Agent:
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
                     # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code),
                     # never on a look-only request (pace.report_only): a report is not pushed into edits
+                    if cx:                                   # Codex lanes: a real check only, not a grep with no
+                        after = [c for c in after if _is_test_cmd(str(c.get("cmd", "")))]   # match (exit 1)
                     if (((route is not None and route.family == "code" and not cx)
                          or (self.profile == "code" and _CRITIC.enabled_verify() and not self._look_only(g)
                              and (cx or route is None)))
                             and not self.plan and self.ws.edits > g["edits0"]
                             and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")
                             and self._nudge_ok(g, "verify")):
-                        self._nudged(g)
+                        self._nudged(g, "verify")
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
                         last = after[-1]
                         self.messages.append({"role": "user", "content": (
@@ -5217,7 +5219,7 @@ class Agent:
                             g["review_done"] = True    # once per request: a second reader checks it against the ask
                             found = self._review_change(g, turn)
                             if found:
-                                self._nudged(g)
+                                self._nudged(g, "review")
                                 self.messages.append({"role": "user", "content": found})
                                 continue
                         if not g.get("autocheck_done") and self.ws.turn_files and self._nudge_ok(g, "autocheck"):
@@ -5228,14 +5230,14 @@ class Agent:
                             except Exception:  # noqa: BLE001
                                 bad = ""
                             if bad:
-                                self._nudged(g)
+                                self._nudged(g, "autocheck")
                                 self.messages.append({"role": "user", "content": bad})
                                 continue
                         if not g.get("mutation_done") and self.hsettings()["mutation"] and self._nudge_ok(g, "mutation"):
                             g["mutation_done"] = True  # once per request: do the tests notice deliberately broken code?
                             fb = self._mutation_feedback()
                             if fb:
-                                self._nudged(g)
+                                self._nudged(g, "mutation")
                                 self.messages.append({"role": "user", "content": fb})
                                 continue
                     if (route is not None and route.family == "code" and not self.plan and not tools_off
@@ -5253,7 +5255,7 @@ class Agent:
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
                         if why:
-                            self._nudged(g)
+                            self._nudged(g, "critic")
                             self.messages.append({"role": "user", "content": why})
                             continue
                     if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
@@ -5273,14 +5275,14 @@ class Agent:
                             why = ""
                         if why:
                             g["check_nudged"] = g.get("check_nudged", 0) + 1
-                            self._nudged(g)
+                            self._nudged(g, "check")
                             self.messages.append({"role": "user", "content": why})
                             continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
                     if (V3 or self._plan_needed) and left and self._todo_touched and not g["todo_nudged"] \
                             and not self.plan and not cx \
                             and self._nudge_ok(g, "todo"):
-                        self._nudged(g)
+                        self._nudged(g, "todo")
                         g["todo_nudged"] = True     # once per request: finish the list, or say why not
                         where = (_PLAN.reminder(self._todos) + "\n") if self._plan_needed else ""
                         self.messages.append({"role": "user", "content": (
@@ -5301,7 +5303,7 @@ class Agent:
                         wrong = _RT.wrong_language(self._user_texts(), final)
                         if wrong:
                             g["lang_nudged"] = len(self.messages)
-                            self._nudged(g)
+                            self._nudged(g, "lang")
                             self.messages.append({"role": "user", "content": _RT.language_nudge(*wrong)})
                             continue
                     pushed = g.get("act_nudged") or g.get("push_at")
@@ -5323,7 +5325,7 @@ class Agent:
                         # 0.0.21: "I don't have a tool for Jira" mid-task: find or add one now, in this turn, instead
                         # of ending it and offering get_capability only from the next message
                         g["tools_nudged"] = len(self.messages)    # one "missing tool" nudge per turn, of either kind
-                        self._nudged(g)
+                        self._nudged(g, "tools")
                         self.messages.append({"role": "user", "content": CAP_NUDGE})
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
@@ -5334,14 +5336,14 @@ class Agent:
                             offered = []
                         if offered:                     # once per turn: "the tool I need isn't available" with tools
                             g["tools_nudged"] = len(self.messages)
-                            self._nudged(g)
+                            self._nudged(g, "tools")
                             self.messages.append({"role": "user", "content": tools_nudge(offered)})
                             continue
                     if (E2E and not self.plan and not cx and g.get("promise_n", 0) < 2 and not g.get("act_nudged")
                             and _stopped_early(_prose_before_call(final)) and self._tool_msgs_since(g["msg0"])
                             and not (self._look_only(g) and (_ASKS_TO_GO_ON.search(final[-500:]) or offers_instead(final)))
                             and self._nudge_ok(g, "promise")):
-                        self._nudged(g)
+                        self._nudged(g, "promise")
                         g["promise_n"] = g.get("promise_n", 0) + 1   # E2E-AUTONOMY: a promise or a permission question
                         g["push_at"] = len(self.messages)
                         self.messages.append({"role": "user", "content": (     # mid-task is not a finished turn
@@ -5359,7 +5361,7 @@ class Agent:
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
                             and self._tool_msgs_since(g["msg0"]) and offers_instead(final) and not self._look_only(g)
                             and self._nudge_ok(g, "offer")):
-                        self._nudged(g)
+                        self._nudged(g, "offer")
                         g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
                         self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
                             said=offers_instead(final).replace('"', "'"))})
@@ -5370,7 +5372,7 @@ class Agent:
                         # the same in every wire style (Codex too) and before any tool ran: "I'll check the folder
                         # and read the current deck..." after a malformed call ended the turn (Daniel, 0.0.18)
                         g["act_nudged"] = len(self.messages)   # once per turn
-                        self._nudged(g)
+                        self._nudged(g, "act")
                         self.messages.append({"role": "user", "content": ACT_NUDGE})
                         continue
                     if (tools_off or self._pace_wrapped or self.plan) and g.get("made") and _announces_action(final):
@@ -5389,7 +5391,7 @@ class Agent:
                         missing = _FIN.unaddressed(getattr(self, "_asked_text", ""), self._turn_said(g), self.root)
                         if missing:                     # 0.0.21: a reply that ends the turn with part of the ask
                             g["finish_nudged"] = len(self.messages)    # untouched: once per turn, then it ends
-                            self._nudged(g)
+                            self._nudged(g, "finish")
                             self.messages.append({"role": "user", "content": (
                                 "[meshpool] Part of the request has no trace in your work yet:\n- "
                                 + "\n- ".join(missing) + "\nDo it now. If it is done, not needed, or needs the "
@@ -5403,7 +5405,7 @@ class Agent:
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
                             and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")
                             and self._nudge_ok(g, "fail")):
-                        self._nudged(g)
+                        self._nudged(g, "fail")
                         g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
                         self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
                         continue
@@ -5420,7 +5422,7 @@ class Agent:
                             note = ""
                         if note:                        # once per turn: done (or "ignore it") over a failed check
                             g["unchecked_nudged"] = len(self.messages)
-                            self._nudged(g)
+                            self._nudged(g, "unchecked")
                             self.messages.append({"role": "user", "content": note})
                             self.emit({"type": "review_round", "not_checked": True})
                             continue
@@ -5736,11 +5738,18 @@ class Agent:
         except ValueError:
             return 3
 
+    # Checks of the work itself: a failed or missing check, a part of the request left undone, a review the user
+    # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
+    # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
+    _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
+                             "mutation", "scope"})
+
     def _nudge_ok(self, g, name: str = "") -> bool:
         """True while this turn has soft nudges left. Hard checks (a reply cut off, a malformed call, a steer, an
-        office file that is wrong) never ask. A skip is logged at debug level only."""
+        office file that is wrong) never ask, nor do checks of the work (_NUDGE_WORK). A skip is logged at debug
+        level only."""
         lim = self._nudge_limit()
-        if not lim or g.get("nudges", 0) < lim:
+        if name in self._NUDGE_WORK or not lim or g.get("nudges", 0) < lim:
             return True
         skipped = g.setdefault("nudges_skipped", [])
         if name and name not in skipped:
@@ -5748,9 +5757,10 @@ class Agent:
             logging.getLogger("meshpool.nudge").debug("nudge '%s' skipped: budget of %d used up", name, lim)
         return False
 
-    def _nudged(self, g) -> None:
-        """Count one soft nudge against this turn's budget."""
-        g["nudges"] = g.get("nudges", 0) + 1
+    def _nudged(self, g, name: str = "") -> None:
+        """Count one soft nudge against this turn's budget (checks of the work do not count)."""
+        if name not in self._NUDGE_WORK:
+            g["nudges"] = g.get("nudges", 0) + 1
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
