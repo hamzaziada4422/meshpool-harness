@@ -4221,6 +4221,8 @@ class Agent:
         return [n for n in names if n not in drop] if drop else names
 
     def current_model(self) -> str:
+        if getattr(self, "_stuck_model", ""):
+            return self._stuck_model           # same failure three times this turn (agent/stuck.py), until it ends
         if self.model:
             return self.model
         fast = os.environ.get("MH_MODEL_FAST", "").strip()
@@ -4760,6 +4762,8 @@ class Agent:
         self._pace_wrapped = False                   # the quick-turn wrap (no more tools) is on for this turn
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
+        self._stuck = {}                             # agent/stuck.py: failing check runs of this turn
+        self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
 
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
                                  # stop a turn that goes round in circles); MH_MAX_STEPS sets one
@@ -4860,6 +4864,12 @@ class Agent:
         return text
 
     def _turn(self) -> str:
+        try:
+            return self._turn_inner()
+        finally:
+            self._stuck_model = ""                   # an escalated model lasts for one turn only
+
+    def _turn_inner(self) -> str:
         self._begin_turn_state()
         turn = self._turn_usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}   # sub-agents add theirs
         self.budget_stopped = False
@@ -8697,6 +8707,34 @@ class Agent:
                 return None
         return self.root
 
+    def _stuck_note(self, last: dict, out: str) -> str:
+        """agent/stuck.py: a check that fails the same way after an edit says the edit missed the cause. The note rides
+        on the tool result (no extra model round). MH_STUCK_NOTE=0 turns it off."""
+        from meshpool_harness.agent import stuck as ST
+        try:
+            cmd = str(last.get("cmd", ""))
+            if (not ST.enabled() or last.get("code") in (0, None) or not _is_test_cmd(cmd)
+                    or PACE.report_only(getattr(self, "_asked_text", "")) or getattr(self, "_is_grader", False)):
+                return ""
+            sig = ST.failure_sig(cmd, out)
+            if not sig:
+                return ""
+            st = self.__dict__.setdefault("_stuck", {})
+            hit = ST.observe(st, sig, self.ws.edits)
+            if hit == "repeat":
+                return "\n\n" + ST.REPEAT_NOTE
+            if hit == "third" and not st.get("third"):
+                st["third"] = True                 # once per turn
+                model = ST.escalation_model()
+                if model:
+                    self._stuck_model = model
+                    self.emit({"type": "status", "text": f"Same failure three times: switching to {model} for this task"})
+                    return "\n\n" + ST.ESCALATED_NOTE
+                return "\n\n" + ST.THIRD_NOTE
+        except Exception:  # noqa: BLE001 - a note never breaks a tool call
+            return ""
+        return ""
+
     def _ci_gate(self, name: str, args: dict) -> tuple[str, str]:
         """Before a CI/CD step (push, pull request, release, publish, deploy), Open Code Review checks the change
         (cicd.py). -> (text that stops the call, "") when it found something serious; ("", note for the result)
@@ -8932,6 +8970,7 @@ class Agent:
         if is_mcp and hasattr(self.mcp, "coerce"):
             args = self.mcp.coerce(name, args)         # typed as the server gets them: the approval judges what runs
         T._LIVE.cid = cid                              # a command's output shows under this step as it comes
+        n_cmds0 = len(self.ws.commands)
         self.ws.on_output = self._live_output
         if E2E and name not in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write", "update_plan",
                                 "edit", "write_file", "apply_patch", "shell", "exec_command", "probe", "trace"):
@@ -9154,6 +9193,8 @@ class Agent:
         out = clean(str(out))
         if ci_note:
             out += "\n\n" + ci_note
+        if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:
+            out += self._stuck_note(self.ws.commands[-1], out)
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:
