@@ -130,7 +130,7 @@ async function pageMemory(redraw) {
   shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header>
     <div class="gbar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
       <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div>
-      <button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="btn primary" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
+      <button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
   const q = $("#memQ"); if (focusQ) { q.focus(); q.setSelectionRange(caret, caret); }
   if ($("#conv")) $("#conv").scrollTop = scrollY;
   bindMemory(d);
@@ -173,6 +173,11 @@ function bindMemory(d) {
   $("#memAdd")?.addEventListener("click", memAddFlow);
   $("#memOn")?.addEventListener("click", async () => { await post("/api/memory", {action: "settings", memory_on: true}); memLoad(true); });
   $("#memExp")?.addEventListener("click", e => ctxMenu(e, [{label: "Export all", fn: () => memExport("md")}, {label: "How I work (1 page)", fn: () => memExport("onepager")}]));
+  $("#memImp")?.addEventListener("click", async () => {
+    const go = await ask({title: "Import memory", ok: "Choose file", text: "Choose a .md, .txt or .json file. Where to get one: another Meshpool (Export all, then copy the file over, for example through a cloud drive); ChatGPT (Settings, Personalization, Manage memories: copy the list into a .txt file); Claude (Settings, Capabilities, View memory: copy it into a file). No model reads it. A Meshpool export goes straight into your memory; any other file waits in the tray for you to confirm."});
+    if (go) $("#memImpFile").click();
+  });
+  $("#memImpFile")?.addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; memImport(f); });
   $("#memConsolidate")?.addEventListener("click", async () => { const r = await memAct({action: "consolidate"}); toast(`Tidied up: ${r?.archived || 0} archived. They stay in History, where you can restore them.`); });
   $$("[data-cat]").forEach(b => b.onclick = () => { MEM.cat = b.dataset.cat; memLoad(true); });
   $("#memScope")?.addEventListener("change", e => { MEM.scope = e.target.value; memLoad(true); });
@@ -225,6 +230,18 @@ function bindMemory(d) {
 async function memAddFlow() {
   const v = await ask({title: "Add a memory", text: "For example: Prefers sentence case.", value: "", ok: "Add"});
   if (v) memAct({action: "add", text: v});
+}
+async function memImport(file) {
+  if (!file) return;
+  if (file.size > 512 * 1024) { toast("That file is over 512 KB, too big for a memory file."); return; }
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const r = await post("/api/memory/import", {name: file.name, data: btoa(bin)});
+    await memLoad(true);
+    const why = (r.refused_items || []).slice(0, 3).map(x => `"${x.text}": ${x.reason}`).join("; ");
+    toast(r.message + (why ? " Refused: " + why : ""), 9000);
+  } catch (e) { toast(e.message); }
 }
 async function memExport(kind) {
   let r;
