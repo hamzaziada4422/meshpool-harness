@@ -4763,7 +4763,8 @@ class Agent:
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
         self._stuck = {}                             # agent/stuck.py: failing check runs of this turn
-        self._ci_stop = False                        # three failed CI rounds in a row: no push until the next turn
+        self._ci_stop = False                        # MH_CI_ROUNDS failed CI rounds in a row: no push until the next turn
+        self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
 
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
@@ -8743,8 +8744,7 @@ class Agent:
         from meshpool_harness import cicd as CI
         if getattr(self, "_ci_stop", False) and isinstance(args, dict) and CI.ci_rounds() \
                 and any(CI.ci_action(c) == "push" for c in PR.commands_of(name, args)):
-            return ("[meshpool] Not run: three pushes in a row have failed CI. Do not push again in this turn: report "
-                    "what fails, what you tried and what you think the cause is."), ""
+            return "[meshpool] Not run: " + self._ci_stop_text(CI.ci_rounds())[len("[meshpool] "):], ""
         if os.environ.get("MH_PRE_CI_REVIEW", "1") == "0" or self.plan or not isinstance(args, dict):
             return "", ""
         cmds = [c for c in PR.commands_of(name, args) if CI.ci_action(c)]
@@ -8822,6 +8822,12 @@ class Agent:
             return f"\n\n[meshpool] Could not read GitHub Actions: {e}"
         return ("\n\n" + res + self._ci_compare(res)) if res else ""
 
+    @staticmethod
+    def _ci_stop_text(limit: int) -> str:
+        n = {2: "Two", 3: "Three", 4: "Four", 5: "Five"}.get(limit, str(limit))
+        return (f"[meshpool] {n} pushes in a row have failed CI. Do not push again in this turn: report what fails, what "
+                "you tried and what you think the cause is.")
+
     def _ci_compare(self, res: str) -> str:
         """MH_CI_ROUNDS: after a push whose CI failed, say whether it is the same failure as on the previous push, a new
         one, or the third round in a row (then no further push this turn). A pass clears the count."""
@@ -8834,13 +8840,14 @@ class Agent:
         if not sig:
             if "all passed" in res:
                 sigs.clear()                      # a pass: the next failure starts a new count
+                self._ci_fails_turn = 0
             return ""
-        prev = sigs[-1] if sigs else ""
-        sigs.append(sig)
-        if len(sigs) >= limit:
+        prev = sigs[-1] if sigs else ""          # the comparison spans turns: "fix it" after a report still compares
+        sigs[:] = sigs[-4:] + [sig]
+        self._ci_fails_turn = getattr(self, "_ci_fails_turn", 0) + 1
+        if self._ci_fails_turn >= limit:          # the limit counts this request's pushes only
             self._ci_stop = True                  # refused by _ci_gate until the turn ends
-            return ("\n\n[meshpool] Three pushes in a row have failed CI. Do not push again in this turn: report what "
-                    "fails, what you tried and what you think the cause is.")
+            return "\n\n" + self._ci_stop_text(limit)
         if prev == sig:
             return ("\n\n[meshpool] CI failed the same way as on the previous push, so that fix did not work. "
                     "Reproduce the failing step locally and change approach before pushing again.")

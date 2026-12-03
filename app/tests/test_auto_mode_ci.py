@@ -560,7 +560,7 @@ def test_three_failed_rounds_stop_the_pushes_of_that_turn(repo, monkeypatch):
     replies = {0: _push(0), 1: _push(1), 2: _push(2), 3: _push(3), 4: {"content": "ok"}}
     tools = _push_chat(repo, monkeypatch, [r, r, r, r], replies)
     assert "Three pushes in a row have failed CI" in tools[2]
-    assert "Not run" in tools[3] and "three pushes in a row" in tools[3]
+    assert "Not run" in tools[3] and "three pushes in a row" in tools[3].lower()
 
 
 def test_a_passing_round_clears_the_count(repo, monkeypatch):
@@ -575,3 +575,20 @@ def test_ci_rounds_zero_turns_the_comparison_off(repo, monkeypatch):
     r = _report(repo)
     tools = _push_chat(repo, monkeypatch, [r, r], {0: _bash(0, PUSH), 1: _bash(1, PUSH), 2: {"content": "ok"}})
     assert "failed the same way as on the previous push" not in tools[1]
+
+
+def test_the_round_limit_counts_one_request_and_the_comparison_carries_over(repo, monkeypatch):
+    """Three failed pushes stop that request's pushes; the user's next request gets its own rounds, and its first
+    failure is still compared with the last one."""
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    r = _report(repo)
+    it = iter([r, r, r, r])
+    monkeypatch.setattr(CI, "ci_wait_after", lambda root, cmd, started, stop=None, emit=None: next(it, ""))
+    replies = {0: _push(0), 1: _push(1), 2: _push(2), 3: {"content": "Stopped."}, 4: _push(4), 5: {"content": "ok"}}
+    a = _scripted(repo, lambda n, body: replies[n])
+    a.send("push it")
+    a.send("try once more")
+    tools = [m["content"] for m in a.messages if m.get("role") == "tool"]
+    assert "Not run" not in tools[3] and "CI failed the same way as on the previous push" in tools[3]
+    monkeypatch.setenv("MH_CI_ROUNDS", "2")
+    assert "Two pushes in a row" in Agent._ci_stop_text(2)

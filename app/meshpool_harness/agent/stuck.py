@@ -11,7 +11,9 @@ import os
 import re
 
 _FAIL = re.compile(r"^(?:FAILED |ERROR )|Error:|error:|Traceback|AssertionError|^E {3}", re.M)
-_NUM = re.compile(r"0x[0-9a-fA-F]+|\b\d+(?:\.\d+)?\s*(?:ms|s|sec|seconds)\b|\bline \d+|:\d+(?::\d+)?\b|\b\d+\b")
+# Timings, addresses and line numbers change between runs of the same failure; the values in an assertion do not, and
+# a change that turns "assert 3 == 4" into "assert 3 == 5" did reach the cause, so those numbers stay in.
+_NUM = re.compile(r"0x[0-9a-fA-F]+|\b\d+(?:\.\d+)?\s*(?:ms|s|sec|seconds)\b|\bline \d+|:\d+(?::\d+)?\b|\bpid \d+")
 
 REPEAT_NOTE = ("[meshpool] This check failed the same way as before your last change, so that change did not fix it. "
                "Before editing again: reread the full error, list the causes you have ruled out, and test a "

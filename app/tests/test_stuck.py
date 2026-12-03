@@ -78,7 +78,8 @@ def _bash(i, cmd):
 
 def _write(i, n):
     return {"content": "", "tool_calls": [{"id": f"w{i}", "type": "function", "function": {
-        "name": "write_file", "arguments": json.dumps({"path": "a.py", "content": f"def f():\n    return {n}\n"})}}]}
+        "name": "write_file", "arguments": json.dumps({"path": "a.py",       # an edit that misses the cause: f()
+                                                       "content": f"def f():\n    return 1  # try {n}\n"})}}]}
 
 
 RUN = "python3 -m pytest -q -p no:cacheprovider tests"
@@ -140,3 +141,8 @@ def test_three_repeats_switch_the_model_for_the_rest_of_the_turn_only(tmp_path, 
     assert any(e.get("type") == "status" and "switching to big-model-x" in e.get("text", "") for e in events)
     a.send("thanks")
     assert a.bodies[-1]["model"] == models[0]
+
+
+def test_a_changed_assertion_value_is_a_different_failure():
+    """The change reached the cause when 'assert 1 == 99' became 'assert 2 == 99': not 'the same way'."""
+    assert ST.failure_sig("pytest", PYTEST_A) != ST.failure_sig("pytest", PYTEST_A.replace("assert 1 ==", "assert 2 =="))
