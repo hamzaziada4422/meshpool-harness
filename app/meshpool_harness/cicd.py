@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -85,6 +86,53 @@ def _default_base(root) -> str:
     return ""
 
 
+_COMMITS_HERE = re.compile(r"(?:^|[\s;&|(])git\b[^;&|\n]*?\bcommit\b")
+
+
+def snapshot(root) -> str:
+    """A commit object of the folder as it is now (HEAD plus staged, unstaged and new files git does not ignore), made
+    with a throwaway index so the user's index, files and branches stay as they are. The same code always gives the
+    same hash (fixed author and dates). "" when nothing differs from HEAD or git cannot do it."""
+    code, top = _git(root, "rev-parse", "--show-toplevel")
+    if code != 0 or not top:
+        return ""
+    has_head = _git(top, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0
+    fd, idx = tempfile.mkstemp(prefix="mh-ocr-index-")
+    os.close(fd)
+    os.unlink(idx)                                    # git makes the index itself
+    env = {**os.environ, "GIT_INDEX_FILE": idx, "GIT_AUTHOR_NAME": "meshpool", "GIT_AUTHOR_EMAIL": "meshpool@local",
+           "GIT_COMMITTER_NAME": "meshpool", "GIT_COMMITTER_EMAIL": "meshpool@local",
+           "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z"}
+
+    def run(*a, stdin=None):
+        r = subprocess.run(["git", "-C", top, "-c", "core.fsmonitor=false", *a], capture_output=True, timeout=60,
+                           env=env, input=stdin)
+        return r.returncode, r.stdout.decode("utf-8", "replace").strip()
+    try:
+        code, real = _git(top, "rev-parse", "--git-path", "index")
+        real_p = Path(real) if Path(real).is_absolute() else Path(top) / real
+        if code == 0 and real and real_p.is_file():
+            shutil.copyfile(real_p, idx)              # a copy of the real index: staged work, and git's file cache
+        elif has_head and run("read-tree", "HEAD")[0] != 0:
+            return ""
+        if run("add", "-A")[0] != 0:
+            return ""
+        code, tree = run("write-tree")
+        if code != 0 or not tree:
+            return ""
+        if has_head and _git(top, "rev-parse", "HEAD^{tree}")[1] == tree:
+            return ""                                 # nothing uncommitted
+        code, sha = run("commit-tree", tree, *(("-p", "HEAD") if has_head else ()), stdin=b"meshpool review snapshot")
+        return sha if code == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    finally:
+        try:
+            os.unlink(idx)
+        except OSError:
+            pass
+
+
 def review_range(root, cmd: str, kind: str) -> dict:
     """What to review before this step: {"from": ref} for commits not yet on the base, {"workspace": True} for
     uncommitted work (a deploy ships the folder), or {} when there is nothing new."""
@@ -100,12 +148,16 @@ def review_range(root, cmd: str, kind: str) -> dict:
         code, up = _git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
         base = up if code == 0 and up and kind != "pr" else ""
     base = base or _default_base(root)
-    if base and _git(root, "rev-list", "--count", f"{base}..HEAD")[1] not in ("", "0"):
-        return {"from": base}
+    # `git add . && git commit -m x && git push`: what goes out is committed by the command itself, so it is still
+    # uncommitted now. Review a snapshot of the folder as that commit will be.
+    snap = snapshot(root) if kind in ("push", "pr") and _COMMITS_HERE.search(cmd) else ""
+    head = snap or "HEAD"
+    if base and _git(root, "rev-list", "--count", f"{base}..{head}")[1] not in ("", "0"):
+        return {"from": base, "to": snap} if snap else {"from": base}
     if kind == "deploy" and _git(root, "status", "--porcelain")[1]:
         return {"workspace": True}
-    if not base and _git(root, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0:
-        return {"commit": "HEAD"}                     # no base to compare with: the newest commit
+    if not base and (snap or _git(root, "rev-parse", "--verify", "--quiet", "HEAD")[0] == 0):
+        return {"commit": head}                       # no base to compare with: the newest commit
     return {}
 
 
@@ -193,7 +245,7 @@ def run_review(root, rng: dict, base: str, key: str, model: str, timeout_s: floa
     if eff in ("low", "medium", "high"):
         cmd += ["--effort", eff]
     if rng.get("from"):
-        cmd += ["--from", rng["from"]]
+        cmd += ["--from", rng["from"]] + (["--to", rng["to"]] if rng.get("to") else [])
     elif rng.get("commit"):
         cmd += ["--commit", rng["commit"]]
     limit = timeout_s if timeout_s is not None else float(os.environ.get("MH_OCR_WAIT_MIN", "25") or 25) * 60
@@ -303,8 +355,25 @@ def _log_tail(text: str, n: int = 60) -> str:
     return "\n".join(keep[-n:])
 
 
+def has_workflows(root) -> bool:
+    """The repository has GitHub Actions workflow files: without any, a push starts nothing worth waiting for."""
+    code, top = _git(root, "rev-parse", "--show-toplevel")
+    wf = Path(top if code == 0 and top else str(root)) / ".github" / "workflows"
+    try:
+        return any(f.suffix in (".yml", ".yaml") for f in wf.iterdir() if f.is_file())
+    except OSError:
+        return False
+
+
+def _final(e: Exception) -> bool:
+    """A GitHub answer that waiting will not change: not signed in, no access, no such repository, rate limited."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code in (401, 403, 404, 410, 422)
+    return False
+
+
 def wait_for_runs(root, sha: str = "", since: float = 0.0, event: str = "", stop=None, emit=None, sleep=time.sleep,
-                  gh: GitHub | None = None, timeout_s: float | None = None, appear_s: float = 90.0) -> str:
+                  gh: GitHub | None = None, timeout_s: float | None = None, appear_s: float = 60.0) -> str:
     """Wait for the GitHub Actions runs on `sha` (or, with `event`, those of that event created after `since`) to end,
     and say how each went; a failed one with its failed jobs, steps and log ends. "" when the repository is not on
     GitHub or GitHub cannot be reached at all."""
@@ -320,15 +389,20 @@ def wait_for_runs(root, sha: str = "", since: float = 0.0, event: str = "", stop
         q += f"&event={event}&created=%3E%3D" + urllib.parse.quote(time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                                                                    time.gmtime(since - 5)))
     runs: list = []
+    errors = 0
     while True:
         if stop and stop():
             return "[meshpool] Stopped waiting for GitHub Actions."
         try:
             runs = (gh.get(q) or {}).get("workflow_runs") or []
-        except Exception as e:  # noqa: BLE001 - a network blip: try again until the wait ends
-            if time.time() - t0 > limit:
-                return f"[meshpool] Could not read GitHub Actions for {slug}: {e}"
-            runs = runs or []
+            errors = 0
+        except Exception as e:  # noqa: BLE001 - a network blip: try again, a few times
+            errors += 1
+            if _final(e) or errors >= 5 or time.time() - t0 > limit:
+                return (f"[meshpool] Could not read GitHub Actions for {slug} ({e}), so this did not wait for the "
+                        "runs. Sign in with `gh auth login` or set GH_TOKEN to let meshpool wait for them.")
+            sleep(min(delay, 15.0))
+            continue
         waited = time.time() - t0
         if not runs and waited > appear_s:
             return (f"[meshpool] GitHub Actions: no workflow run started for {sha[:10] or 'this'} on {slug} within "
@@ -379,7 +453,7 @@ def wait_for_runs(root, sha: str = "", since: float = 0.0, event: str = "", stop
 
 def ci_wait_after(root, cmd: str, started: float, stop=None, emit=None) -> str:
     """After a CI-starting command succeeded: wait for the runs it started and say how they went ("" to add nothing)."""
-    if os.environ.get("MH_CI_WAIT", "1") == "0" or not starts_ci(cmd):
+    if os.environ.get("MH_CI_WAIT", "1") == "0" or not starts_ci(cmd) or not has_workflows(root):
         return ""
     if re.search(r"(?:^|[\s;&|(])gh\s+workflow\s+run\b", cmd):
         return wait_for_runs(root, since=started, event="workflow_dispatch", stop=stop, emit=emit)

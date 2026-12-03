@@ -278,6 +278,71 @@ def test_not_github_means_no_wait(repo):
     assert CI.wait_for_runs(repo, sha="abc", gh=FakeGH([[]])) == ""
 
 
+def test_a_push_that_commits_first_is_reviewed_as_it_will_be_pushed(repo, monkeypatch):
+    """`git add . && git commit -m x && git push`: the change is still uncommitted when the review runs, and it must be
+    reviewed anyway, without touching the user's index or files."""
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    cmd = "git add . && git commit -m 'more' && git push origin main"
+    assert CI.review_range(repo, "git push origin main", "push") == {}          # nothing committed: nothing to push
+    (repo / "src" / "a.py").write_text("x = 2\n")
+    (repo / "src" / "new.py").write_text("y = 1\n")
+    (repo / ".env").write_text("SECRET=1")                                       # ignored: never in the snapshot
+    git(repo, "add", "src/a.py")
+    before = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True).stdout
+    rng = CI.review_range(repo, cmd, "push")
+    assert rng["from"] == "origin/main" and rng["to"]
+    files = subprocess.run(["git", "-C", str(repo), "diff", "--name-only", "origin/main", rng["to"]],
+                           capture_output=True, text=True).stdout.split()
+    assert files == ["src/a.py", "src/new.py"]
+    after = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True).stdout
+    assert after == before                                                      # the user's index is as it was
+    assert CI.review_range(repo, cmd, "push") == rng                            # the same code, the same snapshot
+    assert CI.tree_key(repo, rng) == CI.tree_key(repo, CI.review_range(repo, cmd, "push"))
+    seen = []
+
+    class P:
+        def __init__(self, argv, **kw):
+            seen.append(argv)
+            out = argv[argv.index("--output") + 1]
+            Path(out).write_text(json.dumps({"status": "complete", "comments": []}))
+            self.returncode, self.stderr = 0, None
+
+        def poll(self):
+            return 0
+    monkeypatch.setenv("MH_OCR_BIN", "ocr")
+    assert CI.run_review(repo, rng, "https://x/v1", "k", "m", popen=P)["ok"]
+    assert seen[0][-4:] == ["--from", "origin/main", "--to", rng["to"]]
+
+
+def test_no_workflows_or_no_access_means_no_long_wait(repo):
+    """A repository with no workflow files starts nothing, and a GitHub that says no access will not change its mind:
+    neither may hold the agent for minutes."""
+    import urllib.error
+    git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+    assert not CI.has_workflows(repo) and CI.ci_wait_after(repo, "git push origin main", 0) == ""
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
+    assert CI.has_workflows(repo / "src")                                # from a subfolder of the repository too
+
+    class NoAccess:
+        n = 0
+
+        def get(self, path, raw=False):
+            self.n += 1
+            raise urllib.error.HTTPError("https://api.github.com/" + path, 404, "Not Found", {}, None)
+    gh, slept = NoAccess(), []
+    out = CI.wait_for_runs(repo, sha="abc", gh=gh, sleep=slept.append)
+    assert "Could not read GitHub Actions" in out and "gh auth login" in out and gh.n == 1 and not slept
+
+    class Flaky(FakeGH):
+        def get(self, path, raw=False):
+            self.n += 1
+            raise OSError("connection reset")
+    gh = Flaky([[]])
+    out = CI.wait_for_runs(repo, sha="abc", gh=gh, sleep=lambda s: None)
+    assert "Could not read GitHub Actions" in out and gh.n == 5             # a few tries, not 30 minutes of them
+
+
 def test_the_push_result_carries_the_ci_outcome(repo, monkeypatch):
     monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
     seen = []
