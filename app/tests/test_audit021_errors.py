@@ -141,8 +141,7 @@ def test_b2_agents_commands_and_rules_skip_bad_files(home, tmp_path):
     (home / "agents").mkdir()
     (home / "agents" / "._helper.md").write_bytes(APPLE_DOUBLE + b"---\nname: \x00\n---\n")
     (home / "agents" / "helper.md").write_text("---\nname: helper\ndescription: Helps.\n---\nYou help.\n")
-    defs = SA.definitions(tmp_path)                                   # the shipped ECC agents come along; ._helper.md does not
-    assert "helper" in defs and all(d["path"].split("/")[-1].startswith("ecc-") for n, d in defs.items() if n != "helper")
+    assert list(SA.definitions(tmp_path)) == ["helper"]
     (home / "commands").mkdir()
     (home / "commands" / "._review.md").write_bytes(APPLE_DOUBLE)
     (home / "commands" / "ship.md").write_text("Ship it.")

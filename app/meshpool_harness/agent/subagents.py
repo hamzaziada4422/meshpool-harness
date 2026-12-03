@@ -54,32 +54,43 @@ def folders(root) -> list[Path]:
 _NO_MODEL = {"inherit", "default", "sonnet", "opus", "haiku", "fast", "best", "auto"}   # Claude Code words: the chat's model
 
 
-def ensure_defaults() -> None:
-    """Offer each shipped sub-agent (defaults/agents/*.md, e.g. the ECC ones) once, by copying it into <home>/agents.
-    The names offered are remembered in agents/.defaults-installed, so one the user deleted or edited stays that way."""
-    import json
-    src, dst = C.APP / "defaults" / "agents", C.home() / "agents"
-    if not src.is_dir():
-        return
-    marker = dst / ".defaults-installed"
-    try:
-        done = set(json.loads(marker.read_text(encoding="utf-8"))) if marker.exists() else set()
-        new = [f for f in sorted(src.glob("*.md")) if f.name not in done]
-        if not new:
-            return
-        dst.mkdir(parents=True, exist_ok=True)
-        for f in new:
-            if not (dst / f.name).exists():
-                (dst / f.name).write_bytes(f.read_bytes())
-        marker.write_text(json.dumps(sorted(done | {f.name for f in new})), encoding="utf-8")
-    except (OSError, ValueError):
-        pass                                          # read-only folder or damaged marker: the next call tries again
+def shipped() -> list[Path]:
+    """The sub-agents Meshpool ships (defaults/agents/*.md, the ECC ones). None is active until the user adds them."""
+    src = C.APP / "defaults" / "agents"
+    return sorted(src.glob("*.md")) if src.is_dir() else []
+
+
+def add_shipped() -> list[str]:
+    """Copy the shipped sub-agents into <home>/agents. One the user already has under the same file name is kept."""
+    dst = C.home() / "agents"
+    dst.mkdir(parents=True, exist_ok=True)
+    out = []
+    for f in shipped():
+        if not (dst / f.name).exists():
+            (dst / f.name).write_bytes(f.read_bytes())
+        out.append(f.name)
+    return out
+
+
+def remove_shipped() -> list[str]:
+    """Remove the shipped sub-agents from <home>/agents, except any the user edited. Returns the names kept."""
+    kept = []
+    for f in shipped():
+        mine = C.home() / "agents" / f.name
+        try:
+            if mine.is_file():
+                if mine.read_bytes() == f.read_bytes():
+                    mine.unlink()
+                else:
+                    kept.append(f.name)
+        except OSError:
+            kept.append(f.name)
+    return kept
 
 
 def definitions(root) -> dict[str, dict]:
     """name -> {name, description, tools (None for all), model, prompt, path}."""
     from meshpool_harness import skills as SK
-    ensure_defaults()
     out: dict[str, dict] = {}
     for d in folders(root):
         try:
