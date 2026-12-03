@@ -555,6 +555,7 @@ def _npx_agent(h: dict, available: bool | None = None, **extra) -> dict:
 
 
 def load_all() -> list[dict]:
+    from meshpool_harness import providers as PV
     from meshpool_harness.harnesses import pi_rpc
     out = [dict(BUILTIN[0], available=True, builtin=True, **credentials("meshpool-code"))]
     if pi_rpc.available():
@@ -563,10 +564,13 @@ def load_all() -> list[dict]:
     if bh:
         out.append(dict(bh, available=True, builtin=True, **credentials("hermes")))
     out += [dict(b, available=True, builtin=True, **credentials(b["id"])) for b in BUILTIN[1:]]
-    out.append(_npx_agent(CODEX, signed_in=signed_in(CODEX["login"])))
+    codex = _npx_agent(CODEX, signed_in=signed_in(CODEX["login"]))
+    if not PV.chatgpt_shown():
+        codex.pop("login", None)                 # its ChatGPT sign-in is offered only when switched on (providers.signins_on)
+    out.append(codex)
     out.append(_npx_agent(OPENCODE))
     out.append(_npx_agent(OPENHANDS))
-    if shutil.which("claude"):                       # Claude Code is installed (and signed in by the user themselves)
+    if shutil.which("claude") and PV.signins_on():   # Claude Code is installed, and its sign-in is switched on
         out.append(_npx_agent(CLAUDE_AGENT, **claude_state()))
     out.insert(0, dict(AUTO, available=True, builtin=True, **credentials("meshpool-auto")))
     if folder().exists():

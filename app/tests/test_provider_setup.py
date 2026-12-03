@@ -310,6 +310,7 @@ def _fake_claude(home, status='{"loggedIn": true, "authMethod": "claude.ai", "em
 
 
 def test_claude_code_cli_detected_and_offered_as_agent(home, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")              # offered only when switched on
     assert PS.claude_code()["found"] is False
     from meshpool_harness import harnesses as HR
     assert "claude-agent" not in {h["id"] for h in HR.load_all()}
@@ -327,6 +328,7 @@ def test_claude_code_cli_detected_and_offered_as_agent(home, monkeypatch):
 
 
 def test_claude_code_use_refused_when_outdated_or_signed_out(home, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")              # offered only when switched on
     _fake_claude(home, version="2.1.231")
     r = PS.claude_code()
     assert r["found"] and not r["version_ok"] and "2.1.232" in r["note"]
@@ -344,6 +346,7 @@ def test_claude_code_use_refused_when_outdated_or_signed_out(home, monkeypatch):
 
 def test_claude_subscription_files_never_read(home, monkeypatch):
     """Nothing under ~/.claude is opened: the state comes from `claude auth status --json` only."""
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")              # offered only when switched on
     import builtins
     import io
     import os

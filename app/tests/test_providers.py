@@ -138,13 +138,45 @@ def test_the_threads_model_decides_codex_credentials(home):
     assert HR.credentials("pi", "chatgpt:gpt-6.1-sol")["provider"] == "chatgpt"   # through the local relay
 
 
-def test_model_groups_cover_every_provider(home):
+def test_model_groups_cover_every_provider(home, monkeypatch):
     from meshpool_harness import providers as PV
     sign_in(home, "chatgpt")
     C.write({"MESHPOOL_API_KEY": "mk-123456789"})
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")
     g = {x["id"]: x for x in PV.groups([{"id": "deepseek-v4.1-flash"}], "")}
     assert list(g) == ["key", "chatgpt"]
     assert g["key"]["ready"] and g["chatgpt"]["ready"] and g["chatgpt"]["models"][0]["id"] == "chatgpt:m1"
+
+
+def test_subscription_sign_ins_are_off_by_default(home, monkeypatch):
+    """Decision of 3 Dec 2026: setup, Settings, the model picker and the Agents page offer the meshpool key only. The
+    ChatGPT and Claude Code sign-ins stay in the code behind MESHPOOL_SIGNINS=1."""
+    import shutil
+
+    from meshpool_harness import provider_setup as PS
+    from meshpool_harness import providers as PV
+    monkeypatch.delenv("MESHPOOL_SIGNINS", raising=False)
+    monkeypatch.delenv("MH_PROVIDER", raising=False)
+    sign_in(home, "chatgpt")                                        # even with a Codex sign-in on this computer
+    C.write({"MESHPOOL_API_KEY": "mk-123456789"})
+    monkeypatch.setattr(shutil, "which", lambda n, *a, **k: "/usr/local/bin/" + n)   # and Claude Code installed
+    assert not PV.signins_on() and not PV.chatgpt_shown()
+    assert [g["id"] for g in PV.groups([{"id": "deepseek-v4.1-flash"}], "")] == ["key"]
+    assert not {"chatgpt", "claude_code"} & {r["kind"] for r in PS.logins()}
+    rows = {h["id"]: h for h in HR.load_all()}
+    assert "claude-agent" not in rows and "login" not in rows["codex"]
+    C.write({"MESHPOOL_SIGNINS": "1"})                             # switched back on from the settings file
+    assert PV.signins_on() and "chatgpt" in [g["id"] for g in PV.groups([], "")]
+    assert "login" in {h["id"]: h for h in HR.load_all()}["codex"]
+
+
+def test_a_setup_already_on_chatgpt_keeps_it(home, monkeypatch):
+    from meshpool_harness import providers as PV
+    monkeypatch.delenv("MESHPOOL_SIGNINS", raising=False)
+    sign_in(home, "chatgpt")
+    HR.use_provider("chatgpt")
+    assert not PV.signins_on() and PV.chatgpt_shown()
+    assert "chatgpt" in [g["id"] for g in PV.groups([], "")]
 
 
 def test_settings_have_no_claude_or_gemini_keys():
@@ -152,7 +184,7 @@ def test_settings_have_no_claude_or_gemini_keys():
     assert not {"ANTHROPIC_API_KEY", "GEMINI_API_KEY"} & (keys | C.SECRET)
     assert set(HR.PROVIDER_NAMES) == {"meshpool", "custom", "chatgpt"} and HR.LOGINS == {"chatgpt": "codex"}
     with pytest.raises(ValueError):
-        HR.login("claude")
+        HR.login("gemini")                        # "claude" is Claude Code's own sign-in (docs/PROVIDERS.md)
 
 
 def test_chatgpt_signup_makes_a_chatgpt_model_the_default(home):

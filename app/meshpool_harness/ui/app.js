@@ -1097,13 +1097,13 @@ function modelPop(anchor) {
   const own = S.cur && h.models !== "meshpool" ? (S.cur.view?.harness_models || []) : [];   // models a running agent offers itself
   // First choose where the model runs (a tab per provider), then the model.
   const keyName = (M.groups || []).find(g => g.id === "key")?.name || "meshpool";
-  const TABS = [["key", keyName, ["key"]], ["chatgpt", "ChatGPT", ["chatgpt"]]];
+  const TABS = [["key", keyName, ["key"]], ["chatgpt", "ChatGPT", ["chatgpt"]]].filter(t => t[0] === "key" || (M.groups || []).some(g => t[2].includes(g.id)));
   let tab = (TABS.find(t => t[2].includes(provOf(c.model))) || TABS[0])[0];
   const tabBtn = ([id, name, gs]) => { const on = (M.groups || []).some(g => gs.includes(g.id) && g.ready); return `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}" style="flex:1;padding:8px 4px;border-radius:var(--r-s);border:1px solid ${id === tab ? "var(--pool)" : "var(--line)"};background:${id === tab ? "var(--pool-soft)" : "transparent"};color:var(--ink);font:inherit;font-size:13px;cursor:pointer">${esc(name)}${on ? "" : ` <span style="color:var(--ink-3)">· set up</span>`}</button>`; };
   const p = openPop(anchor, `<div class="ph"><div role="tablist" aria-label="Where the model runs" id="mtabs" style="display:flex;gap:4px;margin-bottom:4px"></div><input id="mq" placeholder="Search models" aria-label="Search models"></div><div class="pl" id="ml"></div>
     <div class="pf" style="display:flex;gap:4px"><button class="opt" id="mRefresh" style="flex:1">${ICON.refresh}<span class="ol">Refresh</span></button><button class="opt" id="mManage" style="flex:1">${ICON.gear}<span class="ol">Providers and keys</span></button></div>`, {width: 440});
   const draw = () => {
-    $("#mtabs").innerHTML = TABS.map(tabBtn).join("");
+    $("#mtabs").innerHTML = TABS.length > 1 ? TABS.map(tabBtn).join("") : "";
     $$("#mtabs [data-tab]").forEach(x => x.onclick = () => { tab = x.dataset.tab; draw(); $("#mq").focus(); });
     const shown = (TABS.find(t => t[0] === tab) || TABS[0])[2];
     const q = $("#mq").value.trim().toLowerCase();
@@ -3591,7 +3591,7 @@ async function renderSection(sec) {
   } else if (sec === "harnesses") {
     await loadHarnesses();
     const ex = S.hInfo.examples || [];
-    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}. meshpool Auto picks a good agent for each task. Each agent runs on the provider of the model you pick in the message box: your API key or your ChatGPT sign-in. Other agents can be added too.</p>
+    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}. meshpool Auto picks a good agent for each task. Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.</p>
       <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research. Hermes adds long-term memory for ongoing work."}</small></label>`).join("")}</div>
       <ul class="rows2">${S.harnesses.filter(h => !h.hidden).map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(h.description || "")}</small>${h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
       ${ex.length ? `<h3 style="font-size:16px;margin:16px 0 8px">Add one</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${ex.map(e => `<button class="btn" data-ex="${esc(e.id)}">${esc(e.name)}</button>`).join("")}</div>` : ""}
@@ -3734,6 +3734,10 @@ const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on
   ["custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
+// Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
+// sign-ins are switched on (MESHPOOL_SIGNINS=1) or this setup already uses them (providers.signins_on).
+const onbProviders = () => PROVIDERS.filter(([id]) => id === "meshpool" || id === S.settings?.provider
+  || (S.settings?.signins && (id !== "chatgpt" || !chatgptSignInGone())));
 // meshpool's own pages: a new user signs up for a key, an accepted key is topped up after signing in, and the prices.
 const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";
 function showOnboarding() {
@@ -3742,8 +3746,8 @@ function showOnboarding() {
   const o = document.createElement("div"); o.className = "onb"; o.id = "onb";
   o.innerHTML = `<div class="onb-card" id="onbKey"><div class="onb-body">
     <img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(1)}<h1>Choose what meshpool runs on</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
-    <div class="scope prov" role="radiogroup" aria-label="What meshpool runs on">${PROVIDERS.filter(p => p[0] !== "chatgpt" || !chatgptSignInGone()).map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
+    ${onbSteps(1)}<h1>${onbProviders().length > 1 ? "Choose what meshpool runs on" : "Connect your meshpool account"}</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
+    <div class="scope prov" role="radiogroup" aria-label="What meshpool runs on"${onbProviders().length > 1 ? "" : " hidden"}>${onbProviders().map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
     <div id="oKeyBox">
       <p class="credit" id="oCredit">No key yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">Sign up at meshpool.ai</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
       <label class="field" id="oBaseF" style="max-width:none" hidden><span>Provider address (base URL)</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>

@@ -639,7 +639,10 @@ def env_keys() -> list[dict]:
 
 
 def logins() -> list[dict]:
-    return [chatgpt_login(), claude_code(), *env_keys()]
+    """The sign-ins Settings lists. ChatGPT and Claude Code are listed only when they are switched on
+    (providers.signins_on); otherwise only API keys found in the environment."""
+    subs = [chatgpt_login(), claude_code()] if PV.signins_on() else ([chatgpt_login()] if PV.chatgpt_shown() else [])
+    return [*subs, *env_keys()]
 
 
 def use(kind: str, **kw) -> dict:

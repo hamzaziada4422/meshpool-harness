@@ -190,7 +190,8 @@ def get_settings() -> dict:
             "native": NATIVE[0], "platform": sys.platform, "shells": W.shells(), "terminal": PT.info(), "user_home": str(Path.home()),
             "has_key": bool(PV.key()), "key_name": PV.key_name(),
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
-            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()}, "storage_notice": _storage_notice()}
+            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
+            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice()}
 
 
 def _storage_notice():

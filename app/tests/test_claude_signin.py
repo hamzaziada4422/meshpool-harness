@@ -16,6 +16,12 @@ from meshpool_harness.core import claude_signin as CS
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the fake claude is a shell script")
 
+
+@pytest.fixture(autouse=True)
+def _signins_on(monkeypatch):
+    """The Claude Code sign-in is offered only when switched on (providers.signins_on); these tests switch it on."""
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")
+
 SIGNED_IN = {"loggedIn": True, "authMethod": "claude.ai", "email": "me@example.com", "subscriptionType": "max",
              "orgId": "org-1", "orgName": "Me", "apiProvider": "firstParty", "configDirectory": "/secret/place"}
 

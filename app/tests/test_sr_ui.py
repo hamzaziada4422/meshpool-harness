@@ -119,6 +119,28 @@ def test_model_service_down_is_one_line_and_the_status_says_so(page):  # noqa: F
 
 
 # ---------------------------------------------------------------------------------------------------- SR-10
+def test_setup_and_model_picker_offer_the_meshpool_key_only(app):  # noqa: F811
+    """Decision of 3 Dec 2026: with the sign-ins off (the default), onboarding asks for the meshpool key only and the
+    model picker has no ChatGPT tab, even when the agent list says Codex could sign in."""
+    with sync_api.sync_playwright() as pw:
+        b = _launch(pw)
+        pg = b.new_page(viewport={"width": 1280, "height": 860})
+        pg.add_init_script("try { localStorage.setItem('mp_permsAsked', '1'); } catch (e) {}")
+        pg.goto(app["base"] + "/")
+        pg.wait_for_selector("#newThread", timeout=30000)
+        assert pg.evaluate("() => [S.settings.signins, S.settings.chatgpt_shown]") == [False, False]
+        pg.evaluate("() => showOnboarding()")
+        pg.wait_for_selector("#oKey")
+        assert pg.eval_on_selector_all("[data-prov]", "xs => xs.map(x => x.dataset.prov)") == ["meshpool"]
+        assert pg.is_hidden(".scope.prov") and "Connect your meshpool account" in pg.inner_text("#onbKey h1")
+        assert "Sign up at meshpool.ai" in pg.inner_text("#oCredit")
+        pg.evaluate("() => { $('#onb').remove(); modelPop($('#mPill')); }")
+        pg.wait_for_selector("#ml")
+        assert pg.eval_on_selector_all("#mtabs [data-tab]", "xs => xs.length") == 0
+        assert "ChatGPT" not in pg.inner_text("#ml")
+        b.close()
+
+
 def test_onboarding_stops_the_chatgpt_sign_in_when_another_option_is_picked(app):  # noqa: F811
     """SR-10: a ChatGPT sign-in started in onboarding kept running after the user picked an API key instead."""
     with sync_api.sync_playwright() as pw:
@@ -135,6 +157,11 @@ def test_onboarding_stops_the_chatgpt_sign_in_when_another_option_is_picked(app)
                     h.update(available=True, signed_in=False, unsupported="")
             route.fulfill(response=r, json=d)
         pg.route(re.compile(r".*/api/harnesses(\?.*)?$"), harnesses)
+
+        def signins_on(route):                     # the sign-ins are offered only when switched on (MESHPOOL_SIGNINS=1)
+            r = route.fetch()
+            route.fulfill(response=r, json=dict(r.json(), signins=True, chatgpt_shown=True))
+        pg.route(re.compile(r".*/api/settings$"), signins_on)
         pg.route(re.compile(r".*/api/harness-login$"),
                  lambda r: (starts.append(1), r.fulfill(json={"ok": True, "message": "Your browser opens."}))[1])
         pg.route(re.compile(r".*/api/harness-login/stop$"), lambda r: (stops.append(1), r.fulfill(json={"ok": True}))[1])

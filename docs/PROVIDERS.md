@@ -34,6 +34,8 @@ Sign-up asks for one provider, and that provider sets the defaults. You can conn
 
 There is no Claude or Gemini provider: their makers' terms let a subscription sign-in run only their own agents, so the providers above stay the ones every agent can use. The one exception is the Claude Code agent, which can run on your own Claude plan; see the next section. It is not a provider and has no tab in the model picker.
 
+**The sign-ins are off by default.** Decision of 3 Dec 2026: setup (first run and `meshpool setup`), Settings, the model picker and the Agents page offer the Meshpool API key only. The ChatGPT subscription, the Codex agent's ChatGPT sign-in and the Claude Code agent below stay in the code and come back when `MESHPOOL_SIGNINS=1` is set in the environment or in the settings file (`providers.signins_on`). A setup that already runs on a ChatGPT sign-in keeps its ChatGPT models (`providers.chatgpt_shown`), and one on another API key keeps that choice in setup. Settings, Models and providers still takes any OpenAI-compatible key.
+
 ## Claude Code sign-in
 
 Decision of 3 Dec 2026, by the maintainer, who accepted the risk below. It reverses the earlier rule that Meshpool does not support Claude accounts, for one agent only.

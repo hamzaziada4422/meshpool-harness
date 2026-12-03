@@ -35,7 +35,7 @@ from meshpool_harness.agent.tui_render import Style
 COMMANDS = [
     ("help", "", "show the commands"),
     ("model", "[id]", "pick the model"),
-    ("login", "", "sign in: meshpool key, another provider, or ChatGPT"),
+    ("login", "", "sign in: meshpool key or another provider"),
     ("clear", "", "start a new conversation in this folder"),
     ("compact", "[what to keep]", "summarize earlier steps to free context; say what to keep in full"),
     ("grade", "", "have an independent reviewer check the last piece of work"),
@@ -2015,7 +2015,9 @@ class Session(SharedCommands):
         from meshpool_harness import provider_setup as PS
         from meshpool_harness import providers as PV
         t, st = self.term, self.term.st
-        kinds = ["meshpool API key", "Another provider (OpenAI-compatible URL and key)", "ChatGPT subscription"]
+        kinds = ["meshpool API key", "Another provider (OpenAI-compatible URL and key)"]
+        if PV.signins_on():                   # the ChatGPT sign-in is offered only when switched on (MESHPOOL_SIGNINS=1)
+            kinds.append("ChatGPT subscription")
         i = t.choose("Sign in", [], kinds)
         if i is None:
             return

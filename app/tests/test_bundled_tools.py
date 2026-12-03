@@ -256,6 +256,7 @@ def test_claude_code_ships_in_the_packaged_app_on_its_own_npx(app, monkeypatch):
     """Decision of 3 Dec 2026 (docs/PROVIDERS.md, Claude Code sign-in): the packaged app offers Claude Code. Its adapter
     starts with the app's own npx, never a system one; `claude` is the user's own. Auto never picks it."""
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")                    # offered only when switched on (providers.signins_on)
     assert "claude-agent" not in harnesses.NOT_SHIPPED and "claude-agent" in harnesses.FIRST_USE
     assert "Node.js that comes with meshpool" in harnesses.unsupported("claude-agent")     # no bundled npx yet
     npx = _file(app.parent / "node" / "bin" / "npx")
