@@ -104,7 +104,7 @@ def test_mh_profile_c171_reaches_a_chat_routed_on_its_first_message(tmp_path, mo
     _script(a, [{"role": "assistant", "content": "Done."}])
     a.send("Fix the off-by-one bug in pager.py")
     assert a.route is not None and a.route.profile == "c171" and a._c171()
-    assert [t["function"]["name"] for t in a.bodies[0]["tools"]] == ["exec_command"]
+    assert [t["function"]["name"] for t in a.bodies[0]["tools"]] == ["exec_command", "write_stdin"]   # sessions: on
 
 
 def test_other_profiles_are_unchanged(tmp_path, monkeypatch):
@@ -226,6 +226,7 @@ def test_exec_command_runs_in_workdir_with_scratch_tmpdir_and_the_users_python(t
     done = a.ws.exec_command("sleep 2; echo finished", yield_time_ms=1000)   # a short yield is not a time limit
     assert "Process exited with code 0" in done and "finished" in done
     monkeypatch.setenv("MH_EXEC_MIN_S", "0")                                 # a yield above the floor still is
+    monkeypatch.setenv("MH_EXEC_SESSIONS", "0")                              # (with sessions it keeps running instead)
     slow = a.ws.exec_command("sleep 5", yield_time_ms=1000)
     assert "Process exited with code 124" in slow and "timed out after 1s" in slow
     assert a.ws.commands[0]["cmd"].startswith("pwd;")                      # in the command log like bash and shell
@@ -321,8 +322,8 @@ def test_scripted_turn_writes_with_a_heredoc_and_undo_restores(tmp_path):
     out = _outs(a)[0]
     assert re.match(r"Chunk ID: [0-9a-f]{6}\nWall time: \d+\.\d{4} seconds\nProcess exited with code 0\n"
                     r"Original token count: 0\nOutput:\n\Z", out)
-    for body in a.bodies:                                     # every request: exactly Codex 0.171's one tool
-        assert [t["function"]["name"] for t in body["tools"]] == ["exec_command"]
+    for body in a.bodies:                                     # every request: Codex 0.171's two tools (sessions on)
+        assert [t["function"]["name"] for t in body["tools"]] == ["exec_command", "write_stdin"]
     first = a.bodies[0]["messages"]
     assert [m["role"] for m in first] == ["system", "user", "user"]
     assert first[0]["content"] == core._c171_prompt()
