@@ -28,7 +28,7 @@ MODE_INFO = {
 # steps"). The names are MODE_INFO's; a test keeps the two together.
 MODE_FOOTER = {"ask": "runs in this folder, asks before risky steps",
                "edits": "edits and local commits run without asking",
-               "auto": "asks only before deletes that cannot be undone"}
+               "auto": "asks only before permanent deletes"}
 
 # Keys the web app shows and edits, in display order. (key, label, default, help)
 FIELDS = [

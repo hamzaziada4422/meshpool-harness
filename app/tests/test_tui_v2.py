@@ -31,7 +31,7 @@ def test_startup_header_notices_box_and_footer():
     assert "~/projects/demo" in text
     assert "1 more notice hidden" in text
     assert 'Try "fix the failing test in tests/"' in text
-    assert "Full access: asks only before destructive steps (shift+tab to cycle) · 2 background agents" in text
+    assert "Full access: asks only before permanent deletes (shift+tab to cycle) · 2 background agents" in text
     assert "Not logged in · Run /login · ✔ Update installed · Restart to update" in text
     lines = scr.lines()
     rules = [i for i, ln in enumerate(lines) if ln == "─" * S.COLS]
