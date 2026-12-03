@@ -2490,7 +2490,12 @@ class Workspace:
             return exec_result(out if out.endswith("\n") else out + "\n", code, time.time() - t0, max_output_tokens)
         secs = None
         if isinstance(yield_time_ms, (int, float)) and not isinstance(yield_time_ms, bool):
-            secs = max(1, -(-int(max(250, yield_time_ms)) // 1000))
+            # In Codex a command still running at yield_time_ms keeps running and the model polls it; here there is no
+            # session to come back to, so a short yield is not a time limit: it killed `npm ci`, a full test suite or
+            # `docker build` after 10 s, and the model retried them. Only a longer one raises the usual limit.
+            want = -(-int(max(250, yield_time_ms)) // 1000)
+            floor = int(os.environ.get("MH_EXEC_MIN_S", "180") or 180)
+            secs = want if want > floor else None
         text, code = self._run(cmd, secs, "bash", raw=True, cwd=cwd, login=login is not False)
         out = text.split("\n", 1)[1] if text.startswith("[exit ") and "\n" in text else text
         return exec_result(pre + out, code, time.time() - t0, max_output_tokens)

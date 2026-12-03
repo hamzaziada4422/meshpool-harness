@@ -12,8 +12,11 @@ def test_always_on_a_destructive_command_is_this_once_only(tmp_path):
     def approve(kind, title, detail, scope=""):
         asked.append(scope)
         return "always", ""
+    for d in ("data", "other", "third"):                                 # the user's own files, outside git and Undo
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "f.txt").write_text("x")
     a = Agent(str(tmp_path), mode="auto", approve=approve)
-    assert a._permit("bash", {"command": "rm -rf build"})[0] is True
+    assert a._permit("bash", {"command": "rm -rf data"})[0] is True
     assert asked == ["once"]                                          # the card offers no chat grant
     assert a._permit("bash", {"command": "rm -rf other"})[0] is True and len(asked) == 2   # asked again
     a.always.add("outside-bash")                                      # a grant saved by an older version

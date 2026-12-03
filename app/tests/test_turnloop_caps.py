@@ -1,4 +1,4 @@
-"""S-08 / H-07 / G-04: a turn cannot run away. Default step cap 200 (MH_MAX_STEPS, read per turn), an outer breaker for a
+"""S-08 / H-07 / G-04: a turn cannot run away. No default step cap (MH_MAX_STEPS sets one, read per turn), an outer breaker for a
 model that repeats itself, tools-off steps that still ask for tools, greedy sampling only for deepseek. The model is a
 script: no network."""
 import json
@@ -111,12 +111,12 @@ def test_tools_off_step_calls_are_not_run(tmp_path):
     _valid(a)
 
 
-def test_default_step_cap_bounds_requests(tmp_path):
-    a = _agent(tmp_path, lambda n, body: _bash(n, f"touch f{n}.txt"))     # progress every step, never stops
-    a.send("go")
-    assert len(a.bodies) == 200
-    errs = _errors(a)
-    assert len(errs) == 1 and "200 steps" in errs[0]["text"] and "Max steps per reply" in errs[0]["text"]
+def test_no_default_step_cap_a_long_task_runs_to_the_end(tmp_path):
+    # owner, Dec 2026: the old 200-step default stopped long tasks half way; a task that keeps progressing now runs on
+    a = _agent(tmp_path, lambda n, body: {"content": "done"} if n >= 260 else _bash(n, f"touch f{n}.txt"))
+    out = a.send("go")
+    assert out == "done" and len(a.bodies) == 261
+    assert not _errors(a)
     _valid(a)
 
 
@@ -170,11 +170,11 @@ def test_max_steps_is_a_setting(tmp_path):
     from meshpool_harness import config as C
     from meshpool_harness.ui import server as S
     row = next(f for f in C.FIELDS if f[0] == "MH_MAX_STEPS")
-    assert row[1] == "Max steps per reply" and row[2] == "200"
+    assert row[1] == "Max steps per reply" and row[2] == "0"
     shown = {f["key"]: f for f in S.get_settings()["fields"]}["MH_MAX_STEPS"]
-    assert shown["default"] == "200"
+    assert shown["default"] == "0"
     out = S.save_settings({"values": {"MH_MAX_STEPS": "50"}})
     assert {f["key"]: f for f in out["fields"]}["MH_MAX_STEPS"]["value"] == "50"
     assert Agent(str(tmp_path), mode="auto")._step_cap() == 50
     S.save_settings({"values": {"MH_MAX_STEPS": ""}})
-    assert Agent(str(tmp_path), mode="auto")._step_cap() == 200
+    assert Agent(str(tmp_path), mode="auto")._step_cap() == 0

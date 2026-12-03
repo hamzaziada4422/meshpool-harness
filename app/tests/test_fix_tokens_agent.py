@@ -167,7 +167,8 @@ def test_repeat_window_switch_catches_alternation_and_spares_progress(tmp_path, 
     assert len(runs) == 8
 
 
-def test_a_long_run_without_progress_ends_with_a_best_effort_answer(tmp_path):
+def test_a_long_run_without_progress_ends_with_a_best_effort_answer(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_TURN_EXPLORE_OK", "0")    # the old rule: any 36 steps without a changed file
     a = _agent(tmp_path)
     g = {"hist": [], "doom_at": -10, "seen": set(), "edits": a.ws.edits, "edits0": a.ws.edits, "last": 0}
     note = ""
@@ -177,6 +178,25 @@ def test_a_long_run_without_progress_ends_with_a_best_effort_answer(tmp_path):
             break
     assert g.get("hard_wrap") and "Do not call another tool" in note
     assert step == 36                                 # not before 36 steps without a changed file
+
+
+def test_a_long_exploration_is_not_cut_but_going_in_circles_is(tmp_path):
+    """Owner, Dec 2026: a long task reading its way through a codebase had its tools cut at step 36. New calls each
+    step are exploring: never cut. The same calls again and again (np_x, counted by _track_progress) still are."""
+    a = _agent(tmp_path)
+    g = {"hist": [], "doom_at": -10, "seen": set(), "edits": a.ws.edits, "edits0": a.ws.edits, "last": 0}
+    for step in range(1, 80):
+        calls = [{"function": {"name": "read_file", "arguments": f'{{"path": "f{step}.py"}}'}}]
+        a._track_progress(calls, ["text"], g)
+        a._v3_notes(step, calls, g)
+    assert not g.get("hard_wrap")
+    for step in range(80, 130):
+        calls = [{"function": {"name": "read_file", "arguments": f'{{"path": "f{step % 2}.py"}}'}}]
+        a._track_progress(calls, ["text"], g)
+        a._v3_notes(step, calls, g)
+        if g.get("hard_wrap"):
+            break
+    assert g.get("hard_wrap")
 
 
 def test_chat_lane_carries_fewer_tools_and_keeps_the_full_set_once_a_task_comes(tmp_path):
@@ -923,18 +943,20 @@ def test_a_long_stalled_turn_is_told_to_converge_then_wrapped_but_progress_is_ne
     import time as _t
     a = _agent(tmp_path)
     now = _t.time()
-    g = {"t0": now - 200, "np": 3}
+    # exploring (every step a new call) is never told to converge: a long task reading its way through a codebase
+    assert a._budget_escalation({"t0": now - 3000, "np": 40, "np_x": 0}, {"out": 99999}) == ""
+    g = {"t0": now - 200, "np": 3, "np_x": 3}         # np_x: steps in a row that only repeated earlier calls
     turn = {"out": 1000}
     n1 = a._budget_escalation(g, turn)
     assert "Converge now" in n1 and a._budget_escalation(g, turn) == ""        # said once
-    g["np"] = 6
+    g["np"], g["np_x"] = 6, 6
     g["t0"] = now - 400
     assert "Tools are off now" in a._budget_escalation(g, turn) and g["hard_wrap"]
     # a turn that keeps making progress is never touched, however long or wordy it is
     g2 = {"t0": now - 3000, "np": 1}
     assert a._budget_escalation(g2, {"out": 99999}) == ""
     # output alone can trigger it too
-    g3 = {"t0": now, "np": 3}
+    g3 = {"t0": now, "np": 3, "np_x": 3}
     assert "Converge now" in a._budget_escalation(g3, {"out": 16000})
     monkeypatch.setenv("MH_TURN_STALL", "0")
     assert a._budget_escalation({"t0": now - 9999, "np": 99}, {"out": 99999}) == ""

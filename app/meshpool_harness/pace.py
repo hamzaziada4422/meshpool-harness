@@ -19,6 +19,12 @@ _MAKE = re.compile(r"\b(make|create|build|write|draft|generate|produce|prepare|d
                    r"change|update|add|remove|delete|rename|move|deploy|install|run|test|debug|commit|push|merge|"
                    r"migrate|convert|translate|summari[sz]e (this|the|my|these|that) (file|folder|doc|pdf|project))\b",
                    re.I)
+# Builds, CI and the machinery around code: "why is CI failing?" got the quick budget (3 rounds, 25 s, "do not change
+# files") and stopped before it read a log. These are never a 30-second answer.
+_WORK = re.compile(r"\b(ci|cd|ci/cd|pipelines?|workflows?|github actions|actions? runs?|builds?|deploy(?:s|ment)?|"
+                   r"releases?|docker(?:file)?|containers?|kubernetes|k8s|helm|terraform|lint(?:er|ing)?|compil(?:e|er|ing)|"
+                   r"npm|pnpm|yarn|pip|poetry|cargo|gradle|maven|makefile|webpack|vite|migrations?|stack ?trace|"
+                   r"traceback|exceptions?|crash(?:es|ing)?|segfault)\b", re.I)
 _FILES = re.compile(r"\.(docx?|xlsx?|pptx?|pdf|csv|json|py|js|ts|tsx|md|html|css|sql)\b|\b(document|report|deck|"
                     r"slides?|spreadsheet|workbook|presentation|memo|file|folder|script|code|repo|app|website|"
                     r"function|class|bug|tests?|charts?|graphs?|plots?|diagrams?)\b", re.I)
@@ -39,6 +45,23 @@ WRAP = ("[meshpool] Time is up for this quick request. Answer now with what you 
         "facts you looked up. Do not call more tools.")
 
 
+# A request only to look: "run the tests and tell me which fail" asks for a report. Under Full access the go-ahead
+# nudges read the closing "Want me to fix test_b?" as a stop and pushed the model on, and it edited the test in 2 of 3
+# live runs (owner, Dec 2026: auto mode must not do more than was asked).
+_CHANGE = re.compile(r"\b(fix(es|ing)?|implement|refactor|edit|change|update|add|remove|delete|rename|move|deploy|"
+                     r"install|commit|push|merge|migrate|convert|make|create|build|write|draft|generate|repair|patch|"
+                     r"resolve|solve|address|clean ?up|set ?up|upgrade|bump|go ahead|proceed|do it|carry on|continue|"
+                     r"finish|complete|get (it|this|them) (working|passing|green))\b", re.I)
+_LOOK = re.compile(r"\b(tell me|report|explain|describe|summari[sz]e|check|look (at|into)|list|show me|which|why|what|"
+                   r"investigate|diagnose|review|find out|audit|assess|analy[sz]e)\b", re.I)
+
+
+def report_only(text: str) -> bool:
+    """True when the request asks only to look, check, explain or report, with no word asking for a change."""
+    t = str(text or "").split(SEP)[0]
+    return bool(_LOOK.search(t)) and not _CHANGE.search(t)
+
+
 def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
     """quick, normal or deep. A turn under goal mode (agent/goal.py) is always deep work: it never gets the quick
     budget or the quick wrap, whatever its words."""
@@ -51,8 +74,10 @@ def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
         return "deep"
     if has_files or len(t) > 400 or t.count("\n") > 4:
         return "normal"
-    if _MAKE.search(t) and _FILES.search(t):
-        return "normal"                       # a deliverable or a change to the project: not a quick question
+    if _FILES.search(t) or _WORK.search(t):
+        return "normal"                       # about the project's code or files ("why does test_x.py fail?"): real
+                                              # work that the quick note's 3-step cut-off and "do not change files"
+                                              # stopped half way (owner, Dec 2026: long tasks cut short)
     from meshpool_harness import capabilities as CAP
     if CAP.needs(t):
         return "normal"                       # a PowerPoint, document, workbook or PDF: never a 30-second answer

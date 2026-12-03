@@ -21,14 +21,14 @@ MODE_INFO = {
                    "software or going outside the folder."),
     "edits": ("Accept edits", "File edits in this folder and local git commits never ask, sandbox or not. Commands "
                               "follow the same rules as Ask."),
-    "auto": ("Full access", "Edits files and runs commands without asking. Destructive commands (rm -r, git reset "
-                            "--hard, sudo) still ask."),
+    "auto": ("Full access", "Works on its own until the task is done. It stops only to ask you a question, or before "
+                            "deleting something Undo and git cannot bring back."),
 }
 # The same three modes in one short line each, for the terminal's footer ("Ask: runs in this folder, asks before risky
 # steps"). The names are MODE_INFO's; a test keeps the two together.
 MODE_FOOTER = {"ask": "runs in this folder, asks before risky steps",
                "edits": "edits and local commits run without asking",
-               "auto": "asks only before destructive steps"}
+               "auto": "asks only before permanent deletes"}
 
 # Keys the web app shows and edits, in display order. (key, label, default, help)
 FIELDS = [
@@ -81,8 +81,14 @@ FIELDS = [
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
     ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "A task stops when it reaches this. 0 means no limit. It "
      "needs a cost: the endpoint's own figure per request, or your prices (MH_PRICE_IN and MH_PRICE_OUT)."),
-    ("MH_MAX_STEPS", "Max steps per reply", "200", "The most tool steps the agent takes for one message. At the limit it "
-     "stops and keeps its work; send a message to continue. 0 means no limit."),
+    ("MH_MAX_STEPS", "Max steps per reply", "0", "The most tool steps the agent takes for one message. 0 (the default) "
+     "means no limit: a long task runs to the end. With a limit it stops there and keeps its work; send a message to "
+     "continue."),
+    ("MH_PRE_CI_REVIEW", "Code review before CI/CD", "1", "On: before a push, pull request, workflow run, release, "
+     "publish or deploy, Open Code Review checks the change on your model, and serious findings hold the step back "
+     "until they are fixed. Off: no review."),
+    ("MH_CI_WAIT", "Wait for GitHub Actions", "1", "On: after a push, pull request or workflow run, meshpool waits for "
+     "the GitHub Actions runs it started and gives the agent the results and the failed logs. Off: no wait."),
     ("MH_HOOKS", "Run hooks", "1", "On: commands in hooks.json run at set moments (yours, and a trusted folder's). "
      "Off: no hook runs."),
     ("MH_ONBOARDED", "Setup finished", "0", "Set when the first-run steps are done."),

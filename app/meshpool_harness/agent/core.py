@@ -691,6 +691,28 @@ def _lighten(messages: list) -> None:
 
 
 STOPPED_MARK = "(Stopped by the user before this reply was finished.)"
+# Full access (mode "auto"): the user left meshpool to run. Hidden after \u200b on each message in that mode, like
+# Claude Code's auto mode: work to the end, no check-ins; questions only when the agent truly cannot decide.
+AUTO_NOTE = ("\n\n\u200b[meshpool] Full access is on: the user wants this done without check-ins. Work on your own "
+             "until the task is complete. Do what was asked and no more: a request to look, check, explain or report "
+             "is not a request to change files. Do not stop to ask permission or to confirm a plan: pick sensible defaults, "
+             "say what you assumed, and keep going. Stop only to ask a question you truly cannot settle yourself "
+             "(ask_user), or when the task is done. meshpool itself asks the user before a delete that cannot be "
+             "undone.")
+AUTO_GO = ("[meshpool] Full access is on, so the user has already said to go ahead. Do not ask for permission or "
+           "confirmation: carry on with the remaining work now and finish the task. Ask (ask_user) only a question you "
+           "cannot settle yourself.")
+# A reply that ends by asking leave to go on ("Shall I proceed?", "Want me to continue?"): in Full access that is not
+# a question for the user, and the turn carries on (at most twice a turn).
+_ASKS_TO_GO_ON = re.compile(
+    r"\b(?:shall|should|can|may) I (?:go ahead|proceed|continue|keep going|carry on|start|begin|implement|apply|"
+    r"make (?:these|the|those) changes|do (?:it|that|this))\b[^?\n]*\?"
+    r"|\b(?:do you )?want me to (?:go ahead|proceed|continue|keep going|carry on|start|implement|apply|fix)\b[^?\n]*\?"
+    r"|\bwould you like me to (?:go ahead|proceed|continue|keep going|carry on|start|implement|apply|fix)\b[^?\n]*\?"
+    r"|\b(?:let me know|tell me) (?:if|whether|when) (?:you(?:'d| would) like me to |I should |to )?"
+    r"(?:proceed|continue|go ahead|carry on)\b"
+    r"|\b(?:ready|ok|okay) to (?:proceed|continue)\?", re.I)
+
 RESUME_NOTE = ("\n\n\u200b[meshpool] Your previous turn was cut off by an error (such as a rate limit or a lost "
                "connection) before you finished. Unless this message asks for something else, pick the task up exactly "
                "where it stopped: the tool calls and results above are what was already done, so do not redo finished "
@@ -4648,6 +4670,13 @@ class Agent:
             body = ("[Plan mode] Investigate as needed with read-only tools, then reply with a clear, numbered plan "
                     "for the request below. Do not change any files or run commands that change anything; the user "
                     "will review the plan and switch to building.\n\n" + text)
+        if self.mode == "auto" and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
+                and not getattr(self, "_is_grader", False) and not self._style() \
+                and not any(m.get("role") == "user" and AUTO_NOTE in str(m.get("content") or "")
+                            for m in self.messages):
+            body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
+                                                     # chat. Codex-style lanes carry approval_policy "never" instead
+        body += self._ci_note(text)
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
@@ -4732,11 +4761,12 @@ class Agent:
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
 
-    DEFAULT_STEPS = 200
+    DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
+                                 # stop a turn that goes round in circles); MH_MAX_STEPS sets one
 
     def _step_cap(self) -> int:
         """Steps allowed in one turn (0 = no cap): the constructor's max_steps, else MH_MAX_STEPS (a positive number;
-        0, off or none lift the cap), else 200. A runaway turn stops there; the next message continues."""
+        0, off or none lift the cap), else no cap. At a cap the turn stops; the next message continues."""
         if self.max_steps:
             return int(self.max_steps)
         raw = str(os.environ.get("MH_MAX_STEPS", "") or "").strip().lower()
@@ -4766,6 +4796,14 @@ class Agent:
         """Per turn, independent of V3: steps since a file changed or a new non-read-only command succeeded, and the
         step's signature (its calls plus a hash of what they returned)."""
         import hashlib
+        # steps in a row whose every call (tool and arguments) was already made this turn: going over old ground. A
+        # step that reads a new file or runs a new command is exploring, not stuck (_budget_escalation)
+        keys = [str(c.get("function", {}).get("name", "")) + ":" + str(c.get("function", {}).get("arguments", ""))[:2000]
+                for c in calls]
+        made = g.setdefault("call_keys", set())
+        fresh = any(k not in made for k in keys)
+        made.update(keys)
+        g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
         seen = g.setdefault("b_seen", set())
         new = [c for c in self.ws.commands if c.get("code") == 0 and c["cmd"] not in seen and not T.read_only(c["cmd"])]
         g["b_seen"].update(c["cmd"] for c in self.ws.commands)
@@ -4926,6 +4964,14 @@ class Agent:
             for step in (range(cap) if cap else itertools.count()):
                 self._check_stop()                 # the spending limit: usage.reserve raises BudgetExceeded
                 self._take_inbox()
+                if (step and len(self.messages) >= 2 and len(self.messages) - 2 > g["msg0"]
+                        and g.get("superseded_at") != len(self.messages)
+                        and self.messages[-1].get("role") == "user"
+                        and self.messages[-2].get("role") == "assistant"
+                        and not self.messages[-2].get("tool_calls")
+                        and str(self.messages[-2].get("content") or "").strip()):
+                    g["superseded_at"] = len(self.messages)   # a reply sent back for another try (a finish check, a
+                    self.emit({"type": "reply_superseded"})   # nudge): -p prints only the answer that ends the turn
                 if time.time() - getattr(self, "_saved_at", 0) > 4:        # a crash or power loss keeps the work so far
                     self._saved_at = time.time()
                     self._running = True                  # saved as unfinished: a crash here is resumed, not lost
@@ -5045,6 +5091,12 @@ class Agent:
                             "stopped, without repeating anything.")})
                         continue
                     if self.has_steers():           # the user added something while this reply was written
+                        continue
+                    if (self.mode == "auto" and not self.plan and self._turn_steps and g.get("auto_go", 0) < 2
+                            and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
+                            and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)):
+                        g["auto_go"] = g.get("auto_go", 0) + 1   # Full access: "Shall I proceed?" is not a stop
+                        self.messages.append({"role": "user", "content": AUTO_GO})
                         continue
                     if (os.environ.get("MH_SCOPE_CHECK") == "1" and self.profile == "code" and not self.plan and not cx
                             and self.ws.edits > g["edits0"] and not g.get("scope_shown")):
@@ -5228,21 +5280,24 @@ class Agent:
                             self.messages.append({"role": "user", "content": tools_nudge(offered)})
                             continue
                     if (E2E and not self.plan and not cx and g.get("promise_n", 0) < 2 and not g.get("act_nudged")
-                            and _stopped_early(_prose_before_call(final)) and self._tool_msgs_since(g["msg0"])):
+                            and _stopped_early(_prose_before_call(final)) and self._tool_msgs_since(g["msg0"])
+                            and not (self._look_only(g) and (_ASKS_TO_GO_ON.search(final[-500:]) or offers_instead(final)))):
                         g["promise_n"] = g.get("promise_n", 0) + 1   # E2E-AUTONOMY: a promise or a permission question
                         g["push_at"] = len(self.messages)
                         self.messages.append({"role": "user", "content": (     # mid-task is not a finished turn
                             "[meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
                             "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
                             "not ask permission for work you were given. If you are truly finished or truly blocked, "
-                            "say so plainly, without promising more.")})
+                            "say so plainly, without promising more." + (" You were asked only to look and report: "
+                            "if that next step would change files, leave it out and end with what you found."
+                            if self._look_only(g) else ""))})
                         continue
                     if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
                             and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not getattr(self, "reports_to_agent", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final)):
+                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final) and not self._look_only(g)):
                         g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
                         self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
                             said=offers_instead(final).replace('"', "'"))})
@@ -5602,6 +5657,12 @@ class Agent:
             if t:
                 out.append(t)
         return out
+
+    def _look_only(self, g) -> bool:
+        """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
+        since. Then an offer of more work closing the reply ends the turn: the go-ahead nudges must not turn a
+        report into changes nobody asked for."""
+        return self._turn_ask_is_own(g) and PACE.report_only(getattr(self, "_asked_text", ""))
 
     def _turn_ask_is_own(self, g) -> bool:
         """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
@@ -6362,10 +6423,16 @@ class Agent:
         np_ = g.get("np", 0)
         if stall <= 0 or np_ < stall or g.get("hard_wrap"):
             return ""
+        # owner, Dec 2026: long tasks were told to "converge" and then had tools cut while they were still reading
+        # their way through a codebase or the web (reads are not progress above). Only a turn that also repeats
+        # calls it already made is stuck; one that keeps opening new files or running new commands carries on.
+        if os.environ.get("MH_TURN_EXPLORE_OK", "1") != "0" and g.get("np_x", 0) < stall:
+            return ""
         secs = time.time() - g.get("t0", time.time())
         out = int((turn or {}).get("out", 0) or 0) if isinstance(turn, dict) else 0
         over = lambda v, k, d: (lambda lim: lim > 0 and v >= lim)(num(k, d))
-        if np_ >= 2 * stall and not g.get("bwrap_done") and (
+        if np_ >= 2 * stall and (g.get("np_x", 0) >= 2 * stall or os.environ.get("MH_TURN_EXPLORE_OK", "1") == "0") \
+                and not g.get("bwrap_done") and (
                 over(secs, "MH_TURN_HARD_S", 360) or over(out, "MH_TURN_OUT_HARD", 30000)):
             g["bwrap_done"] = g["hard_wrap"] = True
             return (f"This task has run {int(secs)} s and the last {np_} steps changed nothing. Tools are off now. "
@@ -6469,8 +6536,13 @@ class Agent:
         new = [c for c in self.ws.commands if c.get("code") == 0 and c["cmd"] not in g["seen"]
                and not T.read_only(c["cmd"])]
         g["seen"].update(c["cmd"] for c in self.ws.commands)
+        # owner, Dec 2026: reading through a big codebase is not being stuck. With MH_TURN_EXPLORE_OK on (default) these
+        # notes and the tools-off stop need the turn to also be repeating calls it already made (_track_progress np_x)
+        circling = os.environ.get("MH_TURN_EXPLORE_OK", "1") == "0" or g.get("np_x", 0) >= 3
         if new or self.ws.edits != g["edits"]:
             g["last"], g["edits"] = step, self.ws.edits
+        elif not circling:
+            pass
         elif step - g["last"] in (12, 24) and self.profile == "code":
             notes.append(f"{step - g['last']} steps without progress (no file changed, no new command succeeded). "
                          "Your current approach is not converging. In one sentence, state a different hypothesis or "
@@ -7736,8 +7808,9 @@ class Agent:
         total and then says it cannot reach the endpoint, with Try again and Settings; a scheduled or unattended run
         keeps the long wait (30), since nobody is there to retry (B5: a chat stayed "working" for 30 min)."""
         mins = os.environ.get("MH_RECOVER_MIN") or getattr(self, "recover_min", None)
-        if mins is None:
-            mins = (os.environ.get("MH_RECOVER_INTERACTIVE_MIN") or 3) if self._watched() else 30
+        if mins is None:                   # Full access is left to run: a long task waits out a short outage
+            mins = (os.environ.get("MH_RECOVER_INTERACTIVE_MIN") or (15 if self.mode == "auto" else 3)) \
+                if self._watched() else 30
         try:
             return max(0.0, float(mins) * 60)
         except ValueError:
@@ -8387,9 +8460,8 @@ class Agent:
                 return False, note or ""
             answered = True
             notes.append(note or "")
-        guard = self._power_file(name, args)
-        if guard and name in ("bash", "shell", "bash_start", "bash_many", "exec_command", "probe", "trace") and self.mode == "auto":
-            guard = ""                             # full access: commands run as the user chose
+        guard = self._power_file(name, args)       # kept in Full access too: an allow rule written here would get past
+                                                   # the one check Full access keeps (deletes nothing can bring back)
         if guard:                                  # hooks, allow rules, MCP servers: the agent never grants itself these
             if not self.approve:
                 return False, f"Not allowed: {guard} decides what may run on this computer. Ask the user to change it."
@@ -8412,8 +8484,8 @@ class Agent:
         # change" asks for all of them, office_task included; a file open in Office or a result outside asks.
         office_w = self._office_write(name) and self.mode != "auto"
         orisk = self._office_write_risk(name, args) if office_w and not risky else ""
-        if self.mode == "auto" and _destructive(args, self.root):        # OSS-18: Full access still asks about these ...
-            if _allow_hit([r for r in rules["allow"] if r.startswith("bash:")], name, args):
+        if self.mode == "auto" and self._irreversible(name, args):   # Full access asks only before a delete nothing
+            if _allow_hit([r for r in rules["allow"] if r.startswith("bash:")], name, args):   # can bring back ...
                 return True, ""          # ... unless the user allowlisted this command ("bash:rm -rf build*"; a bare
             risky = risky or "destructive"                    # "bash" or --allowed-tools bash allows the tool, not this)
         if name == "diagnostics" and self.mode != "auto" and not risky:
@@ -8590,6 +8662,119 @@ class Agent:
         return decision in ("yes", "always"), note or ""
 
     _POWER_FILES = (".meshpool/hooks.json", ".meshpool/permissions.json", ".meshpool/mcp.json", ".mcp.json")
+
+    def _ci_root(self, name: str, args: dict):
+        """The folder a shell call runs in (its workdir inside the project), or None in a container."""
+        if getattr(self.ws, "container", None):
+            return None
+        if name in ("shell", "exec_command") and isinstance(args.get("workdir"), str) and args.get("workdir"):
+            try:
+                return self.ws._path(str(args["workdir"]))
+            except Exception:  # noqa: BLE001
+                return None
+        return self.root
+
+    def _ci_gate(self, name: str, args: dict) -> tuple[str, str]:
+        """Before a CI/CD step (push, pull request, release, publish, deploy), Open Code Review checks the change
+        (cicd.py). -> (text that stops the call, "") when it found something serious; ("", note for the result)
+        otherwise. A review that cannot run never stops anything: the note says it was not reviewed."""
+        from meshpool_harness import cicd as CI
+        if os.environ.get("MH_PRE_CI_REVIEW", "1") == "0" or self.plan or not isinstance(args, dict):
+            return "", ""
+        cmds = [c for c in PR.commands_of(name, args) if CI.ci_action(c)]
+        root = self._ci_root(name, args) if cmds else None
+        if not cmds or root is None:
+            return "", ""
+        kind = CI.ci_action(cmds[0])
+        try:
+            rng = CI.review_range(root, cmds[0], kind)
+        except Exception:  # noqa: BLE001
+            rng = {}
+        if not rng:
+            return "", ""
+        key = CI.tree_key(root, rng)
+        seen = self.__dict__.setdefault("_ocr_seen", {})
+        if key in seen:                                 # this exact code was reviewed this chat
+            return "", ("[meshpool] Going ahead: Open Code Review's findings on this code were shown before."
+                        if seen[key] == "blocked" else "")
+        from meshpool_harness import providers as PV
+        try:
+            prov, bare = PV.split(self.current_model())
+            base, key_ = PV.endpoint(prov)
+        except Exception as e:  # noqa: BLE001
+            return "", f"[meshpool] Not reviewed before this step: no model endpoint for the reviewer ({e})."
+        what = {"push": "the push", "pr": "the pull request", "deploy": "this release"}.get(kind, "this step")
+        self.emit({"type": "status", "text": f"Reviewing the change with Open Code Review before {what}..."})
+        res = self._wait(CI.run_review, root, rng, base, key_, bare, should_stop=lambda: self._stop)
+        if not res.get("ok"):
+            seen[key] = "unreviewed"
+            self._trace_note("ocr", res.get("why", ""))
+            return "", f"[meshpool] Not reviewed before this step: {res.get('why')}."
+        lvl = CI.block_level()
+        blocking = any(CI._SEV.get(f["severity"], 1) >= lvl for f in res["findings"])
+        seen[key] = "blocked" if blocking else "ok"
+        self._trace_note("ocr", f"{len(res['findings'])} findings, {'blocked' if blocking else 'passed'}")
+        self.emit({"type": "status", "text": "Open Code Review: " + (
+            f"{len(res['findings'])} finding(s), {kind} held back to fix them." if blocking
+            else f"{len(res['findings'])} finding(s), nothing blocking.")})
+        text = CI.report(res, blocking)
+        return (text, "") if blocking else ("", text)
+
+    def _ci_note(self, text: str) -> str:
+        """A request about CI ("why is CI failing", "fix the build"): how this branch's latest GitHub Actions runs
+        went, with the failed step's command and log, as a hidden note on the user's message. The model starts from
+        the real error instead of pushing a guess and waiting 40 minutes to see it fail again (cicd.ci_context)."""
+        from meshpool_harness import cicd as CI
+        if (os.environ.get("MH_CI_CONTEXT", "1") == "0" or getattr(self, "_is_grader", False)
+                or not CI.CI_ASK.search(str(text or "").split("\u200b")[0])):
+            return ""
+        self.emit({"type": "status", "text": "Reading this branch's GitHub Actions runs"})
+        try:
+            note = self._wait(CI.ci_context, self.root)
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - extra context: never fail the request over it
+            return ""
+        if not note or any(note in str(m.get("content") or "") for m in self.messages if m.get("role") == "user"):
+            return ""
+        return "\n\n\u200b" + note
+
+    def _ci_after(self, name: str, args: dict, started: float) -> str:
+        """A command that started GitHub Actions runs succeeded: wait for them here, so the agent sees how CI went in
+        this same result and never polls with sleep (cicd.py)."""
+        from meshpool_harness import cicd as CI
+        cmds = [c for c in PR.commands_of(name, args) if CI.starts_ci(c)]
+        root = self._ci_root(name, args) if cmds else None
+        if not cmds or root is None or os.environ.get("MH_CI_WAIT", "1") == "0":
+            return ""
+        try:
+            res = self._wait(CI.ci_wait_after, root, cmds[-1], started, stop=lambda: self._stop,
+                             emit=lambda t: self.emit({"type": "status", "text": t}))
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception as e:  # noqa: BLE001 - CI status is extra: never fail the push over it
+            return f"\n\n[meshpool] Could not read GitHub Actions: {e}"
+        return ("\n\n" + res) if res else ""
+
+    def _irreversible(self, name: str, args: dict) -> bool:
+        """Full access: this shell call deletes or overwrites something that cannot be brought back (permrules.
+        irreversible: not in Undo, not committed in git, not a build or cache folder, not temp scratch)."""
+        cmds = PR.commands_of(name, args)
+        if not cmds:
+            return False
+        wd = None
+        if name in ("shell", "exec_command") and isinstance(args.get("workdir"), str) and args.get("workdir"):
+            try:
+                wd = self.ws._path(str(args["workdir"]))
+            except Exception:  # noqa: BLE001 - a workdir that does not resolve: judge it as the worst case
+                return _destructive(args, self.root)
+        cp = getattr(self, "checkpoint", None)
+        undo = bool(cp is not None and not getattr(cp, "disabled", "") and not getattr(self.ws, "container", None))
+        try:
+            made = self._chat_made()
+            return any(PR.irreversible(c, self.root, wd, undo=undo, made=made) for c in cmds)
+        except Exception:  # noqa: BLE001 - when in doubt, ask as before
+            return _destructive(args, self.root)
 
     def _power_file(self, name: str, args: dict) -> str:
         """The hooks, permission or MCP file an edit would change (in the project or in Meshpool's own folder), or
@@ -8774,7 +8959,7 @@ class Agent:
                                      args.get("yield_time_ms"), (int, float)) else None)
                    if isinstance(args, dict) else None,
                    "diff": _rd(self._diff(name, args)) if name in ("edit", "write_file", "apply_patch") and not bad else ""})
-        ok, denied = True, False
+        ok, denied, ci_note = True, False, ""
         cp = getattr(self, "checkpoint", None)          # the chat's checkpoints (journal mode); sub-agents have none
         cp_ctx = cp.tool(name, args, read_only=name in READ_ONLY - WRITES_FILES or self._inspection(
             name, raw if isinstance(raw, str) else json.dumps(raw))) if cp else None
@@ -8785,6 +8970,8 @@ class Agent:
             steer = self._engine_only(name, args) or (self._office_read_steer(name, args) if isinstance(args, dict)
                                                       else "")
             allowed, note = (False, "") if steer else self._permit(name, args)
+            if allowed and not steer and not bad:      # a push, PR, release or deploy: reviewed first (cicd.py)
+                steer, ci_note = self._ci_gate(name, args)
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()
                 cp_on = True
@@ -8942,6 +9129,10 @@ class Agent:
                 if name == "bash_start" and ok and not denied:
                     cp.window_open()                    # the background process may still change files
         out = clean(str(out))
+        if ci_note:
+            out += "\n\n" + ci_note
+        if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
+            out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:
             cp.window_open()                            # the engine goes on building: its files land later this turn
         out += self._lookup_note(name, args)
