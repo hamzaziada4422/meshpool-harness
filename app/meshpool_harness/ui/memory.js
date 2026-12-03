@@ -174,7 +174,7 @@ function bindMemory(d) {
   $("#memOn")?.addEventListener("click", async () => { await post("/api/memory", {action: "settings", memory_on: true}); memLoad(true); });
   $("#memExp")?.addEventListener("click", e => ctxMenu(e, [{label: "Export all", fn: () => memExport("md")}, {label: "How I work (1 page)", fn: () => memExport("onepager")}]));
   $("#memImp")?.addEventListener("click", async () => {
-    const go = await ask({title: "Import memory", ok: "Choose file", text: "Choose a .md, .txt or .json file. Where to get one: another Meshpool (Export all, then copy the file over, for example through a cloud drive); ChatGPT (Settings, Personalization, Manage memories: copy the list into a .txt file); Claude (Settings, Capabilities, View memory: copy it into a file). No model reads it. A Meshpool export goes straight into your memory; any other file waits in the tray for you to confirm."});
+    const go = await ask({title: "Import memory", ok: "Choose file", text: "Choose a .md, .txt or .json file. Where to get one: another meshpool (Export all, then copy the file over, for example through a cloud drive); ChatGPT (Settings, Personalization, Manage memories: copy the list into a .txt file); Claude (Settings, Capabilities, View memory: copy it into a file). No model reads it. A meshpool export goes straight into your memory; any other file waits in the tray for you to confirm."});
     if (go) $("#memImpFile").click();
   });
   $("#memImpFile")?.addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; memImport(f); });
