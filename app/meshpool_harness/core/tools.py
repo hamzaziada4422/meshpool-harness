@@ -2082,7 +2082,7 @@ class Workspace:
         import signal
         kw = {"creationflags": 0x00000200 | 0x08000000} if os.name == "nt" else {"start_new_session": True}
         p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             stdin=subprocess.PIPE if stdin_pipe else subprocess.DEVNULL, text=True, errors="replace",
+                             stdin=subprocess.DEVNULL if not stdin_pipe else subprocess.PIPE, text=True, errors="replace",
                              encoding=encoding, **kw)
         _BG_ALL.add(p)                                   # killed at exit too if this process ends mid-command
         box: dict = {}
