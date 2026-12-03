@@ -1276,6 +1276,9 @@ def _patch_step(script) -> str:
 
 
 def _summary_of(name: str, args: dict) -> str:
+    if name == "write_stdin":
+        typed = str(args.get("chars") or "")
+        return f"session {args.get('session_id', '')}" + (f": {typed[:80]!r}" if typed else " (poll)")
     if name in ("shell", "exec_command"):
         script = T.shell_script(args.get("command")) if name == "shell" else str(args.get("cmd") or "")
         plain = _patch_step(script)
@@ -4195,7 +4198,10 @@ class Agent:
     def _tool_names_base(self) -> list:
         if self._codex():
             if self._c171():
-                return ["exec_command"] + self._web_tools()
+                # write_stdin polls (or types into) an exec_command that outlived its wait. Without sessions (switch
+                # off, or a container, where commands run to the end) there is nothing for it to poll.
+                sessions = os.environ.get("MH_EXEC_SESSIONS", "1") != "0" and not getattr(self.ws, "container", None)
+                return ["exec_command"] + (["write_stdin"] if sessions else []) + self._web_tools()
             # an Office panel chat: the user is in Excel, Word or PowerPoint and the panel shows ask_user questions;
             # the lean Work route had no ask_user since 0.0.16, so the panel's questions never came. Before
             # office_task, which is appended later, so the list only grows at its end.
@@ -4807,7 +4813,8 @@ class Agent:
         keys = [str(c.get("function", {}).get("name", "")) + ":" + str(c.get("function", {}).get("arguments", ""))[:2000]
                 for c in calls]
         made = g.setdefault("call_keys", set())
-        fresh = any(k not in made for k in keys)
+        fresh = any(k not in made for k in keys) or any(
+            c.get("function", {}).get("name") == "write_stdin" for c in calls)   # polling a long build is not circling
         made.update(keys)
         g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
         seen = g.setdefault("b_seen", set())
@@ -6003,6 +6010,8 @@ class Agent:
         try:
             f = c.get("function", {})
             name, args = f.get("name", ""), str(f.get("arguments", ""))
+            if name == "write_stdin":                  # a poll of a running command: its output changes with no edit,
+                return self._run_tool(c, cut=cut)      # so the same call again is not a repeat
             bg = self.ws.__dict__.get("_bg") or {}
             if any(e["p"].poll() is None for e in list(bg.values())) or not self._inspection(name, args):
                 # a background command is running (its output changes with no edit), or the call is not a read-only
@@ -6226,7 +6235,7 @@ class Agent:
     # error says, and two calls taking turns with the same results 3 times each. Replayed against meshpool 0.0.24 the
     # looping call ran 10 times out of 10 in each of these (tests/test_stuck_patterns.py); now the next run is refused
     # with the reason, as the other guards do. A changed file resets it, and polls (status, wait, logs) may repeat.
-    _STUCK_SKIP = {"bash", "bash_many", "shell", "exec_command", "bash_start", "bash_output", "todo_write",
+    _STUCK_SKIP = {"bash", "bash_many", "shell", "exec_command", "write_stdin", "bash_start", "bash_output", "todo_write",
                    "update_plan", "ask_user", "finish", "think", "wait", "sleep",
                    "apply_patch", "edit", "write_file", "notebook_edit", "multi_edit"}   # edits: their own guards
     _STUCK_POLL = re.compile(r"status|wait|poll|progress|watch|logs?\b|get_run|check_run|job|queue|sleep", re.I)
@@ -6541,14 +6550,15 @@ class Agent:
         notes = []
         for c in calls:
             f = c.get("function", {})
-            g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
+            if f.get("name") != "write_stdin":           # polling a long command is waiting, not repeating
+                g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
         if E2E:                                          # the same lookup over and over, spread among other calls
             seen = g.setdefault("dups", {})
             for c in calls:
                 f = c.get("function", {})
                 if f.get("name") in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write",
                                      "update_plan", "edit", "write_file", "apply_patch", "shell", "exec_command",
-                                     "probe", "trace"):
+                                     "write_stdin", "probe", "trace"):
                     continue
                 k = f.get("name", "") + ":" + str(f.get("arguments", ""))[:500]
                 seen[k] = seen.get(k, 0) + 1
@@ -8441,6 +8451,8 @@ class Agent:
         only = getattr(self, "_only_names", None)
         if not _part and only is not None and name not in only:
             return False, f"{name} is not one of the tools this agent may use."
+        if name == "write_stdin":
+            return True, ""                    # it only reads or types into a command that was already approved to run
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
@@ -9012,7 +9024,8 @@ class Agent:
         n_cmds0 = len(self.ws.commands)
         self.ws.on_output = self._live_output
         if E2E and name not in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write", "update_plan",
-                                "edit", "write_file", "apply_patch", "shell", "exec_command", "probe", "trace"):
+                                "edit", "write_file", "apply_patch", "shell", "exec_command", "write_stdin", "probe",
+                                "trace"):
             rep = self.__dict__.setdefault("_hard_rep", {})
             tno = getattr(self, "_turn_no", 0)         # a run_tool outside send() has no turn counter yet
             if rep.get("turn") != tno:
@@ -9198,14 +9211,25 @@ class Agent:
                 before = pre[1] if pre and pre[0] == id(c) else self._tree_sig()
                 n_edits = self.ws.edits
                 out = self.ws.exec_command(**args)
-                ok = T.exec_exit_code(out) == 0
+                sid = T.exec_session_id(out)           # still running: a session write_stdin polls, not a failure
+                ok = T.exec_exit_code(out) == 0 or sid is not None
                 after = self._tree_sig() if before is not None else None
                 self._sig_post = (id(c), after)
                 if before is not None and after != before and not _leaves_tree_as_it_was(args.get("cmd")) \
                         and self.ws.edits == n_edits:      # a patch in the same step already counted its edit
                     self.ws.edits += 1                 # a heredoc write is an edit: the loop guards see the progress
-                    if _tests_after_own_edit(args.get("cmd")) and self.ws.commands:
-                        self.ws.commands[-1]["after_edit"] = self.ws.edits    # it tested what it had just written
+                    if _tests_after_own_edit(args.get("cmd")):
+                        if sid is not None:            # not logged yet: it is logged when it ends, with this count
+                            self.ws.exec_session_after_edit(sid, self.ws.edits)
+                        elif self.ws.commands:
+                            self.ws.commands[-1]["after_edit"] = self.ws.edits    # it tested what it had just written
+            elif name == "write_stdin":                # Codex 0.171: poll or type into a running exec_command session
+                before = self._tree_sig()              # a build that ends during the poll may have written files
+                n_edits = self.ws.edits
+                out = self.ws.write_stdin(**args)
+                ok = T.exec_exit_code(out) == 0 or T.exec_session_id(out) is not None
+                if before is not None and self._tree_sig() != before and self.ws.edits == n_edits:
+                    self.ws.edits += 1                 # as for a heredoc write: the loop guards see the progress
             else:
                 out = getattr(self.ws, name)(**args)
                 route = getattr(self, "route", None)
@@ -9227,7 +9251,8 @@ class Agent:
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
-                if name == "bash_start" and ok and not denied:
+                if ok and not denied and (name == "bash_start" or (
+                        name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files
         out = clean(str(out))
         if ci_note:
