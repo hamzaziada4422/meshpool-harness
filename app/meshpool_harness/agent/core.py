@@ -694,7 +694,8 @@ STOPPED_MARK = "(Stopped by the user before this reply was finished.)"
 # Full access (mode "auto"): the user left meshpool to run. Hidden after \u200b on each message in that mode, like
 # Claude Code's auto mode: work to the end, no check-ins; questions only when the agent truly cannot decide.
 AUTO_NOTE = ("\n\n\u200b[meshpool] Full access is on: the user wants this done without check-ins. Work on your own "
-             "until the task is complete. Do not stop to ask permission or to confirm a plan: pick sensible defaults, "
+             "until the task is complete. Do what was asked and no more: a request to look, check, explain or report "
+             "is not a request to change files. Do not stop to ask permission or to confirm a plan: pick sensible defaults, "
              "say what you assumed, and keep going. Stop only to ask a question you truly cannot settle yourself "
              "(ask_user), or when the task is done. meshpool itself asks the user before a delete that cannot be "
              "undone.")
@@ -4675,6 +4676,7 @@ class Agent:
                             for m in self.messages):
             body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
                                                      # chat. Codex-style lanes carry approval_policy "never" instead
+        body += self._ci_note(text)
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
@@ -5092,7 +5094,7 @@ class Agent:
                         continue
                     if (self.mode == "auto" and not self.plan and self._turn_steps and g.get("auto_go", 0) < 2
                             and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
-                            and _ASKS_TO_GO_ON.search(content[-500:])):
+                            and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)):
                         g["auto_go"] = g.get("auto_go", 0) + 1   # Full access: "Shall I proceed?" is not a stop
                         self.messages.append({"role": "user", "content": AUTO_GO})
                         continue
@@ -5278,21 +5280,24 @@ class Agent:
                             self.messages.append({"role": "user", "content": tools_nudge(offered)})
                             continue
                     if (E2E and not self.plan and not cx and g.get("promise_n", 0) < 2 and not g.get("act_nudged")
-                            and _stopped_early(_prose_before_call(final)) and self._tool_msgs_since(g["msg0"])):
+                            and _stopped_early(_prose_before_call(final)) and self._tool_msgs_since(g["msg0"])
+                            and not (self._look_only(g) and (_ASKS_TO_GO_ON.search(final[-500:]) or offers_instead(final)))):
                         g["promise_n"] = g.get("promise_n", 0) + 1   # E2E-AUTONOMY: a promise or a permission question
                         g["push_at"] = len(self.messages)
                         self.messages.append({"role": "user", "content": (     # mid-task is not a finished turn
                             "[meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
                             "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
                             "not ask permission for work you were given. If you are truly finished or truly blocked, "
-                            "say so plainly, without promising more.")})
+                            "say so plainly, without promising more." + (" You were asked only to look and report: "
+                            "if that next step would change files, leave it out and end with what you found."
+                            if self._look_only(g) else ""))})
                         continue
                     if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
                             and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not getattr(self, "reports_to_agent", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final)):
+                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final) and not self._look_only(g)):
                         g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
                         self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
                             said=offers_instead(final).replace('"', "'"))})
@@ -5652,6 +5657,12 @@ class Agent:
             if t:
                 out.append(t)
         return out
+
+    def _look_only(self, g) -> bool:
+        """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
+        since. Then an offer of more work closing the reply ends the turn: the go-ahead nudges must not turn a
+        report into changes nobody asked for."""
+        return self._turn_ask_is_own(g) and PACE.report_only(getattr(self, "_asked_text", ""))
 
     def _turn_ask_is_own(self, g) -> bool:
         """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
@@ -8708,6 +8719,25 @@ class Agent:
             else f"{len(res['findings'])} finding(s), nothing blocking.")})
         text = CI.report(res, blocking)
         return (text, "") if blocking else ("", text)
+
+    def _ci_note(self, text: str) -> str:
+        """A request about CI ("why is CI failing", "fix the build"): how this branch's latest GitHub Actions runs
+        went, with the failed step's command and log, as a hidden note on the user's message. The model starts from
+        the real error instead of pushing a guess and waiting 40 minutes to see it fail again (cicd.ci_context)."""
+        from meshpool_harness import cicd as CI
+        if (os.environ.get("MH_CI_CONTEXT", "1") == "0" or getattr(self, "_is_grader", False)
+                or not CI.CI_ASK.search(str(text or "").split("\u200b")[0])):
+            return ""
+        self.emit({"type": "status", "text": "Reading this branch's GitHub Actions runs"})
+        try:
+            note = self._wait(CI.ci_context, self.root)
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - extra context: never fail the request over it
+            return ""
+        if not note or any(note in str(m.get("content") or "") for m in self.messages if m.get("role") == "user"):
+            return ""
+        return "\n\n\u200b" + note
 
     def _ci_after(self, name: str, args: dict, started: float) -> str:
         """A command that started GitHub Actions runs succeeded: wait for them here, so the agent sees how CI went in

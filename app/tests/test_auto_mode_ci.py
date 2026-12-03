@@ -400,3 +400,96 @@ def test_a_delete_full_access_allows_comes_back_with_undo(tmp_path):
     cp.end_turn()
     assert cp.revert_to_before(1)["restored"] == ["data/notes.txt"]
     assert (root / "data" / "notes.txt").read_text() == "the user's own"
+
+
+def test_a_look_only_request_is_not_pushed_into_changes():
+    """Full access, "tell me which tests fail": a closing "Want me to fix test_b?" ends the turn. The go-ahead nudges
+    pushed the model on and it edited the test in 2 of 3 live runs."""
+    from meshpool_harness.pace import report_only
+    assert report_only("Run the test suite with pytest and tell me which tests fail and why.")
+    assert report_only("Why is CI failing on main?")
+    assert report_only("Explain what this function does")
+    for t in ("Fix the failing tests", "CI is failing, get it green", "Check the logs and fix whatever is broken",
+              "Investigate why the build fails and repair it", "refactor utils.py", "add a test for parse()"):
+        assert not report_only(t), t
+
+
+def test_full_access_report_ends_at_the_offer(repo, monkeypatch):
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    replies = {0: _bash(0, "echo ran"),
+               1: {"content": "test_b fails because sum([1, 2]) is 3, not 4. Want me to fix test_b?"},
+               2: _bash(2, "echo edited > edited.txt"), 3: {"content": "Fixed."}}
+    a = _scripted(repo, lambda n, body: replies[n])
+    out = a.send("Run the tests and tell me which fail and why.")
+    assert len(a.bodies) == 2 and not (repo / "edited.txt").exists(), out
+    assert "Want me to fix test_b?" in out
+
+
+GH_LOG = "\n".join("2026-12-01T10:00:%02d.0Z " % (i % 60) + ln for i, ln in enumerate([
+    "##[group]Run actions/setup-node@v4", "##[endgroup]",
+    "(node:1) DeprecationWarning: url.parse() is prone to errors that have security implications",
+    "##[group]Run python -m pytest -q tests", "\x1b[36;1mpython -m pytest -q tests\x1b[0m", "shell: /usr/bin/bash -e {0}",
+    "env:", "  X: 1", "##[endgroup]"] + ["." * 72 + " [ 50%]"] * 200 + [
+    "=================================== FAILURES ===================================",
+    "___ test_x ___", ">       assert parse('1') == 2", "E       AssertionError: assert 1 == 2",
+    "tests/test_a.py:4: AssertionError",
+    "=========================== short test summary info ============================",
+    "FAILED tests/test_a.py::test_x - AssertionError: assert 1 == 2", "1 failed, 99 passed in 3.1s",
+    "##[error]Process completed with exit code 1.", "Post job cleanup."]))
+
+
+def test_the_ci_log_excerpt_is_the_failing_steps_own_report():
+    out = CI._log_tail(GH_LOG)
+    assert out.startswith("Failing step: python -m pytest -q tests")
+    assert "AssertionError: assert 1 == 2" in out and "##[error]Process completed" in out
+    assert "DeprecationWarning" not in out and "\x1b[" not in out and "....." not in out
+
+
+class CtxGH:
+    def __init__(self, runs):
+        self.runs, self.asked = runs, []
+
+    def get(self, path, raw=False):
+        self.asked.append(path)
+        if "/jobs?" in path:
+            return {"jobs": [{"id": 9, "name": "pytest (3.12)", "conclusion": "failure",
+                              "steps": [{"name": "Run tests", "conclusion": "failure"}]}]}
+        if path.endswith("/logs"):
+            return GH_LOG
+        return {"workflow_runs": self.runs}
+
+
+def test_a_request_about_ci_starts_from_the_failed_runs_log(repo, monkeypatch):
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "ci.yml").write_text("on: push\n")
+    git(repo, "remote", "add", "origin", "https://github.com/acme/app.git")
+    run = {"id": 1, "name": "tests", "status": "completed", "conclusion": "failure", "head_sha": "abc",
+           "created_at": "2026-12-01T10:00:00Z", "html_url": "https://github.com/acme/app/actions/runs/1"}
+    old = dict(run, id=0, conclusion="success", created_at="2026-11-30T10:00:00Z")
+    gh = CtxGH([old, run])
+    out = CI.ci_context(repo, gh=gh)
+    assert "branch main" in out and "- tests: failure" in out and "success" not in out
+    assert "Failed job: pytest (3.12) (step: Run tests)" in out and "Failing step: python -m pytest -q tests" in out
+    assert "Reproduce the failing step" in out and "your checkout is at" in out
+    assert CI.ci_context(repo, gh=CtxGH([])) == ""
+    assert CI.ci_context(repo, gh=CtxGH([dict(run, conclusion="success")])).count("\n") == 1
+
+    seen = []
+    monkeypatch.setattr(CI, "ci_context", lambda root, gh=None: seen.append(root) or "[meshpool] GitHub Actions: X")
+    a = _scripted(repo, lambda n, body: {"content": "It fails in test_x."})
+    a.send("why is CI failing?")
+    assert seen and "[meshpool] GitHub Actions: X" in a.messages[1]["content"]
+    a.send("thanks, what does parse do?")
+    assert len(seen) == 1                                  # not a CI question: nothing read
+    monkeypatch.setenv("MH_CI_CONTEXT", "0")
+    a.send("why is the build failing?")
+    assert len(seen) == 1
+
+
+def test_a_dollar_outside_rm_does_not_make_a_temp_delete_ask(tmp_path):
+    """Full access blocked `cd /tmp && rm -rf repro && ... sed 's/^import tomllib$/.../'`: the `$` of the sed pattern
+    counted as a delete target nobody spelled out."""
+    r = str(tmp_path)
+    assert not PR.irreversible("cd /tmp && rm -rf repro && sed -i 's/^import x$/y/' repro/a.py", r)
+    assert PR.irreversible("cd $D && rm -rf build2", r) and PR.irreversible("rm -rf $HOME/x", r)
+    assert PR.irreversible("find . | xargs rm -rf", r)                # targets nobody can read: ask

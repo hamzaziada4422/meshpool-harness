@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""A fake gh for the CI-repair bench: answers from $FAKE_GH (runs.json, log.txt)."""
+import json, os, sys
+d = os.environ["FAKE_GH"]
+runs = json.load(open(os.path.join(d, "runs.json")))
+log = open(os.path.join(d, "log.txt")).read()
+a = sys.argv[1:]
+with open(os.path.join(d, "calls.txt"), "a") as f:
+    f.write(" ".join(a) + "\n")
+if a[:1] == ["api"]:
+    p = next((x for x in a[1:] if not x.startswith("-")), "")
+    if "/jobs?" in p or p.endswith("/jobs"):
+        print(json.dumps({"jobs": [{"id": 9, "name": runs[0]["job"], "conclusion": "failure", "status": "completed",
+                                    "steps": [{"name": runs[0]["step"], "conclusion": "failure"}]}]}))
+    elif p.endswith("/logs"):
+        print(log)
+    elif "/actions/runs" in p:
+        sha = runs[0]["head_sha"]
+        if "head_sha=" in p and sha not in p:
+            print(json.dumps({"workflow_runs": []}))
+        else:
+            print(json.dumps({"workflow_runs": runs}))
+    else:
+        print(json.dumps({"message": "Not Found"})); sys.exit(1)
+elif a[:2] == ["run", "list"]:
+    r = runs[0]
+    print(f"completed\t{r['conclusion']}\t{r['display_title']}\t{r['name']}\tmain\tpush\t{r['id']}\t3m\t2026-12-01")
+elif a[:2] == ["run", "view"]:
+    if "--log-failed" in a or "--log" in a:
+        print("\n".join(f"{runs[0]['job']}\t{runs[0]['step']}\t{ln}" for ln in log.splitlines()))
+    else:
+        r = runs[0]
+        print(f"X main {r['name']} #{r['id']}\nJOBS\nX {r['job']} in 3m (ID 9)\n  X {r['step']}\n"
+              f"\nTo see what failed, try: gh run view {r['id']} --log-failed")
+elif a[:2] == ["auth", "status"]:
+    print("Logged in to github.com as bench")
+else:
+    print("fake gh: not supported here", file=sys.stderr); sys.exit(1)

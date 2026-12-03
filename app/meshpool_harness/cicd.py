@@ -312,15 +312,16 @@ def github_slug(root) -> str:
 class GitHub:
     """GitHub's REST API through the gh CLI (its own sign-in), else a token from GH_TOKEN or GITHUB_TOKEN."""
 
-    def __init__(self, run=subprocess.run, urlopen=urllib.request.urlopen):
-        self.run, self.urlopen = run, urlopen
+    def __init__(self, run=subprocess.run, urlopen=urllib.request.urlopen, timeout: float = 60):
+        self.run, self.urlopen, self.timeout = run, urlopen, timeout
         self.gh = shutil.which("gh")
         self.token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
 
     def get(self, path: str, raw: bool = False):
         if self.gh:
             try:
-                r = self.run([self.gh, "api", path], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+                r = self.run([self.gh, "api", path], capture_output=True, timeout=self.timeout,
+                             stdin=subprocess.DEVNULL)
                 if r.returncode == 0:
                     body = r.stdout.decode("utf-8", "replace")
                     return body if raw else json.loads(body or "null")
@@ -329,7 +330,7 @@ class GitHub:
         req = urllib.request.Request("https://api.github.com/" + path.lstrip("/"),
                                      headers={"Accept": "application/vnd.github+json", "User-Agent": "meshpool",
                                               **({"Authorization": "Bearer " + self.token} if self.token else {})})
-        with self.urlopen(req, timeout=60) as r:
+        with self.urlopen(req, timeout=self.timeout) as r:
             body = r.read().decode("utf-8", "replace")
         return body if raw else json.loads(body or "null")
 
@@ -339,20 +340,69 @@ def _fmt_dur(s: float) -> str:
     return f"{s // 60} min {s % 60:02d} s" if s >= 60 else f"{s} s"
 
 
-def _log_tail(text: str, n: int = 60) -> str:
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# Where a failure's own report starts, strongest first: pytest's sections, a traceback, compiler and tool errors.
+_STRONG = [re.compile(p) for p in (
+    r"^=+ (FAILURES|ERRORS) =+$", r"^=+ short test summary info =+$", r"^(FAILED|ERROR) \S", r"^Traceback \(most recent",
+    r"^npm ERR!|^ERR_PNPM|^error(\[E\d+\])?: |^Error: |^\S+:\d+(:\d+)?: (fatal )?error\b|^--- FAIL\b|^FAIL\b|"
+    r"^\s*(✗|×|✕) |^E\s{2,}\S")]
+
+
+_RUNNER_ENV = re.compile(r"^(pythonLocation|PKG_CONFIG_PATH|Python\d?_ROOT_DIR|LD_LIBRARY_PATH|JAVA_HOME\w*|GOROOT|"
+                         r"PNPM_HOME|RUNNER_\w+|GITHUB_\w+|ACTIONS_\w+|DOTNET_\w+|PIPX_\w+)$")
+
+
+def _clean_log(text: str) -> list[str]:
     keep = []
     for ln in str(text or "").splitlines():
-        ln = re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z\s?", "", ln)       # the timestamp on every line
+        ln = _ANSI.sub("", re.sub(r"^\d{4}-\d\d-\d\dT[\d:.]+Z\s?", "", ln)).rstrip()   # the timestamp on every line
         if ln.strip():
             keep.append(ln[:400])
-    err = [i for i, ln in enumerate(keep) if re.search(r"##\[error\]|error|failed|Traceback|FAIL", ln, re.I)]
-    if err:                                                      # the first error and what follows it, then the end
-        a = max(0, err[0] - 10)
-        head = keep[a:a + n // 2]
-        tail = keep[-(n // 2):]
-        return "\n".join(head + (["..."] if a + n // 2 < len(keep) - n // 2 else []) +
-                         [x for x in tail if x not in head])
-    return "\n".join(keep[-n:])
+    return keep
+
+
+def failing_step(text: str) -> tuple[str, list[str]]:
+    """The command of the step that failed (GitHub marks it with ##[error]) and that step's output, from a job log."""
+    lines = _clean_log(text)
+    e = next((i for i, ln in enumerate(lines) if ln.startswith("##[error]")), -1)
+    if e < 0:
+        return "", lines
+    s = next((i for i in range(e - 1, -1, -1) if lines[i].startswith("##[group]Run ")), -1)
+    if s < 0:
+        return "", lines[:e + 1]
+    end = next((i for i in range(s + 1, e) if lines[i].startswith("##[endgroup]")), s)
+    cmd, env, part = [], [], "cmd"
+    for ln in lines[s + 1:end]:
+        if re.match(r"^(shell|with):", ln):
+            part = "skip"
+        elif re.match(r"^env:\s*$", ln):
+            part = "env"
+        elif part == "cmd":
+            cmd.append(ln)
+        elif part == "env" and ln.startswith("  "):
+            k, _, v = ln.strip().partition(": ")
+            if k and not _RUNNER_ENV.match(k):         # the step's own variables, not the runner's tool paths
+                env.append(f"{k}={v}")
+    cmd_s = "\n".join(cmd).strip() or lines[s][len("##[group]Run "):]
+    if env:
+        cmd_s += "\nStep env: " + " ".join(env)
+    out = lines[end + 1:e] + [ln for ln in lines[e:e + 4] if ln.startswith("##[error]")]
+    return cmd_s, out
+
+
+def _log_tail(text: str, n: int = 80) -> str:
+    """The part of a job log that says why it failed: the failing step's command, then its output from where the
+    failure report starts (pytest's FAILURES, a traceback, a compiler error), then the step's last lines. Anchoring on
+    any line with "error" in it picked a Node deprecation warning near the top of a 1,700-line pytest log."""
+    cmd, body = failing_step(text)
+    k = next((i for p in _STRONG for i, ln in enumerate(body) if p.search(ln)), -1)
+    if k >= 0:
+        head = body[k:k + n]
+        rest = [x for x in body[max(k + n, len(body) - n // 3):]]
+        pick = head + (["..."] if rest and k + n < len(body) - len(rest) else []) + rest
+    else:
+        pick = body[-n:]
+    return (f"Failing step: {cmd}\n" if cmd else "") + "\n".join(pick)
 
 
 def has_workflows(root) -> bool:
@@ -430,13 +480,27 @@ def wait_for_runs(root, sha: str = "", since: float = 0.0, event: str = "", stop
     head = (f"[meshpool] GitHub Actions on {slug} for {(sha or runs[0].get('head_sha') or '')[:10]} finished after "
             f"{_fmt_dur(time.time() - t0)}: " + ("all passed." if not failed else f"{len(failed)} of {len(runs)} failed."))
     out = [head] + lines
-    budget = int(os.environ.get("MH_CI_LOG_CHARS", "12000") or 12000)
+    out += failed_detail(gh, slug, failed)
+    if failed:
+        out.append("\n" + REPRO)
+    return "\n".join(out)
+
+
+_OK = ("success", "skipped", "neutral")
+REPRO = ("Reproduce the failing step on this machine with its command before changing code (an error you cannot "
+         "reproduce here: read its log line by line, do not guess). Fix the cause, not the test or the workflow, run "
+         "the step again to see it pass, then commit and push: the new runs are waited for the same way.")
+
+
+def failed_detail(gh: "GitHub", slug: str, failed: list) -> list[str]:
+    """Each failed run's failed jobs: the step that failed, its command and the part of its log that says why."""
+    out, budget = [], int(os.environ.get("MH_CI_LOG_CHARS", "12000") or 12000)
     for r in failed[:4]:
         try:
             jobs = (gh.get(f"repos/{slug}/actions/runs/{r['id']}/jobs?per_page=50") or {}).get("jobs") or []
         except Exception:  # noqa: BLE001
             jobs = []
-        for j in [j for j in jobs if j.get("conclusion") not in ("success", "skipped", "neutral", None)][:3]:
+        for j in [j for j in jobs if j.get("conclusion") not in _OK + (None,)][:3]:
             steps = [s.get("name") for s in j.get("steps") or [] if s.get("conclusion") == "failure"]
             out.append(f"\nFailed job: {j.get('name')}" + (f" (step: {', '.join(steps)})" if steps else ""))
             try:
@@ -446,8 +510,52 @@ def wait_for_runs(root, sha: str = "", since: float = 0.0, event: str = "", stop
             if budget > 0:
                 out.append(log[:budget])
                 budget -= len(log)
+    return out
+
+
+# A request about CI: "why is CI failing", "fix the build", "GitHub Actions is red", "the pipeline broke".
+CI_ASK = re.compile(r"\b(ci|ci/cd|github actions|gh actions|workflow runs?|pipelines?|checks? (are|is) (failing|red)|"
+                    r"(the )?build (is )?(failing|broken|red)|failing (build|checks?|jobs?|runs?)|actions? (run|job)s?)\b",
+                    re.I)
+
+
+def ci_context(root, gh: "GitHub | None" = None) -> str:
+    """How the latest GitHub Actions runs of this branch went, read before the model starts on a request about CI:
+    the failed step, its command and the log lines that say why. Without it the model pushed guesses and waited 40
+    minutes a round to learn what one log read would have shown. "" when there is nothing to say."""
+    slug = github_slug(root)
+    if not slug or not has_workflows(root):
+        return ""
+    gh = gh or GitHub(timeout=10)
+    _, branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    _, head = _git(root, "rev-parse", "HEAD")
+    runs = []
+    for q in ([f"branch={urllib.parse.quote(branch)}"] if branch and branch != "HEAD" else []) + \
+             ([f"head_sha={head}"] if head else []):
+        try:
+            runs = (gh.get(f"repos/{slug}/actions/runs?per_page=30&{q}") or {}).get("workflow_runs") or []
+        except Exception:  # noqa: BLE001 - no access or offline: say nothing, the model can still run gh itself
+            return ""
+        if runs:
+            break
+    if not runs:
+        return ""
+    latest: dict = {}
+    for r in sorted(runs, key=lambda r: str(r.get("created_at") or ""), reverse=True):
+        latest.setdefault(r.get("name") or r.get("path"), r)        # each workflow's newest run
+    live = [r for r in latest.values() if r.get("status") != "completed"]
+    failed = [r for r in latest.values() if r.get("status") == "completed" and r.get("conclusion") not in _OK]
+    sha = str(next(iter(latest.values())).get("head_sha") or "")
+    where = f"branch {branch}" if branch and branch != "HEAD" else f"commit {head[:10]}"
+    out = [f"[meshpool] GitHub Actions on {slug}, {where} (latest runs, for {sha[:10]}"
+           + ("" if not head or sha == head else f"; your checkout is at {head[:10]}") + "):"]
+    for r in sorted(latest.values(), key=lambda r: str(r.get("name"))):
+        out.append(f"- {r.get('name')}: {r.get('conclusion') or r.get('status')} ({r.get('html_url')})")
     if failed:
-        out.append("\nFix the cause, commit and push again: the new runs are waited for the same way.")
+        out += failed_detail(gh, slug, failed)
+        out.append("\n" + REPRO)
+    elif live:
+        out.append("Runs are still going: `gh run watch` waits for one, or push and meshpool waits for the new runs.")
     return "\n".join(out)
 
 

@@ -310,11 +310,14 @@ def irreversible(cmd: str, root, cwd=None, undo: bool = False, made=None) -> boo
             return True                                      # push --force, stash drop, mkfs, DROP TABLE, ...
     if not plain_rm:
         return False
-    if re.search(r"[$`~]", cmd):
-        return True                                          # targets the command does not spell out
+    named = _rm_targets(cmd, r, cwd)
+    if named is None or not named:
+        return True                                          # targets the command does not spell out ($VAR, ~,
+                                                             # backticks, `xargs rm`); a `$` elsewhere, as in a sed
+                                                             # pattern 's/^x$/y/', no longer counts
     import glob as _glob
     targets = []
-    for t in _rm_targets(cmd, r, cwd):
+    for t in named:
         if any(ch in t.name for ch in "*?["):
             targets += [Path(os.path.realpath(g)) for g in _glob.glob(str(t))]
         else:
@@ -674,8 +677,9 @@ def _only_touched(root, cwd, paths, touched) -> bool:
     return all(os.path.realpath(os.path.join(base, p)) in made for p in paths)
 
 
-def _rm_targets(cmd: str, root: Path, cwd=None) -> list:
-    """The paths the rm commands in cmd name, resolved from where each one runs (a `cd` before it counts)."""
+def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
+    """The paths the rm commands in cmd name, resolved from where each one runs (a `cd` before it counts). None when
+    an rm or cd argument is not spelled out ($VAR, ~, backticks): what it deletes cannot be judged."""
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace = " \t\r"
@@ -686,6 +690,9 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list:
     out, seg = [], []
     for t in toks + [";"]:
         if t and set(t) <= set(";&|<>()\n"):
+            if seg and (seg[0] == "cd" or os.path.basename(seg[0]) == "rm" or "rm" in seg) \
+                    and any(re.search(r"[$`~]", a) for a in seg[1:]):
+                return None
             if seg and seg[0] == "cd" and len(seg) == 2:
                 here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
             elif seg and os.path.basename(seg[0]) == "rm":

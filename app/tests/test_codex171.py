@@ -223,6 +223,9 @@ def test_exec_command_runs_in_workdir_with_scratch_tmpdir_and_the_users_python(t
     assert lines[2] == "P=" + str(tmp_path / "mine")                        # Meshpool's app folder is not on it
     with pytest.raises(T.ToolError, match="workdir not found"):
         a.ws.exec_command("true", workdir="nope")
+    done = a.ws.exec_command("sleep 2; echo finished", yield_time_ms=1000)   # a short yield is not a time limit
+    assert "Process exited with code 0" in done and "finished" in done
+    monkeypatch.setenv("MH_EXEC_MIN_S", "0")                                 # a yield above the floor still is
     slow = a.ws.exec_command("sleep 5", yield_time_ms=1000)
     assert "Process exited with code 124" in slow and "timed out after 1s" in slow
     assert a.ws.commands[0]["cmd"].startswith("pwd;")                      # in the command log like bash and shell
