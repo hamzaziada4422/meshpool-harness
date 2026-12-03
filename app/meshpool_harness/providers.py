@@ -44,6 +44,18 @@ def _read() -> dict:
     return fsio.parse_cached(C.config_path(), _settings, "settings", missing={})
 
 
+def signins_on() -> bool:
+    """The ChatGPT and Claude Code sign-ins stay in the code but are offered nowhere (setup, Settings, the model picker,
+    the Agents page) until MESHPOOL_SIGNINS=1 is set in the environment or the settings file. A user who already runs
+    on a ChatGPT sign-in keeps it: see chatgpt_shown()."""
+    return (os.environ.get("MESHPOOL_SIGNINS") or _read().get("MESHPOOL_SIGNINS") or "").strip() == "1"
+
+
+def chatgpt_shown() -> bool:
+    """Whether the ChatGPT provider is offered: the sign-ins are switched on, or this setup already runs on it."""
+    return signins_on() or (os.environ.get("MH_PROVIDER") or _read().get("MH_PROVIDER")) == "chatgpt"
+
+
 def _cfg(k: str) -> str:
     env = os.environ.get(k)
     if env and k not in C._INJECTED:                  # a value the shell set wins over the saved file
@@ -499,6 +511,8 @@ def groups(key_rows: list[dict], key_error: str, refresh: bool = False) -> list[
     """The model picker's sections, one per provider, ready or not."""
     out = []
     for prov in PROVIDERS:
+        if prov == "chatgpt" and not chatgpt_shown():
+            continue                                 # kept in the code, offered only when switched on
         ok = ready(prov)
         g = {"id": prov, "name": name(prov), "ready": ok, "setup": "" if ok else setup(prov),
              "models": [], "error": ""}

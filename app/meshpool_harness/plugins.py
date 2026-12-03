@@ -48,6 +48,15 @@ BUILTIN = [
      "description": "Buy-side valuation work: deal analysis, trading comps, precedent transactions, spreading and "
                     "three-statement models, DCF, method selection and weighting, and an assumption book where every "
                     "input has a driver and a source."},
+    {"id": "ecc", "name": "Everything Claude Code (ECC)", "prefix": "ecc-", "source": "ECC (Affaan Mustafa, MIT)",
+     "license": "MIT",
+     "description": "Engineering skills from ECC: test-driven development, verification, security review, coding "
+                    "standards, API and backend patterns, Python, Postgres, migrations, E2E testing and git workflow. "
+                    "No ECC hooks are installed."},
+    {"id": "ecc-agents", "name": "ECC sub-agents", "prefix": None, "skills": [], "agents": True,
+     "source": "ECC (Affaan Mustafa, MIT)", "license": "MIT",
+     "description": "ECC's planner, architect, code and security reviewers, TDD guide and other sub-agents, saved to "
+                    "your sub-agents. Off until you switch it on: once on, every chat's instructions list them."},
     {"id": "finance", "name": "Finance (accounting)", "prefix": "finance-", "source": KNOWLEDGE_WORK,
      "license": "Apache-2.0",
      "description": "Month-end close, journal entries, reconciliations, financial statements, variance analysis, "
@@ -124,6 +133,9 @@ def catalog() -> list[dict]:
     off = SK._disabled()
     out = []
     for g in BUILTIN:
+        if g.get("agents"):
+            out.append(_agents_row(g))
+            continue
         rows = []
         for sid in _builtin_skills(g):
             meta, _ = SK.parse((_defaults() / sid / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
@@ -136,11 +148,29 @@ def catalog() -> list[dict]:
     return out
 
 
+def _agents_row(g: dict) -> dict:
+    """A built-in group of shipped sub-agents: on when every one is in <home>/agents."""
+    from meshpool_harness.agent import subagents as SA
+    rows = [{"id": f.stem, "installed": (C.home() / "agents" / f.name).is_file()} for f in SA.shipped()]
+    on = bool(rows) and all(r["installed"] for r in rows)
+    return {"id": g["id"], "name": g["name"], "description": g["description"], "source": g["source"],
+            "license": g["license"], "builtin": True, "skills": [], "agents": rows, "enabled": on,
+            "partly": not on and any(r["installed"] for r in rows)}
+
+
 def enable_builtin(pid: str, on: bool = True) -> dict:
-    """Switch a built-in plugin's skills on (copying back any the user removed) or off."""
+    """Switch a built-in plugin's skills on (copying back any the user removed) or off. A sub-agent group copies its
+    agents into <home>/agents, or removes the ones the user has not edited."""
     g = next((x for x in BUILTIN if x["id"] == pid), None)
     if not g:
         raise ValueError(f"No built-in plugin named {pid}.")
+    if g.get("agents"):
+        from meshpool_harness.agent import subagents as SA
+        if on:
+            SA.add_shipped()
+            return _agents_row(g)
+        kept = SA.remove_shipped()
+        return dict(_agents_row(g), kept=kept)
     SK.folder().mkdir(parents=True, exist_ok=True)
     off = SK._disabled()
     for sid in _builtin_skills(g):
@@ -724,10 +754,14 @@ def api_action(body: dict) -> dict:
             p = Path(t) / name
             p.write_bytes(base64.b64decode(f.get("data") or ""))
             done = install_plugin(str(p), body.get("names") or None)
-    elif act == "enable":
-        enable_plugin(body.get("name", ""), bool(body.get("on")))
+    note = ""
+    if act == "enable":
+        r = enable_plugin(body.get("name", ""), bool(body.get("on")))
+        if r.get("kept"):
+            note = ("Kept the sub-agents you edited: " + ", ".join(Path(k).stem for k in r["kept"])
+                    + ". Delete them from your sub-agents if you no longer want them.")
     elif act == "remove":
         remove_plugin(body.get("name", ""))
-    else:
+    elif act not in ("install", "upload"):
         raise ValueError(f"Unknown plugin action {act!r}.")
-    return dict(api_view(), installed=done)
+    return dict(api_view(), installed=done, note=note)

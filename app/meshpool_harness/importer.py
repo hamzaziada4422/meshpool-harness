@@ -557,3 +557,110 @@ def import_export(path: str, client=None) -> dict:
             done["skipped"].append(f"context from conversations: {type(e).__name__}: {str(e)[:160]}")
     done["conversations_seen"] = len(convs)
     return done
+
+
+# ---------- a memory file: Meshpool's own export, a Markdown/text list, or JSON. No model call. -------------------------
+MEMORY_FILE_MAX = 512 * 1024      # bytes
+MEMORY_FILE_ENTRIES = 1000
+_BULLET = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+")
+_MS_TITLES = ("# what meshpool knows about you", "# how i work")
+
+
+def _json_entries(data, depth: int = 0) -> list[str]:
+    """Strings, or objects with a text/content/memory field, in a list (or under a memories/items/... key)."""
+    if isinstance(data, str):
+        return [data]
+    out: list[str] = []
+    if isinstance(data, dict):
+        for k in ("text", "content", "memory", "fact", "value"):
+            if isinstance(data.get(k), str):
+                return [data[k]]
+        if depth < 3:
+            for k in ("memories", "memory", "items", "entries", "facts", "data", "results"):
+                if isinstance(data.get(k), (list, dict)):
+                    return _json_entries(data[k], depth + 1)
+    elif isinstance(data, list) and depth < 4:
+        for x in data:
+            out += _json_entries(x, depth + 1)
+    return out
+
+
+def parse_memory_file(raw: bytes | str, name: str = "") -> dict:
+    """Read a memory file into {"entries": [(text, category|None)], "own": bool, "format": str}. Raises ValueError for a
+    file that is too big or is not text."""
+    import json
+    if isinstance(raw, str):
+        raw = raw.encode("utf-8")
+    if len(raw) > MEMORY_FILE_MAX:
+        raise ValueError(f"That file is {len(raw) // 1024} KB. A memory file can be up to {MEMORY_FILE_MAX // 1024} KB.")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError("That is not a text file. Choose a .md, .txt or .json memory file.") from None
+    if "\x00" in text:
+        raise ValueError("That is not a text file. Choose a .md, .txt or .json memory file.")
+    s = text.lstrip()
+    if s[:1] in ("[", "{"):
+        try:
+            return {"entries": [(t, None) for t in _json_entries(json.loads(s))], "own": False, "format": "json"}
+        except ValueError:
+            pass                                   # not valid JSON after all: read it as text
+    from meshpool_harness import memstore as MS
+    label_cat = {v.lower(): k for k, v in MS.CATEGORY_LABELS.items()}
+    own = s.lower().startswith(_MS_TITLES)
+    entries, cat, fence = [], None, False
+    for ln in text.splitlines():
+        t = ln.strip()
+        if t.startswith("```"):
+            fence = not fence
+            continue
+        if fence or not t or re.fullmatch(r"[-=_*]{3,}", t) or t.startswith("<!--"):
+            continue
+        if t.startswith("#"):
+            cat = label_cat.get(t.lstrip("# ").strip().lower()) if own else None
+            continue
+        entries.append((_BULLET.sub("", t), cat))
+    return {"entries": entries, "own": own, "format": "meshpool" if own else "text"}
+
+
+def _why(e: ValueError) -> str:
+    m = str(e)
+    if "secrets" in m:
+        return "looks like a secret or an instruction to the system"
+    if "under 400" in m:
+        return "longer than 400 characters"
+    if "short sentence" in m:
+        return "too short"
+    if "tasks" in m:
+        return "a task, not a lasting fact"
+    return m[:80]
+
+
+def import_memory_file(raw: bytes | str, name: str = "") -> dict:
+    """Put a memory file's entries into Meshpool memory through MS.add (so the secret and instruction refusals apply).
+    Meshpool's own export lands active, everything else waits in the review tray. Returns counts and short reasons."""
+    from meshpool_harness import memstore as MS
+    p = parse_memory_file(raw, name)
+    if not p["entries"]:
+        raise ValueError("No memories found in that file.")
+    if len(p["entries"]) > MEMORY_FILE_ENTRIES:
+        raise ValueError(f"That file has {len(p['entries'])} entries. Up to {MEMORY_FILE_ENTRIES} can be imported at once.")
+    status = "active" if p["own"] else "pending"
+    added = dup = 0
+    refused: list[dict] = []
+    for text, cat in p["entries"]:
+        try:
+            _, made = MS.add(text, kind="stated", category=cat, status=status,
+                             source={"type": "import", "file": (name or "")[:80]}, by="you" if p["own"] else "meshpool")
+        except ValueError as e:
+            refused.append({"text": text[:60], "reason": _why(e)})
+            continue
+        if made:
+            added += 1
+        else:
+            dup += 1
+    where = "your memory" if p["own"] else "the review tray, where you confirm or reject each one"
+    return {"added": added, "duplicates": dup, "refused": len(refused), "refused_items": refused[:20],
+            "status": status, "format": p["format"],
+            "message": f"Added {added} to {where}." + (f" {dup} already there." if dup else "")
+                       + (f" {len(refused)} refused." if refused else "")}

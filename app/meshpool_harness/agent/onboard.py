@@ -309,18 +309,20 @@ def _agent_note(st) -> None:
 
 
 def provider_step(st, n: int = 1) -> bool:
-    """Step 1: what Meshpool runs on. The Meshpool key is the default; another OpenAI-compatible key or a ChatGPT
-    sign-in also works."""
+    """Step 1: what Meshpool runs on. Setup offers the Meshpool key. Another OpenAI-compatible key is offered when this
+    setup already uses one or the sign-ins are switched on, and a ChatGPT sign-in only then (providers.signins_on)."""
     _step(st, n, "Choose how meshpool runs", "You can change this any time with `meshpool setup`.")
     from meshpool_harness import harnesses as HR
+    from meshpool_harness import providers as PV
+    cur = HR.provider()
     opts = [("meshpool", "meshpool API key", "recommended: every model on one key, 10 to 20% below provider list prices"),
             ("custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider"),
             ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for meshpool's agents, "
                                                 "Pi, Hermes and Codex")]
-    cur = HR.provider()
+    opts = [o for o in opts if o[0] == "meshpool" or o[0] == cur or PV.signins_on()]
     d = next((i for i, o in enumerate(opts, 1) if o[0] == cur), 1)
     while True:
-        c = _choose(st, [(o[1], o[2]) for o in opts], d)
+        c = _choose(st, [(o[1], o[2]) for o in opts], d) if len(opts) > 1 else 1
         if c is None:
             return False
         which = opts[c - 1][0]
@@ -342,6 +344,8 @@ def provider_step(st, n: int = 1) -> bool:
         if ok:
             _agent_note(st)
             return True
+        if len(opts) == 1:
+            return False
         _p()
         _p(st.dim("  Choose again, or press Ctrl+C to leave."))
         _p()

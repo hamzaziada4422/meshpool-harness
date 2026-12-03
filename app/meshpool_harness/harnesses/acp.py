@@ -233,6 +233,10 @@ def _text_of(content) -> str:
 _OH_RESULT = re.compile(r"Tool: [\w.-]+\nResult:\n")
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 PLAN_BLOCKED = {"edit", "execute", "delete", "move"}      # ACP tool kinds that change something
+# Claude Code refuses to start a chat when its command sandbox cannot run here (ACPAgent._claude_meta asks for that).
+CLAUDE_SANDBOX_NOTE = ("Claude Code could not start its command sandbox on this computer, and meshpool does not run it "
+                       "without one. On Linux it needs bubblewrap and socat; see Anthropic's Claude Code sandboxing "
+                       "page. Use another agent for this chat in the meantime.")
 ACP_KIND = {"execute": "bash", "read": "read_file", "edit": "edit", "search": "grep", "fetch": "fetch_url",
             "delete": "delete", "move": "move"}
 
@@ -1201,11 +1205,12 @@ class ACPAgent:
             office = True
         self._session_office = self._office_kind() if office else ""
         self._mcp_names = sorted((str(x.get("name") or "") for x in mcp), key=len, reverse=True)
+        meta = self._claude_meta()
         if self.loaded_from and self.capabilities.get("loadSession"):
             try:
                 self._replaying = True
                 rl = self._request("session/load", {"sessionId": self.loaded_from, "cwd": str(self.root),
-                                                    "mcpServers": mcp}, timeout=180)
+                                                    "mcpServers": mcp, **meta}, timeout=180)
                 self.acp_session = self.loaded_from
                 self._ask_mode((rl or {}).get("modes") or {})
                 self._models_from(rl or {})
@@ -1217,11 +1222,14 @@ class ACPAgent:
             finally:
                 self._replaying = False
         try:
-            r = self._request("session/new", {"cwd": str(self.root), "mcpServers": mcp}, timeout=180)
+            r = self._request("session/new", {"cwd": str(self.root), "mcpServers": mcp, **meta}, timeout=180)
         except ACPError as e:
             if "auth" in str(e).lower():
                 raise ACPError(f"{self.manifest.get('name')} needs you to sign in first. "
                                + (self.manifest.get("setup") or "Run its setup command in a terminal."))
+            if meta and "sandbox" in str(e).lower() and ("unavailable" in str(e).lower() or "cannot" in str(e).lower()
+                                                         or "could not" in str(e).lower() or "failed" in str(e).lower()):
+                raise ACPError(CLAUDE_SANDBOX_NOTE) from None
             raise
         self.acp_session = r["sessionId"]
         self._ask_mode(r.get("modes") or {})
@@ -1256,6 +1264,17 @@ class ACPAgent:
             self.available_models = [{"id": m.get("modelId"), "name": m.get("name") or m.get("modelId")}
                                      for m in ms["availableModels"] if m.get("modelId")]
 
+    def _claude_meta(self) -> dict:
+        """Claude Code's command sandbox for this chat, as the adapter takes it in session/new (_meta.claudeCode.options,
+        claude-agent-acp 0.109.0 new-session-meta.d.ts): on, refusing to start rather than run commands unsandboxed, no
+        command outside it, and writes only inside the chat's folder. Sandboxed commands still ask, so Meshpool's Ask,
+        Accept edits and Full access apply to them as to every agent. {} for any other harness."""
+        if not self.manifest.get("claude_sandbox"):
+            return {}
+        return {"_meta": {"claudeCode": {"options": {"sandbox": {
+            "enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": False,
+            "allowUnsandboxedCommands": False, "filesystem": {"allowWrite": [str(self.root)]}}}}}}
+
     def _ask_mode(self, modes: dict):
         """Run the harness in its own ask-before-acting mode, so every edit and command comes to Meshpool, which
         applies the user's permission setting (Ask, Accept edits, Full access) the same way for every
@@ -1263,7 +1282,9 @@ class ACPAgent:
         ids = [m.get("id") for m in modes.get("availableModes") or [] if m.get("id")]
         self.modes_seen, self.mode_now = ids, modes.get("currentModeId")
         want = (self.manifest.get("modes") or {}).get(self.mode)        # e.g. Codex: a mode per Meshpool setting
-        if getattr(self, "plan", False) and "read-only" in ids:
+        if getattr(self, "plan", False) and self.manifest.get("plan_mode") in ids:
+            want = self.manifest["plan_mode"]        # Claude Code's own plan mode
+        elif getattr(self, "plan", False) and "read-only" in ids:
             want = "read-only"           # Plan changes nothing: Codex's own modes never ask, so Plan could not block
         pick = want if want in ids else next((i for w in ("default", "ask", "untrusted") for i in ids
                                               if i.lower() == w), None)

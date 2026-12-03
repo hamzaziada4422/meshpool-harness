@@ -252,15 +252,30 @@ def test_packaged_app_runs_codex_opencode_and_openhands_with_its_own_npx_and_uvx
     assert started[0][0] == str(npx) and started[1][0] == str(uvx)
 
 
-def test_claude_code_stays_out_of_the_packaged_app(app, monkeypatch):
+def test_claude_code_ships_in_the_packaged_app_on_its_own_npx(app, monkeypatch):
+    """Decision of 3 Dec 2026 (docs/PROVIDERS.md, Claude Code sign-in): the packaged app offers Claude Code. Its adapter
+    starts with the app's own npx, never a system one; `claude` is the user's own. Auto never picks it."""
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/usr/local/bin/" + n if n else None)
-    _file(app.parent / "node" / "bin" / "npx")
-    assert "not part of the meshpool app" in harnesses.unsupported("claude-agent")
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")                    # offered only when switched on (providers.signins_on)
+    assert "claude-agent" not in harnesses.NOT_SHIPPED and "claude-agent" in harnesses.FIRST_USE
+    assert "Node.js that comes with meshpool" in harnesses.unsupported("claude-agent")     # no bundled npx yet
+    npx = _file(app.parent / "node" / "bin" / "npx")
+    assert harnesses.unsupported("claude-agent") == ""
     h = next(h for h in harnesses.load_all() if h["id"] == "claude-agent")
-    assert h["available"] is False and h["hidden"] is True and h["install"] == ""
-    from meshpool_harness.harnesses.acp import ACPAgent, ACPError
-    with pytest.raises(ACPError, match="not part of the meshpool app"):
+    assert h["available"] is True and not h.get("hidden") and harnesses.auto_skip("claude-agent")
+    from meshpool_harness.harnesses.acp import ACPAgent
+    started = []
+
+    class Stop(Exception):
+        pass
+
+    def popen(cmd, *a, **k):
+        started.append(cmd)
+        raise Stop
+    monkeypatch.setattr("subprocess.Popen", popen)
+    with pytest.raises(Stop):
         ACPAgent(dict(harnesses.CLAUDE_AGENT, builtin=True), str(app))._start()
+    assert started[0][0] == str(npx) and started[0][1:] == ["-y", harnesses.CLAUDE_ACP]
 
 
 def test_source_checkout_keeps_npx_for_codex_and_opencode(app, monkeypatch):

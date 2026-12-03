@@ -151,12 +151,12 @@ def test_bad_sources(home):
 def test_builtin_catalog_groups_bundled_skills(home):
     from meshpool_harness import plugins as P, skills as SK
     cat = {g["id"]: g for g in P.catalog()}
-    assert set(cat) == {"finance-kit", "finance", "legal", "sales", "customer-support"}
+    assert set(cat) == {"finance-kit", "ecc", "ecc-agents", "finance", "legal", "sales", "customer-support"}
     kit = [s["id"] for s in cat["finance-kit"]["skills"]]
     assert kit == P.FINANCE_KIT
     fin = [s["id"] for s in cat["finance"]["skills"]]
     assert "finance-close-management" in fin and not set(kit) & set(fin)
-    assert len(cat["sales"]["skills"]) > 20 and all(g["license"] == "Apache-2.0" for g in cat.values())
+    assert len(cat["sales"]["skills"]) > 20 and all(g["license"] == ("MIT" if g["id"].startswith("ecc") else "Apache-2.0") for g in cat.values())
     assert cat["legal"]["enabled"] is False                     # nothing installed in this fresh home
     on = P.enable_plugin("legal", True)
     assert on["enabled"] is True and SK.get("legal-review-contract")["enabled"]

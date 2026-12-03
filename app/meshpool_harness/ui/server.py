@@ -190,7 +190,8 @@ def get_settings() -> dict:
             "native": NATIVE[0], "platform": sys.platform, "shells": W.shells(), "terminal": PT.info(), "user_home": str(Path.home()),
             "has_key": bool(PV.key()), "key_name": PV.key_name(),
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
-            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()}, "storage_notice": _storage_notice()}
+            "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
+            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice()}
 
 
 def _storage_notice():
@@ -1237,8 +1238,14 @@ class Handler(BaseHTTPRequestHandler):
                 from meshpool_harness import harnesses as HRS
                 b = self._json()
                 hid = HRS.LEGACY.get(b.get("id", ""), b.get("id", ""))
-                which = "codex" if hid == "codex" else HRS.LOGINS.get(hid, hid)
-                return self._send(200, HRS.login(which))     # by harness id (codex) or by provider (chatgpt)
+                which = "codex" if hid == "codex" else "claude" if hid in ("claude-agent", "claude") else \
+                    HRS.LOGINS.get(hid, hid)
+                return self._send(200, HRS.login(which))     # by harness id (codex, claude-agent) or provider (chatgpt)
+            if u.path == "/api/harness-logout":       # Claude Code's own `claude auth logout`
+                from meshpool_harness import harnesses as HRS
+                b = self._json()
+                which = "claude" if b.get("id", "") in ("claude-agent", "claude") else b.get("id", "")
+                return self._send(200, HRS.logout(which))
             if u.path == "/api/import-context":
                 # context from ChatGPT, Claude or another assistant: pasted answer, pasted instructions, or an export
                 from meshpool_harness import importer as IM
