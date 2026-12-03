@@ -694,6 +694,12 @@ def _kill_tree(p) -> None:
             pass
 
 
+def _kill_sessions(sessions: dict) -> None:
+    """exec_command's sessions of a workspace that is gone."""
+    for x in list(sessions.values()):
+        _kill_tree(x["p"])
+
+
 def _kill_all_background() -> None:
     for p in list(_BG_ALL):
         _kill_tree(p)
@@ -844,8 +850,11 @@ SCHEMAS["update_plan"] = _fn(
 # Codex CLI 0.171's exec_command (harness profile "c171", agent/core.py _c171): the definition exactly as Codex sent it
 # (docs/results/codex171-request/tools.json; Apache-2.0, see THIRD_PARTY_NOTICES.md), less the Responses API's
 # "strict": false, which is the chat API's default. It runs on the same command runner as bash and shell; the result
-# is formatted as Codex formats it (exec_result). There is no PTY and no session to come back to (no write_stdin):
-# tty, shell, justification, sandbox_permissions and prefix_rule are accepted and not used.
+# is formatted as Codex formats it (exec_result). A command still running when the wait ends is not killed: it keeps
+# running as a session the model polls with write_stdin (MH_EXEC_SESSIONS=0 turns that off: the command is then killed
+# at the limit and there is no write_stdin). There is no PTY: tty only decides whether write_stdin may type into the
+# command (stdin is a pipe then; without it the command reads EOF). shell, justification, sandbox_permissions and
+# prefix_rule are accepted and not used.
 SCHEMAS["exec_command"] = {"type": "function", "function": {
     "name": "exec_command",
     "description": "Runs a command in a PTY, returning output or a session ID for ongoing interaction.",
@@ -877,6 +886,26 @@ SCHEMAS["exec_command"] = {"type": "function", "function": {
         "required": ["cmd"],
         "additionalProperties": False,
     }}}
+# Codex 0.171's write_stdin (docs/results/codex171-request/tools.json), less "strict": false (the chat API's default).
+SCHEMAS["write_stdin"] = {"type": "function", "function": {
+    "name": "write_stdin",
+    "description": "Writes characters to an existing unified exec session and returns recent output.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "chars": {"type": "string", "description":
+                      "Bytes to write to stdin. Defaults to empty, which polls without writing."},
+            "max_output_tokens": {"type": "number", "description":
+                                  "Output token budget. Defaults to 10000 tokens; larger requests may be capped by "
+                                  "policy."},
+            "session_id": {"type": "number", "description": "Identifier of the running unified exec session."},
+            "yield_time_ms": {"type": "number", "description":
+                              "Wait before yielding output. Non-empty writes default to 250 ms and cap at 30000 ms; "
+                              "empty polls wait 5000-300000 ms by default."},
+        },
+        "required": ["session_id"],
+        "additionalProperties": False,
+    }}}
 EXEC_TOKENS = 10000         # exec_command's default max_output_tokens
 EXEC_POLICY_BYTES = 10000   # the model's truncation policy on top: Codex cut long outputs to 10,000 bytes (outputs.json)
 
@@ -904,8 +933,11 @@ def _exec_truncate(text: str, budget: int) -> str:
             f"{head}…{cut} chars truncated…{tail}")
 
 
-def exec_result(output: str, code, wall_s: float, max_output_tokens=None, chunk_id: str | None = None) -> str:
-    """exec_command's result, byte for byte as Codex 0.171 writes it (docs/results/codex171-request/outputs.json)."""
+def exec_result(output: str, code, wall_s: float, max_output_tokens=None, chunk_id: str | None = None,
+                session_id=None) -> str:
+    """exec_command's result, byte for byte as Codex 0.171 writes it (docs/results/codex171-request/outputs.json).
+    A command still running has no exit code: Codex writes `Process running with session ID N` in that line's place
+    (the capture holds only finished commands, so that line is Codex's documented wording, not a byte-checked one)."""
     import secrets
     try:
         tokens = int(max_output_tokens) if max_output_tokens is not None else EXEC_TOKENS
@@ -915,6 +947,8 @@ def exec_result(output: str, code, wall_s: float, max_output_tokens=None, chunk_
     parts = [f"Chunk ID: {chunk_id or secrets.token_hex(3)}", f"Wall time: {wall_s:.4f} seconds"]
     if code is not None:
         parts.append(f"Process exited with code {code}")
+    elif session_id is not None:
+        parts.append(f"Process running with session ID {session_id}")
     parts += [f"Original token count: {_exec_tokens(output)}", "Output:", _exec_truncate(output, budget)]
     return "\n".join(parts)
 
@@ -922,6 +956,12 @@ def exec_result(output: str, code, wall_s: float, max_output_tokens=None, chunk_
 def exec_exit_code(out: str):
     """The exit code an exec_command result reports, or None."""
     m = re.match(r"Chunk ID: [0-9a-f]+\nWall time: [^\n]*\nProcess exited with code (-?\d+)\n", str(out or ""))
+    return int(m.group(1)) if m else None
+
+
+def exec_session_id(out):
+    """The session id an exec_command or write_stdin result reports for a command still running, or None."""
+    m = re.match(r"Chunk ID: [0-9a-f]+\nWall time: [^\n]*\nProcess running with session ID (\d+)\n", str(out or ""))
     return int(m.group(1)) if m else None
 
 
@@ -959,6 +999,15 @@ def clean(text: str) -> str:
 
 class ToolError(Exception):
     pass
+
+
+class _Detached(Exception):
+    """_proc's answer to a command still running when its wait ended, for a caller that asked to keep it (exec_command's
+    sessions): the process, its output pump and what it printed so far, instead of a kill. Not an error."""
+
+    def __init__(self, sess: dict):
+        super().__init__("detached")
+        self.sess = sess
 
 
 _INT_TEXT = re.compile(r"[+-]?\d+")
@@ -2024,18 +2073,24 @@ class Workspace:
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
     get_mode = None             # set by the agent: a callable that gives the chat's access mode (Full access skips the sandbox)
 
-    def _proc(self, args, env, timeout_s, shell=False, encoding=None, cwd=None):
-        """Run a command the user can stop at any moment: the whole process tree is killed on Stop or timeout."""
+    EXEC_PENDING = 1_000_000                           # characters of unread output kept for a detached command
+
+    def _proc(self, args, env, timeout_s, shell=False, encoding=None, cwd=None, detach=None, stdin_pipe=False):
+        """Run a command the user can stop at any moment: the whole process tree is killed on Stop or timeout.
+        detach (a dict about the call): at the timeout the command is not killed but handed back, still running, in a
+        _Detached (exec_command's sessions). stdin_pipe: stdin is a pipe write_stdin can type into, not /dev/null."""
         import signal
         kw = {"creationflags": 0x00000200 | 0x08000000} if os.name == "nt" else {"start_new_session": True}
         p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             stdin=subprocess.DEVNULL, text=True, errors="replace", encoding=encoding, **kw)
+                             stdin=subprocess.DEVNULL if not stdin_pipe else subprocess.PIPE, text=True, errors="replace",
+                             encoding=encoding, **kw)
         _BG_ALL.add(p)                                   # killed at exit too if this process ends mid-command
         box: dict = {}
         bufs = {"out": _Capped(), "err": _Capped()}
         cid, live = getattr(_LIVE, "cid", ""), self.on_output
         live_q = [] if (live and cid) else None           # what came since the last look, for the step's card
         over = threading.Event()
+        pend, plock, pcount = ([], threading.Lock(), [0]) if detach is not None else (None, None, [0])   # unread output
 
         def drain(stream, buf):
             import codecs
@@ -2051,8 +2106,15 @@ class Workspace:
                     if not chunk:
                         continue
                     buf.add(chunk)
-                    if live_q is not None:
+                    if live_q is not None and not box.get("detached"):
                         live_q.append(chunk)
+                    if pend is not None:                  # in arrival order, for the session's polls
+                        with plock:
+                            pend.append(chunk)
+                            pcount[0] += len(chunk)
+                            while pcount[0] > self.EXEC_PENDING and len(pend) > 1:
+                                pcount[0] -= len(pend.pop(0))
+                                box["pend_dropped"] = True
                     if bufs["out"].total + bufs["err"].total > OUTPUT_KILL_CHARS:
                         over.set()                       # an endless producer: end it, keep head and tail
                         break
@@ -2084,7 +2146,8 @@ class Workspace:
             box["out"], box["err"] = bufs["out"].text(), bufs["err"].text()
         th = threading.Thread(target=pump, daemon=True)
         th.start()
-        end = time.time() + timeout_s
+        t0_proc = time.time()
+        end = t0_proc + timeout_s
         why = None
         t_live = time.time() + 0.6                      # a quick command shows its output once, at the end
         while th.is_alive():
@@ -2100,6 +2163,10 @@ class Workspace:
                 why = "stopped"
             elif th.is_alive() and time.time() > end:
                 why = "timeout"
+                if detach is not None:                  # still running at the end of the wait: keep it, as a session
+                    box["detached"] = True
+                    raise _Detached({**detach, "p": p, "th": th, "box": box, "bufs": bufs, "over": over, "pend": pend,
+                                     "plock": plock, "pcount": pcount, "tty": bool(stdin_pipe), "t0": t0_proc})
             if why:
                 try:
                     if os.name == "nt":
@@ -2180,7 +2247,15 @@ class Workspace:
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
         return env
 
-    def _run(self, command, timeout_s, kind, record=True, raw=False, ctx=True, cwd=None, login=False):
+    def _run(self, command, timeout_s, kind, record=True, raw=False, ctx=True, cwd=None, login=False, detach=None,
+             stdin_pipe=False):
+        """detach / stdin_pipe: exec_command's sessions (see _proc). A command that is detached raises _Detached out of
+        here before anything is logged; the session logs it when it ends (_exec_log). Not in a container."""
+        if self.__dict__.get("_xs_map"):
+            self._exec_reap()                                       # sessions that ended since: into the command log
+        if self.container:
+            detach, stdin_pipe = None, False
+        px = {"detach": detach, "stdin_pipe": stdin_pipe}
         cap = 1800 if os.environ.get("MH_MODE") == "terminal" else 900   # terminal tasks: builds, training runs
         timeout_s = max(1, min(int(timeout_s or (300 if kind == 'check' else 180)), cap))
         t0 = time.time()
@@ -2205,7 +2280,7 @@ class Workspace:
                     if _SB.requested(mode):
                         _SB.wrap(["x"], self.root, platform="win32")     # says once that it is not available here
                     r = self._proc([bash, "-lc" if login else "-c", fix_nul_redirect(command)], env, timeout_s,
-                                   encoding="utf-8", cwd=cwd)
+                                   encoding="utf-8", cwd=cwd, **px)
                 elif bash:
                     offline = command.strip() in self.__dict__.get("sbx_offline", ())   # ran without a question
                     # LibreOffice conversions in the project only: outside the sandbox, where LibreOffice can start
@@ -2215,13 +2290,13 @@ class Workspace:
                         command = _login_path_prefix() + command
                     argv = [bash, "-lc" if login else "-c", command]
                     r = self._proc(argv if office else _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline),
-                                   env, timeout_s, cwd=cwd)
+                                   env, timeout_s, cwd=cwd, **px)
                 elif os.name == "nt":                            # no Git Bash: PowerShell, not cmd.exe
                     r = self._proc(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                                     "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command],
-                                   env, timeout_s, encoding="utf-8", cwd=cwd)
+                                   env, timeout_s, encoding="utf-8", cwd=cwd, **px)
                 else:
-                    r = self._proc(command, env, timeout_s, shell=True, cwd=cwd)
+                    r = self._proc(command, env, timeout_s, shell=True, cwd=cwd, **px)
             code, out = r.returncode, _C.redact_secrets(r.stdout + ("\n" + r.stderr if r.stderr else ""))   # OSS-29
         except subprocess.TimeoutExpired as e:
             from meshpool_harness import config as _C
@@ -2230,9 +2305,18 @@ class Workspace:
                 f"\n[timed out after {timeout_s}s]"
         if not record:
             return self._cap(out or "no matches", kind), code
+        self._log_command(command, code, kind, self.edits, time.time() - t0, out, cwd)
+        if raw:                                  # probe/trace post-process the full text themselves
+            return f"[exit {code}]\n{out}", code
+        return self._cap(f"[exit {code}]\n{out}", kind) + (self._where(out, code, command) if ctx else ""), code
+
+    def _log_command(self, command, code, kind, after_edit, secs, out, cwd) -> None:
+        """One finished command into the command log (what the finish critic and the review receipt read) and into
+        .run/commands.log. after_edit: the edit count when it started (a detached command is logged when it ends)."""
+        from meshpool_harness import config as _C
         asked = self.__dict__.get("asked_cmds") or ()
-        self.commands.append({"cmd": command.strip(), "code": code, "kind": kind, "after_edit": self.edits,
-                              "secs": round(time.time() - t0, 1), "tail": out[-600:],
+        self.commands.append({"cmd": command.strip(), "code": code, "kind": kind, "after_edit": after_edit,
+                              "secs": round(secs, 1), "tail": out[-600:],
                               "fails": failed_test_ids(out),                # the receipt compares them with the baseline
                               "cwd": str(cwd) if cwd else None,            # re-check runs it in the same folder
                               "approved_once": command.strip() in asked})  # a yes for this run is not a yes for more
@@ -2242,9 +2326,6 @@ class Workspace:
                 f.write(f"\n$ {_C.redact_secrets(command.strip())}\n[exit {code}]\n{out[:200000]}\n")
         except OSError:
             pass
-        if raw:                                  # probe/trace post-process the full text themselves
-            return f"[exit {code}]\n{out}", code
-        return self._cap(f"[exit {code}]\n{out}", kind) + (self._where(out, code, command) if ctx else ""), code
 
     def _where(self, out, code, command) -> str:
         """MH_ERROR_CONTEXT: excerpts of the project code a failing command points to (core/errctx.py)."""
@@ -2446,8 +2527,14 @@ class Workspace:
                      tty=None, justification=None, sandbox_permissions=None, prefix_rule=None):
         """Codex 0.171's exec_command (profile "c171"): `cmd` runs with bash -lc (bash -c when login is false) in
         workdir (default: the project folder), on the same runner as bash and shell (stop, private $TMPDIR, the
-        user's own Python, the sandbox, the command log). Not a PTY session: the command runs to the end, and
-        yield_time_ms, when given, is its time limit (default: the bash tool's). The result is Codex's format
+        user's own Python, the sandbox, the command log). The wait is max(yield_time_ms, MH_EXEC_MIN_S) (default 180 s:
+        a weak model does not poll well, so a command that ends within it answers like any other). A command still
+        running then is not killed (MH_EXEC_SESSIONS, default on): it keeps running as session N and the result says
+        `Process running with session ID N`; the model polls it with write_stdin. With tty true its stdin is a pipe
+        write_stdin can type into (no real PTY); otherwise it reads EOF, as every command always did. In a container
+        there are no sessions (the command runs inside it and ends or is killed at the limit). With
+        MH_EXEC_SESSIONS=0 yield_time_ms above the floor is a time limit and the command is killed there. The result
+        is Codex's format
         (exec_result): no Meshpool notes, no saved-output pointer, no error-context excerpts. An apply_patch given
         as a heredoc is applied as a patch, as Codex intercepts it."""
         if not isinstance(cmd, str):
@@ -2489,16 +2576,142 @@ class Workspace:
                 out, code = pre + str(e), 1
             return exec_result(out if out.endswith("\n") else out + "\n", code, time.time() - t0, max_output_tokens)
         secs = None
+        sessions = os.environ.get("MH_EXEC_SESSIONS", "1") != "0" and not self.container
+        want = 0
         if isinstance(yield_time_ms, (int, float)) and not isinstance(yield_time_ms, bool):
-            # In Codex a command still running at yield_time_ms keeps running and the model polls it; here there is no
-            # session to come back to, so a short yield is not a time limit: it killed `npm ci`, a full test suite or
-            # `docker build` after 10 s, and the model retried them. Only a longer one raises the usual limit.
+            # A short yield is not a kill timer: a weak model does not poll well, and `npm ci`, a full test suite or
+            # `docker build` was killed after 10 s and retried. The wait is at least MH_EXEC_MIN_S; with sessions a
+            # command still running after it keeps running (below), without them only a longer yield raises the limit.
             want = -(-int(max(250, yield_time_ms)) // 1000)
+        try:
             floor = int(os.environ.get("MH_EXEC_MIN_S", "180") or 180)
+        except ValueError:
+            floor = 180
+        if sessions and sum(1 for x in self._xs().values() if x["p"].poll() is None) >= self.MAX_BG:
+            sessions = False                    # MAX_BG still running: this one runs as before (killed at the limit),
+                                                # never refused, so a quick `ls` still works while builds run
+        if sessions:
+            secs = max(want, floor)
+        else:
             secs = want if want > floor else None
-        text, code = self._run(cmd, secs, "bash", raw=True, cwd=cwd, login=login is not False)
+        try:
+            text, code = self._run(cmd, secs, "bash", raw=True, cwd=cwd, login=login is not False,
+                                   detach={"cmd": cmd, "after_edit": self.edits, "cwd": cwd, "kind": "bash"}
+                                   if sessions else None, stdin_pipe=bool(tty) and sessions)
+        except _Detached as d:
+            sid = self._exec_register(d.sess)
+            return exec_result(pre + self._exec_take(d.sess), None, time.time() - t0, max_output_tokens, session_id=sid)
         out = text.split("\n", 1)[1] if text.startswith("[exit ") and "\n" in text else text
         return exec_result(pre + out, code, time.time() - t0, max_output_tokens)
+
+    # -- exec_command's sessions: a command still running when its wait ends keeps running, and write_stdin reads it
+    def _xs(self) -> dict:
+        return self.__dict__.setdefault("_xs_map", {})
+
+    def _exec_register(self, sess: dict) -> int:
+        xs = self._xs()
+        if not self.__dict__.get("_xs_fin"):                         # killed with the workspace, or at exit at the latest
+            import weakref
+            self.__dict__["_xs_fin"] = weakref.finalize(self, _kill_sessions, xs)
+        n = self.__dict__["_xs_n"] = self.__dict__.get("_xs_n", 0) + 1
+        sess["logged"] = False
+        xs[n] = sess
+        done = [i for i, x in xs.items() if x["logged"] and not x["th"].is_alive()]
+        for i in done[:max(0, len(xs) - 2 * self.MAX_BG)]:           # the oldest ended ones go first
+            xs.pop(i, None)
+        return n
+
+    def _exec_take(self, sess: dict) -> str:
+        """What the command printed since the last look."""
+        from meshpool_harness import config as _C
+        with sess["plock"]:
+            text = "".join(sess["pend"])
+            sess["pend"].clear()
+            sess["pcount"][0] = 0
+        return _C.redact_secrets(text)                                 # OSS-29, as for bash
+
+    def _exec_log(self, sess: dict) -> None:
+        """An ended session into the command log, once: its real exit code, and the edit count when it STARTED, so the
+        finish critic sees a test run that began before the last edit as stale."""
+        if sess["logged"]:
+            return
+        sess["logged"] = True
+        _BG_ALL.discard(sess["p"])
+        from meshpool_harness import config as _C
+        box = sess["box"]
+        out = _C.redact_secrets((box.get("out") or "") + ("\n" + box["err"] if box.get("err") else ""))
+        if sess["over"].is_set():
+            out += f"\n[output stopped after {OUTPUT_KILL_CHARS // 1_000_000} million characters]"
+        code = sess["p"].returncode
+        self._log_command(sess["cmd"], 137 if code is None else code, sess["kind"], sess["after_edit"],
+                          time.time() - sess["t0"], out, sess["cwd"])
+
+    def _exec_reap(self) -> None:
+        for x in list(self._xs().values()):
+            if not x["logged"] and not x["th"].is_alive():
+                self._exec_log(x)
+
+    def exec_session_after_edit(self, sid, edits: int) -> None:
+        """The command that started session `sid` also wrote a file in its own step: count that edit as before it."""
+        x = self._xs().get(sid)
+        if x and not x["logged"]:
+            x["after_edit"] = edits
+
+    def write_stdin(self, session_id, chars="", yield_time_ms=None, max_output_tokens=None):
+        """Codex 0.171's write_stdin: read what a running exec_command session printed since the last look, after
+        typing `chars` into it. Empty chars polls: up to yield_time_ms (default 30 s here, 1 s to 300 s), early only
+        when the command ends (returning at the first new output made a model poll a chatty build every second). Typing works only when the command was started
+        with tty true; its stdin is a pipe then (a real PTY is out of scope), so a program that needs a terminal
+        (a REPL prompt, a password) does not get one. A write waits yield_time_ms (default 250 ms, at most 30 s) or
+        until the command ends. The result is exec_command's format: `Process running with session ID N` while it
+        runs; `Process exited with code X` once it has ended, and then the session is gone. Stop ends the wait at
+        once and leaves the command running."""
+        t0 = time.time()
+        xs = self._xs()
+        try:
+            sid = int(session_id)
+        except (TypeError, ValueError):
+            raise ToolError("write_stdin: `session_id` must be the number exec_command gave "
+                            "(`Process running with session ID N`).") from None
+        x = xs.get(sid)
+        if x is None:
+            live = [str(i) for i, e in xs.items() if e["p"].poll() is None]
+            raise ToolError(f"write_stdin: no session {sid} (a command that has ended is gone once its exit code was "
+                            f"given). Running sessions: {', '.join(live) or 'none'}")
+        chars = "" if chars is None else str(chars)
+        p = x["p"]
+        if chars:
+            if not x["tty"]:
+                raise ToolError("write_stdin: this command was started without stdin (tty false); rerun it with "
+                                "tty: true to type into it")
+            try:
+                p.stdin.write(chars)
+                p.stdin.flush()
+            except (OSError, ValueError):
+                pass                                                   # it has ended or closed stdin: the result says so
+        try:
+            ms = float(yield_time_ms) if yield_time_ms is not None and not isinstance(yield_time_ms, bool) else None
+        except (TypeError, ValueError):
+            ms = None
+        wait = (min(30.0, max(0.0, (ms if ms is not None else 250.0) / 1000)) if chars
+                else min(300.0, max(1.0, (ms if ms is not None else 30000.0) / 1000)))
+        end = t0 + wait
+        while time.time() < end:
+            if not x["th"].is_alive():
+                break
+            if self.should_stop and self.should_stop():
+                break
+            time.sleep(0.05)
+        if not x["th"].is_alive():
+            x["th"].join(1)
+        ended = not x["th"].is_alive()
+        out = self._exec_take(x)
+        if ended:
+            self._exec_log(x)
+            xs.pop(sid, None)
+            code = x["p"].returncode
+            return exec_result(out, 137 if code is None else code, time.time() - t0, max_output_tokens)
+        return exec_result(out, None, time.time() - t0, max_output_tokens, session_id=sid)
 
     # -- subsumed retrieval: a whole-file read of text the model already has, unchanged, is answered from memory.
     # Measured on coding agents, re-reading code already in context occurs 2-6 times per task (arXiv 2609.30725);
