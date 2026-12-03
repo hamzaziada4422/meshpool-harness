@@ -165,7 +165,7 @@ def _tilde(path: str) -> str:
 
 # events that may arrive between a final answer and the review round that replaces it (print mode holds the answer)
 _HOLD_THROUGH = ("model_wait", "assistant", "review_round", "status", "usage", "model_start", "model_end", "text_delta", "thought",
-                 "stream_reset", "reply_trim")
+                 "stream_reset", "reply_trim", "reply_superseded")
 
 def _set_text(b, text: str) -> None:
     """Put text in the input line (a prompt_toolkit Buffer) with the cursor at its end."""
@@ -534,12 +534,17 @@ class Terminal:
     def _release_held(self):
         h, self._held = getattr(self, "_held", None), None
         if h is not None:
+            self._wrote = getattr(self, "_wrote", 0) + 1
             self._write(h, self.out)
             self._write("\n", self.out)
 
     def flush_held(self):
         """-p: the last answer is held until the turn shows no review round follows it (turn_end and the like release
-        it). The run calls this when send() returns, so the answer is written even if no later event came."""
+        it). The run calls this when send() returns, so the answer is written even if no later event came. When the
+        reply that replaced a superseded one said nothing, the superseded one is the answer after all."""
+        if getattr(self, "_held", None) is None and getattr(self, "_superseded", None) and not getattr(self, "_wrote", 0):
+            self._held = self._superseded
+        self._superseded = None
         self._release_held()
 
     # ---------- agent events ----------
@@ -579,6 +584,9 @@ class Terminal:
                     self._pbuf, self._text_open = "", False
                 self._flush_text()
                 self.p(st.dim("[connection dropped; the reply restarts below]"))
+        elif t == "reply_superseded":
+            if self.print_mode and getattr(self, "_held", None) is not None:
+                self._superseded, self._held = self._held, None   # sent back for another try: the next answer replaces it
         elif t == "review_round":
             if self.print_mode:
                 self._held = None                      # the answer above was written before the check: only the last prints

@@ -4962,6 +4962,14 @@ class Agent:
             for step in (range(cap) if cap else itertools.count()):
                 self._check_stop()                 # the spending limit: usage.reserve raises BudgetExceeded
                 self._take_inbox()
+                if (step and len(self.messages) >= 2 and len(self.messages) - 2 > g["msg0"]
+                        and g.get("superseded_at") != len(self.messages)
+                        and self.messages[-1].get("role") == "user"
+                        and self.messages[-2].get("role") == "assistant"
+                        and not self.messages[-2].get("tool_calls")
+                        and str(self.messages[-2].get("content") or "").strip()):
+                    g["superseded_at"] = len(self.messages)   # a reply sent back for another try (a finish check, a
+                    self.emit({"type": "reply_superseded"})   # nudge): -p prints only the answer that ends the turn
                 if time.time() - getattr(self, "_saved_at", 0) > 4:        # a crash or power loss keeps the work so far
                     self._saved_at = time.time()
                     self._running = True                  # saved as unfinished: a crash here is resumed, not lost

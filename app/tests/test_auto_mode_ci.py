@@ -125,6 +125,32 @@ def test_shall_i_proceed_is_not_a_stop_in_full_access(repo, monkeypatch):
     assert "Full access is on" in a.messages[1]["content"]             # the hidden note on the user's message
 
 
+def test_print_mode_writes_only_the_answer_that_ends_the_turn(repo, monkeypatch):
+    """A reply sent back for another try (here Full access's "Shall I proceed?") is not the answer: `meshpool -p`
+    printed both, the first and the one that replaced it."""
+    import io
+    from meshpool_harness.agent.tui import Terminal
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    replies = {0: _bash(0, "echo one > one.txt"), 1: {"content": "Step one is done. Shall I proceed with step two?"},
+               2: {"content": "Both steps are done."}}
+    a = _scripted(repo, lambda n, body: replies[n])
+    a.send("do both steps")
+    assert [e for e in a.events if e.get("type") == "reply_superseded"]
+    out = io.StringIO()
+    t = Terminal(print_mode=True, out=out, err=io.StringIO(), interactive=False)
+    for e in a.events:
+        t.emit(dict(e, streamed=False) if e.get("type") == "assistant" else e)
+    t.flush_held()
+    assert out.getvalue().strip() == "Both steps are done.", out.getvalue()
+    out = io.StringIO()                                     # the replacement said nothing: the first one stands
+    t = Terminal(print_mode=True, out=out, err=io.StringIO(), interactive=False)
+    for e in ({"type": "assistant", "text": "Four.", "streamed": False, "has_tools": False},
+              {"type": "reply_superseded"}, {"type": "assistant", "text": "", "streamed": False, "has_tools": False}):
+        t.emit(e)
+    t.flush_held()
+    assert out.getvalue().strip() == "Four."
+
+
 def test_a_question_without_work_done_is_still_a_question(repo):
     a = _scripted(repo, lambda n, body: {"content": "Which database do you use? Want me to continue with Postgres?"})
     a.send("set up the database")
