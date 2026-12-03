@@ -5170,8 +5170,12 @@ class Agent:
                             continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
-                    if (route is not None and route.family == "code" and not self.plan and not cx
-                            and self.ws.edits > g["edits0"]
+                    # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code),
+                    # never on a look-only request (pace.report_only): a report is not pushed into edits
+                    if (((route is not None and route.family == "code" and not cx)
+                         or (self.profile == "code" and _CRITIC.enabled_verify() and not self._look_only(g)
+                             and (cx or route is None)))
+                            and not self.plan and self.ws.edits > g["edits0"]
                             and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")):
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
                         last = after[-1]
@@ -5221,6 +5225,25 @@ class Agent:
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
                         if why:
+                            self.messages.append({"role": "user", "content": why})
+                            continue
+                    if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
+                            and g.get("check_nudged", 0) < 2 and self._turn_ask_is_own(g)
+                            and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
+                            and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
+                            and _CRITIC.asks_for_change(getattr(self, "_asked_text", ""))
+                            and not self._look_only(g)):
+                        # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
+                        # model that says "Done" on code it never ran). No model call; twice per turn at most.
+                        try:
+                            from meshpool_harness.agent import grader as GR
+                            changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
+                            why = _CRITIC.unchecked_verdict(changed, self.ws.commands[g.get("cmds0", 0):],
+                                                            self.ws.edits, _is_test_cmd, self.root)
+                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
+                            why = ""
+                        if why:
+                            g["check_nudged"] = g.get("check_nudged", 0) + 1
                             self.messages.append({"role": "user", "content": why})
                             continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
