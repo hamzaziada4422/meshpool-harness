@@ -2587,12 +2587,11 @@ class Workspace:
             floor = int(os.environ.get("MH_EXEC_MIN_S", "180") or 180)
         except ValueError:
             floor = 180
+        if sessions and sum(1 for x in self._xs().values() if x["p"].poll() is None) >= self.MAX_BG:
+            sessions = False                    # MAX_BG still running: this one runs as before (killed at the limit),
+                                                # never refused, so a quick `ls` still works while builds run
         if sessions:
             secs = max(want, floor)
-            running = [i for i, x in self._xs().items() if x["p"].poll() is None]
-            if len(running) >= self.MAX_BG:
-                raise ToolError(f"exec_command: {len(running)} commands are still running as sessions "
-                                f"({', '.join(map(str, running))}). Wait for one to end with write_stdin first.")
         else:
             secs = want if want > floor else None
         try:
@@ -2660,8 +2659,8 @@ class Workspace:
 
     def write_stdin(self, session_id, chars="", yield_time_ms=None, max_output_tokens=None):
         """Codex 0.171's write_stdin: read what a running exec_command session printed since the last look, after
-        typing `chars` into it. Empty chars polls: up to yield_time_ms (default 30 s here, 1 s to 300 s), early when
-        the command ends or new output has come and 1 s has passed. Typing works only when the command was started
+        typing `chars` into it. Empty chars polls: up to yield_time_ms (default 30 s here, 1 s to 300 s), early only
+        when the command ends (returning at the first new output made a model poll a chatty build every second). Typing works only when the command was started
         with tty true; its stdin is a pipe then (a real PTY is out of scope), so a program that needs a terminal
         (a REPL prompt, a password) does not get one. A write waits yield_time_ms (default 250 ms, at most 30 s) or
         until the command ends. The result is exec_command's format: `Process running with session ID N` while it
@@ -2702,8 +2701,6 @@ class Workspace:
                 break
             if self.should_stop and self.should_stop():
                 break
-            if not chars and time.time() - t0 >= 1.0 and x["pcount"][0] > 0:
-                break                                                  # new output, and the first second is over
             time.sleep(0.05)
         if not x["th"].is_alive():
             x["th"].join(1)

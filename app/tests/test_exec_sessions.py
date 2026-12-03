@@ -140,12 +140,24 @@ def test_stop_ends_a_long_poll_at_once(tmp_path):
     T._kill_sessions(w._xs())
 
 
-def test_more_than_six_running_sessions_is_refused(tmp_path):
+def test_with_six_sessions_running_a_new_command_runs_as_before(tmp_path):
+    """Never refused: a quick command still answers, and a slow one is ended at its limit instead of kept."""
     w = _ws(tmp_path)
     for _ in range(w.MAX_BG):
         assert "session ID" in w.exec_command("sleep 30", yield_time_ms=1000)
-    with pytest.raises(T.ToolError, match="still running as sessions"):
-        w.exec_command("echo more")
+    assert "Process exited with code 0" in w.exec_command("echo more")
+    out = w.exec_command("sleep 30", yield_time_ms=2000)
+    assert "session ID" not in out and "Process exited with code" in out
+    T._kill_sessions(w._xs())
+
+
+def test_a_poll_waits_its_window_while_a_chatty_command_prints(tmp_path):
+    """Returning at the first new output had the model poll a build that prints every second, once a second."""
+    w = _ws(tmp_path)
+    w.exec_command("for i in $(seq 1 30); do echo $i; sleep 0.5; done", yield_time_ms=1000)
+    t0 = time.time()
+    out = w.write_stdin(1, yield_time_ms=4000)
+    assert time.time() - t0 >= 3.5 and "session ID 1" in out
     T._kill_sessions(w._xs())
 
 
