@@ -279,13 +279,29 @@ const plainTemp = s => typeof s === "string" ? s.replace(TEMP_PATH_RX, (m, a, b)
 // Grow the message box with its text. Reading scrollHeight forces a layout of the whole page, so a single short line
 // (the common keystroke) skips it, and the rest is done at most once per frame.
 let fitRaf = 0;
+let fitW = 0;
+// Back to its resting size: after a send, on a chat switch, or whenever the text was set without typing.
+function resetInput(inp) {
+  if (!inp) return;
+  if (fitRaf) { cancelAnimationFrame(fitRaf); fitRaf = 0; }
+  inp.dataset.hold = ""; inp.dataset.fit = ""; inp.style.height = "";
+  fitInput(inp);
+}
 function fitInput(inp) {
   const v = inp.value;
+  if (!fitW && window.ResizeObserver) {                    // the box gets narrower when a side panel opens: refit then too
+    fitW = inp.clientWidth || 1;
+    new ResizeObserver(() => { const w = inp.clientWidth; if (w && Math.abs(w - fitW) > 2) { fitW = w; inp.dataset.fit = ""; fitInput(inp); } }).observe(inp);
+  }
   if (inp.dataset.hold) { inp.dataset.hold = ""; inp.dataset.fit = ""; inp.style.height = "auto"; }     // typing again lets go of the height a sent message held
   if (v.length < 40 && v.indexOf("\n") < 0) { if (inp.dataset.fit !== "1") { inp.dataset.fit = "1"; inp.style.height = ""; } return; }
   inp.dataset.fit = "";
   if (fitRaf) return;
-  fitRaf = requestAnimationFrame(() => { fitRaf = 0; inp.style.height = "auto"; inp.style.height = Math.min(260, inp.scrollHeight) + "px"; });
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    if (!inp.isConnected || !inp.offsetParent) { inp.style.height = ""; return; }   // hidden: measuring now gives a wrong size
+    inp.style.height = "auto"; inp.style.height = Math.min(260, Math.max(52, inp.scrollHeight)) + "px";
+  });
 }
 // list: names shown as a short list under the text (the files an Undo will change), each once, at most 8.
 function askList(list) {
@@ -772,7 +788,7 @@ async function sendNow(interrupt) {
   clearTimeout(S.suggT); if ($("#sugg")) $("#sugg").hidden = true;
   // A long message leaves the box as tall as it was until the next key: the box shrinking by 27 px at the press of Send
   // moved the composer and everything above it. (fitInput lets go on the first key.)
-  inp.value = ""; if (inp.offsetHeight > 60) inp.dataset.hold = "1"; else inp.style.height = "auto";
+  inp.value = ""; resetInput(inp);                         // an empty box never stays tall after a send
   // Doherty threshold: answer the press at once, before the server does
   S.sendHold = Date.now() + 2500; setWorking("Sending"); scrollConv(true);
   let created = null; const draft0 = {project: S.draft.project, pid: S.draft.pid, incognito: !!S.draft.incognito};
@@ -1298,7 +1314,7 @@ function openThread(id, fresh, find) {
     for (const ev of hit.log) { cur.log.push(ev); applyEv(ev); }
     cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true;
   }
-  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); poll();
+  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); poll();
 }
 // A command's approval card for a person who does not read shell: one plain line, the file it writes shown under its name,
 // and the exact command (scratch paths and all) folded under "Details".
@@ -2372,7 +2388,7 @@ function fillInput(text, opts = {}) {
   else if (text.trim() && draft.trim() !== text.trim()) inp.value = draft.replace(/\s+$/, "") + "\n\n" + text;
   for (const r of refs) if (!S.attachments.some(a => a.ref && a.path === r)) S.attachments.push({name: baseName(r), path: r, ref: true, where: whereOf.get(r), filled: true});
   if (refs.length || ours) renderAttach();
-  S.filled = inp.value;
+  S.filled = inp.value; resetInput(inp);
   S.suggSkip = inp.value.trim();        // put back by Undo or Rewind, not typed: no "Use $skill" chips for it
   inp.dispatchEvent(new Event("input"));
   inp.focus();
