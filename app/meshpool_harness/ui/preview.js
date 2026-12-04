@@ -65,6 +65,7 @@ function pvEnsure() {
   };
   el.addEventListener("keydown", e => {
     if (PVX.m?.kind !== "pages" || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select")) return;
+    if (typeof DV !== "undefined" && DV.on) { dvKey(e); return; }
     const k = e.key;
     if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); pvGo(PVX.page - 1); }
     else if (k === "ArrowRight" || k === "PageDown") { e.preventDefault(); pvGo(PVX.page + 1); }
@@ -85,7 +86,7 @@ function pvShell(name, type, altLabel) {
   const el = pvEnsure(), app = $("#app");
   if (typeof edStop === "function") edStop();
   PVX.opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : PVX.opener;
-  pvFree(); PVX.open = true; PVX.id++; PVX.m = null; PVX.page = 0; PVX.code = false; PVX.sheet = 0;
+  pvFree(); if (typeof dvFree === "function") dvFree(); PVX.open = true; PVX.id++; PVX.m = null; PVX.page = 0; PVX.code = false; PVX.sheet = 0;
   PVX.back = PVX.backNext; PVX.backNext = null; $("#pvBack").hidden = !PVX.back;
   const sb = $$("#pvSeg button"); sb[0].textContent = "Preview"; sb[1].textContent = "Code";
   // the chat glides to its new place, as it does for the side panel (a measured one-frame snap of 300 to 460 px before)
@@ -97,7 +98,7 @@ function pvShell(name, type, altLabel) {
   const ob = $("#pvAlt"); ob.hidden = !altLabel; ob.textContent = altLabel || "";
   $("#pvSeg").hidden = true; $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
   if (typeof renderTop === "function") renderTop();
-  el.focus({preventScroll: true});
+  if (!PVX.quiet) el.focus({preventScroll: true});         // a deck that opens by itself leaves the cursor in the message box
   return PVX.id;
 }
 function pvNote(text, busy) {
@@ -108,7 +109,7 @@ function closePreview(quiet) {
   if (!PVX.open) return;
   if (typeof EDX !== "undefined" && EDX.dirty) { edGuard().then(ok => ok && closePreview(quiet)); return; }
   if (typeof edStop === "function") edStop();
-  PVX.open = false; PVX.id++; pvFree();
+  PVX.open = false; PVX.id++; pvFree(); if (typeof dvFree === "function") dvFree();
   const hide = () => {
     if (PVX.open) return;             // a preview opened again before this close was drawn: it stays
     const el = $("#pvp"); if (el) { el.hidden = true; $("#pvStage").innerHTML = ""; $("#pvThumbs").innerHTML = ""; }
@@ -123,13 +124,14 @@ function closePreview(quiet) {
 }
 
 // A file: ask the server what it is, then draw it.
-async function openPreview(root, path) {
+async function openPreview(root, path, quiet, at) {
+  PVX.quiet = !!quiet; PVX.at = Number.isInteger(at) ? at : null;      // at: the slide a deck opens on
   root = root || (typeof curRoot === "function" ? curRoot() : "");
   if (!root || !path) return;
   if (typeof edGuard === "function" && !await edGuard()) return;
   PVX.root = root; PVX.path = path; PVX.snippet = null;
   const t = pvType(path), name = path.split("/").pop();
-  const id = pvShell(name, t.label, null);
+  const id = pvShell(name, t.label, null); PVX.quiet = false;
   pvNote("Loading the preview...", true);
   let tries = 0;
   const load = async () => {
@@ -161,7 +163,10 @@ async function pvRefresh(root, paths) {
   let m; try { m = await api(`/api/preview?${pvQuery(root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
   if (id !== PVX.id) return;
   if (m.state === "working") { clearTimeout(PVX.poll); PVX.poll = setTimeout(() => pvRefresh(root, paths), 1000); return; }
-  if (m.kind === "pages" && was === "pages") { PVX.m = m; pvPages(m); pvGo(keep); return; }
+  if (m.kind === "pages" && was === "pages") {
+    if (typeof DV !== "undefined" && DV.on) { PVX.m = m; dvRefresh(m, id); return; }      // only the slides that changed are drawn again
+    PVX.m = m; pvPages(m); pvGo(keep); return;
+  }
   if (sheet && (m.kind === "sheet" || m.sheets)) {              // a spreadsheet: the same sheet tab and the same place on it (the sort and filter stay in PVX.view)
     PVX.m = m; PVX.sheet = Math.min(tab, (m.sheets || []).length - 1); pvBody();
     const w = $(".pv-sheet"); if (w) { w.scrollTop = top; w.scrollLeft = left; }
@@ -248,6 +253,7 @@ function pvPages(m) {
   const n = m.pages || 0, st = $("#pvStage");
   if (!n) return pvNote("This file has no pages to show.");
   const deck = /^(pptx|ppt|pptm|ppsx|pps|potx|odp|key)$/.test(m.ext);
+  if (deck && typeof dvOpen === "function") { $("#pvType").textContent = `Deck, ${n} slide${n === 1 ? "" : "s"}`; return dvOpen(m); }   // the slides, one under the other (deckview.js)
   st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">Showing the first ${n} of ${m.total} pages.</div>` : ""}`;
   const img = $(".pv-pg", st);
   img.onload = () => img.classList.remove("loading");
@@ -264,6 +270,7 @@ function pvPages(m) {
 }
 function pvGo(i) {
   const m = PVX.m; if (!m || m.kind !== "pages") return;
+  if (typeof DV !== "undefined" && DV.on) return dvGo(i);
   const n = m.pages; i = Math.max(0, Math.min(n - 1, i)); PVX.page = i;
   const img = $("#pvStage .pv-pg"); if (!img) return;
   const src = pvPage(PVX.root, PVX.path, i, 1600, m.mtime);
@@ -277,7 +284,7 @@ function pvGo(i) {
 // "Other ways to show this": up to two ranked alternatives the slides engine kept for this slide (the deck_preview event
 // carries them from slides.json). Choosing one asks the agent to redo that slide. A deck with none shows no control.
 function pvAlts(i) {
-  const box = $("#pvAlts"); if (!box) return;
+  const box = $("#pvAlts"); if (!box || (typeof DV !== "undefined" && DV.on)) return;
   const all = (S.cur?.deckAlts || {})[String(PVX.path || "").split("/").pop()] || {};
   box.hidden = PVX.m?.kind !== "pages" || !Object.keys(all).length;
   box.textContent = ""; if (box.hidden) return;
@@ -466,6 +473,7 @@ function pvTurnCards(cur, foot, turn) {
   const seen = new Set(), base = String(root).replace(/\\/g, "/").replace(/\/+$/, "") + "/";
   const add = p => { p = String(p || "").replace(/\\/g, "/");
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
+    if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
     if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   (cur.tpaths || []).forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));

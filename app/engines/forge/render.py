@@ -36,6 +36,12 @@ from . import notes as NT
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
 
+
+def ink_for(fill):
+    """Label colour for text on a theme-colour fill: white on the dark slots, the text colour on the pale ones."""
+    from .chartforms import ink
+    return ink(fill)
+
 ICON_CACHE = None          # None: a private per-user folder (engines.icons.forge_cache); tests may point it elsewhere
 
 
@@ -1930,11 +1936,14 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         s.data_labels.number_format_is_linked = False
         s.data_labels.font.size = Pt(T["label"])
         _no_wrap(s.data_labels)
+        lp = _LABEL_POS.get(str(c.get("label_pos") or ""))   # a re-layout may move the labels (relayout.py)
         if kind in ("column", "bar"):                     # clustered too: labels outside, in text colour
-            s.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END
-            s.data_labels.font.color.theme_color = TC.TEXT_1
+            s.data_labels.position = lp or XL_LABEL_POSITION.OUTSIDE_END
+            inside = lp in (XL_LABEL_POSITION.INSIDE_END, XL_LABEL_POSITION.INSIDE_BASE, XL_LABEL_POSITION.CENTER)
+            s.data_labels.font.color.theme_color = TC.TEXT_1 if not inside else ink_for(palette[k % 4])
         elif kind == "line":
-            s.data_labels.position = XL_LABEL_POSITION.ABOVE
+            s.data_labels.position = lp if lp in (XL_LABEL_POSITION.ABOVE, XL_LABEL_POSITION.BELOW,
+                                                   XL_LABEL_POSITION.RIGHT, XL_LABEL_POSITION.LEFT) else XL_LABEL_POSITION.ABOVE
             s.data_labels.font.color.theme_color = TC.TEXT_1
             vals = [v for v in series[k]["values"]]
             if len(vals) > 12:                            # long series: label the points the story needs, not all
@@ -1948,8 +1957,9 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.position = XL_LABEL_POSITION.ABOVE
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
-        else:
-            s.data_labels.font.color.theme_color = TC.BACKGROUND_1
+        else:                                             # inside a stacked segment: the colour that reads on its fill
+            from .chartforms import ink as _ink
+            s.data_labels.font.color.theme_color = _ink(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
         if style_chart(sl, gf, kind, len(series)):        # format and labels stay the deck's own
@@ -2584,7 +2594,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                     cell.fill.fore_color.theme_color = shade[0]
                     if shade[1]:
                         cell.fill.fore_color.brightness = shade[1]
-                    color = TC.BACKGROUND_1 if band >= 1 else TC.TEXT_1
+                    color = TC.BACKGROUND_1 if band >= 2 else TC.TEXT_1   # band 1 is the bright accent: white on it is 2 to 1
                 except ValueError:
                     cell.fill.background()
             else:
@@ -4621,13 +4631,14 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
     se.data_labels.number_format = fmt
     _no_wrap(se.data_labels)
     se.data_labels.number_format_is_linked = False
-    se.data_labels.position = XL_LABEL_POSITION.INSIDE_END    # inside the bar end, white: clear of the lines
+    lpos = _LABEL_POS.get(str(c.get("label_pos") or ""))       # a re-layout moves them off the median line
+    se.data_labels.position = lpos or XL_LABEL_POSITION.INSIDE_END    # inside the bar end, white: clear of the lines
     se.data_labels.font.size = Pt(T["label"])
-    se.data_labels.font.color.theme_color = TC.BACKGROUND_1
+    se.data_labels.font.color.theme_color = TC.TEXT_1 if lpos == XL_LABEL_POSITION.OUTSIDE_END else TC.BACKGROUND_1
     hl = set(c.get("highlight") or [])
     lab_w = _need_w(f"{max(abs(v) for v in shown) if shown else 0:.{dec}f}{unit}", T["label"]) + 0.08
     for j, v in enumerate(shown):                          # a bar too short for its number gets it outside
-        if (j >= len(vals) or vals[j] is not None) and abs(px(v) - px(0 if lo <= 0 else lo)) < lab_w:
+        if lpos is None and (j >= len(vals) or vals[j] is not None) and abs(px(v) - px(0 if lo <= 0 else lo)) < lab_w:
             dl = se.points[j].data_label
             dl.position = XL_LABEL_POSITION.OUTSIDE_END
             dl.font.size = Pt(T["label"])
@@ -4716,7 +4727,8 @@ def a_benchmark(ctx, s, sl, n):
         _write(_box(sl, x, BODY_Y, pw, head_h - 0.06, f"ov_BenchHead{i + 1}", MSO_ANCHOR.BOTTOM),
                [{"text": pn.get("title", ""), "size": T["head"], "bold": True, "numbers": False}], ctx, n)
         _rule(sl, x, top - 0.04, pw, TC.TEXT_1, 0.75, f"ov_BenchRule{i + 1}")
-        _bench_panel(ctx, sl, n, dict(pn, highlight=b.get("highlight")), x, top, pw, want_h, rows_n, f"Bench{i + 1}")
+        _bench_panel(ctx, sl, n, dict(pn, highlight=b.get("highlight"), label_pos=pn.get("label_pos") or s.get("label_pos")),
+                     x, top, pw, want_h, rows_n, f"Bench{i + 1}")
         ctx.track(n, " ".join(str(v) for v in pn.get("values") or []), pn.get("prov"))
     ptop = top + want_h + pgap
     _panel(ctx, s, sl, n, LEFT, ptop, RIGHT - LEFT, bottom_all - ptop, lead, bl, shrink=True)
@@ -5059,6 +5071,10 @@ def _logo(sl, x_right: float, y: float, h: float, max_w: float, name: str, x_lef
 
 
 _CYCLE = ["right", "left", "above", "below"]
+_LABEL_POS = {"outside_end": XL_LABEL_POSITION.OUTSIDE_END, "inside_end": XL_LABEL_POSITION.INSIDE_END,
+              "inside_base": XL_LABEL_POSITION.INSIDE_BASE, "center": XL_LABEL_POSITION.CENTER,
+              "above": XL_LABEL_POSITION.ABOVE, "below": XL_LABEL_POSITION.BELOW,
+              "right": XL_LABEL_POSITION.RIGHT, "left": XL_LABEL_POSITION.LEFT}   # where a data label may sit
 
 
 def _has_bubble_labels(slides) -> bool:

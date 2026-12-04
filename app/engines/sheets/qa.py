@@ -195,8 +195,14 @@ def _failing(value) -> bool:
     return value is False or (isinstance(value, str) and value.strip().upper() in FAILING)
 
 
-def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcoded: bool = False) -> dict:
-    """Returns {"issues": [...], "stats": {...}}. issues empty == pass."""
+def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcoded: bool = False,
+          truth: bool = True) -> dict:
+    """Returns {"issues": [...], "warnings": [...], "stats": {...}}. issues empty == pass.
+    allow_hardcoded only relaxes the blunt "typed number on a calculation sheet" rule (for sheets that carry data);
+    the workbook-truth rules (engines/sheets/truth.py: recomputation, balance-sheet plugs, check formulas that cannot
+    fail, typed figures in calculated rows) always run on a model, since no setting makes those acceptable.
+    truth=False leaves them out (lists and tables)."""
+    warnings = []
     issues = []
     wb_f = load_workbook(xlsx_path, data_only=False)
     try:
@@ -253,12 +259,23 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                 elif isinstance(v, (int, float)) and not isinstance(v, bool):
                     n_numeric_const += 1
                     # numbers typed into calculation/output sheets are the classic hardcode failure
-                    is_label = bool(c.font and c.font.bold) or (c.fill is not None and c.fill.fgColor is not None
-                                                                and str(c.fill.fgColor.rgb).endswith("1B2333"))
-                    if is_calc and not allow_hardcoded and c.column > 1 and not is_label:
+                    # a section heading's fill marks a label; bold does not (a typed figure in bold is still typed),
+                    # and a blue input on a calculation sheet is an input by the colour convention
+                    is_label = c.fill is not None and c.fill.fgColor is not None \
+                        and str(c.fill.fgColor.rgb).endswith("1B2333")
+                    if is_calc and not allow_hardcoded and c.column > 1 and not is_label and not _blue(c):
                         issues.append({"check": "hardcoded_number", "cell": f"{ws.title}!{c.coordinate}",
                                        "detail": f"{v} typed into a calculation sheet; reference Inputs instead"})
     issues += [{"check": h["kind"], "cell": h["cell"], "detail": h["detail"]} for h in hollow_checks(wb_f)]
+    if truth:
+        try:
+            from engines.sheets import truth as _truth
+            for f in _truth.findings(wb_f, wb_v, xlsx_path)["findings"]:
+                row = {"check": f["check"], "cell": f["cell"], "detail": f["detail"], "rule": f["rule"]}
+                (issues if f["severity"] == "error" else warnings).append(row)
+        except Exception as e:  # noqa: BLE001 - the extra rules never stop the existing ones
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "sheets.qa.truth")
     if n_ph > 5:
         issues.append({"check": "unformatted_placeholder", "cell": "", "detail": f"{n_ph} formulas in all hold "
                        "{name} placeholders; fix the code that writes them (use f-strings), then save again"})
@@ -275,7 +292,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
             checks_status = read_ref(wb_v, "Checks!F3")
         except Exception:  # noqa: BLE001
             pass
-    return {"issues": issues, "stats": {"sheets": wb_f.sheetnames, "formulas": n_formula,
+    return {"issues": issues, "warnings": warnings, "stats": {"sheets": wb_f.sheetnames, "formulas": n_formula,
                                         "numeric_constants": n_numeric_const, "named_ranges": names,
                                         "checks_status": checks_status, "recalculated": wb_v is not None}}
 

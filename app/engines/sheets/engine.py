@@ -304,7 +304,7 @@ def _table_check(artifacts, ws):
         if not os.path.exists(p):
             return f"ENGINE CHECK: artifact not found: {a}"
         try:
-            issues = [i for i in check(p, allow_hardcoded=True)["issues"]
+            issues = [i for i in check(p, allow_hardcoded=True, truth=False)["issues"]
                       if i["check"] not in ("no_formulas", "structure")]
             issues += table_issues(p, os.environ.get("MH_SHEETS_REQUEST", ""))
         except Exception as e:  # noqa: BLE001

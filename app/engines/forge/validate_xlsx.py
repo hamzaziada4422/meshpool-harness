@@ -600,12 +600,27 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             failures.append(F("X6", "circular_reference", f"Circular reference through {cells}. Break it, e.g. compute "
                               "interest on the prior-period balance.", cell=cells.split(",")[0]))
 
+    # workbook truth (engines/sheets/truth.py): the headline figures recomputed from the inputs, balance-sheet plugs,
+    # check formulas that cannot fail and typed numbers in calculated figures. Nothing here reads a sidecar file.
+    truth_compared = 0
+    try:
+        from engines.sheets import truth as _truth
+        tres = _truth.findings(wb, vals if have_values else None, str(path))
+        truth_compared = tres["compared"]
+        for f in tres["findings"]:
+            cell = f["cell"].rpartition("!")
+            failures.append(F(f["rule"], f["check"], f["detail"], sheet=cell[0] or None, cell=cell[2],
+                              severity=f["severity"]))
+    except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
+        swallowed(_swx, "forge.validate_xlsx.truth")
+
     # X7 independent recompute
     if recompute and not have_values:
         no_values("X7", "The independent recompute")
     elif not recompute:
-        failures.append(F("X7", "recompute", "No independent recompute of key outputs was supplied.", status="not_run",
-                          fix_scope="renderer"))
+        if not truth_compared:
+            failures.append(F("X7", "recompute", "No independent recompute of key outputs was supplied.",
+                              status="not_run", fix_scope="renderer"))
     else:
         tol = R["recompute"]["rel_tolerance"]
         for chk in recompute.get("checks", []):
