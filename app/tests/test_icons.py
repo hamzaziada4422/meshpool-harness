@@ -51,7 +51,7 @@ def test_unknown_set_is_an_error():
 def test_path_lookup():
     assert IC.path("coin", "tabler").name == "coin.svg"
     assert IC.path("tabler:coin") == IC.path("coin", "tabler")
-    assert IC.path("users").parent.name == "icons"            # Lucide first
+    assert IC.path("users").parent.name == "lucide-0.460.0"   # Lucide first
     assert IC.path("no-such-icon") is None
 
 
@@ -89,7 +89,7 @@ def test_new_sets_have_counts_licences_and_styles():
 
 def test_bundles_are_compact_files():
     files = list(IC.BUNDLES.glob("*.json.gz"))
-    assert len(files) == 7 and sum(f.stat().st_size for f in files) < 12_000_000
+    assert len(files) == 9 and sum(f.stat().st_size for f in files) < 12_000_000
 
 
 @pytest.mark.parametrize("set_, logos", [
@@ -155,16 +155,18 @@ def test_svg_and_path_for_bundled_sets(tmp_path, monkeypatch):
 
 
 def test_every_bundled_svg_is_clean():
+    import re
     import gzip
     import json
     for f in IC.BUNDLES.glob("*.json.gz"):
         data = json.loads(gzip.open(f).read())
         for variant, icons in data["variants"].items():
             for name, svg in icons.items():
+                svg = re.sub(r"^<!--.*?-->\s*", "", svg, flags=re.S)       # Lucide and Tabler keep their licence comment
                 low = svg.lower()
                 assert svg.startswith("<svg") and "viewbox" in low, (f.name, name)
                 assert "<script" not in low and "href" not in low and " on" not in low.split(">")[0], (f.name, name)
-                assert not __import__("re").search(r'(fill|stroke)="#', svg), (f.name, variant, name)
+                assert not re.search(r'(fill|stroke)="#', svg), (f.name, variant, name)
 
 
 def test_find_icon_lists_sets_and_filters_by_style():

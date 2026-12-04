@@ -133,7 +133,7 @@ def test_icons_follow_the_first_meaning_in_the_text():
     assert C.meaning_icon("Shoppers already tried a plant-based milk") == R.icon_name("users")
     assert C.meaning_icon("Plant 3 adds capacity") == R.icon_name("factory")
     for _, name in C.MEANINGS:
-        assert (R.ICONS / f"{R.icon_name(name)}.svg").exists(), name
+        assert R._has_lucide(R.icon_name(name)), name
 
 
 def test_density_keeps_four_short_points_and_caps_long_ones():

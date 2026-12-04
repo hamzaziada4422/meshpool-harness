@@ -33,7 +33,6 @@ from .density import condense
 from . import notes as NT
 from .template import default_template, layout
 
-ICONS = Path(__file__).resolve().parents[1] / "slides" / "icons"
 ICON_CACHE = None          # None: a private per-user folder (engines.icons.forge_cache); tests may point it elsewhere
 
 
@@ -370,16 +369,22 @@ ICON_ALIASES = {"money": "banknote", "revenue": "banknote", "cost": "receipt", "
                 "insights": "lightbulb", "context": "book-open", "background": "book-open"}
 
 
+def _has_lucide(name: str) -> bool:
+    from engines import icons as IC
+    return IC.has(name, "lucide")
+
+
 @lru_cache(maxsize=1)
 def _icon_names() -> tuple:
-    return tuple(sorted(p.stem for p in ICONS.glob("*.svg")))
+    from engines import icons as IC
+    return IC.names("lucide")
 
 
 def icon_name(key: str | None) -> str:
     """The Lucide icon for a meaning or name: deck meanings first, then aliases, then the closest icon name."""
     k = (key or "").strip().lower().replace("_", "-").replace(" ", "-")
     for w in re.split(r"[-\s]+", k):
-        if w in ICON_MEANINGS and (ICONS / f"{ICON_MEANINGS[w]}.svg").exists():
+        if w in ICON_MEANINGS and _has_lucide(ICON_MEANINGS[w]):
             return ICON_MEANINGS[w]
     names = _icon_names()
     if k in names:
@@ -389,7 +394,7 @@ def icon_name(key: str | None) -> str:
     words = [w for w in re.split(r"[^a-z0-9]+", k) if len(w) > 2]
     for w in words:                                           # a meaning word anywhere in a phrase ("how rivals respond")
         for v in (w, w[:-1] if w.endswith("s") else w):
-            if v in ICON_MEANINGS and (ICONS / f"{ICON_MEANINGS[v]}.svg").exists():
+            if v in ICON_MEANINGS and _has_lucide(ICON_MEANINGS[v]):
                 return ICON_MEANINGS[v]
             if v in ICON_ALIASES:
                 return ICON_ALIASES[v]
@@ -402,31 +407,21 @@ def icon_name(key: str | None) -> str:
 
 @lru_cache(maxsize=256)
 def _icon_png(name: str, hexcolor: str) -> str | None:
-    """The icon as a PNG in the colour asked for. Masks pre-rendered from the Lucide SVGs ship with the app
-    (engines/slides/icons_png) and are coloured with Pillow: the Cairo library the SVGs need is not on Mac or
-    Windows, and decks there came out with no icons at all."""
+    """The icon as a PNG in the colour asked for, drawn on first use from the bundled Lucide SVG with Pillow
+    (engines/icons/raster.py) into the forge's private cache folder. The Cairo library cairosvg needs is not on Mac
+    or Windows, and decks there came out with no icons at all."""
     nm = icon_name(name)
     out = _icon_cache() / f"{nm}-{hexcolor}.png"
     if out.exists():
         return str(out)
-    mask = ICONS.with_name("icons_png") / f"{nm}.png"
-    if mask.exists():
-        from PIL import Image
-        a = Image.open(mask).convert("L")
-        im = Image.new("RGBA", a.size, "#" + hexcolor)
-        im.putalpha(a)
-        im.save(out)
-        return str(out)
-    src = ICONS / f"{nm}.svg"
-    if not src.exists():
+    svg = _icon_svg(nm, hexcolor, "lucide")
+    if not svg:
         return None
-    try:
-        import cairosvg
-    except Exception:  # noqa: BLE001
-        return None
-    if not out.exists():
-        svg = src.read_text().replace("currentColor", f"#{hexcolor}").replace('stroke-width="2"', 'stroke-width="1.25"')
-        cairosvg.svg2png(bytestring=svg.encode(), write_to=str(out), output_width=192, output_height=192)
+    from engines.icons.raster import png_bytes
+    import threading
+    tmp = out.with_name(f"{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp")        # unique per writer
+    tmp.write_bytes(png_bytes(svg.decode("utf-8"), hexcolor, 192))
+    os.replace(tmp, out)
     return str(out)
 
 
@@ -535,11 +530,7 @@ SLOT_TC = {"dk1": TC.TEXT_1, "lt1": TC.BACKGROUND_1, "dk2": TC.TEXT_2, "lt2": TC
 
 
 def icon_svg_text(name: str, iset: str) -> str | None:
-    """The icon's SVG source (Lucide from the bundled files, other sets from engines/icons)."""
-    if iset == "lucide":
-        src = ICONS / f"{name}.svg"
-        if src.exists():
-            return src.read_text()
+    """The icon's SVG source (any set of engines/icons, Lucide included, from its bundle)."""
     from engines import icons as IC
     return IC.svg(name, iset)
 
