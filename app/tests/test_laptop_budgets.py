@@ -248,3 +248,14 @@ def test_precompile_writes_bytecode_but_not_for_tests(tmp_path):
     made = sorted(p.name for p in tmp_path.rglob("*.pyc"))
     assert len(made) == 1 and made[0].startswith("a.")
     assert not m.precompile(tmp_path / "no-such-python", tmp_path)               # best effort: never breaks the build
+
+
+def test_tool_versions_are_read_once_per_install_not_once_per_launch(monkeypatch, tmp_path):
+    from meshpool_harness import bundled
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(bundled, "_VERSIONS", {})
+    first = bundled.program_version(sys.executable, "--version")
+    assert first.startswith("Python")
+    monkeypatch.setattr(bundled, "_VERSIONS", {})                        # a new launch: nothing in memory
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("started the program again")))
+    assert bundled.program_version(sys.executable, "--version") == first
