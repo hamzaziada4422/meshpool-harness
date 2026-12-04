@@ -290,6 +290,18 @@ def unchecked_list(failures: list) -> list:
 
 def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
     """P1: render with LibreOffice; every rendered text span must sit inside some text box on its slide."""
+    master_text = ""
+    try:                                              # a deck on the company's own master: the master's and layout's
+        from .master_check import is_strict_deck      # own words (the confidentiality tag...) belong to the template
+        if is_strict_deck(path):
+            from .common import open_pptx
+            prs_ = open_pptx(path)
+            for mm in prs_.slide_masters:
+                for holder in [mm] + list(mm.slide_layouts):
+                    master_text += "".join(t.text or "" for t in holder._element.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t"))
+            master_text = re.sub(r"\s+", "", master_text)
+    except Exception:  # noqa: BLE001
+        master_text = ""
     with tempfile.TemporaryDirectory() as td:
         try:
             pdf = soffice_convert(path, "pdf", td, R["render"]["timeout_s"])
@@ -326,6 +338,8 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 if bx1 > W + 0.02 or by1 > H + 0.02 or bx0 < -0.02 or by0 < -0.02:
                     off.append(text[:30])
                 key = norm(text)[:14]
+                if master_text and key and key in master_text:
+                    continue
                 cx_, cy_ = (bx0 + bx1) / 2, (by0 + by1) / 2
                 in_table = any(f["role"] == "table" and f["x"] - tol <= cx_ <= f["x"] + f["w"] + tol and
                                f["y"] - tol <= cy_ <= f["y"] + f["h"] + tol for f in frames)
@@ -551,7 +565,8 @@ def _statement_slide(s: dict) -> bool:
 
 
 def validate(path: str, rules: dict | None = None, brief: dict | None = None, provenance: dict | None = None,
-             storyline: dict | None = None, render: bool | None = None, density: str | None = None) -> dict:
+             storyline: dict | None = None, render: bool | None = None, density: str | None = None,
+             follow: dict | None = None) -> dict:
     """density: check every slide against this mode's P10 caps and P20 threshold ("present", "balanced", "read");
     by default each slide's own density tag decides."""
     rules = rules or load_rules()
@@ -1143,7 +1158,27 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures.append(F("P29", "invented", "No sources given; slides were not checked against them.",
                           status="not_run", severity="info", fix_scope="content"))
 
-    rules_status = summarize(failures, RULES + _VRULES)
+    follows = False
+    try:                                    # a deck built on the company's own master: does it obey it? (master_check.py)
+        from .master_check import is_strict_deck, check as _master_check
+        follows = bool(follow) or is_strict_deck(str(path))
+        if follows:
+            mres = _master_check(str(path), (follow or {}).get("template"), (follow or {}).get("rules"))
+            for mf in mres["findings"]:
+                failures.append(F("P30", mf["rule"], mf["message"], slide=mf["slide"], fix_scope="renderer"))
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        if follow:
+            failures.append(_unchecked(F("P30", "template", f"Not checked: the template check could not run ({type(e).__name__}).",
+                                         status="not_run", severity="info", fix_scope="renderer"),
+                                       "that the deck follows your template", f"the check could not run: {type(e).__name__}"))
+    if follows:                              # the template decides these: its grid, margins, small print and artwork
+        def _template_owned(f):
+            msg = f.get("message", "")
+            return (f["rule"] in ("P7", "P9", "P20", "P18") or
+                    (f["rule"] == "P19" and re.search(r"left edge|left margin|Titles use \d+ sizes|Source line sits", msg)) or
+                    (f["rule"] == "P5" and re.search(r"text is (?:9|10)pt, below", msg)))
+        failures = [f for f in failures if not _template_owned(f)]
+    rules_status = summarize(failures, RULES + _VRULES + (["P30"] if follows else []))
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),

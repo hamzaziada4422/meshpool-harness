@@ -4884,8 +4884,12 @@ def apply_rtl(prs) -> int:
 
 def render(slides: list[dict], out_path: str, template: str | None = None, fix_labels: bool = True,
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
-           icon_set: str | None = None, notes_words: int | None = None) -> dict:
-    """Render, then (when LibreOffice is available) re-render up to 3 times moving only chart labels that collide.
+           icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
+           house_rules: str | None = None) -> dict:
+    """strict: build exactly on the template's own layouts and placeholders (engines/forge/strict.py), for a designed
+    company master; house_rules: the text of the rules that came with it. Everything below is the usual path.
+
+    Render, then (when LibreOffice is available) re-render up to 3 times moving only chart labels that collide.
     carry=False (a fixed slide count): content longer than its slide is never continued on an extra slide; what
     does not fit goes to the speaker notes and is reported, so the content model can cut or merge it.
     theme: a palette name ("navy", "ocean", "forest", "burgundy", "graphite", "mono") or a dict with "palette",
@@ -4897,6 +4901,9 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     and the logo in the footer of every page and on the cover.
     icon_set: one icon set for the whole deck ("phosphor", "material", "carbon", ... engines/icons SETS), also read
     from theme["icon_set"]; icons are then embedded as SVG with a PNG fallback. Default: Lucide as PNG."""
+    if strict and template:
+        from .strict import render_strict
+        return render_strict(slides, out_path, template, house_rules, notes_words=notes_words)
     from .template import theme_spec
     try:                                                   # zero images unless the rules allow pictures (P9)
         from .validate_pptx import load_rules

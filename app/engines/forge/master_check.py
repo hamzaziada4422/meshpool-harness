@@ -441,6 +441,16 @@ def _render_check(deck_path, prs, cat, findings):
                                 _f(findings, 12, n, f"the {name.split('_')[1].lower()} is covered or changed when the slide is drawn.")
 
 
+def is_strict_deck(path: str) -> bool:
+    """Was this deck built by the follow-my-template builder? Its slides carry 'strict:<role>' in their name."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            return any(b"strict:" in z.read(n)[:3000] for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def plain(res: dict, limit: int = 12) -> str:
     """The findings as a few plain sentences for the person who asked for the deck."""
     if res.get("ok"):

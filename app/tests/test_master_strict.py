@@ -1,0 +1,321 @@
+"""Follow-my-template: a deck built on the Harbor Ridge Capital test master (testkit/masters) obeys it exactly.
+
+No model is called: a fixed plan goes straight into the strict builder (engines/forge/strict.py), and the checker
+(engines/forge/master_check.py) must pass every check. A deck made the naive way must fail it, with the right findings.
+"""
+from __future__ import annotations
+
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+from lxml import etree
+from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.util import Inches, Pt
+
+APP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP))
+sys.path.insert(0, str(APP.parent / "testkit" / "masters"))
+
+from engines.forge import brand as B  # noqa: E402
+from engines.forge import master_catalog as MC  # noqa: E402
+from engines.forge import master_check as MK  # noqa: E402
+from engines.forge.render import render  # noqa: E402
+from engines.forge.strict import render_strict  # noqa: E402
+
+MASTERS = APP.parent / "testkit" / "masters"
+TEMPLATE = MASTERS / "hrc_master.pptx"
+RULES = (MASTERS / "HRC_rules.md").read_text(encoding="utf-8")
+A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+EMU = 914400.0
+
+
+def plan(photo: str) -> list[dict]:
+    return [
+        {"archetype": "cover", "title": "Harbor Ridge Capital: 2026 credit committee review", "subtitle": "Portfolio performance and outlook", "date": "4 December 2026"},
+        {"archetype": "agenda", "title": "What we will cover", "items": ["Portfolio performance", "Credit quality", "Outlook and risks"]},
+        {"archetype": "section_divider", "title": "Portfolio performance"},
+        {"archetype": "argument_only", "title": "Net interest income rose 12% as loan growth outpaced funding costs",
+         "blocks": [{"text": "**Loan growth** drove the gain", "bullets": ["Loans up 9% to $48bn", "Deposit costs flat at 2.1%"]}],
+         "source": {"text": "Harbor Ridge Capital finance, Q3 2026"}},
+        {"archetype": "two_column", "title": "Retail and corporate lending grew at different speeds",
+         "columns": [{"blocks": [{"text": "Retail", "bullets": ["Mortgages up 6%", "Cards up 11%"]}]},
+                     {"blocks": [{"text": "Corporate", "bullets": ["Term loans up 14%", "Revolvers flat"]}]}]},
+        {"archetype": "column_trend", "title": "Segment profit turned negative in the legacy book while core grew",
+         "chart": {"kind": "column", "unit": "$m", "categories": ["Retail", "Corporate", "Markets", "Legacy"],
+                   "series": [{"name": "2026", "values": [120.5, 85.2, 40.1, -22.4]}]},
+         "takeaway": {"text": "Legacy lost $22.4m while the three core units earned $245.8m"}, "source": {"text": "Harbor Ridge Capital finance"}},
+        {"archetype": "stacked_composition", "title": "Funding shifted from wholesale to deposits over three years",
+         "chart": {"kind": "stacked_column", "unit": "$bn", "categories": ["2024", "2025", "2026"],
+                   "series": [{"name": "Deposits", "values": [30, 34, 39]}, {"name": "Wholesale", "values": [14, 12, 9]},
+                              {"name": "Equity", "values": [5, 5, 6]}]},
+         "takeaway": {"text": "Deposits are 72% of funding"}, "source": {"text": "Harbor Ridge Capital treasury"}},
+        {"archetype": "table_focus", "title": "Credit quality improved in every region except the Gulf",
+         "table": {"columns": ["Region", "NPL ratio (%)", "Coverage (%)", "Loans ($bn)"],
+                   "rows": [["Europe", "1.8", "95", "20"], ["Gulf", "3.2", "80", "9.5"], ["Asia", "2.1", "110", "12"], ["Americas", "1.2", "130", "6.5"]]},
+         "footnotes": ["NPL: non-performing loans"], "source": {"text": "Harbor Ridge Capital risk"}},
+        {"archetype": "kpi_strip", "title": "Capital and margin held up through the year",
+         "metrics": [{"value": "12%", "label": "Net interest income growth"}, {"value": "3.4%", "label": "Net interest margin"},
+                     {"value": "$48bn", "label": "Loans"}, {"value": "14.2%", "label": "CET1 ratio"}],
+         "bullets": [{"text": "Capital is above the 13% target"}], "source": {"text": "Harbor Ridge Capital finance"}},
+        {"archetype": "picture", "title": "The new Gulf hub opened in October", "picture": photo,
+         "bullets": [{"text": "120 staff, two floors"}], "source": {"text": "Harbor Ridge Capital press office"}},
+        {"archetype": "quote", "title": "Quote", "quote": {"text": "Credit discipline is what lets us grow in any cycle.", "by": "Chief Risk Officer"}},
+        {"archetype": "argument_only", "title": "صافي دخل الفوائد ارتفع بنسبة 12% مع نمو القروض",
+         "blocks": [{"text": "نمو القروض", "bullets": ["القروض ارتفعت 9%", "تكلفة الودائع ثابتة"]}], "source": {"text": "هاربر ريدج كابيتال"}},
+        {"archetype": "disclaimer", "title": "Important information",
+         "legal": ["This document is for discussion only and is not an offer.", "Past performance is not a guide to future performance."]},
+    ]
+
+
+@pytest.fixture(scope="module")
+def deck(tmp_path_factory):
+    from PIL import Image
+    d = tmp_path_factory.mktemp("strict")
+    photo = d / "photo.png"
+    Image.new("RGB", (800, 1000), (14, 124, 134)).save(photo)
+    out = d / "hrc.pptx"
+    res = render_strict(plan(str(photo)), str(out), str(TEMPLATE), RULES, date="4 December 2026")
+    return out, res
+
+
+def test_fixture_is_the_hard_master():
+    prs = Presentation(str(TEMPLATE))
+    assert len(prs.slide_masters) == 2
+    names = [[lay.name for lay in m.slide_layouts] for m in prs.slide_masters]
+    assert len(names[0]) == 12 and len(names[1]) == 11
+    assert "HRC_Hidden_Draft" in names[0] and all(n.startswith("HRC_AR_") for n in names[1])
+    assert abs(prs.slide_width / EMU - 13.333) < 0.01
+    with zipfile.ZipFile(TEMPLATE) as z:
+        assert b'rtl="1"' in z.read("ppt/slideMasters/slideMaster2.xml")
+        assert b"sldGuideLst" in z.read("ppt/slideMasters/slideMaster1.xml")
+        assert b'noSelect="1"' in z.read("ppt/slideMasters/slideMaster1.xml")
+    assert TEMPLATE.with_suffix(".potx").exists() and (MASTERS / "HRC_rules.md").exists()
+
+
+def test_catalogue_reads_every_master():
+    cat = MC.catalogue(Presentation(str(TEMPLATE)))
+    roles = {(lay.role, lay.rtl) for lay in cat.layouts if not lay.hidden}
+    for role in MC.ROLES:
+        assert (role, False) in roles and (role, True) in roles, role
+    hidden = [lay for lay in cat.layouts if lay.hidden]
+    assert [h.name for h in hidden] == ["HRC_Hidden_Draft"]
+    assert cat.guides_x == [0.5, 12.833] and abs(cat.guides_y[1] - 6.6) < 0.01
+    assert cat.fonts == {"major": "Georgia", "minor": "Calibri"}
+    quote = next(lay for lay in cat.layouts if lay.role == "quote" and not lay.rtl)
+    assert quote.one("title") is None and quote.one("quote") and quote.one("attrib")
+    chart = next(lay for lay in cat.layouts if lay.role == "chart" and not lay.rtl)
+    assert chart.one("chart").idx == 18 and chart.one("takeaway").idx == 19 and chart.one("source").idx == 17
+    kpi = next(lay for lay in cat.layouts if lay.role == "kpi" and not lay.rtl)
+    assert [s.idx for s in kpi.get("kpi")] == [22, 23, 24, 25]
+
+
+def test_strict_is_chosen_for_designed_masters_only():
+    assert MC.wants_strict(Presentation(str(TEMPLATE)))
+    assert not MC.wants_strict(Presentation())                       # the stock Office layouts keep the usual path
+
+
+def test_built_deck_passes_every_check(deck):
+    out, res = deck
+    assert res["errors"] == []
+    r = MK.check(str(out), str(TEMPLATE), RULES)
+    assert r["ok"], MK.plain(r, 30)
+    assert r["checked"] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13]
+
+
+def test_theme_and_master_are_untouched(deck):
+    out, _ = deck
+    with zipfile.ZipFile(TEMPLATE) as zt, zipfile.ZipFile(out) as zd:
+        for i in (1, 2):
+            assert zt.read(f"ppt/theme/theme{i}.xml") == zd.read(f"ppt/theme/theme{i}.xml")
+    prs, tpl = Presentation(str(out)), Presentation(str(TEMPLATE))
+    assert len(prs.slide_masters) == 2
+    for dm, tm in zip(prs.slide_masters, tpl.slide_masters):
+        assert [lay.name for lay in dm.slide_layouts] == [lay.name for lay in tm.slide_layouts]
+        for dl, tl in zip(dm.slide_layouts, tm.slide_layouts):
+            geo = lambda lay: [(p.placeholder_format.idx, p.left, p.top, p.width, p.height) for p in lay.placeholders]   # noqa: E731
+            assert geo(dl) == geo(tl)
+
+
+def test_slides_use_the_right_layouts(deck):
+    out, _ = deck
+    prs = Presentation(str(out))
+    used = [s.slide_layout.name for s in prs.slides]
+    assert used == ["HRC_Cover", "HRC_Agenda", "HRC_Section_Divider", "HRC_Title_Text", "HRC_Title_2Col", "HRC_Title_Chart_Takeaway",
+                    "HRC_Title_Chart_Takeaway", "HRC_Title_Table", "HRC_KPI_Strip", "HRC_Picture_Left", "HRC_Quote_NoTitle",
+                    "HRC_AR_Title_Text", "HRC_Disclaimer"]
+    assert "HRC_Hidden_Draft" not in used
+
+
+def test_no_empty_prompts_no_overlay_boxes(deck):
+    out, _ = deck
+    for s in Presentation(str(out)).slides:
+        for sh in s.shapes:
+            if sh.is_placeholder and sh.has_text_frame:
+                assert sh.text_frame.text.strip(), sh.name
+            assert sh.is_placeholder, f"free shape {sh.name}"       # nothing is drawn on top of the layout
+
+
+def test_footer_date_and_page_number(deck):
+    out, _ = deck
+    prs = Presentation(str(out))
+    for n, s in enumerate(prs.slides, 1):
+        types = {sh.placeholder_format.type for sh in s.placeholders}
+        xml = etree.tostring(s._element).decode()
+        if n == 1:
+            assert "slidenum" not in xml                         # the cover's layout has no footer
+            continue
+        page = [sh for sh in s.placeholders if "SLIDE_NUMBER" in str(sh.placeholder_format.type)]
+        assert page, n
+        assert 'type="slidenum"' in xml
+        want = ("صفحة" if s.slide_layout.name.startswith("HRC_AR_") else "Page") + f" {n}"
+        assert page[0].text_frame.text == want
+        assert any("FOOTER" in str(t) for t in types)
+        assert "xfrm" not in etree.tostring(page[0]._element.find(f"{{{P}}}spPr")).decode()     # position inherited
+
+
+def test_chart_colours_follow_the_accents(deck):
+    out, _ = deck
+    prs = Presentation(str(out))
+    charts = [sh.chart for s in prs.slides for sh in s.shapes if sh.has_chart]
+    assert len(charts) == 2
+    col, stacked = charts
+    fills = lambda ch: [etree.tostring(s._element.find("{http://schemas.openxmlformats.org/drawingml/2006/chart}spPr")).decode() for s in ch.plots[0].series]   # noqa: E731
+    assert re.findall(r'schemeClr val="(accent\d)"', "".join(fills(stacked))) == ["accent1", "accent2", "accent3"]
+    xml = etree.tostring(col._chartSpace).decode()
+    assert xml.count('schemeClr val="accent5"') == 1                 # brick, only the one negative bar
+    assert "majorGridlines" not in xml and 'showVal val="1"' in xml and "srgbClr" not in xml
+    gf = [sh for s in prs.slides for sh in s.shapes if sh.has_chart][0]
+    assert gf.is_placeholder and gf.placeholder_format.idx == 18     # the chart IS the layout's chart box
+
+
+def test_table_numbers_right_aligned_one_decimal(deck):
+    out, _ = deck
+    prs = Presentation(str(out))
+    tbl = next(sh.table for s in prs.slides for sh in s.shapes if sh.has_table)
+    assert tbl.cell(1, 1).text == "1.8" and tbl.cell(1, 2).text == "95.0" and tbl.cell(4, 3).text == "6.5"
+    from pptx.enum.text import PP_ALIGN
+    assert all(tbl.cell(r, 1).text_frame.paragraphs[0].alignment == PP_ALIGN.RIGHT for r in range(5))
+    assert tbl.cell(1, 0).text_frame.paragraphs[0].alignment is None   # labels keep the template's alignment
+    assert "Medium Style" not in etree.tostring(tbl._tbl).decode()
+    assert "7A1D3C52" in etree.tostring(tbl._tbl).decode()            # the template's own table style
+
+
+def test_arabic_slide_is_right_to_left_on_the_arabic_master(deck):
+    out, _ = deck
+    s = list(Presentation(str(out)).slides)[11]
+    assert s.slide_layout.name == "HRC_AR_Title_Text"
+    assert s.slide_layout.slide_master.name == "HRC Arabic (RTL)"
+    body = [sh for sh in s.placeholders if sh.placeholder_format.idx == 1][0]
+    assert body.left / EMU < 1.0 and body.width / EMU > 12                # the mirrored master's own box
+    assert re.match(r"^(المصدر|Source)", [sh for sh in s.placeholders if sh.placeholder_format.idx == 17][0].text_frame.text)
+
+
+def test_source_and_tracker_in_their_placeholders(deck):
+    out, _ = deck
+    s = list(Presentation(str(out)).slides)[5]
+    by = {sh.placeholder_format.idx: sh for sh in s.placeholders}
+    assert by[17].text_frame.text.startswith("Source:")
+    assert by[30].text_frame.text.startswith("Portfolio performance")
+
+
+def test_naive_deck_fails_with_the_right_findings(tmp_path):
+    prs = Presentation(str(TEMPLATE))
+    lay = prs.slide_masters[0].slide_layouts[1]                       # "layout index 1", as a naive builder does
+    s = None
+    for t in ("Revenue overview.", "Segment profit by region"):
+        s = prs.slides.add_slide(lay)
+        s.shapes.title.text = t
+        tb = s.shapes.add_textbox(Inches(0.7), Inches(2), Inches(6), Inches(1))
+        tb.text_frame.text = "Revenue grew 12% year on year"
+        r = tb.text_frame.paragraphs[0].runs[0]
+        r.font.size, r.font.name = Pt(10), "Arial"
+    cd = CategoryChartData()
+    cd.categories = ["A", "B"]
+    cd.add_series("S", [3, -2])
+    s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(6), Inches(4), cd)
+    out = tmp_path / "naive.pptx"
+    prs.save(str(out))
+    r = MK.check(str(out), str(TEMPLATE), RULES)
+    assert not r["ok"]
+    got = {f["check"] for f in r["findings"]}
+    assert {2, 3, 4, 5, 8, 9, 10} <= got
+    text = "\n".join(f["message"] for f in r["findings"])
+    assert "Slide 2: the chart is not in the chart area of the layout" in text
+    assert "has no chart area" in text and "the page number of the layout is missing" in text
+    assert "a fixed typeface is used (Arial)" in text and "the title ends with a full stop" in text
+    assert "no source line" in text and "gridlines" in text
+
+
+def test_checker_catches_a_changed_theme_and_a_moved_footer(deck, tmp_path):
+    out, _ = deck
+    bad = tmp_path / "bad.pptx"
+    with zipfile.ZipFile(out) as zi, zipfile.ZipFile(bad, "w", zipfile.ZIP_DEFLATED) as zo:
+        for item in zi.infolist():
+            data = zi.read(item.filename)
+            if item.filename == "ppt/theme/theme1.xml":
+                data = data.replace(b"0E7C86", b"FF0000")
+            zo.writestr(item, data)
+    r = MK.check(str(bad), str(TEMPLATE), RULES)
+    assert any("theme of master 1" in f["message"] for f in r["findings"])
+
+
+def test_long_table_continues_on_a_second_slide(tmp_path):
+    rows = [[f"Row {i}", str(i)] for i in range(20)]
+    s = {"archetype": "table_focus", "title": "Twenty rows do not fit one slide", "table": {"columns": ["Name", "Value"], "rows": rows},
+         "source": {"text": "Test"}}
+    out = tmp_path / "t.pptx"
+    res = render_strict([s], str(out), str(TEMPLATE), RULES)
+    assert res["slides"] == 2 and any("continuation" in e for e in res["errors"])
+    titles = [sl.shapes.title.text_frame.text for sl in Presentation(str(out)).slides]
+    assert titles[1].endswith("(continued)")
+
+
+def test_long_title_is_cut_to_two_lines(tmp_path):
+    s = {"archetype": "argument_only", "title": "Net interest income rose twelve percent over the year as loan growth outpaced funding costs, "
+         "deposit margins widened and the legacy book kept shrinking faster than the plan had assumed at the start",
+         "blocks": [{"text": "x", "bullets": []}]}
+    out = tmp_path / "t.pptx"
+    res = render_strict([s], str(out), str(TEMPLATE), RULES)
+    assert any("title was shortened" in m for m in res["remarks"])
+    assert MK.check(str(out), str(TEMPLATE), RULES)["by_check"][10] == []
+
+
+def test_rules_text_is_read():
+    r = MC.parse_rules(RULES)
+    assert r["title_max_lines"] == 2 and r["title_no_period"] and r["negative_accent"] == "accent5"
+    assert r["table_decimals"] == 1 and r["units_in_header"] and r["min_font"] == 12.0 and r["source_prefix"] == "Source:"
+
+
+def test_learning_the_template_turns_strict_on(tmp_path):
+    prof = B.learn([str(TEMPLATE)], folder=str(tmp_path / "brand"))
+    assert prof["strict_master"] and prof["follow_exactly"] and prof["template_mode"] == "master"
+    assert prof["notes"][0] == "meshpool will build decks on your template exactly: your layouts, fonts, colours, footer and page numbers."
+    assert prof["colors"]["accent1"] == "0E7C86" and prof["fonts"] == {"major": "Georgia", "minor": "Calibri"}
+    assert "Click to" not in str(prof["notes"]) and prof["problems"] == []
+    assert "title" in prof["rules_text"].lower() and prof["rules_file"] == "HRC_rules.md"      # the rules next to it
+    kw = B.render_kwargs(B.clean(prof))
+    assert kw["strict"] is True and kw["template"] == prof["template"] and "house_rules" in kw and kw["brand"]["logo"] is None
+    # the user can switch back to meshpool's own layout
+    kw = B.render_kwargs(B.clean(dict(prof, template_mode="forge")))
+    assert not kw.get("strict")
+
+
+def test_sample_deck_on_a_strict_profile(tmp_path):
+    prof = B.learn([str(TEMPLATE)], folder=str(tmp_path / "brand"))
+    out = tmp_path / "sample.pptx"
+    res = B.sample_deck(prof, str(out))
+    assert res["slides"] == 3
+    r = MK.check(str(out), prof["template"], prof["rules_text"])
+    assert r["ok"], MK.plain(r, 20)
+
+
+def test_render_without_strict_keeps_the_usual_path(tmp_path):
+    out = tmp_path / "usual.pptx"
+    res = render([{"id": "s1", "node": "0", "archetype": "cover", "title": "A usual deck", "subtitle": "x", "date": "today"}], str(out), fix_labels=False)
+    assert res["slides"] == 1 and not MK.is_strict_deck(str(out))

@@ -2029,8 +2029,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
           design_images=None, data_expectations: list | None = None, revise: dict | None = None,
-          required_topics: list | None = None) -> dict:
-    """research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
+          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None) -> dict:
+    """strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
+    research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
     engines/forge/design.py), the archetype renderer as the fallback per slide. design_images: an image client
@@ -2195,6 +2196,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         findings = (findings + "\n\n" if findings else "") + (
             "The facts' market sizes do not reconcile; plan around it (use bands that nest, sums that hold):\n"
             + "\n".join(f"- {m}" for m in fact_notes[:6]))
+    if strict and house_rules and house_rules.strip():     # the template's own rules go to the planner
+        findings = (findings + "\n\n" if findings else "") + (
+            "The company's template comes with house rules. Write every slide so it follows them:\n"
+            + house_rules.strip()[:4000])
     fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
     # ---- stage 2: storyline (ghost deck)
@@ -2594,17 +2599,19 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         for _ in range(3):                    # a designed page that fails its checks is redrawn by its archetype
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
-                       brand=brand, notes_words=notes_words)   # the brief's slide count is a hard limit
+                       brand=brand, notes_words=notes_words, strict=strict,
+                       house_rules=house_rules)   # the brief's slide count is a hard limit
             r.setdefault("remarks", []).extend(grounded_log)
             prov = json.loads(Path(r["provenance"]).read_text())
+            follow_ = {"template": template, "rules": house_rules} if strict else None
             res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes}, render=True,
-                           density=density)
+                           density=density, follow=follow_)
             if asked and res["rules"].get("P28") == "fail":   # the request's brand did not hold: fixed in this job,
                 done = RQ.enforce(str(pptx), asked)            # then checked again
                 if done:
                     r.setdefault("remarks", []).extend(f"brand fixed after rendering: {d}" for d in done)
                     res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes},
-                                   render=True, density=density)
+                                   render=True, density=density, follow=follow_)
             content_check(res, pptx)
             if not specs or not designer.check(str(pptx), r, res, slides, specs):
                 break

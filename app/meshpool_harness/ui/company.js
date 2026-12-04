@@ -122,7 +122,7 @@
         <datalist id="coFonts">${fontsList.map(f => `<option value="${f}">`).join("")}</datalist></div>
       <div class="co-h">Layout</div>
       <div class="co-opts">
-        <label><input type="radio" name="coMode" value="master" ${p.template_mode === "master" ? "checked" : ""} ${p.has_master ? "" : "disabled"}><span>Your slide master<small>${p.has_master ? "Your master's background and artwork, with meshpool's page layouts on top." : esc("Not available: " + (p.master_note || "learn from a deck to use its master."))}</small></span></label>
+        <label><input type="radio" name="coMode" value="master" ${p.template_mode === "master" ? "checked" : ""} ${p.has_master ? "" : "disabled"}><span>Your slide master<small>${p.has_master ? (p.follow_exactly ? "meshpool builds decks on your template exactly: your layouts, fonts, colours, footer and page numbers." : "Your master's background and artwork, with meshpool's page layouts on top.") : esc("Not available: " + (p.master_note || "learn from a deck to use its master."))}</small></span></label>
         <label><input type="radio" name="coMode" value="forge" ${p.template_mode !== "master" ? "checked" : ""}><span>meshpool layout in your colours<small>A clean white master with your colours, fonts and logo.</small></span></label></div>
       <div class="co-h">Preview</div>
       <div class="co-prev" id="coPrev" aria-label="Preview of a slide in this look"></div>
