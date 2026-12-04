@@ -46,7 +46,7 @@ class App:
         if pythonpath_first:
             pp = str(pythonpath_first) + os.pathsep + pp
         env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=pp, PYTHONUTF8="1", MH_CLARITY="0",
-                   MH_SLOTS_DIR=str(tmp / "slots"), MH_BROWSER_HEADLESS="1", MH_LEARN="0")
+                   MH_SLOTS_DIR=str(tmp / "slots"), MH_BROWSER_HEADLESS="1", MH_LEARN="0", MH_UI_OPEN_PAGE="1")
         env.pop("MESHPOOL_CONFIG", None)
         env.update(extra_env or {})
         self.log = open(tmp / "ui.log", "w")

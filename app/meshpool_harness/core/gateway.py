@@ -95,9 +95,16 @@ def provider_cap(base: str) -> int:
 
 
 def wait_line(n: int, m: int) -> str:
-    """What a chat says while the model's call slots are all taken (Omar, 0.0.19: three meshpool processes at once
-    printed "Waiting for a free slot... (MH_MAX_INFLIGHT)", which names a setting nobody knows)."""
-    return f"Waiting: other meshpool chats are using the model right now ({max(n, 0)} of {max(m, 1)})."
+    """What a chat says while the model's call slots are all taken. Plain words, no numbers (qa1-008: "other meshpool
+    chats ... (16 of 16)" read as a count of chats, with two chats open; the slots are model requests, and a chat's own
+    helper steps take them too). The numbers go to the log (log_line)."""
+    return "Waiting: the model is busy with other requests right now. Yours starts as soon as there is room."
+
+
+def log_line(n: int, m: int, mine: int = 0) -> str:
+    """The same wait for the log and the terminal, with the real numbers: how many of the model's request slots are in
+    use, and how many of them this app holds itself."""
+    return f"waiting for a model slot: {max(n, 0)} of {max(m, 1)} in use, {max(mine, 0)} of them by this app"
 
 
 def default_slots_dir() -> str:
@@ -179,6 +186,7 @@ class Gate:
         self.cond = threading.Condition()
         self.inflight = 0
         self.waiting = 0                             # calls waiting for a slot right now
+        self.mine = 0                                # slot files this process holds right now (the rest are other processes')
         self.degraded = False
         self.ok_streak = 0
         self.base_cap = provider_cap(base)
@@ -227,7 +235,7 @@ class Gate:
             check_stop()
             if not emit and not st["warned"] and time.time() - t0 > 2:
                 st["warned"] = True
-                print("[meshpool] " + wait_line(self.inflight, self.limit), file=sys.stderr, flush=True)
+                print("[meshpool] " + wait_line(self.inflight, self.limit) + " (" + log_line(self.inflight, self.limit, self.mine) + ")", file=sys.stderr, flush=True)
 
         with self.cond:
             counted = False
@@ -273,13 +281,22 @@ class Gate:
                 if shared[0]:
                     with self.cond:
                         self.waiting -= 1
+        if slot is not None:
+            with self.cond:
+                self.mine += 1
         if emit and st["waited"]:
-            emit({"type": "gate", "state": "acquired", "waited_s": round(time.time() - t0, 1)})
+            try:
+                emit({"type": "gate", "state": "acquired", "waited_s": round(time.time() - t0, 1)})
+            except BaseException:
+                self.release(False, slot)            # the caller never gets the slot: it cannot give it back (qa1-008)
+                raise
         return slot
 
     def release(self, ok: bool, slot=None):
         _Slots.give(slot)
         with self.cond:
+            if slot is not None:
+                self.mine = max(0, self.mine - 1)
             self.inflight = max(0, self.inflight - 1)
             if ok:
                 self.ok_streak += 1
