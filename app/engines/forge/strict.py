@@ -20,7 +20,7 @@ from lxml import etree
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
 from pptx.enum.dml import MSO_THEME_COLOR
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
@@ -136,7 +136,76 @@ def _stats_paras(items: list) -> list[dict]:
     return out
 
 
-def _runs(p, text: str, bold: bool = False, size: float | None = None):
+_NUM_TOKEN = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers_in(text: str) -> list[float]:
+    out = []
+    for m in _NUM_TOKEN.findall(str(text or "")):
+        try:
+            out.append(float(m.replace(",", "")))
+        except ValueError:
+            pass
+    return out
+
+
+def _chart_numbers(c: dict) -> set[float]:
+    """Every number the chart itself shows: its values, targets, line labels and the numbers in its category names."""
+    nums: set[float] = set()
+    for se in c.get("series") or []:
+        for v in (se.get("values") or []) if isinstance(se, dict) else []:
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                nums.add(round(float(v), 2))
+    for key in ("target", "median"):
+        if isinstance(c.get(key), (int, float)):
+            nums.add(round(float(c[key]), 2))
+    for key in ("target_label", "title"):
+        nums.update(round(x, 2) for x in _numbers_in(c.get(key)))
+    vl = c.get("value_line")
+    if isinstance(vl, dict):
+        nums.update(round(x, 2) for x in _numbers_in(vl.get("label")))
+        if isinstance(vl.get("value"), (int, float)):
+            nums.add(round(float(vl["value"]), 2))
+    for cat in c.get("categories") or []:
+        nums.update(round(x, 2) for x in _numbers_in(cat))
+    return nums
+
+
+def _repeats_chart(text: str, shown: set[float]) -> bool:
+    nums = _numbers_in(text)
+    return bool(nums) and all(round(x, 2) in shown for x in nums)
+
+
+def _panel_beside_chart(s: dict, c: dict) -> list[dict]:
+    """The words beside a chart that carries headline figures: the takeaway, then at most two more lines, one style (a
+    bullet each, the figure in bold), none of them restating what the chart already shows."""
+    shown = _chart_numbers(c)
+    cand: list[str] = []
+    for i in s.get("_stats") or []:
+        if isinstance(i, dict) and str(i.get("value") or "").strip():
+            v, lab = _clean(i.get("value")), _clean(i.get("label"))
+            if not _repeats_chart(v, shown):
+                cand.append(f"**{v}** {lab}".strip())
+    for d in _paras(s):
+        if not _repeats_chart(d["text"], shown):
+            cand.append(d["text"])
+    paras = [{"text": t, "level": 0} for t in cand[:2]]
+    tk = _txt(s.get("takeaway"))
+    if tk.strip():
+        paras = [{"text": _clean(tk), "level": 0, "bold": True}] + paras
+    return paras
+
+
+def _theme_font(r):
+    """The theme's body font named on the run itself (a free text box or a cell has no layout to inherit it from)."""
+    rPr = r._r.get_or_add_rPr()
+    for e in rPr.findall(qn("a:latin")):
+        rPr.remove(e)
+    lat = etree.SubElement(rPr, qn("a:latin"))
+    lat.set("typeface", "+mn-lt")
+
+
+def _runs(p, text: str, bold: bool = False, size: float | None = None, theme: bool = False):
     """Runs for `text`, with **marked** phrases in bold; no fonts or colours: the template's styles apply."""
     text = re.sub(r"\^\w+", "", text)
     parts = re.split(r"(\*\*.+?\*\*)", text)
@@ -150,6 +219,8 @@ def _runs(p, text: str, bold: bool = False, size: float | None = None):
             r.font.bold = True
         if size:
             r.font.size = Pt(size)
+        if theme:
+            _theme_font(r)
 
 
 def _rtl_fix(p, rtl: bool):
@@ -177,7 +248,7 @@ def _write_paras(shape, paras: list[dict], rtl_para: bool = False, size: float |
             for e in pPr.findall(qn("a:buNone")):
                 pPr.remove(e)
             etree.SubElement(pPr, qn("a:buNone"))
-        _runs(p, d["text"], d.get("bold", False), d.get("size") or size)
+        _runs(p, d["text"], d.get("bold", False), d.get("size") or size, theme=not getattr(shape, "is_placeholder", True))
         if rtl_para:
             _rtl_fix(p, True)
 
@@ -529,10 +600,13 @@ class Deck:
             if gf is not None:
                 gf._element.find(f".//{qn('p:cNvPr')}").set("descr", f"Chart: {_clean(s.get('title'))}")
             used.add(slot.idx)
-        paras = _stats_paras(s.get("_stats") or []) + _paras(s)
-        tk = _txt(s.get("takeaway"))
-        if tk.strip():
-            paras = [{"text": _clean(tk), "level": 0, "bold": True}] + paras
+        if s.get("_stats"):
+            paras = _panel_beside_chart(s, c)
+        else:
+            paras = _paras(s)
+            tk = _txt(s.get("takeaway"))
+            if tk.strip():
+                paras = [{"text": _clean(tk), "level": 0, "bold": True}] + paras
         if s.get("subtitle"):                                  # what the chart measures, in its unit and period
             paras = [{"text": _clean(s["subtitle"]), "level": 0, "nobullet": True}] + paras
         tslot = info.one("takeaway") or info.one("body")
@@ -593,8 +667,15 @@ class Deck:
         if s.get("subtitle"):
             note = [{"text": _clean(s["subtitle"]), "level": 0}] + note
         if slot and slot.idx in bypos:
+            box_h = 0.0
+            if note:
+                paras_ = [dict(p, nobullet=True) for p in note]
+                st = type("S", (), {"w": slot.w - 0.5, "size": 14.0, "role": "body"})
+                box_h = min(self.fit.height(paras_, st) + 0.3, 0.26 * slot.h)
+                if len(t.get("rows") or []) > 6:                 # a long table keeps its rows; the note takes what is left
+                    box_h = min(box_h, 0.4)
             gf, left = _add_table(bypos[slot.idx], slot, t, self.rules, self.cat.table_style, self.fit, rtl_para or info.rtl,
-                                  keep=slot.h - (0.55 if note else 0.0))
+                                  keep=slot.h - (box_h + 0.2 if note else 0.0))
             gf._element.nvGraphicFramePr.cNvPr.set("descr", f"Table: {_clean(s.get('title'))}")
             used.add(slot.idx)
             if note:
@@ -612,27 +693,50 @@ class Deck:
         y1 = (foot.y if foot else slot.y + slot.h) - 0.08
         top = y0 + 0.2
         size = 16.0
-        h = y1 - top
+        h = y1 - top - 0.3                                   # room for the words; the box adds its own margins
         paras = [dict(p, nobullet=True) for p in paras]
-        while size > 12 and self.fit.height(paras, type("S", (), {"w": slot.w, "size": size, "role": "body"})) > h:
+        inner = slot.w - 0.5
+        while size > 12 and self.fit.height(paras, type("S", (), {"w": inner, "size": size, "role": "body"})) > h:
             size -= 1
         keep, used_h = [], 0.0
         for d in paras:
-            hh = self.fit.height([d], type("S", (), {"w": slot.w, "size": size, "role": "body"}))
+            hh = self.fit.height([d], type("S", (), {"w": inner, "size": size, "role": "body"}))
             if used_h + hh > h and keep:
                 continue
             keep.append(d)
             used_h += hh
         dropped = [d for d in paras if d not in keep]
-        if h < 0.5 or not keep:
+        if h < 0.25 or not keep:
             NT.moved(s, "; ".join(d["text"] for d in paras))
             self.remarks.append(f"slide {n}: there was no room under the table; its words went to the speaker notes")
             return
-        tb = sl.shapes.add_textbox(Inches(slot.x), Inches(top), Inches(slot.w), Inches(min(h, used_h + 0.1)))
-        tb.name = "ov_TableTakeaway"
-        tb.text_frame.word_wrap = True
-        tb.text_frame.margin_left = tb.text_frame.margin_right = 0
+        from pptx.enum.dml import MSO_THEME_COLOR
+        from pptx.enum.shapes import MSO_SHAPE
+        tb = sl.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(slot.x), Inches(top), Inches(slot.w), Inches(min(h + 0.3, used_h + 0.3)))
+        tb.name = "ov_TableTakeaway"                        # the template's emphasis panel: light fill, no outline
+        tb.shadow.inherit = False
+        tb.fill.solid()
+        tb.fill.fore_color.theme_color = MSO_THEME_COLOR.BACKGROUND_2
+        tb.line.fill.background()
+        st_ = tb._element.find(qn("p:style"))
+        if st_ is not None:
+            tb._element.remove(st_)
+        tf = tb.text_frame
+        tf.word_wrap = True
+        tf.margin_left = tf.margin_right = Inches(0.25)
+        tf.margin_top = tf.margin_bottom = Inches(0.12)
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
         _write_paras(tb, keep, rtl, size)
+        for p_ in tf.paragraphs:
+            if not rtl:
+                p_.alignment = PP_ALIGN.LEFT
+            for r_ in p_.runs:
+                rp = r_._r.get_or_add_rPr()
+                if rp.find(qn("a:solidFill")) is None:
+                    sf = etree.SubElement(rp, qn("a:solidFill"))
+                    etree.SubElement(sf, qn("a:schemeClr")).set("val", "tx1")
+                    rp.remove(sf)
+                    rp.insert(0, sf)
         if dropped:
             NT.moved(s, "; ".join(d["text"] for d in dropped))
             self.remarks.append(f"slide {n}: {len(dropped)} lines did not fit under the table and went to the speaker notes")
@@ -1069,6 +1173,9 @@ def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, r
     while len(heights) > 2 and sum(heights) > room and keep is not None:        # fewer rows rather than a table over the words
         heights.pop()
         left = [rows.pop()] + left
+    if keep is not None and len(rows) >= 1 and sum(heights) < room:      # the table fills the area it is given
+        extra = min((room - sum(heights)) / len(rows), 0.6)
+        heights = [heights[0]] + [h_ + extra for h_ in heights[1:]]
     for i in range(len(rows) + 1):
         tbl.rows[i].height = Emu(int(heights[i] * EMU))
         for j in range(ncols):
@@ -1081,6 +1188,7 @@ def _add_table(shape, slot, t: dict, rules: dict, style: str | None, fit: Fit, r
             r = p.add_run()
             r.text = txt
             r.font.size = Pt(size)
+            _theme_font(r)
             if numeric[j]:
                 p.alignment = PP_ALIGN.RIGHT
             elif rtl:

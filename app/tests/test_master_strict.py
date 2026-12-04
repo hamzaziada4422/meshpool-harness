@@ -442,4 +442,35 @@ def test_strict_waterfall_is_a_stacked_column_with_an_invisible_base(falcon):
 def test_strict_grid_stats_text_is_kept(falcon):
     out, _ = falcon
     text = " ".join(sh.text_frame.text for sh in Presentation(str(out)).slides[2].shapes if sh.has_text_frame)
-    assert "$771m" in text and "Equity value after net debt" in text
+    assert "$631m" in text and "Equity value after net debt" in text      # a figure the chart already shows is not repeated
+    assert "$771m" not in text.replace("Enterprise", "")
+
+
+def test_template_fonts_everywhere_and_the_checker_catches_a_loose_font(falcon, tmp_path):
+    out, _ = falcon
+    r = MK.check(str(out), str(MASTERS / "hrc_master.potx"), RULES)
+    assert not [f for f in r.get("findings", []) if "theme's font" in str(f)], MK.plain(r, 30)
+    prs = Presentation(str(out))
+    sl = prs.slides[0]
+    tb = sl.shapes.add_textbox(Inches(0.2), Inches(0.2), Inches(2), Inches(0.4))
+    tb.text_frame.text = "A loose text box"
+    bad = tmp_path / "loose.pptx"
+    prs.save(str(bad))
+    r2 = MK.check(str(bad), str(MASTERS / "hrc_master.potx"), RULES)
+    assert "does not name the theme's font" in MK.plain(r2, 40)
+
+
+def test_strict_table_takeaway_sits_in_a_panel_with_the_theme_font(tmp_path):
+    P1 = ["F1"]
+    slides = [{"id": "t", "node": "1", "archetype": "table", "title": "Three risks could weigh on the valuation", "title_prov": P1,
+               "table": {"columns": ["Risk", "What we know"], "rows": [["Concentration", "Top five are 38%"], ["Fuel", "Direct cost"],
+                                                                      ["Licences", "New licences needed"]]},
+               "takeaway": {"text": "Clear these three first", "prov": P1}, "source": {"text": "Company accounts", "prov": P1}}]
+    out = tmp_path / "t.pptx"
+    render_strict(slides, str(out), str(MASTERS / "hrc_master.potx"), RULES)
+    sl = Presentation(str(out)).slides[0]
+    box = next(sh for sh in sl.shapes if sh.name == "ov_TableTakeaway")
+    assert all(r._r.find(f"{{{A}}}rPr/{{{A}}}latin") is not None for p in box.text_frame.paragraphs for r in p.runs)
+    tbl = next(sh for sh in sl.shapes if getattr(sh, "has_table", False))
+    assert box.top >= tbl.top + tbl.height                      # under the table, never over it
+    assert tbl.height > Inches(2.0)                             # the rows are scaled to the room, not squeezed into a strip
