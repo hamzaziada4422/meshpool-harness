@@ -6865,6 +6865,8 @@ class Agent:
         unk = [r for r in results if r["status"] == "not_run"]
         if flags:
             line = "Not verified: " + flags[0]
+        elif any(r.get("not_finished") for r in bad):       # figures nothing traces: the deck is not done
+            line = "; ".join(r["why"] for r in bad if r.get("not_finished"))
         elif bad:
             line = "Not verified: meshpool's own check found problems: " + "; ".join(
                 f"{r['file']}: {r['why']}" for r in bad[:3])
@@ -6923,6 +6925,15 @@ class Agent:
             from meshpool_harness.agent import grader as GR
             files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
             res = CL.verify_turn(self.root, files, msgs, out)
+            try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
+                from engines.forge import trace as TR
+                nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))
+                      for f in files if str(f).lower().endswith(".pptx")]
+                nf = [x for x in nf if x and x not in out]
+                if nf:
+                    out = out.rstrip() + "\n\n" + nf[0] + ". Tell me which file and page it comes from, or say to take it out."
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "agent.core.trace_line")
             if res["line"]:
                 out = out.rstrip() + "\n\n" + res["line"]
             if out != final or res["line"]:

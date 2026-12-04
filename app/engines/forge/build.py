@@ -3047,6 +3047,19 @@ slide JSON.
         for n, msgs in RV.as_failures(rv, severities=("high",)).items():   # what is still high goes to the notes
             fails.setdefault(n, []).extend(m for m in msgs if m not in fails.get(n, []))
         (out / "review.json").write_text(json.dumps(reviews, indent=1, default=str))
+    from engines.forge import trace as TR                    # every figure traces to a source, or the deck is not done
+
+    def trace_research(qs_):
+        got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
+                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace")
+        research_log.append(dict(got, step="figure tracing"))
+        return got["facts"]
+    r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules, draw=draw,
+                                        revise=user_revise, research_fn=trace_research, rs_ok=rs_ok)
+    if trace_rep and not trace_rep.get("done", True):
+        fails = {n: list(v) for n, v in fails.items()}
+        for x in trace_rep["missing"]:
+            fails.setdefault(x["slide"], []).append(f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
     left = fails
@@ -3079,7 +3092,7 @@ slide JSON.
     from .validate_pptx import unchecked_list as _unchecked_list
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
-            "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel,
+            "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

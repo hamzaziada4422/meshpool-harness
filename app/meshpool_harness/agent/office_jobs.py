@@ -677,6 +677,11 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
                  "neither do the engine, its notes, its checker or other names it gave the file: describe the file "
                  "itself. meshpool stores the calculated values in the file after the turn, so the values are not "
                  "missing. The file is in their folder under the name above: nothing else to copy, move or delete.")
+    m_nf = re.search(r"Not finished: [^.\n]+", notes)
+    if m_nf:
+        lines.append(f"{m_nf.group(0)}. The deck is NOT done: do not say it is finished or ready. Tell the user "
+                     "plainly which figure on which slide has no source, and ask which file and page it comes from "
+                     "(or whether to take it out). Do not rebuild to hide it and do not invent a source.")
     if _UNSOURCED.search(notes + "\n" + qa):
         lines.append("Some figures in this file are not from the user's files or a cited source (illustrative, or "
                      "flagged as found in neither): say so and name the slides. Never write that you made none up, "
