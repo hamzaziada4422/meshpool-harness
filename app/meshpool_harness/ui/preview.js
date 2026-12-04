@@ -287,7 +287,7 @@ function pvSheets(m) {
   // numbers as the cell's format shows them: 1,234  -1,234.50  (1,234)  $1,234  3.1%
   const isNum = v => v !== "" && /^\(?-?[$\u20ac\u00a3\u00a5]?-?[\d,]*\.?\d+%?\)?$/.test(String(v).trim());
   const num = v => { const t = String(v).trim(), n = parseFloat(t.replace(/[^\d.-]/g, "")); return /^\(.*\)$/.test(t) ? -n : n; };
-  const fx = s.formulas || {};
+  const fx = s.formulas || {}, unc = new Set(s.uncalc || []);
   // a first row of labels stays on top when sorting or filtering
   const headRow = s.rows.length > 1 && s.rows[0].some(v => v !== "") && s.rows[0].every(v => v === "" || !isNum(v));
   const bar = document.createElement("div"); bar.className = "pv-tools";
@@ -295,21 +295,31 @@ function pvSheets(m) {
   q.setAttribute("aria-label", "Filter rows"); q.value = V.q;
   const count = document.createElement("span"); count.className = "pv-count";
   bar.append(q, count);
+  const fbar = document.createElement("div"); fbar.className = "pv-fxbar"; fbar.setAttribute("aria-live", "polite");
   const wrap = document.createElement("div"); wrap.className = "pv-sheet"; wrap.tabIndex = 0;
   const t = document.createElement("table"), tb = document.createElement("tbody");
   const colName = i => { let n = "", k = i + 1; while (k > 0) { n = String.fromCharCode(65 + (k - 1) % 26) + n; k = Math.floor((k - 1) / 26); } return n; };
   const head = document.createElement("thead"), hr = document.createElement("tr");
   hr.appendChild(document.createElement("th")).className = "rn";
-  const ths = [];
+  const ths = [], grips = [];
+  if (!V.w) V.w = {};
   for (let c = 0; c < s.cols; c++) {
     const th = document.createElement("th"); th.className = "sortable"; th.tabIndex = 0;
     th.title = "Sort by this column"; ths.push(th); hr.appendChild(th);
+    const grip = document.createElement("span"); grip.className = "pv-grip"; grip.title = "Drag to make this column wider. Double-click to fit its content."; grips.push(grip);
+    grip.onclick = e => e.stopPropagation();
+    grip.onpointerdown = e => { e.preventDefault(); e.stopPropagation();
+      const x0 = e.clientX, w0 = th.getBoundingClientRect().width; grip.setPointerCapture(e.pointerId);
+      const mv = ev => { V.w[c] = Math.max(48, Math.round(w0 + ev.clientX - x0)); pvSetWidths(t, V, s.cols); };
+      const up = () => { grip.removeEventListener("pointermove", mv); grip.removeEventListener("pointerup", up); };
+      grip.addEventListener("pointermove", mv); grip.addEventListener("pointerup", up); };
+    grip.ondblclick = e => { e.stopPropagation(); V.w[c] = Math.min(480, Math.ceil((t._pvNat || [])[c] || 0)) || undefined; if (!V.w[c]) delete V.w[c]; pvSetWidths(t, V, s.cols); };
     const go = () => { if (V.col !== c) { V.col = c; V.dir = 1; } else { V.dir = V.dir === 1 ? -1 : V.dir === -1 ? 0 : 1; } draw(); };
     th.onclick = go; th.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
   }
   head.appendChild(hr); t.appendChild(head);
   const draw = () => {
-    ths.forEach((th, c) => { const on = V.col === c && V.dir; th.textContent = colName(c) + (on ? (V.dir === 1 ? " \u25b2" : " \u25bc") : "");
+    ths.forEach((th, c) => { const on = V.col === c && V.dir; th.textContent = colName(c) + (on ? (V.dir === 1 ? " \u25b2" : " \u25bc") : ""); th.appendChild(grips[c]);
       th.setAttribute("aria-sort", on ? (V.dir === 1 ? "ascending" : "descending") : "none"); });
     let idx = s.rows.map((_, i) => i).filter(i => !(headRow && i === 0));
     const needle = V.q.trim().toLowerCase();
@@ -328,50 +338,60 @@ function pvSheets(m) {
       const tr = document.createElement("tr"); if (headRow && ri === 0) tr.className = "hd";
       const rn = document.createElement("th"); rn.className = "rn"; rn.textContent = ri + 1; tr.appendChild(rn);
       r.forEach((v, ci) => { const td = document.createElement("td"); td.textContent = v; if (isNum(v)) td.className = "num";
-        const f = fx[ri + ":" + ci]; if (f) { td.title = f; td.classList.add("fx"); } else if (String(v).length > 12) td.title = v;
+        td.dataset.r = ri; td.dataset.c = ci;
+        const f = fx[ri + ":" + ci];
+        if (unc.has(ri + ":" + ci)) { td.classList.add("unc"); td.title = "meshpool could not work this one out here. Open the file in Excel to see it."; }
+        else if (f) { td.title = f; td.classList.add("fx"); } else if (String(v).length > 12) td.title = v;
+        if (V.sel && V.sel[0] === ri && V.sel[1] === ci) td.classList.add("sel");
         tr.appendChild(td); });
       tb.appendChild(tr);
     });
     const shown = idx.length - (headRow ? 1 : 0), all = s.rows.length - (headRow ? 1 : 0);
     count.textContent = needle ? `${shown} of ${all} rows` : "";
   };
+  const say = () => {                                              // the formula bar: "C2: =C2*D2+E2 = 12,582"
+    if (!V.sel) { fbar.textContent = "Click a cell to see its formula."; fbar.classList.add("idle"); return; }
+    const [ri, ci] = V.sel, addr = colName(ci) + (ri + 1), v = (s.rows[ri] || [])[ci] ?? "", f = fx[ri + ":" + ci];
+    fbar.classList.remove("idle");
+    fbar.textContent = unc.has(ri + ":" + ci) ? `${addr}: ${f || ""}  (could not be worked out here)` : f ? `${addr}: ${f} = ${v === "" ? "(empty)" : v}` : `${addr}: ${v === "" ? "(empty)" : v}`;
+  };
+  tb.onclick = e => { const td = e.target.closest("td"); if (!td) return; V.sel = [+td.dataset.r, +td.dataset.c];
+    tb.querySelectorAll("td.sel").forEach(x => x.classList.remove("sel")); td.classList.add("sel"); say(); };
+  say();
   let qt = 0;
   q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { V.q = q.value; draw(); }, 120); };
   draw();
-  t.appendChild(tb); wrap.appendChild(t); st.appendChild(bar); st.appendChild(wrap);
-  pvFitCols(wrap, t, s.cols);
+  t.appendChild(tb); wrap.appendChild(t); st.appendChild(bar); st.appendChild(fbar); st.appendChild(wrap);
+  pvFitCols(wrap, t, s.cols, V);
   const notes = [s.more ? `Showing the first ${s.rows.length} rows.` : "", s.wide ? "Showing the first 50 columns." : ""].filter(Boolean).join(" ");
   if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} Use Open to see the rest.</div>`);
 }
 
-// Columns narrowed so a sheet fits the pane: a long title in A1 made column A 300 px wide, and at 1024 or 1366 px only
-// column B showed. The widest columns give way first, none below 72 px; a sheet that still does not fit scrolls sideways.
+// Column widths: each column is as wide as its content (up to 280 px) while the sheet fits the pane; a sheet too wide for
+// the pane gives the widest columns back first, none under 72 px. A column the user dragged wider (the grip on its heading)
+// keeps that width, and a double-click on the grip fits it to its content, so "Comp..." is one drag away from "Comparable Company".
 // Cut text ends in an ellipsis and shows in full on hover. Measured once per sheet; a resize of the pane fits it again.
-function pvFitCols(wrap, t, cols) {
+function pvSetWidths(t, V, cols) {
+  const cg = t.querySelector("colgroup"); if (!cg) return;
+  const ws = (t._pvBase || []).map((w, i) => (i > 0 && V.w && V.w[i - 1]) ? V.w[i - 1] : w);
+  cg.replaceChildren(...ws.map(w => { const c = document.createElement("col"); c.style.width = w + "px"; return c; }));
+  t.style.tableLayout = "fixed"; t.style.width = ws.reduce((a, w) => a + w, 0) + "px";
+}
+function pvFitCols(wrap, t, cols, V) {
   if (!cols) return;
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
+  const FLOOR = 72, CAP = 280;
   const fit = () => {
     const room = wrap.clientWidth - rn - 1;
     if (room <= 0) return;
-    let cap = Math.max(...nat);
-    if (nat.reduce((a, w) => a + w, 0) > room) {
-      const ws = [...nat].sort((a, b) => a - b);
-      let left = room, n = ws.length;
-      cap = 72;
-      for (const w of ws) { if (w * n <= left) { left -= w; n--; } else { cap = Math.max(72, Math.floor(left / n)); break; } }
-    }
-    let cg = t.querySelector("colgroup");
-    if (!cg) { cg = document.createElement("colgroup"); t.prepend(cg); }
-    // whole pixels, rounded up, can add up to a pixel or two more than the pane: that was a horizontal scrollbar on a sheet that
-    // fits. The widest columns give the extra pixels back (never below 72) so the sheet is never wider than its pane.
-    const ws = [rn, ...nat.map(w => Math.min(w, cap))].map(Math.ceil);
-    let over = ws.reduce((a, w) => a + w, 0) - (wrap.clientWidth - 1);
-    while (over > 0 && ws.slice(1).some(w => w > 72)) { const k = ws.indexOf(Math.max(...ws.slice(1)), 1); ws[k]--; over--; }
-    cg.replaceChildren(...ws.map(w => { const c = document.createElement("col"); c.style.width = w + "px"; return c; }));
-    const total = ws.reduce((a, w) => a + w, 0);
-    t.style.tableLayout = "fixed"; t.style.width = total + "px";
+    const w = nat.map(x => Math.max(FLOOR, Math.min(CAP, Math.ceil(x))));
+    let over = w.reduce((a, x) => a + x, 0) - room;          // too wide for the pane: the widest columns give way first
+    while (over > 0 && w.some(x => x > FLOOR)) { w[w.indexOf(Math.max(...w))]--; over--; }
+    t._pvBase = [Math.ceil(rn), ...w]; t._pvNat = nat;
+    if (!t.querySelector("colgroup")) t.prepend(document.createElement("colgroup"));
+    pvSetWidths(t, V || {}, cols);
   };
   fit();
   if (typeof ResizeObserver === "function") {

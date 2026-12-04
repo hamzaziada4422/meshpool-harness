@@ -17,11 +17,14 @@ from meshpool_harness import config as C
 
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", "venv", ".venv", "Library", "AppData"}
 SAMPLES = ("Q3_sales.xlsx", "meeting-notes.docx", "customer-feedback.csv")
+MAX_STARTERS = 5
 SAMPLE_PROMPT = "Summarize Q3_sales.xlsx in one slide: the headline, the regions behind target, and one next step."
 
 
-def _allowed(folder: str) -> Path | None:
-    """Only folders the user already gave Meshpool, or its own project folder."""
+def _allowed(folder: str, picked: bool = False) -> Path | None:
+    """Only folders the user already gave Meshpool (a project, a project's linked folder, a chat's folder), or its own
+    project folder. picked=True: the user has just chosen this folder in the folder picker, so it is theirs to read
+    names from, as long as it sits in their own home folder."""
     try:
         p = Path(folder).expanduser().resolve()
     except (OSError, ValueError):
@@ -32,41 +35,55 @@ def _allowed(folder: str) -> Path | None:
         from meshpool_harness.ui import workbench as W
         from meshpool_harness.ui.desktop import default_project
         roots = [Path(r["path"]).resolve() for r in W.projects() if r.get("path")] + [default_project().resolve()]
+        try:
+            roots += [r.resolve() for r in W.known_roots()]        # also the folders linked to a project
+        except Exception:  # noqa: BLE001
+            pass
         if any(p == r or r in p.parents for r in roots):
             return p
+        if picked:
+            try:
+                if not any(x.startswith(".") for x in p.relative_to(Path.home().resolve()).parts):
+                    return p
+            except ValueError:
+                pass
     except Exception:  # noqa: BLE001
         return p
     return None
 
 
 def starters_for(files: list[dict]) -> list[dict]:
-    """Up to 3 organising starters from file names and types (never contents), most recent files first."""
+    """Up to MAX_STARTERS starters from file names and types (never contents), most recent files first: a workbook gets
+    "Check the numbers in X", a CSV "Summarize X", and so on. Two files of the same kind may each get one."""
     files = sorted(files, key=lambda f: -f["mtime"])
     pick: list[dict] = []
-    used_kind: set = set()
-    rules = [("sheet", lambda n: f"Summarize {n} in one slide"),
-             ("doc", lambda n: f"Turn {n} into an action plan"),
-             ("deck", lambda n: f"Turn {n} into a one-page memo"),
-             ("pdf", lambda n: f"Summarize {n} in five bullet points"),
-             ("text", lambda n: f"Turn {n} into an action plan")]
-    for kind, make in rules:
-        f = next((x for x in files if x["kind"] == kind), None)
-        if f and kind not in used_kind and len(pick) < 3:
-            used_kind.add(kind)
-            pick.append({"label": make(f["name"]).split(" in ")[0][:48], "prompt": make(f["name"]) + ".", "file": f["path"],
-                         "name": f["name"]})
-    return pick[:3]
+    rules = [("sheet", 2), ("doc", 1), ("deck", 1), ("pdf", 1), ("text", 1)]
+    for kind, n_max in rules:
+        for f in [x for x in files if x["kind"] == kind][:n_max]:
+            if len(pick) >= MAX_STARTERS:
+                break
+            n, ext = f["name"], Path(f["name"]).suffix.lower()
+            if kind == "sheet":
+                text = f"Check the numbers in {n}" if ext in (".xlsx", ".xls") else f"Summarize {n}"
+            elif kind == "deck":
+                text = f"Turn {n} into a one-page memo"
+            elif kind == "pdf":
+                text = f"Summarize {n} in five bullet points"
+            else:
+                text = f"Turn {n} into an action plan"
+            pick.append({"label": text[:48], "prompt": text + ".", "file": f["path"], "name": n})
+    return pick[:MAX_STARTERS]
 
 
 KINDS = {".xlsx": "sheet", ".xls": "sheet", ".csv": "sheet", ".docx": "doc", ".doc": "doc", ".pptx": "deck",
          ".pdf": "pdf", ".md": "text", ".txt": "text"}
 
 
-def scan(folder: str, limit: int = 300) -> dict:
+def scan(folder: str, limit: int = 300, picked: bool = False) -> dict:
     if not folder:                                   # no folder chosen yet: Meshpool's own project folder
         from meshpool_harness.ui.desktop import default_project
         folder = str(default_project())
-    p = _allowed(folder)
+    p = _allowed(folder, picked)
     if p is None:
         return {"files": 0, "starters": []}
     files: list[dict] = []
@@ -77,7 +94,7 @@ def scan(folder: str, limit: int = 300) -> dict:
             if len(files) >= limit:
                 break
             kind = KINDS.get(Path(n).suffix.lower())
-            if not kind or n.startswith("."):
+            if not kind or n.startswith((".", "~$")):
                 continue
             f = Path(dirpath) / n
             try:
@@ -111,7 +128,7 @@ def handle(method: str, u, body: bytes = b""):
     import json
     q = parse_qs(u.query)
     if u.path == "/api/firstrun/scan" and method == "GET":
-        return 200, scan((q.get("folder") or [""])[0])
+        return 200, scan((q.get("folder") or [""])[0], picked=(q.get("picked") or [""])[0] == "1")
     if u.path == "/api/firstrun/samples" and method == "POST":
         return 200, samples()
     if u.path == "/api/away" and method == "GET":

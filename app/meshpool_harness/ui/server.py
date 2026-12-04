@@ -1398,6 +1398,10 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/mcp-library":
                 from meshpool_harness import mcp_library as ML
                 return self._send(200, ML.api_action(self._json()))
+            if u.path == "/api/slide-library/stage":        # a file chosen or dropped in the page, kept until it is added
+                from meshpool_harness import slide_library as SLB
+                q = parse_qs(u.query)
+                return self._send(200, SLB.stage(q.get("batch", [""])[0], unquote(q.get("name", ["file"])[0]), self._body()))
             if u.path == "/api/slide-library":
                 from meshpool_harness import slide_library as SLB
                 return self._send(200, SLB.api_action(self._json()))

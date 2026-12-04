@@ -11,14 +11,17 @@ renderHero = function () {
   fresh010(my); away010(my);
 };
 async function fresh010(my) {
-  if (store("firstrun_done") || (S.threads || []).length > 2) return;          // new users only: the static starters stay otherwise
+  // New users get starters from their own files; so does anyone who has chosen a folder for this chat (its file names,
+  // never what is inside). Otherwise the static starters stay.
+  const chosen = !!S.draft.project;
+  if (!chosen && (store("firstrun_done") || (S.threads || []).length > 2)) return;
   const box = $(".starters"); if (!box) return;
   let r = {starters: [], files: 0};
-  try { r = await api("/api/firstrun/scan?folder=" + encodeURIComponent(S.draft.project || "")); } catch (e) { r = {starters: [], files: 0}; }
+  try { r = await api("/api/firstrun/scan?folder=" + encodeURIComponent(S.draft.project || "") + (chosen ? "&picked=1" : "")); } catch (e) { r = {starters: [], files: 0}; }
   if (my !== hero010Token || !$(".starters")) return;
   if (r.starters.length) {
     $(".starters").innerHTML = r.starters.map(s => `<button data-s="${esc(s.prompt)}" title="meshpool has only seen the file's name, not what is inside">${esc(s.prompt.replace(/\.$/, ""))}</button>`).join("") + `<button data-fr="more">Something else</button>`;
-  } else if (!r.files) {
+  } else if (!r.files && !chosen) {
     $(".starters").insertAdjacentHTML("afterbegin", `<button data-fr="samples" class="primary">Try it with sample files</button>`);
   }
   $(".starters").addEventListener("click", async e => {
