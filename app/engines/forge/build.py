@@ -2760,6 +2760,28 @@ slide JSON.
             rounds.append({"round": f"dedupe={cut}", "rules": res["rules"],
                            "content_failures": sum(len(v) for v in fails.values())})
 
+    # layout repair (V3): the rule checks above send only content failures back to the writer. What the drawn page
+    # shows wrong (a line through a label, text that hardly stands out, a label cut off) is the renderer's to fix:
+    # engines/forge/relayout.py moves labels, flips a label colour, tries the other composition or the slide's next
+    # alternative, keeps a step only when the slide has fewer findings, and names any slide it could not lay out
+    layout_left: dict[int, list[str]] = {}
+    layout_report = None
+    if os.environ.get("MH_RELAYOUT", "1") != "0" and (rules.get("relayout") or {}).get("enabled", True):
+        try:
+            from engines.forge import relayout as RL
+            _stage("moving labels and lines that overlap")
+            draw_l = RL.with_drops(draw, slides, str(pptx), is_fixed)   # a promised list item not drawn counts too
+            layout_report = RL.repair(slides, draw_l, skip=is_fixed, max_rounds=int((rules.get("relayout") or {}).get(
+                "max_rounds", RL.MAX_ROUNDS)), first=draw_l())
+            r, res = draw()
+            fails = collect(r, res)
+            rounds.append({"round": "layout", "rules": res["rules"], "layout_findings": layout_report["after"],
+                           "content_failures": sum(len(v) for v in fails.values())})
+            for n_, msg_ in layout_report["unresolved"].items():
+                layout_left.setdefault(n_, []).append(msg_)
+        except Exception as _swx:  # noqa: BLE001 - a re-layout that cannot run changes nothing
+            swallowed(_swx, "forge.build.layout_repair")
+
     # the review panel: the senior partner and the MD read the rendered pages; every issue goes to the step that can
     # fix it (content and data -> the writer, layout -> a re-layout or an archetype instruction, storyline -> a re-plan
     # of the affected slides, research -> a research step and a rewrite); re-render, re-validate, review again until
@@ -2999,10 +3021,25 @@ slide JSON.
                 calls += 1
         for n, msgs in RV.as_failures(rv, severities=("high",)).items():   # what is still high goes to the notes
             fails.setdefault(n, []).extend(m for m in msgs if m not in fails.get(n, []))
+        for n, msgs in RV.as_failures(rv, severities=("high", "medium"), scopes=("layout",)).items():
+            layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))   # kept, not dropped
         (out / "review.json").write_text(json.dumps(reviews, indent=1, default=str))
+    if _review_on(client, rules):                           # the layout-only look at the final pages (contact sheets)
+        try:
+            from engines.forge import review as RV
+            _stage("looking at how the slides are laid out")
+            lr = RV.layout_review(str(pptx), client=client, out_dir=str(out / ".layout"), task_id=f"{task_id}-layout")
+            calls += max(1, len(lr.get("slides") or {}) // 4)
+            (out / "layout_look.json").write_text(json.dumps(lr, indent=1, default=str))
+            for n, msgs in RV.layout_notes(lr).items():
+                layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))
+        except Exception as _swx:  # noqa: BLE001 - the look is a hint; its failure never stops a deck
+            swallowed(_swx, "forge.build.layout_look")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
-    left = fails
+    left = {n: list(v) for n, v in fails.items()}
+    for n, msgs in layout_left.items():                     # what the re-layout and the look could not clear
+        left.setdefault(n, []).extend(m for m in msgs if m not in left.get(n, []))
     open_review = critics.review_notes(panel_final, len(slides)) if panel_final else {}
     if left or open_review:
         from engines.forge.notes import QA_KEY
