@@ -332,6 +332,9 @@ def find_calc(fig: dict, pool: list[dict], periods: list[float]) -> dict | None:
                 if abs(val(a) + val(b) + val(c) - tv) <= tol:
                     return calc("sum", [a, b, c], f"{a['raw']} + {b['raw']} + {c['raw']}",
                                 (val(a) + val(b) + val(c)) / ts)
+        for a, b in itertools.combinations(amts, 2):
+            if abs((val(a) + val(b)) / 2 - tv) <= tol:
+                return calc("midpoint", [a, b], f"({a['raw']} + {b['raw']}) / 2", (val(a) + val(b)) / 2 / ts)
         for a in amts:
             for p in pcts:
                 if abs(val(a) * p["v"] / 100 - tv) <= tol:
@@ -364,6 +367,8 @@ def recompute(c: dict) -> float | None:
         if op == "cagr":
             n = float(re.search(r"\^ \(1 / ([\d.]+)\)", c["formula"]).group(1))
             return ((base[1] / base[0]) ** (1 / n) - 1) * 100
+        if op == "midpoint":
+            return (vals[0][0] + vals[1][0]) / 2
         if op == "percentage of":
             return vals[0][0] / 100 * vals[1][0]
         if op == "growth applied":
@@ -539,10 +544,217 @@ def scan(m: dict, brief: str, facts: list | None, prov: dict | None, rules: dict
                     needs_label.append(n)
             else:
                 untraced.append(f)
+        hay = " ".join(sg["text"] for sg in segs).lower()
+        for t in (sh["text"] for s_ in m["slides"] if s_["n"] == n for sh in s_["shapes"]
+                  if sh["role"] not in ("footer", "footnote") and sh["text"]):
+            for term, stem in invented_names(re.sub(r"\*\*|\^\w+", "", t)):
+                if any(x["raw"] == term and x["u"] == "name" for x in figs):
+                    continue
+                rec = {"slide": n, "raw": term, "v": 0.0, "u": "name", "where": "name", "context": _context(t, term)}
+                if illus:                                  # an illustrative deck may name what it likes
+                    rec["source"] = {"kind": "illustrative", "where": "illustrative, as you asked",
+                                     "quote": "you asked for illustrative content"}
+                elif name_in_sources(term, stem, hay):
+                    sg = next((g for g in segs if re.search(r"(?<![a-z0-9])" + re.escape(term.lower()[:6]),
+                                                              g["text"].lower())), None)
+                    rec["source"] = {"kind": sg["kind"] if sg else "request", "where": sg["where"] if sg else "your request",
+                                     "quote": (sg["text"][:160] if sg else ""), **({"file": sg["file"]} if sg and sg.get("file") else {})}
+                else:
+                    untraced.append(rec)
+                figs.append(rec)
         out[n] = figs
+    conflicts = consistency(m, out, " ".join(sg["text"] for sg in segs).lower())
     total = sum(len(v) for v in out.values())
     return {"slides": out, "untraced": untraced, "needs_label": sorted(needs_label), "total": total,
-            "traced": total - len(untraced), "illustrative": illus}
+            "traced": total - len(untraced), "illustrative": illus, "conflicts": conflicts}
+
+
+# ------------------------------------------------------------------ one value for one quantity across the deck
+_RNG = re.compile(r"(\$?\s?\d[\d,]*(?:\.\d+)?)\s?(bn|billion|mm|million|thousand|b|m|k)?\s*(?:to|-|–|—)\s*"
+                  r"(\$?\s?\d[\d,]*(?:\.\d+)?)\s?(bn|billion|mm|million|thousand|b|m|k)\b", re.I)
+_RNGX = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s?x?\s*(?:to|-|–|—)\s*(\d+(?:\.\d+)?)\s?x\b", re.I)
+_ROLE = re.compile(r"(?i)\b(methods?|comparables?|precedents?|dcf|discounted|trading|peers?|median|scenarios?|cases?|"
+                   r"low|high|base|upside|downside|floor|bids?|offers?)\b")
+_NARROW = re.compile(r"(?i)\b(narrow|narrows|narrowed|narrowing|tighten\w*|refine\w*|revis\w*|updat\w*|raise[sd]?|"
+                     r"lower\w*)\b")
+
+
+def _rng_of(text: str) -> list[dict]:
+    """The ranges a text states: "$1.18B to $1.35B", "$1,100M to $1,300M", "11.3x to 13.4x", each with its values in one
+    scale, the decimals it is written with, the sentence it is in and the role words around it."""
+    out = []
+    for si, sent in enumerate(re.split(r"(?<=[.;!?])\s+|\n", str(text or ""))):
+        for m in _RNG.finditer(sent):
+            if "$" not in m.group(0):
+                continue
+            u2 = m.group(4).lower()
+            u1 = (m.group(2) or m.group(4)).lower()
+            a, b = m.group(1).replace("$", "").replace(",", "").strip(), m.group(3).replace("$", "").replace(",", "").strip()
+            try:
+                lo, hi = float(a) * SCALE[u1], float(b) * SCALE[u2]
+            except (ValueError, KeyError):
+                continue
+            out.append({"span": m.group(0).strip(), "lo": lo, "hi": hi, "unit": "$", "sent": si, "sentence": sent,
+                        "before": sent[max(0, m.start() - 45): m.start()], "after": sent[m.end(): m.end() + 14],
+                        "dlo": _decimals(a), "dhi": _decimals(b),
+                        "ulo": SCALE[u1], "uhi": SCALE[u2]})
+        for m in _RNGX.finditer(sent):
+            out.append({"span": m.group(0).strip(), "lo": float(m.group(1)), "hi": float(m.group(2)), "unit": "x",
+                        "sent": si, "sentence": sent, "before": sent[max(0, m.start() - 45): m.start()], "after": sent[m.end(): m.end() + 14], "dlo": _decimals(m.group(1)), "dhi": _decimals(m.group(2)),
+                        "ulo": 1.0, "uhi": 1.0})
+    for r in out:
+        near = r["before"][-26:] + " " + r["after"]
+        r["role"] = frozenset({"guide"}) if re.search(r"(?i)\bguide|asking price|price range", near) else \
+            frozenset(w.lower() for w in _ROLE.findall(r["before"]))
+    return out
+
+
+def _same(a: float, da: int, ua: float, b: float, db: int, ub: float) -> bool:
+    """Equal as written: within the rounding of the less precise of the two ($1.12B is $1.1B; $1.18B is not)."""
+    return abs(a - b) <= max(0.5 * 10 ** -da * ua, 0.5 * 10 ** -db * ub) + 1e-9
+
+
+def _near(a: float, b: float, rel: float = 0.15) -> bool:
+    return abs(a - b) <= rel * max(abs(a), abs(b))
+
+
+def consistency(m: dict, slides_figs: dict[int, list[dict]], hay: str = "") -> list[dict]:
+    """The same quantity stated with different values on different slides (a price guide of $1.18B to $1.35B on the
+    title, $1.1B to $1.3B in the summary, $1,100M to $1,300M on a chart page, $1.12B to $1.24B at the end). Ranges that
+    sit near each other in value, with the same role words, are one quantity (never two ranges of one sentence: "methods
+    put it at A to B, so we set the guide at C to D"). The value kept is the traced one, else the most repeated, else the
+    first; the others come back as conflicts with the value to use. A change the slide explains ("we narrow to") stays
+    when both its ends are traced."""
+    occ = []
+    for s in m["slides"]:
+        n = s["n"]
+        texts = [(sh["text"], "text") for sh in s["shapes"] if sh["role"] not in ("footer", "footnote") and sh["text"]]
+        if s.get("notes_text"):
+            texts.append((s["notes_text"], "notes"))
+        for t, where in texts:
+            for r in _rng_of(re.sub(r"\*\*|\^\w+", "", t)):
+                r.update(slide=n, where=where)
+                occ.append(r)
+    def traced(r):
+        have = [abs(x["v"]) * SCALE.get(x["u"], 1.0) for x in slides_figs.get(r["slide"], []) if x.get("source")]
+        return all(any(abs(h - v) <= max(0.5 * 10 ** -d * u, 1e-9) + 1e-9 for h in have)
+                   for v, d, u in ((r["lo"], r["dlo"], r["ulo"]), (r["hi"], r["dhi"], r["uhi"])))
+    parent = list(range(len(occ)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i, a in enumerate(occ):
+        for j in range(i + 1, len(occ)):
+            b = occ[j]
+            if a["unit"] != b["unit"] or (a["slide"], a["sent"]) == (b["slide"], b["sent"]) and a["where"] == b["where"]:
+                continue
+            ra, rb = a["role"], b["role"]
+            if not (ra == rb or (not ra and rb == {"guide"}) or (not rb and ra == {"guide"})) or \
+                    not (_near(a["lo"], b["lo"]) and _near(a["hi"], b["hi"])):
+                continue
+            parent[find(i)] = find(j)
+    groups: dict[int, list[dict]] = {}
+    for i, r in enumerate(occ):
+        groups.setdefault(find(i), []).append(r)
+    out = []
+    for g in groups.values():
+        if len(g) < 2:
+            continue
+        key = lambda r: (r["lo"], r["hi"])  # noqa: E731
+        clusters: list[list[dict]] = []
+        for r in g:                                              # equal as written, scale aware
+            for c in clusters:
+                k = c[0]
+                if _same(r["lo"], r["dlo"], r["ulo"], k["lo"], k["dlo"], k["ulo"]) and \
+                        _same(r["hi"], r["dhi"], r["uhi"], k["hi"], k["dhi"], k["uhi"]):
+                    c.append(r)
+                    break
+            else:
+                clusters.append([r])
+        if len(clusters) < 2:
+            continue
+        best = max(clusters, key=lambda c: (sum(1 for r in c if r["where"] == "text" and traced(r)), len(c),
+                                            -min(r["slide"] for r in c)))
+        canon = next((r for r in best if r["span"].lower() in hay), None) or \
+            next((r for r in best if r["where"] == "text"), best[0])
+        for c in clusters:
+            if c is best:
+                continue
+            for r in c:
+                if _NARROW.search(r["sentence"]) and traced(r):
+                    continue                                     # a narrowing the slide says and the sources give
+                out.append({"slide": r["slide"], "raw": r["span"], "expected": canon["span"], "where": r["where"],
+                            "context": r["sentence"][:150], "conflict": True, "kind": "range"})
+    seen, uniq = set(), []
+    for c in out:
+        if (c["slide"], c["raw"], c["where"]) not in seen:
+            seen.add((c["slide"], c["raw"], c["where"]))
+            uniq.append(c)
+    return uniq
+
+
+# ------------------------------------------------------------------ names that no source gives
+_CCY = {"naira": "niger", "rupee": "india", "rupiah": "indones", "peso": "mexic", "rand": "south afric",
+        "yen": "japan", "yuan": "china", "renminbi": "china", "franc": "switz", "krona": "sweden", "krone": "norw",
+        "rouble": "russia", "ruble": "russia", "dirham": "emirates", "riyal": "saudi", "shilling": "kenya",
+        "cedi": "ghana", "baht": "thai", "ringgit": "malays", "dong": "vietnam", "lira": "turk", "euro": "euro",
+        "sterling": "sterling", "zloty": "poland", "forint": "hungar", "shekel": "israel", "taka": "bangladesh",
+        "kwacha": "zambia", "birr": "ethiop"}
+_REG = re.compile(r"\b(SEC|FCA|FINRA|CBN|FDIC|OCC|ESMA|SFC|MAS|SEBI|RBI|CFPB|PRA|BaFin|FSA|CMA|CBUAE|CSRC|ASIC|OSFI|"
+                  r"Basel III|MiFID|GDPR|SOX|Dodd-Frank|IFRS 17|Solvency II)\b")
+
+
+def _geo_terms() -> list[str]:
+    t = ("Nigeria Kenya Ghana Egypt Morocco Ethiopia Tanzania Uganda Angola Senegal Algeria Tunisia India China Japan "
+         "Korea Singapore Indonesia Malaysia Thailand Vietnam Philippines Pakistan Bangladesh Australia Brazil "
+         "Argentina Mexico Chile Colombia Peru Canada Russia Turkey Israel Qatar Kuwait Oman Bahrain Jordan Lebanon "
+         "Iran Iraq Germany France Italy Spain Portugal Netherlands Belgium Switzerland Austria Sweden Norway Denmark "
+         "Finland Ireland Poland Hungary Greece Luxembourg Ukraine Taiwan Dubai Africa Asia Europe").split()
+    return t + ["South Africa", "Saudi Arabia", "United Kingdom", "United States", "Hong Kong"]
+
+
+def invented_names(text: str) -> list[tuple[str, str]]:
+    """(term, stem to look for in the sources) for each currency, country, regulator or company name a slide text
+    writes. A currency is backed by its country too (a naira is Nigeria's)."""
+    out: list[tuple[str, str]] = []
+    low = text.lower()
+    for ccy, stem in _CCY.items():
+        if re.search(r"(?<![a-z])" + ccy + r"s?(?![a-z])", low):
+            out.append((ccy, ccy))
+    for c in _geo_terms():
+        if re.search(r"(?<![A-Za-z])" + re.escape(c) + r"(?:n|ns|ese|ian|ians|an|ans|ish)?(?![A-Za-z])", text):
+            out.append((c, c))
+    for m in _REG.finditer(text):
+        out.append((m.group(1), m.group(1)))
+    for n in entity_names(text):
+        out.append((n, n))
+    seen, res = set(), []
+    for t in out:
+        if t[0].lower() not in seen:
+            seen.add(t[0].lower())
+            res.append(t)
+    return res
+
+
+def name_in_sources(term: str, stem: str, hay: str) -> bool:
+    """The sources (or the request) mention it: the name itself, its adjective ("Nigerian"), or, for a currency, its
+    country."""
+    t = term.lower()
+    if t in _CCY:
+        alt = _CCY[t]
+        return bool(re.search(r"(?<![a-z])" + re.escape(t), hay)) or bool(re.search(r"(?<![a-z])" + re.escape(alt), hay))
+    words = t.split()
+    for i in range(0, max(1, len(words) - 1)):            # "Selling Meridian Asset Management": the name is the tail
+        cand = " ".join(words[i:])
+        base = cand[:-1] if len(cand) > 6 and cand.endswith("a") else cand
+        if re.search(r"(?<![a-z0-9])" + re.escape(base), hay):
+            return True
+        if len(words) - i <= 2:
+            break
+    return False
 
 
 def _id(src: dict, raw: str) -> str:
@@ -581,7 +793,7 @@ def stamp(pptx: str | Path, prov_path: str | Path, rep: dict, done: bool | None 
             new.append(ent)
         slides[str(n)] = new
     miss = [{"slide": f["slide"], "figure": f["raw"], "context": f["context"][:120],
-             "requested": bool(f.get("requested"))} for f in rep["untraced"]]
+             "requested": bool(f.get("requested")), **({"conflict": f["expected"]} if f.get("expected") else {})} for f in rep["untraced"]]
     prov["trace"] = dict({"version": 1, "done": (not miss) if done is None else bool(done), "figures": rep["total"],
                           "traced": rep["traced"], "untraced": miss}, **(extra or {}))
     p.write_text(json.dumps(prov, indent=1))
@@ -602,7 +814,8 @@ def sources_for_slide(prov: dict, n: int) -> list[dict]:
 
 # ------------------------------------------------------------------ the sentence for the user
 def missing_phrase(miss: list[dict], most: int = 3) -> str:
-    bits = [f"slide {x['slide']} needs a source for {x['figure']}" for x in miss[:most]]
+    bits = [(f"slide {x['slide']} says {x['figure']} but the deck's value is {x['conflict']}" if x.get("conflict")
+             else f"slide {x['slide']} needs a source for {x['figure']}") for x in miss[:most]]
     s = "; ".join(bits)
     return s + (f" (and {len(miss) - most} more)" if len(miss) > most else "")
 
@@ -615,22 +828,31 @@ def not_finished(rep: dict | None) -> str:
     return "Not finished: " + missing_phrase(t["missing"])
 
 
+def _slide_list(ns: list[int]) -> str:
+    ns = sorted(set(ns))
+    return ("Slide " if len(ns) == 1 else "Slides ") + (", ".join(map(str, ns[:-1])) + " and " + str(ns[-1])
+                                                          if len(ns) > 1 else str(ns[0]))
+
+
 def reply_sentence(rep: dict | None) -> str:
-    """What the reply says about tracing: nothing when all is traced; when not, plainly which figures and a question."""
-    nf = not_finished(rep)
-    if not nf:
+    """What the reply says when figures are untraced: one plain sentence on what is missing and one question. No check
+    names, no file names of ours. Nothing when all is traced."""
+    if not not_finished(rep):
         return ""
     mine = rep["missing"]
+    if all(x.get("conflict") for x in mine):                    # the deck disagrees with itself
+        return (f" {_slide_list([x['slide'] for x in mine])} give a different value for the same number. "
+                "Which value should every slide use?")
+    mine = [x for x in mine if not x.get("conflict")]
     asked = [x for x in mine if x.get("requested")]
-    q = ("Which file and page should I take it from? " if len(mine) == 1 else
-         "Which file and page should I take each from? ")
-    return (f" {nf}. I could not find {'it' if len(mine) == 1 else 'them'} in your files"
-            + (" or on the web" if rep.get("researched") else "") + ", and I will not put a number in a deck "
-            "that I cannot trace. " + q + ("You asked for "
-                                           + ("it" if len(asked) == 1 else "these")
-                                           + ", so I left " + ("it" if len(asked) == 1 else "them") + " in. "
-                                           if asked else "I took the rest out.")
-            ).rstrip()
+    if asked:
+        x = asked[0]
+        return (f" You asked for {x['figure']} on slide {x['slide']}, but I could not find where it comes from, so I "
+                "left it in. Which file should I take it from, or should I take it out?")
+    ns = [x["slide"] for x in mine]
+    return (f" {_slide_list(ns)} need{'s' if len(set(ns)) == 1 else ''} numbers I could not find in your files"
+            + (" or on the web" if rep.get("researched") else "") + ". Do you have a report or file I should use, "
+            "or should I leave those numbers out?")
 
 
 def read_report(pptx: str | Path) -> dict | None:
@@ -656,8 +878,8 @@ def _rounds() -> int:
 
 
 def scrub(slides: list, n: int, raws: list[str]) -> bool:
-    """Last resort without a model: drop the bullet, row or text block that states a figure nothing traces, when the
-    slide has other content. Returns whether anything changed."""
+    """Last resort without a model: take out the chart, block, bullet or row that states a figure nothing traces. A
+    block left empty goes too. Returns whether anything changed."""
     if not (0 < n <= len(slides)) or not isinstance(slides[n - 1], dict):
         return False
     changed = False
@@ -668,22 +890,71 @@ def scrub(slides: list, n: int, raws: list[str]) -> bool:
     def walk(node):
         nonlocal changed
         if isinstance(node, dict):
+            if isinstance(node.get("chart"), dict) and has(node["chart"]):
+                node.pop("chart")
+                changed = True
             for k, v in list(node.items()):
-                if isinstance(v, list) and len(v) > 1 and any(isinstance(i, (dict, str, list)) for i in v) and k != "series":
-                    keep = [i for i in v if not (isinstance(i, (dict, str, list)) and has(i) and not _is_chart(i))]
-                    if keep and len(keep) != len(v):
+                if k == "series":
+                    continue
+                if isinstance(v, list):
+                    for i in v:
+                        walk(i)
+                    keep = [i for i in v if not (isinstance(i, (dict, str, list)) and has(i))]
+                    keep = [i for i in keep if not (isinstance(i, dict) and i.get("type") and
+                                                    ("items" in i or "chart" in i) and not i.get("items")
+                                                    and not i.get("chart") and not i.get("rows"))] \
+                        if k == "parts" else keep
+                    if len(keep) != len(v):
                         node[k] = keep
                         changed = True
-                        continue
-                walk(v)
+                elif isinstance(v, dict):
+                    walk(v)
         elif isinstance(node, list):
             for i in node:
                 walk(i)
-
-    def _is_chart(i):
-        return isinstance(i, dict) and "series" in i
     walk(slides[n - 1])
     return changed
+
+
+def drop_unbacked_source(slides: list, n: int, brief: str, facts: list) -> bool:
+    """A source line that names a document nobody gave (nothing in the request or the facts backs it) comes off."""
+    try:
+        from . import grounded as GR
+        sl = slides[n - 1]
+        src = sl.get("source")
+        txt = src.get("text") if isinstance(src, dict) else src if isinstance(src, str) else ""
+        if not txt or GR.source_named(txt, GR.Known(GR.sources(brief, facts), GR.request_of(brief))):
+            return False
+        sl.pop("source")
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def replace_text(slides: list, n: int, old: str, new: str) -> bool:
+    """Write the deck's one value where a slide has another: every string of the slide's spec that holds `old`."""
+    if not (0 < n <= len(slides)) or not isinstance(slides[n - 1], dict):
+        return False
+    hit = False
+
+    def walk(x):
+        nonlocal hit
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if isinstance(v, str) and old in v and k not in ("id", "node", "archetype"):
+                    x[k] = v.replace(old, new)
+                    hit = True
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                if isinstance(v, str) and old in v:
+                    x[i] = v.replace(old, new)
+                    hit = True
+                else:
+                    walk(v)
+    walk(slides[n - 1])
+    return hit
 
 
 def put_illustrative_line(slides: list, ns: list[int]) -> None:
@@ -724,13 +995,13 @@ def complete(pptx: str | Path, *, brief: str, facts: list, rules: dict, slides: 
         return scan(mf(pptx), brief, facts, prov, rules, request=request, wide=wide)
 
     rep = look()
-    before = len(rep["untraced"])
+    before = len(rep["untraced"]) + len(rep.get("conflicts") or [])
     rounds, researched, wider = 0, False, False
     notes: list[str] = []
     while True:
         for f in rep["untraced"]:
-            f["requested"] = requested(f, request, segs_)
-        if not rep["untraced"] and not rep["needs_label"]:
+            f["requested"] = f["u"] != "name" and requested(f, request, segs_)
+        if not rep["untraced"] and not rep["needs_label"] and not rep.get("conflicts"):
             break
         if rounds >= cap:
             break
@@ -748,13 +1019,13 @@ def complete(pptx: str | Path, *, brief: str, facts: list, rules: dict, slides: 
                     notes.append("found with a wider search")
                     rep = w
                     for f in rep["untraced"]:
-                        f["requested"] = requested(f, request, segs_)
+                        f["requested"] = f["u"] != "name" and requested(f, request, segs_)
             if rep["untraced"] and research is not None:   # 2. the web, when the internet is on
                 qs = [{"question": f"What is the source figure for \"{f['context'][:110]}\" ({f['raw']})?",
                        "why": f"slide {f['slide']} states {f['raw']} and no file or page gives it"}
-                      for f in rep["untraced"][:6]]
+                      for f in rep["untraced"] if f["u"] != "name"][:6]
                 try:
-                    new = research(qs) or []
+                    new = (research(qs) if qs else []) or []
                 except Exception as e:  # noqa: BLE001 - research that fails leaves the figure to the next step
                     new, notes = [], notes + [f"research failed: {type(e).__name__}"]
                 researched = True
@@ -763,13 +1034,13 @@ def complete(pptx: str | Path, *, brief: str, facts: list, rules: dict, slides: 
                     notes.append(f"{len(new)} fact(s) fetched from the web")
                     rep = look(wide=True)
                     for f in rep["untraced"]:
-                        f["requested"] = requested(f, request, segs_)
+                        f["requested"] = f["u"] != "name" and requested(f, request, segs_)
             drop = [f for f in rep["untraced"] if not f["requested"]]   # 3. rewrite without the figure
             if drop and slides is not None and revise is not None:
                 asks: dict[int, str] = {}
                 for f in drop:
                     asks.setdefault(f["slide"], []).append(f["raw"])
-                ask_txt = {n: ("These figures are not in the user's files, the request or any fetched page: "
+                ask_txt = {n: ("These figures or names are not in the user's files, the request or any fetched page: "
                                + ", ".join(rs) + ". Take each out: rewrite the sentence, bullet or chart without it, "
                                "or use a figure that is in the facts (cite its prov id). Never write a figure that no "
                                "fact gives, and do not put a [GAP] marker in its place.") for n, rs in asks.items()}
@@ -782,21 +1053,44 @@ def complete(pptx: str | Path, *, brief: str, facts: list, rules: dict, slides: 
                 if rounds == cap or not done_:             # no model, or the last round: take the statement out by code
                     for n, rs in asks.items():
                         changed = scrub(slides, n, rs) or changed
-            if rep["untraced"] and not changed and not [f for f in rep["untraced"] if not f["requested"]]:
+                        changed = drop_unbacked_source(slides, n, brief, facts) or changed
+            if rep["untraced"] and not changed and not [f for f in rep["untraced"] if not f["requested"]] \
+                    and not rep.get("conflicts"):
                 break                                         # only figures the user asked for are left: ask
+        if rep.get("conflicts") and slides is not None:       # one value for one quantity: the traced one everywhere
+            asks2: dict = {}
+            for c in rep["conflicts"]:
+                asks2.setdefault(c["slide"], []).append(f"\"{c['raw']}\" must read \"{c['expected']}\"")
+            if revise is not None:
+                try:
+                    done2 = revise({n: "The same quantity must have one value across the deck. On this slide, and in "
+                                       "its notes: " + "; ".join(v) + ". Change only those figures, keep the rest."
+                                    for n, v in asks2.items()})
+                except Exception:  # noqa: BLE001
+                    done2 = set()
+                changed = changed or bool(done2)
+            for c in rep["conflicts"]:                        # by code too: the slide's words stay, the value is the deck's
+                if replace_text(slides, c["slide"], c["raw"], c["expected"]):
+                    changed = True
+            notes.append(f"{len(rep['conflicts'])} figure(s) made consistent across slides")
         if not changed or redraw is None:
             break
         redraw()
         rep = look(wide=wider)
     pp, _ = prov_of()
     miss = [f for f in rep["untraced"]]
+    conf = list(rep.get("conflicts") or [])
     for f in miss:
-        f["requested"] = requested(f, request, segs_)
-    report = {"done": not miss and not rep["needs_label"], "rounds": rounds, "before": before, "after": len(miss),
+        f["requested"] = f["u"] != "name" and requested(f, request, segs_)
+    report = {"done": not miss and not conf and not rep["needs_label"], "rounds": rounds, "before": before,
+              "after": len(miss) + len(conf),
               "seconds": round(time.time() - t0, 1), "researched": researched, "total": rep["total"],
               "traced": rep["traced"], "notes": notes,
               "missing": [{"slide": f["slide"], "figure": f["raw"], "context": f["context"][:120],
-                           "requested": f["requested"]} for f in miss]}
+                           "requested": f["requested"]} for f in miss] +
+                         [{"slide": c["slide"], "figure": c["raw"], "context": c["context"][:120], "requested": False,
+                           "conflict": c["expected"]} for c in conf]}
+    rep = dict(rep, untraced=list(rep["untraced"]) + [dict(c, u="", requested=False) for c in conf])
     stamp(pptx, pp, rep, done=report["done"], extra={"researched": researched, "rounds": rounds})
     return report
 
@@ -813,7 +1107,7 @@ def refresh_p13(res: dict, pptx: str | Path, rules: dict, rep: dict) -> dict:
         keep = [f for f in res.get("failures") or [] if f.get("rule") != "P13"]
         new = [f for f in v.get("failures") or [] if f.get("rule") == "P13"]
         for x in rep.get("missing") or []:
-            new.append(F("P13", "untraced_figure", f"Not finished: slide {x['slide']} needs a source for {x['figure']}.",
+            new.append(F("P13", "untraced_figure", f"Not finished: {missing_phrase([x])}.",
                          slide=x["slide"], measured=1, limit=0))
         res["failures"] = keep + new
         res["rules"]["P13"] = "fail" if any(f.get("status", "fail") == "fail" for f in new) else "pass"

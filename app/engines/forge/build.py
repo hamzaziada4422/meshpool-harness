@@ -2631,7 +2631,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
-        if not GR.has_sources(brief):         # no source file: a figure nothing gives is labelled illustrative
+        from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
+        if not GR.has_sources(brief) and _TRI.asked_illustrative(GR.request_of(brief)):
             try:
                 illus_some.clear()
                 illustrative[:] = GR.label_unsourced(slides, GR.sources(brief, facts), GR.request_of(brief), _today(),
