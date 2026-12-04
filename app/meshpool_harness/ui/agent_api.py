@@ -2161,7 +2161,7 @@ class Session:
             rel = ""
             try:                                         # the deck's place in this chat's folder, for Open and Show
                 rel = Path(g["deck"]).resolve().relative_to(Path(self.workdir).resolve()).as_posix()
-            except (ValueError, OSError):
+            except (ValueError, OSError, AttributeError, TypeError):
                 pass
             self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"], "rel": rel,
                        "slides": g.get("slides") or 0, "images": g["images"], "why": g.get("why", ""),

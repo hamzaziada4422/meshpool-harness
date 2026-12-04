@@ -220,3 +220,14 @@ def test_slide_alternatives_come_from_slides_json(tmp_path, monkeypatch):
     assert OJ.slide_alternatives("c", "missing") == {} and OJ.slide_alternatives("c", "../x") == {}
     (job / "slides.json").write_text("{not json")
     assert OJ.slide_alternatives("c", job.name) == {}
+
+
+def test_the_card_waits_while_the_person_is_asked_and_goes_on_after(page):  # noqa: F811
+    _start(page, "t-deck14")
+    page.evaluate("applyEv({type: 'approval', id: 'a1', tool: 'make_deck', i: 5})")
+    assert "waiting for your OK" in _card(page)["time"]
+    page.wait_for_timeout(1300)
+    assert "waiting for your OK" in _card(page)["time"], "the clock does not overwrite the wait"
+    _stage(page, "Deck: starting")
+    page.wait_for_timeout(1200)
+    assert "usually 2 to 5 minutes" in _card(page)["time"]

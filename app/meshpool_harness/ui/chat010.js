@@ -476,8 +476,9 @@ function deckStage010(text, edit) {
 // What the working line under the composer says for a deck stage: no "Deck:" prefix, no rounds.
 function deckPlain010(text) {
   const t = String(text || ""); if (!/^Deck:/i.test(t)) return t;
-  const st = deckStage010(t, false);
-  return st.known ? (/starting/i.test(t) ? "Getting started" : st.i === 1 ? "Planning the story" : st.i === 2 ? "Drawing the slides" : "Checking every slide") : t.replace(/^Deck:\s*/i, "");
+  const edit = Object.values(S.cur?.deckCards || {}).some(c => !c.dataset.end && c._edit), st = deckStage010(t, edit);
+  const names = edit ? ["Reading your deck", "Updating the slides", "Checking every slide"] : ["Getting started", "Planning the story", "Drawing the slides", "Checking every slide"];
+  return st.known ? (/starting/i.test(t) ? "Getting started" : names[Math.min(st.i, names.length - 1)]) : t.replace(/^Deck:\s*/i, "");
 }
 function deckAsked010() {
   const mu = [...$$(".msg-user:not(.steer)", colEl())].pop();                 // this turn's message, as it was drawn
@@ -500,7 +501,7 @@ function deckDraw010(card) {
   $$("li", card).forEach((li, k) => { li.className = end === "ok" || k < i ? "done" : k === i && !end ? "now" : "todo"; $(".dk-lab", li).textContent = labels[k]; });
   $(".dk-bar i", card).style.width = (end === "ok" ? 100 : Math.round(((i + 0.5) / steps.length) * 100)) + "%";
   const secs = Math.round((Date.now() - card._t0) / 1000), el = secs < 45 ? "just started" : fmtDur(secs - secs % 15) + " so far";
-  if (!end) setTxt($(".dk-time", card), `${el}, ${DECK_ETA010[edit ? "edit" : "new"]}`);
+  if (!end && !card.dataset.wait) setTxt($(".dk-time", card), `${el}, ${DECK_ETA010[edit ? "edit" : "new"]}`);
 }
 function deckEv010(ev) {
   const cur = S.cur; if (!cur) return;
@@ -509,8 +510,13 @@ function deckEv010(ev) {
     const g = cur.group; if (!g || !g.isConnected) return;
     const card = deckCard010(ev, tool); g.before(card); (cur.deckCards ||= {})[ev.id] = card; cur.deckBuilding = (cur.deckBuilding || 0) + 1; return;
   }
+  if (ev.type === "approval") {                        // the person must act: the card waits, and says so
+    for (const c of Object.values(cur.deckCards || {})) if (!c.dataset.end) { c.dataset.wait = "1"; c._t0 = Date.now(); setTxt($(".dk-time", c), "waiting for your OK"); }
+    return;
+  }
   if (ev.type === "job_stage") {
     const card = Object.values(cur.deckCards || {}).find(c => !c.dataset.end); if (!card) return;
+    delete card.dataset.wait;
     const st = deckStage010(ev.text, card._edit); if (!st.known) return;
     if (st.i > card._i) card._i = st.i;              // never goes back: a second review round is still "Checking"
     if (st.n && !card._edit && /writing/i.test(ev.text)) card._n = st.n;

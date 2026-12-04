@@ -304,7 +304,7 @@ def test_build_files_are_not_counted_and_a_long_job_shows_its_stage(page):
         for (const e of [{type: "user", text: "Make the deck", i: 0}, {type: "tool_start", id: "a", name: "mcp__meshpool_office__make_deck", mcp: true, i: 1},
                          {type: "job_stage", text: "Deck: writing 6 slides", i: 2}]) applyEv(e);
         cur.working = true; workTick(cur); }""")
-    assert page.inner_text("#working .wt") == "Deck: writing 6 slides"
+    assert page.inner_text("#working .wt") == "Drawing the slides"      # the plain stage, not the engine's "Deck: writing 6 slides"
     page.evaluate("""() => { const cur = S.cur; cur.view.turns = [{n: 1, changed: ["deck.pptx", "Meshpool outputs/j/qa.json",
             "Meshpool outputs/j/slides.json", "Meshpool outputs/j/deck.provenance.json"].map(p => ({path: p, status: "added"}))}];
         for (const e of [{type: "tool_end", id: "a", ok: true, output: "done", i: 3}, {type: "assistant", text: "Done.", i: 4},
