@@ -1130,6 +1130,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += figures_sentence(res)
+    from engines.forge import trace as TR
+    answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question
     answer += design_sentence(res.get("design"))
     answer += panel_sentence(res.get("panel"))
     if built_model:                                            # the Excel model behind the numbers, delivered too
@@ -1166,7 +1168,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         answer += f" ({rv['note']}.)" if rv.get("score") is not None else f" {rv['note'][0].upper()}{rv['note'][1:]}."
     if res.get("content_failed"):                              # said in the chat; never written into the file
         answer += " Not written: " + "; ".join(res["content_failed"]) + "."
-    return {"ok": Path(pptx).exists(), "answer": answer,
+    return {"ok": Path(pptx).exists() and bool((res.get("trace") or {}).get("done", True)), "answer": answer,
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None}
 

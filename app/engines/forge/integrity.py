@@ -195,6 +195,13 @@ def final_gate(path: str | Path) -> dict:
     fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and f.get("severity") == "error"
              and f.get("fix_scope", "content") == "content"]
     if fails:
+        try:                                     # figures nothing traces: "Not finished", not a list of rule names
+            from .trace import not_finished, read_report
+            nf = not_finished(read_report(p))
+            if nf and any(f.get("rule") == "P13" for f in fails):
+                return {"file": p.name, "status": "fail", "why": nf, "not_finished": True}
+        except Exception as _e:  # noqa: BLE001
+            pass
         rules = sorted({f["rule"] for f in fails})
         return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''} ({', '.join(rules[:6])}): "
