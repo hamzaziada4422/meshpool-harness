@@ -39,6 +39,13 @@ Release report, round 2 (the same slide built by the engine): a clean layout wit
 P34 market sizes reconcile: the bands of a sizing exhibit nest (each no larger than the one above, and a part of it),
     and a gap, share or currency conversion stated on the slide holds within the rounding shown (sizing.py). It runs
     on the file, so a hand edit is caught too.
+
+Visualization QA (V3): P8 skips every shape named ov_* (39% of the shapes on the fixture decks), and P31 only knows a
+fixed list of names.
+P37 checks the overlays the way they are seen, by what they are and not by name: the real extent of each text (its
+longest line, placed by alignment and anchor) against every other text, a connector's path against every text, and a
+small marker (dot, diamond, triangle) against every text that is not its own. Pill labels and bracket pieces are
+named in _PILL_PARTS: their own clearance is P31's. A panel, band, card or icon is a background, not an overlay.
 """
 from __future__ import annotations
 
@@ -65,6 +72,7 @@ NAMES = {
     "P34": "Market sizes reconcile: bands nest and sums hold",
     "P35": "A title's share words hold for its chart (most, half, nearly all)",
     "P36": "A part of a change in the text holds for the chart (X of the Y rise)",
+    "P37": "Declared overlays (labels, lines, markers) keep clear of text",
 }
 RULES = list(NAMES)
 
@@ -726,6 +734,87 @@ def _p33(n, sl, out, faces):
                      fix_scope="renderer"))
 
 
+_PILL_PARTS = _BRACKET + ("ov_Head_", "ov_StackTotal", "ov_AreaLabel")   # P31 measures these against value labels
+_BACKGROUND = re.compile(r"^ov_(?:Panel|ArgumentPanel|MetricsPanel|CoverField|RowBand|RoadBand|HvBand|Hv\d|Icon|Logo|"
+                         r"PointCard|PointRule|Current|Quadrant|Decision|Step\d|Badge)")
+
+
+def _ink(sh, faces):
+    """The rectangle the text of a shape really covers (longest line wide, lines tall), placed by alignment and
+    anchor; None when it has no text."""
+    r = _rect(sh)
+    if r is None or not getattr(sh, "has_text_frame", False) or not sh.text_frame.text.strip():
+        return None
+    lines = _text_lines(sh, faces)
+    if not lines:
+        return None
+    tf = sh.text_frame
+    ml = (tf.margin_left if tf.margin_left is not None else 91440) / EMU
+    mr = (tf.margin_right if tf.margin_right is not None else 91440) / EMU
+    top, bot = lines[0][0], lines[-1][1]
+    ext = _extent(sh, faces)
+    if ext is not None:                                   # anchor: _text_lines lays out from the top of the frame
+        h_ = bot - top
+        anchor = str(tf.vertical_anchor or "").upper()
+        if "BOTTOM" in anchor:
+            top, bot = r[3] - (tf.margin_bottom if tf.margin_bottom is not None else 45720) / EMU - h_, \
+                r[3] - (tf.margin_bottom if tf.margin_bottom is not None else 45720) / EMU
+        elif "MIDDLE" in anchor:
+            c = (r[1] + r[3]) / 2
+            top, bot = c - h_ / 2, c + h_ / 2
+    wid = max(ln[2] for ln in lines)
+    al = lines[0][4]
+    if "CENTER" in al:
+        c = (r[0] + ml + r[2] - mr) / 2
+        return (c - wid / 2, top, c + wid / 2, bot)
+    if "RIGHT" in al:
+        return (r[2] - mr - wid, top, r[2] - mr, bot)
+    return (r[0] + ml, top, r[0] + ml + wid, bot)
+
+
+def _p37(n, sl, out, faces):
+    items = []
+    for sh in sl.shapes:
+        if sh.has_text_frame if hasattr(sh, "has_text_frame") else False:
+            try:
+                k = _ink(sh, faces)
+            except Exception:  # noqa: BLE001
+                k = None
+            if k is not None:
+                items.append((sh, k))
+    bad = []
+    for i, (a, ka) in enumerate(items):                   # text against text, when one of them is a declared overlay
+        for b, kb in items[i + 1:]:
+            if not ((a.name or "").startswith("ov_") or (b.name or "").startswith("ov_")):
+                continue
+            ix, iy = _inter(ka, kb)
+            if ix > 0.03 and iy > 0.04:
+                bad.append(f"the text '{a.text_frame.text.strip()[:20]}' overlaps '{b.text_frame.text.strip()[:20]}'")
+    for sh in sl.shapes:                                  # a connector's path through any text; a small marker on a text
+        nm = sh.name or ""
+        if not nm.startswith("ov_") or nm.startswith(_PILL_PARTS) or _BACKGROUND.match(nm):
+            continue
+        if _is_line(sh):
+            for o, k in items:
+                if o is not sh and _seg_hits(sh, _grow(k, -0.02)):
+                    bad.append(f"the line {nm} runs through '{o.text_frame.text.strip()[:20]}'")
+                    break
+            continue
+        r = _vis_rect(sh)
+        if r is None or (r[2] - r[0]) * (r[3] - r[1]) > 0.12 or getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip():
+            continue
+        if _prst(sh) not in ("ellipse", "diamond", "triangle", "rightArrow", "downArrow", "upArrow", "leftArrow"):
+            continue
+        for o, k in items:
+            ix, iy = _inter(r, k)
+            if ix > 0.03 and iy > 0.04:
+                bad.append(f"the marker {nm} sits on '{o.text_frame.text.strip()[:20]}'")
+                break
+    if bad:
+        out.append(F("P37", "overlay_clash", f"Slide {n}: {'; '.join(bad[:3])}. Move the label, line or marker clear of "
+                     "the text.", slide=n, measured=len(bad), fix_scope="renderer"))
+
+
 def layout_findings(path: str) -> list[str]:
     """What a reader sees at once on a deck built or edited by hand (python-pptx, edit_office_file), for the look
     step: text that runs out of its box (measure_pptx, as P5), text over other text, and P33 (text across a slanted
@@ -815,7 +904,7 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
             _p26(n, sl, out, face)
         except Exception as _swx:  # noqa: BLE001
             swallowed(_swx, "forge.visual_check.check")
-        for fn in (_p31, _p32, _p33):
+        for fn in (_p31, _p32, _p33, _p37):
             try:
                 fn(n, sl, out, faces)
             except Exception as _swx:  # noqa: BLE001

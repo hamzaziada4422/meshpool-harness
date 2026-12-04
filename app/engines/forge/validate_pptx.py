@@ -396,6 +396,56 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 failures.append(F("P1", "render_off_slide", f"Slide {s['n']}: text renders off the slide: "
                                   f"{'; '.join(off[:3])}.", slide=s["n"], measured=len(off)))
         _dead_space(str(pdf), m, R, failures, stats)
+        _drawn_page(str(pdf), m, master_text, failures, stats)
+
+
+_PILL = ("ov_CagrLabel", "ov_DeltaLabel", "ov_LevelLabel", "ov_TargetLabel", "ov_StackTotal")
+
+
+def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict):
+    """P1 on what is drawn (render_qa.py): other drawing through text, a line through a label, text that hardly
+    stands out, text cut at the slide or its frame, labels inside a chart that overlap. Measured on the rendered page,
+    so it covers the chart text and the declared overlays the box checks skip. Never breaks validation."""
+    from . import render_qa
+    try:
+        frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"]) for sh in s["shapes"]
+                   if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
+        pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
+                 if sh["text"] and sh["name"].startswith(_PILL)} | {""}
+        found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text, pills)
+    except Exception as e:  # noqa: BLE001 - a check that could not run is said, never a pass
+        failures.append(_unchecked(F("P1", "render_pixels", "Not checked: the drawn pages could not be measured for "
+                                     f"overlaps ({type(e).__name__}).", fix_scope="renderer", status="not_run",
+                                     severity="info"), "overlaps on the drawn slides", type(e).__name__))
+        return
+    for f in found:
+        failures.append(F("P1", f["check"], f["message"] + " Move the label or the line so they do not touch, or "
+                          "change the label position.", slide=f["slide"], measured=f["count"], fix_scope="renderer"))
+    cut = _cut_text(m)
+    for n, items in cut.items():
+        failures.append(F("P1", "render_text_cut", f"Slide {n}: text is cut off or ends mid-sentence: "
+                          + "; ".join(f"'{i}'" for i in items[:3]) + ". Give it room, or shorten it to a whole sentence.",
+                          slide=n, measured=len(items), fix_scope="renderer"))
+    stats["drawn_findings"] = len(found) + len(cut)
+
+
+_DANGLING = re.compile(r"\b(?:to|of|the|a|an|in|on|for|with|by|at|from|than|as|between|and|or)\s*[;:.]|(?:\u2026|\.\.\.)\s*$|\w(?:\u2026|\.\.\.)")
+
+
+def _cut_text(m: dict) -> dict[int, list[str]]:
+    """Text a person can see was cut: an ellipsis after a word, or a clause ending on a bare preposition or article
+    ("The process runs January to;"). Footers, sources and footnotes are not looked at."""
+    out: dict[int, list[str]] = {}
+    for s in m["slides"]:
+        for sh in s["shapes"]:
+            if not sh["text"] or sh["role"] in ("footer",) or re.match(r"(?:Source|Footnotes|SourceRule|Firm)", sh["name"]):
+                continue
+            for line in re.split(r"[\n\r\v]+", sh["text"]):
+                hit = _DANGLING.search(line)
+                if hit and len(line) > 12:
+                    out.setdefault(s["n"], []).append(line.strip()[-60:])
+                    break
+    return out
 
 
 def _proportions(path: str, R: dict, failures: list):

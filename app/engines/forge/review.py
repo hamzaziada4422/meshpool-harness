@@ -448,6 +448,122 @@ def review_deck(pptx_path: str, slides: list[dict] | None = None, client=None, m
             "usage": usage, "seconds": round(time.time() - t0, 1), "calls": len(batches)}
 
 
+# ------------------------------------------------------------------ the layout-only look (V3)
+LAYOUT_MODEL = "deepseek-v4.1-flash"                # the only model the owner allows for this look
+LAYOUT_KINDS = ("overlap", "clipped", "crowded", "misaligned")
+LAYOUT_PROMPT = """You check how slides LOOK, nothing else. You are shown a contact sheet: up to four slides, each tile
+labelled with its slide number in the top-left corner. For each slide say only what you can see is wrong with the
+drawing:
+- overlap: text, a label, a line or a marker drawn on top of other text or a data label, so something is hard to read
+- clipped: text cut off at the edge of a box, a chart or the slide
+- crowded: elements touching or packed so tightly the slide is hard to read
+- misaligned: elements that should line up (columns, rows, labels) but visibly do not
+Do not judge the words, the numbers or the story. A slide that looks clean has no issues. Say where on the slide
+(top left, the chart, the right-hand panel) and quote the words you can read there.
+Return ONLY JSON, no prose: {"slides": [{"slide": <number>, "issues": [{"kind": "overlap"|"clipped"|"crowded"|"misaligned",
+"where": "<where, quoting the words>", "fix": "<one concrete change>"}]}]}. One entry per slide shown."""
+
+
+def contact_sheets(pngs: list, per: int = 4, width: int = 1800) -> list[tuple[list[int], bytes]]:
+    """[(slide numbers, PNG bytes)] with up to `per` slides in a 2 x 2 sheet, each tile labelled with its number."""
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+    out = []
+    for k in range(0, len(pngs), per):
+        grp = pngs[k:k + per]
+        tw = width // 2
+        tiles = []
+        for n, p in grp:
+            im = Image.open(p).convert("RGB")
+            im = im.resize((tw, int(im.height * tw / im.width)))
+            d = ImageDraw.Draw(im)
+            d.rectangle([0, 0, 64, 34], fill=(255, 255, 0))
+            d.text((8, 8), f"#{n}", fill=(0, 0, 0))
+            tiles.append(im)
+        th = max(t.height for t in tiles)
+        sheet = Image.new("RGB", (width, th * ((len(tiles) + 1) // 2)), "white")
+        for i, t in enumerate(tiles):
+            sheet.paste(t, ((i % 2) * tw, (i // 2) * th))
+        buf = BytesIO()
+        sheet.save(buf, "PNG")
+        out.append(([n for n, _ in grp], buf.getvalue()))
+    return out
+
+
+def layout_review(pptx_path: str, client=None, model: str | None = None, pngs=None, out_dir: str | None = None,
+                  task_id: str = "forge-layout", timeout: float = 180.0, workers: int = 3) -> dict:
+    """One call per contact sheet (four slides). {"status", "model", "slides": {n: [issue, ...]}, "errors"}. The
+    complaints are layout complaints: the build loop keeps them (qa.json, the answer) and never drops them, but a
+    model's look is a hint, not proof, so they are not used to rewrite words. Never raises."""
+    t0 = time.time()
+    model = model or os.environ.get("MH_LAYOUT_MODEL") or LAYOUT_MODEL
+    res = {"status": "not_run", "model": model, "slides": {}, "errors": [], "seconds": 0.0}
+    try:
+        if pngs is None:
+            pngs = render_pngs(pptx_path, out_dir, width_px=1400)
+        if client is None:
+            from meshpool_harness.core.client import LiveClient
+            client = LiveClient("forge_layout")
+        sheets = contact_sheets(pngs)
+    except Exception as e:  # noqa: BLE001
+        res["errors"].append(f"{type(e).__name__}: {str(e)[:160]}")
+        return res
+    lock = threading.Lock()
+
+    def one(item):
+        nums, png = item
+        msgs = [{"role": "system", "content": LAYOUT_PROMPT},
+                {"role": "user", "content": [{"type": "text", "text": f"Slides on this sheet: {', '.join(map(str, nums))}."},
+                                             image_part(png)]}]
+        try:
+            r = _with_timeout(lambda: client.chat(model=model, messages=msgs, max_tokens=2500, temperature=0.0,
+                                                  task_id=task_id, role="verifier"), timeout)
+            txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content")
+            if isinstance(txt, list):
+                txt = "".join(p.get("text", "") for p in txt if isinstance(p, dict))
+            got = parse_reply(txt)
+            if got is None:
+                raise ValueError("unparseable reply")
+            return nums, got
+        except Exception as e:  # noqa: BLE001
+            with lock:
+                res["errors"].append(f"slides {nums[0]}-{nums[-1]}: {type(e).__name__}: {str(e)[:160]}")
+            return nums, None
+
+    with ThreadPoolExecutor(max(1, min(workers, len(sheets) or 1))) as ex:
+        results = list(ex.map(one, sheets))
+    ok = 0
+    for nums, got in results:
+        if got is None:
+            continue
+        ok += 1
+        for e in got:
+            n = _num(e.get("slide"), 0, 10 ** 4, 0)
+            if n not in nums:
+                continue
+            issues = []
+            for it in e.get("issues") or []:
+                if not isinstance(it, dict):
+                    continue
+                kind = str(it.get("kind") or "").lower()
+                where, fix = str(it.get("where") or "").strip(), str(it.get("fix") or "").strip()
+                if kind in LAYOUT_KINDS and where:
+                    issues.append({"kind": kind, "where": where[:200], "fix": fix[:200]})
+            res["slides"][n] = issues[:4]
+    res["status"] = "ok" if ok == len(sheets) else ("partial" if ok else "not_run")
+    res["seconds"] = round(time.time() - t0, 1)
+    return res
+
+
+def layout_notes(lr: dict) -> dict[int, list[str]]:
+    """{slide: ["[look] <kind>: <where> -> <fix>", ...]} from layout_review: kept in qa.json and the answer."""
+    out: dict[int, list[str]] = {}
+    for n, issues in ((lr or {}).get("slides") or {}).items():
+        for it in issues:
+            out.setdefault(int(n), []).append(f"[look] {it['kind']}: {it['where']}" + (f" -> {it['fix']}" if it["fix"] else ""))
+    return out
+
+
 # ------------------------------------------------------------------ for the build loop
 def as_failures(review: dict, severities=("high", "medium"), scopes=SCOPES) -> dict[int, list[str]]:
     """{slide number: ["[review] <issue> -> <fix> (<scope>)", ...]} for the build loop's repair round. Only the
