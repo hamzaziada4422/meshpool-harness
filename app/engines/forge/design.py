@@ -567,7 +567,7 @@ class ImageClient:
             from meshpool_harness.core import usage
             usage.record(self.model, pl.get("usage") if isinstance(pl, dict) else None, base=self.base,
                          source="engine:forge-image", request_chars=len(self._prompt), reply_chars=0)
-        except Exception:  # noqa: BLE001 - accounting never breaks a design run
+        except Exception:  # noqa: BLE001, S110 - accounting never breaks a design run
             pass
 
     def generate(self, prompt: str) -> dict:

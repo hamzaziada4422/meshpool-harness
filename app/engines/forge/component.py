@@ -39,6 +39,7 @@ from pptx.util import Inches
 from . import kb
 from . import parts as P
 from . import render as R
+from meshpool_harness.core.swallowed import swallowed
 
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 PN = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -155,8 +156,8 @@ def source_theme(prs) -> tuple[dict, dict]:
                     c = ch_[0]
                     theme[local(ch_)] = (c.get("lastClr") or c.get("val") or "000000") if local(c) == "sysClr" \
                         else (c.get("val") or "000000")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.component.source_theme")
     return theme, cmap
 
 
@@ -174,8 +175,8 @@ def target_theme(sl) -> dict:
                     out[local(ch_)] = ((c.get("lastClr") or "000000") if local(c) == "sysClr" else c.get("val")
                                        or "000000")
                 return out
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.component.target_theme")
     return dict(DEFAULT_THEME)
 
 
@@ -520,8 +521,8 @@ def _inherit_ph_sizes(sh, prs) -> dict:
                 d = st.find(f"{a(f'lvl{lvl}pPr')}/{a('defRPr')}")
                 if d is not None and (lvl - 1) not in out and d.get("sz"):
                     out[lvl - 1] = (d.get("sz"), d.get("b"))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.component._inherit_ph_sizes")
     return out
 
 

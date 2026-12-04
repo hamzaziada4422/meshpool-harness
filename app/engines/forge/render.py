@@ -34,6 +34,7 @@ from .common import numbers as number_tokens, positive_axis_ids
 from .density import condense
 from . import notes as NT
 from .template import default_template, layout
+from meshpool_harness.core.swallowed import swallowed
 
 ICON_CACHE = None          # None: a private per-user folder (engines.icons.forge_cache); tests may point it elsewhere
 
@@ -276,7 +277,7 @@ def chevron_arrow(sl, cx, cy, length, depth, direction="down", name="ov_Chevron"
     shp = _fill(sl, cx - depth / 2, cy - length / 2, depth, length, color, name, MSO_SHAPE.CHEVRON)
     try:
         shp.adjustments[0] = 0.62                          # a thin band: the notch nearly as deep as the point
-    except Exception:  # noqa: BLE001 - the default chevron stands
+    except Exception:  # noqa: BLE001, S110 - the default chevron stands
         pass
     if angle is not None:
         shp.rotation = angle % 360
@@ -1396,7 +1397,7 @@ def _flat_labels(axis) -> None:
         if bp is not None:
             bp.set("rot", "0")
             bp.set("vert", "horz")
-    except Exception:  # noqa: BLE001 - styling only
+    except Exception:  # noqa: BLE001, S110 - styling only
         pass
 
 
@@ -1758,7 +1759,7 @@ def _no_wrap(dl) -> None:
         bp = dl._element.get_or_add_txPr().find(qn("a:bodyPr"))
         if bp is not None:
             bp.set("wrap", "none")
-    except Exception:  # noqa: BLE001 - styling only
+    except Exception:  # noqa: BLE001, S110 - styling only
         pass
 
 
@@ -1883,8 +1884,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     va.maximum_scale = top_ * (1 + (0.04 + 0.022 * lab if kind == "bar" else 0.12))
             elif max(ends) <= 0:
                 va.maximum_scale = 0
-    except Exception:
-        pass
+    except Exception as _swx:
+        swallowed(_swx, "forge.render._chart")
     hl = {str(v) for v in c.get("highlight_categories") or []}
     palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]   # navy, the accent, grey: never three blues
     if kind == "waterfall":
@@ -1944,20 +1945,20 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
         if style_chart(sl, gf, kind, len(series)):        # format and labels stay the deck's own
             c["_gap"] = plot.gap_width / 100
-    except Exception:                                     # noqa: BLE001 - a preset never breaks the chart
-        pass
+    except Exception as _swx:                                     # noqa: BLE001 - a preset never breaks the chart
+        swallowed(_swx, "forge.render._chart")
     if kind == "column" and not multi and allv and min(allv) >= 0 and 2 <= len(cats) <= 12:
         try:
             _annotate_columns(ctx, sl, n, gf, c, cats, series[0], x, y, w, h, dec, u)
-        except Exception:                                 # noqa: BLE001 - an annotation never breaks the chart
-            pass
+        except Exception as _swx:                                 # noqa: BLE001 - an annotation never breaks the chart
+            swallowed(_swx, "forge.render._chart")
     elif kind == "stacked_column" and multi and allv and min(allv) >= 0 and 2 <= len(cats) <= 12:
         try:                                              # the consulting stacked grammar: totals over the stacks, the
             tot = [sum(float(se["values"][j]) for se in series if j < len(se["values"])   # CAGR of the totals
                        and isinstance(se["values"][j], (int, float))) for j in range(len(cats))]
             _annotate_columns(ctx, sl, n, gf, c, cats, {"values": tot}, x, y, w, h, dec, u, stack=series)
-        except Exception:                                 # noqa: BLE001
-            pass
+        except Exception as _swx:                                 # noqa: BLE001
+            swallowed(_swx, "forge.render._chart")
     _alt(gf, c.get("alt") or f"{kind} chart of {', '.join(se['name'] for se in series)} ({c.get('unit', '')})")
     return gf
 
@@ -5164,8 +5165,8 @@ def plan_forms(slides: list) -> list:
     try:                                                  # a layout from the user's slide library where one fits the
         from .library_pick import prefer                  # slide (the slide as written is its fallback)
         slides = prefer(slides)
-    except Exception:                                     # noqa: BLE001 - the library never breaks a deck
-        pass
+    except Exception as _swx:                                     # noqa: BLE001 - the library never breaks a deck
+        swallowed(_swx, "forge.render.plan_forms")
     secs: dict = {}
     content = [s for s in slides if isinstance(s, dict) and s.get("archetype") not in (
         "cover", "section_divider", "agenda", "end")]
@@ -5250,8 +5251,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         from .library_pick import TRIAL as _LPT           # against the native slide drawn on it (libcheck.py)
         if not _LPT.get("depth"):
             _LPT["template"] = template
-    except Exception:                                      # noqa: BLE001
-        pass
+    except Exception as _swx:                                      # noqa: BLE001
+        swallowed(_swx, "forge.render._render")
     try:
         queue = plan_forms(list(slides))
     except Exception:                                      # noqa: BLE001 - one bad slide must not lose the deck

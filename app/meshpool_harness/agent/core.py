@@ -47,6 +47,7 @@ from meshpool_harness.core import stream as ST
 from meshpool_harness.core.wire import sse_to_chat
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 from meshpool_harness.agent import mcp_assist as MA
+from meshpool_harness.core.swallowed import swallowed
 
 SESSIONS = C.runs_dir() / "sessions"
 DEFAULT_MODEL = "deepseek-v4.1-flash"
@@ -547,7 +548,7 @@ def _set_read_timeout(resp, seconds: float) -> None:
     """Change the read timeout of an open urllib response (CPython keeps the socket at fp.raw._sock)."""
     try:
         resp.fp.raw._sock.settimeout(seconds)
-    except Exception:  # noqa: BLE001  another runtime or a test double: keep the timeout it was opened with
+    except Exception:  # noqa: BLE001, S110  another runtime or a test double: keep the timeout it was opened with
         pass
 
 
@@ -769,8 +770,8 @@ def _patch_files(patch: str) -> list:
         from meshpool_harness.core import applypatch as AP
         for h in AP.parse(text):
             out += [x for x in (getattr(h, "path", None), getattr(h, "move", None)) if x]
-    except Exception:  # noqa: BLE001 - a patch the tool cannot parse writes nothing
-        pass
+    except Exception as _swx:  # noqa: BLE001 - a patch the tool cannot parse writes nothing
+        swallowed(_swx, "agent.core._patch_files")
     return list(dict.fromkeys(x.strip() for x in out if x and x.strip()))
 
 
@@ -982,7 +983,7 @@ def _in_root(s: str, root) -> str:
         from meshpool_harness import config as _C           # to this chat (a PDF read asked about "your home folder")
         ups = str(_C.runs_dir() / "_uploads")
         s = re.sub(re.escape(ups) + r"[/\\][^/\\\s'\";&|)]+", "./attachments", s)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
         pass
     r = str(root or "").rstrip("/\\")
     if len(r) < 2:
@@ -1770,8 +1771,8 @@ def unchecked_items(fails: dict | None, run_id: str = "") -> list:
         try:
             from meshpool_harness import checks as _CK
             out += ["not checked: " + x for x in _CK.unchecked(run_id)]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core.unchecked_items")
     return list(dict.fromkeys(out))[:8]
 
 
@@ -3075,10 +3076,10 @@ def _cache_formula_values(root, since: float, cp=None) -> int:
                     from meshpool_harness import checks as _CK
                     _CK.not_checked("workbook_values", "the formula results (they were not calculated)",
                                     xl_values.blank_reason(f), f.name)
-                except Exception:  # noqa: BLE001
-                    pass
-    except Exception:  # noqa: BLE001
-        pass
+                except Exception as _swx:  # noqa: BLE001
+                    swallowed(_swx, "agent.core._cache_formula_values")
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._cache_formula_values")
     return n
 
 
@@ -3372,7 +3373,7 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
                     if isinstance(lab, str) and lab.strip():
                         label = lab.strip()
                         break
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         formula = isinstance(v, str) and v.startswith("=")
         groups.setdefault((header or f"column {ref.rstrip('0123456789')}", formula), []).append((ref, label, old, v, fmt))
@@ -3984,8 +3985,8 @@ class Agent:
             from meshpool_harness import skills as SK
             text += SK.catalog_text(getattr(self, "_route_text", ""),
                                     searchable="find_skill" not in self._dropped())
-        except Exception:
-            pass
+        except Exception as _swx:
+            swallowed(_swx, "agent.core.system_prompt")
         trailer = os.environ.get("MH_COMMIT_TRAILER", "").strip()
         if trailer:                                    # Settings: a line at the end of the agent's commits and PRs
             text += ("\n\n# Commits\n\nWhen you write a git commit message or a pull request description, end it with "
@@ -3994,8 +3995,8 @@ class Agent:
             if getattr(self, "_delegate_depth", 0) == 0 and _subagents_on():   # sub-agents it can name in delegate_task
                 from meshpool_harness.agent import subagents as SAG
                 text += SAG.catalog_text(self.root)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core.system_prompt")
         route = getattr(self, "route", None)
         if route is not None:
             from meshpool_harness.hrouter.route import addon
@@ -4267,8 +4268,8 @@ class Agent:
             from meshpool_harness import skills as SK
             if (SK.on_demand() or SK.saved_any()) and "find_skill" not in names:   # saved tools: found, not listed
                 extra.append("find_skill")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._tool_names_base")
         names = names + extra if extra else names
         drop = self._dropped()
         return [n for n in names if n not in drop] if drop else names
@@ -4442,7 +4443,7 @@ class Agent:
                                                      "installed; fix it or remove it in Settings."})
             elif ok:
                 TS.mark_ok(tool)
-        except Exception:  # noqa: BLE001 - bookkeeping never breaks a tool call
+        except Exception:  # noqa: BLE001, S110 - bookkeeping never breaks a tool call
             pass
 
     def _run_subtasks(self, name: str, args: dict):
@@ -4498,7 +4499,7 @@ class Agent:
                 if on_stop:
                     try:
                         on_stop()                  # e.g. tell an MCP server to drop the call (notifications/cancelled)
-                    except Exception:  # noqa: BLE001
+                    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                         pass
                 raise Interrupted()
         if "e" in box:
@@ -4691,7 +4692,7 @@ class Agent:
                 self.web_on = True                          # news, a site, "look it up": web_research and fetch_url join
             if re.search(_CAP_ASK, own, re.I):              # "add a tool for X", "connect Y": the capability tools join
                 self.capability_on = True
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: revise_slides (phase 2)
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
@@ -4945,7 +4946,7 @@ class Agent:
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
             _LK.drop_look_images(self.messages[:-1])
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self._turn_no = getattr(self, "_turn_no", 0) + 1
         cx = self._codex()
@@ -5607,7 +5608,7 @@ class Agent:
             try:
                 from meshpool_harness.agent import extras as EXF
                 EXF.run_hooks(self.root, "StopFailure", {"error": msg[:2000]}, timeout=15)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         finally:
             self._last_final = final
@@ -5617,14 +5618,14 @@ class Agent:
                     self.last_plan_file = save_plan(self, final)
                     if self.last_plan_file:
                         self.emit({"type": "status", "text": f"Plan saved to {self.last_plan_file}"})
-                except Exception:  # noqa: BLE001 - saving a copy must never break a turn
-                    pass
+                except Exception as _swx:  # noqa: BLE001 - saving a copy must never break a turn
+                    swallowed(_swx, "agent.core._turn")
             self._in_turn = False
             if getattr(self, "_plan_next", None) is not None:          # a plan-mode change made during the turn applies now
                 self.plan = self._plan_next
             try:
                 self._absorb_usage(turn)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
             self._end_usage()
             try:
@@ -5632,13 +5633,13 @@ class Agent:
                 self.last_receipt = rec
                 if rec:
                     self.emit({"type": "receipt", "text": rec})
-            except Exception:  # noqa: BLE001 - a receipt must never break a turn
-                pass
+            except Exception as _swx:  # noqa: BLE001 - a receipt must never break a turn
+                swallowed(_swx, "agent.core._turn")
             self.emit({"type": "turn_end", "turn": turn, "session": dict(self.usage)})
             try:
                 from meshpool_harness.agent import extras as EX
                 EX.run_hooks(self.root, "Stop", {"reply": str(final)[:2000]})
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
             self._running = False
             self.save(full=True)
@@ -6023,7 +6024,7 @@ class Agent:
                                    args=a if isinstance(a, dict) else {})
             if note:
                 out = f"{out}\n[Hook] {note}"
-        except Exception:  # noqa: BLE001 - a hook never breaks a tool call
+        except Exception:  # noqa: BLE001, S110 - a hook never breaks a tool call
             pass
         return out
 
@@ -6060,7 +6061,7 @@ class Agent:
                             "check, or answer.")
             for key in {exact, shape}:                 # one count per run, also when the two keys are equal
                 book.setdefault(key, []).append(edits)
-        except Exception:  # noqa: BLE001 - the guard must never break a turn
+        except Exception:  # noqa: BLE001, S110 - the guard must never break a turn
             pass
         return self._repeat_guard(c, g, cut)
 
@@ -6760,7 +6761,7 @@ class Agent:
                 for line in r.stdout.splitlines():
                     a, d, name = line.split("\t", 2)
                     stats.setdefault(name.replace("/", os.sep), f"+{a} -{d}")
-            except Exception:  # noqa: BLE001 - not a git repo, or git missing
+            except Exception:  # noqa: BLE001, S110 - not a git repo, or git missing
                 pass
         created = {os.path.relpath(c, self.root) for c in getattr(self.ws, "turn_new", set()) if os.path.isabs(c)}
         stats = {k: v for k, v in stats.items() if k not in created}   # a file this turn made reads "(new)"
@@ -6934,12 +6935,12 @@ class Agent:
             win = self._ctx_window()
             fixed = CTX.estimate(self.tool_schemas()) + 600
             limit = min(limit, CTX.compact_chars(win, fixed, limit))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._maybe_compact")
         try:                                       # a big window never compacts at a few thousand tokens
             if win > 32_768:
                 limit = max(limit, min(int(self.hsettings()["compact_chars"]), 80_000))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         size = _context_size(self.messages)
         guard = self.__dict__.setdefault("_compact_guard", __import__("meshpool_harness.core.context", fromlist=["x"]).CompactGuard())
@@ -6958,7 +6959,7 @@ class Agent:
         try:
             from meshpool_harness.agent import extras as EX
             EX.run_hooks(self.root, "PreCompact", {"messages": len(self.messages)})
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         try:
             win = self._ctx_window()
@@ -6973,14 +6974,14 @@ class Agent:
                 if again:                              # context a SessionStart hook gives, given again after a summary
                     self.messages.append({"role": "user", "content": "\u200b[Session start hook]\n" + again})
                     self.messages.append({"role": "assistant", "content": "Understood."})
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
             self.emit({"type": "status", "text": f"Summarized {r['removed']} earlier messages so the task can keep "
                                                  "going" + ("." if r["model"] else " (from the log only).")})
             try:
                 self.save(full=True)               # the saved prefix was replaced by the summary
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "agent.core.compact_now")
         return r
 
     def _ctx_window(self) -> int:
@@ -6996,8 +6997,8 @@ class Agent:
             c = MC.resolve(base, PV.split(model)[1])
             if c.source.get("window") == "learned" and 512 <= c.window < win:
                 win = c.window
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._ctx_window")
         return win
 
     def _fit_body(self, body: dict) -> None:
@@ -7066,8 +7067,8 @@ class Agent:
             body["reasoning_effort"] = eff            # never the provider's default (high): hidden tokens cost money
         try:
             self._fit_body(body)
-        except Exception:  # noqa: BLE001 - fitting is an optimisation: never stop the turn over it
-            pass
+        except Exception as _swx:  # noqa: BLE001 - fitting is an optimisation: never stop the turn over it
+            swallowed(_swx, "agent.core._body")
         if os.environ.get("MH_CACHE_KEY", "1") == "1":
             body["prompt_cache_key"] = self.route_id()
             body["user"] = self.route_id()
@@ -7081,8 +7082,8 @@ class Agent:
                     body["max_completion_tokens"] = body.pop("max_tokens")
                 else:
                     body.pop(f, None)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._body")
         return self._prepare(body, caps, prof)
 
     def _prepare(self, body: dict, caps=None, prof=None) -> dict:
@@ -7168,7 +7169,7 @@ class Agent:
         if win:
             try:
                 CTX.learn(self.current_model(), int(win))
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         return True
 
@@ -7220,7 +7221,7 @@ class Agent:
                 told = n
                 try:
                     self.emit({"type": "model_wait", "secs": int(idle)})
-                except Exception:  # noqa: BLE001  a note never breaks the call
+                except Exception:  # noqa: BLE001, S110  a note never breaks the call
                     pass
 
     def _chat_call(self, turn: dict) -> tuple[dict, bool]:
@@ -7385,7 +7386,7 @@ class Agent:
                         if said and said < self._ctx_window():
                             CTX.learn(self.current_model(), said, explicit=True)       # the server named its real window
                         self._ctx_tighten *= 0.7
-                    except Exception:  # noqa: BLE001
+                    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                         pass
                     # Too long, or too big a request (413): elide older outputs and all but the latest two images,
                     # so a screenshot the user just attached still goes with the retry. Older steps are summarized
@@ -7596,7 +7597,7 @@ class Agent:
         try:
             from meshpool_harness.core import modelcaps as _MC
             _MC.observe_usage(base, body["model"], u)      # does this endpoint report cached / reasoning tokens
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         # a silent prompt cut (Ollama) is judged once, in _prompt_cut, before this reply is used
         self._absorb_usage(turn)                           # this call's record, and any helper's since the last one
@@ -7637,7 +7638,7 @@ class Agent:
             try:
                 from meshpool_harness.agent import extras as EXA
                 EXA.run_hooks(self.root, "DirectoryAdded", {"path": str(p)}, timeout=15)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         return str(p)
 
@@ -7708,7 +7709,7 @@ class Agent:
         try:
             with self._trace_lock:
                 self.trace.append({"tool": tool, "s": 0, "ok": True, "arg": arg})
-        except Exception:  # noqa: BLE001 - tracing must never break the turn
+        except Exception:  # noqa: BLE001, S110 - tracing must never break the turn
             pass
 
     def _mutant_total(self, MU, floor: int) -> int:
@@ -7818,7 +7819,7 @@ class Agent:
             try:
                 import socket
                 sock.shutdown(socket.SHUT_RDWR)          # wakes a read blocked on headers or on the stream
-            except Exception:  # noqa: BLE001  already closed
+            except Exception:  # noqa: BLE001, S110  already closed
                 pass
 
     def _probe(self, base: str, key: str, model: str) -> str:
@@ -8106,7 +8107,7 @@ class Agent:
             from meshpool_harness.core import sandbox as SBX
             plain, more = SBX.unavailable_parts()
             self.emit({"type": "status", "text": plain, "detail": more})
-        except Exception:  # noqa: BLE001 - a notice never blocks the question
+        except Exception:  # noqa: BLE001, S110 - a notice never blocks the question
             pass
 
     def _work_without_asking(self) -> bool:
@@ -8201,8 +8202,8 @@ class Agent:
             for t in (cp.turns() if cp is not None else []):
                 made.update(str(self.root / c["path"]) for c in t.get("changed") or []
                             if c.get("status") == "added" and c.get("path"))
-        except Exception:  # noqa: BLE001 - no Undo record: only this chat's own edits count
-            pass
+        except Exception as _swx:  # noqa: BLE001 - no Undo record: only this chat's own edits count
+            swallowed(_swx, "agent.core._chat_made")
         return made
 
     def _git_local_ok(self, name: str, args: dict) -> bool:
@@ -8231,8 +8232,8 @@ class Agent:
         try:
             for t in (cp.turns() if cp is not None else []):
                 out.update(str(self.root / c["path"]) for c in t.get("changed") or [] if c.get("path"))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._chat_touched")
         return out
 
     def _edit_unasked(self, name: str, args: dict) -> bool:
@@ -8687,8 +8688,8 @@ class Agent:
         try:
             from meshpool_harness.agent import extras as EXN
             EXN.run_hooks(self.root, "Notification", {"message": title, "kind": kind}, timeout=10)
-        except Exception:  # noqa: BLE001 - a hook never blocks a question
-            pass
+        except Exception as _swx:  # noqa: BLE001 - a hook never blocks a question
+            swallowed(_swx, "agent.core._permit")
         pats = [p for c in cmds for p in PR.grant_patterns(c)] if group == "bash" and not _destructive(args, self.root) else []
         pats = list(dict.fromkeys(pats))
         folder = ((group in ("bash", "edit") or office_w and not orisk) and not risky
@@ -9066,8 +9067,8 @@ class Agent:
                                           tool=name, args=args, timeout=15)
                     if hn:
                         out += "\n[Hook]\n" + hn
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _swx:  # noqa: BLE001
+                    swallowed(_swx, "agent.core._run_tool")
             elif name == "delegate_task":
                 from meshpool_harness.agent import delegate as DL
                 out, ok = DL.run_tool(self, args)      # not _wait: on Stop it returns the finished reports
@@ -9247,14 +9248,14 @@ class Agent:
                                                                            "instructions": more[:4000]}, timeout=15)
                     if hn:
                         out += "\n[Hook]\n" + hn
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "agent.core._run_tool")
         self._open_calls.pop(cid, None)
         if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
             self._turn_steps.append(bool(ok) or bool(denied))
         try:
             _note_office_step(getattr(self, "_turn_office_fails", None), name, bool(ok) or bool(denied), out)
-        except Exception:  # noqa: BLE001 - bookkeeping never breaks a tool
+        except Exception:  # noqa: BLE001, S110 - bookkeeping never breaks a tool
             pass
         from meshpool_harness.redact import redact
         from meshpool_harness.errors import tool_card    # the card: a raw exception in plain words (model text as is)

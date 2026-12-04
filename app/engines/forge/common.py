@@ -14,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import yaml
+from meshpool_harness.core.swallowed import swallowed
 
 HERE = Path(__file__).resolve().parent
 EMU_PER_IN = 914400
@@ -147,7 +148,7 @@ def kill_all_soffice() -> None:
         from meshpool_harness import lo_run, lo_session
         lo_run.kill_live()
         lo_session.kill_all()
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
         pass
 
 
@@ -167,7 +168,7 @@ def _run_tree(cmd: list, timeout: int):
         _kill_tree(pr)
         try:
             pr.communicate(timeout=5)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         raise
     finally:
@@ -319,7 +320,7 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
                     return path, exact
                 if path and name == family and Path(path).is_file() and not _is_variable(path):
                     subst = path              # the face this computer (and LibreOffice on it) sets in its place
-            except Exception:
+            except Exception:  # noqa: S110 - best-effort, safe to skip
                 pass
     if subst:                                 # Georgia without Georgia or Gelasio: measured as the substitute that is
         return subst, False                   # drawn (DejaVu Serif), not as narrow Carlito: titles overran (P1)
@@ -368,8 +369,8 @@ def _pil_font(path: str, size_pt: float):
     if inst:
         try:
             f.set_variation_by_name(inst)
-        except Exception:
-            pass
+        except Exception as _swx:
+            swallowed(_swx, "forge.common._pil_font")
     return f
 
 

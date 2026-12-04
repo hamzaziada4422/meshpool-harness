@@ -27,6 +27,7 @@ from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
 from .common import evidence_id, load_rules, sha256, soffice_convert, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
+from meshpool_harness.core.swallowed import swallowed
 
 RULES = [f"X{i}" for i in range(0, 15)]
 CELL_RE = re.compile(r"^\$?([A-Z]{1,3})\$?(\d+)$")
@@ -241,8 +242,8 @@ def _color(cell) -> str | None:
             return str(c.rgb).upper()[-6:]
         if c.type == "theme":
             return f"theme:{c.theme}"
-    except Exception:
-        pass
+    except Exception as _swx:
+        swallowed(_swx, "forge.validate_xlsx._color")
     return None
 
 
@@ -252,7 +253,7 @@ def _why(e: BaseException) -> str:
         from meshpool_harness.office_runtime import is_unavailable, unavailable_reason
         if is_unavailable(e):
             return unavailable_reason() or "LibreOffice is not available"
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
         pass
     t = " ".join(str(e).split())
     return (t[:160] + "...") if len(t) > 160 else (t or type(e).__name__)
@@ -580,8 +581,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                     and not CELL_RE.match(t.value.upper()) and t.value.upper() not in names \
                                     and t.value.upper() not in ("TRUE", "FALSE"):
                                 referenced.add((ws.title, c.coordinate, t.value))
-                    except Exception:
-                        pass
+                    except Exception as _swx:
+                        swallowed(_swx, "forge.validate_xlsx.validate")
     for sh, coord, nm in sorted(referenced)[:20]:
         failures.append(F("X5", "undefined_name", f"{sh}!{coord}: formula uses name '{nm}', which is not defined.",
                           sheet=sh, cell=coord))
@@ -720,8 +721,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 if h["cell"].rpartition("!")[0] in chk_sheets:
                     failures.append(F("X12", h["kind"], h["detail"], sheet=h["cell"].rpartition("!")[0],
                                       cell=h["cell"].rpartition("!")[2]))
-        except Exception:  # noqa: BLE001 - the guard must never stop the other workbook rules
-            pass
+        except Exception as _swx:  # noqa: BLE001 - the guard must never stop the other workbook rules
+            swallowed(_swx, "forge.validate_xlsx.validate")
         flags = []
         for s in chk_sheets:
             for row in vals[s].iter_rows():
@@ -789,7 +790,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                             has_total = True
         checks.fact("workbook_totals", has_total, os.path.basename(str(path)))
         checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
-    except Exception:  # noqa: BLE001 - the recorder never changes a validation
+    except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
         pass
     return {"file": str(path), "sha256": file_sha, "rules": rules_status, "failures": failures,
             "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}

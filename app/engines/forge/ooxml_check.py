@@ -252,7 +252,7 @@ def check(path, schemas: str | None = None, _name: str | None = None) -> dict:
             kind, label = ("office_schema", "the file follows Office's format rules") if folder else (
                 "office_structure", "the file opens and reads correctly")
             (checks.passed if not problems else checks.failed)(kind, label, None, subj)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
     return {"file": str(_name or path), "ok": not problems, "schema_validation": "run" if folder else "not_run",
             "parts_validated": validated, "problems": problems}

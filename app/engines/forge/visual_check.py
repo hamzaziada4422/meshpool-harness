@@ -47,6 +47,7 @@ import re
 from pptx.oxml.ns import qn
 
 from .common import failure as F
+from meshpool_harness.core.swallowed import swallowed
 
 EMU = 914400
 NAMES = {
@@ -484,8 +485,8 @@ def _labels(gf) -> list[tuple]:
     vals = []
     try:
         vals = [v for se in gf.chart.plots[0].series for v in se.values]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.visual_check._labels")
     out = []
     for k, b in enumerate(_bars(gf)):
         v = vals[k] if k < len(vals) else None
@@ -743,14 +744,14 @@ def layout_findings(path: str) -> list[str]:
                     over.setdefault(s_["n"], []).append(
                         f"\"{(sh.get('text') or '').strip().splitlines()[-1][:40]}\" runs {ov['overflow_lines']} "
                         f"line{'s' if ov['overflow_lines'] > 1 else ''} past its box")
-    except Exception:  # noqa: BLE001 - a deck the measurer cannot read: the other checks still run
-        pass
+    except Exception as _swx:  # noqa: BLE001 - a deck the measurer cannot read: the other checks still run
+        swallowed(_swx, "forge.visual_check.layout_findings")
     faces = dict(_faces(path))
     try:
         from .requested import _theme as _thm
         faces["_colors"] = _thm(path)[0]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.visual_check.layout_findings")
     out: list[str] = []
     for n, sl in enumerate(prs.slides, 1):
         texts = []
@@ -776,8 +777,8 @@ def layout_findings(path: str) -> list[str]:
         found: list[dict] = []
         try:
             _p33(n, sl, found, faces)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.visual_check.layout_findings")
         out += [f["message"] for f in found]
     return out
 
@@ -802,23 +803,23 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
     try:
         from .requested import _theme as _thm
         faces["_colors"] = _thm(path)[0]                 # theme colours, for P33's contrast
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.visual_check.check")
     for n, sl in enumerate(prs.slides, 1):
         for fn in (_p23, _p24, _p25, _p30):
             try:
                 fn(n, sl, out)
-            except Exception:  # noqa: BLE001 - a check that cannot read a shape never breaks validation
-                pass
+            except Exception as _swx:  # noqa: BLE001 - a check that cannot read a shape never breaks validation
+                swallowed(_swx, "forge.visual_check.check")
         try:
             _p26(n, sl, out, face)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.visual_check.check")
         for fn in (_p31, _p32, _p33):
             try:
                 fn(n, sl, out, faces)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "forge.visual_check.check")
         if stamps is not None:
             bad = [sh.text_frame.text.strip() for sh in sl.shapes if sh.has_text_frame and sh.name.startswith("ov_Tag")
                    and is_stamp(sh.text_frame.text) and not stamp_ok(sh.text_frame.text, set(stamps))]

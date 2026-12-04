@@ -23,6 +23,7 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 NO_RESEARCH_RE = re.compile(r"(?i)\b(no|without|skip|don'?t|do not)\s+(?:any\s+|web\s+|external\s+|outside\s+)?"
                             r"(research|web search|searching|browsing)\b|\b(?:use |using )?only the (?:facts|data|"
@@ -376,8 +377,8 @@ def xbrl_facts(names: list[str], no: int, ticker_map: dict | None = None, fetch=
             try:                                          # the earnings release and announcements (8-K), 10-Q, 10-K
                 from engines.research.guidance import guidance_facts
                 out += guidance_facts(cik, hit["title"], no + len(out))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "forge.research.xbrl_facts")
     return out
 
 
@@ -452,7 +453,7 @@ def market_facts(tickers: list[tuple[str, str]], no: int, fetch=None, rates: boo
                 add(f"US 13-week Treasury bill yield {cl[-1][1]:.2f}% at close on {day(cl[-1][0])} (Yahoo Finance, "
                     "13-week T-bill index; https://finance.yahoo.com/quote/%5EIRX)", "https://finance.yahoo.com/quote/%5EIRX",
                     label="treasury bill yield", value=float(cl[-1][1]))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         try:
             tn = get("^TNX", "5d", "1d")
@@ -461,7 +462,7 @@ def market_facts(tickers: list[tuple[str, str]], no: int, fetch=None, rates: boo
                 add(f"US 10-year Treasury yield {cl[-1][1]:.2f}% at close on {day(cl[-1][0])} (Yahoo Finance, US 10-year Treasury yield index; "
                     "https://finance.yahoo.com/quote/%5ETNX)", "https://finance.yahoo.com/quote/%5ETNX",
                     label="treasury yield", value=float(cl[-1][1]))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
     return out
 
@@ -705,8 +706,8 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
         log.append(entry)
     try:
         corpus.save()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.research.investigate")
     return {"facts": new_facts, "questions": log, "seconds": round(time.time() - t0, 1),
             "budget": {"max_questions": cp["max_questions"], "time_budget_s": budget,
                        "dropped_questions": max(0, len(questions) - len(qs))},

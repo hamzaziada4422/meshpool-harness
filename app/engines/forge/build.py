@@ -15,6 +15,7 @@ import re
 import sys
 import uuid
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -1947,7 +1948,7 @@ def _stage(text: str) -> None:
     try:
         from meshpool_harness import checks as CK
         CK.stage("Deck: " + text)
-    except Exception:  # noqa: BLE001 - a progress line never breaks a build
+    except Exception:  # noqa: BLE001, S110 - a progress line never breaks a build
         pass
 
 
@@ -2077,8 +2078,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     hit = next((r for r in rows if str(r.get("title", "")).lower() == str(co).lower()), None)
                     if hit and not any(f.get("label") in ("dividend", "share repurchase plan") for f in facts):
                         facts += guidance_facts(str(hit["cik_str"]), co, next_fact_no(facts))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "forge.build.build")
     fixed = [dict(p, fixed=True) for p in fixed_pages or []]
     agenda = wants_agenda(brief, slides_wanted, insert)
     # the brief's count is the count (P16): a two-page memo is two slides (a floor of 3 built a third one, live build)
@@ -2261,8 +2262,8 @@ supports it. Choose varied archetypes that prove each title.
                     abs(len(again["slides"]) - len(story["slides"])) <= 1 and
                     len(story_variety(again["slides"], brief)) < len(notes))):
                 story = again
-        except Exception:
-            pass
+        except Exception as _swx:
+            swallowed(_swx, "forge.build.build")
 
     # ---- stage 2b: the storyboard loop. The senior partner and the MD read the ghost deck before any slide is
     # written; what they say is missing goes to a focused research step, and the storyline is re-planned with their
@@ -2572,12 +2573,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         try:
             from engines.forge.render import plain_sources
             plain_sources(slides, brief)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.build.tidy")
         try:                                  # notes by default (40 to 120 words a slide); "no notes" turns them off
             _NT.ensure(slides, brief.split("\n--- ", 1)[0], notes_words)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.build.tidy")
         for s_ in slides:
             if isinstance(s_.get("tags"), list):
                 s_["tags"] = [t for t in s_["tags"] if not isinstance(t, str) or RQ.stamp_ok(t, set(stamps_ok))]
@@ -2590,8 +2591,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         try:                                  # one value per figure across the deck, fixed in code where mechanical
             unified.extend(unify_figures(slides, client, critics.text_models(critics.settings(rules)),
                                          f"{task_id}-consistency"))
-        except Exception:  # noqa: BLE001 - a checker that cannot run changes nothing
-            pass
+        except Exception as _swx:  # noqa: BLE001 - a checker that cannot run changes nothing
+            swallowed(_swx, "forge.build.draw")
         tidy()
         qbrief = {"slide_count": len(slides) if fixed else slides_wanted, **ends, "stamps": stamps_ok,
                   **({"brand": asked} if asked else {}), "corpus": GR.sources(brief, facts),
@@ -2971,7 +2972,7 @@ slide JSON.
                                  (critics.text_models(cfg) or [MODEL])[0], f"{task_id}-memory")
             if learned:
                 (out / "learned.json").write_text(json.dumps(learned, indent=1))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
     elif _review_on(client, rules):
         # the single generic partner review (review.personas.enabled false): content complaints go back to the
