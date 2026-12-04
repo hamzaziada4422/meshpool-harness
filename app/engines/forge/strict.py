@@ -597,6 +597,9 @@ class Deck:
         c = dict(s["chart"])
         if slot and slot.idx in bypos:
             gf = self._chart_into(bypos[slot.idx], slot, c, sl, n, s)
+            k_ = c.get("kind") or "column"                    # the kind really drawn, for the visual graph
+            self.drawn = getattr(self, "drawn", {})
+            self.drawn.setdefault(str(n), []).append(k_ if k_ in KINDS else "column")
             if gf is not None:
                 gf._element.find(f".//{qn('p:cNvPr')}").set("descr", f"Chart: {_clean(s.get('title'))}")
             used.add(slot.idx)
@@ -1233,7 +1236,8 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
     Path(prov_path).write_text(json.dumps({"slides": prov}, indent=1))
     from .integrity import sign as _sign
     _sign(prov_path, out_path)
-    return {"slides": deck.n, "errors": deck.errors, "provenance": prov_path, "design": {}, "remarks": deck.remarks}
+    return {"slides": deck.n, "errors": deck.errors, "provenance": prov_path, "design": {}, "remarks": deck.remarks,
+            "drawn_kinds": dict(getattr(deck, "drawn", {}))}
 
 
 _NOT_SHOWN = {"prov", "title_prov", "notes", "calcs", "id", "node", "archetype", "layout", "look", "kind", "type"}
