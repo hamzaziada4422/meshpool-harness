@@ -278,7 +278,7 @@ def test_F_19_one_set_of_permission_names():
             body = re.sub(r"const MODE_ALIAS = .*", "", s)
             assert old not in body.replace('supervised', ''), f"{f}: {old}"
     app = (UI / "app.js").read_text(encoding="utf-8")
-    assert '["Ask",' in app and '["Accept edits",' in app and '["Full access",' in app
+    assert '["ask", "Ask"]' in app and '["edits", "Accept edits"]' in app and '["auto", "Full access"]' in app
     for f in (APP / "meshpool_harness" / "config.py", APP / "meshpool_harness" / "agent" / "tui_render.py",
               APP / "meshpool_harness" / "agent" / "onboard.py"):
         s = f.read_text(encoding="utf-8")
