@@ -20,6 +20,7 @@ from lxml import etree
 from pptx.oxml.ns import qn
 
 from .common import EMU_PER_IN, evidence_id, font_file, load_rules, open_pptx, sha256, wrap_lines
+from meshpool_harness.core.swallowed import swallowed
 
 NS = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main",
       "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
@@ -353,8 +354,8 @@ def measure(path: str, rules: dict | None = None) -> dict:
                 rec["locks"].append({"shape": sh.name, "locks": lk})
             try:
                 srec["filled"] = sh.fill.type is not None and str(sh.fill.type).split(".")[-1].split(" ")[0] in ("SOLID", "GRADIENT", "PATTERNED", "PICTURE")
-            except Exception:
-                pass
+            except Exception as _swx:
+                swallowed(_swx, "forge.measure_pptx.measure")
             if ptype == "sldNum" or el.findall(".//a:fld[@type='slidenum']", NS):
                 rec["slide_number"] = True
             if kind == "cxnSp" or (el.find(".//" + qn("a:prstGeom")) is not None and

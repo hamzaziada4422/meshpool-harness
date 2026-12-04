@@ -341,7 +341,7 @@ def _horizontal_ticks(axis) -> None:
         if bp is not None:
             bp.set("rot", "0")
             bp.set("vert", "horz")
-    except Exception:  # noqa: BLE001 - styling only
+    except Exception:  # noqa: BLE001, S110 - styling only
         pass
 
 

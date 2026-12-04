@@ -45,6 +45,7 @@ from pathlib import Path
 from lxml import etree
 
 from . import kb
+from meshpool_harness.core.swallowed import swallowed
 
 MARKER = ".meshpool-library"
 SLIDE_EXT = (".pptx", ".potx")
@@ -346,8 +347,8 @@ def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
                     for pr in presets_from_deck(f.read_bytes()):
                         if _add_preset(pr, "chart part"):
                             added["charts"] += 1
-                except Exception:                          # noqa: BLE001 - a chart that cannot be read is skipped
-                    pass
+                except Exception as _swx:                          # noqa: BLE001 - a chart that cannot be read is skipped
+                    swallowed(_swx, "forge.library.import_path")
             with _db(r) as con:
                 for f, h in decks:
                     kind = "unused" if str(f) in unused else ("template" if f.suffix.lower() == ".potx" else "deck")
@@ -390,7 +391,7 @@ def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
         _PRESET_CACHE.clear()
         try:
             write_readme(r)
-        except Exception:                                  # noqa: BLE001 - the index never fails an import
+        except Exception:                                  # noqa: BLE001, S110 - the index never fails an import
             pass
         say(1.0, "Done")
         return {"added": added, "skipped": skipped, "errors": errors, "cancelled": bool(stop()), "counts": counts(),
@@ -774,8 +775,8 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
             plot.gap_width = max(g, own) if own and own >= 150 else g
         if kind.startswith("stacked"):
             plot.overlap = 100
-    except Exception:                                      # noqa: BLE001
-        pass
+    except Exception as _swx:                                      # noqa: BLE001
+        swallowed(_swx, "forge.library.style_chart")
     if n_series < 2 or not roles:                          # one series: the engine's focus colours stay; a preset
         return True                                        # whose colours do not read in this theme: the engine's
     for i, s in enumerate(plot.series):
@@ -791,8 +792,8 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
         if kind.startswith("stacked"):
             try:
                 s.data_labels.font.color.theme_color = TC.TEXT_1 if _lum(h) > 0.33 else TC.BACKGROUND_1
-            except Exception:                              # noqa: BLE001
-                pass
+            except Exception as _swx:                              # noqa: BLE001
+                swallowed(_swx, "forge.library.style_chart")
     return True
 
 

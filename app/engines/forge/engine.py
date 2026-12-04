@@ -11,6 +11,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 
 def _inputs(workdir: str, files: list[str] | None) -> list[str]:
@@ -113,8 +114,8 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
                 chosen = B._index().get("style")
                 if chosen in ST.names():
                     return {"theme": ST.theme(chosen)}, None
-            except Exception:                                    # noqa: BLE001 - a broken index never blocks a deck
-                pass
+            except Exception as _swx:                                    # noqa: BLE001 - a broken index never blocks a deck
+                swallowed(_swx, "forge.engine.brand_from")
         return {"theme": asked}, None
     look = B.render_kwargs(prof)
     if asked:
@@ -714,8 +715,8 @@ def model_verdicts(wbk: str) -> str:
         try:
             out.append(f"VERDICT: most a sponsor could pay is ${nm('lbo_max_ev_high'):,.0f}m at the {lo:.0%} hurdle and "
                        f"${nm('lbo_max_ev_low'):,.0f}m at the {hi:.0%} hurdle.")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.engine.model_verdicts")
         if "Valuation" in v.sheetnames:              # where the price sits against each method's range
             ws = v["Valuation"]
             rows = [(ws.cell(row=r, column=1).value, ws.cell(row=r, column=2).value, ws.cell(row=r, column=3).value)
@@ -860,8 +861,8 @@ def qa_after(qa_path: Path, kept) -> list | None:
             pass
         try:
             Path(qa_path).write_text(json.dumps(qa, indent=1))
-        except OSError:
-            pass
+        except OSError as _swx:
+            swallowed(_swx, "forge.engine.qa_after")
     return [f for f in fl if f.get("status") == "fail"]
 
 

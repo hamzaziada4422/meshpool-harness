@@ -445,11 +445,19 @@ def _same_python(exe: str) -> bool:
     return bool(m) and (int(m.group(1)), int(m.group(2))) == tuple(sys.version_info[:2])
 
 
+def _is_bundled(body: str) -> bool:
+    """True only for the check scripts shipped inside this module. They are the only text _inline may run: nothing read
+    from a project, a chat or a downloaded pack ever reaches exec."""
+    return any(body is b or body == b for b in (PY_SYNTAX, CONFIG_SYNTAX))
+
+
 def _inline(body: str, root, rel: str) -> str:
     """Run one of the check scripts above in this process on one file: what it prints. Every edit of a .py, .json,
     .toml or .yaml file used to start a Python process for this (about 30 ms of CPU each); when the newest Python on
     the computer is the same version as this one, its answer is the same. The script sees its own argv, exit and
     print, and opens files relative to the project, as it would in a process of its own."""
+    if not _is_bundled(body):
+        return ""                                     # not one of the app's own checks: never executed
     import builtins
     import sys
     import types

@@ -29,6 +29,7 @@ import os
 import re
 
 from . import kb
+from meshpool_harness.core.swallowed import swallowed
 
 EMU = 914400
 NUM = re.compile(r"(?i)^\s*(?:(?:step|phase|stage|no\.?|#)\s*)?0?\d{1,2}\s*[.:)]?\s*$")
@@ -122,8 +123,8 @@ def structure(item_id: str) -> dict | None:
             try:
                 if sh.is_placeholder and sh.placeholder_format.type in (1, 3):     # TITLE, CENTER_TITLE
                     titles.add(k)
-            except Exception:                              # noqa: BLE001
-                pass
+            except Exception as _swx:                              # noqa: BLE001
+                swallowed(_swx, "forge.library_pick.structure")
         slots, others, inked = [], [], []
         for k, el in kept:
             r = CP._rect(el)

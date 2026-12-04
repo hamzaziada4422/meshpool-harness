@@ -45,3 +45,12 @@ include = ["meshpool_harness*", "engines*", "defaults", "profiles"]
 
 [tool.setuptools.exclude-package-data]
 "defaults" = ["**/__pycache__/*", "**/*.pyc"]
+
+# Silent `except: pass` is checked (S110) only where a swallowed failure hides a broken slide, chart, save or model call.
+# Run `ruff check` from app/. A block that is meant to be silent says why on its except line: `# noqa: S110 - reason`.
+# No other rule and no other folder is checked by this configuration.
+[tool.ruff]
+include = ["engines/forge/**/*.py", "meshpool_harness/agent/core.py", "meshpool_harness/core/swallowed.py"]
+
+[tool.ruff.lint]
+select = ["S110"]

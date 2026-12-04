@@ -31,6 +31,7 @@ from .common import candidates as _candidates, numbers as _numbers  # one extrac
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
 from .measure_pptx import measure, public
+from meshpool_harness.core.swallowed import swallowed
 
 RULES = [f"P{i}" for i in range(0, 21)]
 # What each rule checks, in plain words: the names the check details show the person ("Chart labels clear of the
@@ -577,14 +578,14 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                 from meshpool_harness import checks
                 checks.not_checked("deck_rules", "the deck's design rules", "the checker could not read the deck",
                                    os.path.basename(str(path)))
-            except Exception:  # noqa: BLE001 - the recorder never changes a validation
+            except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
                 pass
         return {"file": str(path), "sha256": None, "rules": status, "failures": failures,
                 "stats": {}, "evidence": [], "measurement": {}}
     try:
         _template_geometry(path, m)
-    except Exception:
-        pass
+    except Exception as _swx:
+        swallowed(_swx, "forge.validate_pptx.validate")
     stats = dict(m["summary"])
     W, H = m["slide_size_in"]
     slides = m["slides"]
@@ -1151,7 +1152,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         lines = failing_names(failures, rules_status)
         if lines and hasattr(checks, "_detail"):          # what did not pass, by name, in plain words
             checks._detail("deck_rules", os.path.basename(str(path)), lines)
-    except Exception:  # noqa: BLE001 - the recorder never changes a validation
+    except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
         pass
     return {"file": str(path), "sha256": m["sha256"], "rules": rules_status, "failures": failures, "stats": stats,
             "evidence": m["evidence"], "measurement": public(m)}
