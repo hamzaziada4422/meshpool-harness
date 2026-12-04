@@ -1141,8 +1141,22 @@ class Session:
         elif self._retry_open and t in _RETRY_DONE:
             self._retry_open = False
             self.emit({"type": "retry_ok"})
+        if t == "user" and not ev.get("steer") and not ev.get("pre") and self.__dict__.get("_pre_user_i") is not None:
+            with self.lock:                          # the message is already on screen (_pre_user): it only gains its place in the history
+                i = self.__dict__.pop("_pre_user_i", None)
+                if i is not None and i < len(self.events) and self.events[i].get("type") == "user":
+                    self.events[i].pop("pre", None)
+                    if "mi" in ev:
+                        self.events[i]["mi"] = ev["mi"]
+                    self.changed.notify_all()
+                    after = self.__dict__.pop("_after_user", None)
+                    if after:
+                        self.emit(after)
+                    return
         with self.lock:
             ev = dict(ev, i=len(self.events), t=time.time())
+            if t == "user" and ev.get("pre"):
+                self._pre_user_i = ev["i"]
             self.events.append(ev)
             if t == "text_delta":
                 if not isinstance(self._open_deltas, list):
@@ -1186,6 +1200,14 @@ class Session:
                 self.emit(after)
         if offer:                                    # the reply offered a folder: the app shows the button under it
             self.emit({"type": "offer", "action": "add_folder", "label": "Add a folder"})
+
+    def _pre_user(self, text: str, images: list) -> None:
+        """Show the user's own message, with its attachment names, before the slow reading of the images starts. The
+        agent's own "user" event later joins this one instead of adding a second (see emit)."""
+        self.__dict__.pop("_pre_user_i", None)
+        self.emit({"type": "user", "text": text.split("\u200b")[0].strip(),
+                   "images": [str(im.get("name") or "image") for im in images if isinstance(im, dict)],
+                   "plan": self.plan, "pre": True})
 
     def _no_folder_chat(self) -> bool:
         """True for a chat that works in its own private folder, not in one the user chose."""
@@ -2323,6 +2345,8 @@ class Session:
                             self.emit({"type": "status", "text": self.cp.disabled})
                     except Exception as e:  # noqa: BLE001
                         self.emit({"type": "status", "text": f"Could not record a checkpoint: {e}"})
+                if images:                              # reading a scan takes seconds: the message shows first (qa1-001)
+                    self._pre_user(text, images)
                 body = self._body(text, images)
                 body += self._deck_followup(text)       # phase 2: "fix the funnel" on a built deck: revise_slides
                 codex_office = self._codex_office(text)   # Codex's own request: no Meshpool office notes on it
