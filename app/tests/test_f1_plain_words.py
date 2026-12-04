@@ -41,5 +41,15 @@ def test_the_deck_answer_says_it_plainly():
     assert not any(b.lower() in out.lower() for b in BAD), out
 
 
+def test_a_python_approval_says_what_it_will_do():
+    """qa1-011: 'Run a Python step (2 steps: ls, python3)?' became a sentence a banker can judge."""
+    from meshpool_harness.agent import core
+    d = 'ls; python3 -c "print(revenue / margin)"'
+    got = core.approval_view("bash", core._plain_command_title(d), d)
+    assert got["sum"] == "Read the files in this folder and calculate the margins", got
+    d2 = 'python3 -c "print(1)"'
+    assert core.approval_view("bash", core._plain_command_title(d2), d2)["sum"] == "Run a calculation"
+
+
 def test_the_model_is_told_not_to_mention_internals():
     assert "environment variables" in AS.PLAIN and "LibreOffice" in AS.PLAIN
