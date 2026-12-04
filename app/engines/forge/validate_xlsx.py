@@ -818,8 +818,14 @@ if __name__ == "__main__":
     ap.add_argument("--out")
     ap.add_argument("--text", action="store_true")
     a = ap.parse_args()
-    res = validate(a.xlsx, load_rules(a.rules), json.loads(Path(a.recompute).read_text()) if a.recompute else None,
-                   a.before, do_recalc=False if a.no_recalc else None)
+    from .integrity import CUSTOM_RULES_NOTE, load_signed
+    res = validate(a.xlsx, load_rules(a.rules), load_signed(a.recompute, a.xlsx), a.before,
+                   do_recalc=False if a.no_recalc else None)
+    if a.rules:                                  # a lax rules file never reads as meshpool's own check
+        res["custom_rules"] = CUSTOM_RULES_NOTE
+        res["failures"].append(F("X0", "custom_rules", CUSTOM_RULES_NOTE, fix_scope="renderer"))
+        res["rules"]["X0"] = "fail"
+        res["verified"] = False
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1, default=str))
     print(report_text(res) if a.text or a.out else json.dumps(res, indent=1, default=str))

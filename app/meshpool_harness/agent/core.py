@@ -4949,6 +4949,8 @@ class Agent:
         except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self._turn_no = getattr(self, "_turn_no", 0) + 1
+        self._tamper_flags = []                       # ways round a check seen this turn (the receipt reports them)
+        self._turn_started = time.time()
         cx = self._codex()
         if cx:                                       # Codex's loop: no plan round, no reminders, no extra checks
             self._plan_needed = False
@@ -5773,6 +5775,8 @@ class Agent:
         """The engine's own validator (check_deck, check_workbook, check_document) passed and nothing was written after
         it: the deliverable already met the house rules, so a reviewer loop would only re-read it (MH_GRADER_LOCAL=0 off)."""
         last_ok, last_write = None, -1
+        if getattr(self, "_tamper_flags", None):
+            return False                      # a way round a check was seen: the independent review still runs
         for i, t in enumerate(getattr(self, "trace", [])[-60:]):
             name = str(t.get("tool", "")).replace("-", "_")
             if re.search(r"(^|__)check_(deck|workbook|document)$", name):
@@ -6742,8 +6746,10 @@ class Agent:
         """What this turn changed and how it was checked, from what the tools recorded (no model tokens), so the user
         can review it at a glance. Says so plainly when nothing ran after the last change."""
         files = sorted(getattr(self.ws, "turn_files", set()))
-        if not files:
+        made = Agent._office_made_by_script(self, files)   # a deck or workbook a script wrote is still this turn's work
+        if not files and not made:
             return ""
+        files = sorted(set(files) | set(made))
         import subprocess
         rel = []
         for f in files:
@@ -6781,6 +6787,7 @@ class Agent:
             check += f" ({len(after)} command{'s' if len(after) > 1 else ''} after the last change)"
         else:
             check = "nothing was run after the last change, so it is not verified"
+        check = Agent._final_gate_line(self, files, check)       # meshpool's own check, run by meshpool, not the agent's
         lk = getattr(self, "last_look", None)              # the page or file was looked at (agent/look.py)
         if lk and lk.get("turn") == getattr(self, "_turn_no", 0):
             seen = lk["line"].split(":", 1)[-1].strip().rstrip(".")
@@ -6790,6 +6797,71 @@ class Agent:
             from meshpool_harness.agent import grader as GR
             check += "  \n**Independent check:** " + GR.receipt_line(rv)
         return f"**Changed:** {', '.join(parts)}{more}  \n**Checked:** {check}"
+
+    _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
+
+    def _office_made_by_script(self, known: list) -> list:
+        """Decks, workbooks and documents in the folder written since this turn began that the edit tools never saw
+        (a script saved them): the final check covers them too."""
+        t0 = getattr(self, "_turn_started", None)
+        root = getattr(self, "root", None)
+        if not t0 or not root:
+            return []
+        out = []
+        try:
+            for dp, dn, fn in os.walk(str(root)):
+                dn[:] = [d for d in dn if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
+                if dp[len(str(root)):].count(os.sep) > 3:
+                    dn[:] = []
+                for f in fn:
+                    q = os.path.join(dp, f)
+                    if f.lower().endswith(Agent._GATE_EXT) and not f.startswith("~$") and q not in known \
+                            and os.path.getmtime(q) >= t0 - 1:
+                        out.append(q)
+                if len(out) >= 6:
+                    break
+        except OSError:
+            pass
+        return sorted(out)
+
+    def _final_gate_line(self, files: list, check: str) -> str:
+        """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,
+        with its own built-in rules, on a copy, and the receipt reports that result instead of the agent's last command
+        (check_integrity.final_gate). A way round a check seen this turn marks the file not verified."""
+        flags = list(getattr(self, "_tamper_flags", None) or [])
+        office = [f for f in files if str(f).lower().endswith(Agent._GATE_EXT) and os.path.isfile(f)]
+        if not office and not flags:
+            return check
+        results = []
+        cache = self.__dict__.setdefault("_gate_cache", {})
+        for f in office[:6]:
+            try:
+                st = os.stat(f)
+                key = (f, st.st_mtime_ns, st.st_size)
+                if key not in cache:
+                    from engines.forge.integrity import final_gate
+                    cache[key] = final_gate(f)
+                results.append(cache[key])
+            except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
+                swallowed(e, "agent.final_gate")
+                results.append({"file": os.path.basename(f), "status": "not_run", "why": "the check could not run"})
+        bad = [r for r in results if r["status"] == "fail"]
+        unk = [r for r in results if r["status"] == "not_run"]
+        if flags:
+            line = "Not verified: " + flags[0]
+        elif bad:
+            line = "Not verified: meshpool's own check found problems: " + "; ".join(
+                f"{r['file']}: {r['why']}" for r in bad[:3])
+        elif unk:
+            line = "Not verified: " + "; ".join(f"{r['file']}: {r['why']}" for r in unk[:3])
+        elif results:
+            line = "meshpool's own check passed on " + ", ".join(r["file"] for r in results[:3])
+        else:
+            return check
+        if office:
+            nonoffice = [f for f in files if f not in office]
+            return line + (f"; {check}" if nonoffice else "")
+        return line + f"; {check}"
 
     def _without_false_sourcing(self, final: str, g: dict) -> str:
         """A deck or file built this turn holds figures that no file of the user's and no cited source gives (the
@@ -8307,10 +8379,31 @@ class Agent:
     _HANDMADE = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|\bWorkbook\(\s*\)|\bxlsxwriter\b|"
                            r"pptxgenjs|PptxGenJS")
 
+    def _check_guard(self, name: str, args: dict) -> str:
+        """A "Not run:" reply for a call that would touch what makes a file count as checked (agent/check_guard.py),
+        else "". A call that may run but looks like a way round a check is noted: the receipt then says the file is
+        not verified, and why."""
+        if name == "delegate_task":
+            return ""
+        try:
+            from meshpool_harness.agent import check_guard as CG
+            held = CG.refuse(name, args, self.profile, self.root, read_only=name in READ_ONLY)
+            if held:
+                return held
+            why = CG.flag(name, args, self.messages, getattr(self, "_asked_text", ""))
+            if why and why not in self.__dict__.setdefault("_tamper_flags", []):
+                self._tamper_flags.append(why)
+        except Exception as e:  # noqa: BLE001 - a guard bug must not stop the work; the final gate still runs
+            swallowed(e, "agent.check_guard")
+        return ""
+
     def _engine_only(self, name: str, args: dict) -> str:
         """In Work, every slide and every workbook goes through the engines (make_deck, add_slides,
         make_spreadsheet, office_task): they carry the house style and the checks. A command or file that builds one
         by hand is not run; the reply says which tool to use instead. "" when the call is fine."""
+        held = self._check_guard(name, args)          # the check files, the rules and the engines stay out of reach
+        if held:
+            return held
         if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command"):
             return ""
         cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
@@ -8472,6 +8565,9 @@ class Agent:
     def _permit(self, name: str, args: dict, _part: bool = False) -> tuple[bool, str]:
         if name == "delegate_task":
             return True, ""                    # its sub-agents' own actions are checked against this chat's mode
+        held = self._check_guard(name, args) if not _part else ""
+        if held:
+            return False, held
         only = getattr(self, "_only_names", None)
         if not _part and only is not None and name not in only:
             return False, f"{name} is not one of the tools this agent may use."

@@ -1169,3 +1169,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     return {"ok": Path(pptx).exists(), "answer": answer,
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None}
+
+
+from engines.forge.integrity import sealing as _sealing  # noqa: E402
+
+solve = _sealing(solve)         # the check files next to what was built are signed once the engine is done
