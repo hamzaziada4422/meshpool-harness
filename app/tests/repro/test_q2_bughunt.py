@@ -59,14 +59,12 @@ def test_q2_004_empty_check_key_is_replaced(tmp_path, monkeypatch):
 
 
 # Q2-005: a "not" earlier in the sentence switches the unbacked-claim check off
-@BUG
 def test_q2_005_negation_elsewhere_does_not_hide_a_false_claim():
     s = "There was nothing I could not fix, and I verified every figure against the 10-K."
     assert H.unbacked_claims(s, []) != []
 
 
 # Q2-006: rewriting an unbacked sentence drops the bullet marker of a list item
-@BUG
 def test_q2_006_rewrite_keeps_list_marker():
     final = "Summary:\n- I checked the totals against the 10-K.\n- Deck is saved."
     out = H.rewrite_unbacked(final, H.unbacked_claims(final, []))
@@ -74,7 +72,6 @@ def test_q2_006_rewrite_keeps_list_marker():
 
 
 # Q2-007: the source scan walks into node_modules before filtering it out
-@BUG
 def test_q2_007_source_scan_does_not_visit_excluded_folders(tmp_path, monkeypatch):
     (tmp_path / "a.txt").write_text("revenue 100")
     nm = tmp_path / "node_modules" / "x"
@@ -119,7 +116,6 @@ def test_q2_009_staged_non_ascii_names_do_not_collide(tmp_path, monkeypatch):
 
 
 # Q2-010: a growth rate or margin the user types is compared with a level in the file and reported as a conflicting figure
-@BUG
 @pytest.mark.parametrize("asked", ["Is revenue up 12% on last year?", "Show EBITDA margin of 20% on slide 3"])
 def test_q2_010_percent_is_not_compared_with_an_amount(asked):
     src = [("fin.csv", "Revenue,480\nEBITDA,96\nNet income 40.2")]
@@ -132,3 +128,45 @@ def test_q2_011_amounts_between_1900_and_2100_get_a_separator_like_their_neighbo
     from meshpool_harness.ui import previews as P
     col = [P._plain(x) for x in (1500, 1950, 2150)]
     assert all("," in c for c in col), col
+
+
+# Q2-005/006/010 follow-ups: real finance wording
+@pytest.mark.parametrize("asked", [
+    "Revenue grew 12% year on year", "EBITDA margin 20%", "revenue growth of 12 percent", "EBITDA at 8.5x",
+    "EV/EBITDA 8.5", "revenue per share 4.2", "EBITDA up 300 bps", "net income margin 8.4%", "revenue CAGR 11.5",
+    "EBITDA multiple of 9.5", "revenue of 480 million", "revenue EGP 480m", "revenue $0.48bn"])
+def test_finance_rates_multiples_and_scales_are_not_corrected(asked):
+    src = [("fin.csv", "Revenue,480\nEBITDA,96\nNet income 40.2\nEBITDA margin,20%")]
+    assert H.conflicts(asked, src) == []
+
+
+def test_a_real_amount_conflict_is_still_reported():
+    src = [("fin.csv", "Revenue,480\nEBITDA,96")]
+    cs = H.conflicts("Revenue is 520 this year, build the deck", src)
+    assert cs and cs[0]["sourced"] == "480"
+
+
+def test_negation_applies_only_to_its_own_clause():
+    assert H.unbacked_claims("Nothing I could not fix, and I verified against the 10-K.", [])
+    assert H.unbacked_claims("I have not yet been able to verify the 10-K.", []) == []
+    assert H.unbacked_claims("I did not check the 10-K.", []) == []
+    assert H.unbacked_claims("The totals were not verified against the 10-K.", []) == []
+
+
+def test_numbered_item_keeps_its_marker():
+    final = "Notes:\n1. I verified the totals against the 10-K.\n2. Deck saved."
+    out = H.rewrite_unbacked(final, H.unbacked_claims(final, []))
+    assert "Deck saved." in out and "I did not check" in out
+
+
+def test_source_scan_is_capped_and_cached(tmp_path):
+    for d in ("node_modules", ".venv", ".git", "venv"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "a.txt").write_text("revenue 1")
+    (tmp_path / "ok.txt").write_text("revenue 100")
+    H.new_turn()
+    assert [n for n, _ in H.source_texts(tmp_path, [], [])] == ["ok.txt"]
+    (tmp_path / "late.txt").write_text("revenue 7")
+    assert [n for n, _ in H.source_texts(tmp_path, [], [])] == ["ok.txt"]   # cached for the turn
+    H.new_turn()
+    assert len(H.source_texts(tmp_path, [], [])) == 2
