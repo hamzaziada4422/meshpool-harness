@@ -276,7 +276,9 @@ function renderSide() {
     if (open("recents")) html += list.length ? (by === "folder" ? codeGroupsHTML(list) : `<ul class="threads">${list.map(t => thHTML(t)).join("")}</ul>`)
       : `<div class="empty-side">${mine.length ? "Nothing matches." : "Sessions show up here, grouped by folder. Start one with New."}</div>`;
   } else {
-    const pjs = pinnedPj(), pinnedChats = mine.filter(t => t.pinned), rest = mine.filter(t => !t.pinned);
+    const pjs = pinnedPj(), inPj = new Set(pjs.map(p => p.id));
+    const underPj = t => !!t.project_id && inPj.has(t.project_id);   // shown under its pinned project: not again in Pinned or Recents
+    const pinnedChats = mine.filter(t => t.pinned && !underPj(t)), rest = mine.filter(t => !t.pinned && !underPj(t));
     if (pjs.length || pinnedChats.length) {
       html += secHead("pinned", "Pinned");
       // a project's row lists all its chats, Code sessions too: a question Auto turned into a Code session stays under it

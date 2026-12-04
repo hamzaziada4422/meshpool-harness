@@ -7,10 +7,10 @@
 /* ---------- composer: X-ray and incognito ---------- */
 const inc010 = () => !!(S.cur ? S.cur.view?.incognito : S.draft.incognito);
 window.cbar010 = function () {
-  const xr = `<button class="pill icon" id="xrayBtn" data-tip="Preview what the agent will see" data-tip-pos="above" aria-haspopup="dialog" aria-label="Preview what the agent will see">${ICON.eye}</button>`;
+  const xr = `<button class="pill icon" id="xrayBtn" data-tip="See what meshpool remembers and will use in this chat" data-tip-pos="above" aria-haspopup="dialog" aria-label="See what meshpool remembers and will use in this chat">${ICON.eye}</button>`;
   const ic = S.cur
-    ? (inc010() ? `<span class="pill incog-pill" tabindex="0" role="note" aria-label="Incognito: nothing from this chat is remembered" data-tip="Incognito: nothing from this chat is remembered" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
-    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: nothing is remembered" : "Incognito chat: nothing is remembered"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="Incognito chat">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
+    ? (inc010() ? `<span class="pill incog-pill" tabindex="0" role="note" aria-label="Incognito: meshpool does not remember anything from this chat" data-tip="Incognito: meshpool does not remember anything from this chat" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
+    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
   return xr + ic;
 };
 window.cbar010bind = function () {
