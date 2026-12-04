@@ -6912,6 +6912,7 @@ class Agent:
         not be traced. Nothing is added to a clean result. Never raises, never blocks."""
         try:
             from meshpool_harness.agent import honesty as CL
+            CL.new_turn()                                    # files made during the turn count: look at the folder again
             if (os.environ.get("MH_CLAIMS", "1") == "0" or getattr(self, "_is_grader", False)
                     or getattr(self, "_delegate_depth", 0) or not str(final or "").strip() or final.strip() == "(no reply)"):
                 return final
