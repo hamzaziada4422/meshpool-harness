@@ -255,7 +255,7 @@ def unbacked_claims(final: str, messages: list, root: Path | None = None) -> lis
             stem = f.group(1).strip().lower()
             if stem not in blob and Path(stem).stem not in blob:
                 out.append((s, f.group(1).strip()))
-        elif _DOCWORDS.search(what) or _DOCWORDS.search(s):
+        elif _DOCWORDS.search(what):
             readers = [n for n in names if _READ_TOOLS.search(n) or n in ("bash", "shell", "exec_command", "grep")]
             named = [w.lower() for w in re.findall(r"(?i)10-?[kq]|annual report|filing", what)]
             hit = bool(readers) and (not named or any(n.replace("-", "") in blob.replace("-", "") for n in named)
