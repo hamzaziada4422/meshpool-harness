@@ -254,25 +254,34 @@ _ITEM_COLS = ("id, grp, scope, category, subcategory, source, source_file, slide
               "presets, colors, fonts, w_in, h_in, area_pct, hash, file, thumb, tier")
 
 
+def _lit(origin: str) -> str:
+    """An origin name as a quoted SQL string. Only the two known origins are accepted: nothing else is ever built into
+    the query text."""
+    if origin not in (USER, BUILTIN):
+        raise ValueError("unknown library origin")
+    return "'" + origin + "'"
+
+
 def _items_sql(con) -> str:
     """All items: the original table plus ingested rows of every attached library, with labels and scores when
     present. Each row carries its "origin". An item of the built-in library with the id of one of the user's is hidden."""
     attached = {r[1] for r in con.execute("PRAGMA database_list")}
     o0 = getattr(con, "origins", (USER, BUILTIN))
-    parts = [(f"SELECT rowid AS rid, {_ITEM_COLS}, '{o0[0]}' AS origin FROM main.items", o0[0])]
+    u0, u1 = _lit(o0[0]), _lit(o0[1])
+    parts = [(f"SELECT rowid AS rid, {_ITEM_COLS}, {u0} AS origin FROM main.items", o0[0])]
     labs = []
     if "lab" in attached:
-        parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, '{o0[0]}' AS origin FROM lab.ingested", o0[0]))
+        parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, {u0} AS origin FROM lab.ingested", o0[0]))
         labs.append("lab")
     if "bi_main" in attached:
-        parts.append((f"SELECT rowid AS rid, {_ITEM_COLS}, '{o0[1]}' AS origin FROM bi_main.items", o0[1]))
+        parts.append((f"SELECT rowid AS rid, {_ITEM_COLS}, {u1} AS origin FROM bi_main.items", o0[1]))
     if "bi" in attached:
-        parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, '{o0[1]}' AS origin FROM bi.ingested", o0[1]))
+        parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, {u1} AS origin FROM bi.ingested", o0[1]))
         labs.append("bi")
     base = " UNION ALL ".join(p for p, _ in parts)
     if len({o for _, o in parts}) > 1:                       # both libraries: the user's copy of an id wins
-        base = (f"SELECT * FROM ({base}) x WHERE x.origin = '{o0[0]}' OR x.id NOT IN "
-                f"(SELECT id FROM ({base}) WHERE origin = '{o0[0]}')")
+        base = (f"SELECT * FROM ({base}) x WHERE x.origin = {u0} OR x.id NOT IN "
+                f"(SELECT id FROM ({base}) WHERE origin = {u0})")
     if not labs:
         return (f"SELECT b.*, b.category AS cat, NULL AS quality, NULL AS usable, NULL AS descr, NULL AS style, "
                 f"NULL AS score, NULL AS golden FROM ({base}) b")
@@ -446,10 +455,15 @@ def similar(item_id: str, k: int = 5, include_uploads: bool = False) -> list[tup
     """The k items that look most like item_id (features computed on demand), as (id, similarity 0..1)."""
     if not available():
         return []
-    build_features()                                   # once per library: later calls only add new items
-    con = connect(write=True)
+    build_features()                                   # once per library: later calls only add new items (a no-op
+    con = connect()                                    # with only the built-in library: nothing is written then)
+    if con is None:
+        return []
     try:
-        me = con.execute("SELECT dhash, vec FROM lab.features WHERE id = ?", (item_id,)).fetchone()
+        try:
+            me = con.execute("SELECT dhash, vec FROM lab.features WHERE id = ?", (item_id,)).fetchone()
+        except sqlite3.Error:                          # no features table to read
+            return []
         if not me:
             return []
         mv, md = json.loads(me["vec"]), int(me["dhash"], 16)
@@ -582,6 +596,10 @@ def build_golden(min_quality: int = 4, max_items: int = 600, dup_hamming: int = 
         return []
     con = connect(write=True)
     r = root()
+    if con is None or r is None:                       # only the built-in library: it is read-only, no golden set to write
+        if con is not None:
+            con.close()
+        return []
     try:
         rows = [dict(x) for x in con.execute(
             f"SELECT * FROM ({_items_sql(con)}) WHERE grp != ? AND quality >= ? AND usable = 1 "
@@ -637,6 +655,10 @@ def audit() -> str:
         return "knowledge base off"
     con = connect(write=True)
     r = root()
+    if con is None or r is None:                       # only the built-in library: nothing of the user's to report on
+        if con is not None:
+            con.close()
+        return "There is no slide library of your own yet, so there is nothing to report."
     try:
         rows = [dict(x) for x in con.execute(f"SELECT * FROM ({_items_sql(con)}) WHERE grp != ?", (UPLOADS,))]
     finally:

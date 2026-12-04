@@ -1502,7 +1502,7 @@ TOOLS = {
                   ["request"]),
     "make_spreadsheet": (make_spreadsheet, "Build a new .xlsx with live formulas (model, budget, tracker). Not for "
                          "changing a file that exists: use edit_office_file. 2 to 6 minutes.",
-                         {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}}, ["request"]),
+                         {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. model.xlsx"}}, ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx. Saved as `filename` in the project folder. `brand`: "

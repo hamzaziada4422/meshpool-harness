@@ -68,6 +68,11 @@ def exists() -> bool:
     return (root() / "library" / "components.db").is_file()
 
 
+def has_icons() -> bool:
+    """True when any library can give icons: the user's own or the built-in one (read-only)."""
+    return bool(kb.roots())
+
+
 def _rdb(r: Path) -> sqlite3.Connection | None:
     """labels.sqlite of a library, read-only (works for the built-in library, which is never written), or None."""
     lab = r / "library" / "labels.sqlite"
@@ -513,7 +518,9 @@ def _icon_rows() -> list[dict]:
 
 def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
     """The library icon for a meaning, or None. An icon matches when every word of its name is among the meaning's
-    words (and those of the built-in icon it maps to, in `extra`); the most words matched wins."""
+    words (and those of the built-in icon it maps to, in `extra`); the most words matched wins. When no name matches,
+    an icon whose name words and tags carry the meaning's own words matches, most words in common first (a tag word
+    that many icons share, such as a folder name, does not count). An exact name match always comes first."""
     if os.environ.get("MH_LIBRARY_ICONS", "1") == "0" or not kb.roots():
         return None
     q = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + [w for e in extra or [] for w in _words(e)]}
@@ -524,7 +531,24 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
         ws = row["words"].split()
         if ws and set(ws) <= q and len(ws) > best_k:
             best, best_k = row, len(ws)
-    return best
+    if best is not None:
+        return best
+    own = {_stem(w) for w in _words(str(key or "").replace("-", " "))}
+    if not own:
+        return None
+    rows = _icon_rows()
+    tagw = [{_stem(w) for t in (r["tags"] or "").split() for w in _words(t)} for r in rows]
+    freq: dict = {}
+    for tw in tagw:
+        for w in tw:
+            freq[w] = freq.get(w, 0) + 1
+    top, top_k = None, 0
+    for row, tw in zip(rows, tagw):
+        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 3}
+        k = len(own & have)
+        if k > top_k:
+            top, top_k = row, k
+    return top
 
 
 def icon_svg(key: str, extra: list[str] | None = None) -> str | None:

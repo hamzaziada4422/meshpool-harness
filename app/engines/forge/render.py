@@ -16,7 +16,9 @@ from __future__ import annotations
 import json
 import os
 import re
-from functools import lru_cache
+import tempfile
+import threading
+from functools import lru_cache, wraps
 from pathlib import Path
 
 from pptx import Presentation
@@ -397,7 +399,24 @@ def icon_name(key: str | None) -> str:
         hits = [n for n in names if n == w or n.startswith(w + "-")]
         if hits:
             return min(hits, key=len)
-    return "circle-dot"
+    return _searched_icon(k) or "circle-dot"
+
+
+@lru_cache(maxsize=512)
+def _searched_icon(k: str) -> str | None:
+    """The Lucide icon the icon search finds for a meaning (its synonyms and phrases: "bank" gives landmark), when
+    the match is a real one (a name word or a synonym of it, not a stray category hit) and the icon is bundled."""
+    if not k:
+        return None
+    try:
+        from engines import icons as IC
+        names = set(_icon_names())
+        for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
+            if r["score"] >= 3.0 and r["name"] in names:
+                return r["name"]
+    except Exception:                                      # noqa: BLE001 - no search: the plain fallback icon
+        pass
+    return None
 
 
 @lru_cache(maxsize=256)
@@ -486,9 +505,14 @@ def _set_png(name: str, hexcolor: str, icon_set: str) -> str | None:
         return None
     out = _icon_cache() / f"{icon_set}-{name}-{hexcolor}.png"
     if not out.exists():
-        tmp = out.with_suffix(".tmp.png")
-        tmp.write_bytes(png_bytes(svg.decode("utf-8"), hexcolor, 192))
-        tmp.replace(out)
+        fd, tmp_name = tempfile.mkstemp(prefix=out.stem + ".", suffix=".tmp", dir=str(out.parent))   # own file per call
+        tmp = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(png_bytes(svg.decode("utf-8"), hexcolor, 192))
+            os.replace(tmp, out)
+        finally:
+            tmp.unlink(missing_ok=True)
     return str(out)
 
 
@@ -549,7 +573,7 @@ def _library_icon(key) -> str | None:
     None. Only the meaning goes into the deck (alt text icon:library:<meaning>), never the icon's file or name."""
     try:
         from . import library as LIB
-        if not LIB.exists():
+        if not LIB.has_icons():                           # the user's library or the built-in one
             return None
         lucide = icon_name(key)
         from engines import icons as IC
@@ -577,6 +601,7 @@ def _one_icon_source(sl) -> int:
                         slot.get(c.get("val") if c is not None else "", TC.ACCENT_1), d.split(":", 2)[2], sh.name,
                         icon_set="lucide")
         if new is not None:
+            new._element.find(".//" + qn("p:cNvPr")).set("descr", f"icon:lucide:{key}:{d.split(':', 2)[2]}")  # as a default deck
             el.addprevious(new._element)
             el.getparent().remove(el)
     return len(lib)
@@ -4882,6 +4907,20 @@ def apply_rtl(prs) -> int:
     return n
 
 
+_RENDER_LOCK = threading.RLock()     # render() sets module-level state (BRAND, T, FACE, ICON_SET ...): one deck at a time
+
+
+def _one_deck_at_a_time(fn):
+    """Hold _RENDER_LOCK for the whole of the call: two decks built in two threads run one after the other, so one
+    deck's brand, fonts, density and icon set never leak into the other."""
+    @wraps(fn)
+    def run(*a, **k):
+        with _RENDER_LOCK:
+            return fn(*a, **k)
+    return run
+
+
+@_one_deck_at_a_time
 def render(slides: list[dict], out_path: str, template: str | None = None, fix_labels: bool = True,
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
