@@ -37,9 +37,23 @@ KEYWORDS = re.compile(r"(?i)^\s*(?:keywords?|tags?)\s*:")
 KINDS = {"funnel": (("pyramid_funnel",), r"funnel"),
          "pyramid": (("pyramid_funnel",), r"pyramid|layer|stack"),
          "cycle": (("cycle", "process_flow"), r"cycl|circ|loop|flywheel"),
-         "process": (("process_flow", "timeline_roadmap"), r"process|step|phase|stage|flow|chevron")}
+         "process": (("process_flow", "timeline_roadmap"), r"process|step|phase|stage|flow|chevron"),
+         # Text-only structures. A gantt (bars sit on dates) and a table (figures, alignment, a source per cell) are NOT
+         # here on purpose: a layout fills words, never positions or numbers, so a library gantt would keep the
+         # template's bars and a library table would lose the engine's own number formatting and checks.
+         "timeline": (("timeline_roadmap",), r"timeline|roadmap|milestone|history|year|phase|stage|step|plan"),
+         "matrix": (("matrix_framework",), r"matrix|swot|quadrant|block|2x2|framework|area"),
+         "venn": (("venn_overlap",), r"venn|intersect|overlap|common|aspect|values|circle"),
+         "agenda": (("agenda_toc",), r"agenda|contents|schedule|toc")}
+# library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked
+DENY: set = set()
+# how many sets, sections or points a kind takes: the library holds layouts of those sizes only
+SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7)}
+DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
+                   r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
+MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b")
 CONTENT_KEYS = ("stages", "levels", "steps", "parts", "layout", "look", "center", "hub", "spokes", "chart", "table",
-                "blocks", "takeaway", "bullets")
+                "blocks", "takeaway", "bullets", "sets", "overlap", "sections")
 _STRUCT: dict = {}
 TRIAL: dict = {"depth": 0}             # libcheck draws slides alone to measure them: no library step inside those
 LAST: list = []                        # (slide title, item, why it lost) of the last deck: what prefer decided
@@ -71,6 +85,14 @@ def units_of(s: dict):
                         "value": _t(it.get("value")) if it.get("value") not in (None, "") else "",
                         "body": _t(it.get(body) or it.get("detail")), "prov": it.get("prov")})
         return out
+    if a == "venn" and not s.get("fixed"):                 # the sets and what they share, in this order
+        sets = items(s.get("sets"), "title", "text")
+        ov = s.get("overlap")
+        if isinstance(ov, dict) and (_t(ov.get("title")) or _t(ov.get("text"))):
+            sets += items([ov], "title", "text")
+        return "venn", sets, side
+    if a == "agenda" and not s.get("current"):             # a tracker (a section is current) stays the native slide
+        return "agenda", items(s.get("sections"), "title", "detail"), side
     if a == "funnel":
         return "funnel", items(s.get("stages"), "label", "text"), side
     if a == "pyramid":
@@ -88,7 +110,18 @@ def units_of(s: dict):
                         "bullets": rest[0].get("bullets") or []}
             else:
                 side = {"takeaway": None, "bullets": []}
-            return "process", items(proc[0].get("steps"), "title", "text"), side
+            steps = items(proc[0].get("steps"), "title", "text")
+            dated = bool(steps) and all(DATEY.match(u["head"] or "") for u in steps)
+            return ("timeline" if dated else "process"), steps, side
+        quad = [p for p in parts if p.get("type") in ("text", "callout")]
+        if len(parts) == 4 and len(quad) == 4 and MATRIX_WORDS.search(
+                " ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
+            cells = []
+            for p_ in quad:
+                bl = [_t(b) for b in p_.get("bullets") or []]
+                cells.append({"head": _t(p_.get("lead") or p_.get("title")), "value": "",
+                              "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov")})
+            return "matrix", cells, side
     return None
 
 
@@ -154,7 +187,8 @@ def structure(item_id: str) -> dict | None:
         else:
             x0, y0 = min(r[0] for r in rects), min(r[1] for r in rects)
             x1, y1 = max(r[0] + r[2] for r in rects), max(r[1] + r[3] for r in rects)
-            res = {"W": W, "H": H, "slots": slots, "series": _series(slots), "bbox": (x0, y0, x1 - x0, y1 - y0),
+            ser = _series(slots)
+            res = {"W": W, "H": H, "slots": slots, "series": ser + _grids(ser), "bbox": (x0, y0, x1 - x0, y1 - y0),
                    "inked": inked, "pictures": pics}
     except Exception:                                      # noqa: BLE001 - a layout that cannot be read is not used
         res = None
@@ -219,12 +253,33 @@ def _series(slots: list[dict]) -> list[dict]:
     return out
 
 
+def _grids(series: list[dict]) -> list[dict]:
+    """Rows of the same size and length stacked in a block (a 2x2 or 2x3 matrix: two rows of two) read as one series
+    in reading order, so a matrix's four quadrants take four items: [{"orient": "grid", "members"}]."""
+    rows = [s_ for s_ in series if s_["orient"] == "row" and len(s_["members"]) in (2, 3)]
+    out = []
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            ma, mb = a["members"], b["members"]
+            if len(ma) != len(mb) or {x["k"] for x in ma} & {x["k"] for x in mb}:
+                continue
+            if abs(ma[0]["size"] - mb[0]["size"]) > 1.5 or mb[0]["y"] <= ma[0]["y"] + 0.5 * ma[0]["h"]:
+                continue
+            if all(abs(x["x"] - y["x"]) <= 0.13 * EMU for x, y in zip(ma, mb)):
+                out.append({"orient": "grid", "members": ma + mb})
+    return out
+
+
 def _aligned(a: dict, b: dict) -> bool:
     """Two series of one orientation whose i-th members belong to the same unit."""
     if a["orient"] != b["orient"] or len(a["members"]) != len(b["members"]):
         return False
     if {x["k"] for x in a["members"]} & {x["k"] for x in b["members"]}:
         return False
+    if a["orient"] == "grid":                               # each member sits in the same cell as its partner
+        return all(abs((p["x"] + p["w"] / 2) - (q["x"] + q["w"] / 2)) <= 0.5 * max(p["w"], q["w"]) and
+                   abs((p["y"] + p["h"] / 2) - (q["y"] + q["h"] / 2)) <= 0.5 * max(p["h"], q["h"])
+                   for p, q in zip(a["members"], b["members"]))
     c = (lambda s_: s_["x"] + s_["w"] / 2) if a["orient"] == "row" else (lambda s_: s_["y"] + s_["h"] / 2)
     ca, cb = [c(x) for x in a["members"]], [c(x) for x in b["members"]]
     pitch = (ca[-1] - ca[0]) / max(1, len(ca) - 1) or EMU
@@ -244,7 +299,7 @@ def _numbered(template: str, i: int) -> str:
     return template[:m.start()] + str(i).zfill(len(d)) + template[m.end():]
 
 
-def fit(item_id: str, units: list[dict], box: tuple) -> dict | None:
+def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict | None:
     """How these units fill the layout inside box (x, y, w, h inches): {"slots": {k: {"text", "prov"}}, "unused":
     n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit)."""
     st = structure(item_id)
@@ -252,7 +307,7 @@ def fit(item_id: str, units: list[dict], box: tuple) -> dict | None:
         return None
     n = len(units)
     fams = []
-    cand = [s_ for s_ in st["series"] if len(s_["members"]) == n]
+    cand = [s_ for s_ in st["series"] if len(s_["members"]) == n and (s_["orient"] == "grid") == grid]   # a matrix reads in blocks
     for s_ in cand:
         fam = [s_] + [t for t in cand if t is not s_ and _aligned(s_, t)]
         fams.append(fam)
@@ -380,7 +435,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     if not got:
         return None
     kind, units, side = got
-    if not 2 <= len(units) <= 8 or not all(u["head"] or u["body"] for u in units):
+    lo, hi = SIZES.get(kind, (2, 8))
+    if not lo <= len(units) <= hi or not all(u["head"] or u["body"] for u in units):
         return None
     cats, pat = KINDS[kind]
     tk = side.get("takeaway")
@@ -391,7 +447,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     for cat in cats:
         for it in kb.search(category=cat, scope="full_slide", limit=400):
             iid = it["id"]
-            if iid in seen or (used and iid in used):
+            if iid in seen or iid in DENY or (used and iid in used):
                 continue
             seen.add(iid)
             if it.get("usable") == 0 or (it.get("quality") is not None and it["quality"] <= 2):
@@ -400,7 +456,7 @@ def choose(s: dict, used: set | None = None) -> dict | None:
             if not re.search(pat, blob.replace("_", " ")):
                 continue
             for below in ((False, True) if has_side else (False,)):
-                f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")))
+                f = fit(iid, units, _boxes(has_side, below, tk, side.get("bullets")), kind == "matrix")
                 if not f:
                     continue
                 if has_side and not below and f["aspect"] > 2.1:
