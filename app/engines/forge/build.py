@@ -111,6 +111,12 @@ renderer applies a strict consulting design; you only fill fields.
   "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
   "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns). "style": "focus" draws one accent
   series on grey context with 14 pt labels. Use only annotations the title needs: one or two per chart.
+  The engine adds the obvious ones itself from the data and your takeaway (the largest bridge step, the categories
+  the title names, a CAGR arrow, a gap between two bars, the average of the others); you only write the words:
+  "callout": {"text": the so-what in at most 12 words, "category": the one it points at}, placed in clear space.
+  Also: diverging_bar (signed gaps against a reference), histogram ("values": 8 or more raw numbers, optional
+  "bins"), dot_plot (where items sit on a scale, 2-3 series are the points), box_summary ("stats": [{min, q1,
+  median, q3, max}] per category). "auto": false switches the engine's own annotations off.
 - benchmark: companies (or deals) compared on 1-3 metrics: {"benchmark": {"companies": [...], "panels": [{"title":
   "EV / EBITDA (x)", "unit": "x" | "%", "values": [one per company, null = not meaningful], "median", "p25",
   "p75"}], "highlight": [index of the subject company], "logos": optional {company: image path}}, "takeaway",
