@@ -2252,11 +2252,18 @@ function questionCard(ev, add) {
         <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="Something else" aria-label="Your own answer to: ${esc(q.question)}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
       </div></fieldset>`;
   }).join("");
-  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span><button type="button" class="btn primary qsend">${many ? "Send answers" : "Continue"}</button></div></div>`, "qcard");
+  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span>${many ? `<button type="button" class="linkbtn qback" hidden>Back</button>` : ""}<button type="button" class="btn primary qsend">${many ? "Next" : "Continue"}</button></div></div>`, "qcard");
   d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", "A question from the agent"); d.dataset.n = qs.length;
+  // several questions come one at a time: the next shows when this one is answered, and the last one sends (owner: simple)
+  let step = 0;
+  const fss = $$(".qq", d);
+  const show = n => {
+    step = Math.max(0, Math.min(fss.length - 1, n));
+    if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = step === fss.length - 1 ? "Send answers" : "Next"; }
+  };
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });
-    const ok = $$(".qq", d).every(fs => $$(".qopt[aria-checked=true]", fs).length);
+    const ok = (many ? [fss[step]] : fss).every(fs => $$(".qopt[aria-checked=true]", fs).length) && (!many || step < fss.length - 1 || fss.every(fs => $$(".qopt[aria-checked=true]", fs).length));
     $(".qsend", d).disabled = !ok || d.classList.contains("sent");
   };
   const pick = (fs, row) => {
@@ -2265,9 +2272,11 @@ function questionCard(ev, add) {
     const on = multi ? row.getAttribute("aria-checked") !== "true" : true;
     if (!multi) { rows.forEach(x => x.setAttribute("aria-checked", "false")); inp.value = ""; }
     row.setAttribute("aria-checked", on ? "true" : "false"); sync();
+    if (many && !multi && step < fss.length - 1) setTimeout(() => { if (!d.classList.contains("sent")) { show(step + 1); sync(); } }, 180);   // one click answers and moves on
   };
   const submit = async () => {
     if ($(".qsend", d).disabled) return;
+    if (many && step < fss.length - 1) { show(step + 1); sync(); return; }
     const answers = $$(".qq", d).map(fs => ({selected: $$(".qopt[data-l][aria-checked=true]", fs).map(b => b.dataset.l), other: $("input", fs).value.trim()}));
     d.classList.add("sent"); $$("button, input", d).forEach(x => x.disabled = true);
     try { await post(`/api/agent/${S.cur.id}/reply`, {question_id: ev.id, answers}); clearTimeout(S.cur.pollT); poll(); $("#input")?.focus({preventScroll: true}); }
@@ -2281,6 +2290,9 @@ function questionCard(ev, add) {
     inp.oninput = () => { if (!multi && inp.value.trim()) $$(".qopt[data-l]", fs).forEach(x => x.setAttribute("aria-checked", "false")); sync(); };
   });
   $(".qsend", d).onclick = submit;
+  if (many) $(".qback", d).onclick = () => { show(step - 1); sync(); };
+  d._step = () => step;
+  show(0);
   d.addEventListener("keydown", e => qKeys(e, d));
   sync();
   if (!ev.timeout_s) $$("button, input", d).forEach(x => x.disabled = true);   // answered at once (no one to ask)
@@ -2290,7 +2302,7 @@ function questionCard(ev, add) {
 // Keys for the open question: inside the card, and from an empty message box so the reader never has to reach for the mouse.
 function qKeys(e, d) {
   if (d.classList.contains("done") || d.classList.contains("sent") || e.isComposing || e.altKey) return;
-  const inInput = e.target.tagName === "INPUT", fs = e.target.closest?.(".qq") || $(".qq", d);
+  const inInput = e.target.tagName === "INPUT", fs = e.target.closest?.(".qq") || $(".qq:not([hidden])", d) || $(".qq", d);
   const rows = $$(".qopt[data-l], .qother input", fs), k = e.key;
   if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); const i = rows.indexOf(e.target.closest(".qopt")?.matches(".qother") ? $("input", e.target.closest(".qopt")) : e.target); rows[(i < 0 ? (k === "ArrowDown" ? 0 : rows.length - 1) : (i + (k === "ArrowDown" ? 1 : -1) + rows.length) % rows.length)]?.focus(); return; }
   if (/^[1-9]$/.test(k) && !inInput && !e.metaKey && !e.ctrlKey) { const r = rows[+k - 1]; if (r) { e.preventDefault(); if (r.tagName === "INPUT") r.focus(); else { d._pick(fs, r); r.focus(); } } return; }
