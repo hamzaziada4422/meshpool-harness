@@ -212,5 +212,5 @@ def screen(command: str) -> str:
         what = _url_online(text)[:40]
     if not what:
         return ""
-    return (f"[meshpool] The internet is off for this chat, and this computer cannot cut a command off the network, "
-            f"so meshpool did not run this command ({what} goes online). Turn the internet on to run it.")
+    return (f"[meshpool] The internet is off for this chat, so meshpool did not run this step: it goes online "
+            f"({what}). Turn the internet on for this chat, then ask again.")

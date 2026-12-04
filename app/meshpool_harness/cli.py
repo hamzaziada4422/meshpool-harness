@@ -451,6 +451,9 @@ def main(argv=None):
     traceback (F-10); MH_DEBUG=1 keeps the traceback. Ctrl+C and sys.exit pass through."""
     from meshpool_harness.core import http as _mhttp
     _mhttp.use_system_trust()                   # first: the system's certificates (a company proxy's) for all HTTPS
+    if os.name == "nt":
+        from meshpool_harness import winproxy
+        winproxy.apply()                        # the company proxy Windows finds by script or discovery (Windows only)
     from meshpool_harness.core.tools import exit_cleanly_on_sigterm
     exit_cleanly_on_sigterm()                   # the console script enters here, not through __main__
     try:

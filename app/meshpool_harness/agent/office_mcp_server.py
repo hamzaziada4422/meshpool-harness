@@ -388,8 +388,25 @@ def _pdf_font(text: str) -> tuple[str, str]:
     return "Helvetica", "Helvetica-Bold"
 
 
-def _free(p: Path) -> Path:
+WIN_PATH_LIMIT = 240                 # Windows stops at 260 characters unless the company turned long paths on (admin only)
+
+
+def _fit(p: Path, limit: int | None = None) -> Path:
+    """On Windows a path past about 240 characters would fail to save (a deep OneDrive folder and a long Arabic title);
+    the file's name is shortened so the whole path fits, with room for " (99)". Other systems: unchanged."""
+    limit = (WIN_PATH_LIMIT if os.name == "nt" else 0) if limit is None else limit
+    full = str(p)
+    if not limit or len(full) <= limit:
+        return p
+    room = limit - (len(full) - len(p.stem)) - 5
+    if room < 12:
+        return p                          # the folder alone is too deep: shortening the name cannot help
+    return p.with_name(p.stem[:room].rstrip(" .") + p.suffix)
+
+
+def _free(p: Path, limit: int | None = None) -> Path:
     """p, or "name (2).ext" if p exists: a second document of the same name never replaces the first."""
+    p = _fit(p, limit)
     stem, suf, i = p.stem, p.suffix, 2
     while p.exists():
         p = p.with_name(f"{stem} ({i}){suf}")

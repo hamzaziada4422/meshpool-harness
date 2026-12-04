@@ -677,6 +677,13 @@ def expand_path(p: str) -> str:
 _BG_ALL: set = set()
 
 
+def _confine(p) -> None:
+    """Windows: put a just-started command in a Job Object with a memory ceiling (winjob.py). Nothing elsewhere."""
+    if os.name == "nt":
+        from meshpool_harness import winjob
+        winjob.confine(p)
+
+
 def _kill_tree(p) -> None:
     """End a process and everything it started."""
     import signal
@@ -2032,6 +2039,7 @@ class Workspace:
         p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL, text=True, errors="replace", encoding=encoding, **kw)
         _BG_ALL.add(p)                                   # killed at exit too if this process ends mid-command
+        _confine(p)                                      # Windows: a memory ceiling for this command and its children
         box: dict = {}
         bufs = {"out": _Capped(), "err": _Capped()}
         cid, live = getattr(_LIVE, "cid", ""), self.on_output
@@ -2314,7 +2322,7 @@ class Workspace:
             else:
                 args = [bash, "-c", fix_nul_redirect(command)]
         elif os.name == "nt":
-            args, shell = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+            args, shell = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
                            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command], False
         else:
             args, shell = command, True
@@ -2324,6 +2332,7 @@ class Workspace:
                              stdin=subprocess.DEVNULL, text=True, errors="replace",
                              encoding="utf-8" if os.name == "nt" else None, **kw)
         _BG_ALL.add(p)
+        _confine(p)
         n = self.__dict__["_bg_n"] = self.__dict__.get("_bg_n", 0) + 1
         bid = f"bg{n}"
         entry = {"p": p, "command": command.strip(), "name": (name or "").strip()[:40], "text": [], "size": 0,

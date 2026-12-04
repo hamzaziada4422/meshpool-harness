@@ -27,6 +27,13 @@ def install(popen=None, name: str | None = None) -> bool:
         fl = kw.get("creationflags", 0) or 0
         if not fl & (_CREATE_NEW_CONSOLE | _DETACHED_PROCESS):
             kw["creationflags"] = fl | CREATE_NO_WINDOW
+        elif fl & _DETACHED_PROCESS:                    # meant to outlive the app (the updater's installer): leave its job
+            from meshpool_harness import winjob
+            if winjob.breakaway_ok() and not fl & winjob.CREATE_BREAKAWAY_FROM_JOB:
+                try:
+                    return orig(self, *a, **{**kw, "creationflags": fl | winjob.CREATE_BREAKAWAY_FROM_JOB})
+                except OSError:                         # the job may not allow it after all: start it inside the job
+                    pass
         orig(self, *a, **kw)
 
     init._mh_nowindow = True
