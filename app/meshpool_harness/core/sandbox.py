@@ -160,6 +160,15 @@ def unavailable_notice(platform: str | None = None, which=None, os_release: str 
     return why + _ASKS + fix
 
 
+PLAIN_NOTICE = "meshpool will ask before it runs steps on your computer."
+
+
+def unavailable_parts(platform: str | None = None, which=None, os_release: str | None = None) -> tuple:
+    """(what the chat shows, the technical detail behind a "Details" toggle): the plain sentence a non-technical person
+    reads, and the full notice (why, and the install command where there is one) for support."""
+    return PLAIN_NOTICE, unavailable_notice(platform, which, os_release)
+
+
 _GIT_DIRS: dict = {}                 # root -> (what the answer depends on, the answer): one git process per folder
 
 

@@ -4658,7 +4658,8 @@ class Agent:
         if not self.title:
             # the first line (with the next one when it is only "Hi!"), never cut inside a word: a path cut at 80
             # characters made the title name a different folder
-            ln = [x.strip() for x in text.strip().splitlines() if x.strip()]
+            shown = str(text).split("\n\n\u200b")[0].replace("\u200b", "")   # never the hidden notes (date, [meshpool])
+            ln = [x.strip() for x in shown.strip().splitlines() if x.strip()]
             hi = len(ln) > 1 and re.fullmatch(r"(?i)(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening))\b"
                                               r"[\w ]{0,20}[!.,]*", ln[0])
             first = " ".join(ln[:2]) if hi else (ln[0] if ln else "")
@@ -8037,7 +8038,8 @@ class Agent:
         _NOTICED.add("no-sandbox")
         try:
             from meshpool_harness.core import sandbox as SBX
-            self.emit({"type": "status", "text": SBX.unavailable_notice()})
+            plain, more = SBX.unavailable_parts()
+            self.emit({"type": "status", "text": plain, "detail": more})
         except Exception:  # noqa: BLE001 - a notice never blocks the question
             pass
 

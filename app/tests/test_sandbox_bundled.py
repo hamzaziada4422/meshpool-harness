@@ -127,8 +127,10 @@ def test_linux_without_a_sandbox_asks_as_windows_does_and_says_why_once_in_the_c
         got = [a._permit("bash", {"command": c})[0] for c in ORDINARY + RISKY]
         seen[plat] = (got, list(asked))
         if plat == "linux":
-            notes = [e["text"] for e in said if e.get("type") == "status"]
-            assert len(notes) == 1 and "sudo apt install bubblewrap" in notes[0] and "Meshpool" not in notes[0], said
+            notes = [e for e in said if e.get("type") == "status"]
+            assert len(notes) == 1 and "Meshpool" not in notes[0]["text"], said
+            assert notes[0]["text"] == "meshpool will ask before it runs steps on your computer."   # plain: no command here
+            assert "sudo apt install bubblewrap" in notes[0]["detail"], said                         # behind Details
     assert seen["linux"] == seen["win32"]
     got, asked = seen["linux"]
     # one question for ordinary work, then every risky step asks

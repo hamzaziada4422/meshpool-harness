@@ -366,7 +366,7 @@ const S = {
   collapsed: new Set(store("collapsed") || []),
 };
 // What a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODES = {ask: ["Ask", "Works in this folder on its own where the computer can sandbox commands (Undo keeps every change); without a sandbox it asks first. Always asks before deleting, using the internet, installing software or going outside the folder."], edits: ["Accept edits", "File edits in this folder and local git commits never ask, sandbox or not. Commands follow the same rules as Ask."], auto: ["Full access", "Works on its own until the task is done. It stops only to ask you a question, or before deleting something Undo and git cannot bring back."]};
+const MODES = {ask: ["Asks before changes", "Works in your folder. Checks with you before it deletes files, goes online or installs anything."], edits: ["Edits files freely", "Changes files in your folder without asking. Still checks before anything riskier."], auto: ["Works on its own", "Keeps going until the task is done. Stops only to ask you a question, or before a delete it cannot undo."]};
 // Earlier spellings of the three levels still read as these three.
 const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto"};
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
@@ -680,7 +680,7 @@ function cfg() { // the settings that apply to the next message: the open thread
 }
 // S4: the whole home folder as a chat's folder together with Full access lets meshpool change or delete any of the
 // user's files without asking. Both together get a warning: next to the message box and in Settings, Permissions.
-const HOME_FULL_WARN = "Full access on your whole home folder: meshpool can change or delete any of your files without asking.";
+const HOME_FULL_WARN = "meshpool is set to work on its own in your whole home folder: it can change or delete any of your files without asking.";
 const samePath = (a, b) => !!a && !!b && String(a).replace(/[\\/]+$/, "").toLowerCase() === String(b).replace(/[\\/]+$/, "").toLowerCase();
 // homeScoped(root): that folder is the home folder. homeScoped(): the home folder is one of the folders meshpool works in.
 function homeScoped(root) { const h = S.settings?.user_home; return root === undefined ? (S.projects || []).some(p => samePath(p.path, h)) : samePath(root, h); }
@@ -961,7 +961,7 @@ function menuFromInput() {
 /* @ in the composer: pick a file in this chat's folder; it is attached when the message is sent (@path). */
 let MENTION_T = null, MENTION_Q = null;
 function mentionPop(inp, v, pos, q) {
-  const root = S.cur?.view?.workdir || S.draft.project || "";
+  const root = S.cur?.view?.workdir || S.draft.project || (S.draft.pid && (S.pj || []).find(p => p.id === S.draft.pid)?.link?.path) || "";   // a new chat in a project: the project's folder
   if (!root) { if ($("#pop.inline")) closePop(); return; }
   clearTimeout(MENTION_T); MENTION_Q = q;
   MENTION_T = setTimeout(async () => {

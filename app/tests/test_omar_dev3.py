@@ -105,7 +105,7 @@ def test_4_a_stash_round_trip_after_a_passing_test_run_keeps_the_receipt_verifie
 
 
 # ---------------------------------------------------------------------------------------- 7: one text per mode
-def test_7_the_web_and_the_terminal_describe_each_mode_in_the_same_words():
+def test_7_the_web_and_the_terminal_describe_each_mode_in_plain_words():
     import re
 
     from meshpool_harness import config as C
@@ -113,8 +113,9 @@ def test_7_the_web_and_the_terminal_describe_each_mode_in_the_same_words():
     line = next(x for x in js.splitlines() if x.startswith("const MODES = "))
     web = re.findall(r'(\w+): \["([^"]+)", "([^"]+)"\]', line)
     assert [w[0] for w in web] == ["ask", "edits", "auto"]
-    for key, name, text in web:
-        assert (name, text) == C.MODE_INFO[key], key
+    for key, name, text in web:                 # the web says it in plain words (shorter, no jargon); the terminal keeps its own
+        assert name and text and not re.search(r"sandbox|git|commit|token", name + text, re.I), key
+        assert key in C.MODE_INFO, key
     helptext = next(f[3] for f in C.FIELDS if f[0] == "MH_AGENT_PERMISSIONS")
     assert all(C.MODE_INFO[k][1] in helptext for k in C.MODE_INFO)
 
