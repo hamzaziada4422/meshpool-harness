@@ -698,14 +698,15 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
         date = f"{d.day} {d.strftime('%B %Y')}"
     deck = Deck(prs, cat, r, date)
     queue = [s for s in slides if isinstance(s, dict)]
-    for s in queue:                                          # a divider's tracker text needs the section title first
-        pass
+    prov: dict = {}
     while queue:
         s = queue.pop(0)
         try:
             deck.add(s, queue)
         except Exception as e:                               # noqa: BLE001 - one bad slide must not lose the deck
             deck.errors.append(f"slide {deck.n}: could not be built ({type(e).__name__}: {e})")
+            continue
+        _track(prov, deck.n, s)
     try:
         from .docmeta import set_core
         first = next((s0 for s0 in slides if isinstance(s0, dict) and s0.get("title")), {})
@@ -713,6 +714,38 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
     except Exception as e:  # noqa: BLE001
         deck.errors.append(f"document properties skipped: {type(e).__name__}")
     prs.save(out_path)
-    prov = str(Path(out_path).with_suffix("")) + ".provenance.json"
-    Path(prov).write_text(json.dumps({"slides": {}}, indent=1))
-    return {"slides": deck.n, "errors": deck.errors, "provenance": prov, "design": {}, "remarks": deck.remarks}
+    prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
+    Path(prov_path).write_text(json.dumps({"slides": prov}, indent=1))
+    return {"slides": deck.n, "errors": deck.errors, "provenance": prov_path, "design": {}, "remarks": deck.remarks}
+
+
+_NOT_SHOWN = {"prov", "title_prov", "notes", "calcs", "id", "node", "archetype", "layout", "look", "kind", "type"}
+
+
+def _track(prov: dict, n: int, node, ids=None) -> None:
+    """The provenance map the deck checker reads (P13: every number has a source), as render.Ctx.track writes it on
+    meshpool's own path: each number in a text, value or cell is mapped to the first source id of the nearest part
+    that carries one ("prov", or "title_prov" for the title). A number whose part carries no source stays unmapped,
+    so the checker still flags a figure the model wrote without one. The template path wrote an empty map, so every
+    sourced figure on a template deck was flagged."""
+    from .common import numbers as number_tokens
+    if isinstance(node, dict):
+        own = node.get("prov")
+        own = [own] if isinstance(own, str) else own
+        here = [p for p in (own or []) if p] or ids
+        for k, v in node.items():
+            if k in _NOT_SHOWN:
+                continue
+            if k == "title":
+                tp = node.get("title_prov")
+                tp = [tp] if isinstance(tp, str) else tp
+                _track(prov, n, v, [p for p in (tp or []) if p] or here)
+            else:
+                _track(prov, n, v, here)
+    elif isinstance(node, list):
+        for v in node:
+            _track(prov, n, v, ids)
+    elif isinstance(node, (str, int, float)) and not isinstance(node, bool) and ids:
+        for raw, _, _ in number_tokens(re.sub(r"\*\*|\^\w+", "", str(node))):
+            prov.setdefault(str(n), []).append({"text": raw, "prov": ids[0]})
+

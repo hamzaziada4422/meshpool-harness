@@ -332,3 +332,32 @@ def test_agent_is_told_the_company_template_is_set_up(tmp_path, monkeypatch):
     assert "Do not look for template files" in note
     monkeypatch.setattr(BRAND, "active", lambda: None)
     assert Agent._company_look_note() == ""
+
+
+def test_template_deck_keeps_number_sources(tmp_path):
+    """The template path wrote an empty provenance map, so the checker called every sourced figure unsourced (P13)."""
+    import json as _json
+    from engines.forge import strict as ST
+    from engines.forge.validate_pptx import load_rules, validate
+    root = Path(__file__).resolve().parents[2] / "testkit" / "masters"
+    slides = [{"title": "Revenue grew to $334m in 2025E", "title_prov": ["F1"],
+               "bullets": [{"text": "EBITDA reached $70.1m", "prov": ["F2"]}, {"text": "Margin of 21.0%"}],
+               "source": {"text": "Source: company accounts", "prov": ["F1"]}}]
+    r = ST.render_strict(slides, str(tmp_path / "d.pptx"), str(root / "hrc_master.potx"),
+                         (root / "HRC_rules.md").read_text())
+    prov = _json.loads(Path(r["provenance"]).read_text())
+    mapped = {e["text"]: e["prov"] for e in prov["slides"]["1"]}
+    assert mapped.get("$334m") == "F1" and mapped.get("$70.1m") == "F2"
+    assert "21.0%" not in mapped                     # a figure with no source stays unsourced
+    res = validate(str(tmp_path / "d.pptx"), load_rules(None), provenance=prov, render=False)
+    flagged = " ".join(f["message"] for f in res.get("failures", []) if f.get("check") == "unsourced_number")
+    assert "$334m" not in flagged and "$70.1m" not in flagged and "21.0%" in flagged
+
+
+def test_arabic_source_line_counts():
+    import re as _re
+    from engines.forge.validate_pptx import load_rules
+    R = load_rules(None)
+    rx = _re.compile((R.get("pptx") or R)["provenance"]["source_regex"])
+    assert rx.match("المصدر: حسابات الإدارة") and rx.match("‏المصدر: x") and rx.match("Source: x")
+    assert not rx.match("Sourced from the company")
