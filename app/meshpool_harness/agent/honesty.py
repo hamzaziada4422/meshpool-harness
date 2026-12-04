@@ -97,18 +97,50 @@ def _calls(messages: list) -> list[tuple[str, dict, str]]:
     return res
 
 
+_SCAN: dict = {}        # root -> candidate source files; cleared at the start of every turn (new_turn)
+MAX_SCAN_DIRS = 400     # directories visited at most, so a huge tree never slows a turn
+MAX_CANDIDATES = 200    # source files listed at most before the first 24 are read
+
+
+def new_turn() -> None:
+    """Forget the folder listing: the next source_texts call looks at the folder again, once for the whole turn."""
+    _SCAN.clear()
+
+
+def _skip_dir(name: str) -> bool:
+    low = name.lower()
+    return (low in _SKIP_DIRS or name.startswith(".") or low in ("site-packages", "env", "dist", "build", "__macosx")
+            or low.endswith((".egg-info", ".venv", "-venv")))
+
+
+def _candidates(root: Path) -> list[Path]:
+    """Source files up to three levels deep, never entering node_modules, hidden folders or virtual environments."""
+    key = str(root)
+    if key in _SCAN:
+        return _SCAN[key]
+    found, visited = [], 0
+    try:
+        for cur, dirs, files in os.walk(root):
+            visited += 1
+            depth = len(Path(cur).relative_to(root).parts)
+            dirs[:] = sorted(d for d in dirs if not _skip_dir(d)) if depth < 2 and visited < MAX_SCAN_DIRS else []
+            for f in sorted(files):
+                if f.lower().endswith(SOURCE_EXT) and not f.startswith("."):
+                    found.append(Path(cur) / f)
+            if len(found) >= MAX_CANDIDATES:
+                break
+    except OSError:
+        pass
+    found = sorted(found)[:MAX_CANDIDATES]
+    _SCAN[key] = found
+    return found
+
+
 def source_texts(root: Path, skip: list[Path], messages: list) -> list[tuple[str, str]]:
     """The user's files (not the deliverables) and what the agent read from the web this turn."""
     out, used = [], 0
     skip_names = {p.name for p in skip}
-    root = Path(root)
-    try:
-        cand = [p for p in sorted(root.rglob("*")) if p.is_file() and p.suffix.lower() in SOURCE_EXT
-                and p.name not in skip_names and not any(part in _SKIP_DIRS or part.startswith(".")
-                                                         for part in p.relative_to(root).parts[:-1])
-                and len(p.relative_to(root).parts) <= 3][:24]
-    except OSError:
-        cand = []
+    cand = [p for p in _candidates(Path(root)) if p.name not in skip_names][:24]
     for p in cand:
         t = read_text(p, 40000)
         if t.strip() and used < MAX_SOURCE_CHARS:
@@ -233,14 +265,19 @@ def _touched(messages: list) -> tuple[str, list[str]]:
     return "\n".join(blob), names
 
 
+# a negation counts only when it sits right before the claim verb ("did not verify", "have not yet been checked")
+_NEGATED = re.compile(r"(?i)(?:\bnot|n't|\bnever|\bunable to|\bno one has)\s+(?:(?:yet|fully|been|actually|really|"
+                      r"independently|manually|able to|be|have|has)\s+){0,3}"
+                      r"(?:check(?:ed)?|verif(?:y|ied)|tie(?:d)?|source[d]?|trace[d]?|confirm(?:ed)?)\b|\bunverified\b")
+
+
 def unbacked_claims(final: str, messages: list, root: Path | None = None) -> list[tuple[str, str]]:
     """Sentences of the reply that say something was checked against X when no tool call of the turn touched X.
     Returns [(sentence, what)]."""
     blob, names = _touched(messages)
     out = []
     for s in re.split(r"(?<=[.!?])\s+|\n+", str(final or "")):
-        if not s.strip() or re.search(r"(?i)\b(not|n't|never|could ?not|unable|did not)\b[^.]{0,30}\b(checked|verified|"
-                                      r"tied|sourced|traced|confirmed)\b|\bnot verified\b", s):
+        if not s.strip() or _NEGATED.search(s):
             continue
         m = _CLAIM.search(s)
         r = _RAN.search(s)
@@ -269,7 +306,9 @@ def rewrite_unbacked(final: str, bad: list[tuple[str, str]]) -> str:
     text = str(final or "")
     for s, what in bad:
         subject = what if len(what) < 50 else what[:47] + "..."
-        text = text.replace(s, f"I did not check this against {subject} in this session, so it is not verified.", 1)
+        mark = re.match(r"\s*(?:[-*\u2022]|\d+[.)])\s+", s)
+        lead = mark.group(0) if mark else ""
+        text = text.replace(s, lead + f"I did not check this against {subject} in this session, so it is not verified.", 1)
     return text
 
 
@@ -283,14 +322,40 @@ _PUSHBACK = re.compile(r"(?i)\b(are you sure|you(?:'re| are) wrong|that(?:'s| is
                        r"i (?:think|believe) it(?:'s| is)|double[- ]check|really\?|no[,.] it(?:'s| is))\b")
 
 
+# words that make the number after a metric a rate, a ratio or a per-share value rather than an amount
+_NOT_AMOUNT = re.compile(r"(?i)\b(growth|grew|grow|margins?|rates?|cagr|yoy|y/y|qoq|increase[ds]?|decrease[ds]?|decline[ds]?|"
+                         r"change[ds]?|up|down|multiples?|ratio|yield|conversion|per\s+share|a\s+share|eps|dps|vs|versus|"
+                         r"x|times|bps|basis|points?|pp|percent|per\s?cent)\b|%|/")
+
+
+def _kind(n) -> str:
+    """percent, bps, multiple or amount: figures are compared only with figures of the same kind."""
+    return {"%": "pct", "pp": "pct", "bps": "bps", "x": "x"}.get(n.unit, "amount")
+
+
 def _metric_values(text: str, metric: str) -> list:
-    """Numbers written right after the metric's name in a text (within 60 characters)."""
+    """Amounts written right after the metric's name in a text (within 60 characters). A rate, margin, multiple or
+    per-share value is not an amount of the metric, so it is left out."""
     vals = []
     for m in re.finditer(r"(?i)\b" + re.escape(metric) + r"\b", text or ""):
+        if text[max(0, m.start() - 2): m.start()].strip().endswith("/"):      # EV/EBITDA, P/E: a ratio, not the metric
+            continue
         seg = text[m.end(): m.end() + 70]
         n = [x for x in _numbers(seg, keep_years=False) if _material(x)][:1]
+        if n and _kind(n[0]) == "amount":
+            at = seg.find(n[0].raw.strip())
+            if _NOT_AMOUNT.search(seg[: max(at, 0)]):
+                continue
         vals += n
     return vals
+
+
+def _same_scale(a: float, b: float) -> bool:
+    """True when two amounts differ only by a thousand, million or billion fold: the file may be in millions."""
+    if not a or not b:
+        return False
+    r = abs(a / b)
+    return any(abs(r / f - 1) < 0.02 or abs(r * f - 1) < 0.02 for f in (1e3, 1e6, 1e9))
 
 
 def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) -> list[dict]:
@@ -309,7 +374,10 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) ->
             if not have:
                 continue
             for s in said:
-                same_unit = [h for h in have if (h.unit == s.unit or not h.unit or not s.unit)]
+                if _kind(s) != "amount":      # a rate or multiple the user typed has no like-for-like figure here: say nothing
+                    continue
+                same_unit = [h for h in have if _kind(h) == "amount" and (h.unit == s.unit or not h.unit or not s.unit)
+                             and not _same_scale(s.value, h.value)]
                 if not same_unit or any(abs(s.value - h.value) <= tol * max(abs(h.value), 1e-9) for h in same_unit):
                     continue
                 best = min(same_unit, key=lambda h: abs(h.value - s.value))

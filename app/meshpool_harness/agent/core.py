@@ -6891,6 +6891,7 @@ class Agent:
             self._blocker_on = True                          # a finance deliverable: the honest way out (report_blocker) is offered
         try:
             from meshpool_harness.agent import honesty as CL
+            CL.new_turn()                                   # one folder listing per turn
             own = str(asked or "").split("\u200b")[0]
             if not own.strip() or os.environ.get("MH_CLAIMS", "1") == "0" or getattr(self, "_is_grader", False):
                 return ""
