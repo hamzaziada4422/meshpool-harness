@@ -20,7 +20,6 @@ def _refuse(cmd, profile="work"):
 
 
 # Q2-001: reading a check file is refused when the command has any ">" (2>&1, a comparison, a redirect elsewhere)
-@BUG
 @pytest.mark.parametrize("cmd", [
     "cat brief.json 2>&1 | head",
     "grep revenue facts.json > /tmp/out.txt",
@@ -31,14 +30,12 @@ def test_q2_001_reading_work_files_is_not_refused(cmd):
 
 
 # Q2-002: an ordinary "say ok then exit 0" command is treated as a faked check result
-@BUG
 @pytest.mark.parametrize("cmd", ["echo ok; exit 0", "python3 -c \"import sys; print('ok'); sys.exit(0)\""])
 def test_q2_002_exit_zero_after_ok_is_not_tamper(cmd):
     assert _refuse(cmd, "code") == ""
 
 
 # Q2-003: the no-internet fallback screen refuses commands that only mention a URL or a word like ping or dig
-@BUG
 @pytest.mark.parametrize("cmd", [
     'python3 build.py --note "Source: https://www.sec.gov/Archives/x"',
     "python3 -c \"ns={'a':'http://schemas.openxmlformats.org/drawingml/2006/main'}; print(ns)\"",
@@ -50,7 +47,6 @@ def test_q2_003_offline_screen_does_not_refuse_local_text(cmd):
 
 
 # Q2-004: a truncated or empty check key is kept forever and then signs with an empty key
-@BUG
 def test_q2_004_empty_check_key_is_replaced(tmp_path, monkeypatch):
     from engines.forge import integrity as I
     monkeypatch.setattr(I, "_data_dir", lambda: tmp_path)

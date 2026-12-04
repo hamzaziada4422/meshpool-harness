@@ -138,28 +138,72 @@ def deny_env(env: dict) -> dict:
     return env
 
 
-_NET_PROGS = re.compile(
-    r"(?:^|[\s;&|(`'\"])(?:[\w./\\:-]*[/\\])?(curl|wget|aria2c|invoke-webrequest|invoke-restmethod|iwr|irm|"
-    r"start-bitstransfer|bitsadmin|ssh|scp|sftp|ftp|tftp|telnet|nc|ncat|netcat|socat|ping|nslookup|dig|"
-    r"test-netconnection|test-connection)(?:\.exe)?(?=$|[\s;&|)`'\"])", re.I)
+_PROG_NAMES = (r"(curl|wget|aria2c|invoke-webrequest|invoke-restmethod|iwr|irm|start-bitstransfer|bitsadmin|ssh|scp|sftp|"
+               r"ftp|tftp|telnet|nc|ncat|netcat|socat|ping|nslookup|dig|test-netconnection|test-connection)")
+# Where a script or command can run other programs from text (python's subprocess and os.system, `bash -c`, `cmd /c`,
+# PowerShell's Invoke-Expression, eval). When one is present, strings may be commands, so none are set aside.
+_EXEC_CTX = re.compile(
+    r"\b(?:subprocess|Popen|check_output|check_call|getoutput|getstatusoutput|os\.(?:system|popen|exec\w*|spawn\w*|startfile)|"
+    r"shell\s*=\s*True|Start-Process|Invoke-Expression|iex|eval|exec)\b|"
+    r"\b(?:sh|bash|zsh|dash|cmd|powershell|pwsh|python3?|node|perl|ruby)(?:\.exe)?\s+(?:-\w+\s+)*(?:-c|/c|/k|-Command|-e)\b", re.I)
+_NET_PROGS_ANY = re.compile(
+    r"(?:^|[\s;&|(`'\"])(?:[\w./\\:-]*[/\\])?" + _PROG_NAMES + r"(?:\.exe)?(?=$|[\s;&|)`'\"])", re.I)
+# Outside any code that can run text, a program counts only where a command can start: the beginning, after `;`, `&&`,
+# `|`, a new line, `(`, `$(` or a backtick, behind `sudo`, `env`, `time`, `timeout 5`, `xargs`, `find -exec` and the
+# like, and not as a name being assigned, called or indexed (`dig = 3`, `ping(host)`).
+_WRAP = (r"(?:(?:sudo|env|time|timeout|nohup|exec|command|xargs|nice|start|call|builtin|watch|doas|stdbuf|setsid|if|then|do|"
+         r"while|until|else|-exec|-execdir|-ok)\b(?:\s+-{1,2}[\w=.-]+)*(?:\s+\d+\w?)?\s+|\w+=\S*\s+|!\s*)*")
+_NET_PROGS_CMD = re.compile(
+    r"(?:^|[;&|(`\n]|\$\()\s*" + _WRAP + r"(?:[\w./\\:-]*[/\\])?" + _PROG_NAMES +
+    r"(?:\.exe)?(?=$|[\s;&|)`])(?!\s*(?:[=:,.\])]|\())", re.I)
 _NET_SUBCMDS = re.compile(
     r"\bgit\s+(?:clone|fetch|pull|push|ls-remote|remote\s+update|submodule\s+update)\b|"
     r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip|conda|mamba)\s+install\b|\buv\s+(?:add|sync)\b|"
     r"\b(?:npm|pnpm|yarn|bun)\s+(?:install|i|ci|add|update|upgrade)\b|\bnpx\s|\b(?:winget|choco|scoop|brew|apt|apt-get)\s+install\b|"
     r"\bdocker\s+(?:pull|push|login)\b|\bNet\.WebClient\b|\bHttpClient\b|\bDownloadString\b|\bDownloadFile\b|"
     r"\burlopen\b|\brequests\.(?:get|post|put|head)\b|\bhttpx\.|\bsocket\.(?:create_connection|socket)\b|"
-    r"\bhttps?://(?!(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$))", re.I)
+    r"\b(?:fetch|urlretrieve|aiohttp|urllib3|ftplib|smtplib|webbrowser\.open)\b\s*[.(]", re.I)
+# Quoted text with nothing in it that could run (no `;`, `&`, `|`, backtick, `$(`, backslash or new line).
+_PLAIN_LITERAL = re.compile(r"\"(?:(?!\$\()[^\"\\;&|`\n])*\"|'[^'\\;&|`\n]*'")
+_ANY_LITERAL = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", re.S)
+_URL = re.compile(r"\bhttps?://[^\s'\"<>)}\]]+", re.I)
+# Web addresses that are only names: the XML namespaces every Office file and python-pptx or openpyxl script uses, and
+# this computer.
+_NAME_HOSTS = frozenset({"schemas.openxmlformats.org", "schemas.microsoft.com", "www.w3.org", "purl.org",
+                         "purl.oclc.org", "schemas.xmlsoap.org", "ns.adobe.com", "schemas.android.com",
+                         "localhost", "127.0.0.1", "[::1]"})
+
+
+def _url_online(text: str) -> str:
+    """A web address that the command would be given to something to fetch: one outside any quotes, or one that starts
+    a quoted string. An address inside a sentence (a source note), an XML namespace or this computer is not."""
+    spans = [(m.start(), m.end()) for m in _ANY_LITERAL.finditer(text)]
+    for m in _URL.finditer(text):
+        host = re.sub(r"^https?://", "", m.group(0), flags=re.I).split("/")[0].split(":")[0].split("?")[0].lower()
+        if host in _NAME_HOSTS or host.strip("[]") in _NAME_HOSTS:
+            continue
+        if m.start() and text[m.start() - 1] in "'\"":
+            return m.group(0)                            # an address that is the whole quoted text
+        inside = next((sp for sp in spans if sp[0] < m.start() < sp[1]), None)
+        if inside and text[inside[0] + 1:m.start()].strip():
+            continue                                     # inside a sentence
+        return m.group(0)
+    return ""
 
 
 def screen(command: str) -> str:
     """The plain refusal for a command that plainly goes online, "" for one that does not seem to. Only used where
     the system cannot take commands off the network, so it is a guess: it reads the command, not what it does."""
     text = str(command or "")
-    m = _NET_PROGS.search(text)
+    runs_text = bool(_EXEC_CTX.search(text))
+    body = text if runs_text else _PLAIN_LITERAL.sub('""', text)
+    m = (_NET_PROGS_ANY if runs_text else _NET_PROGS_CMD).search(body)
     what = m.group(1) if m else ""
     if not what:
-        m = _NET_SUBCMDS.search(text)
+        m = _NET_SUBCMDS.search(body)
         what = " ".join(m.group(0).split())[:40] if m else ""
+    if not what:
+        what = _url_online(text)[:40]
     if not what:
         return ""
     return (f"[meshpool] The internet is off for this chat, and this computer cannot cut a command off the network, "
