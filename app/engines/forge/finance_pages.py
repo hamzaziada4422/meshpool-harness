@@ -162,6 +162,7 @@ def football_field(bk: Book) -> dict | None:
     if marker:
         prov.append(bk.fact(f"{marker['label']}: {fmt_value(marker['value'], '$')}", f"{ws.title}!B{mk_row}"))
         short = lambda c: re.sub(r"\s*\(.*?\)", "", c).strip()  # noqa: E731
+        _low = lambda t: re.sub(r"[A-Za-z][\w'-]*", lambda m: m.group(0) if m.group(0).isupper() and len(m.group(0)) > 1 else m.group(0).lower(), t)  # noqa: E731  LBO stays LBO
         above = [short(c) for c, l_ in zip(cats, lows) if l_ > marker["value"]]
         below = [short(c) for c, h_ in zip(cats, highs) if h_ < marker["value"]]
         mlab, mval = marker["label"].lower(), money(marker["value"])
@@ -172,9 +173,9 @@ def football_field(bk: Book) -> dict | None:
             bullets.append({"text": f"Every method sits below the {mlab} of {mval}"})
         else:
             if above:
-                bullets.append({"text": f"Above the {mlab}: {', '.join(above).lower()}"})
+                bullets.append({"text": f"Above the {mlab}: {_low(', '.join(above))}"})
             if below:
-                bullets.append({"text": f"Below the {mlab}: {', '.join(below).lower()}"})
+                bullets.append({"text": f"Below the {mlab}: {_low(', '.join(below))}"})
     widest = max(zip(cats, lows, highs), key=lambda t: t[2] - t[1])
     bullets.append({"text": f"Widest range: {widest[0]} ({money(widest[1])}-{money(widest[2])})"})
     basis = ("ranges are 25th-75th percentiles of the peers' multiples applied to the target's LTM figures, and the LBO price at the "

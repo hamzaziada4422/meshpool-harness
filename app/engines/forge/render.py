@@ -1552,8 +1552,10 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     band = ph / len(cats)
     pre = OVERLAY                                              # data-placed labels: exempt from the grid snap
     placed = []                                                # marker labels, staggered when they would touch
+    mxs = []                                                   # marker x positions: bar labels keep clear of them
     for k, mk in enumerate(sorted(marks, key=lambda m: m["value"])):
         mx = px(mk["value"])
+        mxs.append(mx)
         val = fmt_value(mk["value"], unit, dec)
         shown = re.sub(r"[^\d.]", "", val).rstrip(".")
         name_ = mk["label"] or "Reference"
@@ -1576,7 +1578,13 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
 
     def label(xx, cy, txt, name, right):
         tw = _need_w(txt, T["label"]) + 0.1                    # as wide as its text, opaque: the marker runs behind
-        bx = _box(sl, xx - tw if right else xx, cy - 0.12, tw, 0.24, name, MSO_ANCHOR.MIDDLE)
+        lx = xx - tw if right else xx
+        for _ in mxs:                                          # a reference line through the figure: step the
+            hit = [m_ for m_ in mxs if lx - 0.04 < m_ < lx + tw + 0.04]   # label past it, away from its bar
+            if not hit:
+                break
+            lx = (min(hit) - 0.09 - tw) if right else (max(hit) + 0.09)
+        bx = _box(sl, lx, cy - 0.12, tw, 0.24, name, MSO_ANCHOR.MIDDLE)
         bx.fill.solid()
         bx.fill.fore_color.theme_color = TC.BACKGROUND_1
         _write(bx, [{"text": txt, "size": T["label"], "align": PP_ALIGN.RIGHT if right else PP_ALIGN.LEFT,
@@ -2567,8 +2575,10 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                         cell.fill.fore_color.theme_color = TC.BACKGROUND_2
                     else:
                         cell.fill.fore_color.theme_color = TC.ACCENT_4 if k_ > 0 else TC.ACCENT_2
-                        cell.fill.fore_color.brightness = round(0.8 - 0.8 * min(1.0, abs(k_)), 2)
-                    color = TC.BACKGROUND_1 if k_ > 0.6 and not base else TC.TEXT_1   # white only on deep blue
+                        a_ = min(1.0, abs(k_))                  # two readable bands, never the mid tint where
+                        cell.fill.fore_color.brightness = round(   # neither dark nor white text reads (under 3 to 1)
+                            0.8 - 0.8 * a_ if a_ <= 0.5 else 0.4 * (1 - a_), 2)
+                    color = TC.BACKGROUND_1 if k_ > 0.5 and not base else TC.TEXT_1   # white only on deep blue
                 put(cell, v, base, False, PP_ALIGN.CENTER, color)
                 _borders(cell, bottom=("bg1", 1.5), top=("bg1", 1.5), left=("bg1", 1.5), right=("bg1", 1.5))
                 if base:
@@ -4583,11 +4593,13 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
     band = h / rows_n                                      # one slot per label row (the Median row even without one)
     centres = [y + band * (j + 0.5) for j in range(rows_n)]
     peers_bottom = y + band * len(vals)
+    line_xs = []                                           # where the reference lines run: labels keep clear
     for key, dash, wt, colr in (("p25", 3, 0.75, TC.TEXT_2), ("p75", 3, 0.75, TC.TEXT_2), ("median", 4, 1.5, TC.TEXT_1)):
         v = c.get(key)                                     # drawn first: the bars and their labels sit on top
         if v is None:
             continue
         lx = px(float(v))
+        line_xs.append(lx)
         ln = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(lx), Inches(y), Inches(lx), Inches(peers_bottom))
         ln.name = f"ov_{name}{key.capitalize()}"
         ln.line.color.theme_color = colr
@@ -4637,12 +4649,25 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name):
     se.data_labels.font.color.theme_color = TC.TEXT_1 if lpos == XL_LABEL_POSITION.OUTSIDE_END else TC.BACKGROUND_1
     hl = set(c.get("highlight") or [])
     lab_w = _need_w(f"{max(abs(v) for v in shown) if shown else 0:.{dec}f}{unit}", T["label"]) + 0.08
+    x0 = px(0 if lo <= 0 else lo)
+    crosses = lambda a, b: any(min(a, b) - 0.03 < lx_ < max(a, b) + 0.03 for lx_ in line_xs)  # noqa: E731
     for j, v in enumerate(shown):                          # a bar too short for its number gets it outside
-        if lpos is None and (j >= len(vals) or vals[j] is not None) and abs(px(v) - px(0 if lo <= 0 else lo)) < lab_w:
-            dl = se.points[j].data_label
-            dl.position = XL_LABEL_POSITION.OUTSIDE_END
-            dl.font.size = Pt(T["label"])
-            dl.font.color.theme_color = TC.TEXT_1
+        if lpos is not None or not (j >= len(vals) or vals[j] is not None):
+            continue
+        end, sgn = px(v), (1 if v >= (0 if lo <= 0 else lo) else -1)
+        short = abs(end - x0) < lab_w
+        peer = j < len(vals)                               # the reference lines only run across the peers
+        spots = [("in_end", end - sgn * lab_w, end), ("out_end", end, end + sgn * lab_w),
+                 ("in_base", x0, x0 + sgn * lab_w)]
+        if short:
+            spots = [sp for sp in spots if sp[0] == "out_end"]
+        pick = next((sp[0] for sp in spots if not (peer and crosses(sp[1], sp[2]))), spots[0][0])
+        if pick == "in_end":
+            continue
+        dl = se.points[j].data_label
+        dl.position = XL_LABEL_POSITION.OUTSIDE_END if pick == "out_end" else XL_LABEL_POSITION.INSIDE_BASE
+        dl.font.size = Pt(T["label"])
+        dl.font.color.theme_color = TC.TEXT_1 if pick == "out_end" else TC.BACKGROUND_1
     for j in range(len(shown)):
         if j == len(vals) or j in hl:                     # the Median bar and the subject company stand out
             f = se.points[j].format
