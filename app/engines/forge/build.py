@@ -512,21 +512,62 @@ def _flat_ids(x):
     return x
 
 
-def facts_from_brief(text: str) -> list[dict]:
-    """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; other numeric lines too."""
+def _user_words() -> str | None:
+    """What the user themselves typed, when the harness says where it is (MH_USER_WORDS_FILE); None when unknown."""
+    f = os.environ.get("MH_USER_WORDS_FILE")
+    if not f:
+        return None
+    try:
+        return Path(f).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def _in_sources(line: str, pool: str) -> bool:
+    """Every material number of the line is a number in the pool (a user file, an OCR page, a fetched passage or the
+    user's own words), in any formatting the research library accepts."""
+    from engines.research.library import parse_numbers, same_number
+    want = [n for n in parse_numbers(line, keep_years=False)
+            if n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100]
+    if not want:
+        return True
+    have = parse_numbers(pool, keep_years=True)
+    return all(any(same_number(w, h) for h in have) for w in want)
+
+
+UNSOURCED_TAG = " [unsourced: not in the user's files or words; do not state it as fact, leave a [GAP] or label it an assumption]"
+
+
+def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
+    """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; other numeric lines too.
+    A numeric line the request part of the brief adds (before the first attached "--- file ---") must be found in an
+    attached file or in the user's own words; otherwise it is the agent's own assertion: tagged agent_asserted and kept
+    out of every trusted set (an invented peer multiple is not a fact). When neither files nor the user's words are
+    known, nothing can be judged and the lines stay as they were."""
     facts = []
+    head, sep, tail = text.partition("\n--- ")
+    files_text = (sep + tail) if sep else ""
+    words = user_words if user_words is not None else _user_words()
+    known = bool(files_text) or words is not None
+    pool = files_text + "\n" + (words or "")
     part = re.split(r"(?im)^\W*facts\W*$", text)
     body = part[1] if len(part) > 1 else text
+    head_lines = {ln.strip().lstrip("-*• ").strip() for ln in head.splitlines()}
     for line in body.splitlines():
         line = line.strip().lstrip("-*• ").strip()
         if not line or not re.search(r"\d", line):
             continue
-        facts.append({"id": f"F{len(facts) + 1}", "text": line})
+        f = {"id": f"F{len(facts) + 1}", "text": line}
+        if known and line in head_lines and not _in_sources(line, pool):
+            f["agent_asserted"] = True
+            f["text"] = line + UNSOURCED_TAG
+        facts.append(f)
     return facts
 
 
 def _fact_values(facts, ids, ignore) -> list[tuple[float, str]]:
-    return [(abs(v), u) for f in facts if f["id"] in ids for _, v, u in _numbers(f["text"], None)]
+    return [(abs(v), u) for f in facts if f["id"] in ids and not f.get("agent_asserted")
+            for _, v, u in _numbers(f["text"], None)]
 
 
 def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
@@ -1133,7 +1174,7 @@ def verify_calcs(slides, facts, rules) -> tuple[dict[int, list[dict]], dict[int,
     constant), and the stated value must match the result as rounded. Verified calcs become facts the slide can cite
     (ids made unique per slide: S2C1); the rest are failures sent back to the writer."""
     ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
-    by_id = {f["id"]: f for f in facts}
+    by_id = {f["id"]: f for f in facts if not f.get("agent_asserted")}   # an unsourced line is never trusted
     ok_out: dict[int, list[dict]] = {}
     bad_out: dict[int, list[str]] = {}
     for n, s in enumerate(slides, 1):

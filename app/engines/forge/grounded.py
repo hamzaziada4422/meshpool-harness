@@ -56,7 +56,8 @@ def today() -> _dt.date:
 
 def sources(brief: str, facts: list | None = None) -> str:
     """Everything the deck may state: the request with its attached files, and the facts (research included)."""
-    return str(brief or "") + "\n" + "\n".join(str(f.get("text") or "") for f in facts or [] if isinstance(f, dict))
+    return str(brief or "") + "\n" + "\n".join(str(f.get("text") or "") for f in facts or [] if isinstance(f, dict)
+                                          and not f.get("agent_asserted"))
 
 
 def request_of(brief: str) -> str:
