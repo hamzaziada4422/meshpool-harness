@@ -1538,14 +1538,6 @@
   },
   {
    "conf": 1.0,
-   "s": "layout:9e5920",
-   "t": "form:layout:timeline_roadmap",
-   "tag": "read",
-   "type": "instance_of",
-   "w": 1.0
-  },
-  {
-   "conf": 1.0,
    "s": "layout:a3a6d6",
    "t": "form:layout:process_flow",
    "tag": "read",
@@ -3615,13 +3607,6 @@
    "dens": "medium",
    "id": "layout:86114f",
    "label": "So-what box with three stats",
-   "type": "layout"
-  },
-  "layout:9e5920": {
-   "category": "timeline_roadmap",
-   "dens": "dense",
-   "id": "layout:9e5920",
-   "label": "Twelve-month chevron timeline with notes",
    "type": "layout"
   },
   "layout:a3a6d6": {
