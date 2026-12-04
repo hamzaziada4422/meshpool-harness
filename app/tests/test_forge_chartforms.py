@@ -75,12 +75,18 @@ SAMPLE = {
                                                                     {"name": "High", "values": [7, 4, 3]}]},
     "pie": {"categories": ["A", "B", "C"], "series": [{"name": "Share", "values": [50, 30, 20]}]},
     "doughnut": {"categories": ["A", "B", "C"], "series": [{"name": "Share", "values": [50, 30, 20]}]},
+    "diverging_bar": {"categories": ["A", "B", "C", "D"], "series": [{"name": "vs plan", "values": [4, -2, 6, -5]}]},
+    "histogram": {"values": [8, 9, 9.5, 10, 10, 10.5, 11, 11, 11.5, 12, 12.5, 13, 9, 10.2, 10.8, 14]},
+    "dot_plot": {"categories": ["A", "B", "C", "D"], "series": [{"name": "Us", "values": [4, 8, 6, 9]},
+                                                            {"name": "Peers", "values": [5, 6, 7, 8]}]},
+    "box_summary": {"categories": ["A", "B"], "stats": [{"min": 1, "q1": 2, "median": 3, "q3": 5, "max": 8},
+                                                       {"min": 2, "q1": 3, "median": 4, "q3": 6, "max": 9}]},
 }
 NATIVE_TAG = {"bar": "barChart", "column": "barChart", "stacked_column": "barChart", "stacked_bar": "barChart",
               "pct_stacked_column": "barChart", "pct_stacked_bar": "barChart", "line": "lineChart",
               "area": "areaChart", "stacked_area": "areaChart", "pct_stacked_area": "areaChart",
               "combo": "barChart", "waterfall": "barChart", "scatter": "scatterChart", "bubble": "bubbleChart", "tornado": "barChart",
-              "pie": "pieChart", "doughnut": "doughnutChart"}
+              "pie": "pieChart", "doughnut": "doughnutChart", "diverging_bar": "barChart", "histogram": "barChart"}
 GROUPING = {"stacked_column": "stacked", "stacked_bar": "stacked", "pct_stacked_column": "percentStacked",
             "pct_stacked_bar": "percentStacked", "stacked_area": "stacked", "pct_stacked_area": "percentStacked",
             "column": "clustered", "bar": "clustered"}
@@ -109,6 +115,10 @@ def test_every_schema_kind_draws_as_itself_or_is_a_clear_content_error(kind, tmp
         w_asia = next(sh for sh in segs if sh.name == "ov_MekkoSeg1_1").width
         w_eur = next(sh for sh in segs if sh.name == "ov_MekkoSeg3_1").width
         assert abs(w_asia / w_eur - (27 + 37) / (20 + 24)) < 0.02
+        return
+    if kind in ("dot_plot", "box_summary"):               # drawn shapes on a shared axis, no chart object
+        prefix = "ov_Dot" if kind == "dot_plot" else "ov_Box"
+        assert not charts and any(sh.name.startswith(prefix) for sh in sl.shapes), kind
         return
     xml = _xml(charts[0])
     assert f"<c:{NATIVE_TAG[kind]}>" in xml, kind
