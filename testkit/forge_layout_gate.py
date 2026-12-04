@@ -82,10 +82,12 @@ def main(argv=None) -> int:
     lays = list(LY.load())
     bad = failures(lays, str(Path(a.out) / "gate.pptx"))
     ok = [x["id"] for x in lays if x["id"] not in bad]
+    old = json.loads(LY.OFFERED.read_text()) if LY.OFFERED.is_file() else {}
+    keep = {k: old[k] for k in ("reviewed", "reviewed_about") if k in old}      # layouts a person approved: kept
     LY.OFFERED.write_text(json.dumps({
         "about": "Built-in layouts offered to the model: those that pass P1, P5, P7, P8, P17 and P20 with no slot cut, "
                  "measured by testkit/forge_layout_gate.py. The others still render when a deck names them.",
-        "ids": ok}, indent=1) + "\n")
+        "ids": ok, **keep}, indent=1) + "\n")
     print(f"offered {len(ok)} of {len(lays)}; held back: "
           + json.dumps(collections.Counter(r for v in bad.values() for r in v)))
     return 0
