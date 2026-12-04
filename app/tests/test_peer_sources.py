@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from engines.forge.common import find_soffice
 from engines.sheets import peers as P
 from engines.sheets import recipe_deal as R
 
@@ -239,3 +240,66 @@ def test_depreciation_alone_is_labelled_as_such():
     assert d["val"] == 30e6 and "depreciation only" in d["label"]
     r = P.build_row(P.figures(f, TODAY), "ACME", "ACME CORP", "ACME", lambda t: (10.0, "2026-12-01", "USD"))
     assert "depreciation only" in r["source"]
+
+
+# ---- the workbook
+def _comps_book(tmp_path, tickers, price):
+    spec = {"title": "Peers", "peers": [{"ticker": t, "name": t} for t in tickers]}
+    return R.build_comps(spec, tmp_path, fetch_facts=fetch_facts, fetch_price=price, tickers=TICKERS, as_of=TODAY,
+                         fetch_filings=fetch_filings)
+
+
+def test_comps_workbook_has_a_blue_price_column_with_source_date_and_comments(tmp_path):
+    from openpyxl import load_workbook
+    res = _comps_book(tmp_path, ["AAPL", "MSFT", "EMR", "SAP"], lambda t: (100.0, "2026-12-03", "USD"))
+    ws = load_workbook(res["path"])["Comps"]
+    hdr = next(r for r in range(1, 8) if ws.cell(row=r, column=1).value == "Company")
+    heads = {ws.cell(row=hdr, column=c).value: c for c in range(1, 16)}
+    assert {"Reports in", "Price date", "Price source"} <= set(heads)
+    pc = next(c for h, c in heads.items() if str(h).startswith("Share price"))
+    first = ws.cell(row=hdr + 1, column=pc)
+    assert first.value == 100.0 and first.font.color.rgb.endswith("0000FF")            # a blue input cell
+    assert ws.cell(row=hdr + 1, column=heads["Price date"]).value == "2026-12-03"
+    assert "Yahoo Finance" in ws.cell(row=hdr + 1, column=heads["Price source"]).value
+    assert "Share prices are not in SEC filings" in str(ws["A2"].value)
+    emr = next(r for r in range(hdr + 1, hdr + 6) if ws.cell(row=r, column=1).value.startswith("EMR"))
+    cm = ws.cell(row=emr, column=next(c for h, c in heads.items() if str(h).startswith("Adj. EBITDA"))).comment
+    assert cm and "approximate: pre-tax income plus net interest" in cm.text
+    sap = next(r for r in range(hdr + 1, hdr + 6) if ws.cell(row=r, column=1).value.startswith("SAP"))
+    assert ws.cell(row=sap, column=pc).value is None                                    # no dollar price against euros
+    assert ws.cell(row=sap, column=heads["Reports in"]).value == "EUR"
+    assert any("SAP reports in EUR; enter its price in EUR." == str(c.value) for row in ws.iter_rows() for c in row)
+    assert any("SAP reports in EUR" in n for n in res["notes"])                         # and the chat reply says so
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+def test_a_pasted_price_updates_the_multiple_and_no_price_gives_none(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    from openpyxl import load_workbook
+    from engines.sheets.qa import recalc_values
+    res = _comps_book(tmp_path, ["AAPL", "MSFT", "KO", "SAP"], lambda t: (100.0, "2026-12-03", "USD"))
+    v = recalc_values(res["path"])["Comps"]
+    hdr = next(r for r in range(1, 8) if v.cell(row=r, column=1).value == "Company")
+    heads = {v.cell(row=hdr, column=c).value: c for c in range(1, 20)}
+    evc = next(c for h, c in heads.items() if str(h).startswith("EV / EBITDA"))
+    eqc = next(c for h, c in heads.items() if str(h).startswith("Equity value"))
+    sap = next(r for r in range(hdr + 1, hdr + 6) if v.cell(row=r, column=1).value.startswith("SAP"))
+    assert v.cell(row=sap, column=eqc).value == "Enter price" and v.cell(row=sap, column=evc).value == "NM"
+    wb = load_workbook(res["path"])
+    ws = wb["Comps"]
+    pc = next(c for h, c in heads.items() if str(h).startswith("Share price"))
+    ws.cell(row=sap, column=pc).value = 200.0                                           # the banker pastes a EUR price
+    wb.save(tmp_path / "pasted.xlsx")
+    v2 = recalc_values(tmp_path / "pasted.xlsx")["Comps"]
+    assert isinstance(v2.cell(row=sap, column=evc).value, (int, float)) and v2.cell(row=sap, column=evc).value > 0
+
+
+def test_a_deal_model_without_three_priced_peers_leaves_the_comps_out_and_says_why(monkeypatch):
+    rows, failed = run(["AAPL", "MSFT", "SAP", "Siemens"], price=lambda t: (100.0, "2026-12-03", "USD"))
+    four = run(["AAPL", "MSFT", "KO", "SAP"])[0]
+    monkeypatch.setattr(R, "peer_data", lambda names, **kw: (rows, failed))
+    s = R.source_peers({"peer_names": ["AAPL", "MSFT", "SAP", "Siemens"]})
+    assert s["peers"] == [] and "Siemens does not file with the SEC" in " ".join(s["peers_reasons"])
+    monkeypatch.setattr(R, "peer_data", lambda names, **kw: (four, failed))
+    s = R.source_peers({"peer_names": ["AAPL", "MSFT", "KO", "SAP"]})
+    assert len(s["peers"]) == 4 and s["peers"][-1]["price"] is None                     # kept, price still to enter

@@ -478,7 +478,8 @@ STAT_ROWS = [("mean", "Mean", "AVERAGE({rng})"), ("median", "Median", "MEDIAN({r
 COMPS_INPUTS = [("price", "Share price ($)", "usd2"), ("shares", "Diluted shares (m)", "num"),
                 ("debt", "Total debt ($m)", "usd"), ("cash", "Cash ($m)", "usd"),
                 ("revenue", "Revenue LTM ($m)", "usd"), ("ebitda", "EBITDA LTM ($m)", "usd")]
-COMPS_CALCS = [("equity", "Equity value ($m)", 'IF(OR({price}<=0,{shares}<=0),"NM",{price}*{shares})', "usd"),
+COMPS_CALCS = [("equity", "Equity value ($m)",
+                'IF({price}="","Enter price",IF(OR({price}<=0,{shares}<=0),"NM",{price}*{shares}))', "usd"),
                ("ev", "Enterprise value ($m)", 'IF(ISNUMBER({equity}),{equity}+{debt}-{cash},"NM")', "usd"),
                ("ev_rev", "EV / Revenue LTM (x)", 'IF(OR(NOT(ISNUMBER({ev})),{revenue}<=0),"NM",IF({ev}<=0,"NM",{ev}/{revenue}))', "x"),
                ("ev_ebitda", "EV / EBITDA LTM (x)", 'IF(OR(NOT(ISNUMBER({ev})),{ebitda}<=0),"NM",IF({ev}<=0,"NM",{ev}/{ebitda}))', "x"),
@@ -510,17 +511,26 @@ def _peer_table(ws, row, items, text_cols, input_cols, calc_cols, stat_keys, tit
     header(ws, hdr, [lab for _, lab in text_cols] + [lab for _, lab, _ in input_cols]
            + [lab for _, lab, _, _ in calc_cols] + ["Source"])
     r = first = hdr + 1
+    from openpyxl.comments import Comment
     for it in items:
+        # a peer that reports in another currency shows plain numbers: a dollar sign on euros would be wrong
+        other = str(it.get("ccy") or "USD").upper() != "USD"
+        plain = {"usd": "num0", "usd2": "num2"}
         for k, _ in text_cols:
             ws[f"{col[k]}{r}"] = it.get(k, "")
         for k, _, f in input_cols:
-            input_cell(ws, f"{col[k]}{r}", it.get(k), f)
+            input_cell(ws, f"{col[k]}{r}", it.get(k), plain.get(f, f) if other else f)
         for k, _, expr, f in calc_cols:
             try:
                 e = _re.sub(r"\{(\w+)\}", lambda m: f"{col[m.group(1)]}{r}", expr)
             except KeyError as ex:
                 raise ValueError(f"calc {k}: unknown column {ex}") from None
-            _f(ws, f"{col[k]}{r}", e, f)
+            _f(ws, f"{col[k]}{r}", e, plain.get(f, f) if other and f in plain else f)
+        for k, txt in (it.get("comments") or {}).items():          # how a figure was got, on the cell itself
+            if k in col and txt:
+                cm = Comment(str(txt), "meshpool")
+                cm.width, cm.height = 320, 110
+                ws[f"{col[k]}{r}"].comment = cm
         ws.cell(row=r, column=src_col, value=it.get("source") or None)
         r += 1
     last = r - 1
@@ -544,15 +554,18 @@ def _peer_table(ws, row, items, text_cols, input_cols, calc_cols, stat_keys, tit
 
 
 def comps_table(ws, row, peers, inputs=None, calcs=None, stats=None, title_text="Trading comparables",
-                prefix="comps_") -> dict:
+                prefix="comps_", text=None) -> dict:
     """Peers x metrics. peers: [{"name": "Peer A", "source": "10-K FY25 p.45; price 2026-11-12", "price": 41.2,
     "shares": 120, "debt": 800, "cash": 150, "revenue": 2400, "ebitda": 410}, ...]. Raw numbers are blue inputs on
     the row; equity value, EV and multiples are formulas (EV/EBITDA shows "NM" when EBITDA <= 0 and is left out of
     the statistics). Mean, median, 25th and 75th percentile rows for every multiple/margin column; each is a name
-    such as comps_ev_ebitda_median. Override inputs [(key, label, fmt)] / calcs [(key, label, "{a}/{b}", fmt)]."""
+    such as comps_ev_ebitda_median. Override inputs [(key, label, fmt)] / calcs [(key, label, "{a}/{b}", fmt)] and
+    the text columns (text=[("name", "Company"), ("ccy", "Reports in")]). A peer's "comments" {column key: text} become
+    cell comments; its "ccy" other than USD shows its numbers without a dollar sign. An empty price shows
+    "Enter price" and the multiples NM until one is typed."""
     calcs = calcs or COMPS_CALCS
     stats = stats or [k for k, _, _, f in calcs if f in ("x", "pct")]
-    return _peer_table(ws, row, peers, [("name", "Company")], inputs or COMPS_INPUTS, calcs, stats, title_text,
+    return _peer_table(ws, row, peers, text or [("name", "Company")], inputs or COMPS_INPUTS, calcs, stats, title_text,
                        prefix)
 
 

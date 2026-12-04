@@ -409,10 +409,9 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     # ---- Comps
     methods = []
     if s["peers"]:
-        cw = wb["Comps"]
-        B.title(cw, "Trading comparables ($m, except per share)")
-        B.comps_table(cw, 3, s["peers"], inputs=PEER_INPUTS, calcs=nm_calcs(wb))
+        write_comps_tab(wb, wb["Comps"], s["peers"], s.get("peers_reasons") or [])
         if any(p["illustrative"] for p in s["peers"]):
+            cw = wb["Comps"]
             cw.cell(row=cw.max_row + 2, column=1,
                     value="Rows sourced 'Illustrative, not market data' are placeholders: replace them with the "
                           "latest filings and prices before this is shared.")
@@ -567,17 +566,19 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
                "there is no revolver, minimum cash or cap on interest deductibility.")
     if s.get("peers"):
         out.append("Peer figures come from each company's filings (the last twelve months where its quarterly reports "
-                   "give them, else the last annual report) and last closing share price, with EBITDA adjusted for "
-                   "stock compensation and cash including short-term investments; each row names its source and "
-                   "period on the Comps tab.")
-    if s.get("peers_failed"):
+                   "give them, else the last annual report), with EBITDA adjusted for stock compensation and cash "
+                   "including short-term investments; each row names its source and period on the Comps tab. "
+                   + PEER_NOTE)
+    if s.get("peers_reasons"):
+        out.append("About the peers: " + " ".join(s["peers_reasons"]))
+    elif s.get("peers_failed"):
         out.append("Left out of the comps (no annual report in the last 18 months: acquired, delisted or not a US "
                    "filer): " + ", ".join(s["peers_failed"]) + ".")
     if s.get("peers_too_big"):
         out.append("Left out as far larger than the target (revenue over nine times its): "
                    + ", ".join(s["peers_too_big"]) + ".")
     if s.get("peer_names") and not s.get("peers") and s.get("peers_dropped") is not None:
-        out.append("No comps: fewer than three of the peers could be found in filings, and I did not make figures up.")
+        out.append("No comps: fewer than three of the peers could be built with a price, and I did not make figures up.")
     return out
 
 
@@ -599,7 +600,8 @@ def anchor_entry(spec: dict) -> dict:
     ent, ex = ins.get("lbo_entry_multiple") or {}, ins.get("lbo_exit_multiple") or {}
     an = spec.get("anchors") or {}
     vals = sorted((p["price"] * p["shares"] + p["debt"] - p["cash"]) / p["ebitda"] for p in spec.get("peers") or []
-                  if p.get("ebitda", 0) > 0 and 0 < (p["price"] * p["shares"] + p["debt"] - p["cash"]) / p["ebitda"] <= 100)
+                  if p.get("price") and p.get("ebitda", 0) > 0
+                  and 0 < (p["price"] * p["shares"] + p["debt"] - p["cash"]) / p["ebitda"] <= 100)
     if len(vals) < 3 or an.get("entry_rev") or not str(ent.get("source", "")).lower().startswith("assum"):
         return spec
     med = vals[len(vals) // 2] if len(vals) % 2 else (vals[len(vals) // 2 - 1] + vals[len(vals) // 2]) / 2
@@ -634,10 +636,12 @@ def source_peers(spec: dict, want: int | None = None, task: str | None = None, *
             spec = dict(spec, peers_too_big=[r["name"] for r in big])
     if want and len(rows) > want:                   # the stand-ins are not needed: the request's count, best first
         rows = rows[:want]
-    if len(rows) >= 3:
+    priced = [r for r in rows if r.get("price", True)]    # a peer with no price in its own currency has no multiple yet
+    if len(priced) >= 3:
         spec = anchor_entry(dict(spec, peers=rows))
-    spec = dict(spec, peers=rows if len(rows) >= 3 else [], peers_failed=failed,
-                peers_dropped=[r["name"] for r in rows] if len(rows) < 3 else [])
+    spec = dict(spec, peers=rows if len(priced) >= 3 else [], peers_failed=failed,
+                peers_reasons=PEERS.user_sentences(rows, failed) if (failed or rows) else [],
+                peers_dropped=[r["name"] for r in rows] if len(priced) < 3 else [])
     return spec
 
 
@@ -657,10 +661,46 @@ fetched from SEC filings and market prices in code. Return ONLY JSON:
  "peers": [{"name": "Veeva Systems", "ticker": "VEEV"}]}"""
 
 
-PEER_INPUTS = [("price", "Share price ($)", "usd2"), ("shares", "Shares outstanding, basic (m)", "num"),
-               ("debt", "Total debt ($m)", "usd"), ("cash", "Cash and short-term investments ($m)", "usd"),
-               ("revenue", "Revenue, LTM ($m)", "usd"),
-               ("ebitda", "Adj. EBITDA, LTM ($m)", "usd")]
+PEER_TEXT = [("name", "Company"), ("ccy", "Reports in")]
+
+
+def peer_inputs(rows: list | None = None) -> list:
+    """The Comps input columns. The price comes first with its date and source beside it: a banker pastes the
+    terminal's price over it and every multiple updates. Peers in other currencies: no dollar signs in the headings."""
+    usd = all(str(r.get("ccy") or "USD").upper() == "USD" for r in rows or [])
+    m = "($m)" if usd else "(m)"
+    return [("price", "Share price ($)" if usd else "Share price", "usd2"), ("price_date", "Price date", "text"),
+            ("price_src", "Price source", "text"),
+            ("shares", "Shares outstanding, basic (m)", "num"),
+            ("debt", f"Total debt {m}", "usd"), ("cash", f"Cash and short-term investments {m}", "usd"),
+            ("revenue", f"Revenue, LTM {m}", "usd"), ("ebitda", f"Adj. EBITDA, LTM {m}", "usd")]
+
+
+PEER_INPUTS = peer_inputs()
+
+
+def write_comps_tab(wb, cw, rows: list, reasons: list | None = None) -> dict:
+    """The Comps tab: a note on where prices come from, the table (price, its date and source as blue input cells; a
+    figure's derivation in its cell comment) and, under it, what to know about the peers in plain words."""
+    from engines.sheets import builder as B
+    usd = all(str(r.get("ccy") or "USD").upper() == "USD" for r in rows)
+    B.title(cw, "Trading comparables ($m, except per share)" if usd else "Trading comparables (millions of each "
+                                                                           "company's reporting currency)")
+    cw.cell(row=2, column=1, value=PEER_NOTE).font = B.Font(name=B.FONT, italic=True)
+    calcs = nm_calcs(wb)
+    if not usd:
+        calcs = [(k, lab.replace("($m)", "(m)"), e, f) for k, lab, e, f in calcs]
+    t = B.comps_table(cw, 3, rows, inputs=peer_inputs(rows), calcs=calcs, text=PEER_TEXT)
+    for k in ("price_date", "price_src"):
+        cw.column_dimensions[t["cols"][k]].width = 14 if k == "price_date" else 34
+    cw.column_dimensions[t["cols"]["ccy"]].width = 11
+    notes = list(dict.fromkeys(list(reasons or []) + [n["text"] for r in rows for n in r.get("notes") or []]))
+    r = t["next_row"]
+    if notes:
+        cw.cell(row=r, column=1, value="About these peers").font = B.Font(name=B.FONT, bold=True)
+        for i, n in enumerate(notes, start=1):
+            cw.cell(row=r + i, column=1, value=n)
+    return t
 
 
 def nm_calcs(wb) -> list:
@@ -700,13 +740,13 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
               if isinstance(p, dict) and p.get("ticker") and p.get("name")}
     rows, failed = peer_data([n for n in names if n], labels=labels, **kw)
     if len(rows) < 3:
-        raise RuntimeError("fewer than three peers could be sourced from filings: " + ", ".join(failed or names))
+        raise RuntimeError("fewer than three peers could be built from filings: "
+                           + (" ".join(PEERS.user_sentences(rows, failed)) or ", ".join(failed or names)))
     title = str(spec.get("title") or "Trading comparables")[:90]
     wb = B.banker_workbook(title, "Peers' trading multiples from their latest 10-K and the last market close",
                            author="", date=time.strftime("%Y-%m-%d"), middle=("Comps", "Outputs"))
     cw = wb["Comps"]
-    B.title(cw, "Trading comparables ($m, except per share)")
-    t = B.comps_table(cw, 3, rows, inputs=PEER_INPUTS, calcs=nm_calcs(wb))
+    t = write_comps_tab(wb, cw, rows, failed.sentences() if hasattr(failed, "sentences") else [])
     rng = lambda k: f"Comps!{t['cols'][k]}{t['first_row']}:{t['cols'][k]}{t['last_row']}"   # noqa: E731
     B.add_check(wb, "Every peer has revenue and a share price above zero",
                 f"=COUNTIF({rng('revenue')},\"<=0\")+COUNTIF({rng('price')},\"<=0\")", sheet="Checks")
@@ -726,11 +766,18 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     safe = re.sub(r"[^\w]+", "_", title).strip("_")[:50] or "Comps"
     path = Path(root) / (name or f"{safe}.xlsx")
     wb.save(path)
+    unpriced = [r["name"] for r in rows if not r.get("price")]
     notes = [f"{len(rows)} peers from their filings (the last twelve months where the quarterly reports give them, "
-             "else the last annual report) and the last closing share price; equity value, EV and the multiples are "
-             "formulas, and each row names its source and period on the Comps tab. Share counts are basic (the "
-             "filing's cover), so equity values are slightly understated against diluted counts."]
-    if failed:
+             "else the last annual report); equity value, EV and the multiples are formulas, and each row names its "
+             "source and period on the Comps tab. Share counts are basic (the filing's cover), so equity values are "
+             "slightly understated against diluted counts.",
+             PEER_NOTE + " The price column is yours to overwrite: every multiple updates."]
+    if unpriced:
+        notes.append("Enter a price for " + ", ".join(unpriced) + " (the multiples show NM until you do).")
+    notes += [x for x in PEERS.user_sentences(rows, failed) if not x.startswith("No price for")] \
+        if (failed or any(r.get("notes") for r in rows)) else []
+    if failed and not hasattr(failed, "sentences"):
         notes.append("Left out (no annual report in the last 18 months: acquired, delisted or not a US filer): "
                      + ", ".join(failed) + ".")
-    return {"path": str(path), "notes": notes, "peers": [r["name"] for r in rows], "table": t}
+    return {"path": str(path), "notes": notes, "peers": [r["name"] for r in rows], "table": t,
+            "peers_failed": list(failed), "peer_reasons": getattr(failed, "reasons", {})}
