@@ -136,6 +136,37 @@ def icon_set_from(task: str, options: dict | None = None) -> str | None:
     return (m.group(1) or m.group(2)) if m else None
 
 
+ICON_STYLE_RE = re.compile(r"\b(outline|outlined|line|filled|solid|duotone)\s+icons?\b|\bicons?(?:\s+style)?\s*[:=]\s*(outline|filled|solid|duotone)\b")
+_ICON_STYLE = {"outline": "outline", "outlined": "outline", "line": "outline", "filled": "filled", "solid": "filled", "duotone": "duotone"}
+_NOT_MEANINGS = {"slide", "slides", "deck", "make", "build", "create", "with", "that", "this", "from", "into", "about", "for", "the",
+                 "and", "icon", "icons", "style", "filled", "solid", "outline", "outlined", "duotone", "line", "page", "pages"}
+
+
+def icon_set_for(task: str, options: dict | None = None, theme=None) -> str | None:
+    """The one icon family the whole deck draws with, so strokes and corners match on every slide. Order: the set the
+    user named (options or the request), the set the deck's own theme already carries, then, when the request asks for
+    an icon style ("filled icons", "duotone icons") and no set, the set of that style that serves the deck's own words
+    best (icons.best_set, offline). Anything else is None: Lucide, the engine's default, so a deck never changes look
+    on a guess."""
+    named = icon_set_from(task, options)
+    if named:
+        return named
+    from engines.icons import SETS
+    if isinstance(theme, dict) and str(theme.get("icon_set") or "").strip().lower() in SETS:
+        return str(theme["icon_set"]).strip().lower()
+    asked = (options or {}).get("icon_style")
+    m = ICON_STYLE_RE.search(task.lower())
+    style = _ICON_STYLE.get(str(asked).strip().lower()) if asked else (_ICON_STYLE.get(m.group(1) or m.group(2)) if m else None)
+    if not style:
+        return None
+    words = list(dict.fromkeys(w for w in re.findall(r"[a-z]{4,}", task.lower()) if w not in _NOT_MEANINGS))[:14]
+    try:
+        from engines import icons as IC
+        return IC.best_set(words or ["money", "growth", "risk"], style)
+    except Exception:                                            # noqa: BLE001 - an icon choice never blocks a deck
+        return None
+
+
 def density_from(task: str, options: dict | None = None, density: str | None = None) -> str:
     """'for presenting', 'keynote', 'visual' -> present; 'send-ahead', 'pre-read', 'detailed', 'dense' -> read;
     otherwise balanced. An explicit density (argument, options["density"], or 'density: x' in the request) wins."""
@@ -1046,7 +1077,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     look, prof = brand_from(task, attached)
     from engines.forge import requested as RQ               # hex colours, fonts, footer text the request spells out
     look = RQ.merge(look, RQ.parse(task))                   # go into the build, and its QA loop checks them (P28)
-    iset = icon_set_from(task, options)
+    iset = icon_set_for(task, options, look.get("theme"))
     if iset:                                                    # one icon set for the whole deck
         th = look.get("theme")
         look["theme"] = {**(th if isinstance(th, dict) else {"palette": th} if th else {}), "icon_set": iset}

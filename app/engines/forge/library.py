@@ -571,7 +571,10 @@ TYPES = {"barChart": "bar", "bar3DChart": "bar", "lineChart": "line", "line3DCha
 # Forge chart kinds -> (type, grouping, direction) of a preset that can style it
 KIND_SPEC = {"column": ("bar", "clustered", "col"), "bar": ("bar", "clustered", "bar"),
              "stacked_column": ("bar", "stacked", "col"), "stacked_bar": ("bar", "stacked", "bar"),
-             "line": ("line", "standard", None)}
+             "line": ("line", "standard", None), "stacked_area": ("area", "stacked", None)}
+# Not here, on purpose (checked in Dec 2026 against chartforms.py): pie and doughnut slices are coloured one by one around
+# a focus slice with a label colour chosen per slice, and the presets only carry a colour order; scatter and bubble
+# are one series whose points are focus, muted or plain by meaning, not by series; and Forge draws no radar chart.
 
 
 def _c(t):
@@ -791,13 +794,13 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
         pr, roles = next(((p_, rl) for p_ in cands for rl in [readable(p_)] if rl), (cands[0], None))
     plot = gf.chart.plots[0]
     try:
-        if pr.get("gap") is not None and kind != "line":
+        if pr.get("gap") is not None and kind != "line" and "area" not in kind:
             g, own = max(30, min(300, int(pr["gap"]))), plot.gap_width
             # A few wide bars: the engine already set a sparse-chart gap (150 or more, as the library's own sparse
             # charts use). A preset gap from a dense chart would leave fat bars and empty space (P20), so it may widen
             # the gap but never narrow it there.
             plot.gap_width = max(g, own) if own and own >= 150 else g
-        if kind.startswith("stacked"):
+        if kind.startswith("stacked") and "area" not in kind:
             plot.overlap = 100
     except Exception as _swx:                                      # noqa: BLE001
         swallowed(_swx, "forge.library.style_chart")
@@ -813,7 +816,7 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
             continue
         s.format.fill.solid()
         s.format.fill.fore_color.theme_color = tc[role]
-        if kind.startswith("stacked"):
+        if kind.startswith("stacked") and "area" not in kind:     # (an area has no segment labels to recolour)
             try:
                 s.data_labels.font.color.theme_color = TC.TEXT_1 if _lum(h) > 0.33 else TC.BACKGROUND_1
             except Exception as _swx:                              # noqa: BLE001

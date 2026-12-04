@@ -256,8 +256,8 @@ def test_offered_layouts_render_clean(tmp_path, monkeypatch):
                                                   "forge_layout_gate.py")
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
-    offered = list(LY.offered())
-    assert 30 <= len(offered) < len(LY.load())
+    offered = [x for x in LY.offered() if x["id"] not in LY.reviewed_ids()]    # the gate's own list; the reviewed
+    assert 30 <= len(offered) < len(LY.load())                               # ones are tested in test_forge_asset_coverage
     assert gate.failures(offered, str(tmp_path / "offered.pptx")) == {}
     assert all(h["id"] in LY.offered_ids() for h in LY.search("process steps timeline options market", limit=50))
     from engines.forge.build import layout_catalogue

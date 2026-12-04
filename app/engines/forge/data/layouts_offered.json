@@ -49,5 +49,11 @@
   "bc5f75",
   "d0047b",
   "9e5920"
- ]
+ ],
+ "reviewed": [
+  "612e4c",
+  "333d0b",
+  "5d47e7"
+ ],
+ "reviewed_about": "Held back by the gate's short filler text (an emptier page fails P20), but they pass the same checks with banking content and were looked at one by one: testkit/forge_hidden_layouts.py."
 }
