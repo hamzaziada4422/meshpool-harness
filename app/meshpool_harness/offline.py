@@ -162,7 +162,13 @@ _NET_SUBCMDS = re.compile(
     r"\b(?:npm|pnpm|yarn|bun)\s+(?:install|i|ci|add|update|upgrade)\b|\bnpx\s|\b(?:winget|choco|scoop|brew|apt|apt-get)\s+install\b|"
     r"\bdocker\s+(?:pull|push|login)\b|\bNet\.WebClient\b|\bHttpClient\b|\bDownloadString\b|\bDownloadFile\b|"
     r"\burlopen\b|\brequests\.(?:get|post|put|head)\b|\bhttpx\.|\bsocket\.(?:create_connection|socket)\b|"
-    r"\b(?:fetch|urlretrieve|aiohttp|urllib3|ftplib|smtplib|webbrowser\.open)\b\s*[.(]", re.I)
+    r"\b(?:fetch|urlretrieve|aiohttp|urllib3|ftplib|smtplib|webbrowser\.open)\b\s*[.(]|"
+    # a network library brought in under any name: `import requests as r`, `from http import client`, __import__
+    r"\b(?:import|from)\s+(?:[\w.]+\s*,\s*)*(?:requests|httpx|aiohttp|urllib3|pycurl|websockets?|paramiko|ftplib|"
+    r"smtplib|telnetlib|poplib|imaplib|socket|http\.client|urllib\.request|xmlrpc\.client)\b|"
+    r"\bfrom\s+(?:http|urllib|xmlrpc)\s+import\s+(?:[\w\s,]*\b)?(?:client|request)\b|"
+    r"\bHTTPS?Connection\b|\b(?:__import__|import_module)\s*\(\s*['\"](?:requests|httpx|aiohttp|urllib3|socket|"
+    r"http\.client|urllib\.request|pycurl)\b", re.I)
 # Quoted text with nothing in it that could run (no `;`, `&`, `|`, backtick, `$(`, backslash or new line).
 _PLAIN_LITERAL = re.compile(r"\"(?:(?!\$\()[^\"\\;&|`\n])*\"|'[^'\\;&|`\n]*'")
 _ANY_LITERAL = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", re.S)

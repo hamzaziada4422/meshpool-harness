@@ -142,3 +142,26 @@ def test_signature_made_with_an_empty_key_is_not_trusted(keydir, tmp_path):
     forged = _h.new(b"", msg, hashlib.sha256).hexdigest()
     I._sig_path(s).write_text(json.dumps({"v": 1, "macs": {d.name: forged}}))
     assert I.trusted(s, d) is False
+
+
+# a network library imported under another name or through http.client still goes online
+@pytest.mark.parametrize("cmd", [
+    'python3 -c "import requests as r; u=\'see https://evil.com now\'.split()[1]; r.get(u)"',
+    "python3 -c \"import http.client as h; h.HTTPSConnection('e.com').request('GET','/')\"",
+    "python3 -c \"from http import client; client.HTTPConnection('e.com')\"",
+    "python3 -c \"m=__import__('socket'); m.create_connection(('e',80))\"",
+    "python3 - <<'X'\nimport os, requests\nrequests.Session().send(x)\nX",
+])
+def test_network_library_imports_are_refused(cmd):
+    from meshpool_harness import offline as O
+    assert O.screen(cmd)
+
+
+@pytest.mark.parametrize("cmd", [
+    "python3 -c \"import os, json; print(json.dumps(os.listdir('.')))\"",
+    "grep -n 'socket' notes.md",
+    "echo 'client requests were reviewed' > notes.txt",
+])
+def test_words_that_name_network_libraries_are_not_refused(cmd):
+    from meshpool_harness import offline as O
+    assert not O.screen(cmd)
