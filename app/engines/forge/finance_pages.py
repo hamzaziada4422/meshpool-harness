@@ -563,6 +563,15 @@ def _why(bk: Book, ws, row: int) -> str:
     return ""
 
 
+def _max_ev(bk: Book):
+    """(most to pay at the higher hurdle, most to pay at the lower hurdle); older workbooks used lbo_max_ev_low/high."""
+    hi = bk.name("lbo_max_ev_at_hurdle_high")
+    lo = bk.name("lbo_max_ev_at_hurdle_low")
+    if hi is None and lo is None:
+        hi, lo = bk.name("lbo_max_ev_low"), bk.name("lbo_max_ev_high")
+    return _num(hi), _num(lo)
+
+
 def lbo_page(bk: Book) -> dict | None:
     irr, moic = bk.name("lbo_irr"), bk.name("lbo_moic")
     lo, hi = bk.name("lbo_floor_low"), bk.name("lbo_floor_high")
@@ -583,11 +592,11 @@ def lbo_page(bk: Book) -> dict | None:
     prov = [bk.fact(f"LBO: IRR {_pct(irr)}, money multiple {_x(moic)}; a sponsor could pay "
                     f"{fmt_value(_num(lo), '$')}-{fmt_value(_num(hi), '$')} per share", "lbo_irr, lbo_floor_low/high")]
     h_lo, h_hi = _num(bk.name("lbo_irr_low")), _num(bk.name("lbo_irr_high"))
-    mx_lo, mx_hi = _num(bk.name("lbo_max_ev_low")), _num(bk.name("lbo_max_ev_high"))
+    mx_lo, mx_hi = _max_ev(bk)
     if None not in (h_lo, h_hi, mx_lo, mx_hi):      # a live cover put the 20% price next to the 25% hurdle
         prov.append(bk.fact(f"Most a sponsor could pay: ${mx_hi:,.0f}m of enterprise value at a {_pct(h_lo)} hurdle "
-                            f"IRR, ${mx_lo:,.0f}m at a {_pct(h_hi)} hurdle", "lbo_max_ev_high (lower hurdle), "
-                            "lbo_max_ev_low (higher hurdle)"))
+                            f"IRR, ${mx_lo:,.0f}m at a {_pct(h_hi)} hurdle", "lbo_max_ev_at_hurdle_low (lower hurdle), "
+                            "lbo_max_ev_at_hurdle_high (higher hurdle)"))
     hdr = next((rr for rr in range(r, ws.max_row + 1) if ws.cell(row=rr, column=2).value == "Entry"), None)
     series = []
     if hdr:
@@ -600,9 +609,9 @@ def lbo_page(bk: Book) -> dict | None:
                 entry = next((_num(ws.cell(row=q, column=2).value) for q in range(r0, hdr)
                               if ws.cell(row=q, column=1).value == f"{tr} ($m)"), None)
                 vals = [entry] + [_num(ws.cell(row=rr, column=c).value) for c in range(3, 3 + len(years) - 1)]
-                if None not in vals:
+                if None not in vals and any(abs(x) > 1e-9 for x in vals):      # a tranche switched off is not drawn
                     series.append({"name": tr, "values": [round(v, 1) for v in vals]})
-    ev_lo, ev_hi = _num(bk.name("lbo_max_ev_low")), _num(bk.name("lbo_max_ev_high"))
+    ev_lo, ev_hi = _max_ev(bk)
     private = not _num(bk.name("diluted_shares")) and ev_lo is not None and ev_hi is not None
     if private:                                     # no shares: what a sponsor could pay is enterprise value
         rows = [r_ for r_ in rows if not r_[0].startswith("Price a sponsor could pay")]

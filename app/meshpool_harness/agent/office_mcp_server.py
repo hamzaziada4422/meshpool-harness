@@ -202,6 +202,10 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     qs = BR.questions(request, files, fields)
     if qs and not (brief_ok or BR.wants_defaults(request) or os.environ.get("MH_ASK_AUTO") == "1"):
         return BR.needed_text(qs, "make_deck"), False
+    if not (brief_ok or BR.wants_defaults(request)):
+        ask = _peers_gate(request, files, "make_deck")
+        if ask:
+            return ask, False
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
 
 
@@ -227,7 +231,27 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
                    [deck] + [f for f in files or [] if f != deck])
 
 
+def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
+    """A comps or deal model is not built on peers the user has not seen: the first call returns PEERS NEEDED (the
+    proposed list, in ask_user's shape); the confirmed list comes back as a "Peers:" line on the request. None: build."""
+    if any(str(f).lower().endswith((".xls", ".xlsx", ".xlsm")) for f in files or []):
+        return None                                   # their own workbook: no model is built from peers
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.sheets import recipe_deal as RD
+        if not (RD.applies(request) or RD.applies_comps(request)):
+            return None
+        return RD.peers_needed(request, tool, propose=lambda t: RD.propose_peers(
+            t, model=getattr(_CALL, "model", None) or None))
+    except Exception:  # noqa: BLE001  the proposal is a courtesy: never the reason nothing is built
+        return None
+
+
 def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
+    ask = _peers_gate(request, files, "make_spreadsheet")
+    if ask:
+        return ask, False
     return _engine("sheets", request, files, save_as)
 
 
