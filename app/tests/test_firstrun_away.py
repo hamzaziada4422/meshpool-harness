@@ -31,7 +31,7 @@ def test_starters_come_from_real_file_names_and_never_read_contents(tmp_path, mo
     r = FR.scan(str(d))
     assert r["files"] == 2
     labels = {s["prompt"] for s in r["starters"]}
-    assert "Summarize Q3_sales.xlsx in one slide." in labels and "Turn meeting-notes.docx into an action plan." in labels
+    assert "Check the numbers in Q3_sales.xlsx." in labels and "Turn meeting-notes.docx into an action plan." in labels
     assert not any(x.endswith((".xlsx", ".docx")) for x in opened)
 
 

@@ -966,7 +966,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .dlg textarea:focus{border-color:var(--focus)}
 
 /* project page */
-.pjpage{max-width:980px;margin:0 auto;padding:8px 8px 24px}
+.pjpage{max-width:980px;margin:0 auto;padding:8px 8px 56px}
 .pjh{padding:8px 0 20px}
 .pjt{display:flex;align-items:center;gap:8px}
 .pjt h1{font:500 var(--fs-xl)/1.2 var(--display);letter-spacing:0;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -994,6 +994,14 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .card .row{display:flex;gap:8px;flex-wrap:wrap}
 .card .linked{display:flex;flex-direction:column}.card .linked small{color:var(--ink-3)}.card .linked small.bad{color:var(--del)}
 .card .linkbtn.danger{color:var(--del);padding-left:0}
+.pjgrp h4,.pjgh{margin:0 0 4px;font-size:var(--fs-xs);font-weight:600;color:var(--ink-3);text-transform:none}
+.pjgh{margin-top:12px}
+.pjfiles{list-style:none;margin:0 0 4px;padding:0;font-size:var(--fs-s)}
+.pjfiles li{padding:2px 0}
+.pjfiles .pjf{display:flex;align-items:center;gap:8px;max-width:100%;text-align:left;text-decoration:none;color:var(--ink)}
+.pjfiles .pjf span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjfiles .pjf:hover span{text-decoration:underline}
+.pjfiles .pjall{font-size:var(--fs-s);color:var(--pool-text)}
 .klist,.mem{list-style:none;margin:0 0 4px;padding:0;font-size:var(--fs-s)}
 .klist li{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line-2)}
 .klist li:first-child{border-top:0}
@@ -1078,6 +1086,13 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-sheet tbody tr.hd td{font-weight:500}
 .pv-sheet thead th.sortable{cursor:pointer;user-select:none}
 .pv-sheet thead th.sortable:hover{color:var(--ink)}
+.pv-grip{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize}
+.pv-grip:hover{background:var(--accent,#4f6bed);opacity:.35}
+.pv-sheet td.sel{outline:2px solid var(--accent,#4f6bed);outline-offset:-2px}
+.pv-sheet td.unc::after{content:"?";color:var(--ink-3);font-size:var(--fs-xs);font-style:italic}
+.pv-sheet td.fx,.pv-sheet td{cursor:cell}
+.pv-fxbar{padding:5px 12px;border-bottom:1px solid var(--line-2);background:var(--fill);font:var(--fs-xs) ui-monospace,Menlo,Consolas,monospace;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.6em}
+.pv-fxbar.idle{color:var(--ink-3);font-family:inherit}
 .pv-tools{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line-2);background:var(--surface)}
 .pv-filter{flex:0 1 240px;min-width:0;font:inherit;font-size:var(--fs-s);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .pv-count{font-size:var(--fs-xs);color:var(--ink-3)}

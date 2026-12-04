@@ -271,12 +271,28 @@ def _group(digits: str) -> str:
     return ",".join(reversed(parts))
 
 
+def _plain(v) -> str:
+    """A number in General format, as the preview shows it: 12,582 and 0.2516 (Excel's General has no separators, but a
+    row of unseparated figures is hard to read for a person)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return _cell(v)
+    if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
+        return _cell(v)
+    if isinstance(v, int) or v == int(v) if abs(v) < 1e15 else False:
+        if 1900 <= abs(v) <= 2100:                        # a year
+            return _cell(v)
+    if abs(v) >= 1000 and abs(v) < 1e15:
+        t = f"{v:,.2f}"
+        return t.rstrip("0").rstrip(".") if "." in t else t
+    return _cell(v)
+
+
 def _number(v, fmt) -> str:
     """A number as the cell's number format shows it: digit groups, decimals, percent, currency text, a negative or
     zero section. The preview showed 412000 for a cell Excel shows as 412,000. Formats it does not cover (dates,
     fractions, scientific) and General keep the plain text."""
     if not fmt or isinstance(v, bool) or not isinstance(v, (int, float)) or fmt in ("General", "@"):
-        return _cell(v)
+        return _plain(v) if fmt != "@" else _cell(v)
     secs = _sections(str(fmt))
     sign = ""
     if v < 0 and len(secs) >= 2 and secs[1].strip():
@@ -382,7 +398,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
         except Exception:  # noqa: BLE001
             calc = {}
         for ws in wb.worksheets[:MAX_SHEETS]:
-            rows, cols, more, forms = [], 0, False, {}
+            rows, cols, more, forms, unc = [], 0, False, {}, []
             try:
                 frows = wf[ws.title].iter_rows(max_col=MAX_COLS, values_only=True)
             except Exception:  # noqa: BLE001
@@ -405,16 +421,17 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                     if v is None and f and f.startswith("="):
                         from openpyxl.utils import get_column_letter
                         v = calc.get((ws.title, f"{get_column_letter(j + 1)}{i + 1}"))
-                    if v is None and f and f.startswith("="):
-                        cells.append(f)                  # never calculated and cannot be here: the formula itself
-                        continue
                     if f and f.startswith("="):
                         forms[f"{i}:{j}"] = f[:2000]
+                    if v is None and f and f.startswith("="):
+                        cells.append("")                 # never calculated and cannot be here: blank with a marker,
+                        unc.append(f"{i}:{j}")           # never the formula text as if it were the value
+                        continue
                     try:
                         cells.append(_number(v, getattr(c, "number_format", None)))
                     except (ValueError, TypeError, OverflowError):
                         cells.append(_cell(v))
-                while cells and cells[-1] == "":
+                while cells and cells[-1] == "" and f"{i}:{len(cells) - 1}" not in unc:
                     cells.pop()
                 cols = max(cols, len(cells))
                 rows.append(cells)
@@ -424,6 +441,8 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                      "wide": (ws.max_column or 0) > MAX_COLS}
             if forms:
                 sheet["formulas"] = {k: v for k, v in forms.items() if int(k.split(":")[0]) < len(rows)}
+            if unc:
+                sheet["uncalc"] = [k for k in unc if int(k.split(":")[0]) < len(rows)]
             if getattr(ws, "sheet_state", "visible") != "visible":
                 sheet["hidden"] = True
             out.append(sheet)

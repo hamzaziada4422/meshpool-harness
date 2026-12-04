@@ -46,6 +46,40 @@ def view() -> dict:
     return {"library": _lib().counts(), "job": job, "picker": picker, "sources": _lib().sources()}
 
 
+ALLOWED_EXT = (".pptx", ".potx", ".zip", ".svg", ".png", ".emf", ".json")
+
+
+def staging_dir() -> Path:
+    """Where files chosen or dropped in the browser wait until they are imported (in the user's data folder)."""
+    from meshpool_harness import config as C
+    return C.home() / "slide-library-staging"
+
+
+def stage(batch: str, name: str, data: bytes) -> dict:
+    """Keep one chosen file in a staging folder for this batch; {"folder", "name", "size"}. The page then asks to add the
+    folder, which is the same import as a folder the user typed. Old batches are cleared."""
+    import re
+    import shutil
+    safe = re.sub(r"[^A-Za-z0-9._ ()-]", "_", Path(str(name or "")).name).strip(" .") or "file"
+    if Path(safe).suffix.lower() not in ALLOWED_EXT:
+        raise ValueError(f"{safe} is not a kind of file the slide library uses. Choose .pptx, .potx, .zip, .svg or .png files.")
+    b = re.sub(r"[^A-Za-z0-9]", "", str(batch or ""))[:24] or "batch"
+    root = staging_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    for d in root.iterdir():                               # leftovers of earlier batches
+        try:
+            if d.is_dir() and d.name != b and now - d.stat().st_mtime > 86400:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+    d = root / b
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / safe
+    p.write_bytes(data)
+    return {"folder": str(d), "name": safe, "size": len(data)}
+
+
 def _run(path: str) -> None:
     def prog(frac, words):
         with LOCK:
@@ -59,6 +93,14 @@ def _run(path: str) -> None:
         from meshpool_harness.errors import plain
         with LOCK:
             JOB.update(state="failed", error=plain(e), finished=time.time())
+    finally:
+        try:                                               # files the page staged are in the library now
+            p = Path(path).resolve()
+            if staging_dir().resolve() in p.parents:
+                import shutil
+                shutil.rmtree(p, ignore_errors=True)
+        except OSError:
+            pass
 
 
 def start(path: str) -> dict:

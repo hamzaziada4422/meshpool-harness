@@ -394,10 +394,13 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       <div class="card" style="max-width:560px;margin-bottom:12px" id="libBuilt" hidden></div>
       <div class="card" style="max-width:560px" id="libCard"></div>
       <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.plus}</span><h3>Add files</h3></div>
-        <p class="muted">A folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
-        ${v.picker ? `<div class="row"><button class="btn primary" id="libPick">Choose a folder</button></div>` : ""}
-        <label class="field"><span>${v.picker ? "Or type the path of a folder or a .zip" : "The path of a folder or a .zip"}</span><input id="libPath" autocomplete="off" spellcheck="false" placeholder="For example: ~/Documents/Templates"></label>
-        <div class="row"><button class="btn" id="libAddGo">Add</button></div><div id="libJob" style="margin-top:8px"></div></div>
+        <p class="muted">Your PowerPoint templates (.pptx or .potx), a .zip of them, or icons and chart styles (.svg, .png). Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
+        <div class="dropzone" id="libDrop" tabindex="0" role="button" aria-label="Choose files to add to the slide library">Drop files here, or choose them<input type="file" id="libFiles" accept=".pptx,.potx,.zip,.svg,.png,.emf,.json" multiple hidden></div>
+        <div class="row" style="margin-top:8px"><button class="btn primary" id="libChoose">Choose files</button>${v.picker ? `<button class="btn" id="libPick">Choose a folder</button>` : ""}</div>
+        <details class="libadv" style="margin-top:8px"><summary>Advanced</summary>
+          <label class="field"><span>Or type the path of a folder or a .zip</span><input id="libPath" autocomplete="off" spellcheck="false" placeholder="For example: ~/Documents/Templates"></label>
+          <div class="row"><button class="btn" id="libAddGo">Add</button></div></details>
+        <div id="libJob" style="margin-top:8px"></div></div>
       <div class="card" style="max-width:560px;margin-top:12px" id="libDel" hidden><div class="chd"><span class="ci">${ICON.trash}</span><h3>Remove what you added</h3></div><p class="muted">Deletes the templates you added from this computer. The built-in library stays. The files you added it from stay where they are.</p><div class="row"><button class="btn danger" id="libRemove">Remove what I added</button></div></div>
       <div class="res" id="libRes"></div>`;
     $(".mclose", b)?.addEventListener("click", closeSettings);
@@ -418,7 +421,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       jb.innerHTML = run ? `<div class="spbar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Adding files"><i style="transform:scaleX(${pct / 100})"></i></div><p class="muted">${esc(J.words || "Adding")}: ${pct}%</p><div class="row"><button class="btn" id="libStop">Stop</button></div>`
         : J.state === "done" || J.state === "cancelled" ? `<p class="muted">${J.state === "cancelled" ? "Stopped. " : ""}Added ${many(ad.slides || 0, "slide", "slides")}, ${many(ad.icons || 0, "icon", "icons")} and ${many(ad.charts || 0, "chart style", "chart styles")}.${J.result?.skipped ? ` ${many(J.result.skipped, "file was", "files were")} already in the library.` : ""}${(J.result?.not_used || []).map(x => ` ${many(x.files, "file was", "files were")} not used, because ${esc(x.why)}.`).join("")}</p>`
         : J.state === "failed" ? `<p class="muted" style="color:var(--del)">The files could not be added: ${esc(J.error || "unknown error")}</p>` : "";
-      $("#libAddGo", b).disabled = run; const pk = $("#libPick", b); if (pk) pk.disabled = run;
+      $("#libAddGo", b).disabled = run; const pk = $("#libPick", b); if (pk) pk.disabled = run; $("#libChoose", b).disabled = run;
       $("#libStop", b)?.addEventListener("click", () => post("/api/slide-library", {action: "cancel"}).then(paint).catch(e => res("bad", e.message)));
       clearTimeout(timer);
       if (run) timer = setTimeout(async () => { if (!$("#libJob", b)) return; try { paint(await api("/api/slide-library")); } catch (e) { /* the next look will tell */ } }, 1500);
@@ -427,6 +430,28 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     paint(v);
     const add = async body => { res("", ""); try { paint(await post("/api/slide-library", body)); } catch (e) { res("bad", e.message); } };
     $("#libPick", b)?.addEventListener("click", () => add({action: "pick"}));
+    // Files chosen or dropped in the page: each is kept in a staging folder in the data folder, then added like a typed folder.
+    const addFiles = async files => {
+      files = [...files]; if (!files.length) return;
+      const ok = files.filter(f => /\.(pptx|potx|zip|svg|png|emf|json)$/i.test(f.name));
+      if (!ok.length) return res("bad", "Choose PowerPoint templates (.pptx or .potx), a .zip of them, or .svg or .png files.");
+      const batch = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      res("", `Getting ${ok.length === 1 ? "the file" : ok.length + " files"} ready...`);
+      try {
+        let folder = "";
+        for (const f of ok) folder = (await api(`/api/slide-library/stage?batch=${batch}&name=${encodeURIComponent(f.name)}`, {method: "POST", body: f, headers: {"Content-Type": "application/octet-stream"}})).folder;
+        res("", ok.length < files.length ? `${files.length - ok.length} file${files.length - ok.length === 1 ? " was" : "s were"} left out (not a template or image).` : "");
+        await add({action: "add", path: folder});
+      } catch (e) { res("bad", e.message); }
+    };
+    const drop = $("#libDrop", b), fin = $("#libFiles", b);
+    $("#libChoose", b).onclick = () => fin.click();
+    drop.onclick = () => fin.click();
+    drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fin.click(); } };
+    fin.onchange = () => { addFiles(fin.files); fin.value = ""; };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); addFiles(e.dataTransfer.files); };
     $("#libAddGo", b).onclick = () => { const p = $("#libPath", b).value.trim(); if (!p) return res("bad", "Type the path of a folder or a .zip first."); add({action: "add", path: p}); };
     $("#libPath", b).onkeydown = e => { if (e.key === "Enter") $("#libAddGo", b).click(); };
     $("#libRemove", b).onclick = async () => {

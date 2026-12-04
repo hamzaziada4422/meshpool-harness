@@ -76,14 +76,15 @@ def test_cached_values_show_in_the_cell_format_with_the_formula_beside(proj):
     assert s["rows"][6][1:4] == ["3.1%", "(1,234.50)", "2026"]
 
 
-def test_a_formula_never_calculated_still_shows_the_formula(proj, monkeypatch):
-    """Without LibreOffice to calculate it (the preview computes it otherwise: test_rr_xlsx_values.py)."""
+def test_a_formula_never_calculated_is_blank_with_a_marker_not_formula_text(proj, monkeypatch):
+    """Without any way to calculate it (the preview computes it otherwise: test_rr_xlsx_values.py), the cell is blank and
+    marked, never the formula text shown as if it were the value; the formula stays available for the formula bar."""
     from meshpool_harness import xl_values
     monkeypatch.setattr(xl_values, "values", lambda *a, **k: None)
     budget(proj / "b.xlsx")
     s = P.meta(str(proj), "b.xlsx")["sheets"][0]
-    assert s["rows"][5][:2] == ["Total", "=SUM(B4:B5)"]
-    assert "5:1" not in s.get("formulas", {})
+    assert s["rows"][5][:2] == ["Total", ""]
+    assert "5:1" in s["uncalc"] and s["formulas"]["5:1"] == "=SUM(B4:B5)"
 
 
 def test_hidden_sheets_are_marked(proj):
