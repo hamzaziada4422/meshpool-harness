@@ -124,3 +124,11 @@ def test_q2_009_staged_non_ascii_names_do_not_collide(tmp_path, monkeypatch):
 def test_q2_010_percent_is_not_compared_with_an_amount(asked):
     src = [("fin.csv", "Revenue,480\nEBITDA,96\nNet income 40.2")]
     assert H.conflicts(asked, src) == []
+
+
+# Q2-011: the workbook preview drops the thousands separator for any whole number from 1900 to 2100 (treated as a year)
+@BUG
+def test_q2_011_amounts_between_1900_and_2100_get_a_separator_like_their_neighbours():
+    from meshpool_harness.ui import previews as P
+    col = [P._plain(x) for x in (1500, 1950, 2150)]
+    assert all("," in c for c in col), col
