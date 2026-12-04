@@ -271,10 +271,14 @@ def test_median_line_through_the_peer_labels_fails_before_and_passes_after_the_r
     from engines.forge.common import load_rules
     from engines.forge.validate_pptx import validate
     rules = load_rules()
-    p, prov = _slide6_deck(tmp_path)
+    p, prov = _slide6_deck(tmp_path)                       # the renderer now places each label clear of the lines
+    first = validate(p, rules, provenance=prov, render=True, density="balanced")
+    assert not any(f["check"] == "render_line_through_label" and f["status"] == "fail" for f in first["failures"])
+    p, prov = _slide6_deck(tmp_path, "inside_end")         # forced back to the bar end, the median crosses them
     before = validate(p, rules, provenance=prov, render=True, density="balanced")
     assert any(f["check"] == "render_line_through_label" and f["status"] == "fail" for f in before["failures"])
     slides = json.loads((FIXTURES / "02_due_diligence" / "slides.json").read_text())[5:6]
+    slides[0]["label_pos"] = "inside_end"
 
     def draw():
         from engines.forge.render import render
