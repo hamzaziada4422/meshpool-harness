@@ -271,16 +271,43 @@ def _group(digits: str) -> str:
     return ",".join(reversed(parts))
 
 
-def _plain(v) -> str:
+_YEAR_WORD = re.compile(r"\b(years?|yr|fy\d*|fiscal|period|periods|calendar)\b|\bfy\b|سنة|عام|السنة", re.I)
+
+
+def _is_year_value(v) -> bool:
+    return (isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) < 1e15 and v == int(v)
+            and 1900 <= abs(v) <= 2100)
+
+
+def _year_cells(cand: dict, nums_col: dict, nums_row: dict, text: dict) -> set:
+    """Which whole numbers from 1900 to 2100 are years, by their column and row: the header or row label says year, or
+    every number in that column (or row) is such a number (a row of 2022 2023 2024). The value alone never decides."""
+    def said(label) -> bool:
+        return bool(label) and bool(_YEAR_WORD.search(str(label)))
+    out = set()
+    for (i, j) in cand:
+        col, row = nums_col.get(j, []), nums_row.get(i, [])
+        head = [text.get((k, j)) for k in range(0, 4) if (k, j) in text]
+        label = text.get((i, 0)) if (i, 0) in text else None
+        if any(said(h) for h in head) or said(label):
+            out.add((i, j))
+        elif len(col) >= 3 and all(_is_year_value(x) for x in col):
+            out.add((i, j))
+        elif len(row) >= 3 and all(_is_year_value(x) for x in row):
+            out.add((i, j))
+    return out
+
+
+def _plain(v, year: bool = False) -> str:
     """A number in General format, as the preview shows it: 12,582 and 0.2516 (Excel's General has no separators, but a
-    row of unseparated figures is hard to read for a person)."""
+    row of unseparated figures is hard to read for a person). year=True keeps 1900 to 2100 without a separator; only
+    the caller that has seen the column or row can say so."""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return _cell(v)
     if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
         return _cell(v)
-    if isinstance(v, int) or v == int(v) if abs(v) < 1e15 else False:
-        if 1900 <= abs(v) <= 2100:                        # a year
-            return _cell(v)
+    if year and (isinstance(v, int) or v == int(v) if abs(v) < 1e15 else False) and 1900 <= abs(v) <= 2100:
+        return _cell(v)                                   # a year, as the column or row around it says
     if abs(v) >= 1000 and abs(v) < 1e15:
         t = f"{v:,.2f}"
         return t.rstrip("0").rstrip(".") if "." in t else t
@@ -399,6 +426,7 @@ def _xlsx_sheets(p: Path) -> list[dict]:
             calc = {}
         for ws in wb.worksheets[:MAX_SHEETS]:
             rows, cols, more, forms, unc = [], 0, False, {}, []
+            cand, nums_col, nums_row, text = {}, {}, {}, {}
             try:
                 frows = wf[ws.title].iter_rows(max_col=MAX_COLS, values_only=True)
             except Exception:  # noqa: BLE001
@@ -427,6 +455,13 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                         cells.append("")                 # never calculated and cannot be here: blank with a marker,
                         unc.append(f"{i}:{j}")           # never the formula text as if it were the value
                         continue
+                    if isinstance(v, (int, float)) and not isinstance(v, bool):
+                        nums_col.setdefault(j, []).append(v)
+                        nums_row.setdefault(i, []).append(v)
+                        if _is_year_value(v) and getattr(c, "number_format", None) in (None, "", "General"):
+                            cand[(i, j)] = v
+                    elif isinstance(v, str) and v.strip():
+                        text[(i, j)] = v
                     try:
                         cells.append(_number(v, getattr(c, "number_format", None)))
                     except (ValueError, TypeError, OverflowError):
@@ -435,6 +470,9 @@ def _xlsx_sheets(p: Path) -> list[dict]:
                     cells.pop()
                 cols = max(cols, len(cells))
                 rows.append(cells)
+            for (i, j) in _year_cells(cand, nums_col, nums_row, text):
+                if i < len(rows) and j < len(rows[i]):
+                    rows[i][j] = _cell(cand[(i, j)])
             while rows and not rows[-1]:
                 rows.pop()
             sheet = {"name": ws.title, "rows": [r + [""] * (cols - len(r)) for r in rows], "cols": cols, "more": more,

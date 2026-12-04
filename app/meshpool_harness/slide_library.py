@@ -60,7 +60,8 @@ def stage(batch: str, name: str, data: bytes) -> dict:
     folder, which is the same import as a folder the user typed. Old batches are cleared."""
     import re
     import shutil
-    safe = re.sub(r"[^A-Za-z0-9._ ()-]", "_", Path(str(name or "")).name).strip(" .") or "file"
+    base = str(name or "").replace("\\", "/").rsplit("/", 1)[-1]                 # no folder part, from any system
+    safe = re.sub(r'[\x00-\x1f\x7f<>:"|?*]', "_", base).strip(" .") or "file"   # keeps letters of every language
     if Path(safe).suffix.lower() not in ALLOWED_EXT:
         raise ValueError(f"{safe} is not a kind of file the slide library uses. Choose .pptx, .potx, .zip, .svg or .png files.")
     b = re.sub(r"[^A-Za-z0-9]", "", str(batch or ""))[:24] or "batch"
@@ -76,6 +77,11 @@ def stage(batch: str, name: str, data: bytes) -> dict:
     d = root / b
     d.mkdir(parents=True, exist_ok=True)
     p = d / safe
+    if p.exists() and p.read_bytes() != data:                # another file with the same name in this batch: never overwrite it
+        import hashlib
+        tag = hashlib.sha256(data).hexdigest()[:8]
+        p = d / f"{p.stem}-{tag}{p.suffix}"
+        safe = p.name
     p.write_bytes(data)
     return {"folder": str(d), "name": safe, "size": len(data)}
 

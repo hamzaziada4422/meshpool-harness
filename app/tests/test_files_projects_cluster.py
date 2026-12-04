@@ -54,7 +54,9 @@ def test_preview_rows_hold_values_and_an_uncomputed_cell_is_blank_with_a_marker(
 
 
 def test_general_numbers_get_thousands_separators_but_years_do_not():
-    assert PV._number(12582, "General") == "12,582" and PV._number(2024, "General") == "2024"
+    # a value alone never says "year" (Q2-011): the sheet decides from the column or row, see test_preview_year_columns
+    assert PV._number(12582, "General") == "12,582" and PV._number(2024, "General") == "2,024"
+    assert PV._plain(2024, year=True) == "2024"
     assert PV._number(0.25, "General") == "0.25"
     assert PV._number(0.251, "0.0%") == "25.1%" and PV._number(8.5, '0.0"x"') == "8.5x"
 
