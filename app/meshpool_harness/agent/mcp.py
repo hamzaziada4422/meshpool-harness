@@ -1682,6 +1682,8 @@ class Server:
 
 class Manager:
     """Starts the configured servers in parallel and exposes their tools as OpenAI function tools."""
+    no_internet = None                                 # () -> bool (or a bool): servers that reach the internet stay idle
+    held: dict = {}                                    # replaced per instance in __init__
 
     def __init__(self, roots: list[str] | None = None, path: Path | None = None, extra: dict | None = None,
                  chat: str = ""):
@@ -1700,6 +1702,34 @@ class Manager:
         self.closed = False
         self._threads: list = []
         self._sig = None
+        self.held: dict[str, dict] = {}                # servers left unstarted while the internet was off (offline.py)
+
+    def internet_off(self) -> bool:
+        f = self.no_internet
+        try:
+            return bool(f() if callable(f) else f)
+        except Exception:  # noqa: BLE001 - when in doubt, keep the internet off
+            return True
+
+    def _online(self, s) -> bool:
+        from meshpool_harness import offline as OFF
+        return OFF.online_spec(getattr(s, "health_spec", None) or getattr(s, "spec", None))
+
+    def online_names(self) -> set:
+        """The model-facing names of the tools of every server that reaches the internet."""
+        with self._lock:
+            names = dict(self._names)
+        return {fn for s in list(self.servers.values()) if self._online(s)
+                for t in s.tools for fn in [names.get((s.name, t["name"]))] if fn}
+
+    def start_held(self, timeout: float = 60) -> None:
+        """The internet is back on: start the servers that were left unstarted while it was off."""
+        for name, spec in list(self.held.items()):
+            self.held.pop(name, None)
+            try:
+                self.add(name, spec, timeout)
+            except Exception:  # noqa: BLE001 - one that fails stays failed; the rest still start
+                pass
 
     def start(self, timeout: float = 90, use_health: bool = True, lazy: bool | None = None) -> "Manager":
         """lazy (default: when use_health is on, that is for real chats; off for a server test): a shared stdio server
@@ -1723,6 +1753,11 @@ class Manager:
             if not isinstance(spec, dict) or spec.get("disabled"):
                 self.disabled.append(name)
                 continue
+            if self.internet_off():
+                from meshpool_harness import offline as OFF
+                if OFF.online_spec(spec):             # not started at all: not even a connection to a web server
+                    self.held[name] = spec
+                    continue
             s = Server(name, self._with_chat(spec), log_dir, self.roots)
             s.health_spec = spec                      # what record_health and recently_failed compare
             s.get_model = lambda: self.model() if callable(self.model) else self.model
@@ -1820,7 +1855,10 @@ class Manager:
             self._rebuild()                    # a server that was still starting has connected since
         with self._lock:
             names = dict(self._names)
+        off = self.internet_off()
         for s in list(self.servers.values()):
+            if off and self._online(s):        # the internet is off: its tools are not offered
+                continue
             for t in s.tools:
                 fname = names.get((s.name, t["name"]))
                 if fname is None:              # not connected, or connected after the table was built
@@ -1917,7 +1955,9 @@ class Manager:
 
     # ---- resources (files, records, docs a server offers to read) ------------------------------------------------
     def _resource_servers(self) -> list:
-        return [s for s in list(self.servers.values()) if s.status == "connected" and "resources" in (getattr(s, "caps", None) or {})]
+        off = self.internet_off()
+        return [s for s in list(self.servers.values()) if s.status == "connected" and "resources" in (getattr(s, "caps", None) or {})
+                and not (off and self._online(s))]
 
     def _resource_schemas(self) -> list[dict]:
         if not self._resource_servers():
@@ -1986,6 +2026,9 @@ class Manager:
             return self._read_resource(args), []
         sname, tool = self.map[name]
         s = self.servers[sname]
+        if self.internet_off() and self._online(s):      # a model that asks anyway is told no, and nothing is sent
+            from meshpool_harness import offline as OFF
+            return (OFF.MESSAGE, True), []
         if s.status != "connected":
             return (f"MCP server '{sname}' is not connected: {s.error}", True), []
         try:

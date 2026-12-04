@@ -3626,6 +3626,7 @@ def _write_place(head: str, tgt: str) -> tuple:
 
 class Agent:
     _model_prog = 0.0
+    no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
     model_req_at = None    # when the model call now running began; None while no request is made or waited on
     office_on = False      # a message in this chat asked for an office file: Codex style shows the office tools too
     browser_on = False     # a message in this chat is about a web page or app UI: Codex style shows the browser tools
@@ -3666,6 +3667,7 @@ class Agent:
         self.ws.visible = self._text_visible        # re-read pointers only while the text is really there
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
+        self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
         self.mcp = mcp
         self.emit = emit or (lambda ev: None)
         self.approve = approve
@@ -3964,6 +3966,10 @@ class Agent:
             text += ("\n- Before your first edit to fix a bug, reproduce it with probe (a failing test or a short "
                      "script) and read its diagnosis. If the cause is not clear, run trace on the same command to see "
                      "which project functions run. After an edit, use probe to see what still fails.")
+        if self._net_off():                             # the tools above that look things up online are not in this chat
+            text += ("\n\nThe internet is off for this chat. You have no web search, no page reading from a link, no "
+                     "browser and no online apps. If a task needs them, say so in one plain sentence and work from "
+                     "what the user gave you and from your own knowledge, marking what may be out of date.")
         if stable:
             text += "\n" + env_block                    # after the shared rules, before the per-project parts
         from meshpool_harness.agent import extras as EX
@@ -4035,8 +4041,17 @@ class Agent:
         return d
 
     def tool_schemas(self) -> list:
+        out = self._tool_schemas()
+        if self._net_off():                  # whatever route built the list: no web tool and no online app in it
+            from meshpool_harness import offline as OFF
+            online = self._online_names()
+            out = [x for x in out if not OFF.web_tool(x["function"]["name"], online)]
+        return out
+
+    def _tool_schemas(self) -> list:
         if self.plan:
-            return T.schemas(PLAN_TOOLS)
+            names = [n for n in PLAN_TOOLS if not (self._net_off() and n in ("fetch_url", "web_search", "web_research"))]
+            return T.schemas(names)
         if self._codex():                          # Codex's tools, and the user's own MCP tools
             # Meshpool's own servers stay out of a coding chat (about 2k tokens a call), except the office tools
             # once a message in this chat asks for a PowerPoint, document, workbook or PDF (office_on, set by the
@@ -4174,12 +4189,27 @@ class Agent:
             return False
         return mode == "always" or bool(getattr(self, "capability_on", False))
 
+    def _net_off(self) -> bool:
+        """The internet is off for this chat: its own switch, its project's, or "Use the internet" off in Settings."""
+        from meshpool_harness import offline as OFF
+        return bool(self.no_internet) or OFF.global_off()
+
+    def _online_names(self) -> set:
+        try:
+            return self.mcp.online_names() if self.mcp else set()
+        except Exception:  # noqa: BLE001
+            return set()
+
     def _tool_names(self) -> list:
         names = self._tool_names_base()
         if self._cap_offered() and not (self._codex() and self._c171()):
             drop = self._dropped()
             names = names + [n for n in CAP_TOOLS if n not in names and n not in drop]
-        return self._with_goal_ask(names)
+        names = self._with_goal_ask(names)
+        if self._net_off():                              # the web tools are not offered at all, on any route
+            from meshpool_harness import offline as OFF
+            names = [n for n in names if not OFF.web_tool(n)]
+        return names
 
     def _with_goal_ask(self, names: list) -> list:
         """0.0.22: a goal turn someone can answer always carries ask_user, at the end of the list. The light chat set and
@@ -8907,6 +8937,10 @@ class Agent:
                 args = {}
         except ValueError:
             args = {}
+        if self._net_off():                        # a model that asks for a web tool anyway: told no, nothing is sent
+            from meshpool_harness import offline as OFF
+            if OFF.web_tool(name, self._online_names()):
+                return f"[meshpool] {OFF.MESSAGE}"
         is_mcp = bool(self.mcp and self.mcp.has(name))
         if is_mcp and hasattr(self.mcp, "coerce"):
             args = self.mcp.coerce(name, args)         # typed as the server gets them: the approval judges what runs

@@ -491,7 +491,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         <ul class="rows2">${feat.features.filter(f => f.advanced).map(row).join("")}</ul>
         <p class="lead" style="margin-top:12px">Which agent does the work, and how each one is set up: <button class="linkbtn" data-go="harnesses">Agents</button></p><div class="res" id="capRes"></div>`;
       $$("[data-t]", b).forEach(x => x.onchange = async () => {
-        try { const r = await post("/api/capabilities", {id: x.dataset.t, on: x.checked}); if (r?.features) S.caps = r.features; if (x.dataset.t === "plan_first") S.draft.plan = x.checked; res("capRes", "ok", "Saved. New chats use it."); void r; renderBar(); }
+        try { const r = await post("/api/capabilities", {id: x.dataset.t, on: x.checked}); if (r?.features) S.caps = r.features; if (x.dataset.t === "plan_first") S.draft.plan = x.checked; res("capRes", "ok", x.dataset.t === "internet" ? "Saved. This applies at once, also in chats that are open." : "Saved. New chats use it."); void r; renderBar(); }
         catch (e) { x.checked = !x.checked; res("capRes", "bad", e.message); }
       });
       $("#capHarness").onchange = () => { const v = $("#capHarness").value; store("harness_default", v === "meshpool-auto" ? null : v); if (!S.cur) { S.draft.harness = modeHarness(); renderBar(); renderHero(); } res("capRes", "ok", "Saved. New chats use it."); };
@@ -513,14 +513,20 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       $("#bUsage").onclick = () => renderSection("usage");
     } else if (sec === "data") {
       const d = await api("/api/data");
-      b.innerHTML = `${close}<h3>Your data</h3><p class="lead">Chats, memory, projects and settings are stored on this computer. Only what you send to the model service leaves it.</p>
-        <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>Where it is</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">Browse the folder</button></div></div>
+      b.innerHTML = `${close}<h3>Your data</h3><p class="lead">Chats, memory, projects and settings are stored on this computer.</p>
+        <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>Where your messages go</h3></div>
+          <p class="muted">Your files and chats stay on this computer. When you send a message, the message and the parts of files meshpool reads for it go to meshpool.ai, which passes them to the company that makes the model you chose.</p>
+          ${d.model_line ? `<p><b>${esc(d.model_line)}</b></p>` : ""}
+          ${d.web_search_on ? `<p class="muted">Web search sends your search words to a search service. Turn the internet off under Capabilities to stop that.</p>` : ""}
+          <p class="muted"><button class="linkbtn" id="dHow" style="padding:0">How each company handles your data</button></p></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>Where it is</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">Browse the folder</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.clock}</span><h3>Keep chat files</h3></div>
           ${setRow("Keep chat files for", "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
           ${setRow("Undo history limit", "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
         <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Free up space</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">Show what takes space</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.upload}</span><h3>Export</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">Export my data</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Delete chats</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">Delete all chats</button></div></div><div class="res" id="dRes"></div>`;
+      $("#dHow").onclick = () => openExternal(ACCOUNT_URL);
       $("#dOpen").onclick = () => openHomeFolder("");
       // Keep chat files for N days and the Undo history limit: setting one deletes data from then on, so it asks first.
       const limitSel = (id, cur, msg, act, key) => { const sel = $("#" + id); let was = String(cur); sel.onchange = async () => {

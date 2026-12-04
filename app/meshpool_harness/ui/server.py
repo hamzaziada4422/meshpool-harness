@@ -1614,7 +1614,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not hasattr(s_.agent, "side_question"):
                     raise ValueError("Side questions work with meshpool's own agents.")
                 return self._send(200, {"answer": s_.agent.side_question(str(self._json().get("question") or ""))})
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|revert|route|harness|style|effort)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|revert|route|harness|style|effort|internet)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
             m = re.fullmatch(r"/api/agent/([\w-]+)/(rewind|fork)", u.path)     # back to a message / a new chat from it

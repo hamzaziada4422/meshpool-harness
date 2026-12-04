@@ -737,6 +737,7 @@ UNATTENDED_NOTE = ("This is an unattended scheduled run, so nothing can be appro
 class Session:
     scheduled = None           # class default: the scheduled task that started this thread
     incognito = False          # class defaults: tests and old callers build a Session without __init__
+    no_internet = False
     auto_resume = True         # wait out an outage and carry on (the terminal's -p turns it off: a script wants the failure)
     listeners = ()             # front ends that watch the events (the terminal): callables taking the stored event
     _saved_mtime = 0.0
@@ -756,7 +757,7 @@ class Session:
 
     def __init__(self, workdir: str | None = None, resume_id: str | None = None, mode: str | None = None,
                  harness: str | None = None, kind: str = "code", model: str | None = None, plan: bool = False,
-                 no_mcp: bool = False):
+                 no_mcp: bool = False, no_internet: bool = False):
         self.events: list[dict] = []
         self.listeners: list = []
         from meshpool_harness import telemetry as _TM
@@ -776,6 +777,8 @@ class Session:
         # before that message does not lose them (M20-06); a chat saved before this was kept has them already.
         self.ctx_pending = bool(read_meta(resume_id).get("ctx_pending")) if resume_id else True
         self.incognito = bool(resume_id and read_meta(resume_id).get("incognito"))   # no memory, learning or insights
+        # "No internet for this chat" (offline.py): no web tools and no online apps; a chat keeps it across restarts
+        self.no_internet = bool(no_internet or (resume_id and read_meta(resume_id).get("no_internet")))
         self.scheduled: dict | None = None           # the scheduled task that started this thread
         self.pendings: dict = {}                     # open approvals by id: harnesses may ask several at once
         self.mcp = None
@@ -833,6 +836,9 @@ class Session:
                 raise ValueError(f"{self.harness['name']} cannot run yet. {self.harness.get('setup') or ''}".strip())
             self.kind = kind if kind in HR.MODES else self.harness.get("mode", "code")
             if self.harness["type"] in ("acp", "pi"):
+                from meshpool_harness import offline as OFF
+                if self.internet_off():                    # an agent meshpool does not run cannot be kept offline
+                    raise ValueError(OFF.harness_refusal(self.harness))
                 if self.harness.get("unsupported"):        # Claude Code, or the app's own npx/uvx is missing
                     raise ValueError(self.harness["unsupported"])
                 if not self.harness.get("available"):
@@ -847,6 +853,7 @@ class Session:
         if not resume_id:
             write_meta(self.id, ctx_pending=True)
         self._bind_always(self.agent)
+        self.agent.no_internet = self.no_internet
         if self.harness["type"] not in ("acp", "pi"):
             # ask_user waits for this page's answer; a scheduled run has no one watching, so it takes the defaults
             self.agent.interactive = lambda: not self.scheduled and not getattr(self, "deleted", False)
@@ -980,8 +987,9 @@ class Session:
                     extra = {**(extra or {}), **_mcp_for_run(spec)}
                 except ValueError as e:
                     self.emit({"type": "status", "text": f"--mcp-config: {e}"})
-            self.mcp = M.Manager(roots=[self.workdir], extra=extra, chat=self.id).start(
-                timeout=float(os.environ.get("MH_MCP_START_S", "45")))
+            mgr = M.Manager(roots=[self.workdir], extra=extra, chat=self.id)
+            mgr.no_internet = self.internet_off       # servers that reach the internet stay unstarted and uncalled
+            self.mcp = mgr.start(timeout=float(os.environ.get("MH_MCP_START_S", "45")))
             if getattr(self, "_closed", False):       # the chat was closed while its servers were starting
                 self.mcp.close()
                 return
@@ -1368,6 +1376,26 @@ class Session:
         except Exception:  # noqa: BLE001 - when in doubt, ask
             return None
 
+    def internet_off(self) -> bool:
+        """The internet is off for this chat: its own switch (or its project's), or Settings, "Use the internet"."""
+        from meshpool_harness import offline as OFF
+        return bool(self.no_internet) or OFF.global_off()
+
+    def set_no_internet(self, on: bool) -> None:
+        """"No internet for this chat" from the message box menu, while the chat is open. Takes effect at once: the
+        tool list and every call are checked each time (agent/core.py, agent/mcp.py)."""
+        on = bool(on)
+        if on:
+            from meshpool_harness import offline as OFF
+            if self.harness.get("type") in ("acp", "pi"):
+                raise ValueError(OFF.harness_refusal(self.harness))
+        self.no_internet = on
+        self.agent.no_internet = on
+        write_meta(self.id, no_internet=on)
+        if not on and self.mcp is not None and not self.internet_off():
+            threading.Thread(target=self.mcp.start_held, daemon=True).start()   # servers left unstarted start now
+        self.emit({"type": "status", "text": "The internet is off for this chat." if on else "The internet is on for this chat again."})
+
     def _bind_always(self, agent):
         """The agent's "Allow in this chat" set (built-in Agent.always, Pi _always) becomes a set that saves itself
         to meta.json["always"] and starts from what was saved: it outlives the reaper, a restart and a handoff."""
@@ -1562,6 +1590,9 @@ class Session:
         the turn state changes under, so two messages can never both start a turn."""
         if not text.strip() and not images and not files:
             raise ValueError("Type a message first.")
+        if self.harness.get("type") in ("acp", "pi") and self.internet_off():   # a chat made before the switch was turned off
+            from meshpool_harness import offline as OFF
+            raise ValueError(OFF.harness_refusal(self.harness))
         if self.scheduled and not getattr(self, "_system_send", False):           # the person has taken over: someone is here now (M18-06)
             self.scheduled = None
         typed = text                                 # what the user wrote, before attachments are added (auto goals)
@@ -1766,6 +1797,9 @@ class Session:
         try:
             from meshpool_harness import harness_router as HRT
             ready = HRT._ready(self.kind)
+            if self.internet_off():                  # an agent meshpool does not run cannot be kept offline
+                from meshpool_harness import offline as OFF
+                ready = {k: v for k, v in ready.items() if not OFF.harness_refusal(v)}
             cur = self.harness.get("id")
             ready.setdefault(cur, self.harness)
             try:
@@ -1809,6 +1843,9 @@ class Session:
         new = HR.get(hid, model)
         if not new.get("ready", True) or (new.get("type") in ("acp", "pi") and not new.get("available")):
             raise ValueError(f"{new.get('name', hid)} cannot run here")
+        if new.get("type") in ("acp", "pi") and self.internet_off():
+            from meshpool_harness import offline as OFF
+            raise ValueError(OFF.harness_refusal(new))
         kw = dict(emit=self.emit, approve=self.approve, mode=self.mode)
         with self.lock:
             history = [{k: v for k, v in e.items() if k != "i"} for e in self.events
@@ -1833,6 +1870,7 @@ class Session:
             except Exception:  # noqa: BLE001
                 pass
         self._bind_always(a)                         # "Allow in this chat" goes with the chat, not the agent
+        a.no_internet = self.no_internet
         self.agent, self.harness = a, new
         if self.cp:                                   # Meshpool's agent books by its tools, an outside agent by scan
             a_out = new["type"] in ("acp", "pi")
@@ -3697,6 +3735,7 @@ class Session:
                 "goal_state": self._goal_public(),
                 "effort": self.effort,
                 "style": self.style_id() or _default_style(), "incognito": bool(self.incognito),
+                "no_internet": bool(self.no_internet), "internet_off": self.internet_off(),
                 "worktree": meta.get("worktree") or None, "versions": meta.get("versions") or {},
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
@@ -3851,12 +3890,24 @@ def _create(body: dict, made: list) -> dict:
             plan = SV2.profile()["plan_first"]
         except Exception:  # noqa: BLE001
             plan = False
+    from meshpool_harness import offline as OFF
+    no_net = bool(body.get("no_internet")) or bool(pid and PS.get_meta(pid).get("no_internet"))   # a project's setting is inherited
+    if no_net or OFF.global_off():
+        try:
+            h_now = HR.get(harness or HR.default_for(kind))
+        except (KeyError, ValueError):
+            h_now = {}
+        if OFF.harness_refusal(h_now):              # agents meshpool does not run cannot be kept offline
+            if routed:                              # Auto picked one: use meshpool's own agent instead
+                harness, routed = HR.builtin_for(kind) or "meshpool-code", None
+            else:
+                raise ValueError(OFF.harness_refusal(h_now))
     wt, made_wt = _chat_worktree(body, wd, kind, scratch, task)
     if wt:
         wd = wt["workdir"]                          # the chat works in its own isolated copy of the folder
     try:
         s = Session(workdir=wd, mode=body.get("mode"), harness=harness,
-                    kind=kind, model=model, plan=bool(plan), no_mcp=bool(body.get("no_mcp")))
+                    kind=kind, model=model, plan=bool(plan), no_mcp=bool(body.get("no_mcp")), no_internet=no_net)
     except BaseException as e:
         if scratch:                                 # the private folder made above must not be left behind
             PS.remove_scratch(wd)
@@ -3915,6 +3966,8 @@ def _create(body: dict, made: list) -> dict:
     if body.get("incognito"):                       # no memory read or written, no learning, nothing logged for insights
         s.incognito = True
         write_meta(s.id, incognito=True)
+    if no_net:                                      # kept with the chat: it stays off after a restart
+        write_meta(s.id, no_internet=True)
     try:
         from meshpool_harness import styles as ST
         picked = str(body.get("style") or "")
@@ -4207,6 +4260,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.set_route(b.get("spec", ""))
     elif act == "plan":
         s.set_plan(bool(b.get("on")))
+    elif act == "internet":
+        s.set_no_internet(bool(b.get("off")))
     elif act == "goal":
         if b.get("op"):                             # the goal card: start, edit, resume, cancel_resume, clear, dismiss
             s.goal_action(str(b["op"]), b)

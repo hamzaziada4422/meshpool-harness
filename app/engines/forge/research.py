@@ -63,6 +63,9 @@ def allowed(client, rules: dict | None, brief: str = "", option: bool | None = N
     the network."""
     if os.environ.get("MH_RESEARCH", "1") == "0":
         return False, "research off (MH_RESEARCH=0)"
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():
+        return False, "the internet is off"
     if not caps(rules).get("enabled", True):
         return False, "research off in rules.yaml"
     if option is False:
@@ -382,6 +385,8 @@ YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range={rng}&int
 
 
 def _yahoo(sym: str, rng: str = "2y", iv: str = "1wk") -> dict:
+    from meshpool_harness import offline as _OFF
+    _OFF.require()                                   # the internet is off: nothing is sent
     import urllib.request
     req = urllib.request.Request(YAHOO.format(sym=urllib.parse.quote(sym), rng=rng, iv=iv),
                                  headers={"User-Agent": "Mozilla/5.0"})

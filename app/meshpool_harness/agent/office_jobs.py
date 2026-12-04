@@ -416,6 +416,12 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
     except Exception:  # noqa: BLE001
         pass
     # the job ends itself after its deadline (a little after ours) or once this process is gone (guard_from_env)
+    try:                                    # a chat with the internet off: its engines reach nothing either (offline.py)
+        from meshpool_harness import offline as _OFF
+        if _OFF.blocked_for(str(j.get("scope") or "")):
+            env["MH_NO_INTERNET"] = "1"
+    except Exception:  # noqa: BLE001
+        env["MH_NO_INTERNET"] = "1"
     env.update(MH_JOB_DEADLINE=str(time.time() + timeout + 60), MH_JOB_PARENT=str(os.getpid()))
     env.pop("MH_CHECKPOINT_ROOT", None)     # the chat's folder, which its Undo checkpoints cover: add_slides changes a
     if j.get("root") is not None:           # deck in place only inside it (engines/forge/engine.py deck_target)
