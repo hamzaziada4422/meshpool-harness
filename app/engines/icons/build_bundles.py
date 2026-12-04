@@ -7,6 +7,10 @@ packages unpacked without running their scripts, one folder per package under SR
 Folders read: _phosphor-icons_core_2.1.1, iconoir_7.12.2, heroicons_2.2.0, bootstrap-icons_1.13.2,
 _material-symbols_svg-400_0.49.0, tabler_3.51.0, carbon_11.92.0 (each holding the unpacked "package" folder).
 
+lucide.json.gz (lucide-static 0.460.0, the "regular" variant) and tabler.json.gz (@tabler/icons 3.51.0 outline, the
+"outline" variant) are the package's SVG files packed verbatim, byte for byte, with pack_verbatim() below; the loose
+files they replaced are gone, and the tags stay in tags-lucide.json and tags-tabler.json.
+
 Inputs are untrusted: parsed with defusedxml, anything active (script, foreignObject, event handlers, external
 references, images) is rejected, colours are mapped to currentColor and width/height/class/aria/data attributes are
 dropped so each icon scales by its viewBox.
@@ -164,6 +168,16 @@ def write(fam, meta, variants, tags):
     with gzip.GzipFile(p, "wb", compresslevel=9, mtime=0) as f:
         f.write(blob)
     print(fam, {v: len(i) for v, i in variants.items()}, f"{p.stat().st_size / 1e6:.2f} MB")
+
+
+def pack_verbatim(fam, folder, version, variant, out=None):
+    """Pack a folder of *.svg files unchanged (name -> exact file text) as <fam>.json.gz, same layout as write()."""
+    icons = {p.stem: p.read_bytes().decode("utf-8") for p in sorted(Path(folder).glob("*.svg"))}
+    data = {"family": fam, "version": version, "tags": {}, "variants": {variant: icons}}
+    blob = json.dumps(data, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode()
+    with gzip.GzipFile(Path(out or OUT) / f"{fam}.json.gz", "wb", compresslevel=9, mtime=0) as f:
+        f.write(blob)
+    return len(icons)
 
 
 def main():

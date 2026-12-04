@@ -40,9 +40,9 @@ These are not inside the app. The first message to one of these agents downloads
 
 | Component | License | Source |
 |---|---|---|
-| Lucide icons 0.460.0 (`app/engines/slides/icons`) | ISC | https://lucide.dev (npm lucide-static) |
-| Tabler Icons 3.51.0, outline set without brand logos (`app/engines/icons/tabler`) | MIT | https://tabler.io/icons (npm @tabler/icons) |
-| Tabler Icons 3.51.0, filled set without brand logos (`app/engines/icons/bundles/tabler-filled.json.gz`, licence `app/engines/icons/tabler/LICENSE-tabler.txt`) | MIT | https://tabler.io/icons (npm @tabler/icons) |
+| Lucide icons 0.460.0 (`app/engines/icons/bundles/lucide.json.gz`, licence `LICENSE-lucide.txt` beside it) | ISC | https://lucide.dev (npm lucide-static) |
+| Tabler Icons 3.51.0, outline set without brand logos (`app/engines/icons/bundles/tabler.json.gz`, licence `LICENSE-tabler.txt` beside it) | MIT | https://tabler.io/icons (npm @tabler/icons) |
+| Tabler Icons 3.51.0, filled set without brand logos (`app/engines/icons/bundles/tabler-filled.json.gz`, licence `app/engines/icons/bundles/LICENSE-tabler.txt`) | MIT | https://tabler.io/icons (npm @tabler/icons) |
 | Phosphor Icons 2.1.1, six weights without the Brands category (`app/engines/icons/bundles/phosphor.json.gz`, `LICENSE-phosphor.txt`), Copyright (c) 2023 Phosphor Icons | MIT | https://phosphoricons.com (npm @phosphor-icons/core) |
 | Iconoir 7.12.2, regular and solid without brand logos (`app/engines/icons/bundles/iconoir.json.gz`, `LICENSE-iconoir.txt`), Copyright (c) 2021 Luca Burgio | MIT | https://iconoir.com (npm iconoir) |
 | Heroicons 2.2.0, 24 px outline and solid (`app/engines/icons/bundles/heroicons.json.gz`, `LICENSE-heroicons.txt`), Copyright (c) Tailwind Labs, Inc. | MIT | https://heroicons.com (npm heroicons) |
