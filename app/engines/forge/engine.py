@@ -507,7 +507,8 @@ def checked_phrase(res: dict) -> str:
     nc = [x for x in res.get("not_checked") or [] if isinstance(x, (list, tuple)) and len(x) == 2]
     if not nc:
         return "checked after rendering. "
-    bits = "; ".join(f"{what} was not checked ({str(why).rstrip('.')})" for what, why in nc[:3])
+    from meshpool_harness.checks import plain_reason
+    bits = "; ".join(f"{what} was not checked ({plain_reason(why, what)})" for what, why in nc[:3])
     return f"checked, but {bits}. "
 
 

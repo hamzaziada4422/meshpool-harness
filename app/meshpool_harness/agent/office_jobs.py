@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import logging
 import os
 import re
 import subprocess
@@ -509,8 +510,9 @@ def previews(j: dict) -> list[str]:
         for f in out.glob("*.pdf"):                   # the PDF it drew them from is not kept
             f.unlink()
     except Exception as e:  # noqa: BLE001 - no LibreOffice: the chat says the pictures could not be drawn
-        idx["why"] = "LibreOffice could not draw the slides" if "office" in str(e).lower() or \
-            isinstance(e, (FileNotFoundError, OSError)) else f"{type(e).__name__}"
+        idx["why"] = "Slide pictures could not be made on this computer" if "office" in str(e).lower() or \
+            isinstance(e, (FileNotFoundError, OSError)) else "Slide pictures could not be made"
+        logging.getLogger("meshpool.office").info("slide preview failed: %s: %s", type(e).__name__, e)
     (out / "index.json").write_text(json.dumps(idx))
     return idx["images"]
 
