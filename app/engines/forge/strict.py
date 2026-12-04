@@ -400,6 +400,9 @@ class Deck:
         c = s["chart"]
         if slot and slot.idx in bypos:
             gf = _add_chart(bypos[slot.idx], c, self.rules, self.fit)
+            k_ = c.get("kind") or "column"                    # the kind really drawn (waterfall is a clustered column here)
+            self.drawn = getattr(self, "drawn", {})
+            self.drawn.setdefault(str(n), []).append(k_ if k_ in KINDS and k_ != "waterfall" else "column")
             gf._element.nvGraphicFramePr.cNvPr.set("descr", f"Chart: {_clean(s.get('title'))}")
             used.add(slot.idx)
         paras = _paras(s)
@@ -716,7 +719,8 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
     prs.save(out_path)
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": prov}, indent=1))
-    return {"slides": deck.n, "errors": deck.errors, "provenance": prov_path, "design": {}, "remarks": deck.remarks}
+    return {"slides": deck.n, "errors": deck.errors, "provenance": prov_path, "design": {}, "remarks": deck.remarks,
+            "drawn_kinds": dict(getattr(deck, "drawn", {}))}
 
 
 _NOT_SHOWN = {"prov", "title_prov", "notes", "calcs", "id", "node", "archetype", "layout", "look", "kind", "type"}

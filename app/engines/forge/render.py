@@ -737,6 +737,7 @@ class Ctx:
         self.overflow = []
         self.last_side = -9          # last slide whose chart had its text in a side panel (composition variety)
         self.last_arg = (-9, "")      # last text-led slide and its form (columns or rows): neighbours never share one
+        self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
 
     def miss(self, n, where, words):
         self.overflow.append(f"slide {n}: {where} does not fit at the minimum size; cut about {words} words")
@@ -1784,6 +1785,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                 sub["delta"] = {"from": sub["categories"][0], "to": sub["categories"][1]}
             gf = _chart(ctx, sl, n, sub, sx, y + 0.32, sw, h - 0.32, name=f"{name}_{j + 1}")
         return gf
+    if c.get("kind") in ("range", "stats", "bubble"):
+        ctx.drawn.setdefault(str(n), []).append(c["kind"])
     if c.get("kind") == "range":
         return _range_chart(ctx, sl, n, c, x, y, w, h)
     if c.get("kind") == "stats":
@@ -1794,6 +1797,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     if CF.kind_problems(c):                               # never a clustered column in place of the kind asked for
         raise ValueError("; ".join(CF.kind_problems(c)))
     if CF.handles(c):                                     # 100% stacked, stacked with totals, area, pie, doughnut,
+        ctx.drawn.setdefault(str(n), []).append(c.get("kind") or "column")
         return CF.draw(ctx, sl, n, c, x, y, w, h, name)   # tornado, combo, marimekko, scatter, the full grammar
     kind = c.get("kind", "column")
     cats = [str(v) for v in c["categories"]]
@@ -1804,6 +1808,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
             and not any(c.get(k) for k in ("delta", "target", "cagr")):
         kind = "bar"                                      # names too long to sit under their columns lie flat as bars:
                                                           # never tilted to 45 degrees
+    ctx.drawn.setdefault(str(n), []).append(kind)         # the kind that really goes on the slide
     x, y, w, h = _chart_box(kind, len(cats), len(series), x, y, w, h)
     cd = CategoryChartData()
     cd.categories = cats
@@ -5380,7 +5385,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": ctx.prov}, indent=1))
-    return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks}
+    return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks,
+            "drawn_kinds": dict(ctx.drawn)}
 
 
 def _labels_over_lines(shapes, order: list) -> list:
