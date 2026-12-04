@@ -643,6 +643,8 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
                 where = f"{ws.title}!{c.coordinate}"
                 if c.column > 1 and (isinstance(v, bool) or (isinstance(v, str) and v.strip().upper() in
                                                               ("OK", "PASS", "TRUE"))):
+                    if c.row <= ws.min_row or _label(ws, c.row).lower() in ("check", "checks", "status", "test"):
+                        continue                                   # a column heading, not a result
                     out.append(_finding("check_typed", "X12", "error", where,
                                         f"The check '{_label(ws, c.row)}' on {ws.title} is typed in as "
                                         f"{v!s}, not worked out from the model, so it can never fail."))
@@ -742,6 +744,12 @@ def _column_is_actual(ws, c) -> bool:
     return False
 
 
+def _col_has_formula(ws, c) -> bool:
+    """Another row of this cell's column holds a formula: the column is a calculated series, not a column of data."""
+    return any(isinstance(ws.cell(r, c.column).value, str) and ws.cell(r, c.column).value.startswith("=")
+               for r in range(1, min(ws.max_row, 600) + 1) if r != c.row)
+
+
 def hardcode_findings(wb, names: dict) -> list[dict]:
     """Typed numbers that should be formulas: in a cell a defined output name points at, on a row labelled as a
     valuation result (enterprise value, IRR, WACC ...), or in a row that otherwise holds formulas. Input-styled (blue)
@@ -767,7 +775,7 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
                     continue                                    # a year heading
                 by_name = (ws.title, c.coordinate) in named_out
                 by_label = bool(_OUTPUT_LABEL.fullmatch(re.sub(r"\s*\(.*?\)\s*$", "", lab))) and not is_input_tab
-                by_row = (n_formulas >= 2 and not is_input_tab and not _blue(c)
+                by_row = (n_formulas >= 2 and not is_input_tab and not _blue(c) and _col_has_formula(ws, c)
                           and any(isinstance(ws.cell(r, cc).value, str) and ws.cell(r, cc).value.startswith("=")
                                   for cc in (c.column - 1, c.column + 1) if cc >= 2))
                 if by_name:
