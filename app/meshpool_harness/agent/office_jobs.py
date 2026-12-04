@@ -633,7 +633,7 @@ def _qa(j: dict) -> str:
     return qa
 
 
-DECK_REPLY = ("Your reply about a finished deck or workbook is two to four short plain sentences: what was made, one "
+DECK_REPLY = ("Your reply about a deck or workbook that is ready is two to four short plain sentences: what was made, one "
               "line on what was checked, and only what needs the user's decision, as a question they can answer with "
               "a click. No headings, no lists of what is in the file, no folder paths (the result card under your "
               "reply shows the file), nothing about how it was built. If meshpool can fix a problem itself, fix it "

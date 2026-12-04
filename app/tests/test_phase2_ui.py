@@ -65,12 +65,12 @@ def test_no_library_hint_on_the_home_page_once_and_dismissible(page):  # noqa: F
         body='{"library": {"exists": false, "slides": 0, "templates": 0, "files": 0}, "job": {"state": "idle"}}'))
     got = page.evaluate("""async () => {
         localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint');
-        S.libEmpty = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; renderHero();
+        S.libEmpty = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; S.threads = [{id: 'c1', title: 'First chat'}]; renderHero();
         await new Promise(r => setTimeout(r, 500));
         const card = document.querySelector('.setupcard[data-card="slidelib"]');
         const text = card ? card.textContent : '';
         let opened = ''; const real = window.openSettings; openSettings = s => { opened = s; };
-        const deck = [...document.querySelectorAll('.starters button')].find(b => /presentation/i.test(b.textContent));
+        const deck = [...document.querySelectorAll('.starters button')].find(b => /deck/i.test(b.textContent));
         deck.click(); await new Promise(r => setTimeout(r, 100));
         const toasts1 = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
         deck.click(); await new Promise(r => setTimeout(r, 100));
@@ -80,7 +80,7 @@ def test_no_library_hint_on_the_home_page_once_and_dismissible(page):  # noqa: F
         renderHero(); await new Promise(r => setTimeout(r, 100));
         return {text, opened, toasts1, hinted, gone: !document.querySelector('.setupcard[data-card="slidelib"]')}; }""")
     assert "Add your slide templates in Settings, Slide library." in got["text"], got
-    assert "Add your slide templates in Settings, Slide library." in got["toasts1"], got
+    assert got["toasts1"] == "", got      # qa1-014: the card says it; no toast over the first message
     assert got["opened"] == "library" and got["gone"] and got["hinted"] <= 1, got
     assert page.errors == [], page.errors
 
@@ -103,17 +103,17 @@ def test_with_the_built_in_library_the_hint_invites_own_templates_not_a_first_li
              '"templates": 62, "icons": 299, "charts": 69}}, "job": {"state": "idle"}, "sources": []}'))
     got = page.evaluate("""async () => {
         localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint');
-        S.libEmpty = undefined; S.libBuiltin = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; renderHero();
+        S.libEmpty = undefined; S.libBuiltin = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; S.threads = [{id: 'c1', title: 'First chat'}]; renderHero();
         await new Promise(r => setTimeout(r, 500));
         const card = document.querySelector('.setupcard[data-card="slidelib"]');
         const text = card ? card.textContent : '';
-        const deck = [...document.querySelectorAll('.starters button')].find(b => /presentation/i.test(b.textContent));
+        const deck = [...document.querySelectorAll('.starters button')].find(b => /deck/i.test(b.textContent));
         deck.click(); await new Promise(r => setTimeout(r, 100));
         const toasts = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
         return {text, toasts}; }""")
     assert "meshpool comes with a slide library. Add your own templates" in got["text"], got
-    assert "meshpool includes a slide library. You can add your own templates" in got["toasts"], got
-    assert "Add your slide templates in Settings, Slide library." not in got["text"] + got["toasts"], got
+    assert got["toasts"] == "", got       # qa1-014: no toast over the first message
+    assert "Add your slide templates in Settings, Slide library." not in got["text"], got
     assert page.errors == [], page.errors
 
 

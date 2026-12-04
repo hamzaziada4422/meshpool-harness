@@ -188,7 +188,7 @@ function renderSel() {
   const auto = modelIsAuto(c);                       // Auto chosen: the chip says "Auto"; the model is in the tooltip
   const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
   const label = auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
-  const mtip = auto ? `Auto: meshpool uses ${modelName(mid)} and sizes the effort to each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
+  const mtip = auto && !code && !devOn() ? "Recommended: meshpool chooses the best model for each request. Click to change." : auto ? `Auto: meshpool uses ${modelName(mid)} and sizes the effort to each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || MODE_NAME.ask;   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);

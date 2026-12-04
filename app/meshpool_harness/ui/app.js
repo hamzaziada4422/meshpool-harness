@@ -1197,7 +1197,7 @@ function newThread(opt) {
 }
 const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box
   ["Make a pitch deck from these files", "Make a pitch deck from the files I attach: an investment committee deck with the business, the financials, the valuation and the main risks."],
-  ["Spread these financial statements into Excel", "Spread the financial statements I attach into an Excel workbook, one column per period, with the totals and ratios as formulas."],
+  ["Spread financials into Excel", "Spread the financial statements I attach into an Excel workbook, one column per period, with the totals and ratios as formulas."],
   ["Build a DCF from this annual report", "Build a DCF valuation in Excel from the annual report I attach, with my assumptions shown in one place and the result on the first sheet."],
   ["Summarize this report", "Read the report I attach and write a one-page summary as a Word file: the main points, the numbers that matter and anything unusual."],
 ];
@@ -3666,7 +3666,7 @@ async function renderSection(sec) {
       } else upload([...e.dataTransfer.files]);
     };
     $("#skCreate").onclick = () => { if (!$("#skName").value.trim() || !$("#skBody").value.trim()) { RES("skRes").className = "res bad"; RES("skRes").textContent = "Give the skill a name and instructions."; return; } skillAct({action: "create", name: $("#skName").value, description: $("#skDesc").value, body: $("#skBody").value}); };
-    $("#skOpen").onclick = () => openHomeFolder("skills");
+    if ($("#skOpen")) $("#skOpen").onclick = () => openHomeFolder("skills");
   } else if (sec === "plugins") { await drawPlugins(b, close);
   } else if (sec === "harnesses") {
     await loadHarnesses();
