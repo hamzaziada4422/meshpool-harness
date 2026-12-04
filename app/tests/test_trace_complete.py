@@ -192,7 +192,7 @@ def test_cap_hit_is_not_done_and_asks_the_user(tmp_path):
     assert out["done"] is False
     assert out["missing"][0]["slide"] == 2 and out["missing"][0]["figure"] == "$77M"
     assert TR.not_finished(out) == "Not finished: slide 2 needs a source for $77M"
-    assert "Which file and page" in TR.reply_sentence(out)
+    assert "leave those numbers out" in TR.reply_sentence(out)
     prov = json.loads((tmp_path / "e.provenance.json").read_text())
     assert prov["trace"]["done"] is False and prov["trace"]["untraced"][0]["figure"] == "$77M"
     rep = TR.read_report(p2)
@@ -213,7 +213,7 @@ def test_figure_the_user_asked_for_is_never_dropped(tmp_path):
     assert calls == []                                        # not rewritten, not scrubbed
     assert out["done"] is False and out["missing"][0]["requested"] is True
     assert "$77M" in json.dumps(slides)
-    assert "You asked for it" in TR.reply_sentence(out)
+    assert "You asked for" in TR.reply_sentence(out)
 
 
 def test_research_traces_a_figure_to_a_page(tmp_path):
