@@ -295,6 +295,60 @@ def test_explain_and_report():
     assert rep.returncode == 0 and "God nodes" in rep.stdout and "Communities" in rep.stdout and "read" in rep.stdout
 
 
+# ------------------------------------------------------------------------------------------------ polish: clean forms first
+def test_pie_only_for_two_to_four_shares_and_a_bar_ranks_first():
+    assert VG.gate_problems("pie", {"n_cat": 5, "n_series": 1, "n_parts": 5})
+    assert VG.gate_problems("doughnut", {"n_cat": 4, "n_series": 1})            # no clear shares: a bar reads better
+    assert not VG.gate_problems("doughnut", {"n_cat": 3, "n_series": 1, "n_parts": 3})
+    cs = VG.candidates("part_whole", {"n_cat": 4, "n_series": 1, "n_parts": 4, "parts": True, "n_facts": 3}, VG.constraints_for(None, False, ""))
+    assert cs[0]["kind"] in ("bar", "pct_stacked_bar", "stacked_bar"), [(c["kind"], c["score"]) for c in cs[:4]]
+
+
+def test_matrix_forms_need_short_item_text():
+    cons = VG.constraints_for(None, False, "")
+    long = {"n_facts": 3, "short_items": False}
+    assert all(c["form"] not in ("matrix2x2", "risk_matrix") for c in VG.candidates("options", long, cons))
+    assert all(c["form"] != "risk_matrix" for c in VG.candidates("risk", long, cons))
+    assert VG.shape_of("", [{"text": "word " * 40}])["short_items"] is False
+    assert VG.shape_of("", [{"text": "Fee rate fell to 36bp"}])["short_items"] is True
+
+
+def test_reference_line_on_a_bar_chart_is_not_asked_for():
+    ann = VG._pick_annotations("bar", "ranking", {"n_cat": 5}, VG.constraints_for(None, False, ""), "the peer median target is 33bp")
+    assert "value_line" not in [a for a, _ in ann]
+    ann = VG._pick_annotations("column", "deviation", {"n_cat": 5, "periods": 5}, VG.constraints_for(None, False, ""), "the target is 12", k=3)
+    assert "value_line" in [a for a, _ in ann]
+
+
+def test_unproven_forms_and_kinds_are_trusted_less():
+    g = VG.build_graph()
+    for e in g["edges"]:
+        if e["type"] in ("fits", "realised_by", "pairs_with") and e["tag"] == "inferred":
+            for end in (e["s"], e["t"]):
+                k, _, n = end.partition(":")
+                if (k == "form" and n not in VG.PROVEN_FORMS) or (k == "kind" and n not in VG.PROVEN_KINDS):
+                    assert e["conf"] <= VG.UNPROVEN_CONF
+    cons = VG.constraints_for(None, False, "")
+    cs = {(c["form"], c["kind"]): c for c in VG.candidates("growth", {"n_cat": 5, "periods": 5}, cons)}
+    assert cs[("chart_panel", "column")]["conf"] > cs[("chart_full", "column")]["conf"]
+    assert cs[("chart_panel", "column")]["score"] > cs[("chart_full", "column")]["score"]
+
+
+def test_clean_runs_can_earn_trust_for_a_new_form():
+    key = "realised_by|kind:column|form:chart_full"
+    VG.record("d", [{"slide": i, "intent": "growth", "form": "chart_full", "kind": "column", "outcome": {"user": "keep"}} for i in range(8)])
+    assert VG.multiplier(key) > 1.2
+
+
+def test_unify_figures_never_repeats_a_percent_sign():
+    import engines.forge.build as B
+    slides = [{"node": "1", "title": "Contract logistics is 52% of revenue", "archetype": "grid"}]
+    B._CONSISTENCY_CACHE[B._consistency_key(slides)] = {"conflicts": [{"values": ["52"], "use": "52%", "slides": [1]}]}
+    for _ in range(3):                                      # the build redraws up to three times
+        B.unify_figures(slides, None, [])
+    assert slides[0]["title"] == "Contract logistics is 52% of revenue"
+
+
 # ------------------------------------------------------------------------------------------------ "other ways to show this"
 def test_alternatives_key_is_plain_words_with_a_visual_id():
     plan = _assign(_plan(["Revenue grew 12% a year"]))

@@ -1263,7 +1263,8 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
         olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use]
         ns = {int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= len(slides)}
         for v in olds:
-            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])")
+            tail = use[len(v):] if use.startswith(v) else ""      # "52" -> "52%": not again where it already reads 52%
+            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])" + (f"(?!{re.escape(tail)})" if tail else ""))
 
             def sub(node):
                 if isinstance(node, str):

@@ -101,8 +101,8 @@ FITS_KIND = {
     "growth": {"column": .95, "line": .80, "combo": .55, "area": .35, "stacked_column": .30},
     "bridge": {"waterfall": .98, "stacked_column": .25},
     "ranking": {"bar": .95, "column": .35, "stacked_bar": .2},
-    "deviation": {"bar": .6, "waterfall": .5, "column": .4, "tornado": .3},
-    "part_whole": {"pct_stacked_bar": .75, "doughnut": .65, "pie": .5, "stacked_bar": .5, "bar": .4},
+    "deviation": {"bar": .6, "column": .45, "tornado": .2},
+    "part_whole": {"pct_stacked_bar": .75, "bar": .6, "stacked_bar": .5, "doughnut": .3, "pie": .25},
     "mix": {"marimekko": .9, "pct_stacked_column": .6},
     "composition_change": {"stacked_column": .9, "pct_stacked_column": .65, "stacked_area": .5, "pct_stacked_area": .35},
     "valuation_range": {"range": .98, "bar": .2},
@@ -110,7 +110,7 @@ FITS_KIND = {
     "correlation": {"scatter": .95, "bubble": .85},
     "driver_sensitivity": {"tornado": .95, "bar": .4},
     "distribution": {"column": .5, "bar": .35},
-    "flow": {"waterfall": .55, "stacked_bar": .4, "bar": .35},
+    "flow": {"waterfall": .35, "stacked_bar": .4, "bar": .35},
     "headline_numbers": {"stats": .9, "column": .3},
     "market_size": {"bar": .4},
     "lookup": {"bar": .2, "column": .15},
@@ -119,7 +119,7 @@ FITS_KIND = {
 # Annotations a kind carries (kind -> annotation -> weight), read from chartforms' grammar and widened by judgement.
 PAIRS = {
     "column": {"cagr": .9, "highlight": .8, "deltas": .6, "value_line": .5, "totals": .0, "brackets": .3, "descriptors": .3},
-    "bar": {"highlight": .9, "deltas": .55, "value_line": .5, "level_delta": .35, "descriptors": .45},
+    "bar": {"highlight": .9, "deltas": .55, "value_line": .1, "level_delta": .35, "descriptors": .45},
     "line": {"cagr": .6, "level_delta": .6, "deltas": .4, "value_line": .45, "highlight": .3},
     "combo": {"cagr": .5, "highlight": .5, "deltas": .3},
     "area": {"cagr": .4, "highlight": .3},
@@ -204,7 +204,7 @@ FORMS = {
     "roadmap": _f("grid", "timeline:roadmap", "process", "mid", role=None, label="roadmap",
                   grid={"layout": "full", "parts": ["timeline"]}),
     "gantt": _f("gantt", "diagram:gantt", "diagram", "mid", role=None, label="gantt"),
-    "matrix2x2": _f("grid", "matrix:2x2", "diagram", "mid", role=None, label="2x2 matrix with a so-what",
+    "matrix2x2": _f("grid", "matrix:2x2", "diagram", "mid", role=None, label="2x2 matrix with a so-what", needs=("short_items",),
                     grid={"layout": "main_side", "parts": ["matrix2x2", "callout"]}),
     "harvey": _f("grid", "grid:harvey", "diagram", "dense", role=None, label="options against criteria",
                  grid={"layout": "main_side", "parts": ["harvey", "callout"]}),
@@ -212,7 +212,7 @@ FORMS = {
                 grid={"layout": "main_side", "parts": ["shift", "callout"]}),
     "evidence": _f("grid", "evidence:named", "diagram", "mid", role=None, label="named proof points with logos",
                    grid={"layout": "main_side", "parts": ["evidence", "callout"]}),
-    "risk_matrix": _f("risk_matrix", "diagram:risk", "diagram", "mid", role=None, label="risk matrix"),
+    "risk_matrix": _f("risk_matrix", "diagram:risk", "diagram", "mid", role=None, label="risk matrix", needs=("short_items",)),
     "issue_tree": _f("issue_tree", "diagram:tree", "diagram", "mid", role=None, label="driver tree"),
     "funnel": _f("funnel", "diagram:funnel", "diagram", "air", role=None, label="funnel", needs=("stages",)),
     "market_sizing": _f("market_sizing", "diagram:tam", "diagram", "mid", role=None, label="TAM, SAM, SOM"),
@@ -270,6 +270,14 @@ FIXED_PATTERN = {"cover": ("cover", "air", True), "section_divider": ("cover", "
                  "end": ("cover", "air", True), "appendix_divider": ("cover", "air", True)}
 KEEP_WITHOUT_EVIDENCE = {"bar_takeaway", "column_trend", "line_trend", "stacked_composition", "waterfall_bridge", "table_focus",
                          "table_highlight", "exhibit_argument"}   # a chart page with no facts to plan against stays as planned
+# What has rendered clean (no renderer-scope failure, looked at by eye) on the frozen fixture decks and the live decks built
+# with this engine. Everything else is a newer composition or kind: it may be chosen, but the prior trusts it less until
+# the user's own decks (record()) show it passes.
+PROVEN_FORMS = {"chart_panel", "chart_numbers", "table_panel", "benchmark", "football", "icon_rows", "text_points", "big_numbers",
+                "process", "roadmap", "harvey", "shift", "evidence", "gantt", "funnel", "market_sizing", "issue_tree", "twocol"}
+PROVEN_KINDS = {"bar", "column", "line", "waterfall", "range", "stats", "stacked_column", "stacked_bar", "combo"}
+UNPROVEN_FACTOR = 0.55
+UNPROVEN_CONF = 0.4
 ARCH_OF_KIND = {"bar": "bar_takeaway", "column": "column_trend", "line": "line_trend", "area": "line_trend",
                 "waterfall": "waterfall_bridge"}
 # what strict.py can draw: its chart kinds, no annotations, and the roles a company master has
@@ -315,6 +323,11 @@ def gate_problems(kind: str, shape: dict) -> list[str]:
             return ["a tornado mirrors exactly two series"]
     if kind in ("marimekko", "pct_stacked_column", "pct_stacked_bar", "pct_stacked_area") and not (shape.get("n_series") or 0) >= 2:
         return [f"a {kind.replace('_', ' ')} needs two or more series (the parts of each whole); the facts show one measure"]
+    if kind in ("pie", "doughnut"):
+        parts = shape.get("n_parts")
+        if parts is None or not 2 <= parts <= 4:
+            return [f"a {kind} is drawn only for 2 to 4 shares of one whole (the facts show {parts if parts is not None else 'no clear'} "
+                    "shares); a bar or 100% bar reads better"]
     if kind == "marimekko":
         c = _probe_chart(kind, ncat=max(2, min(n, 12)), nser=max(2, s))
     out = list(CF.kind_problems(c))
@@ -347,6 +360,9 @@ def shape_of(text: str, facts: list | None = None) -> dict:
         sh["signed"] = True
     if len(pcts) >= 3 and re.search(r"(?i)share|mix|split|%\s*of|breakdown", allt):
         sh["parts"] = True
+        sh["n_parts"] = len(pcts)
+    words = [len(f.get("text", "").split()) for f in facts or [] if isinstance(f, dict)]
+    sh["short_items"] = (max(words) <= 22) if words else None       # a 2x2 or risk matrix sets each item in a small box
     if re.search(r"(?i)\d[\d.,]*\s?[a-z$%]{0,3}\s?(?:to|-|–|and)\s?\$?\d|low\b.{0,25}\bhigh|range|between", ft):
         sh["range"] = True
     if re.search(r"(?i)peer|compar|vs\.?\b|versus|competitor", allt) and len(nums) >= 3:
@@ -370,6 +386,11 @@ def _node(g, nid, typ, label="", **attrs):
 
 
 def _edge(g, s, t, typ, w=1.0, tag="inferred", conf=0.6, **attrs):
+    if typ in ("fits", "realised_by", "pairs_with") and tag == "inferred":
+        for end in (s, t):
+            kind, _, name = end.partition(":")
+            if (kind == "form" and name not in PROVEN_FORMS) or (kind == "kind" and name not in PROVEN_KINDS):
+                conf = min(conf, UNPROVEN_CONF)         # a form or kind that has not rendered clean yet is trusted less
     g["edges"].append({"s": s, "t": t, "type": typ, "w": round(w, 3), "tag": tag, "conf": round(conf, 2), **attrs})
 
 
@@ -389,12 +410,12 @@ def build_graph() -> dict:
         _node(g, f"intent:{k}", "intent", desc, rx=rx)
     kinds = list(CF.CHART_KINDS) + list(CF.INTERNAL_KINDS)
     for k in kinds:
-        _node(g, f"kind:{k}", "kind", k, native=k in CF.CHART_KINDS)
+        _node(g, f"kind:{k}", "kind", k, native=k in CF.CHART_KINDS, proven=k in PROVEN_KINDS)
     for a in ANN_KEYS:
         _node(g, f"annotation:{a}", "annotation", a, key=ANN_KEYS[a])
     for fid, f in FORMS.items():
-        _node(g, f"form:{fid}", "form", f["label"], **{k: f[k] for k in ("arch", "pattern", "family", "dens", "hero", "kinds",
-                                                                          "role", "grid", "needs")})
+        _node(g, f"form:{fid}", "form", f["label"], proven=fid in PROVEN_FORMS,
+              **{k: f[k] for k in ("arch", "pattern", "family", "dens", "hero", "kinds", "role", "grid", "needs")})
     lays, offered = _layout_data()
     for lay in lays:
         if lay.get("c") in LAYOUT_FORMS and lay["id"] in offered:
@@ -739,7 +760,7 @@ def candidates(intent: str, shape: dict, cons: dict, facts_text: str = "", stats
             if probs:
                 return
         for tag in FORMS_[form]["needs"]:
-            if shape.get(tag.split(">=")[0]) is False:
+            if shape.get(tag.split(">=")[0]) is False or (tag == "short_items" and shape.get("short_items") is None and shape.get("n_facts")):
                 return
         ann = _pick_annotations(kind, intent, shape, cons, facts_text) if kind else []
         ann_names = [a for a, _ in ann]
@@ -747,6 +768,10 @@ def candidates(intent: str, shape: dict, cons: dict, facts_text: str = "", stats
         for key in edge_keys(intent, form, kind, ann_names):
             score += 0.5 * math.log(multiplier(key, stats))
         score += 0.25 * sum(w for _, w in ann)
+        unproven = (not FORMS_[form].get("proven", True)) or (kind is not None and not G["nodes"].get(f"kind:{kind}", {}).get("proven", True))
+        if unproven:
+            score += math.log(UNPROVEN_FACTOR)
+            hops = tuple(hops) + (UNPROVEN_CONF,)
         f = FORMS_[form]
         arch = _arch_for(form, kind)
         if model_arch and arch == model_arch:
@@ -1042,9 +1067,18 @@ def spec_text(x: dict) -> str:
         bits.append(f'Write it as archetype "grid" with "layout": "{g["layout"]}" and parts in this order: {", ".join(g["parts"])}.')
     if v.get("kind"):
         bits.append(f'The chart "kind" is "{v["kind"]}"' + (" (and shows the range as low and high bars)" if v["kind"] == "range" else "") + ".")
+    if x.get("archetype") == "grid" and any(t in (g or {}).get("parts", []) for t in ("matrix2x2",)) or v.get("form") == "risk_matrix":
+        bits.append("Each matrix item is at most 6 words: the boxes are small.")
+    if v.get("form") == "table_heat":
+        bits.append('Write it as archetype "table_focus" with "table": {"columns", "rows", "heat_grid": {"center": the base-case value, '
+                    '"base": [row, column]}}: a grid of values shaded by distance from the base case. Do not draw a chart.')
+    if v.get("kind") in ("pie", "doughnut"):
+        bits.append("At most 4 slices (group the rest as Other), and the figures sit in the slice labels, not beside them.")
     for a in v.get("annotations") or []:
         if a in ANN_NOTE:
             bits.append(f"Annotation: {ANN_NOTE[a]}; use it only if the facts support it.")
+        if a == "value_line":
+            bits.append("Keep the reference-line label to 3 words so it does not run into the chart heading.")
     return " ".join(bits)
 
 

@@ -593,7 +593,7 @@
    "w": 0.45
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:argument",
    "t": "form:layout:quote_callout",
    "tag": "inferred",
@@ -641,7 +641,7 @@
    "w": 0.2
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:composition_change",
    "t": "kind:pct_stacked_area",
    "tag": "inferred",
@@ -649,7 +649,7 @@
    "w": 0.35
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:composition_change",
    "t": "kind:pct_stacked_column",
    "tag": "inferred",
@@ -657,7 +657,7 @@
    "w": 0.65
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:composition_change",
    "t": "kind:stacked_area",
    "tag": "inferred",
@@ -673,7 +673,7 @@
    "w": 0.9
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:correlation",
    "t": "kind:bubble",
    "tag": "inferred",
@@ -681,7 +681,7 @@
    "w": 0.85
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:correlation",
    "t": "kind:scatter",
    "tag": "inferred",
@@ -710,23 +710,15 @@
    "t": "kind:column",
    "tag": "inferred",
    "type": "fits",
-   "w": 0.4
+   "w": 0.45
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:deviation",
    "t": "kind:tornado",
    "tag": "inferred",
    "type": "fits",
-   "w": 0.3
-  },
-  {
-   "conf": 0.7,
-   "s": "intent:deviation",
-   "t": "kind:waterfall",
-   "tag": "inferred",
-   "type": "fits",
-   "w": 0.5
+   "w": 0.2
   },
   {
    "conf": 0.7,
@@ -761,7 +753,7 @@
    "w": 0.4
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:driver_sensitivity",
    "t": "kind:tornado",
    "tag": "inferred",
@@ -798,10 +790,10 @@
    "t": "kind:waterfall",
    "tag": "inferred",
    "type": "fits",
-   "w": 0.55
+   "w": 0.35
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:from_to",
    "t": "form:layout:comparison",
    "tag": "inferred",
@@ -841,7 +833,7 @@
    "w": 0.2
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:growth",
    "t": "kind:area",
    "tag": "inferred",
@@ -897,7 +889,7 @@
    "w": 0.6
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:headline_numbers",
    "t": "form:layout:kpi_metrics",
    "tag": "inferred",
@@ -921,7 +913,7 @@
    "w": 0.9
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:lookup",
    "t": "form:table_heat",
    "tag": "inferred",
@@ -969,7 +961,7 @@
    "w": 0.4
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:mix",
    "t": "kind:marimekko",
    "tag": "inferred",
@@ -977,7 +969,7 @@
    "w": 0.9
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:mix",
    "t": "kind:pct_stacked_column",
    "tag": "inferred",
@@ -1017,7 +1009,7 @@
    "w": 0.35
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:multiples",
    "t": "kind:scatter",
    "tag": "inferred",
@@ -1041,7 +1033,7 @@
    "w": 0.3
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:named_proof",
    "t": "form:layout:quote_callout",
    "tag": "inferred",
@@ -1057,7 +1049,7 @@
    "w": 0.85
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:options",
    "t": "form:layout:comparison",
    "tag": "inferred",
@@ -1065,7 +1057,7 @@
    "w": 0.6
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:options",
    "t": "form:layout:matrix_framework",
    "tag": "inferred",
@@ -1073,7 +1065,7 @@
    "w": 0.6
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:options",
    "t": "form:matrix2x2",
    "tag": "inferred",
@@ -1110,18 +1102,18 @@
    "t": "kind:bar",
    "tag": "inferred",
    "type": "fits",
-   "w": 0.4
+   "w": 0.6
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:part_whole",
    "t": "kind:doughnut",
    "tag": "inferred",
    "type": "fits",
-   "w": 0.65
+   "w": 0.3
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:part_whole",
    "t": "kind:pct_stacked_bar",
    "tag": "inferred",
@@ -1129,12 +1121,12 @@
    "w": 0.75
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:part_whole",
    "t": "kind:pie",
    "tag": "inferred",
    "type": "fits",
-   "w": 0.5
+   "w": 0.25
   },
   {
    "conf": 0.7,
@@ -1153,7 +1145,7 @@
    "w": 0.75
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:plan",
    "t": "form:layout:process_flow",
    "tag": "inferred",
@@ -1161,7 +1153,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:plan",
    "t": "form:layout:timeline_roadmap",
    "tag": "inferred",
@@ -1193,7 +1185,7 @@
    "w": 0.85
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:problem_list",
    "t": "form:layout:matrix_framework",
    "tag": "inferred",
@@ -1225,7 +1217,7 @@
    "w": 0.35
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:process",
    "t": "form:layout:cycle",
    "tag": "inferred",
@@ -1233,7 +1225,7 @@
    "w": 0.4
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:process",
    "t": "form:layout:process_flow",
    "tag": "inferred",
@@ -1305,7 +1297,7 @@
    "w": 0.3
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:risk",
    "t": "form:risk_matrix",
    "tag": "inferred",
@@ -1321,7 +1313,7 @@
    "w": 0.3
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:sensitivity_grid",
    "t": "form:table_heat",
    "tag": "inferred",
@@ -1353,7 +1345,7 @@
    "w": 0.8
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:structure",
    "t": "form:layout:cycle",
    "tag": "inferred",
@@ -1361,7 +1353,7 @@
    "w": 0.3
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:structure",
    "t": "form:layout:hub_spoke",
    "tag": "inferred",
@@ -1369,7 +1361,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.6,
+   "conf": 0.4,
    "s": "intent:structure",
    "t": "form:layout:matrix_framework",
    "tag": "inferred",
@@ -1377,7 +1369,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.7,
+   "conf": 0.4,
    "s": "intent:structure",
    "t": "form:matrix2x2",
    "tag": "inferred",
@@ -1738,7 +1730,7 @@
    "why": "chartforms.kind_problems needs it"
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:area",
    "t": "annotation:cagr",
    "tag": "inferred",
@@ -1746,7 +1738,7 @@
    "w": 0.4
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:area",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1791,10 +1783,10 @@
    "t": "annotation:value_line",
    "tag": "inferred",
    "type": "pairs_with",
-   "w": 0.5
+   "w": 0.1
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:bubble",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1874,7 +1866,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:doughnut",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1922,7 +1914,7 @@
    "w": 0.45
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:marimekko",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1930,7 +1922,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:marimekko",
    "t": "annotation:totals",
    "tag": "inferred",
@@ -1938,7 +1930,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:pct_stacked_area",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1946,7 +1938,7 @@
    "w": 0.3
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:pct_stacked_bar",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1954,7 +1946,7 @@
    "w": 0.6
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:pct_stacked_bar",
    "t": "annotation:totals",
    "tag": "inferred",
@@ -1962,7 +1954,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:pct_stacked_column",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1970,7 +1962,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:pct_stacked_column",
    "t": "annotation:totals",
    "tag": "inferred",
@@ -1978,7 +1970,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:pie",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -1994,7 +1986,7 @@
    "w": 0.9
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:scatter",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -2002,7 +1994,7 @@
    "w": 0.5
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:stacked_area",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -2010,7 +2002,7 @@
    "w": 0.3
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:stacked_area",
    "t": "annotation:totals",
    "tag": "inferred",
@@ -2082,7 +2074,7 @@
    "w": 0.9
   },
   {
-   "conf": 0.65,
+   "conf": 0.4,
    "s": "kind:tornado",
    "t": "annotation:highlight",
    "tag": "inferred",
@@ -2592,6 +2584,7 @@
     "peers"
    ],
    "pattern": "bench:panels",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2612,6 +2605,7 @@
    "label": "big numbers page",
    "needs": [],
    "pattern": "numbers:hero",
+   "proven": true,
    "role": "kpi",
    "type": "form"
   },
@@ -2632,6 +2626,7 @@
    "label": "chart with an argument in cards",
    "needs": [],
    "pattern": "chart+cards",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2661,6 +2656,7 @@
    "label": "one big chart across the page",
    "needs": [],
    "pattern": "chart:full-width",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2689,6 +2685,7 @@
    "label": "chart with 2-3 big figures",
    "needs": [],
    "pattern": "chart+big-numbers",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2717,6 +2714,7 @@
     "n_series>=2"
    ],
    "pattern": "chart:two-up",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2750,6 +2748,7 @@
    "label": "chart with its takeaway beside it",
    "needs": [],
    "pattern": "chart:2/3+panel",
+   "proven": true,
    "role": "chart",
    "type": "form"
   },
@@ -2778,6 +2777,7 @@
    "label": "chart with figures and a so-what card",
    "needs": [],
    "pattern": "chart+stack",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2798,6 +2798,7 @@
    "label": "named proof points with logos",
    "needs": [],
    "pattern": "evidence:named",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2816,6 +2817,7 @@
     "range"
    ],
    "pattern": "range:football",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2832,6 +2834,7 @@
     "stages"
    ],
    "pattern": "diagram:funnel",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2846,6 +2849,7 @@
    "label": "gantt",
    "needs": [],
    "pattern": "diagram:gantt",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2866,6 +2870,7 @@
    "label": "options against criteria",
    "needs": [],
    "pattern": "grid:harvey",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2880,6 +2885,7 @@
    "label": "rows of issues with evidence",
    "needs": [],
    "pattern": "rows:icons",
+   "proven": true,
    "role": "text",
    "type": "form"
   },
@@ -2894,6 +2900,7 @@
    "label": "driver tree",
    "needs": [],
    "pattern": "diagram:tree",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -2908,6 +2915,7 @@
    "label": "built-in layout (comparison)",
    "needs": [],
    "pattern": "layout:comparison",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2922,6 +2930,7 @@
    "label": "built-in layout (cycle)",
    "needs": [],
    "pattern": "layout:cycle",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2936,6 +2945,7 @@
    "label": "built-in layout (hub spoke)",
    "needs": [],
    "pattern": "layout:hub_spoke",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2950,6 +2960,7 @@
    "label": "built-in layout (kpi metrics)",
    "needs": [],
    "pattern": "layout:kpi_metrics",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2964,6 +2975,7 @@
    "label": "built-in layout (matrix framework)",
    "needs": [],
    "pattern": "layout:matrix_framework",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2978,6 +2990,7 @@
    "label": "built-in layout (process flow)",
    "needs": [],
    "pattern": "layout:process_flow",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -2992,6 +3005,7 @@
    "label": "built-in layout (quote callout)",
    "needs": [],
    "pattern": "layout:quote_callout",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -3006,6 +3020,7 @@
    "label": "built-in layout (timeline roadmap)",
    "needs": [],
    "pattern": "layout:timeline_roadmap",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -3020,6 +3035,7 @@
    "label": "TAM, SAM, SOM",
    "needs": [],
    "pattern": "diagram:tam",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -3038,8 +3054,11 @@
    "id": "form:matrix2x2",
    "kinds": null,
    "label": "2x2 matrix with a so-what",
-   "needs": [],
+   "needs": [
+    "short_items"
+   ],
    "pattern": "matrix:2x2",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -3059,6 +3078,7 @@
    "label": "process steps",
    "needs": [],
    "pattern": "process:steps",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -3071,8 +3091,11 @@
    "id": "form:risk_matrix",
    "kinds": null,
    "label": "risk matrix",
-   "needs": [],
+   "needs": [
+    "short_items"
+   ],
    "pattern": "diagram:risk",
+   "proven": false,
    "role": null,
    "type": "form"
   },
@@ -3092,6 +3115,7 @@
    "label": "roadmap",
    "needs": [],
    "pattern": "timeline:roadmap",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -3112,6 +3136,7 @@
    "label": "from-to rows with the size of the shift",
    "needs": [],
    "pattern": "shift:from-to",
+   "proven": true,
    "role": null,
    "type": "form"
   },
@@ -3128,6 +3153,7 @@
     "grid"
    ],
    "pattern": "table:heat-grid",
+   "proven": false,
    "role": "table",
    "type": "form"
   },
@@ -3142,6 +3168,7 @@
    "label": "table with one row in focus",
    "needs": [],
    "pattern": "table:panel",
+   "proven": true,
    "role": "table",
    "type": "form"
   },
@@ -3156,6 +3183,7 @@
    "label": "argument in words",
    "needs": [],
    "pattern": "text:points",
+   "proven": true,
    "role": "text",
    "type": "form"
   },
@@ -3170,6 +3198,7 @@
    "label": "two columns of words",
    "needs": [],
    "pattern": "text:two-column",
+   "proven": true,
    "role": "twocol",
    "type": "form"
   },
@@ -3333,120 +3362,140 @@
    "id": "kind:area",
    "label": "area",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:bar": {
    "id": "kind:bar",
    "label": "bar",
    "native": true,
+   "proven": true,
    "type": "kind"
   },
   "kind:bubble": {
    "id": "kind:bubble",
    "label": "bubble",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:column": {
    "id": "kind:column",
    "label": "column",
    "native": true,
+   "proven": true,
    "type": "kind"
   },
   "kind:combo": {
    "id": "kind:combo",
    "label": "combo",
    "native": true,
+   "proven": true,
    "type": "kind"
   },
   "kind:doughnut": {
    "id": "kind:doughnut",
    "label": "doughnut",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:line": {
    "id": "kind:line",
    "label": "line",
    "native": true,
+   "proven": true,
    "type": "kind"
   },
   "kind:marimekko": {
    "id": "kind:marimekko",
    "label": "marimekko",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:pct_stacked_area": {
    "id": "kind:pct_stacked_area",
    "label": "pct_stacked_area",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:pct_stacked_bar": {
    "id": "kind:pct_stacked_bar",
    "label": "pct_stacked_bar",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:pct_stacked_column": {
    "id": "kind:pct_stacked_column",
    "label": "pct_stacked_column",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:pie": {
    "id": "kind:pie",
    "label": "pie",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:range": {
    "id": "kind:range",
    "label": "range",
    "native": false,
+   "proven": true,
    "type": "kind"
   },
   "kind:scatter": {
    "id": "kind:scatter",
    "label": "scatter",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:stacked_area": {
    "id": "kind:stacked_area",
    "label": "stacked_area",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:stacked_bar": {
    "id": "kind:stacked_bar",
    "label": "stacked_bar",
    "native": true,
+   "proven": true,
    "type": "kind"
   },
   "kind:stacked_column": {
    "id": "kind:stacked_column",
    "label": "stacked_column",
    "native": true,
+   "proven": true,
    "type": "kind"
   },
   "kind:stats": {
    "id": "kind:stats",
    "label": "stats",
    "native": false,
+   "proven": true,
    "type": "kind"
   },
   "kind:tornado": {
    "id": "kind:tornado",
    "label": "tornado",
    "native": true,
+   "proven": false,
    "type": "kind"
   },
   "kind:waterfall": {
    "id": "kind:waterfall",
    "label": "waterfall",
    "native": true,
+   "proven": true,
    "type": "kind"
   },
   "layout:03dbd6": {
