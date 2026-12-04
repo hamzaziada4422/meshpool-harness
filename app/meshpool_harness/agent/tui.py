@@ -951,6 +951,8 @@ class Terminal:
         try:
             info = info or self._statusline_info()
             cwd = _json.loads(info).get("cwd") or ""
+            # shell=True on purpose: cmd is the user's own status line command from their settings (pipes and git
+            # one-liners are normal there), not text from a model or a file. Not a fixed command, so it stays a shell line.
             r = subprocess.run(cmd, shell=True, input=info, capture_output=True, text=True,
                                timeout=2, cwd=cwd if os.path.isdir(cwd) else None)
             line = (r.stdout or "").strip().splitlines()[:1]

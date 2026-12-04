@@ -57,13 +57,16 @@ function ago(t) {
 }
 // Paths as people read them: ~/Documents/report instead of /Users/name/Documents/report.
 // Paths inside the project become buttons that open the file in Meshpool.
+// A picture a reply names that is not there shows nothing: its button goes. An "error" event does not bubble, so
+// this listens in the capture phase (no inline onerror: the page allows no inline script).
+document.addEventListener("error", e => { const t = e.target; if (t && t.classList && t.classList.contains("rimg")) t.parentNode?.remove(); }, true);
 function linkFiles(html) {
   const root = String(curRoot() || "").replace(/[\\/]+$/, ""); if (!root) return html;
   const rx = new RegExp(esc(root).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\\\/]([^\\n<\"'`)]+?\\.(?:docx|doc|xlsx|xls|pptx|ppt|odt|odp|ods|pdf|csv|tsv|md|html|htm|txt|png|jpe?g|gif|webp|svg|py|js|ts|json)(?![\\w]))", "g");
   const img = /\.(png|jpe?g|gif|webp)$/i, tok = encodeURIComponent((window.MP && MP.token) || "");
   // The button is the file's name (a person does not need "Meshpool outputs/2026/q3/..."): the whole path is its tooltip.
   const link = (m, rel) => `<button class="flink" data-open="${rel}" title="Preview ${rel}">${ICON.files}${rel.split("/").pop()}</button>` +
-    (img.test(rel) && tok ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="/raw?t=${tok}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel.replace(/&amp;/g, "&"))}" onerror="this.parentNode.remove()"></button>` : "");   // a picture the reply names is shown in the reply
+    (img.test(rel) && tok ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="/raw?t=${tok}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel.replace(/&amp;/g, "&"))}"></button>` : "");   // a picture the reply names is shown in the reply
   // Only in text between tags, and not in a link's text: a path inside an attribute (a link's address, a diagram's
   // source in data-mermaid) got a button's markup put into it, which cut the attribute short and spilled the rest of
   // the tag onto the page as text.
@@ -79,7 +82,7 @@ function linkFiles(html) {
 function termShellPicker() {
   const sh = S.settings?.shells; if (!sh || Object.keys(sh.shells || {}).length < 2) return `<span style="color:var(--ink-3);font-family:var(--mono)">$</span>`;
   const cur = store("term_shell") || sh.default;
-  return `<select id="tshell" aria-label="Shell" onchange="store('term_shell', this.value)">${Object.entries(sh.shells).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+  return `<select id="tshell" aria-label="Shell">${Object.entries(sh.shells).map(([k, v]) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
 }
 // "deepseek-v4.1-flash" reads as "DeepSeek V4.1 Flash"; unknown ids are tidied the same way.
 // A model id carries its provider (providers.py): "chatgpt:gpt-6.1-sol", or no prefix for the key endpoint.
@@ -315,6 +318,9 @@ async function reportProblem(what = "") {
     error: String(what).slice(0, 1500)});
   openExternal(`${ISSUES}?${q}`);
 }
+// A link that is not a web address never opens, whatever put it on the page. The page's Content-Security-Policy
+// refuses such addresses too; this keeps the click from doing anything at all.
+document.addEventListener("click", e => { const a = e.target.closest?.("a[href]"); if (a && /^\s*(javascript|data|vbscript):/i.test(a.getAttribute("href") || "")) { e.preventDefault(); e.stopPropagation(); } }, true);
 function openExternal(url) { post("/api/open-url", {url}).catch(() => { if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener"); }); }
 /* An Office panel asking to connect (ui/office_pair.py). The panel shows a code; the user allows the request with the
    same code here. Only this window can answer (its launch key), so a process that fetched the panel page gets nothing
@@ -721,7 +727,7 @@ async function addAttachments(files) {
   $("#input")?.focus({preventScroll: true});      // typing goes on in the message box, not nowhere
 }
 function renderAttach() {
-  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${a.mime};base64,${a.data}" alt="">` : ICON.file}<span>${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : ICON.file}<span>${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
     S.attachments.splice(i, 1); inp.value += (inp.value ? "\n" : "") + a.text; inp.dispatchEvent(new Event("input")); renderAttach();
@@ -2835,7 +2841,7 @@ async function panelDiff(body) {
     if (!d.files.length) { $("#dbody").innerHTML = `<div class="pnote">${esc(d.note || S.cur.view?.checkpoints_note || (sel ? "This reply didn't change any files." : "This chat hasn't changed any files yet. Other changes in this folder are under Git and CI."))}</div>`; return; }
     const add = d.files.reduce((a, f) => a + (f.add || 0), 0), del = d.files.reduce((a, f) => a + (f.del || 0), 0);
     $("#dbody").innerHTML = `<div class="pnote" style="padding:8px 12px">${d.files.length} file${d.files.length === 1 ? "" : "s"} · <span style="color:var(--add)">+${add}</span> <span style="color:var(--del)">−${del}</span></div>
-      <ul class="flist">${d.files.map((f, i) => `<li data-i="${i}"><span class="badge ${f.status}">${f.status[0].toUpperCase()}</span><span class="p">${esc(String(f.path).replace(/^"|"$/g, ""))}</span><span class="a">+${f.add || 0}</span><span class="r">−${f.del || 0}</span></li>`).join("")}</ul>
+      <ul class="flist">${d.files.map((f, i) => `<li data-i="${i}"><span class="badge ${esc(f.status)}">${esc(String(f.status)[0].toUpperCase())}</span><span class="p">${esc(String(f.path).replace(/^"|"$/g, ""))}</span><span class="a">+${f.add || 0}</span><span class="r">−${f.del || 0}</span></li>`).join("")}</ul>
       ${store("diffSplit") === "1" ? `<div class="sbs-wrap" id="patch">${splitHTML(d.patch)}</div>` : `<pre class="patch" id="patch">${patchHTML(d.patch)}</pre>`}`;
     $$("#dbody .flist li").forEach(li => li.onclick = () => { const f = d.files[+li.dataset.i]; const el = $(`#patch [data-file="${CSS.escape(f.path)}"]`); el?.scrollIntoView({block: "start"}); });
   } catch (e) {
@@ -3029,7 +3035,7 @@ function panelPty(body, root) {
     st.ro = new ResizeObserver(() => ptyFit(st)); st.ro.observe(host);
     ptyFit(st);
     $("#ptyStop").onclick = () => ptyStop(st);
-    const sh = $("#tshell"); if (sh) sh.addEventListener("change", async () => { if (st.alive) await ptyStop(st); setTimeout(() => ptyStart(st, true), 300); });
+    const sh = $("#tshell"); if (sh) sh.addEventListener("change", async () => { store("term_shell", sh.value); if (st.alive) await ptyStop(st); setTimeout(() => ptyStart(st, true), 300); });
     ptyBar(st);
     if (!st.id) ptyStart(st); else { ptyPoll(st); if (st.wake) st.wake(); }
     requestAnimationFrame(() => st.term.focus());
@@ -3139,8 +3145,8 @@ async function drawCI(root, fresh) {
     ${pr ? `<div class="prcard"><a href="${esc(pr.url)}" target="_blank" rel="noopener"><b>#${pr.number} ${esc(pr.title)}</b></a><span class="badge ${pr.state === "open" ? "added" : pr.state === "merged" ? "modified" : "deleted"}">${pr.draft ? "Draft" : pr.state === "open" ? "Open" : pr.state === "merged" ? "Merged" : "Closed"}</span><small>${esc(ci.branch)} into ${esc(pr.base)}${pr.author ? " by " + esc(pr.author) : ""}</small>
       ${pr.state === "open" && ci.connected ? `<div class="row" style="margin-top:4px"><button class="btn" id="ciMerge" ${ci.summary === "failing" ? "disabled title='Fix the failing checks first'" : ""}>Squash and merge</button></div>` : ""}</div>`
       : `<div class="stat">No pull request for ${esc(ci.branch)} yet.</div>`}
-    <div class="cil"><b>Checks</b> <span class="stat">${esc(ci.sha)}</span>${ci.checks.length ? `<ul>${ci.checks.map(c => { const [cl, tx] = ckState(c); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}</span><span class="cs">${tx}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks on this commit.</div>`}</div>
-    ${ci.runs.length ? `<div class="cil"><b>Workflow runs (CI)</b><ul>${ci.runs.map(r => { const [cl, tx] = ckState(r); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)}</span><span class="cs">${tx}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && ci.connected ? `<button class="linkbtn" data-rerun="${r.id}">Rerun failed</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
+    <div class="cil"><b>Checks</b> <span class="stat">${esc(ci.sha)}</span>${ci.checks.length ? `<ul>${ci.checks.map(c => { const [cl, tx] = ckState(c); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}</span><span class="cs">${esc(tx)}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks on this commit.</div>`}</div>
+    ${ci.runs.length ? `<div class="cil"><b>Workflow runs (CI)</b><ul>${ci.runs.map(r => { const [cl, tx] = ckState(r); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)}</span><span class="cs">${esc(tx)}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && ci.connected ? `<button class="linkbtn" data-rerun="${esc(r.id)}">Rerun failed</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
     <div class="cil"><b>Deployments (CD)</b>${ci.deployments.length ? `<ul>${ci.deployments.map(d => `<li><span class="cidot ${d.state === "success" || d.state === "active" ? "ok" : d.state === "failure" || d.state === "error" ? "bad" : d.state === "in_progress" || d.state === "pending" || d.state === "queued" ? "run" : ""}"></span><span class="cn">${esc(d.environment || "deployment")}</span><span class="cs">${esc(d.state)} · ${esc(d.ref || d.sha)}</span>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">Open</a>` : ""}</li>`).join("")}</ul>` : `<div class="stat">No deployments recorded on GitHub.</div>`}</div>
     ${failingRuns.length ? `<div class="row" style="margin-top:8px"><button class="btn primary" id="ciFix">Ask the agent to fix the failing CI</button></div>` : ""}`;
   $("#ciRef").onclick = () => drawCI(root, true);
@@ -3165,7 +3171,8 @@ function panelPreview(body) {
   const go = () => {
     let u = $("#purl").value.trim(); if (!/^https?:\/\//.test(u)) u = "http://" + u; store("preview", u);
     const fr = $("#pframe"), msg = $("#pempty");
-    fetch(u, {mode: "no-cors"}).then(() => { fr.hidden = false; msg.hidden = true; fr.src = u; })
+    // Only an address on this computer can be asked first (the page's policy allows nothing else); any other is just shown.
+    (/^http:\/\/(localhost|127\.0\.0\.1)([:\/]|$)/i.test(u) ? fetch(u, {mode: "no-cors"}) : Promise.resolve()).then(() => { fr.hidden = false; msg.hidden = true; fr.src = u; })
       .catch(() => { fr.hidden = true; msg.hidden = false; msg.textContent = `Nothing is running at ${u} yet. Start your app (or ask the agent to), then press Open.`; });
   };
   $("#pgo").onclick = go; $("#purl").onkeydown = e => { if (e.key === "Enter") go(); };
@@ -3367,7 +3374,7 @@ async function renderSection(sec) {
       ${M.error ? `<div class="res bad">${esc(M.error)}</div>` : ""}<ul class="rows2" id="sml"></ul>`;
     const draw = () => {
       const q = $("#smq").value.trim().toLowerCase();
-      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + m.caps.join(", ") : ""}</small></span>
+      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + esc(m.caps.join(", ")) : ""}</small></span>
         ${m.id === M.default ? `<span class="badge modified">Default</span>` : `<button class="btn" data-def="${esc(m.id)}">Make default</button>`}
         <button class="iconbtn" data-fav="${esc(m.id)}" title="Favorite" style="color:${M.favorites.includes(m.id) ? "var(--warn)" : "var(--ink-3)"}">${ICON.star}</button></li>`).join("") || `<li class="pnote">No models.</li>`;
       // A refused change says why; it used to end in an unhandled promise rejection and nothing on screen.
@@ -4298,11 +4305,11 @@ async function restartApp(bootBefore) {
 const PRV = {root: "", n: null, timer: null, list: null};
 function prVerdictChip(v) {
   const m = {passing: ["ok", "Checks passed"], failing: ["bad", "Checks failing"], running: ["run", "Checks running"], none: ["", "No checks"]}[v] || ["", ""];
-  return `<span class="prv-chk ${v}"><span class="cidot ${m[0]}"></span>${m[1]}</span>`;
+  return `<span class="prv-chk ${esc(v)}"><span class="cidot ${m[0]}"></span>${m[1]}</span>`;
 }
 function prStateBadge(p) {
   const [cl, w] = p.draft && p.state === "open" ? ["draft", "Draft"] : ({open: ["open", "Open"], merged: ["merged", "Merged"], closed: ["closed", "Closed"]}[p.state] || ["", p.state]);
-  return `<span class="prv-state ${cl}">${w}</span>`;
+  return `<span class="prv-state ${esc(cl)}">${esc(w)}</span>`;
 }
 // Pull requests, comments: ISO dates from GitHub. (Named apart from ago(): two functions of one name meant the
 // later won, and every chat in the sidebar read "NaN d ago".)
@@ -4339,7 +4346,7 @@ async function openPRView(root, n) {
     if (!title) return;
     try {
       const r = await post("/api/git", {root: PRV.root, action: "pr", title: typeof title === "string" ? title : "", body: ""});
-      if (r.note) { toast(r.note, 6000); window.open(r.pr, "_blank", "noopener"); return; }
+      if (r.note) { toast(r.note, 6000); if (/^https?:\/\//i.test(r.pr || "")) window.open(r.pr, "_blank", "noopener"); return; }
       toast("Pull request opened"); PRV.n = null; prLoad(true);
     } catch (e) { toast(e.message, 6000); }
   };
@@ -4386,11 +4393,11 @@ async function prDetail() {
       <div class="prv-card"><div class="k">Changes</div><div class="v"><span class="plus">+${p.additions}</span> <span class="minus">−${p.deletions}</span></div><div class="stat">${p.changed_files} file${p.changed_files === 1 ? "" : "s"}</div>
         <div class="prv-bar"><i class="a" style="width:${100 * p.additions / tot}%"></i><i class="d" style="width:${100 * p.deletions / tot}%"></i></div></div>
       <div class="prv-card"><div class="k">CI checks</div><div class="v">${prVerdictChip(p.verdict)}</div><div class="stat">${ok} passed${fails.length ? `, ${fails.length} failing` : ""}${run ? `, ${run} running` : ""}</div></div>
-      <div class="prv-card"><div class="k">Reviews</div><div class="v">${p.reviews.length ? p.reviews.map(r => `<span class="prv-rv ${r.state}">${esc(r.user)}: ${r.state === "approved" ? "approved" : r.state === "changes_requested" ? "changes requested" : "commented"}</span>`).join(" ") : `<span class="stat">None yet</span>`}</div></div>
+      <div class="prv-card"><div class="k">Reviews</div><div class="v">${p.reviews.length ? p.reviews.map(r => `<span class="prv-rv ${esc(r.state)}">${esc(r.user)}: ${r.state === "approved" ? "approved" : r.state === "changes_requested" ? "changes requested" : "commented"}</span>`).join(" ") : `<span class="stat">None yet</span>`}</div></div>
       <div class="prv-card"><div class="k">Deployments (CD)</div><div class="v">${p.deployments.length ? p.deployments.map(d => `<span class="prv-dep"><span class="cidot ${d.state === "success" || d.state === "active" ? "ok" : d.state === "failure" || d.state === "error" ? "bad" : d.state === "in_progress" || d.state === "pending" || d.state === "queued" ? "run" : ""}"></span>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.environment)}</a>` : esc(d.environment)}</span>`).join(" ") : `<span class="stat">None for this commit</span>`}</div></div>
     </section>
-    <section class="prv-sec"><h4>Checks <span class="stat">${esc(p.sha.slice(0, 7))}</span></h4>${p.checks.length ? `<ul class="prv-ck">${p.checks.map(c => { const [cl, tx] = ckState(c); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}${c.summary ? ` <span class="stat">${esc(c.summary)}</span>` : ""}</span><span class="cs">${tx}${c.seconds != null ? ` · ${c.seconds < 90 ? c.seconds + " s" : Math.round(c.seconds / 60) + " min"}` : ""}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks have run on this commit.</div>`}
-      ${p.runs.length ? `<h4 style="margin-top:16px">Workflow runs</h4><ul class="prv-ck">${p.runs.map(r => { const [cl, tx] = ckState(r); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)} <span class="stat">${esc(r.event || "")}${r.attempt > 1 ? ` · attempt ${r.attempt}` : ""}</span></span><span class="cs">${tx}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && p.connected ? `<button class="linkbtn" data-rerun="${r.id}">Rerun failed jobs</button>` : ""}</li>`; }).join("")}</ul>` : ""}
+    <section class="prv-sec"><h4>Checks <span class="stat">${esc(p.sha.slice(0, 7))}</span></h4>${p.checks.length ? `<ul class="prv-ck">${p.checks.map(c => { const [cl, tx] = ckState(c); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}${c.summary ? ` <span class="stat">${esc(c.summary)}</span>` : ""}</span><span class="cs">${esc(tx)}${c.seconds != null ? ` · ${c.seconds < 90 ? c.seconds + " s" : Math.round(c.seconds / 60) + " min"}` : ""}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks have run on this commit.</div>`}
+      ${p.runs.length ? `<h4 style="margin-top:16px">Workflow runs</h4><ul class="prv-ck">${p.runs.map(r => { const [cl, tx] = ckState(r); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)} <span class="stat">${esc(r.event || "")}${r.attempt > 1 ? ` · attempt ${r.attempt}` : ""}</span></span><span class="cs">${esc(tx)}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && p.connected ? `<button class="linkbtn" data-rerun="${esc(r.id)}">Rerun failed jobs</button>` : ""}</li>`; }).join("")}</ul>` : ""}
       ${fails.length ? `<div class="row" style="margin-top:8px"><button class="btn" id="prvFix">Ask the agent to fix the failing checks</button></div>` : ""}</section>
     <section class="prv-sec"><h4>Conversation <span class="stat">${p.comments.length}</span></h4>
       ${p.body ? `<div class="prv-cm"><div class="stat"><b>${esc(p.author)}</b> opened it</div><div class="prv-cmb">${esc(p.body).slice(0, 4000)}</div></div>` : ""}

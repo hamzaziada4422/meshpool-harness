@@ -51,7 +51,7 @@
   document.head.appendChild(css);
 
   const CO = {data: null, sel: null};
-  const hex = v => "#" + String(v || "000000").replace(/^#/, "").toUpperCase();
+  const hex = v => "#" + (String(v || "").replace(/[^0-9a-fA-F]/g, "").slice(0, 6).toUpperCase() || "000000");   // only hex digits: a learned palette is data from a document
   const fontsList = ["Arial", "Georgia", "Calibri", "Cambria", "Aptos", "Helvetica", "Segoe UI", "Times New Roman", "Garamond", "Verdana", "Century Gothic", "Franklin Gothic Book", "Gill Sans MT"];
 
   async function uploadAll(files) {
@@ -86,7 +86,7 @@
       <div class="co-side" style="background:${c("lt2")};color:${c("dk1")}"><b>The new segment is now 38% of revenue</b>Core grew <strong style="color:${c("accent1")}">7%</strong> a year, in line with the market.
         <div class="co-hl" style="background:${c("accent2")};color:${c("dk1")}">B: bolt-on acquisition · 19%</div>
         <div class="co-call" style="background:${c("dk2")}">So what: recommend option B</div></div>
-      <div class="co-ft" style="color:${c("accent6")}"><span>Source: illustrative figures</span><span>${p?.logo_data ? `<img src="${p.logo_data}" alt="">` : esc(f.footer || f.name || "Your company")}</span></div>`;
+      <div class="co-ft" style="color:${c("accent6")}"><span>Source: illustrative figures</span><span>${p?.logo_data ? `<img src="${esc(p.logo_data)}" alt="">` : esc(f.footer || f.name || "Your company")}</span></div>`;
   }
 
   function draw(b, close) {
@@ -111,10 +111,10 @@
       <div class="co-row"><label class="field"><span>Company name</span><input id="coName" value="${esc(p.name || "")}" placeholder="Acme Capital"><small>On the cover and, without a logo, in the footer.</small></label>
         <label class="field"><span>Footer line</span><input id="coFoot" value="${esc(p.footer || "")}" placeholder="Strictly confidential"><small>Used in the footer when it is short (30 characters or fewer).</small></label></div>
       <div class="co-h">Logo</div>
-      <div class="co-logo"><div class="im">${p.logo_data ? `<img src="${p.logo_data}" alt="Logo">` : "No logo"}</div>
+      <div class="co-logo"><div class="im">${p.logo_data ? `<img src="${esc(p.logo_data)}" alt="Logo">` : "No logo"}</div>
         <button class="btn" id="coLogoBtn">${p.logo_data ? "Replace" : "Upload"}</button>${p.logo_data ? `<button class="btn" id="coLogoDel">Remove</button>` : ""}<input type="file" id="coLogo" accept=".png,.jpg,.jpeg,.gif" hidden></div>
       <div class="co-h">Colours</div>
-      <div class="co-grid">${roles.map(r => `<label class="co-sw"><input type="color" data-role="${r.key}" value="${hex(p.colors[r.key])}"><span>${esc(r.label)} <code data-hex="${r.key}">${hex(p.colors[r.key])}</code><small>${esc(r.use)}</small></span></label>`).join("")}</div>
+      <div class="co-grid">${roles.map(r => `<label class="co-sw"><input type="color" data-role="${esc(r.key)}" value="${hex(p.colors[r.key])}"><span>${esc(r.label)} <code data-hex="${esc(r.key)}">${hex(p.colors[r.key])}</code><small>${esc(r.use)}</small></span></label>`).join("")}</div>
       <div id="coProb">${(p.problems || []).map(x => `<p class="co-note bad">${esc(x)}</p>`).join("")}</div>
       <div class="co-h">Fonts</div>
       <div class="co-row"><label class="field"><span>Headings</span><input id="coMajor" list="coFonts" value="${esc(p.fonts?.major || "")}"></label>
