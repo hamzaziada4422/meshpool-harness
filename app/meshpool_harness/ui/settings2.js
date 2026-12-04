@@ -202,17 +202,21 @@ async function providerPage(b, close) {
     } else if (l.kind === "claude_code" && l.found) found.push(claudeRow(l));
     else if (l.kind === "env_key" && l.found) found.push(row(`${esc(l.env)} found in your environment`, `${esc(l.key_hint || "")}${l.base_url ? " · " + esc(PV_host(l.base_url)) : ""}`, "Use", "lgEnv-" + l.env));
   }
+  const pvHost = String(cur.host || PV_host(cur.base_url) || "");
+  const advOpen = devOn() || !cur.key_set || !/(^|\.)meshpool\.ai(:\d+)?$/i.test(pvHost);       // the plain meshpool key needs none of the address fields
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
   b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
     ${found.length ? `<h4 class="sr-h first">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
     <h4 class="sr-h ${found.length ? "" : "first"}">Connection</h4>
-    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b> on ${esc(cur.host || PV_host(cur.base_url))}.` : "No default model chosen yet."}</div>
+    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b>${devOn() ? ` on ${esc(cur.host || PV_host(cur.base_url))}` : ""}.` : "No default model chosen yet."}</div>
     ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
+    <details class="pvadv2"${advOpen ? " open" : ""}><summary>Use another model service (advanced)</summary>
     <label class="field"><span>Provider</span><select id="pvKind"><option value="">Detect from the address</option>${cat.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select><small id="pvKindNote">Pick one to see what to paste, or paste an address and meshpool recognises it.</small></label>
     <label class="field"><span>Base URL</span><input id="pvBase" spellcheck="false" autocomplete="off" value="${esc(st.base)}" placeholder="https://api.example.com/v1"><small>The address of your model service. It usually ends in /v1.</small></label>
     <div id="pvAz" hidden><label class="field"><span id="pvDepLbl">Deployment name</span><input id="pvDep" spellcheck="false" autocomplete="off" placeholder="the name you gave the model in Azure" value="${esc(st.dep)}"><small>Azure runs your own named deployments. Type the deployment name exactly as it appears in Azure AI Foundry, Deployments (not the model's own name).</small></label>
       <label class="field" id="pvVerRow"><span>API version</span><input id="pvVer" spellcheck="false" autocomplete="off" placeholder="2024-10-21" value="${esc(st.version)}"><small>Leave it empty: meshpool then uses Azure's newer route, which needs no version. Fill it only if your resource uses the older deployment route. A version pasted inside the address is picked up too.</small></label></div>
+    </details>
     <div class="field"><span>API key</span><span class="keyrow" id="pvKeyRow">${st.changeKey ? `<input id="pvKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="pvShow" type="button">Show</button>` : `<input id="pvMask" value="${esc(keyHint)}" readonly aria-label="Saved key"><button class="btn" id="pvChange" type="button">Change</button>`}</span></div>
     <details class="pvadv"${st.header || st.scheme || st.ver ? " open" : ""}><summary>Key header and Azure options</summary>
       <label class="field"><span>Key header</span><input id="pvHeader" spellcheck="false" autocomplete="off" value="${esc(st.header)}" placeholder="automatic (api-key for Azure, otherwise Authorization)"><small>Only if your service wants the key in another header, for example api-key or x-api-key.</small></label>

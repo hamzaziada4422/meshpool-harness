@@ -1173,10 +1173,10 @@ function newThread(opt) {
 const STARTERS = [
   ["Summarize a document", "Read the document I attach and write a one-page summary as a Word file."],
   ["Research a question", "Research this and give me a short answer with sources: "],
-  ["Build a spreadsheet", "Build a 3-year revenue model for a SaaS company with 3 pricing tiers, as an Excel file with formulas."],
-  ["Make a presentation", "Make a 6-slide deck on why engineering teams should track AI spend per team."],
+  ["Build a spreadsheet", "Build a 3-year revenue and margin model for a company with three product lines, as an Excel file with formulas."],
+  ["Make a presentation", "Make a 6-slide investment committee deck on a mid-size industrial company: its business, financials, valuation and main risks."],
   ["Analyse some data", "Analyse the spreadsheet I attach: the main trends, anything unusual, and a short summary."],
-  ["Write or fix code", "Help me with some code. Here is what I need: "],
+  ["Draft an email", "Draft a short update email to a client from the notes I attach: "],
 ];
 /* ---------- opening a chat, live delivery, scrolling ----------
    A chat is built off-screen (cur.stage) and swapped in whole, so switching never shows a blank or half-built list.
@@ -3373,6 +3373,21 @@ function openGithubPicker(opts = {}) {
 
 /* ================================== settings ================================== */
 /* The settings window (openSettings, the seven pages and their tabs) is in settings2.js. */
+// Developer details (qa1-009, -010): engineering wording and set-up (agent engines, model addresses, tool commands) stay
+// behind one switch that is off for everyone until they turn it on.
+const devOn = () => { try { return localStorage.getItem("mp_dev") === "1"; } catch (e) { return false; } };
+const devRow = () => `<div class="devrow"><label class="switch"><input type="checkbox" id="devSw" ${devOn() ? "checked" : ""} aria-label="Show developer details"><span></span></label><span>Show developer details</span></div>`;
+function devBind(b, sec) { $("#devSw", b)?.addEventListener("change", e => { try { localStorage.setItem("mp_dev", e.target.checked ? "1" : "0"); } catch (x) { /* private mode */ } renderSection(sec); }); }
+// Which skills a banker or analyst would look for (qa1-010): finance and office work first, software work behind developer details.
+const SKILL_FIN = /\b(financ\w*|valuation|dcf|lbo|comps?|earnings|portfolio|invest\w*|equity|credit|budget\w*|forecast\w*|variance|reconcil\w*|audit|accounting|ledger|journal|spreadsheet|excel|workbook|xlsx|deck|slides?|powerpoint|pptx|word|docx|pdf|memo|report\w*|research|summar\w*|meeting|email|contract|legal|market|pitch|model(?:l?ing)?|sec|filing\w*|10-?k)\b/i;
+const SKILL_DEV = /\b(api|rest|graphql|next\.?js|react|vue|angular|node\w*|typescript|javascript|python|django|flask|rust|golang|java|kotlin|swift|docker\w*|kubernetes|k8s|terraform|git|github|gitlab|ci|cd|devops|deploy\w*|debug\w*|refactor\w*|lint\w*|unit-?test\w*|tdd|pytest|jest|code|coding|codebase|repo|repository|pull-?request|pr|commit|branch|compiler|frontend|backend|database|migration\w*|orm|css|html|tailwind|webpack|vite|npm|pip|sdk|cli|microservice\w*|architecture|system-?design|security-?review|engineering|developer|programming|software|bug)\b/i;
+function skillKind(s) {
+  const t = `${s.name || ""} ${s.description || ""}`.replace(/_/g, " ");
+  if (SKILL_FIN.test(t) && !/\b(api|code|git|deploy\w*|typescript|react|next\.?js|docker\w*)\b/i.test(String(s.name || ""))) return "finance";
+  return SKILL_DEV.test(t) ? "dev" : "other";
+}
+const PLAIN_AGENT = {"meshpool-auto": "Chooses the right way of working for each task and tells you which one it used.",
+  "meshpool-work": "Makes Word, Excel and PowerPoint files, reads PDFs and does research. Every deck and workbook is checked before it reaches you."};
 async function renderSection(sec) {
   const b = $("#mbody"); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
@@ -3383,12 +3398,13 @@ async function renderSection(sec) {
   if (sec === "models") {
     if (!S.models) await loadModels();
     const M = S.models;
-    b.innerHTML = `${close}<h3>Models</h3><p class="lead">Every model your key can use on ${esc(M.base_url)}. Star the ones you use most; they show first in the picker.</p>
+    b.innerHTML = `${close}<h3>Models</h3><p class="lead">${devOn() ? `Every model your key can use on ${esc(M.base_url)}.` : "The models you can use."} Star the ones you use most; they show first in the picker.</p>
       <div style="display:flex;gap:8px;margin-bottom:12px"><input id="smq" class="btn" style="flex:1;text-align:left;font-weight:400" placeholder="Search models"><button class="btn" id="smr">${ICON.refresh} Refresh</button></div>
-      ${M.error ? `<div class="res bad">${esc(M.error)}</div>` : ""}<ul class="rows2" id="sml"></ul>`;
+      ${M.error ? `<div class="res bad">${esc(devOn() ? M.error : "The list of models could not be loaded. Check your connection and press Refresh.")}</div>` : ""}<ul class="rows2" id="sml"></ul>${devRow()}`;
+    devBind(b, "models");
     const draw = () => {
       const q = $("#smq").value.trim().toLowerCase();
-      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + esc(m.caps.join(", ")) : ""}</small></span>
+      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${devOn() && m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + esc(devOn() ? m.caps.join(", ") : m.caps.map(c => c === "vision" ? "reads images" : c).join(", ")) : ""}</small></span>
         ${m.id === M.default ? `<span class="badge modified">Default</span>` : `<button class="btn" data-def="${esc(m.id)}">Make default</button>`}
         <button class="iconbtn" data-fav="${esc(m.id)}" title="Favorite" style="color:${M.favorites.includes(m.id) ? "var(--warn)" : "var(--ink-3)"}">${ICON.star}</button></li>`).join("") || `<li class="pnote">No models.</li>`;
       // A refused change says why; it used to end in an unhandled promise rejection and nothing on screen.
@@ -3555,7 +3571,7 @@ async function renderSection(sec) {
     return;
   } else if (sec === "skills") {
     await loadSkills();
-    b.innerHTML = `${close}<h3>Skills</h3><p class="lead">Skills are instructions the agent loads when a task matches, or when you type <code>$name</code> in the message box. They use the same SKILL.md format as Codex and Hermes, and meshpool shares them with every agent.</p>
+    b.innerHTML = `${close}<h3>Skills</h3><p class="lead">Skills are instructions the agent loads when a task matches, or when you type <code>$name</code> in the message box. ${devOn() ? "They use the same SKILL.md format as Codex and Hermes, and meshpool shares them with every agent." : "Switch on the ones you want; meshpool shares them with every agent."}</p>
       <div class="dropzone" id="skDrop" tabindex="0" role="button">Drop a skill folder, a .zip or a SKILL.md here, or click to choose files<input type="file" id="skFile" multiple hidden></div>
       <div class="res bad" id="skBad" role="status" hidden></div>
       <ul class="rows2" id="skl"></ul>
@@ -3564,12 +3580,16 @@ async function renderSection(sec) {
         <label class="field"><span>When to use it (one line)</span><input id="skDesc" placeholder="Write release notes from the commits since the last tag."></label>
         <label class="field"><span>Instructions</span><textarea id="skBody" class="code" placeholder="Step-by-step instructions the agent follows."></textarea></label>
         <button class="btn primary" id="skCreate">Create skill</button></div></details>
-      <div class="res" id="skRes"></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="skImp">Import from other apps</button><button class="btn" id="skOpen">Browse the skills folder</button></div><div id="skImpBox" style="margin-top:8px"></div>`;
-    $("#skImp").onclick = () => importPanel($("#skImpBox"), r => { if (r) renderSection("skills"); });
+      <div class="res" id="skRes"></div>${devOn() ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="skImp">Import from other apps</button><button class="btn" id="skOpen">Browse the skills folder</button></div>` : ""}<div id="skImpBox" style="margin-top:8px"></div>${devRow()}`;
+    devBind(b, "skills");
+    if ($("#skImp")) $("#skImp").onclick = () => importPanel($("#skImpBox"), r => { if (r) renderSection("skills"); });
     const drawSk = () => {
       const bad = $("#skBad"), pb = S.skillProblems || [];       // B2: a skill that could not be read is named, not hidden
       if (bad) { bad.hidden = !pb.length; bad.innerHTML = skillProblemsHtml(pb); }
-      $("#skl").innerHTML =S.skills.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      const all = S.skills, shownSk = (devOn() ? [...all] : all.filter(x => skillKind(x) !== "dev")), hiddenSk = all.length - shownSk.length;
+      shownSk.sort((x, y) => (skillKind(x) === "finance" ? 0 : 1) - (skillKind(y) === "finance" ? 0 : 1));        // finance work first
+      $("#skl").innerHTML = shownSk.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      if (hiddenSk > 0) $("#skl").insertAdjacentHTML("beforeend", `<li class="pnote">${hiddenSk} skill${hiddenSk === 1 ? "" : "s"} for software work ${hiddenSk === 1 ? "is" : "are"} hidden. Switch on developer details below to see ${hiddenSk === 1 ? "it" : "them"}.</li>`);
       $$("#skl input[data-id]").forEach(i => i.onchange = () => skillAct({action: "toggle", id: i.dataset.id, on: i.checked}));
       $$("#skl [data-rm]").forEach(x => x.onclick = async () => { if (await ask({title: "Remove this skill?", text: "Its folder is deleted from your skills folder. This can't be undone.", ok: "Remove skill", danger: true})) skillAct({action: "remove", id: x.dataset.rm}); });
       $$("#skl [data-edit]").forEach(x => x.onclick = async () => {
@@ -3611,12 +3631,15 @@ async function renderSection(sec) {
   } else if (sec === "plugins") { await drawPlugins(b, close);
   } else if (sec === "harnesses") {
     await loadHarnesses();
-    const ex = S.hInfo.examples || [];
-    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}. meshpool Auto picks a good agent for each task. Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.</p>
-      <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research. Hermes adds long-term memory for ongoing work."}</small></label>`).join("")}</div>
-      <ul class="rows2">${S.harnesses.filter(h => !h.hidden).map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(h.description || "")}</small>${h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
+    const dev = devOn(), ex = dev ? (S.hInfo.examples || []) : [];
+    const plainAgent = h => h.type === "auto" || h.id === "meshpool-work" || (h.mode === "cowork" && h.id !== "hermes" && h.available !== false && h.ready !== false);
+    const shown = S.harnesses.filter(h => !h.hidden && (dev || plainAgent(h)));       // the coding engines and Hermes are developer details
+    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. meshpool Auto picks the right one for each task.${dev ? ` What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}.` : ""}${dev ? ` Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.` : ""}</p>
+      <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].filter(([m]) => dev || m === "cowork").map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false && (dev || plainAgent(h))).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research." + (dev ? " Hermes adds long-term memory for ongoing work." : "")}</small></label>`).join("")}</div>
+      <ul class="rows2">${shown.map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(!dev && PLAIN_AGENT[h.id] || h.description || "")}</small>${dev && h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
       ${ex.length ? `<h3 style="font-size:16px;margin:16px 0 8px">Add one</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${ex.map(e => `<button class="btn" data-ex="${esc(e.id)}">${esc(e.name)}</button>`).join("")}</div>` : ""}
-      <div class="dropzone" id="hDrop" style="margin-top:16px" tabindex="0" role="button">Or drop an agent's .json file here<input type="file" id="hFile" accept=".json" hidden></div><div class="res" id="hRes"></div>`;
+      ${dev ? `<div class="dropzone" id="hDrop" style="margin-top:16px" tabindex="0" role="button">Or drop an agent's .json file here<input type="file" id="hFile" accept=".json" hidden></div>` : ""}<div class="res" id="hRes"></div>${devRow()}`;
+    devBind(b, "harnesses");
     const act = async body => { try { await post("/api/harnesses", body); await loadHarnesses(); renderSection("harnesses"); renderBar(); } catch (e) { RES("hRes").className = "res bad"; RES("hRes").textContent = e.message; } };
     $$("[data-rm]", b).forEach(x => x.onclick = () => act({remove: x.dataset.rm}));
     $$("[data-login]", b).forEach(x => x.onclick = async () => {
@@ -3634,23 +3657,25 @@ async function renderSection(sec) {
     });
     $$("[data-dm]", b).forEach(x => x.onchange = async () => { await act({default_mode: x.dataset.dm, id: x.value}); store("harness_" + x.dataset.dm, null); if (!S.cur) { S.draft.harness = modeHarness(); renderBar(); renderHero(); } });
     $$("[data-ex]", b).forEach(x => x.onclick = () => act({example: x.dataset.ex}));
-    const hd = $("#hDrop"); hd.onclick = () => $("#hFile").click();
+    const hd = $("#hDrop"); if (hd) {
+    hd.onclick = () => $("#hFile").click();
     $("#hFile").onchange = async () => { for (const f of $("#hFile").files) await act({text: await f.text()}); };
     hd.ondragover = e => { e.preventDefault(); hd.classList.add("over"); }; hd.ondragleave = () => hd.classList.remove("over");
-    hd.ondrop = async e => { e.preventDefault(); hd.classList.remove("over"); for (const f of e.dataTransfer.files) await act({text: await f.text()}); };
+    hd.ondrop = async e => { e.preventDefault(); hd.classList.remove("over"); for (const f of e.dataTransfer.files) await act({text: await f.text()}); }; }
   } else if (sec === "mcp") {
     const m = await api("/api/mcp");
-    b.innerHTML = `${close}<h3>Tools (MCP servers)</h3><p class="lead">Tools every agent can use. Browser use and computer use are built in. New chats pick up changes.</p>
+    b.innerHTML = `${close}<h3>Tools</h3><p class="lead">Tools every agent can use, such as reading your files, looking up filings and prices, and searching the web. New chats pick up changes.</p>
       ${m.error ? `<div class="res bad">${esc(m.error)}</div>` : ""}
-      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details></span></li>`).join("")}</ul>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">Check servers</button><button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button></div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
+      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}${devOn() ? `<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details>` : ""}</span></li>`).join("")}</ul>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">${devOn() ? "Check servers" : "Check that tools work"}</button>${devOn() ? `<button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button>` : ""}</div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
       <div id="mEd" hidden style="margin-top:12px"><textarea class="code" id="mText">${esc(m.text)}</textarea><button class="btn primary" id="mSave" style="margin-top:8px">Save mcp.json</button><p class="lead" style="font-size:13px;margin-top:8px">The common mcpServers format most MCP apps use. Write \${NAME} to use a value from the settings file, such as \${GITHUB_TOKEN}.</p></div>`;
     $$("input[data-n]", b).forEach(i => i.onchange = () => post("/api/mcp", {name: i.dataset.n, enabled: i.checked}).catch(e => toast(e.message)));
-    $("#mEdit").onclick = () => $("#mEd").hidden = !$("#mEd").hidden;
-    $("#mImp").onclick = () => importPanel($("#mImpBox"), r => { if (r) setTimeout(() => renderSection("mcp"), 1500); });
+    if ($("#mEdit")) $("#mEdit").onclick = () => $("#mEd").hidden = !$("#mEd").hidden;
+    if ($("#mImp")) $("#mImp").onclick = () => importPanel($("#mImpBox"), r => { if (r) setTimeout(() => renderSection("mcp"), 1500); });
     $("#mSave").onclick = async () => { try { await post("/api/mcp", {text: $("#mText").value}); renderSection("mcp"); } catch (e) { RES("mRes").className = "res bad"; RES("mRes").textContent = e.message; } };
     $("#mTest").onclick = async () => { RES("mRes").className = "res"; RES("mRes").textContent = "Starting each server..."; try { const r = await post("/api/mcp/test", {workdir: curRoot()}); const rows = r.status.filter(s => s.status !== "disabled"); RES("mRes").className = "res"; /* each server has its own colour: one broken server does not paint the working ones red */ RES("mRes").innerHTML = rows.map(s => `<div class="srv ${s.status === "connected" ? "ok" : s.status === "starting" ? "wait" : "bad"}">${esc(s.name)}: ${s.status === "connected" ? `connected, ${s.tools.length} tools` : esc(s.error || s.status)}</div>`).join("") || "No servers are on."; } catch (e) { RES("mRes").className = "res bad"; RES("mRes").textContent = e.message; } };
-    drawMcpLibrary(b);
+    await drawMcpLibrary(b);
+    b.insertAdjacentHTML("beforeend", devRow()); devBind(b, "mcp");
   } else if (sec === "permissions") {
     const draw = async body => {
       const r = await post("/api/permissions", body || {});
@@ -3752,7 +3777,7 @@ async function renderSection(sec) {
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
 const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
-  ["custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider."],
+  ["custom", "Another API key", "A key from OpenAI, OpenRouter or another model service."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
 // Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
@@ -3967,12 +3992,15 @@ async function drawMcpLibrary(b) {
   const fields = e => e.settings.map(s => `<label class="field" style="margin-top:4px"><span>${esc(s.name)}</span><input data-ms="${esc(s.name)}" type="${secret(s.name) ? "password" : "text"}" placeholder="${esc(s.hint)}" autocomplete="off" spellcheck="false"></label>`).join("");
   const button = e => e.transport === "connector" || e.transport === "oauth" ? (e.enabled ? "" : `<button class="btn" data-ma="${esc(e.id)}">Connect</button>`)
     : !e.added ? `<button class="btn" data-ma="${esc(e.id)}">Add</button>` : e.enabled ? "" : `<button class="btn primary" data-mo="${esc(e.id)}">${e.settings.length ? "Save and turn on" : "Turn on"}</button>`;
-  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
+  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${dev && e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${dev ? `${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}` : e.settings.length ? "Needs a key or sign-in from you" : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
+  const dev = devOn();
+  const order = ["finance", "files", "data", "research", "productivity", "design", "dev"];
+  const cats = [...d.categories].filter(c => dev || c !== "dev").sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const draw = () => {
     const cat = S.mcpLibCat || "";
-    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">Library</h3><p class="lead" style="font-size:13px">Well-known MCP servers, checked to exist. Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...d.categories].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
-      <ul class="rows2">${d.library.filter(e => !cat || e.category === cat).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
+    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">More tools</h3><p class="lead" style="font-size:13px">${dev ? "Well-known MCP servers, checked to exist. " : ""}Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...cats].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
+      <ul class="rows2">${d.library.filter(e => (dev || e.category !== "dev") && (!cat || e.category === cat)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
     $$("[data-mc]", box).forEach(x => x.onclick = () => { S.mcpLibCat = x.dataset.mc; draw(); });
     $$("[data-ma]", box).forEach(x => x.onclick = async () => {
       try {

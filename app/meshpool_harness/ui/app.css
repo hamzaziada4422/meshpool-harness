@@ -1239,3 +1239,6 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .riskbox{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--line);background:var(--warn-bg);border-radius:var(--r-m);padding:8px 12px;margin:8px 0;font-size:var(--fs-s);color:var(--ink)}
 /* P2: Settings, Your data, Free up space: the size of each part */
 #dParts .cs{flex:none;color:var(--ink-3);font-variant-numeric:tabular-nums}#dParts .switchrow{margin-top:8px}
+
+.devrow{display:flex;align-items:center;gap:10px;margin:22px 0 4px;color:var(--ink-3);font-size:13px}
+.devrow .switch{margin-top:0}
