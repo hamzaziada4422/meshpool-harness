@@ -87,6 +87,12 @@ def _bbox(el):
     return (x, y, x + w, y + h)
 
 
+def _is_drawing(el) -> bool:
+    """A shape meshpool drew for a chart or an exhibit (its name starts with "ov_")."""
+    nv = el.find(f".//{{{P}}}cNvPr")
+    return nv is not None and (nv.get("name") or "").startswith("ov_")
+
+
 def _overlap(a, b, tol=0.02):
     return min(a[2], b[2]) - max(a[0], b[0]) > tol and min(a[3], b[3]) - max(a[1], b[1]) > tol
 
@@ -182,7 +188,17 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
                 _f(findings, 3, n, f"the {_frame_kind(el)} is not in the {_frame_kind(el)} area of the layout (it is a loose shape on top).")
             if tag == "sp" and ph is None and _text(el):
                 bb = _bbox(el)
-                if bb and any(_overlap(bb, s.box) for s in lay.slots if s.role not in ("dt", "ftr", "sldnum")):
+                if bb and _is_drawing(el):
+                    # meshpool's own drawing (named "ov_"): an annotation on the chart, or an exhibit in the free part of
+                    # the content area. It may sit on the layout's boxes, but never on a box that holds text on this slide
+                    # or on a table or picture
+                    busy = [_bbox(e2) or (slots[int(p2.get("idx", "0"))].box if int(p2.get("idx", "0")) in slots else None)
+                            for e2, t2, p2 in items
+                            if p2 is not None and p2.get("type") not in ("dt", "ftr", "sldNum")
+                            and (_text(e2) if t2 == "sp" else t2 in ("pic",) or (t2 == "graphicFrame" and _frame_kind(e2) == "table"))]
+                    if any(b2 and _overlap(bb, b2) for b2 in busy):
+                        _f(findings, 3, n, "a drawn shape is laid over text, a table or a picture of the slide.")
+                elif bb and any(_overlap(bb, s.box) for s in lay.slots if s.role not in ("dt", "ftr", "sldnum")):
                     _f(findings, 3, n, "a text box is laid over a box of the layout; the text belongs in the layout's own box.")
             if tag == "pic" and ph is None:
                 if re.search(r"(?i)logo", (el.find(f".//{{{P}}}cNvPr").get("name") or "")):
@@ -367,8 +383,18 @@ def _chart_checks(sl, frame, n, rl, findings, floor):
             return None, True
         c = sp.find(f".//{{{A}}}schemeClr")
         return (c.get("val") if c is not None else None), False
+    names = [(s.find(f".//{{{C}}}tx//{{{C}}}v").text or "") if s.find(f".//{{{C}}}tx//{{{C}}}v") is not None else "" for s in sers]
+    waterfall = len(sers) >= 2 and names[0] == "Base" and sers[0].find(f"{{{C}}}spPr/{{{A}}}noFill") is not None
     for i, ser in enumerate(sers):
         vals = [float(v.text) for v in ser.findall(f"{{{C}}}val//{{{C}}}v") if v.text not in (None, "")]
+        if waterfall:                          # a waterfall's bars are floating spans; its colours say increase, decrease, total
+            clr, fixed = scheme(ser)
+            if fixed:
+                _f(findings, 9, n, "a chart series uses a fixed colour instead of a theme accent.")
+            for d in ser.findall(f"{{{C}}}dPt"):
+                if scheme(d)[1]:
+                    _f(findings, 9, n, "a chart point uses a fixed colour instead of a theme accent.")
+            continue
         if not pie and rl.get("chart_accents", True):
             clr, fixed = scheme(ser)
             if fixed:

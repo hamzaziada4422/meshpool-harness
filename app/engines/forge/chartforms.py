@@ -20,7 +20,10 @@ The annotation grammar (column, clustered column, stacked column, line; totals, 
   "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": dashed, "label"}];
   "level_delta": {"from", "to", "series"}: dashed level lines and a vertical arrow outside the bars;
   "value_line": {"value", "label"} (and "target" on stacked or clustered charts): a dashed accent line with a marker;
-  "brackets": [{"from", "to", "label"}]: a sum bracket over a run of columns with the run's total.
+  "brackets": [{"from", "to", "label"}]: a sum bracket over a run of columns with the run's total;
+  "callout": {"text", "category"}: the "so what" in a white box with an accent outline, placed in clear space inside
+      the plot (found by scanning for a spot that touches no bar, label, arrow or line), else above everything the
+      plot carries; a leader line runs to the category when that path is free.
 Every derived number (CAGR, difference, share, total, sum) is computed from the chart's own data; the text is tracked
 with the chart's provenance so validate_pptx traces it (P13) and finds it among the derived numbers (P14).
 
@@ -36,6 +39,7 @@ the context in grey accent6 and pale accent5, 14 pt labels where they fit, CAGR 
 """
 from __future__ import annotations
 
+import contextvars
 import math
 import re
 
@@ -54,6 +58,7 @@ from .common import positive_axis_ids
 CHART_KINDS = ("bar", "column", "stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_bar", "line",
                "area", "stacked_area", "pct_stacked_area", "combo", "waterfall", "marimekko", "scatter", "bubble",
                "tornado", "pie", "doughnut")
+EXTRA_KINDS = ("diverging_bar", "histogram", "dot_plot", "box_summary")    # chartextra.py
 INTERNAL_KINDS = ("range", "stats")                         # football field, stat stack: drawn by render itself
 NOT_CHARTS = {"gantt": "the gantt archetype or a gantt part",
               "harvey_balls": "a harvey part in a grid slide",
@@ -68,7 +73,7 @@ STACKED = ("stacked_column", "stacked_bar", "pct_stacked_column", "pct_stacked_b
 PCT = ("pct_stacked_column", "pct_stacked_bar", "pct_stacked_area")
 AREAS = ("area", "stacked_area", "pct_stacked_area")
 SLICES_MAX = 6
-GRAMMAR = ("deltas", "level_delta", "value_line", "brackets", "totals")
+GRAMMAR = ("deltas", "level_delta", "value_line", "brackets", "totals", "callout")
 
 # ------------------------------------------------------------------ think-cell measures (inches, points)
 PILL_H = 0.33              # ellipse label height
@@ -89,6 +94,7 @@ CLASSIC = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]
 FOCUS = [TC.ACCENT_1, TC.ACCENT_6, TC.ACCENT_5, TC.BACKGROUND_2]
 SLICE = [TC.ACCENT_1, TC.ACCENT_6, TC.ACCENT_5, TC.TEXT_2, TC.ACCENT_4, TC.ACCENT_2]
 DARK = {TC.TEXT_1, TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_6}   # white text reads on these
+PREFIX = contextvars.ContextVar("chart_prefix", default="")      # "$" in "$210.4m" (a company template shows the unit on the label)
 STYLE = {"name": None}     # deck default chart style (or FORGE_CHART_STYLE=focus); None: "classic"
 
 
@@ -99,6 +105,8 @@ def style_of(c: dict) -> str:
 
 
 def palette(c: dict) -> list:
+    if c.get("_palette"):                                  # a company template's own accent order (strict.py)
+        return c["_palette"]
     return FOCUS if style_of(c) == "focus" else CLASSIC
 
 
@@ -116,8 +124,11 @@ def kind_problems(c: dict) -> list[str]:
     k = c.get("kind") or "column"
     if k in NOT_CHARTS:
         return [f"'{k}' is not a chart kind: draw it as {NOT_CHARTS[k]}"]
-    if k not in CHART_KINDS + INTERNAL_KINDS:
+    if k not in CHART_KINDS + INTERNAL_KINDS + EXTRA_KINDS:
         return [f"chart kind '{k}' is not supported; use one of {', '.join(CHART_KINDS)}"]
+    if k in EXTRA_KINDS:
+        from . import chartextra as CX
+        return CX.problems(c)
     series = [se for se in c.get("series") or [] if isinstance(se, dict)]
     vals = [v for se in series for v in se.get("values") or []]
     nums = [v for v in vals if _num(v) is not None]
@@ -223,7 +234,7 @@ def _label_size(c: dict, slot: float, texts: list[str]) -> float:
 
 
 def fmt_num(v: float, dec: int, usfx: str = "") -> str:
-    body = f"{abs(v):,.{dec}f}{usfx}"
+    body = f"{PREFIX.get()}{abs(v):,.{dec}f}{usfx}"
     return ("−" if v < 0 else "") + body
 
 
@@ -686,7 +697,71 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
     if isinstance(vl, dict) and _num(vl.get("value")) is not None:
         _plan_value_line(P, G, obs, float(vl["value"]), R._txt(vl.get("label") or "") or
                          fmt_num(float(vl["value"]), G.dec, G.usfx), size, prov)
+    co = c.get("callout")
+    if isinstance(co, dict) and R._txt(co.get("text") or "").strip() and G.kind not in AREAS:
+        _plan_callout(P, G, obs, co, vl if isinstance(vl, dict) else None, size, prov, c)
     return P
+
+
+def _wrap_words(text: str, width: float, size: float) -> list[str]:
+    lines, cur = [], ""
+    for w_ in text.split():
+        t = (cur + " " + w_).strip()
+        if cur and _txt_w(t, size, True) > width:
+            lines.append(cur)
+            cur = w_
+        else:
+            cur = t
+    return lines + ([cur] if cur else [])
+
+
+def _clear(box, blocks, margin) -> bool:
+    return not any(b[0] < box[1] + margin and b[1] > box[0] - margin and b[2] < box[3] + margin and b[3] > box[2] - margin
+                   for b in blocks)
+
+
+def _plan_callout(P, G, obs, co, vl, size, prov, c):
+    """The so-what box. Found by scanning the plot for a spot clear of every bar, label, arrow and line (margin 0.08 in);
+    when there is none it goes above everything the plot carries (the plot shrinks to make the room)."""
+    text = R._txt(co.get("text")).strip()
+    wmax = max(1.4, min(2.7, 0.4 * G.pw))
+    lines = _wrap_words(text, wmax - 0.26, size)[:4]
+    wbox = min(wmax, max(_txt_w(ln, size, True) for ln in lines) + 0.3)
+    hbox = len(lines) * _lh(size) + 0.14
+    du, dv = G.text_du_dv(wbox, hbox)
+    j = _cat_index(G.cats, co.get("category")) if co.get("category") is not None else None
+    if j is None and c.get("highlight_categories"):
+        j = _cat_index(G.cats, (c.get("highlight_categories") or [None])[0])
+    ua = G.u(j) if j is not None else None
+    va = G.label_top(j, obs) if j is not None else None
+    blocks = [(o[0], o[1], o[2], o[3]) for o in obs] + [tuple(p[:4]) for p in P.placed + P.runs]
+    u_lo, u_hi = G.u(0) - G.band / 2, G.u(G.k - 1) + G.band / 2
+    if vl and _num(vl.get("value")) is not None:
+        vv = G.v(float(vl["value"]))
+        blocks.append((u_lo, u_hi, vv - 0.07, vv + 0.07))
+    best = None
+    steps_u = max(2, int((u_hi - u_lo - du) / 0.08))
+    steps_v = max(2, int((G.L - dv - 0.1) / 0.08))
+    for iu in range(steps_u + 1):
+        u0 = u_lo + (u_hi - u_lo - du) * iu / steps_u
+        for iv in range(steps_v + 1):
+            v0 = 0.08 + (G.L - dv - 0.18) * iv / steps_v
+            if v0 < 0.08 or v0 + dv > G.L - 0.02:
+                continue
+            if not _clear((u0, u0 + du, v0, v0 + dv), blocks, 0.08):
+                continue
+            d = -v0 if ua is None else math.hypot((u0 + du / 2) - ua, (v0 + dv / 2) - va)
+            if best is None or d < best[0]:
+                best = (d, u0, v0)
+    if best is None:                                       # no clear spot: above everything, over its category
+        v0 = P.reach + 0.1
+        u0 = min(max((ua if ua is not None else (u_lo + u_hi) / 2) - du / 2, u_lo), u_hi - du)
+        P.reach = max(P.reach, v0 + dv + 0.02)
+    else:
+        _, u0, v0 = best
+    P.ops.append(("callout", (u0, v0, du, dv, lines, ua, va, prov)))
+    P.placed.append((u0, u0 + du, v0, v0 + dv))
+    P.runs.append((u0, u0 + du, v0, v0 + dv))
 
 
 def _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov):
@@ -841,6 +916,25 @@ def _draw_plan(ctx, sl, n, c, G: Grid, P: Plan, size):
             _draw_level(ctx, sl, n, G, a, size)
         elif op == "value_line":
             _draw_value_line(ctx, sl, n, G, a, size)
+        elif op == "callout":
+            _draw_callout(ctx, sl, n, G, a, size)
+
+
+def _draw_callout(ctx, sl, n, G, a, size):
+    u0, v0, du, dv, lines, ua, va, prov = a
+    x0, y0, x1, y1 = G.rect(u0, u0 + du, v0, v0 + dv)
+    if ua is not None and va is not None and v0 > va + 0.12 and not G.horizontal:
+        # the leader: straight down from the box to the category's label, only when nothing stands in between
+        if not any(o[0] < ua + 0.03 and o[1] > ua - 0.03 and o[3] > va + 0.05 and o[2] < v0 for o in G._obs
+                   if o[4] == "total") and u0 <= ua <= u0 + du:
+            (px, py), (qx, qy) = G.point(ua, va + 0.04), G.point(ua, v0)
+            _line(sl, px, py, qx, qy, "ov_CalloutLeader", TC.ACCENT_1, 0.75)
+    shp = R._fill(sl, x0, y0, x1 - x0, y1 - y0, TC.BACKGROUND_1, "ov_Callout", MSO_SHAPE.RECTANGLE)
+    shp.line.color.theme_color = TC.ACCENT_1
+    shp.line.width = Pt(1.0)
+    R._shape_text(shp, [{"text": " ".join(lines), "size": size, "bold": True, "numbers": False, "color": TC.TEXT_1,
+                         "align": PP_ALIGN.LEFT, "line_spacing": 1.0, "prov": prov}], ctx, n,
+                  (x0 + 0.1, y0 + 0.05, x1 - x0 - 0.2, y1 - y0 - 0.1), MSO_ANCHOR.MIDDLE)
 
 
 def _prov(ctx, c):
@@ -868,6 +962,27 @@ def _breaks(G, y, x0, x1, obs) -> list[tuple[float, float]]:
     return runs
 
 
+def _breaks_v(G, x, y0, y1, obs) -> list[tuple[float, float]]:
+    """Runs of a vertical line at slide x from y0 to y1 that skip every value label it would cross (horizontal bars)."""
+    cuts = []
+    for o in obs:
+        if o[4] not in ("label", "total"):
+            continue
+        r = G.rect(o[0], o[1], o[2], o[3])
+        if r[0] - 0.04 <= x <= r[2] + 0.04:
+            cuts.append((r[1] - 0.04, r[3] + 0.04))
+    runs, cur = [], y0
+    for a, b in sorted(cuts):
+        if b <= cur or a >= y1:
+            continue
+        if a > cur + 0.05:
+            runs.append((cur, a))
+        cur = max(cur, b)
+    if y1 > cur + 0.05:
+        runs.append((cur, y1))
+    return runs
+
+
 def _draw_level(ctx, sl, n, G, a, size):
     j0, j1, which, va, vb, lab, prov = a
     xr = G.px + G.pw + 0.18                                  # the arrow stands right of the bars
@@ -887,7 +1002,8 @@ def _draw_value_line(ctx, sl, n, G, a, size):
     val, lab, tw, prov = a
     if G.horizontal:
         xv = G.base + G.v(val)
-        _line(sl, xv, G.py - 0.05, xv, G.py + G.ph, "ov_ValueLine", TC.ACCENT_1, VALUE_PT, "lgDash")
+        for k_, (p, q) in enumerate(_breaks_v(G, xv, G.py - 0.05, G.py + G.ph, G._obs)):
+            _line(sl, xv, p, xv, q, "ov_ValueLine" + (str(k_ + 1) if k_ else ""), TC.ACCENT_1, VALUE_PT, "lgDash")
         mk = R._fill(sl, xv - 0.07, G.py - 0.22, 0.14, 0.12, TC.TEXT_1, "ov_ValueMark", MSO_SHAPE.ISOSCELES_TRIANGLE)
         mk.rotation = 180
         tb = R._box(sl, xv - tw / 2, G.py - 0.5, tw, 0.27, "ov_ValueLabel", MSO_ANCHOR.BOTTOM)
@@ -926,7 +1042,7 @@ def _wants_grammar(c: dict, kind: str, nser: int) -> bool:
 def handles(c: dict) -> bool:
     """Does this module draw the chart (render._chart draws the rest)?"""
     kind = c.get("kind") or "column"
-    if kind in ("pie", "doughnut", "tornado", "combo", "marimekko", "scatter"):
+    if kind in ("pie", "doughnut", "tornado", "combo", "marimekko", "scatter") + EXTRA_KINDS:
         return True
     if kind in NATIVE and kind not in ("waterfall",):
         return _wants_grammar(c, kind, len(c.get("series") or []))
@@ -938,6 +1054,11 @@ def draw(ctx, sl, n, c, x, y, w, h, name="Chart"):
     probs = kind_problems(c)
     if probs:
         raise ValueError("; ".join(probs))
+    if kind in EXTRA_KINDS:
+        from . import chartextra as CX
+        if kind in CX.NATIVE_EXTRA:
+            return category(ctx, sl, n, CX.native(c), x, y, w, h, name)
+        return CX.draw(ctx, sl, n, c, x, y, w, h, name)
     if kind in ("pie", "doughnut"):
         return pie(ctx, sl, n, c, x, y, w, h, name)
     if kind == "tornado":
@@ -953,7 +1074,10 @@ def draw(ctx, sl, n, c, x, y, w, h, name="Chart"):
 
 def _fmt(dec, usfx):
     f = "#,##0" + ("." + "0" * dec if dec else "")
-    return f'{f}"{usfx}";-{f}"{usfx}"' if usfx else f
+    pf = PREFIX.get()
+    if pf:
+        f = f'"{pf}"{f}'
+    return f'{f}"{usfx}";-{f}"{usfx}"' if usfx else f'{f};-{f}' if pf else f
 
 
 def _dec_usfx(c, allv):
@@ -961,11 +1085,22 @@ def _dec_usfx(c, allv):
     dec = int(dec) if dec is not None else R._decimals(allv)
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
+    if c.get("_unit_fmt"):                                 # ("$", "m"): the unit rides on every label
+        usfx = c["_unit_fmt"][1]
     return dec, usfx, u
 
 
 def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     """Column, bar, stacked, 100% stacked, line and area charts with the annotation grammar."""
+    uf = c.get("_unit_fmt")
+    token = PREFIX.set(uf[0] if uf else PREFIX.get())
+    try:
+        return _category(ctx, sl, n, c, x, y, w, h, name)
+    finally:
+        PREFIX.reset(token)
+
+
+def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     kind = c.get("kind") or "column"
     cats = [str(v) for v in c["categories"]]
     series = [se for se in c["series"] if isinstance(se, dict)]
@@ -1012,12 +1147,16 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     gap = None
     if kind not in ("line",) + AREAS:
         gap = R._gap_for(kind, len(cats), nser, w, h)
+        if isinstance(c.get("gap_width"), (int, float)):
+            gap = int(c["gap_width"])
         if stacked:
             gap = max(STACK_GAP, gap)
             plot.overlap = 100
         plot.gap_width = gap
     preset = False
     try:                                                  # the user's slide library: a chart preset of this kind styles
+        if c.get("_no_preset"):
+            raise ValueError("a company template styles its own charts")
         from .library import style_chart                  # it (series colours as theme slots, gap); the numbers, format
         preset = bool(style_chart(sl, gf, kind, nser))     # and labels stay the deck's own. Before the layout, so the
     except Exception:                                     # noqa: BLE001 - annotations use the preset's gap
@@ -1051,13 +1190,15 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             low = min(allv + [0.0])
         if c.get("_shared_max"):
             top_val = max(top_val, float(c["_shared_max"]))
-        mn = low * 1.12 if low < 0 else 0.0
+        mn = low * (1.35 if c.get("_sign_colors") else 1.12) if low < 0 else 0.0
     # the annotation room, found by trying: the plot shrinks from the top until everything fits the frame
     prov = _prov(ctx, c)
     right_ = 0.0
     if kind in AREAS:                                     # the last period's values stand right of the plot
         right_ = max(_txt_w(fmt_num(v, dec, usfx), lsize, True) for v in allv) + 0.2
     reserve = 0.05
+    if horizontal and (isinstance(c.get("value_line"), dict) or _num(c.get("target")) is not None):
+        reserve = 0.6                                     # a vertical value line carries its label above the plot
     best = None
     for _ in range(14):
         fr_x = (names_w / w) if horizontal else 0.01
@@ -1126,13 +1267,36 @@ def category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             if stacked or kind in AREAS:
                 s.format.line.color.theme_color = TC.BACKGROUND_1      # white separators
                 s.format.line.width = Pt(0.75)
-            if nser == 1 and hl:
+            if nser == 1 and hl and c.get("_context_color") is not None:
+                s.format.fill.solid()                      # a company template: the series keeps its own accent and
+                s.format.fill.fore_color.theme_color = pal[0]          # the bars that are not the subject go quiet
+                for j, cv in enumerate(cats):
+                    f = s.points[j].format
+                    f.fill.solid()
+                    f.fill.fore_color.theme_color = pal[0] if cv in hl else c["_context_color"]
+            elif nser == 1 and hl:
+                s.format.fill.solid()
                 s.format.fill.fore_color.theme_color = TC.ACCENT_5 if style_of(c) == "classic" else TC.ACCENT_6
                 for j, cv in enumerate(cats):
                     if cv in hl:
                         f = s.points[j].format
                         f.fill.solid()
                         f.fill.fore_color.theme_color = TC.ACCENT_1
+        if c.get("_sign_colors") and nser == 1:            # a diverging bar: gains in the accent, losses in their own colour
+            s.invert_if_negative = False
+            for j, v in enumerate(series[0]["values"]):
+                if _num(v) is not None:
+                    f = s.points[j].format
+                    f.fill.solid()
+                    f.fill.fore_color.theme_color = pal[0] if (style_of(c) == "focus" or c.get("_palette")) else TC.ACCENT_1
+                    if v < 0:
+                        f.fill.fore_color.theme_color = c.get("_neg_color", TC.ACCENT_4)
+        if c.get("_neg_color") is not None and not c.get("_sign_colors") and kind not in ("line",) + AREAS:
+            for j, v in enumerate(series[i]["values"]):        # a company template keeps one colour for negative numbers
+                if _num(v) is not None and v < 0:
+                    f = s.points[j].format
+                    f.fill.solid()
+                    f.fill.fore_color.theme_color = c["_neg_color"]
         _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl)
     _draw_plan(ctx, sl, n, c, G, P, lsize)
     if kind in AREAS:
@@ -1212,6 +1376,11 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
     if kind in AREAS:                                      # labelled right of the last period (_area_labels)
         return
     # stacked and 100% stacked: inside the segment, only where it fits; a share on a 100% chart
+    dls.show_value = True                                  # the series' labels are on (each point below is set or deleted)
+    dls.number_format = fmt
+    dls.number_format_is_linked = False
+    dls.font.size = Pt(lsize)
+    dls.position = XL_LABEL_POSITION.CENTER
     for j, v in enumerate(vals):
         if v is None or v == 0:
             _delete_label(s.points[j]) if v == 0 else None
