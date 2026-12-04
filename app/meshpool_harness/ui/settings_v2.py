@@ -6,8 +6,10 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -189,10 +191,34 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 _SPEND = {"t": 0.0, "v": None}
 
 
+def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
+    """(spent, limit) in USD from the gateway's key-info page (LiteLLM: GET /key/info next to /v1), None where it does
+    not say. The page may not exist (404): then this raises and the caller asks another way."""
+    from urllib.parse import urlsplit, urlunsplit
+    from meshpool_harness.core import endpoint as EP
+    u = urlsplit(base)
+    root = urlunsplit((u.scheme, u.netloc, "", "", ""))
+    r = urllib.request.Request(root + "/key/info", headers={"Authorization": "Bearer " + key, "Accept": "application/json",
+                                                           "User-Agent": "Meshpool"})
+    with EP.urlopen(r, timeout=15) as resp:
+        data = json.loads(resp.read(200_000).decode("utf-8", "replace") or "{}")
+    info = data.get("info") if isinstance(data, dict) and isinstance(data.get("info"), dict) else data
+    if not isinstance(info, dict):
+        return None, None
+
+    def num(v):
+        try:
+            return None if v in (None, "", "None") or isinstance(v, bool) else float(v)
+        except (TypeError, ValueError):
+            return None
+    return num(info.get("spend")), num(info.get("max_budget"))
+
+
 def key_spend(force: bool = False) -> dict:
-    """What the Meshpool key has spent and its limit, from the headers the model service adds to any reply (a
-    one-token call, at most once a minute). {available: False} when the service does not say. The key is never
-    returned."""
+    """What the Meshpool key has spent and its limit: from the gateway's key-info page when it has one, else from the
+    headers the model service adds to any reply (a one-token call, at most once a minute). {available: False} when the
+    service does not say; "no_credit": True when the account has no credit left (a spent limit, or the one-token call
+    was refused for it). The key is never returned."""
     if not force and time.time() - _SPEND["t"] < 60 and _SPEND["v"] is not None:
         return _SPEND["v"]
     from meshpool_harness import providers as PV
@@ -200,21 +226,48 @@ def key_spend(force: bool = False) -> dict:
     try:
         key, base = PV.key(), PV.key_base()
         if key:
-            model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
-            from meshpool_harness.core import endpoint as EP
-            url, out, hdrs = EP.chat_request(base, key, {"model": PV.split(model)[1], "max_tokens": 1,
-                                                         "messages": [{"role": "user", "content": "1"}]})
-            r = urllib.request.Request(url, data=json.dumps(out).encode(), headers=hdrs)
-            with EP.urlopen(r, timeout=20) as resp:
-                sp, mx = resp.headers.get("x-litellm-key-spend"), resp.headers.get("x-litellm-key-max-budget")
-                if sp not in (None, ""):
-                    res.update(available=True, spent=round(float(sp), 4))
-                if mx not in (None, "", "None"):
-                    res["budget"] = round(float(mx), 2)
+            try:                                   # a gateway without the page (404, a redirect) is not an error
+                sp, mx = _key_info(base, key)
+                if sp is not None:
+                    res.update(available=True, spent=round(sp, 4))
+                    if mx is not None:
+                        res["budget"] = round(mx, 2)
+            except Exception:  # noqa: BLE001
+                pass
+            if not res["available"]:
+                _probe_spend(res, key, base)
     except Exception:  # noqa: BLE001 - the page says "not available"; never an error for this
         pass
+    if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
+        res["no_credit"] = True                    # nothing of the limit is left
     _SPEND.update(t=time.time(), v=res)
     return res
+
+
+def _probe_spend(res: dict, key: str, base: str) -> None:
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import endpoint as EP
+    model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    url, out, hdrs = EP.chat_request(base, key, {"model": PV.split(model)[1], "max_tokens": 1,
+                                                 "messages": [{"role": "user", "content": "1"}]})
+    r = urllib.request.Request(url, data=json.dumps(out).encode(), headers=hdrs)
+    try:
+        with EP.urlopen(r, timeout=20) as resp:
+            sp, mx = resp.headers.get("x-litellm-key-spend"), resp.headers.get("x-litellm-key-max-budget")
+            if sp not in (None, ""):
+                res.update(available=True, spent=round(float(sp), 4))
+            if mx not in (None, "", "None"):
+                res["budget"] = round(float(mx), 2)
+    except urllib.error.HTTPError as e:
+        try:
+            from meshpool_harness.core import errtext as ET
+            said = ET.said(e.read(50_000).decode("utf-8", "replace"))
+            if e.code == 402 or (e.code == 429 and re.search(
+                    r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)",
+                    said, re.I)):
+                res["no_credit"] = True
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def usage_by_day(days: int = 30) -> list[dict]:

@@ -275,6 +275,12 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
                else PS.explain(st, data, base=base, model=model, version=ver))
         return {"ok": False, "detail": why[:400], "model": model, "seconds": secs, "endpoint": base,
                 "status": 0 if err else st, "missing_model": bool(not err and EP.missing_model(st, data, model))}
+    if st == 429:
+        from meshpool_harness.core import errtext as _ET
+        if _no_credit({"detail": _ET.said(data)}):       # the key works, the account has nothing left to spend
+            return {"ok": True, "no_credit": True, "detail": "Your key works, but your account has no credit left. Add credit at " + (
+                        "meshpool.ai." if PV.host(base).endswith("meshpool.ai") else PV.host(base) + "."),
+                    "model": model, "seconds": secs, "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
     txt = ""
     if isinstance(data, dict):
         try:
@@ -297,7 +303,7 @@ def _key_refused(which: str, base: str, key: str) -> str:
     if which == "meshpool":
         if label:
             return f"This looks like {art} {label} key. Choose Another API key for it, or paste your meshpool key."
-        return "meshpool did not accept this key. Check that you pasted all of it and that it has not expired."
+        return "That key was not recognised. Check you copied all of it."
     host = PV.host(base) or "This provider"
     if label and EP.detect(base) != owner:
         return f"This looks like {art} {label} key, so {host} refused it. Use {label}'s address, or that provider's key."
@@ -313,9 +319,12 @@ def onboard(body: dict) -> dict:
     if not key:
         return {"ok": False, "detail": "Paste your API key first."}
     model = str(body.get("model") or "").strip()
+    from urllib.parse import urlparse
+    local = os.environ.get("MESHPOOL_BASE_URL", "")      # a test gateway on this computer stands in for meshpool's
+    local = local if which == "meshpool" and (urlparse(local).hostname or "") in ("127.0.0.1", "localhost") else ""
     try:
         base = (PS.normalise_base(str(body.get("base_url") or "")) if which == "custom"
-                else "https://llm.meshpool.ai/v1")
+                else local or "https://llm.meshpool.ai/v1")
     except PS.SetupError as e:
         return {"ok": False, "detail": str(e)}
     if which == "custom" and not model:
@@ -332,9 +341,11 @@ def onboard(body: dict) -> dict:
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
+        if which == "meshpool" and r.get("status") == 0 and not detail:
+            detail = "meshpool could not be reached. Check your internet connection, then try again."
         return {"ok": False, "detail": detail or r.get("detail") or "The check failed.", "endpoint": used,
                 "status": r.get("status", 0), "no_credit": _no_credit(r)}
-    vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" else "",   # default: no saved address
+    vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" or local else "",   # default: no saved address
             **HR.provider_values(which)}
     if which == "custom":
         vals["MH_MODEL"] = model
@@ -347,7 +358,7 @@ def onboard(body: dict) -> dict:
         vals["MH_SUBAGENT_MODEL"] = ""                   # named a model of the old endpoint
     C.write(vals)
     HR.apply_env(vals)
-    return {"ok": True, "base_url": used, **({"spend": spend} if spend else {})}
+    return {"ok": True, "base_url": used, **({"spend": spend} if spend else {}), **({"no_credit": True} if r.get("no_credit") else {})}
 
 
 _NO_CREDIT = re.compile(r"insufficient (?:credit|balance|funds|quota)|out of credit|no credit|wallet is empty|"

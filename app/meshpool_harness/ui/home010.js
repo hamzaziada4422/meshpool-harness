@@ -25,8 +25,11 @@ async function fresh010(my) {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.fr === "samples") {
       e.stopPropagation(); b.disabled = true; b.textContent = "Getting the samples ready…";
-      try { const s = await post("/api/firstrun/samples", {}); S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar(); $("#input").value = s.prompt; sendNow(false); }
-      catch (err) { toast(err.message); b.disabled = false; }
+      try { const s = await post("/api/firstrun/samples", {}); S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
+        // a paid request: put the sentence in the message box and let the user press Send
+        const inp = $("#input"); inp.value = s.prompt; inp.focus(); inp.dispatchEvent(new Event("input")); b.remove();
+        toast("The sample files are ready. Press Send to try it."); }
+      catch (err) { toast(err.message); b.disabled = false; b.textContent = "Try it with sample files"; }
       return;
     }
     if (b.dataset.fr === "more") { e.stopPropagation(); $(".starters").innerHTML = STARTERS.map(([a, c]) => `<button data-s="${esc(c)}">${esc(a)}</button>`).join(""); return; }

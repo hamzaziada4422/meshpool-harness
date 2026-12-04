@@ -603,16 +603,19 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .scope.prov{grid-template-columns:minmax(0,1fr);margin:4px 0 12px}
 .scopeopt{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
 .scopeopt b{font-size:var(--fs-s);font-weight:600}.scopeopt small{font-size:var(--fs-xs);color:var(--ink-3);line-height:1.35}
-.scopeopt:hover{background:var(--hover)}
-.scopeopt[aria-checked="true"]{border-color:var(--pool);box-shadow:0 0 0 1px var(--pool) inset}
+.scopeopt{position:relative;padding-left:42px}
+.scopeopt::before{content:"";position:absolute;left:14px;top:14px;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--ink-3);background:var(--surface)}
+.scopeopt:hover{border-color:var(--ink-3)}
+.scopeopt[aria-checked="true"]{border-color:var(--pool);box-shadow:0 0 0 1px var(--pool) inset;background:var(--pool-soft)}
+.scopeopt[aria-checked="true"]::before{border-color:var(--pool);background:radial-gradient(circle,var(--pool) 0 4px,var(--surface) 5px)}
 .scopeopt[aria-checked="false"]{box-shadow:none}
+.onb-card[hidden]{display:none!important}
+.res.warn{color:var(--ink)} .res.warn a{font-weight:600}
 .scopeopt:focus{outline:none}.scopeopt:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media (max-width:640px){.scope{grid-template-columns:1fr}}
 /* Where meshpool can work: one choice per row, the safest first and selected; the whole home folder last and quieter,
    with its risk on its own line (CXO U-OB5, U-OB6). */
 .scope.rows{grid-template-columns:minmax(0,1fr)}
-.scopeopt.quiet{background:none}
-.scopeopt.quiet b{font-weight:500;color:var(--ink-2)}
 .scopeopt .risk{color:var(--ink-2)}
 .onb-body>#oKeyOk{margin:-16px 0 24px}.onb-body>#oPermLater{margin:12px 0 0}
 /* A short window (the browser fallback goes below the app's 620px) keeps the step's text on screen: less space above the
