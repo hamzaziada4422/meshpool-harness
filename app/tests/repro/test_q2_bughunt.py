@@ -116,3 +116,11 @@ def test_q2_009_staged_non_ascii_names_do_not_collide(tmp_path, monkeypatch):
     b = S.stage("b1", "ميزان.pptx", b"B")
     assert a["name"] != b["name"]
     assert len(list(Path(a["folder"]).iterdir())) == 2
+
+
+# Q2-010: a growth rate or margin the user types is compared with a level in the file and reported as a conflicting figure
+@BUG
+@pytest.mark.parametrize("asked", ["Is revenue up 12% on last year?", "Show EBITDA margin of 20% on slide 3"])
+def test_q2_010_percent_is_not_compared_with_an_amount(asked):
+    src = [("fin.csv", "Revenue,480\nEBITDA,96\nNet income 40.2")]
+    assert H.conflicts(asked, src) == []
