@@ -1731,9 +1731,12 @@ class Manager:
             except Exception:  # noqa: BLE001 - one that fails stays failed; the rest still start
                 pass
 
-    def start(self, timeout: float = 90, use_health: bool = True, lazy: bool | None = None) -> "Manager":
+    def start(self, timeout: float = 90, use_health: bool = True, lazy: bool | None = None,
+              skip_builtin: bool = False) -> "Manager":
         """lazy (default: when use_health is on, that is for real chats; off for a server test): a shared stdio server
-        whose tool list is saved is connected without starting its process."""
+        whose tool list is saved is connected without starting its process. skip_builtin: leave meshpool's own tool
+        servers alone (the start-up check only needs the user's own: starting ours cost four more Python processes
+        and a burst of work on every launch)."""
         lazy = use_health if lazy is None else lazy
         try:
             cfg = active_config(self.path)
@@ -1752,6 +1755,8 @@ class Manager:
                 break
             if not isinstance(spec, dict) or spec.get("disabled"):
                 self.disabled.append(name)
+                continue
+            if skip_builtin and _builtin(spec):
                 continue
             if self.internet_off():
                 from meshpool_harness import offline as OFF

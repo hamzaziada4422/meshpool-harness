@@ -1700,6 +1700,11 @@ def handle(msg: dict, wait_s: float = 900) -> dict | None:
 
 def main():
     import signal
+    try:                                     # decks and workbooks are background work: the laptop stays quick for the user
+        from meshpool_harness import lowpri
+        lowpri.lower_process()
+    except Exception:  # noqa: BLE001
+        pass
     try:                                     # the app ends the server with SIGTERM: exit, so atexit ends the jobs
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     except (ValueError, OSError, AttributeError):

@@ -2,6 +2,7 @@
 font metrics. Nothing here calls a model."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -241,6 +243,61 @@ def convert_keep(key: str | None, made: Path) -> None:
         pass
 
 
+class _ProfileSlots:
+    """Throwaway LibreOffice profiles owned by this process, handed out one run at a time and kept for the next run.
+    A run that fails or times out gives its profile up (it is deleted), so a half-written one is never reused. Two runs
+    at once get two profiles (LibreOffice locks a profile), at most MAX kept; more runs than that use a new one each."""
+    MAX = 3
+
+    def __init__(self):
+        self._free: list[str] = []
+        self._lock = threading.Lock()
+        self._made = 0
+        self._root: str | None = None
+
+    def _dir(self) -> str:
+        if self._root is None:
+            self._root = tempfile.mkdtemp(prefix="meshpool-lo-slots-")
+            _atexit.register(shutil.rmtree, self._root, True)
+        return self._root
+
+    @contextlib.contextmanager
+    def __call__(self):
+        with self._lock:
+            prof = self._free.pop() if self._free else None
+            if prof is None and self._made < self.MAX:
+                self._made += 1
+                prof = os.path.join(self._dir(), f"slot-{self._made}-{self._made_total()}")
+        if prof is None:                                   # every slot is busy: a one-off profile, as before
+            with tempfile.TemporaryDirectory() as one:
+                _profile_fonts(Path(one))
+                yield one
+            return
+        if not Path(prof).exists():
+            _profile_fonts(Path(prof))
+        try:
+            yield prof
+        except BaseException:                              # a run that raised (timeout...) may have left it half written
+            self.discard(prof)
+            raise
+        finally:
+            with self._lock:
+                if Path(prof).exists():
+                    self._free.append(prof)
+                else:
+                    self._made -= 1
+
+    def _made_total(self) -> int:
+        self._n = getattr(self, "_n", 0) + 1
+        return self._n
+
+    def discard(self, prof) -> None:
+        shutil.rmtree(prof, ignore_errors=True)
+
+
+profile_slot = _ProfileSlots()
+
+
 def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path:
     """Headless convert. The same input converted again within CONVERT_TTL_S comes from the conversion cache (see
     above); anything else goes to the kept LibreOffice (meshpool_harness.lo_session), and only when that is not
@@ -261,13 +318,17 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
         convert_keep(key, made)
         return made
     t0 = time.time()
-    with tempfile.TemporaryDirectory() as profile:
-        _profile_fonts(Path(profile))
+    # A profile that is made once and reused (profile_slot) instead of a new one per run: a new profile means copying
+    # the bundled fonts and letting LibreOffice build its settings and font list again, hundreds of new files that
+    # antivirus scans on a business laptop, for every one of the dozens of checks a deck goes through.
+    with profile_slot() as profile:
         # the clean environment (no PYTHONHOME of the app's own Python), its own process group, a slow first start
         # tried once more (lo_run.run_soffice)
         from meshpool_harness import lo_run
-        r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless",
-                                "--norestore", "--convert-to", to, "--outdir", str(out_dir), str(src)], timeout)
+        r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--norestore",
+                                "--nologo", "--nodefault", "--convert-to", to, "--outdir", str(out_dir), str(src)], timeout)
+        if r.returncode != 0 and not out.exists():
+            profile_slot.discard(profile)                  # a run that failed may have left its profile half written
     if not out.exists():
         raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: "
                            f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")
