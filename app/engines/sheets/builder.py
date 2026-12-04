@@ -1909,23 +1909,38 @@ LBO_NAMES = {"entry_multiple": "lbo_entry_multiple", "ltm_ebitda": "lbo_ltm_ebit
              "tax": "tax_rate", "debt": "total_debt", "cash": "cash", "shares": "diluted_shares"}
 
 
-def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, title_text="LBO") -> dict:
+LBO_OPTION_NAMES = {"min_cash": "min_cash", "revolver_limit": "revolver_limit", "revolver_rate": "revolver_rate",
+                    "rollover": "mgmt_rollover", "recap_year": "recap_year", "recap_amount": "recap_amount"}
+
+
+def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, title_text="LBO",
+        options: dict | None = None, debt_scale: str | None = None, support: bool = False) -> dict:
     """Leveraged buyout on the integrated model's operating forecast (EBITDA, depreciation, capex and working
     capital linked from it).
 
     tranches (senior first): [{"label": "Term Loan A", "multiple": "tla_x", "rate": "tla_rate",
-      "amort": "tla_amort" (share of the original amount repaid each year, optional), "sweep": True}, ...]; each value
+      "amort": "tla_amort" (share of the original amount repaid each year, optional), "sweep": True,
+      "pik": True (interest is added to the balance instead of paid in cash, optional)}, ...]; each value
       is a named input. Sources & uses: purchase EV = entry multiple x LTM EBITDA, fees on EV; debt = multiple x LTM
       EBITDA per tranche; sponsor equity funds the rest. Each year: interest on opening balances (no circularity),
       cash taxes on EBIT less interest, levered free cash flow, mandatory amortisation, then a cash sweep down the
       tranches in order. Exit at the exit multiple on final-year EBITDA; IRR and MOIC with no interim dividends.
+    options (all optional, each a named input that is zero when off): {"min_cash": cash funded at close and kept,
+      "revolver_limit" + "revolver_rate": a revolver that is drawn when cash would fall below the minimum and repaid
+      first, "rollover": management's share of the equity cheque, "recap_year" + "recap_amount": new debt raised in
+      that year and paid out as a dividend}. With none of them the schedule is the plain one above.
+    debt_scale: a cell holding a factor that scales every tranche (leverage sensitivities). support=True builds a
+      scenario block for the sensitivity tables: no workbook names, checks, ability to pay or frozen panes.
     Ability to pay: the most a sponsor could pay for the target to earn irr_high / irr_low (the LBO floor range),
-    as EV and value per share after the target's net debt. Names: lbo_irr, lbo_moic, lbo_max_ev_low/high,
+    as EV and value per share after the target's net debt. Names: lbo_irr, lbo_moic,
+    lbo_max_ev_at_hurdle_high / lbo_max_ev_at_hurdle_low (the most to pay at the higher / lower return hurdle),
     lbo_floor_low / lbo_floor_high ($ per share). Needs the names in LBO_NAMES (override with names=)."""
     wb = ws.parent
     N = {**LBO_NAMES, **(names or {})}
+    o = dict(options or {})
     have = _names_in(wb)
-    need = [v for v in N.values()] + [t[k] for t in tranches for k in ("multiple", "rate", "amort") if t.get(k)]
+    need = [v for v in N.values()] + [t[k] for t in tranches for k in ("multiple", "rate", "amort") if t.get(k)] + \
+        list(o.values())
     missing = [x for x in need if x.lower() not in have]
     if missing:
         raise ValueError(f"lbo: define these named inputs first: {', '.join(missing)}")
@@ -1934,8 +1949,10 @@ def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, t
     F0, L = cols[0], cols[-1]
     width = len(cols) + 2
     link = lambda k, c: f"'{msh}'!{c}{mrow[k]}"  # noqa: E731
+    scale = f"*{debt_scale}" if debt_scale else ""
     r = row
     rows: dict[str, int] = {}
+    late: list = []                                           # year-by-year rows, written once every row is placed
 
     def one(key, label, expr, fmt="usd", total=False):
         nonlocal r
@@ -1949,38 +1966,68 @@ def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, t
         nonlocal r
         rows[key] = r
         ws.cell(row=r, column=1, value=label)
-        for i, c in enumerate(cols):
-            _f(ws, f"{c}{r}", fn(c, cols[i - 1] if i else None), fmt, total=total)
+        late.append((r, fmt, total, fn))
         r += 1
+
+    def flush():
+        for rr, fmt, total, fn in late:
+            for i, c in enumerate(cols):
+                _f(ws, f"{c}{rr}", fn(c, cols[i - 1] if i else None), fmt, total=total)
     section(ws, r, f"{title_text}: sources and uses at entry", 4)
     r += 1
     ev = one("ev", "Purchase enterprise value ($m)", f"={N['entry_multiple']}*{N['ltm_ebitda']}")
     fees = one("fees", "Transaction and financing fees ($m)", f"={ev}*{N['fees']}")
-    uses = one("uses", "Total uses ($m)", f"={ev}+{fees}", total=True)
+    mc = one("min_cash_use", "Cash left on the balance sheet at close ($m)", f"={o['min_cash']}") \
+        if "min_cash" in o else None
+    uses = one("uses", "Total uses ($m)", f"={ev}+{fees}" + (f"+{mc}" if mc else ""), total=True)
     debt_cells = []
     for i, t in enumerate(tranches):
-        debt_cells.append(one(f"src_{i}", f"{t['label']} ($m)", f"={t['multiple']}*{N['ltm_ebitda']}"))
-    eq = one("equity", "Sponsor equity ($m)", f"={uses}-" + "-".join(debt_cells) if debt_cells else f"={uses}")
+        debt_cells.append(one(f"src_{i}", f"{t['label']} ($m)", f"={t['multiple']}*{N['ltm_ebitda']}{scale}"))
+    eq = one("equity", "Equity: sponsor and management ($m)" if "rollover" in o else "Sponsor equity ($m)",
+             f"={uses}-" + "-".join(debt_cells) if debt_cells else f"={uses}")
     one("sources", "Total sources ($m)", "=" + "+".join(debt_cells + [eq]), total=True)
+    seq = eq
+    if "rollover" in o:
+        mg = one("mgmt", "of which management rolls over ($m)", f"=MAX(0,{eq})*{o['rollover']}")
+        seq = one("sponsor_eq", "Sponsor equity ($m)", f"={eq}-{mg}")
+    else:
+        rows["sponsor_eq"] = rows["equity"]
     one("lev", "Total debt / LTM EBITDA (x)", "=(" + "+".join(debt_cells or ["0"]) + f")/{N['ltm_ebitda']}", "x")
-    one("eq_share", "Sponsor equity share of sources (%)", f"={eq}/{uses}", "pct")
+    one("eq_share", "Sponsor equity share of sources (%)", f"={seq}/{uses}", "pct")
     r += 1
     section(ws, r, f"{title_text}: cash flow and debt paydown", width)
     r += 1
     hdr = r
     header(ws, hdr, ["Line item", "Entry"] + labels)
     r += 1
+    pik = {i for i, t in enumerate(tranches) if t.get("pik")}
+    cash_in = [i for i in range(len(tranches)) if i not in pik]          # tranches that pay cash interest
+    rt = next((i for i in cash_in if tranches[i].get("sweep")), cash_in[0] if cash_in else None)   # recap goes here
     line("ebitda", "EBITDA ($m)", lambda c, p: f"={link('ebitda', c)}")
-    bal_open = {}                                             # opening balances first (interest reads them)
+    bal_open, closing = {}, {}
     for i, t in enumerate(tranches):
         bal_open[i] = r
         ws.cell(row=r, column=1, value=f"{t['label']}: opening balance ($m)")
         r += 1
+    if "revolver_limit" in o:
+        rev_open = r
+        ws.cell(row=r, column=1, value="Revolver: opening balance ($m)")
+        r += 1
+    cash_row = None                                           # placed below; opening cash is the previous column's
+
+    def cash_before(c, p):
+        return f"{p}{cash_row}" if p else f"$B${cash_row}"
+    rev_rate = o.get("revolver_rate")
     line("interest", "Cash interest on opening balances ($m, negative)",
-         lambda c, p: "=-(" + "+".join(f"{c}{bal_open[i]}*{t['rate']}" for i, t in enumerate(tranches)) + ")"
-         if tranches else "=0")
+         lambda c, p: "=-(" + "+".join([f"{c}{bal_open[i]}*{tranches[i]['rate']}" for i in cash_in] +
+                                       ([f"{c}{rev_open}*{rev_rate}"] if "revolver_limit" in o and rev_rate else []) or
+                                       ["0"]) + ")")
+    if pik:
+        line("pik_int", "Interest added to the balance, not paid in cash ($m, negative)",
+             lambda c, p: "=-(" + "+".join(f"{c}{bal_open[i]}*{tranches[i]['rate']}" for i in sorted(pik)) + ")")
     line("tax", "Cash taxes on EBIT less interest ($m, negative)",
-         lambda c, p: f"=-MAX(0,{c}{rows['ebitda']}-{link('dep', c)}+{c}{rows['interest']})*{N['tax']}")
+         lambda c, p: f"=-MAX(0,{c}{rows['ebitda']}-{link('dep', c)}+{c}{rows['interest']}" +
+         (f"+{c}{rows['pik_int']}" if pik else "") + f")*{N['tax']}")
     line("capex", "Capital expenditure ($m, negative)", lambda c, p: f"=-{link('additions', c)}")
     line("nwc", "(Increase) / decrease in working capital ($m)", lambda c, p: f"={link('cf_nwc', c)}")
     line("fcf", "Levered free cash flow ($m)", lambda c, p: "=" + "+".join(f"{c}{rows[k]}" for k in
@@ -1988,16 +2035,30 @@ def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, t
          total=True)
     mand = {}
     for i, t in enumerate(tranches):
-        if t.get("amort"):
+        if t.get("amort") and i not in pik:
             mand[i] = r
             line(f"mand_{i}", f"{t['label']}: scheduled repayment ($m, negative)",
                  lambda c, p, i=i, t=t: f"=-MIN({c}{bal_open[i]},$B${rows[f'src_{i}']}*{t['amort']})")
+    mands = lambda c: "".join(f"+{c}{mand[i]}" for i in mand)  # noqa: E731
+    mcr = o.get("min_cash")
+    rev_rows = {}
+    if "revolver_limit" in o:
+        lim = o["revolver_limit"]
+        pre = lambda c, p: f"({cash_before(c, p)}+{c}{rows['fcf']}{mands(c)})"  # noqa: E731
+        line("rev_draw", "Revolver: drawn to keep the minimum cash ($m)",
+             lambda c, p: f"=MIN(MAX(0,{mcr or 0}-{pre(c, p)}),MAX(0,{lim}-{c}{rev_open}))")
+        line("rev_repay", "Revolver: repaid from cash above the minimum ($m, negative)",
+             lambda c, p: f"=-MIN({c}{rev_open},MAX(0,{pre(c, p)}-{mcr or 0}))")
+        rev_rows = {"draw": rows["rev_draw"], "repay": rows["rev_repay"]}
+        line("rev_close", "Revolver: closing balance ($m)",
+             lambda c, p: f"={c}{rev_open}+{c}{rows['rev_draw']}+{c}{rows['rev_repay']}")
     line("avail", "Cash available for the sweep ($m)",
-         lambda c, p: f"=MAX(0,{c}{rows['fcf']}" + "".join(f"+{c}{mand[i]}" for i in mand) + ")")
-    sweep, closing = {}, {}
+         lambda c, p: f"=MAX(0,{cash_before(c, p)}+{c}{rows['fcf']}{mands(c)}" + (f"-{mcr}" if mcr else "") +
+         (f"+{c}{rows['rev_repay']}" if rev_rows else "") + ")")
+    sweep = {}
     used = []
     for i, t in enumerate(tranches):
-        if not t.get("sweep"):
+        if not t.get("sweep") or i in pik:
             continue
         sweep[i] = r
         prior = "".join(f"+{{c}}{sweep[j]}" for j in used)
@@ -2005,53 +2066,95 @@ def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, t
              lambda c, p, i=i, prior=prior: f"=-MIN({c}{bal_open[i]}" + (f"+{c}{mand[i]}" if i in mand else "") +
              f",{c}{rows['avail']}" + prior.format(c=c) + ")")
         used.append(i)
+    recap = "recap_year" in o and "recap_amount" in o and rt is not None
+    if recap:
+        line("recap", "New debt raised for a dividend ($m)",
+             lambda c, p: f"=IF(COLUMNS(${F0}${hdr}:{c}${hdr})={o['recap_year']},{o['recap_amount']},0)")
     for i, t in enumerate(tranches):
         closing[i] = r
         line(f"close_{i}", f"{t['label']}: closing balance ($m)",
-             lambda c, p, i=i: f"={c}{bal_open[i]}" + (f"+{c}{mand[i]}" if i in mand else "") +
-             (f"+{c}{sweep[i]}" if i in sweep else ""))
-    line("cash", "Cash build after debt service ($m)", lambda c, p: "=0")       # written below (cumulative)
-    cash_row = rows["cash"]
-    for i, t in enumerate(tranches):                           # opening balances: entry amount, then prior closing
-        ws.cell(row=bal_open[i], column=1, value=f"{t['label']}: opening balance ($m)")
-        for j, c in enumerate(cols):
-            _f(ws, f"{c}{bal_open[i]}", f"=$B${rows[f'src_{i}']}" if j == 0 else f"={cols[j - 1]}{closing[i]}", "usd")
-    # cash build: cumulative (fix the self-reference written above)
-    for j, c in enumerate(cols):
-        e = f"={c}{rows['fcf']}" + "".join(f"+{c}{mand[i]}" for i in mand) + "".join(f"+{c}{sweep[i]}" for i in sweep)
-        if j:
-            e += f"+{cols[j - 1]}{cash_row}"
-        _f(ws, f"{c}{cash_row}", e, "usd")
-    line("total_debt", "Total debt, closing ($m)", lambda c, p: "=" + "+".join(f"{c}{closing[i]}" for i in closing)
-         if closing else "=0", total=True)
+             lambda c, p, i=i, t=t: f"={c}{bal_open[i]}" + (f"+{c}{mand[i]}" if i in mand else "") +
+             (f"+{c}{sweep[i]}" if i in sweep else "") + (f"+{c}{bal_open[i]}*{t['rate']}" if i in pik else "") +
+             (f"+{c}{rows['recap']}" if recap and i == rt else ""))
+    rows["cash"] = r
+    cash_row = r
+    line("cash", "Cash balance after debt service ($m)",
+         lambda c, p: f"={cash_before(c, p)}+{c}{rows['fcf']}{mands(c)}" +
+         "".join(f"+{c}{sweep[i]}" for i in sweep) + (f"+{c}{rows['rev_draw']}+{c}{rows['rev_repay']}" if rev_rows else ""))
+    _f(ws, f"B{cash_row}", f"={mc}" if mc else "=0", "usd")        # the cash funded at close
+    tdebt = [f"{{c}}{closing[i]}" for i in closing] + ([f"{{c}}{rows['rev_close']}"] if rev_rows else [])
+    line("total_debt", "Total debt, closing ($m)", lambda c, p: "=" + "+".join(x.format(c=c) for x in tdebt)
+         if tdebt else "=0", total=True)
     line("lev_t", "Total debt / EBITDA (x)", lambda c, p: f'=IF({c}{rows["ebitda"]}<=0,"NM",{c}{rows["total_debt"]}/'
          f'{c}{rows["ebitda"]})', "x")
+    for i, t in enumerate(tranches):                           # opening balances: entry amount, then prior closing
+        late.append((bal_open[i], "usd", False,
+                     lambda c, p, i=i: f"=$B${rows[f'src_{i}']}" if p is None else f"={p}{closing[i]}"))
+    if "revolver_limit" in o:
+        late.append((rev_open, "usd", False, lambda c, p: "=0" if p is None else f"={p}{rows['rev_close']}"))
+    if recap:
+        line("div", "Dividend paid to the equity holders ($m)", lambda c, p: f"={c}{rows['recap']}")
     r += 1
     section(ws, r, f"{title_text}: exit, returns and ability to pay", 4)
     r += 1
     yrs = one("years", "Holding period (years)", f"=COLUMNS(${F0}${hdr}:${L}${hdr})", "num")
     xev = one("exit_ev", "Exit enterprise value ($m)", f"={N['exit_multiple']}*{L}{rows['ebitda']}")
     xeq = one("exit_eq", "Exit equity value ($m)", f"={xev}-{L}{rows['total_debt']}+{L}{cash_row}", total=True)
-    moic = one("moic", "Money multiple (MOIC, x)", f'=IF({eq}<=0,"NM",{xeq}/{eq})', "x")
-    one("irr", "IRR (%)", f'=IF(OR({eq}<=0,{xeq}<=0),"NM",({xeq}/{eq})^(1/{yrs})-1)', "pct", total=True)
-    define_name(wb, "lbo_moic", _abs(ws, moic))
-    define_name(wb, "lbo_irr", _abs(ws, f"B{rows['irr']}"))
-    debt0 = "(" + "+".join(debt_cells or ["0"]) + ")"
-    for key, irr, lab in (("low", N["irr_high"], "higher"), ("high", N["irr_low"], "lower")):
-        # most the sponsor can pay: equity today at the hurdle, plus the debt raised, net of fees on EV
-        mx = one(f"max_ev_{key}", f"Maximum purchase EV at the {lab} hurdle IRR ($m)",
-                 f"=({xeq}/(1+{irr})^{yrs}+{debt0})/(1+{N['fees']})")
-        define_name(wb, f"lbo_max_ev_{key}", _abs(ws, mx))
-        ps = one(f"floor_{key}", f"Value per share a sponsor could pay at the {lab} hurdle IRR ($)",
-                 f'=IF({N["shares"]}=0,"n/a: no listed shares",({mx}-{N["debt"]}+{N["cash"]})/{N["shares"]})', "usd2")
-        define_name(wb, f"lbo_floor_{key}", _abs(ws, ps))
-    if "Checks" in wb.sheetnames:
-        add_check(wb, f"{title_text}: sources equal uses", f"={_q(ws.title)}!B{rows['sources']}-{_q(ws.title)}!B{rows['uses']}")
-        add_check(wb, f"{title_text}: no tranche below zero",
-                  "=" + "+".join(f"SUMPRODUCT(--({_q(ws.title)}!{F0}{closing[i]}:{L}{closing[i]}<0))" for i in closing)
-                  if closing else "=0")
-    if ws.freeze_panes is None:
-        freeze(ws, f"B{hdr + 1}")
+    if recap:
+        divs = f"${F0}${rows['div']}:${L}${rows['div']}"
+        moic = one("moic", "Money multiple (MOIC, x)", f'=IF({eq}<=0,"NM",({xeq}+SUM({divs}))/{eq})', "x")
+        line("eqcf", "Cash to and from the equity holders ($m)",
+             lambda c, p: f"={c}{rows['div']}" + (f"+{xeq}" if c == L else ""))
+        _f(ws, f"B{rows['eqcf']}", f"=-{eq}", "usd")                       # the cheque goes in at entry
+        one("irr", "IRR (%)", f'=IF(OR({eq}<=0,{xeq}<=0),"NM",IF(SUM({divs})=0,({xeq}/{eq})^(1/{yrs})-1,'
+            f'IRR($B${rows["eqcf"]}:${L}${rows["eqcf"]})))', "pct", total=True)
+    else:
+        moic = one("moic", "Money multiple (MOIC, x)", f'=IF({eq}<=0,"NM",{xeq}/{eq})', "x")
+        one("irr", "IRR (%)", f'=IF(OR({eq}<=0,{xeq}<=0),"NM",({xeq}/{eq})^(1/{yrs})-1)', "pct", total=True)
+    flush()
+    if not support:
+        define_name(wb, "lbo_moic", _abs(ws, moic))
+        define_name(wb, "lbo_irr", _abs(ws, f"B{rows['irr']}"))
+        debt0 = "(" + "+".join(debt_cells or ["0"]) + ")"
+        for key, irr, lab in (("low", N["irr_high"], "higher"), ("high", N["irr_low"], "lower")):
+            # most the sponsor can pay: equity today at the hurdle (exit equity and any dividends, discounted), plus
+            # the debt raised, less the cash left on the balance sheet, net of fees on EV
+            pv = f"{xeq}/(1+{irr})^{yrs}"
+            if recap:
+                pv += f"+SUMPRODUCT({divs}/(1+{irr})^(COLUMN({divs})-COLUMN(${F0}${rows['div']})+1))"
+            mx = one(f"max_ev_{key}", f"Maximum purchase EV at the {lab} hurdle IRR ($m)",
+                     f"=({pv}+{debt0}" + (f"-{mc}" if mc else "") + f")/(1+{N['fees']})")
+            define_name(wb, f"lbo_max_ev_at_hurdle_{'high' if key == 'low' else 'low'}", _abs(ws, mx))
+            ps = one(f"floor_{key}", f"Value per share a sponsor could pay at the {lab} hurdle IRR ($)",
+                     f'=IF({N["shares"]}=0,"n/a: no listed shares",({mx}-{N["debt"]}+{N["cash"]})/{N["shares"]})', "usd2")
+            define_name(wb, f"lbo_floor_{key}", _abs(ws, ps))
+        if "Checks" in wb.sheetnames:
+            Q = _q(ws.title)
+            add_check(wb, f"{title_text}: sources equal uses", f"={Q}!B{rows['sources']}-{Q}!B{rows['uses']}")
+            add_check(wb, f"{title_text}: no tranche below zero",
+                      "=" + "+".join(f"SUMPRODUCT(--({Q}!{F0}{closing[i]}:{L}{closing[i]}<0))" for i in closing)
+                      if closing else "=0")
+            if rev_rows:
+                add_check(wb, f"{title_text}: cash stays above zero once a revolver is set",
+                          f"=IF({o['revolver_limit']}>0,SUMPRODUCT(--({Q}!{F0}{cash_row}:{L}{cash_row}<-check_tolerance)),0)")
+                add_check(wb, f"{title_text}: the revolver stays within its limit",
+                          f"=SUMPRODUCT(--({Q}!{F0}{rows['rev_close']}:{L}{rows['rev_close']}>{o['revolver_limit']}+check_tolerance))")
+            if pik:
+                add_check(wb, f"{title_text}: PIK balances grow by exactly the interest added",
+                          "=" + "+".join(f"{Q}!{L}{closing[i]}-{Q}!B{rows[f'src_{i}']}" for i in sorted(pik)) +
+                          f"+SUM({Q}!{F0}{rows['pik_int']}:{L}{rows['pik_int']})")
+            if "rollover" in o:
+                add_check(wb, f"{title_text}: sponsor plus management equity equals the equity cheque",
+                          f"={Q}!B{rows['sponsor_eq']}+{Q}!B{rows['mgmt']}-{Q}!B{rows['equity']}")
+            if recap:
+                add_check(wb, f"{title_text}: the dividend recap year falls inside the hold",
+                          f"=IF(AND({o['recap_year']}>0,{o['recap_year']}>{Q}!B{rows['years']}),1,0)")
+                add_check(wb, f"{title_text}: dividends paid equal the new debt raised",
+                          f"=SUM({Q}!{F0}{rows['div']}:{L}{rows['div']})-SUM({Q}!{F0}{rows['recap']}:{L}{rows['recap']})")
+                add_check(wb, f"{title_text}: equity cash flows add up to exit equity plus dividends less the cheque",
+                          f"=SUM({Q}!B{rows['eqcf']}:{L}{rows['eqcf']})-({Q}!{xeq}+SUM({Q}!{divs})-{Q}!{eq})")
+        if ws.freeze_panes is None:
+            freeze(ws, f"B{hdr + 1}")
     ws.column_dimensions["A"].width = max(ws.column_dimensions["A"].width or 0, 56)
     return {"rows": rows, "cols": cols, "header_row": hdr, "opening": bal_open, "closing": closing,
             "names": {"irr": "lbo_irr", "moic": "lbo_moic", "floor_low": "lbo_floor_low",

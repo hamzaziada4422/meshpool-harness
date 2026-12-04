@@ -712,8 +712,11 @@ def model_verdicts(wbk: str) -> str:
         out = [f"VERDICT: base-case IRR {irr:.1%}; it {'clears' if irr >= lo else 'does not clear'} the {lo:.0%} "
                f"hurdle and {'clears' if irr >= hi else 'does not clear'} the {hi:.0%} hurdle."]
         try:
-            out.append(f"VERDICT: most a sponsor could pay is ${nm('lbo_max_ev_high'):,.0f}m at the {lo:.0%} hurdle and "
-                       f"${nm('lbo_max_ev_low'):,.0f}m at the {hi:.0%} hurdle.")
+            new = "lbo_max_ev_at_hurdle_low" in v.defined_names             # older files: lbo_max_ev_high / _low
+            at_lo, at_hi = nm("lbo_max_ev_at_hurdle_low" if new else "lbo_max_ev_high"), \
+                nm("lbo_max_ev_at_hurdle_high" if new else "lbo_max_ev_low")
+            out.append(f"VERDICT: most a sponsor could pay is ${at_lo:,.0f}m at the {lo:.0%} hurdle and "
+                       f"${at_hi:,.0f}m at the {hi:.0%} hurdle.")
         except Exception:  # noqa: BLE001
             pass
         if "Valuation" in v.sheetnames:              # where the price sits against each method's range

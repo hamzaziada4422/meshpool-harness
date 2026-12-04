@@ -54,6 +54,34 @@ INPUTS = [
                   "(2.0 or more when the entry multiple is above 20x)"),
 ]
 
+# Optional deal structure: every one is zero (off) unless the request or the user sets it on the Inputs tab.
+# name, label, number format, value when off, why it exists
+STRUCTURE = [
+    ("min_cash", "Minimum cash kept in the business ($m)", "usd", 0.0, "Cash the buyer leaves in the company at close and "
+     "keeps there"),
+    ("revolver_limit", "Revolver size ($m, 0 for none)", "usd", 0.0, "Borrowed when cash would fall below the minimum, "
+     "repaid first"),
+    ("revolver_rate", "Revolver interest rate", "pct", 0.08, "Only used when a revolver is set"),
+    ("pik_x", "PIK notes: amount (x LTM EBITDA, 0 for none)", "x", 0.0, "Notes whose interest is added to the balance "
+     "instead of paid"),
+    ("pik_rate", "PIK notes: interest added to the balance each year", "pct", 0.12, "Only used when PIK notes are set"),
+    ("mgmt_rollover", "Management rollover (share of the equity cheque)", "pct", 0.0, "Management reinvests this share "
+     "of the equity next to the sponsor"),
+    ("recap_year", "Dividend recap: year it happens (0 for none)", "int", 0, "New debt raised in that year and paid out "
+     "to the equity holders"),
+    ("recap_amount", "Dividend recap: debt raised and paid out ($m)", "usd", 0.0, "Added to the senior loan that year"),
+]
+STEPS = [
+    ("lev_step", "Step between rows, debt / EBITDA (x)", "x", 0.5, "Used by the leverage table on the Returns tab"),
+    ("growth_step", "Step between rows, revenue growth (percentage points)", "pct", 0.01, "Used by the growth and "
+     "margin table"),
+    ("margin_step", "Step between columns, EBITDA margin (percentage points)", "pct", 0.01, "Used by the growth and "
+     "margin table"),
+]
+OPTION_NAMES = {"min_cash": "min_cash", "revolver_limit": "revolver_limit", "revolver_rate": "revolver_rate",
+                "rollover": "mgmt_rollover", "recap_year": "recap_year", "recap_amount": "recap_amount"}
+RECAP_ON = "AND(recap_year>0,recap_amount>0)"
+
 PROMPT = """You fill the inputs of a leveraged-buyout model for an investment banker. The model's arithmetic is done
 in code; you supply only the inputs. Rules:
 - Take every number the request states exactly as stated (revenue, growth path, margins, multiples, leverage, hold).
@@ -79,6 +107,7 @@ in code; you supply only the inputs. Rules:
   assumptions out of the rationale unless the request gives the sector.
 - When the request gives no entry price, give your best entry multiple as an assumption; it is re-anchored on the
   sourced peer median when peers are found.
+- Years: the hold in years, 5 unless the request says otherwise; 7 when it asks how the return changes with the exit year.
 - Debt: give the tranches the request describes. When it gives only total leverage (e.g. 5.5x), split it into a
   term loan B and senior notes the way the request says, or 4.0x term loan B (SOFR + spread as one all-in rate,
   1% a year scheduled repayment, cash sweep) and the rest unsecured notes (fixed coupon, no repayment, no sweep).
@@ -102,6 +131,17 @@ with exactly these input names:
 
 
 from engines.sheets import peers as PEERS            # noqa: E402  (peer figures from filings: engines/sheets/peers.py)
+
+
+def prepared_by() -> str:
+    """The name on the cover: the one in the user's profile, else meshpool. Never an error."""
+    try:
+        from meshpool_harness.ui import settings_v2
+        return settings_v2.profile().get("name") or "meshpool"
+    except Exception:  # noqa: BLE001  the cover is a courtesy: never the reason nothing is built
+        return "meshpool"
+
+
 PEER_NOTE = ("Share prices are not in SEC filings. We pulled the last close from a free public feed (Yahoo Finance, "
              "unofficial, may be delayed). Replace with your terminal's prices before relying on the multiples.")
 
@@ -218,7 +258,13 @@ def clean(spec: dict) -> dict:
                and (_num(an.get("entry_rev_multiple")) or 0) > 0 else None,
                "exit_rev": _num(an.get("exit_rev_multiple")) if str(an.get("exit_basis")).lower() == "revenue"
                and (_num(an.get("exit_rev_multiple")) or 0) > 0 else None}
-    return {"cleaned": True, "anchors": anchors, "peer_names": wanted[:10], "peer_labels": labels, "company": company, "title": str(spec.get("title") or f"{company} LBO model")[:90],
+    st_in = spec.get("structure") if isinstance(spec.get("structure"), dict) else {}
+    structure = {}
+    for k, _, fmt, _, _ in STRUCTURE + STEPS:
+        v = _rate(st_in.get(k)) if fmt == "pct" else _num(st_in.get(k))
+        if v is not None and v >= 0:
+            structure[k] = v
+    return {"cleaned": True, "anchors": anchors, "structure": structure, "peer_names": wanted[:10], "peer_labels": labels, "company": company, "title": str(spec.get("title") or f"{company} LBO model")[:90],
             "first_year": first, "years": years, "inputs": inputs, "tranches": tranches, "peers": peers[:12]}
 
 
@@ -247,9 +293,9 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     company, n, first = s["company"], s["years"], s["first_year"]
     years = list(range(first, first + n))
     labels = [f"FY{y}E" for y in years]
-    middle = ("Inputs", "Model", "LBO", "Returns") + (("Comps",) if s["peers"] else ()) + ("Valuation", "Outputs")
+    middle = ("Inputs", "Model", "LBO", "Returns", "Scenarios") + (("Comps",) if s["peers"] else ()) + ("Valuation", "Outputs")
     wb = B.banker_workbook(s["title"], "What a financial sponsor earns, and the most it could pay, on stated terms",
-                           author="", date=time.strftime("%Y-%m-%d"), middle=middle)
+                           author=prepared_by(), date=time.strftime("%Y-%m-%d"), middle=middle)
     an = s.get("anchors") or {}
 
     # ---- Inputs
@@ -312,6 +358,17 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
                  name=f"{k}_amort", source=t["source"])
         tr_names.append({"label": t["label"], "multiple": f"{k}_x", "rate": f"{k}_rate", "amort": f"{k}_amort",
                          "sweep": t["sweep"]})
+    st = s.get("structure") or {}
+    book.section("Optional deal structure (leave at zero to keep it off)")
+    for nm, label, fmt, off, why in STRUCTURE:
+        book.add(label, st.get(nm, off), fmt, name=nm, source="user request" if nm in st else "assumption: off",
+                 rationale=why)
+    book.section("Steps in the Returns tables")
+    for nm, label, fmt, dflt, why in STEPS:
+        book.add(label, st.get(nm, dflt), fmt, name=nm, source="user request" if nm in st else "assumption",
+                 rationale=why)
+    tr_names = tr_names + [{"label": "PIK notes", "multiple": "pik_x", "rate": "pik_rate", "amort": None,
+                            "sweep": False, "pik": True}]
     book.section("Derived")
     book.link("LTM EBITDA ($m)", "=ebitda_ltm_in" if an.get("ebitda_ltm") else "=revenue_ltm*margin_ltm", "usd",
               name="lbo_ltm_ebitda", source="Stated above" if an.get("ebitda_ltm") else "Revenue x margin above")
@@ -358,7 +415,7 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     # ---- LBO
     lw = wb["LBO"]
     B.title(lw, f"{company}: leveraged buyout ($m)")
-    lbo = B.lbo(lw, 3, model, tr_names, title_text="LBO")
+    lbo = B.lbo(lw, 3, model, tr_names, title_text="LBO", options=OPTION_NAMES)
     lr = lbo["rows"]
     B.widths(lw, default=13, first=56)
 
@@ -389,8 +446,8 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     for rr in range(5, 10):
         for c in gc:
             B._f(rw, f"{c}{rr}",
-                 f'=IFERROR((({c}$4*{exit_base}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
-                 f'($A{rr}*{entry_base}*(1+lbo_fees_pct)-{debt0}))^(1/LBO!$B${lr["years"]})-1,"NM")', "pct")
+                 f'=IF({RECAP_ON},"n/a",IFERROR((({c}$4*{exit_base}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
+                 f'($A{rr}*{entry_base}*(1+lbo_fees_pct)+min_cash-{debt0}))^(1/LBO!$B${lr["years"]})-1,"NM"))', "pct")
     B.define_name(wb, "returns_irr_base", "Returns!$D$7")
     rw["A11"] = "Money multiple (MOIC) by entry and exit multiple"
     rw["A11"].font = B.Font(name=B.FONT, bold=True)
@@ -400,11 +457,12 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
         B._f(rw, f"A{rr}", f"=A{5 + k}", "x")
         for c in gc:
             B._f(rw, f"{c}{rr}",
-                 f'=IFERROR(({c}$11*{exit_base}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
-                 f'($A{rr}*{entry_base}*(1+lbo_fees_pct)-{debt0}),"NM")', "x")
+                 f'=IF({RECAP_ON},"n/a",IFERROR(({c}$11*{exit_base}-LBO!${LL}${lr["total_debt"]}+LBO!${LL}${lr["cash"]})/'
+                 f'($A{rr}*{entry_base}*(1+lbo_fees_pct)+min_cash-{debt0}),"NM"))', "x")
     B.widths(rw, default=12, first=44)
-    B.add_check(wb, "Returns grid: the centre cell equals the LBO's IRR", "=IFERROR(returns_irr_base-lbo_irr,1)",
-                sheet="Checks")
+    B.add_check(wb, "Returns grid: the centre cell equals the LBO's IRR",
+                f"=IF({RECAP_ON},0,IFERROR(returns_irr_base-lbo_irr,1))", sheet="Checks")
+    write_sensitivities(wb, rw, wb["Scenarios"], model, tr_names, lr, an, n, rows, LC, LL, lbo["header_row"])
 
     # ---- Comps
     methods = []
@@ -422,7 +480,7 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
                      "low": "=IFERROR(comps_ev_rev_p25*revenue_ltm,0)",
                      "high": "=IFERROR(comps_ev_rev_p75*revenue_ltm,0)"}]
     methods.append({"label": "LBO: most a sponsor could pay (hurdle IRR range)",
-                    "low": "=lbo_max_ev_low", "high": "=lbo_max_ev_high"})
+                    "low": "=lbo_max_ev_at_hurdle_high", "high": "=lbo_max_ev_at_hurdle_low"})
     vw = wb["Valuation"]
     B.title(vw, "Valuation summary: enterprise value by method ($m)")
     B.football_field(vw, 3, methods, fmt="usd", unit="Enterprise value ($m)",
@@ -443,12 +501,12 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
          ',"#,##0")&"m EV) with "&TEXT(LBO!B' + str(lr["lev"]) + ',"0.0x")&" leverage, the sponsor earns "&'
          'IFERROR(TEXT(lbo_irr,"0.0%"),"NM")&" IRR and "&IFERROR(TEXT(lbo_moic,"0.00x"),"NM")&" over "&'
          'TEXT(LBO!B' + str(lr["years"]) + ',"0")&" years, exiting at "&' + ex_txt + '. To earn "&'
-         'TEXT(lbo_irr_low,"0%")&" it could pay up to $"&TEXT(lbo_max_ev_high,"#,##0")&"m of enterprise value; to earn "&'
-         'TEXT(lbo_irr_high,"0%")&", up to $"&TEXT(lbo_max_ev_low,"#,##0")&"m."')
+         'TEXT(lbo_irr_low,"0%")&" it could pay up to $"&TEXT(lbo_max_ev_at_hurdle_low,"#,##0")&"m of enterprise value; to earn "&'
+         'TEXT(lbo_irr_high,"0%")&", up to $"&TEXT(lbo_max_ev_at_hurdle_high,"#,##0")&"m."')
     out["B3"].alignment = out["B4"].alignment = B.Alignment(wrap_text=False, vertical="top")
     B.header(out, 6, ["Measure", "Value"])
     measures = [("Purchase enterprise value ($m)", f"=LBO!B{lr['ev']}", "usd"),
-                ("Sponsor equity ($m)", f"=LBO!B{lr['equity']}", "usd"),
+                ("Sponsor equity ($m)", f"=LBO!B{lr['sponsor_eq']}", "usd"),
                 ("Sponsor equity share of sources (%)", f"=LBO!B{lr['eq_share']}", "pct"),
                 ("Total debt / LTM EBITDA at entry (x)", f"=LBO!B{lr['lev']}", "x"),
                 (f"Revenue, {labels[-1]} ($m)", f"=Model!{LC}{rows['revenue']}", "usd"),
@@ -458,15 +516,17 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
                 ("Sponsor IRR (%)", "=lbo_irr", "pct"),
                 ("Money multiple (x)", "=lbo_moic", "x"),
                 ("Total debt / EBITDA at exit (x)", f"=LBO!{LL}{lr['lev_t']}", "x"),
-                ("Most a sponsor could pay, higher hurdle ($m EV)", "=lbo_max_ev_low", "usd"),
-                ("Most a sponsor could pay, lower hurdle ($m EV)", "=lbo_max_ev_high", "usd")]
+                ("Most a sponsor could pay, higher hurdle ($m EV)", "=lbo_max_ev_at_hurdle_high", "usd"),
+                ("Most a sponsor could pay, lower hurdle ($m EV)", "=lbo_max_ev_at_hurdle_low", "usd")]
     for i, (lab, expr, fmt) in enumerate(measures, start=7):
         out.cell(row=i, column=1, value=lab)
         B._f(out, f"B{i}", expr, fmt)
     B.define_name(wb, "deal_exit_ev", f"LBO!$B${lr['exit_ev']}")
+    write_bridge(wb, out, lr, LL, 22)
     describe(wb, {"Model": "Operating forecast: revenue, EBITDA, D&A, capex and working capital by year.",
                   "LBO": "Sources and uses, debt schedule with the cash sweep, exit, IRR and MOIC.",
-                  "Returns": "IRR and MOIC by entry and exit multiple.",
+                  "Returns": "IRR and MOIC by entry and exit multiple, by debt, by exit year, by growth and margin.",
+                  "Scenarios": "Working for the Returns tables (the model run again for each row). Nothing to change.",
                   "Comps": "Peers' multiples from their latest 10-K and the last close, source by row.",
                   "Valuation": "Football field: enterprise value by method against the purchase price.",
                   "Outputs": "The answer: returns, the price, leverage. Start here."})
@@ -478,6 +538,210 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
     notes = plain_notes(s, path, tr_names, labels)
     return {"path": str(path), "inputs": s["inputs"], "missing": [], "notes": notes, "years": years,
             "illustrative_peers": ill}
+
+
+def _scenario_block(sc, r, label, model, tr_names, lr_main, rows_main, g_ref=None, m_ref=None, scale_ref=None):
+    """One re-run of the whole deal on the Scenarios tab: the same debt schedule and exit as the LBO tab, with the
+    debt scaled (leverage table) or the growth and margin shifted (growth and margin table). Returns the LBO rows."""
+    from engines.sheets import builder as B
+    cols = model["cols"]
+    mdl = model
+    if g_ref is not None:
+        B.section(sc, r, f"{label}: operating forecast with the shifts", len(cols) + 2)
+        sc.cell(row=r + 1, column=1, value="Revenue growth shift (percentage points)")
+        B._f(sc, f"B{r + 1}", g_ref, "pct")
+        sc.cell(row=r + 2, column=1, value="EBITDA margin shift (percentage points)")
+        B._f(sc, f"B{r + 2}", m_ref, "pct")
+        hdr = r + 3
+        B.header(sc, hdr, ["Line item", "LTM"] + model["labels"])
+        k = {n: hdr + 1 + i for i, n in enumerate(("growth", "revenue", "margin", "ebitda", "dep", "additions", "cf_nwc"))}
+        for n, lab in (("growth", "Revenue growth (%)"), ("revenue", "Revenue ($m)"), ("margin", "EBITDA margin (%)"),
+                       ("ebitda", "EBITDA ($m)"), ("dep", "Depreciation and amortisation ($m)"),
+                       ("additions", "Capital expenditure ($m)"), ("cf_nwc", "(Increase) / decrease in working capital ($m)")):
+            sc.cell(row=k[n], column=1, value=lab)
+        B._f(sc, f"B{k['revenue']}", f"=Model!B{rows_main['revenue']}", "usd")
+        for i, c in enumerate(cols):
+            pv = "B" if i == 0 else cols[i - 1]
+            B._f(sc, f"{c}{k['growth']}", f"=Model!{c}{rows_main['growth']}+$B${r + 1}", "pct")
+            B._f(sc, f"{c}{k['revenue']}", f"={pv}{k['revenue']}*(1+{c}{k['growth']})", "usd")
+            B._f(sc, f"{c}{k['margin']}", f"=Model!{c}{rows_main['margin']}+$B${r + 2}", "pct")
+            B._f(sc, f"{c}{k['ebitda']}", f"={c}{k['revenue']}*{c}{k['margin']}", "usd")
+            B._f(sc, f"{c}{k['dep']}", f"={c}{k['revenue']}*da_pct", "usd")
+            B._f(sc, f"{c}{k['additions']}", f"={c}{k['revenue']}*capex_pct", "usd")
+            B._f(sc, f"{c}{k['cf_nwc']}", f"=-({c}{k['revenue']}-{pv}{k['revenue']})*nwc_pct", "usd")
+        mdl = {"sheet": "Scenarios", "rows": k, "cols": cols, "labels": model["labels"]}
+        r = hdr + 8
+    elif scale_ref is not None:
+        sc.cell(row=r, column=1, value=f"{label}: factor applied to every debt amount")
+        B._f(sc, f"B{r}", scale_ref, "num2")
+        scale = f"$B${r}"
+        r += 2
+    out = B.lbo(sc, r, mdl, tr_names, title_text=label, options=OPTION_NAMES,
+                debt_scale=scale if scale_ref is not None else None, support=True)
+    return out
+
+
+def write_sensitivities(wb, rw, sc, model, tr_names, lr, an, n, rows, LC, LL, hdr_row):
+    """The tables a PE associate looks for after the entry / exit grid: IRR by leverage and exit multiple, by exit
+    year and exit multiple, and by growth and margin. Live formulas: the leverage and growth / margin cells read a
+    full re-run of the deal on the Scenarios tab; the exit-year cells read the LBO tab's own years."""
+    from engines.sheets import builder as B
+    from openpyxl.utils import get_column_letter as L
+    ex_rev = bool(an.get("exit_rev"))
+    gc = [L(2 + j) for j in range(5)]
+    sc["A1"] = "Working for the tables on the Returns tab: the deal run again for each row. Nothing to change here."
+    sc["A1"].font = B.Font(name=B.FONT, bold=True)
+    bold = lambda ref: setattr(rw[ref], "font", B.Font(name=B.FONT, bold=True))  # noqa: E731
+
+    # ---- IRR by leverage and exit multiple
+    r0 = 19
+    rw[f"A{r0}"] = "IRR by total debt / EBITDA at entry (rows) \\ exit multiple (columns)"
+    bold(f"A{r0}")
+    for c in gc:
+        B._f(rw, f"{c}{r0 + 1}", f"={c}$4", "x")
+    rw[f"A{r0 + 1}"] = "Debt / EBITDA"
+    B._f(rw, f"A{r0 + 4}", f"=LBO!$B${lr['lev']}", "x")
+    B._f(rw, f"A{r0 + 3}", f"=MAX(0,A{r0 + 4}-lev_step)", "x")
+    B._f(rw, f"A{r0 + 2}", f"=MAX(0,A{r0 + 3}-lev_step)", "x")
+    B._f(rw, f"A{r0 + 5}", f"=A{r0 + 4}+lev_step", "x")
+    B._f(rw, f"A{r0 + 6}", f"=A{r0 + 5}+lev_step", "x")
+    sr = 3
+    lev_rows = {}
+    for k in range(5):
+        ar = r0 + 2 + k
+        out = _scenario_block(sc, sr, f"Debt at row {k + 1} of the leverage table", model, tr_names, lr, rows,
+                              scale_ref=f"=IFERROR(Returns!$A${ar}/LBO!$B${lr['lev']},1)")
+        lev_rows[k] = out["rows"]
+        sr = out["next_row"] + 2
+        br = out["rows"]
+        base = f"Model!${LC}${rows['revenue']}" if ex_rev else f"Scenarios!${L(2 + n)}${br['ebitda']}"
+        for c in gc:
+            B._f(rw, f"{c}{ar}",
+                 f'=IF({RECAP_ON},"n/a",IFERROR((({c}${r0 + 1}*{base}-Scenarios!${L(2 + n)}${br["total_debt"]}'
+                 f'+Scenarios!${L(2 + n)}${br["cash"]})/Scenarios!$B${br["equity"]})^(1/Scenarios!$B${br["years"]})-1,"NM"))',
+                 "pct")
+    # ---- IRR by exit year and exit multiple
+    r1 = r0 + 9
+    yrs = list(range(3, min(7, n) + 1))
+    rw[f"A{r1}"] = "IRR by exit year (rows) \\ exit multiple (columns)"
+    bold(f"A{r1}")
+    rw[f"A{r1 + 1}"] = "Exit year"
+    for c in gc:
+        B._f(rw, f"{c}{r1 + 1}", f"={c}$4", "x")
+    year_row = {}
+    for i, yv in enumerate(yrs):
+        rr = r1 + 2 + i
+        year_row[yv] = rr
+        col = L(2 + yv)
+        B._f(rw, f"A{rr}", f"=COLUMNS(LBO!$C${hdr_row}:${col}${hdr_row})", "int")
+        base = f"Model!${col}${rows['revenue']}" if ex_rev else f"LBO!${col}${lr['ebitda']}"
+        for c in gc:
+            B._f(rw, f"{c}{rr}",
+                 f'=IF({RECAP_ON},"n/a",IFERROR((({c}${r1 + 1}*{base}-LBO!${col}${lr["total_debt"]}'
+                 f'+LBO!${col}${lr["cash"]})/LBO!$B${lr["equity"]})^(1/$A{rr})-1,"NM"))', "pct")
+    if n < 7:
+        rw[f"A{r1 + 2 + len(yrs)}"] = (f"The forecast runs {n} years, so later exit years are not shown; ask for a 7-year "
+                                       "model to see them.")
+    # ---- IRR by growth and margin
+    r2 = r1 + 4 + len(yrs)
+    rw[f"A{r2}"] = "IRR by revenue growth shift (rows) \\ EBITDA margin shift (columns), at the exit multiple above"
+    bold(f"A{r2}")
+    rw[f"A{r2 + 1}"] = "Growth shift / margin shift"
+    for j, c in enumerate(gc):
+        B._f(rw, f"{c}{r2 + 1}", f"={j - 2}*margin_step", "pct")
+    gm_rows = {}
+    for i in range(5):
+        ar = r2 + 2 + i
+        B._f(rw, f"A{ar}", f"={i - 2}*growth_step", "pct")
+        for j, c in enumerate(gc):
+            out = _scenario_block(sc, sr, f"Growth and margin case {i * 5 + j + 1}", model, tr_names, lr, rows,
+                                  g_ref=f"=Returns!$A${ar}", m_ref=f"=Returns!${c}${r2 + 1}")
+            sr = out["next_row"] + 2
+            B._f(rw, f"{c}{ar}", f"=Scenarios!$B${out['rows']['irr']}", "pct")
+            gm_rows[(i, j)] = ar
+    B.widths(rw, default=12, first=44)
+    for sh in (sc,):
+        sh.column_dimensions["A"].width = 56
+    # ---- the middle of each table is the LBO
+    B.add_check(wb, "Returns: the leverage table's centre equals the LBO's IRR",
+                f"=IF({RECAP_ON},0,IFERROR(Returns!D{r0 + 4}-lbo_irr,1))")
+    if n in year_row:
+        B.add_check(wb, "Returns: the exit-year table's final year equals the LBO's IRR",
+                    f"=IF({RECAP_ON},0,IFERROR(Returns!D{year_row[n]}-lbo_irr,1))")
+    B.add_check(wb, "Returns: the growth and margin table's centre equals the LBO's IRR",
+                f"=IFERROR(Returns!D{r2 + 4}-lbo_irr,1)")
+
+
+def write_bridge(wb, out, lr, LL, r0):
+    """Where the sponsor's gain comes from: higher EBITDA, a different multiple, debt paid down, less the fees, plus
+    any dividends. Formulas, a waterfall chart and a check that the parts add up to the gain."""
+    from engines.sheets import builder as B
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.chart.shapes import GraphicalProperties
+    from openpyxl.drawing.line import LineProperties
+    B.section(out, r0, "Where the return comes from: the sponsor's equity from entry to exit ($m)", 4)
+    B.header(out, r0 + 1, ["Step", "Amount ($m)", "Running total ($m)"])
+    for i, lab in enumerate(("Chart: hidden base", "Chart: total", "Chart: increase", "Chart: decrease")):
+        c = out.cell(row=r0 + 1, column=5 + i, value=lab)
+        c.font = B.Font(name=B.FONT, italic=True, color="8A93A3")
+    share = f"IFERROR(LBO!$B${lr['sponsor_eq']}/LBO!$B${lr['equity']},1)"
+    debt0 = "(" + "+".join(f"LBO!$B${lr[k]}" for k in lr if re.fullmatch(r"src_\d+", k)) + ")"
+    steps = [
+        ("Sponsor equity put in at entry", f"=LBO!$B${lr['sponsor_eq']}", "total"),
+        ("Higher EBITDA, valued at the entry multiple",
+         f"={share}*(LBO!${LL}${lr['ebitda']}-lbo_ltm_ebitda)*lbo_entry_multiple", "delta"),
+        ("Exit multiple above (or below) the entry multiple",
+         f"={share}*(lbo_exit_multiple-lbo_entry_multiple)*LBO!${LL}${lr['ebitda']}", "delta"),
+        ("Debt paid down and cash built",
+         f"={share}*(({debt0}-LBO!$B${lr['min_cash_use']})-(LBO!${LL}${lr['total_debt']}-LBO!${LL}${lr['cash']}))",
+         "delta"),
+        ("Fees and costs paid at entry", f"=-{share}*LBO!$B${lr['fees']}", "delta"),
+        ("Dividends paid out during the hold", f"={share}*SUM(LBO!$C${lr['div']}:${LL}${lr['div']})", "delta"),
+    ]
+    first = r0 + 2
+    r = first
+    for lab, expr, kind in steps:
+        out.cell(row=r, column=1, value=lab)
+        B._f(out, f"B{r}", expr, "usd")
+        if kind == "total":
+            B._f(out, f"C{r}", f"=B{r}", "usd")
+            B._f(out, f"E{r}", "=0", "usd")
+            B._f(out, f"F{r}", f"=B{r}", "usd")
+            B._f(out, f"G{r}", "=0", "usd")
+            B._f(out, f"H{r}", "=0", "usd")
+        else:
+            B._f(out, f"C{r}", f"=SUM(B${first}:B{r})", "usd")
+            B._f(out, f"E{r}", f"=MIN(C{r - 1},C{r})", "usd")
+            B._f(out, f"F{r}", "=0", "usd")
+            B._f(out, f"G{r}", f"=MAX(B{r},0)", "usd")
+            B._f(out, f"H{r}", f"=MAX(-B{r},0)", "usd")
+        r += 1
+    last_step = r - 1
+    out.cell(row=r, column=1, value="Sponsor equity at exit, with any dividends")
+    B._f(out, f"B{r}", f"=SUM(B{first}:B{last_step})", "usd", total=True)
+    B._f(out, f"C{r}", f"=C{last_step}", "usd", total=True)
+    B._f(out, f"E{r}", "=0", "usd")
+    B._f(out, f"F{r}", f"=B{r}", "usd")
+    B._f(out, f"G{r}", "=0", "usd")
+    B._f(out, f"H{r}", "=0", "usd")
+    end = r
+    B.add_check(wb, "Outputs: the bridge adds up to the sponsor's equity at exit plus dividends",
+                f"=Outputs!B{end}-{share}*(LBO!$B${lr['exit_eq']}+SUM(LBO!$C${lr['div']}:${LL}${lr['div']}))")
+    B.add_check(wb, "Outputs: the bridge's gain equals the money multiple less one, times the cheque",
+                f"=IFERROR((Outputs!B{end}-Outputs!B{first})-(lbo_moic-1)*LBO!$B${lr['sponsor_eq']},1)")
+    ch = BarChart()
+    ch.type, ch.grouping, ch.overlap, ch.gapWidth = "col", "stacked", 100, 50
+    ch.title = "Where the return comes from ($m)"
+    ch.height, ch.width = 8, 18
+    for col in (5, 6, 7, 8):
+        ch.add_data(Reference(out, min_col=col, min_row=r0 + 1, max_row=end), titles_from_data=True)
+    ch.set_categories(Reference(out, min_col=1, min_row=first, max_row=end))
+    ch.series[0].graphicalProperties = GraphicalProperties(noFill=True, ln=LineProperties(noFill=True))
+    for sr_, colr in zip(ch.series[1:], ("2557D6", "157347", "C0392B")):
+        sr_.graphicalProperties = GraphicalProperties(solidFill=colr)
+    ch.legend = None
+    ch.y_axis.numFmt = B.fmt_code("usd")
+    out.add_chart(ch, f"A{end + 2}")
 
 
 PLAIN = {n: lab for n, lab, _, _ in INPUTS}
@@ -562,8 +826,15 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
     if len(guessed) >= 2:                               # the same prompt gave 9.9% and 28.6% on two runs
         out.append("The returns depend mostly on the " + ", ".join(guessed[:-1]) + " and " + guessed[-1]
                    + " I assumed; tell me yours and I will rebuild it.")
+    st = s.get("structure") or {}
+    on = [lab for k, lab in (("revolver_limit", "a revolver"), ("pik_x", "PIK notes"), ("min_cash", "a minimum cash balance"),
+                             ("mgmt_rollover", "a management rollover"), ("recap_amount", "a dividend recap"))
+          if st.get(k)]
     out.append("Simplifications to know: interest is charged on opening debt balances, cash earns nothing, and "
-               "there is no revolver, minimum cash or cap on interest deductibility.")
+               "there is no cap on interest deductibility. " +
+               ("Your structure includes " + ", ".join(on) + "." if on else
+                "A revolver, minimum cash, PIK notes, a management rollover and a dividend recap are in the model "
+                "but switched off; set them in the Optional deal structure block on the Inputs tab."))
     if s.get("peers"):
         out.append("Peer figures come from each company's filings (the last twelve months where its quarterly reports "
                    "give them, else the last annual report), with EBITDA adjusted for stock compensation and cash "
@@ -815,7 +1086,7 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
                            + (" ".join(PEERS.user_sentences(rows, failed)) or ", ".join(failed or names)))
     title = str(spec.get("title") or "Trading comparables")[:90]
     wb = B.banker_workbook(title, "Peers' trading multiples from their latest 10-K and the last market close",
-                           author="", date=time.strftime("%Y-%m-%d"), middle=("Comps", "Outputs"))
+                           author=prepared_by(), date=time.strftime("%Y-%m-%d"), middle=("Comps", "Outputs"))
     cw = wb["Comps"]
     t = write_comps_tab(wb, cw, rows, failed.sentences() if hasattr(failed, "sentences") else [])
     rng = lambda k: f"Comps!{t['cols'][k]}{t['first_row']}:{t['cols'][k]}{t['last_row']}"   # noqa: E731
