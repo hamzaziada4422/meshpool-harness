@@ -734,10 +734,10 @@ def skill_programs(h: Health):
             raise Skip("no picture to read (convert_document to png failed)")
         import importlib.util
         if not all(importlib.util.find_spec(m) for m in ("rapidocr", "onnxruntime")):
-            # the apps ship without OCR (pyproject extra "ocr"): read_file must say so plainly
+            # the Mac apps ship without OCR (the Windows and Linux ones carry it): read_file must say so plainly
             if "no OCR" not in out or "failed" in out:
                 raise Fail(f"read_file on a picture does not say plainly that there is no OCR: {out[:300]!r}")
-            raise Skip("not in this install (an optional part; read_file says so plainly and points to view_output)")
+            raise Skip("not in this install (the Mac apps do not carry it; read_file says so plainly and points to view_output)")
         return expect(out, "Health")
     h.check("skill program: OCR (read_file on a picture)", ocr)
 

@@ -28,7 +28,7 @@ from meshpool_harness import numnorm as N
 from meshpool_harness import pdfpages as PP
 from meshpool_harness import visionread as VR
 
-VERSION = 3
+VERSION = 4
 PROGRESS = {"fn": None}                 # set by a caller that wants plain-words progress lines
 
 

@@ -235,6 +235,15 @@ def speech_model(app_dir: Path):
     print(f"build_all: speech model {bt.WHISPER_MODEL}: {mb} MB")
 
 
+def ocr_models(app_dir: Path):
+    """The Arabic text-reading model into <app>/vendor/ocr (pinned, SHA-256 checked). Windows and Linux builds only: the
+    reader itself (rapidocr, OpenCV) is not in the Mac builds, which need macOS 11 (docs/plan/0.0.11-bundled.md)."""
+    if (DEPS / "ocr-models").is_dir():
+        shutil.copytree(DEPS / "ocr-models", app_dir / "vendor" / "ocr", dirs_exist_ok=True)
+    else:
+        _bt().fetch_ocr_models(CACHE, app_dir / "vendor" / "ocr")
+
+
 def git_win(root: Path):
     """MinGit into <app root>/git. deps/git-win (the release workflow unpacks MinGit there) wins; otherwise the pinned,
     checksum-verified download in bundled_tools.py."""
@@ -353,8 +362,7 @@ def app_code(dst: Path):
     shutil.copy2(PKG / "requirements-cli.txt", dst / "requirements-cli.txt")
     shutil.copytree(VENDOR, dst / "vendor" / "hermes", ignore=_bt().hermes_ignore(VENDOR))    # without tests, website, apps ...
     shutil.copy2(PKG / "hermes-NOTICE-MESHPOOL.txt", dst / "vendor" / "hermes" / "NOTICE-MESHPOOL.txt")
-    if (DEPS / "ocr-models").is_dir():                   # extra-script OCR models (optional; Latin/CJK built in)
-        shutil.copytree(DEPS / "ocr-models", dst / "vendor" / "ocr")
+    shutil.copy2(PKG / "requirements-ocr.txt", dst / "requirements-ocr.txt")
 
 
 def docs(dst: Path):
@@ -434,6 +442,7 @@ def linux_app():
     media_tools(root / "app", "linux")
     bwrap_linux(root / "app")
     speech_model(root / "app")
+    ocr_models(root / "app")
     docs(root / "harness-docs")
     # Playwright's own Node needs libatomic, which a desktop may lack: it runs on the app's Node 22 instead (as on macOS)
     drv = next((root / "python" / "lib").glob("python3.*/site-packages/playwright/driver"), None)
@@ -468,6 +477,7 @@ def win_app():
     chromium(root / "app", "win")
     media_tools(root / "app", "win")
     speech_model(root / "app")
+    ocr_models(root / "app")
     docs(root / "harness-docs")
     stamp(PKG / "nsis/installer.nsi", OUT / "app-win" / "installer.nsi")
     # The uninstaller generator and the shared macro: the release build writes and signs the uninstaller with these

@@ -677,6 +677,23 @@ def fetch_wheel_program(name: str, key: str, cache: Path, dest: Path) -> Path:
     return dest / exe
 
 
+OCR_MODEL_URL = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/{n}"
+OCR_MODELS = {                                              # name: (sha256, size); app/meshpool_harness/ocr.py MODEL_SHA256 holds the same hash
+    "arabic_PP-OCRv5_rec_mobile.onnx": ("c1192e632d0baa9146ae5b756a0e635e3dc63c1733737ebfd1629e87144e9295", 8023828),
+}
+
+
+def fetch_ocr_models(cache: Path, dest: Path) -> Path:
+    """The pinned Arabic reading model into dest (app/vendor/ocr), SHA-256 checked, for the Windows and Linux builds."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for fname, (sha, size) in OCR_MODELS.items():
+        got = cache / f"ocr-{fname}"
+        if not (got.exists() and sha256_of(got) == sha):
+            download_verified([OCR_MODEL_URL.format(n=fname)], got, sha, size, label=f"text reading model {fname}")
+        shutil.copy2(got, dest / fname)
+    return dest
+
+
 def fetch_whisper_model(cache: Path, dest: Path) -> Path:
     """The pinned faster-whisper model into dest/<WHISPER_MODEL>/ (config.json, model.bin, tokenizer.json, vocabulary.txt)."""
     out = dest / WHISPER_MODEL

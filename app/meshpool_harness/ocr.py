@@ -28,17 +28,36 @@ _ENGINES: dict[str, object] = {}
 _LOCK = threading.Lock()
 
 
+# The extra models are checked against these fingerprints before they are loaded, so a swapped file is never run.
+MODEL_SHA256 = {"arabic": "c1192e632d0baa9146ae5b756a0e635e3dc63c1733737ebfd1629e87144e9295"}
+
+
+def _verified(path: Path, script: str) -> bool:
+    want = MODEL_SHA256.get(script)
+    if not want:
+        return True
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest() == want
+
+
 def models_dir() -> Path:
+    env = os.environ.get("MH_OCR_MODELS")
+    if env and Path(env).is_dir():
+        return Path(env)
     for p in (C.APP / "vendor" / "ocr", C.APP.parent / "ocr-models"):
         if p.is_dir():
             return p
     return C.APP / "vendor" / "ocr"
 
 
-# The meshpool apps do not ship OCR (pyproject.toml extra "ocr": RapidOCR needs macOS 13 or later and downloads its
-# models on first use). Said plainly wherever a tool would read text in a picture, and the tool descriptions only offer
+# The Windows and Linux apps ship OCR (packaging/requirements-ocr.txt and the pinned Arabic model in vendor/ocr). The Mac apps
+# do not: OpenCV needs macOS 12 to 13 there, and the apps promise macOS 11 (pyproject.toml extra "ocr" is for a source install). Said plainly wherever a tool would read text in a picture, and the tool descriptions only offer
 # OCR when it is installed (installed()).
-MISSING = ("this install has no OCR (an optional part the meshpool apps do not include), so text in pictures is not "
+MISSING = ("this install has no OCR (the Mac apps do not include it; the Windows and Linux apps do), so text in pictures is not "
            "read. Look at the picture with view_output instead")
 
 
@@ -60,23 +79,28 @@ def available() -> bool:
         return False
 
 
-def _engine(script: str):
+def _engine(script: str, cls: bool = True):
+    """The reader for a script. cls=False leaves out the upside-down line check (used to tell which way a page is turned)."""
     with _LOCK:
-        if script in _ENGINES:
-            return _ENGINES[script]
+        if (script, cls) in _ENGINES:
+            return _ENGINES[(script, cls)]
         import logging
         from rapidocr import RapidOCR
         logging.getLogger("RapidOCR").setLevel(logging.WARNING)
         params = {"Global.log_level": "warning"}
+        if not cls:
+            params["Global.use_cls"] = False
         if script != "multi":
             from rapidocr.utils.typings import LangRec, ModelType, OCRVersion
             path = models_dir() / f"{script}_PP-OCRv5_rec_mobile.onnx"
             if not path.is_file():
                 raise FileNotFoundError(f"the {script} OCR model is not in this install")
+            if not _verified(path, script):
+                raise FileNotFoundError(f"the {script} OCR model file is not the expected one, so it was not used")
             params.update({"Rec.lang_type": LangRec(script), "Rec.ocr_version": OCRVersion.PPOCRV5,
                            "Rec.model_type": ModelType.MOBILE, "Rec.model_path": str(path)})
         e = RapidOCR(params=params)
-        _ENGINES[script] = e
+        _ENGINES[(script, cls)] = e
         return e
 
 
