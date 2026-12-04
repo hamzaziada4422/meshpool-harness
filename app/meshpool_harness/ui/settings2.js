@@ -157,6 +157,14 @@ function billingText(key) {
   }
   return key.set ? "A meshpool key is saved on this computer. Open your account to add credit, see invoices or create another key." : "No meshpool key is saved yet. Open your account to get one.";
 }
+// What the key can still spend, in plain words, from /api/spend's "key". {line, empty, unknown}: the account page is
+// the answer when the gateway does not say.
+function creditLeft(k) {
+  k = k || {};
+  if (k.available && k.budget != null && k.budget > 0) { const left = Math.max(0, k.budget - (k.spent || 0)); return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
+  if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
+  return {line: "meshpool.ai shows your credit.", unknown: true};
+}
 // Claude Code on this computer: its version, what `claude auth status` says it runs on, Sign in with Claude (Anthropic's
 // own page, through the CLI), Sign out, and making it the default Code agent. Never a provider: only that agent uses it.
 function claudeRow(l) {
@@ -508,7 +516,8 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       b.innerHTML = `${close}<h3>Plan and billing</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
         <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>meshpool account</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
-          <div class="row"><button class="btn primary" id="bOpen">Open your account</button><button class="btn" id="bUsage">See usage</button></div></div>`;
+          ${key.set && (S.settings?.provider || "meshpool") === "meshpool" ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
+          <div class="row"><button class="btn primary" id="bOpen">Open my account</button><button class="btn" id="bUsage">See usage</button></div></div>`;
       $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       $("#bUsage").onclick = () => renderSection("usage");
     } else if (sec === "data") {
@@ -574,12 +583,14 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
           d.key_cost != null ? `${money(d.key_cost)} on the key` : ""].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0);
+        const cl = creditLeft(k);
         const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spent on your meshpool key</h3></div>
+          <p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}${cl.unknown ? ` <button class="btn" id="spOpen" type="button">Open my account</button>` : ""}</p>
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
-            : `<p class="muted">Your model service doesn’t report spending, or no meshpool key is saved. Your account page has the full picture.</p>`}
+            : ""}
           ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
           ${saved > 0 ? `<p class="muted" id="spSaved">Saved ${money(saved)} vs provider list prices in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known.</p>` : ""}</div>`;
-        const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card);
+        const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card); $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
       } catch (e) { /* the page below still works */ }
     } else {
       return base(sec);

@@ -2135,7 +2135,7 @@ function applyEvRaw(ev) {
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
-      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", plainDetail(ev.detail)), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings("general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", plainDetail(ev.detail)), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -3788,7 +3788,7 @@ function showOnboarding() {
   $("#oKey").focus();
   $("#oShow").onclick = () => { const i = $("#oKey"); i.type = i.type === "password" ? "text" : "password"; $("#oShow").textContent = i.type === "password" ? "Show" : "Hide"; };
   $("#oKey").onkeydown = e => { if (e.key === "Enter") $("#oGo").click(); };
-  $("#oKey").oninput = () => { res.textContent = ""; };
+  $("#oKey").oninput = () => { res.textContent = ""; warned = false; };
   $("#oSign").onclick = async () => {
     const id = SIGNIN[prov].harness;
     try { const r = await post("/api/harness-login", {id}); signing = !!r.ok; res.className = "res " + (r.ok ? "" : "bad"); res.textContent = r.message; } catch (e) { res.className = "res bad"; res.textContent = e.message; return; }
@@ -3796,8 +3796,8 @@ function showOnboarding() {
     const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = "Signed in."; return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
     setTimeout(tick, 3000);
   };
-  let spend = null;                                 // U4: what the key check's reply said the key has spent
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o, {keyOk: prov === "meshpool", spend}); };
+  let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").hidden = true; permStep(o, {keyOk: prov === "meshpool", spend, noCredit}); };
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = "Sign in first."; return; }
@@ -3818,10 +3818,16 @@ function showOnboarding() {
       const r = await post("/api/onboard", {provider: prov, key, base_url: values.MESHPOOL_BASE_URL, model: values.MH_MODEL || ""});   // one request: checks the key, and only a key that works is saved, with the provider
       if (!r.ok) {
         res.className = "res bad"; res.textContent = connMsg(r.detail);
+        if (r.no_credit) res.className = "res warn";
         // U4: a key with no credit left: say where to add it
         if (r.no_credit && prov === "meshpool") res.insertAdjacentHTML("beforeend", ` <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a>`);
         $("#oGo").disabled = false; return; }
-      spend = r.spend || null;
+      spend = r.spend || null; noCredit = !!r.no_credit && prov === "meshpool";
+      if (noCredit && !warned) {       // the key is saved and works: say the account is empty, and let Continue go on
+        warned = true; res.className = "res warn";
+        res.innerHTML = `Your key works, but your account has no credit left. <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a>, then press Continue.`;
+        $("#oGo").disabled = false; return;
+      }
       store("harness_code", null); store("harness_cowork", null);
       await finish();
     } catch (e) { res.className = "res bad"; res.textContent = e.message; $("#oGo").disabled = false; }
@@ -4027,7 +4033,7 @@ function permStep(host, opts = {}) {
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
     ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
-    ${opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? "Add credit at meshpool.ai" : "Add credit or manage your account at meshpool.ai"}</a></p>` : ""}
+    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">Your key works, but your account has no credit left. <a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? "Add credit at meshpool.ai" : "Add credit or manage your account at meshpool.ai"}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="Where meshpool can work">
       ${opt("later", "Start without a folder", "Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.")}
       ${opt("pick", "Folders I choose", "Add one or more folders now.")}
@@ -4036,7 +4042,7 @@ function permStep(host, opts = {}) {
     <div id="oPermH" hidden><h3 class="onb-h">What meshpool can do</h3>
     <ul class="rows2" id="oPerms"></ul></div>
     ${mac ? `<p class="credit" id="oPermLater">Your Mac asks for each permission the first time a feature needs it, such as screen access for computer use. You can see them all in Settings, Permissions.</p>` : ""}</div>
-    <div class="onb-go"><button class="bigbtn" id="oDone">Start using meshpool</button><span class="sp"></span><button class="linkbtn" id="oImp">Import (optional)</button></div>`;
+    <div class="onb-go"><button class="bigbtn" id="oDone">Start using meshpool</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">Back</button>` : ""}<button class="linkbtn" id="oImp">Import (optional)</button></div>`;
   const draw = async () => {           // Windows and Linux: what is set up, to read; nothing is asked for here
     if (mac) return;
     try {
@@ -4068,6 +4074,7 @@ function permStep(host, opts = {}) {
     if (over > 0) bd.scrollTop += over;
   });
   $("#oDone", card).onclick = () => endOnboarding(o);
+  $("#oBack", card)?.addEventListener("click", () => { card.hidden = true; $("#onbKey", o).hidden = false; $("#oKey")?.focus(); });
   $("#oImp", card).onclick = () => setupStep(o, card);
   draw();
 }

@@ -5473,13 +5473,20 @@ class Agent:
             self.unfinished = True                   # the next message picks the task up where it stopped
             msg = raw = str(e)
             down_err = False
+            quota = False
             if "endpoint could not take this request" in msg:
                 head = msg.split(" (HTTP", 1)[0]         # already says what to do; keep only the status
                 code = re.search(r"HTTP \d+", msg)
                 msg = raw = head + (f" ({code.group(0)})" if code else "")
             elif msg.startswith("QUOTA: "):
-                msg = ("Your key's budget or quota is used up, so the model refused the request. Add credit or raise "
-                       "the key's limit, or pick another model or key in Settings, then send \"continue\".")
+                from meshpool_harness.core import errtext as _ETq
+                quota = True
+                try:
+                    from meshpool_harness import providers as PV
+                    own = (PV._cfg("MH_PROVIDER") or "meshpool") == "meshpool"     # a meshpool key, whatever address it uses
+                except Exception:  # noqa: BLE001
+                    own = False
+                msg = _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
                 msg = "The endpoint rejected the API key. Check it in Settings, then send your message again."
             elif isinstance(e, _ModelFailing):       # every retry got a server error: waiting a moment will not help
@@ -5516,14 +5523,16 @@ class Agent:
                 self.rotate_route()
             where = self._error_where()
             from meshpool_harness.core import errtext as ET
-            if msg == raw:                             # no plain sentence above: say what the reply itself said
+            if quota:                                  # short and plain; the service's words go under Details, scrubbed
+                pass
+            elif msg == raw:                           # no plain sentence above: say what the reply itself said
                 msg = ET.explain(raw, **where)
             elif msg.startswith(where["host"]) or msg.startswith("The reply from"):
                 pass                                   # errtext already said it all, with where it happened
             else:                                      # the detail, for support and the command line: the status,
                 msg += f" ({_clip(ET.detail(raw, **where), 220)})"   # where, and the service's words, never a raw body
             rid = getattr(self, "last_request_id", "")
-            if rid and rid not in msg:
+            if rid and rid not in msg and not quota:
                 msg += f" Request id: {rid}."
             cut = getattr(self, "_partial_text", "") or ""
             if cut.strip():                            # what arrived before the connection dropped: kept, marked
@@ -5534,9 +5543,13 @@ class Agent:
             # an outage or a rate limit ends the turn with Try again: the app no longer retries a chat by itself (N2)
             net = bool(re.search(r"HTTP 0|connection problem|timed out|urlopen error|HTTP 429|HTTP 5\d\d|rate.?limit|"
                                  r"overloaded|Can't reach|Couldn't reach", raw, re.I))
-            self.emit({"type": "error", "text": msg,
-                       **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err
-                          else {"again": True} if net else {})})
+            if quota:
+                self.emit({"type": "error", "text": msg, "again": True, "settings": "billing", "quota": True,
+                           "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
+            else:
+                self.emit({"type": "error", "text": msg,
+                           **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err
+                              else {"again": True} if net else {})})
             try:
                 from meshpool_harness.agent import extras as EXF
                 EXF.run_hooks(self.root, "StopFailure", {"error": msg[:2000]}, timeout=15)
