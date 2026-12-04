@@ -30,17 +30,17 @@ def test_a_deck_turn_shows_its_slides_and_its_checks(page):  # noqa: F811
           checks: 'Checked the deck. Not checked: how the slides look when drawn (LibreOffice did not start).',
           not_checked: ['how the slides look when drawn (LibreOffice did not start)']}].forEach(applyEv);
         await new Promise(r => setTimeout(r, 400));
-        const box = document.querySelector('#col .deckpv010');
+        const box = document.querySelector('#col .deckres010');
         const img = box?.querySelector('img');
-        return {head: box?.querySelector('.dphead')?.textContent, n: box?.querySelectorAll('img').length,
+        return {head: box?.querySelector('.dr-ttl')?.innerText, n: box?.querySelectorAll('.dr-th img').length,
                 src: img?.getAttribute('src') || '', loaded: img ? img.naturalWidth : 0,
-                chk: box?.querySelector('.dpchk')?.textContent || '', notes: box?.querySelectorAll('.dpnote').length,
+                chk: box?.querySelector('.dr-chk')?.textContent || '', det: box?.querySelector('.dr-det p')?.textContent || '',
                 after: !!box?.closest('.after010')}; }""")
-    assert got["head"] == "egypt.pptx · 1 slide", got
+    assert got["head"].replace("\n", " ") == "egypt 1 slide", got
     assert got["n"] == 1 and got["loaded"] == 1 and got["after"], got
     assert "/api/deck-preview?chat=" in got["src"] and "slide_01.png" in got["src"] and "&t=" in got["src"], got
-    assert got["chk"].startswith("Checked the deck. Not checked: how the slides look"), got
-    assert got["notes"] == 0, "the not-checked part is said once"
+    assert got["chk"] == "Checked, except how the slides look on screen.", got      # said plainly, once, no reasons or settings
+    assert got["det"].startswith("Checked the deck. Not checked: how the slides look"), "the full line is under Details"
     assert asked, "the picture is fetched from the chat's preview route"
     assert page.errors == [], page.errors
 
@@ -52,9 +52,10 @@ def test_no_preview_and_no_checks_are_said_plainly(page):  # noqa: F811
          {type: 'turn_end', i: 2},
          {type: 'deck_preview', deck: 'egypt.pptx', slides: 1, images: [], why: 'LibreOffice could not draw the slides',
           checks: '', not_checked: [], i: 3}].forEach(applyEv);
-        const box = document.querySelector('#col .deckpv010');
-        return [...box.querySelectorAll('.dpnote')].map(x => x.textContent); }""")
-    assert got == ["No preview: LibreOffice could not draw the slides.", "No checks ran on this deck in this turn."], got
+        const box = document.querySelector('#col .deckres010');
+        return [box.querySelector('.dr-note').textContent, box.querySelector('.dr-chk').textContent]; }""")
+    assert got == ["Pictures of the slides could not be made here. The deck itself is saved.",
+                   "No checks ran on this deck."], got
     assert page.errors == [], page.errors
 
 

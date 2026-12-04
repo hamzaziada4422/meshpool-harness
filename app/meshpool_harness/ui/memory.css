@@ -237,8 +237,56 @@
 .col .note.goalcheck.gc-ok svg{color:var(--add)}
 @media (max-width:520px){.goalcard{width:calc(100% - 16px);padding:12px}.goalcard .gc-list li{grid-template-columns:minmax(0,1fr)}}
 /* the slides a turn made, under its reply (chat010.js deck_preview) */
-.deckpv010{margin:8px 0 4px;font-size:var(--fs-xs);color:var(--ink-2)}
-.deckpv010 .dphead{font-weight:600;color:var(--ink);margin-bottom:8px}
-.deckpv010 .dpthumbs{display:flex;flex-wrap:wrap;gap:8px}
-.deckpv010 .dpthumbs img{display:block;width:240px;max-width:100%;aspect-ratio:16/9;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px}
-.deckpv010 .dpchk,.deckpv010 .dpnote{margin:8px 0 0}
+
+/* ---------- making a deck: the progress card, the result card, the preview's "other ways" bar ---------- */
+.work.empty{display:none}
+.deckprog010,.deckres010{max-width:600px;margin:8px 0;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);box-shadow:var(--shadow-s);padding:16px 20px;font-size:var(--fs-s);color:var(--ink-2)}
+.deckprog010 .dk-top,.deckres010 .dr-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;min-height:24px}
+.deckprog010 .dk-title{font-size:var(--fs-m);font-weight:600;color:var(--ink)}
+.deckprog010 .dk-time{font-size:var(--fs-xs);color:var(--ink-3);font-variant-numeric:tabular-nums;text-align:right}
+.deckprog010 .dk-bar{height:4px;margin:12px 0 14px;border-radius:2px;background:var(--fill);overflow:hidden}
+.deckprog010 .dk-bar i{display:block;height:100%;width:0;border-radius:2px;background:var(--pool);transition:width var(--t-slow) var(--ease)}
+.deckprog010 .dk-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.deckprog010 .dk-steps li{display:flex;align-items:center;gap:12px;line-height:20px;color:var(--ink-3)}
+.deckprog010 .dk-dot{flex:none;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line-3);box-sizing:border-box;position:relative}
+.deckprog010 li.now{color:var(--ink);font-weight:500}
+.deckprog010 li.now .dk-dot{border-color:var(--pool);box-shadow:0 0 0 3px var(--pool-soft);animation:dkpulse 1.6s ease-in-out infinite}
+.deckprog010 li.done{color:var(--ink-2)}
+.deckprog010 li.done .dk-dot{background:var(--add);border-color:var(--add)}
+.deckprog010 li.done .dk-dot::after{content:"";position:absolute;left:4px;top:1.5px;width:4px;height:7px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+@keyframes dkpulse{50%{box-shadow:0 0 0 5px var(--pool-soft)}}
+.deckprog010 .dk-note{margin:14px 0 0;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.5}
+.deckprog010 .dk-act{margin-top:12px}
+.deckprog010.done,.deckprog010.bad{padding-top:12px;padding-bottom:12px}
+.deckprog010.done .dk-bar,.deckprog010.done .dk-steps,.deckprog010.done .dk-note{display:none}
+.deckprog010.done .dk-title::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--add);vertical-align:1px}
+.deckprog010.bad .dk-bar{display:none}
+.deckprog010.bad{border-color:var(--del);background:var(--del-bg)}
+.deckprog010.bad .dk-title{color:var(--del)}
+.deckprog010.bad .dk-steps{display:none}
+.deckprog010.bad .dk-note{margin-top:6px;color:var(--ink-2)}
+
+.deckres010 .dr-ttl{min-width:0;display:flex;flex-direction:column;gap:2px}
+.deckres010 .dr-ttl b{font-size:var(--fs-m);font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deckres010 .dr-ttl span{font-size:var(--fs-xs);color:var(--ink-3)}
+.deckres010 .dr-act{display:flex;gap:8px;flex:none}
+.deckres010 .dr-strip{display:flex;gap:8px;margin:14px -20px 0;padding:2px 20px 8px;overflow-x:auto;scroll-snap-type:x proximity}
+.deckres010 .dr-th{position:relative;flex:none;display:block;width:168px;padding:0;border:1px solid var(--line);border-radius:var(--r-s);background:#fff;overflow:hidden;scroll-snap-align:start;cursor:pointer;line-height:0;transition:border-color var(--t-hover) var(--ease),box-shadow var(--t-hover) var(--ease)}
+.deckres010 .dr-th:hover{border-color:var(--line-3);box-shadow:var(--shadow)}
+.deckres010 .dr-th:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.deckres010 .dr-th img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#fff}
+.deckres010 .dr-th span{position:absolute;left:6px;bottom:6px;min-width:18px;padding:0 5px;border-radius:9px;background:rgba(23,23,23,.72);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.deckres010 .dr-more{flex:none;align-self:center;padding:0 8px;font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap}
+.deckres010 .dr-chk{display:flex;align-items:flex-start;gap:8px;margin:6px 0 0;line-height:20px;color:var(--ink-2)}
+.deckres010 .dr-chk svg{flex:none;width:16px;height:16px;margin-top:2px}
+.deckres010 .dr-chk.ok svg{color:var(--add)}
+.deckres010 .dr-chk.warn svg{color:var(--warn)}
+.deckres010 .dr-note{margin:12px 0 0;color:var(--ink-3);font-size:var(--fs-xs)}
+.deckres010 .dr-det{margin:6px 0 0 24px;font-size:var(--fs-xs);color:var(--ink-3)}
+.deckres010 .dr-det summary{cursor:pointer;width:max-content}
+.deckres010 .dr-det p,.deckres010 .dr-det ul{margin:4px 0 0}
+.deckres010 .dr-det ul{padding-left:18px}
+
+.pv-alts{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:48px;padding:8px 12px;border-top:1px solid var(--line-2);background:var(--surface);box-sizing:border-box}
+.pv-alts[hidden]{display:none}
+.pv-alts .pv-alt-l{font-size:var(--fs-xs);font-weight:500;color:var(--ink-3);margin-right:4px}

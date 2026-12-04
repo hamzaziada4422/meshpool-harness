@@ -2151,10 +2151,23 @@ class Session:
         if run:
             from meshpool_harness import checks as CK
             sm = CK.summary(run)
-        for g in got[:2]:
-            self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"],
+        seen_decks: set = set()
+        for g in got:                                    # newest first: a deck the turn built and then fixed shows once
+            if Path(g["deck"]).name in seen_decks:
+                continue
+            seen_decks.add(Path(g["deck"]).name)
+            if len(seen_decks) > 2:
+                break
+            rel = ""
+            try:                                         # the deck's place in this chat's folder, for Open and Show
+                rel = Path(g["deck"]).resolve().relative_to(Path(self.workdir).resolve()).as_posix()
+            except (ValueError, OSError, AttributeError, TypeError):
+                pass
+            self.emit({"type": "deck_preview", "deck": Path(g["deck"]).name, "path": g["deck"], "rel": rel,
                        "slides": g.get("slides") or 0, "images": g["images"], "why": g.get("why", ""),
-                       "checks": str(sm.get("line") or ""), "not_checked": list(sm.get("not_checked") or [])})
+                       "checks": str(sm.get("line") or ""), "not_checked": list(sm.get("not_checked") or []),
+                       "failed": int(sm.get("failed") or 0), "details": list(sm.get("details") or [])[:6],
+                       "alternatives": OJ.slide_alternatives(self.id, g.get("job", ""))})
 
     def _after_turn(self, text: str, ev0: int, t0: float):
         text0 = text.split("\u200b")[0]

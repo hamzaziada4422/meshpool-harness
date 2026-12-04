@@ -46,6 +46,7 @@ function pvEnsure() {
     <button class="btn" id="pvAlt" hidden></button><button class="iconbtn" id="pvDl" aria-label="Download this file" title="Download" hidden>${ICON.dl}</button><button class="iconbtn" id="pvMore" aria-label="More actions for this file" title="More actions">${ICON.more}</button><button class="iconbtn" id="pvClose" aria-label="Close preview" title="Close (Esc)">${ICON.x}</button></div>
     <div class="pv-tabs" id="pvTabs" role="tablist" hidden></div>
     <div class="pv-stage" id="pvStage"></div>
+    <div class="pv-alts" id="pvAlts" hidden></div>
     <div class="pv-strip" id="pvStrip" hidden><button class="iconbtn" id="pvPrev" aria-label="Previous page">${ICON.chev}</button><div class="pv-thumbs" id="pvThumbs"></div><button class="iconbtn" id="pvNext" aria-label="Next page">${ICON.chev}</button><span class="pv-count" id="pvCount" aria-live="polite"></span></div>`;
   $("#app").appendChild(el);
   $("#pvClose").onclick = () => closePreview();
@@ -94,7 +95,7 @@ function pvShell(name, type, altLabel) {
   $("#pvName").textContent = name; $("#pvName").title = PVX.path || name; $("#pvType").textContent = type;
   $("#pvDl").hidden = !PVX.root || !PVX.path || type === "Folder";
   const ob = $("#pvAlt"); ob.hidden = !altLabel; ob.textContent = altLabel || "";
-  $("#pvSeg").hidden = true; $("#pvTabs").hidden = true; $("#pvStrip").hidden = true;
+  $("#pvSeg").hidden = true; $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
   if (typeof renderTop === "function") renderTop();
   el.focus({preventScroll: true});
   return PVX.id;
@@ -180,7 +181,7 @@ async function openPreviewCode(lang, code) {
 function pvBody() {
   const m = PVX.m, st = $("#pvStage"), id = PVX.id;
   if (!m) return;
-  $("#pvTabs").hidden = true; $("#pvStrip").hidden = true;
+  $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
   const textual = m.kind === "html" || m.kind === "md" || (m.kind === "image" && m.snippet);
   $("#pvSeg").hidden = !textual;
   const alt = $("#pvAlt"), editable = !m.snippet && /^(html?|svg|csv|tsv)$/.test(m.ext || "");   // these open as a preview; Edit shows their text
@@ -271,6 +272,22 @@ function pvGo(i) {
   $$("#pvThumbs .pv-th").forEach(b => { const on = +b.dataset.i === i; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "true" : "false"); if (on) b.scrollIntoView({block: "nearest", inline: "center"}); });
   $("#pvPrev").disabled = i === 0; $("#pvNext").disabled = i === n - 1;
   $("#pvCount").textContent = `${i + 1} / ${n}`;
+  pvAlts(i);
+}
+// "Other ways to show this": up to two ranked alternatives the slides engine kept for this slide (the deck_preview event
+// carries them from slides.json). Choosing one asks the agent to redo that slide. A deck with none shows no control.
+function pvAlts(i) {
+  const box = $("#pvAlts"); if (!box) return;
+  const all = (S.cur?.deckAlts || {})[String(PVX.path || "").split("/").pop()] || {};
+  box.hidden = PVX.m?.kind !== "pages" || !Object.keys(all).length;
+  box.textContent = ""; if (box.hidden) return;
+  const alts = (all[String(i + 1)] || []).slice(0, 2); if (!alts.length) return;     // the bar keeps its height on a slide with none
+  const lab = document.createElement("span"); lab.className = "pv-alt-l"; lab.textContent = "Other ways to show this"; box.appendChild(lab);
+  for (const a of alts) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn pv-alt"; b.textContent = a.label; b.title = `Redo slide ${i + 1} as: ${a.label}`;
+    b.onclick = () => { if (typeof deckReshow010 === "function") deckReshow010(i + 1, a.label); };
+    box.appendChild(b);
+  }
 }
 
 // ---- sheets (tables are built with textContent: file text is never HTML)
