@@ -439,16 +439,17 @@ def _command_profile(parent: str) -> str:
 
 
 def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=None, mode: str | None = None,
-         offline: bool = False, force: bool = False) -> list[str]:
+         offline: bool = False, force: bool = False, no_net: bool = False) -> list[str]:
     """argv, wrapped so it can only write where it should. Unchanged when the sandbox is off or unavailable (with a
     notice, once, when it was wanted). offline: no network for this command (one that ran without a question).
     force: sandboxed whenever this computer can, whatever MH_SANDBOX says (code meshpool runs on its own, such as a
-    saved tool's tests, never needs the user's own commands to be unsandboxed)."""
+    saved tool's tests, never needs the user's own commands to be unsandboxed). no_net: the chat has the internet
+    off (offline.py): no network for this command, with the writable places left as they are."""
     if not force and not requested(mode):
         return argv
     plat = platform or sys.platform
     root = Path(root).resolve()
-    net = network_allowed() and not offline
+    net = network_allowed() and not offline and not no_net
     bw = bwrap_program(which) if plat.startswith("linux") else ""
     if bw:
         out = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--die-with-parent", "--unshare-pid"]

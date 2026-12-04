@@ -138,6 +138,8 @@ def _cik10(cik) -> str:
 
 
 def _get(url: str, user_agent: str, timeout: float = 30.0) -> bytes:
+    from meshpool_harness import offline as _OFF
+    _OFF.require()                                   # the internet is off: nothing is sent
     if not user_agent or "@" not in user_agent:
         raise ValueError("SEC requires a User-Agent naming the requester, e.g. 'Firm Name analyst@firm.com'")
     req = urllib.request.Request(url, headers={"User-Agent": user_agent, "Accept-Encoding": "identity",

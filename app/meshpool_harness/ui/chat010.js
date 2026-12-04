@@ -30,7 +30,8 @@ const _renderTop010 = renderTop;
 renderTop = function () {
   _renderTop010.apply(this, arguments);
   const tb = $("#topbar"); if (!tb) return;
-  tb.querySelector(".incog-tag")?.remove();
+  tb.querySelector(".incog-tag")?.remove(); tb.querySelector(".nonet-tag")?.remove();
+  if ((S.cur ? (S.cur.view?.no_internet || S.cur.view?.internet_off) : S.draft.noNet) && S.view !== "page" && S.view !== "project") { const t = document.createElement("span"); t.className = "nonet-tag"; t.textContent = "No internet"; t.title = "This chat never searches the web, opens web pages or uses online apps."; tb.insertBefore(t, tb.querySelector(".sp")); }
   if (inc010() && S.view !== "page" && S.view !== "project") { const t = document.createElement("span"); t.className = "incog-tag"; t.innerHTML = `${ICON.lock}Incognito`; t.title = "No memory is read or saved, and nothing is logged for suggestions or summaries."; tb.insertBefore(t, tb.querySelector(".sp")); }
 };
 

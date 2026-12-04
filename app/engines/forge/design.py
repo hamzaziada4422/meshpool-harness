@@ -483,6 +483,9 @@ def _post(url: str, body: dict, timeout: float) -> tuple[int, dict]:
 
 
 def _get_bytes(url: str, timeout: float) -> bytes | None:
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():                               # the internet is off: nothing is sent
+        return None
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
             return r.read()

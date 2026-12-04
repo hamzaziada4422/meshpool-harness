@@ -64,6 +64,7 @@ def profile_note() -> str:
 # ---------- capabilities --------------------------------------------------------------------------------------------------
 # id, name, what it does, where the switch lives. "server" ones turn a built-in tool server on or off in mcp.json.
 CAPS = [
+    {"id": "internet", "name": "Use the internet", "desc": "Off: meshpool never searches the web, opens web pages or uses online apps. Your model still runs on meshpool.ai.", "kind": "env", "env": "MH_INTERNET"},
     {"id": "memory", "name": "Memory", "desc": "Remember lasting facts and preferences between chats.", "kind": "memory"},
     {"id": "web", "name": "Web search", "desc": "Search the web, read pages and research across sources.", "kind": "server", "server": "meshpool-web"},
     {"id": "browser", "name": "Browser use", "desc": "Open pages, click, type and fill in forms for you.", "kind": "server", "server": "browser"},
@@ -292,7 +293,17 @@ def data_info() -> dict:
             pass
     rows = A.listing()
     code = sum(1 for r in rows if is_code_session(r))
-    return {"folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size,
+    from meshpool_harness import offline as OFF
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import modelcaps as MC
+    model = PV.configured_model()
+    web_on = False
+    try:
+        web_on = not OFF.global_off() and bool(_server_on("meshpool-web"))
+    except Exception:  # noqa: BLE001
+        pass
+    return {"model": model, "model_line": MC.maker_line(model), "web_search_on": web_on, "internet_off": OFF.global_off(),
+            "folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size,
             "keep_days": _int_setting("MH_KEEP_DAYS"), "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB")}
 
 

@@ -44,6 +44,14 @@ function listPop({anchor, groups, footer = [], placeholder = "Search", search = 
 async function loadCaps() { try { S.caps = (await api("/api/capabilities")).features; } catch (e) { S.caps = S.caps || []; } if (!S.cur) S.draft.plan = !!capOn("plan_first"); }   // Settings, Plan first: the next new chat starts with a plan
 async function loadConnectors() { try { S.connCache = (await api("/api/connectors")).connectors; } catch (e) { S.connCache = S.connCache || []; } }
 const capOn = id => (S.caps || []).find(f => f.id === id)?.on;
+const noNetNow = () => !!(S.cur ? S.cur.view?.no_internet : S.draft.noNet);
+async function toggleNoNet() {
+  const on = !noNetNow();
+  if (S.cur) { try { const v = await post(`/api/agent/${S.cur.id}/internet`, {off: on, since: 1e9}); S.cur.view.no_internet = on; S.cur.view.internet_off = v?.internet_off ?? on; } catch (e) { return toast(e.message); } }
+  else S.draft.noNet = on;
+  renderBar(); renderTop(); renderHero?.();
+  toast(on ? "No internet for this chat." : "The internet is on for this chat.");
+}
 function plusMenu(anchor) {
   const c = cfg(), h = harness(c.harness);
   const skills = (S.skills || []).filter(s => s.enabled).slice(0, 14).map(s => ({label: "$" + s.name, desc: clip(s.description || "", 60), fn: () => { const inp = $("#input"); inp.value = `$${s.name} ` + inp.value; inp.focus(); inp.dispatchEvent(new Event("input")); }}));
@@ -53,6 +61,7 @@ function plusMenu(anchor) {
     {label: "Plan first", icon: ICON.list, checked: !!c.plan, desc: "Write a plan and wait for your OK", fn: () => setPlan(!cfg().plan)},
     {label: "Memory", icon: ICON.brain, checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? "Memory is on for new chats" : "Memory is off for new chats"); } catch (e) { toast(e.message); } }},
     {label: "Style", icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
+    {label: "No internet for this chat", icon: ICON.lock, checked: noNetNow() ? true : undefined, desc: "No web search, web pages or online apps", fn: toggleNoNet},
     {sep: true},
     {label: "Skills", icon: ICON.skill, sub: skills.length ? skills : [{label: "No skills yet", fn: () => openSettings("skills")}]},
     {label: "Plugins", icon: ICON.plug, sub: [...conns, ...(conns.length ? [{sep: true}] : []), {label: "Manage plugins", icon: ICON.gear, fn: () => goPage("plugins")}]},

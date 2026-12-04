@@ -2022,6 +2022,7 @@ class Workspace:
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
+    net_off = None              # set by the agent: () -> True while the chat has the internet off (commands get no network)
     get_mode = None             # set by the agent: a callable that gives the chat's access mode (Full access skips the sandbox)
 
     def _proc(self, args, env, timeout_s, shell=False, encoding=None, cwd=None):
@@ -2214,7 +2215,7 @@ class Workspace:
                     if login and _C.packaged():
                         command = _login_path_prefix() + command
                     argv = [bash, "-lc" if login else "-c", command]
-                    r = self._proc(argv if office else _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline),
+                    r = self._proc(argv if office else _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline, no_net=bool(self.net_off and self.net_off())),
                                    env, timeout_s, cwd=cwd)
                 elif os.name == "nt":                            # no Git Bash: PowerShell, not cmd.exe
                     r = self._proc(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
@@ -2281,7 +2282,7 @@ class Workspace:
                 from meshpool_harness.core import sandbox as _SB
                 mode = self.get_mode() if self.get_mode else None
                 if not (_SB.requested(mode) and _SB.office_only(command, self.root)):    # as in _run
-                    args = _SB.wrap(args, self.root, mode=mode)
+                    args = _SB.wrap(args, self.root, mode=mode, no_net=bool(self.net_off and self.net_off()))
             else:
                 args = [bash, "-c", fix_nul_redirect(command)]
         elif os.name == "nt":

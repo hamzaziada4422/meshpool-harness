@@ -117,6 +117,47 @@ def display_name(model: str) -> str:
     return ""
 
 
+# Who makes a model, from its id, for the plain "where your messages go" line in Settings. First match wins. Only the
+# maker's name is stated: nothing here says where it is hosted or what it keeps.
+_MAKERS = (
+    (re.compile(r"^meshpool[-_ ]"), "meshpool chooses the model"),
+    (re.compile(r"^deepseek"), "DeepSeek"),
+    (re.compile(r"^claude"), "Anthropic"),
+    (re.compile(r"^(?:gpt|chatgpt)(?:[-_.\d]|$)|^o[134](?:[-_.\d]|$)"), "OpenAI"),
+    (re.compile(r"^(?:kimi|moonshot)"), "Moonshot AI"),
+    (re.compile(r"^(?:glm|chatglm)"), "Zhipu AI"),
+    (re.compile(r"^grok"), "xAI"),
+    (re.compile(r"^gemini"), "Google"),
+    (re.compile(r"^qwen"), "Alibaba"),
+    (re.compile(r"^llama"), "Meta"),
+    (re.compile(r"^(?:mistral|mixtral|codestral)"), "Mistral AI"),
+)
+
+
+def maker(model: str) -> str:
+    """The company that makes a model ("deepseek-v4.1-flash" -> "DeepSeek"), "meshpool chooses the model" for
+    meshpool's own fast, balanced and max choices, and "" for a model this table does not know."""
+    bare = _bare(model or "").strip().lower().rsplit("/", 1)[-1]
+    for rx, who in _MAKERS:
+        if rx.search(bare):
+            return who
+    return ""
+
+
+def maker_line(model: str, shown: str = "") -> str:
+    """"Your model: DeepSeek V4.1 Flash, made by DeepSeek". meshpool's own choices say "meshpool chooses the model";
+    a model the table does not know gets its name only."""
+    name = shown or display_name(model) or _bare(model or "").rsplit("/", 1)[-1]
+    who = maker(model)
+    if not name:
+        return ""
+    if not who:
+        return f"Your model: {name}"
+    if who == "meshpool chooses the model":
+        return f"Your model: {name}. meshpool chooses the model."
+    return f"Your model: {name}, made by {who}"
+
+
 def _host(base: str) -> str:
     try:
         return (urlparse(base or "").hostname or "").lower()

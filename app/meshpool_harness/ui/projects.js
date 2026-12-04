@@ -87,6 +87,7 @@
           <section class="card" id="pjBrief" aria-label="Project brief"></section>
           <section class="card" aria-label="Instructions"><div class="chd"><span class="ci">${ICON.pencil}</span><h3>Instructions</h3><button class="linkbtn" id="pjInsEdit">${d.instructions ? "Edit" : "Add"}</button></div>
             ${d.instructions ? `<p class="clamp">${esc(d.instructions)}</p>` : `<p class="muted">Tell meshpool how to work here: the tone, the format, what to avoid. Every chat in this project follows it.</p>`}</section>
+          <section class="card" aria-label="Internet"><label class="switchrow"><input type="checkbox" id="pjNoNet" ${d.no_internet ? "checked" : ""}> No internet in this project</label><p class="muted">New chats here never search the web or open web pages.</p></section>
           <section class="card" aria-label="Files"><div class="chd"><span class="ci">${ICON.book}</span><h3>Files</h3><span class="cnt">${d.knowledge.length || ""}</span><button class="linkbtn" id="pjAddFiles">Add files</button></div>
             <input type="file" id="pjFileIn" multiple hidden>
             ${d.knowledge.length ? `<ul class="klist">${d.knowledge.map(k => `<li><span class="ki">${ICON.file}</span><span class="kn" title="${esc(k.name)}">${esc(k.name)}<small>${fmtSize(k.size)}${k.readable ? "" : " · meshpool can’t read the text in this file"}</small></span><button class="iconbtn" data-kdel="${esc(k.name)}" data-tip="Remove" aria-label="Remove ${esc(k.name)}">${ICON.x}</button></li>`).join("")}</ul>`
@@ -124,6 +125,7 @@
       li.oncontextmenu = e => { e.preventDefault(); threadMenu(e, li.dataset.id); };
       li.onkeydown = e => { if (e.key === "Enter" && e.target === li) openThread(li.dataset.id); };
     });
+    $("#pjNoNet").onchange = async e => { try { await post(`/api/pj/${pid}`, {action: "update", no_internet: e.target.checked}); toast(e.target.checked ? "New chats in this project have no internet." : "New chats in this project can use the internet."); } catch (er) { e.target.checked = !e.target.checked; toast(er.message); } };
     $("#pjRename").onclick = () => renameProject(pid);
     $("#pjMore").onclick = e => projMenu(e, pid);
     $("#pjDesc").onclick = async () => {
