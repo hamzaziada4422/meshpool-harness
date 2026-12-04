@@ -192,7 +192,7 @@ def test_cap_hit_is_not_done_and_asks_the_user(tmp_path):
     assert out["done"] is False
     assert out["missing"][0]["slide"] == 2 and out["missing"][0]["figure"] == "$77M"
     assert TR.not_finished(out) == "Not finished: slide 2 needs a source for $77M"
-    assert "Which file and page" in TR.reply_sentence(out)
+    assert "leave those numbers out" in TR.reply_sentence(out)
     prov = json.loads((tmp_path / "e.provenance.json").read_text())
     assert prov["trace"]["done"] is False and prov["trace"]["untraced"][0]["figure"] == "$77M"
     rep = TR.read_report(p2)
@@ -213,7 +213,7 @@ def test_figure_the_user_asked_for_is_never_dropped(tmp_path):
     assert calls == []                                        # not rewritten, not scrubbed
     assert out["done"] is False and out["missing"][0]["requested"] is True
     assert "$77M" in json.dumps(slides)
-    assert "You asked for it" in TR.reply_sentence(out)
+    assert "You asked for" in TR.reply_sentence(out)
 
 
 def test_research_traces_a_figure_to_a_page(tmp_path):
@@ -283,6 +283,129 @@ def test_wrong_equity_range_and_invented_target_are_fixed_before_done(tmp_path):
     from pptx import Presentation
     text = " ".join(sh.text_frame.text for sl in Presentation(str(p)).slides for sh in sl.shapes if sh.has_text_frame)
     assert "$650m" not in text and "$336m" not in text
+
+
+# ---------------------------------------------------------------- one value for one quantity (live banking deck)
+GUIDE_BRIEF = ("Authorise a sale process for Meridian Asset Management and set the price guide at $1.1B to $1.3B. "
+               "Methods put it at $1,050M to $1,420M. Vietnam 210, Thailand 340.\n")
+
+
+def _guide_deck(title_guide, summary_guide, chart_guide, last_guide, tmp):
+    slides = [
+        {"archetype": "cover", "title": f"Selling Meridian Asset Management: set the price guide at {title_guide}",
+         "subtitle": "Board paper"},
+        {"archetype": "bar_takeaway", "title": f"Sell at {summary_guide}", "subtitle": "Retail sales, USD million",
+         "chart": {"kind": "bar", "categories": ["Thailand", "Vietnam"],
+                   "series": [{"name": "2025", "values": [340, 210], "prov": ["F1"]}], "unit": "$M", "decimals": 0},
+         "takeaway": {"text": f"The guide is {chart_guide}", "prov": ["F1"]},
+         "bullets": [{"text": "Methods put it at $1,050M to $1,420M", "prov": ["F1"]},
+                     {"text": f"Approve the process and a guide of {last_guide}", "prov": ["F1"]}],
+         "source": {"text": "Meridian valuation", "prov": ["F1"]}},
+    ]
+    p = tmp / "g.pptx"
+    _draw(slides, p)
+    return p, slides
+
+
+def test_same_price_guide_with_different_values_is_a_conflict(tmp_path):
+    p, slides = _guide_deck("$1.18B to $1.35B", "$1.1B to $1.3B", "$1,100M to $1,300M", "$1.12B to $1.24B", tmp_path)
+    rep = _scan(p, brief=GUIDE_BRIEF)
+    got = {(c["slide"], c["raw"]): c["expected"] for c in rep["conflicts"]}
+    assert got[(1, "$1.18B to $1.35B")] == "$1.1B to $1.3B"          # the traced value (the request's), not the title's
+    assert got[(2, "$1.12B to $1.24B")] == "$1.1B to $1.3B"
+    assert not any(raw in ("$1,100M to $1,300M", "$1.1B to $1.3B") for _, raw in got)     # scale aware: the same value
+    assert not any("1,050M" in raw for _, raw in got)               # the methods' range is another quantity
+
+
+def test_conflicts_are_repaired_to_the_traced_value_and_the_deck_is_done(tmp_path):
+    p, slides = _guide_deck("$1.18B to $1.35B", "$1.1B to $1.3B", "$1,100M to $1,300M", "$1.12B to $1.24B", tmp_path)
+    out = TR.complete(p, brief=GUIDE_BRIEF, facts=[], rules=RULES, slides=slides, redraw=lambda: _draw(slides, p),
+                      revise=lambda asks: set())
+    assert out["before"] >= 2 and out["done"] and out["missing"] == []
+    from pptx import Presentation
+    text = " ".join(sh.text_frame.text for sl in Presentation(str(p)).slides for sh in sl.shapes if sh.has_text_frame)
+    assert "$1.18B" not in text and "$1.12B" not in text and "$1.1B to $1.3B" in text
+
+
+def test_a_sourced_narrowing_is_allowed_an_unsourced_one_is_not(tmp_path):
+    brief = GUIDE_BRIEF + "After the first round we narrow to $1.16B to $1.27B.\n"
+    p, slides = _guide_deck("$1.1B to $1.3B", "$1.1B to $1.3B", "$1.1B to $1.3B", "$1.1B to $1.3B", tmp_path)
+    slides[1]["bullets"][1]["text"] = "After round one we narrow to $1.16B to $1.27B"
+    _draw(slides, p)
+    assert _scan(p, brief=brief)["conflicts"] == []
+    assert _scan(p, brief=GUIDE_BRIEF)["conflicts"] != []              # nothing gives the narrower range
+
+
+# ---------------------------------------------------------------- a labelled invented figure is still invented
+def _callout_deck(tmp):
+    ch = {"kind": "bar", "categories": ["Thailand", "Vietnam"],
+          "series": [{"name": "2025 retail sales", "values": [340, 210], "prov": ["F1"]}], "unit": "$M", "decimals": 0,
+          "callout": {"text": "Illustrative: about $9.5M upside", "category": "Vietnam"}}
+    slides = _slides("Vietnam is $210M", chart=ch)
+    slides[1]["footnotes"] = ["Illustrative figures, not from a file you gave or a cited source"]
+    p = tmp / "c.pptx"
+    _draw(slides, p)
+    return p, slides
+
+
+def test_illustrative_label_does_not_trace_a_figure_the_user_did_not_ask_for(tmp_path):
+    p, slides = _callout_deck(tmp_path)
+    brief = "Deck for Alderbrook Foods. Vietnam 210, Thailand 340.\n"
+    rep = _scan(p, brief=brief)
+    assert "$9.5M" in _raws(rep) and rep["needs_label"] == []            # the slide's own label is not a source
+
+    def revise(asks):
+        slides[1]["chart"].pop("callout")
+        return set(asks)
+    out = TR.complete(p, brief=brief, facts=[], rules=RULES, slides=slides, redraw=lambda: _draw(slides, p),
+                      revise=revise)
+    assert out["done"] and out["before"] == 1
+    assert "$9.5M" not in _raws(_scan(p, brief=brief))
+
+
+def test_callout_figure_is_traced_as_illustrative_only_when_the_user_asked(tmp_path):
+    p, _ = _callout_deck(tmp_path)
+    rep = _scan(p, brief="Deck for Alderbrook Foods with illustrative numbers. Vietnam 210, Thailand 340.\n")
+    assert "$9.5M" not in _raws(rep)
+    assert {f["source"]["kind"] for f in rep["slides"][2] if f["raw"] == "$9.5M"} == {"illustrative"}
+
+
+# ---------------------------------------------------------------- names no source gives (naira)
+def _naira_deck(tmp):
+    slides = _slides("Vietnam is $210M", ["Rivals, regulators and a volatile naira add execution risk"])
+    p = tmp / "n.pptx"
+    _draw(slides, p)
+    return p, slides
+
+
+def test_a_currency_no_source_mentions_is_untraced_and_repaired(tmp_path):
+    p, slides = _naira_deck(tmp_path)
+    brief = "Board deck for Meridian Asset Management. Vietnam 210, Thailand 340.\n"
+    rep = _scan(p, brief=brief)
+    assert [f["raw"] for f in rep["untraced"] if f["u"] == "name"] == ["naira"]
+
+    def revise(asks):
+        slides[1]["bullets"] = [{"text": "Rivals and regulators add execution risk", "prov": ["F1"]}]
+        return set(asks)
+    out = TR.complete(p, brief=brief, facts=[], rules=RULES, slides=slides, redraw=lambda: _draw(slides, p),
+                      revise=revise)
+    assert out["done"] and out["before"] == 1
+    assert _scan(p, brief=brief)["untraced"] == []
+
+
+def test_the_currency_is_fine_when_the_sources_name_its_country_or_it(tmp_path):
+    p, _ = _naira_deck(tmp_path)
+    for brief in ("Deck for MAM, exposed to Nigeria. Vietnam 210, Thailand 340.\n",
+                  "Deck for MAM. Naira weakness is a risk. Vietnam 210, Thailand 340.\n"):
+        assert [f for f in _scan(p, brief=brief)["untraced"] if f["u"] == "name"] == []
+
+
+def test_regulators_countries_and_companies_are_checked_too(tmp_path):
+    slides = _slides("Vietnam is $210M", ["The FCA and the Brazilian regulator review Acme Capital Partners"])
+    p = tmp_path / "r.pptx"
+    _draw(slides, p)
+    rep = _scan(p, brief="Deck for Meridian Asset Management. Vietnam 210, Thailand 340.\n")
+    assert {f["raw"] for f in rep["untraced"] if f["u"] == "name"} == {"FCA", "Brazil", "Acme Capital Partners"}
 
 
 # ---------------------------------------------------------------- the fixture decks
