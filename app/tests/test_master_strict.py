@@ -319,3 +319,16 @@ def test_render_without_strict_keeps_the_usual_path(tmp_path):
     out = tmp_path / "usual.pptx"
     res = render([{"id": "s1", "node": "0", "archetype": "cover", "title": "A usual deck", "subtitle": "x", "date": "today"}], str(out), fix_labels=False)
     assert res["slides"] == 1 and not MK.is_strict_deck(str(out))
+
+
+def test_agent_is_told_the_company_template_is_set_up(tmp_path, monkeypatch):
+    """A request for "our template" goes to make_deck, not to a search of the disk (live run, deepseek)."""
+    from engines.forge import brand as BRAND
+    from meshpool_harness.agent.core import Agent
+    monkeypatch.setattr(BRAND, "active", lambda: {"name": "Harbor Ridge Capital", "template_mode": "master",
+                                                  "template": "x.potx", "rules_text": "rules"})
+    note = Agent._company_look_note()
+    assert "Harbor Ridge Capital" in note and "house rules" in note and "make_deck" in note
+    assert "Do not look for template files" in note
+    monkeypatch.setattr(BRAND, "active", lambda: None)
+    assert Agent._company_look_note() == ""

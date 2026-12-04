@@ -3970,6 +3970,8 @@ class Agent:
             text += ("\n\nThe internet is off for this chat. You have no web search, no page reading from a link, no "
                      "browser and no online apps. If a task needs them, say so in one plain sentence and work from "
                      "what the user gave you and from your own knowledge, marking what may be out of date.")
+        if self.profile != "code":
+            text += self._company_look_note()
         if stable:
             text += "\n" + env_block                    # after the shared rules, before the per-project parts
         from meshpool_harness.agent import extras as EX
@@ -4188,6 +4190,27 @@ class Agent:
         if mode in ("0", "off", "false", "no") or self.plan or getattr(self, "_delegate_depth", 0) > 0:
             return False
         return mode == "always" or bool(getattr(self, "capability_on", False))
+
+    @staticmethod
+    def _company_look_note() -> str:
+        """The company look the user set up in Settings (engines/forge/brand.py), so a request for "our template" or
+        "our house style" goes straight to the deck tools instead of a search of the disk for template files."""
+        try:
+            from engines.forge import brand as BRAND
+            prof = BRAND.active()
+        except Exception:  # noqa: BLE001
+            return ""
+        if not prof:
+            return ""
+        name = str(prof.get("name") or "the user's company").strip()[:80]
+        own = prof.get("template_mode") == "master" and prof.get("template")
+        rules = " and its house rules" if prof.get("rules_text") else ""
+        what = f"their own slide template{rules}" if own else "its colours, fonts and logo"
+        return (f"\n\nThe user's company look is set up in meshpool: {name}, with {what}. make_deck, add_slides and "
+                "office_task use it on their own for every new deck: when the user says our template, our house style "
+                "or our look, call make_deck as usual. Do not look for template files on the computer, do not pass a "
+                "template path, and never build slides yourself to apply it. Only a deck the user asks to make in "
+                "another look (\"without our template\") goes without it.")
 
     def _net_off(self) -> bool:
         """The internet is off for this chat: its own switch, its project's, or "Use the internet" off in Settings."""
