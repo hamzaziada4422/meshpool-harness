@@ -103,7 +103,7 @@
       ${ps.length ? `<div class="co-top"><select id="coSel" aria-label="Company">${ps.map(x => `<option value="${esc(x.id)}" ${x.id === CO.sel ? "selected" : ""}>${esc(x.name || "Unnamed company")}${x.id === D.active ? " (used for new decks)" : ""}</option>`).join("")}</select>
         <label class="switchrow" style="margin:0"><input type="checkbox" id="coActive" ${p && p.id === D.active ? "checked" : ""}> Use for new decks</label>
         <span style="flex:1"></span><button class="btn danger" id="coDel">Delete</button></div>` : ""}
-      <div class="co-drop" id="coDrop" role="button" tabindex="0"><b>${ps.length ? "Add another company from its decks" : "Learn your look from your decks"}</b><br>Drop 1 to 5 PowerPoint files here (.pptx or .potx), or click to choose them.<input type="file" id="coFiles" accept=".pptx,.potx,.pptm" multiple hidden></div>
+      <div class="co-drop" id="coDrop" role="button" tabindex="0"><b>${ps.length ? "Add another company from its decks" : "Learn your look from your decks"}</b><br>Drop 1 to 5 PowerPoint files here (.pptx or .potx), or click to choose them. You can add your house rules too (.docx, .md or .txt).<input type="file" id="coFiles" accept=".pptx,.potx,.pptm,.docx,.md,.txt" multiple hidden></div>
       <div class="res" id="coLearnRes"></div>
       ${p ? `
       ${(p.sources || []).length ? `<p class="co-note">Learned from ${p.sources.map(s => `${esc(s.file)} (${s.slides} slides)`).join(", ")}.</p>` : ""}
@@ -141,9 +141,10 @@
     });
     const drop = $("#coDrop", b), inp = $("#coFiles", b);
     const learn = async files => {
-      files = [...files].filter(f => /\.(pptx|potx|pptm)$/i.test(f.name)).slice(0, 5);
-      if (!files.length) { RES("coLearnRes").className = "res bad"; RES("coLearnRes").textContent = "Choose PowerPoint files (.pptx or .potx)."; return; }
-      RES("coLearnRes").className = "res"; RES("coLearnRes").textContent = `Reading ${files.length} deck${files.length > 1 ? "s" : ""}…`;
+      const all = [...files], decks = all.filter(f => /\.(pptx|potx|pptm)$/i.test(f.name)).slice(0, 5);
+      files = decks.concat(all.filter(f => /\.(docx|md|txt)$/i.test(f.name)).slice(0, 2));
+      if (!decks.length) { RES("coLearnRes").className = "res bad"; RES("coLearnRes").textContent = "Choose PowerPoint files (.pptx or .potx)."; return; }
+      RES("coLearnRes").className = "res"; RES("coLearnRes").textContent = `Reading ${decks.length} deck${decks.length > 1 ? "s" : ""}${files.length > decks.length ? " and your rules" : ""}…`;
       try {
         const paths = await uploadAll(files);
         const r = await post("/api/company/learn", {paths});
