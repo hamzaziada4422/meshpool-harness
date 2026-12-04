@@ -136,7 +136,7 @@ def _result(page, extra=None, cid="t-deck6"):
 def test_the_result_card_has_slides_buttons_and_one_plain_check_line(page):  # noqa: F811
     got = _result(page)
     assert got["head"] == "SME lending" and got["count"] == "9 slides", got
-    assert got["btns"][0] == "Open" and len(got["btns"]) == 2, got
+    assert got["btns"][0] == "Open" and len(got["btns"]) == 3, got      # Open, Download, Show in folder
     assert got["thumbs"] == 6 and got["loaded"] and got["more"] == "+3 more", got
     assert got["chk"] == "All 9 slides checked." and got["ok"], got
     assert got["n"] == 1
@@ -181,24 +181,21 @@ def _open_pages_preview(page):
 def test_other_ways_to_show_this_is_hidden_without_data_and_offers_two_with_it(page):  # noqa: F811
     _result(page, {"alternatives": {}}, "t-deck12")
     _open_pages_preview(page)
-    assert page.evaluate("document.querySelector('#pvAlts').hidden") is True
+    page.wait_for_selector(".dv-s")
+    assert page.evaluate("document.querySelectorAll('.dv-b[data-a=alt]').length") == 0
     _result(page, {"alternatives": ALTS}, "t-deck13")
     _open_pages_preview(page)
-    assert page.evaluate("document.querySelector('#pvAlts').hidden") is False        # the deck has some: the bar stays
-    assert page.evaluate("document.querySelectorAll('#pvAlts button').length") == 0   # slide 1 has none: empty, same height
-    page.evaluate("pvGo(2)")                                                          # slide 3
-    labs = page.evaluate("[...document.querySelectorAll('#pvAlts button')].map(b => b.textContent)")
-    assert labs == ["A waterfall", "A bar chart"], labs                              # at most two
-    assert page.evaluate("document.querySelector('#pvAlts .pv-alt-l').textContent") == "Other ways to show this"
-    _shot(page, "7-preview-alternatives")
-    sent = []
+    page.wait_for_selector(".dv-s")
+    assert page.evaluate("[...document.querySelectorAll('.dv-b[data-a=alt]')].map(b => b.closest('.dv-s').dataset.i)") == ["2"]   # only slide 3
     page.evaluate("""() => { window.__sent = ''; sendNow = async () => { window.__sent = document.querySelector('#input').value; }; }""")
-    page.click("#pvAlts button:nth-of-type(2)")
+    page.click(".dv-b[data-a=alt]")
+    labs = page.evaluate("[...document.querySelectorAll('.dv-s[data-i=\"2\"] .dv-alt')].map(b => b.textContent)")
+    assert labs == ["A waterfall", "A bar chart"], labs                              # at most two
+    _shot(page, "7-preview-alternatives")
+    page.click(".dv-alt:nth-of-type(2)")
     msg = page.evaluate("window.__sent")
     assert msg == "On slide 3, show this as a bar chart instead.", msg
-    page.evaluate("pvGo(0)")
-    assert page.evaluate("document.querySelectorAll('#pvAlts button').length") == 0
-    assert sent == [] and page.errors == [], page.errors
+    assert page.errors == [], page.errors
 
 
 def test_the_request_the_choice_sends_is_a_deck_revision():

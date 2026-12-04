@@ -25,6 +25,7 @@ from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE
 from engines.forge.render import _PERIOD, ARCHETYPES, render  # noqa: E402
 from engines.forge.common import SCALE as _SCALE, numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
+from engines.forge import vizgraph as VG  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
 from meshpool_harness.providers import configured_model  # noqa: E402
@@ -1309,7 +1310,8 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
         olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use]
         ns = {int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= len(slides)}
         for v in olds:
-            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])")
+            tail = use[len(v):] if use.startswith(v) else ""      # "52" -> "52%": not again where it already reads 52%
+            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])" + (f"(?!{re.escape(tail)})" if tail else ""))
 
             def sub(node):
                 if isinstance(node, str):
@@ -1592,6 +1594,8 @@ NO_VARIETY = {"cover", "section_divider", "agenda", "executive_summary", "closin
 def _form(s: dict) -> str:
     """The slide's visual form, for variety: its archetype, with a grid of only words counted as text-led."""
     a = s.get("archetype") or ""
+    if a in ("bar_takeaway", "column_trend", "line_trend", "stacked_composition", "waterfall_bridge") and VG.enabled():
+        return "chart_panel"                      # one composition whatever the kind: the chart beside its takeaway
     if a == "grid":
         kinds = sorted({p.get("type") for p in s.get("parts") or [] if isinstance(p, dict)})
         return "argument_only" if kinds and set(kinds) <= {"text", "callout", "quote"} else "grid:" + "+".join(kinds)
@@ -2251,10 +2255,11 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
     # ---- stage 2: storyline (ghost deck)
+    viz_cons = VG.constraints_for(template, strict, brief, house_rules)   # what a company master or the brief rules out
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
 before any slide exists. Return JSON: {{"governing_thought": str, "structure": "SCR",
 "slides": [{{"node": "1.1", "section": str, "section_no": "1", "section_icon": "one-word meaning", "title": str,
-"archetype": str, "visual": str, "evidence": [fact ids], "needs": "what the slide must show"}}]}}.
+"archetype": str, "visual": str, "intent": str, "evidence": [fact ids], "needs": "what the slide must show"}}]}}.
 Section names are 2-5 plain words in sentence case ("Where the market is going"); they label the agenda. Do NOT
 plan an agenda slide: the engine adds it from your sections. The executive summary has one point per section, in the
 same order: the section numbers on the later slides refer back to its numbered points (the BCG tracker).
@@ -2262,6 +2267,7 @@ Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closi
 {STORY[density]}
 {CONSULTING}
 {VISUALS}
+{VG.menu(viz_cons)}
 {layout_catalogue()}
 Each slide must have the evidence its point needs. Plan ONLY slides whose evidence
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
@@ -2403,6 +2409,15 @@ supports it. Choose varied archetypes that prove each title.
         (out / "storyline.json").write_text(json.dumps(story, indent=1))
     if agenda:
         plan = add_agenda(plan)
+    viz_by_node: dict = {}
+    if not start and not insert and VG.enabled():   # the deck's visual plan: a form, a chart kind and annotations per slide, by
+        try:                                # intent and rhythm, with two other ways to show each (engines/forge/vizgraph.py)
+            VG.assign(plan, facts, viz_cons, brief)
+            viz_by_node = {str(x.get("node")): x["_viz"] for x in plan if isinstance(x.get("_viz"), dict)}
+            (out / "viz_plan.json").write_text(json.dumps([{"node": x.get("node"), "title": x.get("title"),
+                                                            **x.get("_viz", {})} for x in plan], indent=1))
+        except Exception as _vx:  # noqa: BLE001 - the plan as the storyline made it
+            swallowed(_vx, "forge.build.viz_assign")
     nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
 
     sizing_txt = ""
@@ -2444,8 +2459,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{help_}{spec_txt}""", "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
-                + f"\n\nThis slide: {json.dumps(x)}\n\nFacts (cite by id):\n"
+{help_}{spec_txt}{VG.spec_text(x)}""", "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
+                + f"\n\nThis slide: {json.dumps({k_: v_ for k_, v_ in x.items() if k_ != '_viz'})}\n\nFacts (cite by id):\n"
                 + "\n".join(f"{f['id']}: {f['text']}" for f in rel) + sizing_txt, f"{task_id}-c{x.get('node')}", 6000)
         except Exception as e:
             # the model's error is for the log and the chat, never for the user's file (a live deck carried
@@ -2475,6 +2490,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             content = {"slides": list(ex.map(one_as_planned, plan))}
         calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
+    for s_ in slides:                                          # the planned annotations the data allows (a growth arrow)
+        if viz_by_node.get(str(s_.get("node"))):
+            try:
+                VG.apply_to_slide(s_, viz_by_node[str(s_.get("node"))])
+            except Exception as _vx:  # noqa: BLE001
+                swallowed(_vx, "forge.build.viz_apply")
     if not start:                                              # TAM, SAM, SOM as nested circles unless the request
         from engines.forge.diagrams.sizing import set_form     # asks for bars (a live build drew plain bars)
         for s_ in slides:
@@ -2610,7 +2631,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
-        if not GR.has_sources(brief):         # no source file: a figure nothing gives is labelled illustrative
+        from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
+        if not GR.has_sources(brief) and _TRI.asked_illustrative(GR.request_of(brief)):
             try:
                 illus_some.clear()
                 illustrative[:] = GR.label_unsourced(slides, GR.sources(brief, facts), GR.request_of(brief), _today(),
@@ -2716,6 +2738,9 @@ choice or the number of items; never layout. Keep node and keep the point of the
             n, ask = item
             s = slides[n - 1]
             keep = s.get("archetype")
+            alt = VG.alt_from_ask(s, ask)                    # "show this as <label>": one of the slide's other ways
+            if alt:
+                ask = ask + "\n" + VG.alt_spec_text(alt)
             try:
                 return n, _call(client, MODEL, f"""Revise this one consulting slide as the user asks.
 Keep its archetype ({keep}): the same layout family, drawn by the same renderer, unless the user names another form
@@ -2738,7 +2763,7 @@ slide JSON.
             calls += 1
             # another form asked for ("as a bar chart", "turn it into a table", "use circles instead"), not the
             # diagram named by what the user calls it ("make the funnel look better")
-            named = re.search(r"(?i)\b(?:as|into|use|using|switch to|change (?:it |this )?to|make it|redraw it as|"
+            named = VG.alt_from_ask(slides[n - 1], ask) or re.search(r"(?i)\b(?:as|into|use|using|switch to|change (?:it |this )?to|make it|redraw it as|"
                               r"show it as|instead of the)\s+(?:a |an |the )?(?:\w+ ){0,2}?(?:chart|table|bars?|"
                               r"columns?|funnel|pyramid|circles?|venn|matrix|timeline|process|steps|waterfall|map|"
                               r"grid|cards?|quadrants?)\b|\binstead\b", ask)
@@ -2751,6 +2776,12 @@ slide JSON.
                 for k in ("node", "section", "section_icon"):
                     if slides[n - 1].get(k) and not got.get(k):
                         got[k] = slides[n - 1][k]
+                if VG.alt_from_ask(slides[n - 1], asks[n]):  # the picked way becomes the slide's form; the old one is an alternative
+                    got.pop("alternatives", None)
+                else:
+                    for k in ("_viz", "alternatives"):
+                        if slides[n - 1].get(k) and not got.get(k):
+                            got[k] = slides[n - 1][k]
                 from engines.forge.diagrams.sizing import set_form   # "make the funnel look better" on a sizing
                 set_form(got, ask, keep=True)                         # slide: circles; "as bars": bars
                 slides[n - 1] = got
@@ -2806,6 +2837,28 @@ slide JSON.
             fails = collect(r, res)
             rounds.append({"round": f"dedupe={cut}", "rules": res["rules"],
                            "content_failures": sum(len(v) for v in fails.values())})
+
+    # layout repair (V3): the rule checks above send only content failures back to the writer. What the drawn page
+    # shows wrong (a line through a label, text that hardly stands out, a label cut off) is the renderer's to fix:
+    # engines/forge/relayout.py moves labels, flips a label colour, tries the other composition or the slide's next
+    # alternative, keeps a step only when the slide has fewer findings, and names any slide it could not lay out
+    layout_left: dict[int, list[str]] = {}
+    layout_report = None
+    if os.environ.get("MH_RELAYOUT", "1") != "0" and (rules.get("relayout") or {}).get("enabled", True):
+        try:
+            from engines.forge import relayout as RL
+            _stage("moving labels and lines that overlap")
+            draw_l = RL.with_drops(draw, slides, str(pptx), is_fixed)   # a promised list item not drawn counts too
+            layout_report = RL.repair(slides, draw_l, skip=is_fixed, max_rounds=int((rules.get("relayout") or {}).get(
+                "max_rounds", RL.MAX_ROUNDS)), first=draw_l())
+            r, res = draw()
+            fails = collect(r, res)
+            rounds.append({"round": "layout", "rules": res["rules"], "layout_findings": layout_report["after"],
+                           "content_failures": sum(len(v) for v in fails.values())})
+            for n_, msg_ in layout_report["unresolved"].items():
+                layout_left.setdefault(n_, []).append(msg_)
+        except Exception as _swx:  # noqa: BLE001 - a re-layout that cannot run changes nothing
+            swallowed(_swx, "forge.build.layout_repair")
 
     # the review panel: the senior partner and the MD read the rendered pages; every issue goes to the step that can
     # fix it (content and data -> the writer, layout -> a re-layout or an archetype instruction, storyline -> a re-plan
@@ -3046,16 +3099,53 @@ slide JSON.
                 calls += 1
         for n, msgs in RV.as_failures(rv, severities=("high",)).items():   # what is still high goes to the notes
             fails.setdefault(n, []).extend(m for m in msgs if m not in fails.get(n, []))
+        for n, msgs in RV.as_failures(rv, severities=("high", "medium"), scopes=("layout",)).items():
+            layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))   # kept, not dropped
         (out / "review.json").write_text(json.dumps(reviews, indent=1, default=str))
+    from engines.forge import trace as TR                    # every figure traces to a source, or the deck is not done
+
+    def trace_research(qs_):
+        got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
+                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace")
+        research_log.append(dict(got, step="figure tracing"))
+        return got["facts"]
+    r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules, draw=draw,
+                                        revise=user_revise, research_fn=trace_research, rs_ok=rs_ok)
+    if trace_rep and not trace_rep.get("done", True):
+        fails = {n: list(v) for n, v in fails.items()}
+        for x in trace_rep["missing"]:
+            fails.setdefault(x["slide"], []).append(f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    if _review_on(client, rules):                           # the layout-only look at the final pages (contact sheets)
+        try:
+            from engines.forge import review as RV
+            _stage("looking at how the slides are laid out")
+            lr = RV.layout_review(str(pptx), client=client, out_dir=str(out / ".layout"), task_id=f"{task_id}-layout")
+            calls += max(1, len(lr.get("slides") or {}) // 4)
+            (out / "layout_look.json").write_text(json.dumps(lr, indent=1, default=str))
+            for n, msgs in RV.layout_notes(lr).items():
+                layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))
+        except Exception as _swx:  # noqa: BLE001 - the look is a hint; its failure never stops a deck
+            swallowed(_swx, "forge.build.layout_look")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
-    left = fails
+    left = {n: list(v) for n, v in fails.items()}
+    for n, msgs in layout_left.items():                     # what the re-layout and the look could not clear
+        left.setdefault(n, []).extend(m for m in msgs if m not in left.get(n, []))
     open_review = critics.review_notes(panel_final, len(slides)) if panel_final else {}
     if left or open_review:
         from engines.forge.notes import QA_KEY
         for n, msgs in list(left.items()) + list(open_review.items()):
             if 0 < n <= len(slides):
                 slides[n - 1][QA_KEY] = list(dict.fromkeys(list(slides[n - 1].get(QA_KEY) or []) + list(msgs)))
+    try:       # the visual plan stays with each slide (its alternatives are the "other ways to show this"), and the graph learns
+        for s_ in slides:
+            v_ = viz_by_node.get(str(s_.get("node")))
+            if v_ and s_.get("archetype") != "agenda":
+                s_["_viz"] = dict(v_, pattern_drawn=VG.pattern_of(s_))
+                s_["alternatives"] = VG.alternatives_for_ui(v_)    # "other ways to show this" in the deck screen
+        VG.learn_from_build(task_id, slides, res, reviews, rounds, left, (r or {}).get("drawn_kinds"))
+    except Exception as _vx:  # noqa: BLE001 - learning never fails a build
+        swallowed(_vx, "forge.build.viz_record")
     (out / "slides.json").write_text(json.dumps(slides, indent=1))
     (out / "facts.json").write_text(json.dumps(facts + [f for v in verify_calcs(slides, facts, rules)[0].values()
                                                          for f in v], indent=1))
@@ -3079,7 +3169,7 @@ slide JSON.
     from .validate_pptx import unchecked_list as _unchecked_list
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
-            "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel,
+            "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

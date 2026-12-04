@@ -2,8 +2,8 @@
 market figures from a "Market Research Report 2034" the user never gave, and the reply said "I made none up".
 
 With no file to take figures from, a figure that neither the request nor a cited web source nor a verified calc gives
-is labelled illustrative on its slide, a source line naming a document nobody gave is not kept, the engine's answer
-names those slides, and a reply that still says none were made up is corrected. Driven with a scripted plan (no model
+is traced or taken out (labelled illustrative only when the user asked for that), a source line naming a
+document nobody gave is not kept, and the answer agrees with the deck. A reply that says none were made up is corrected. Driven with a scripted plan (no model
 is called) through the real slides engine; the built file is read with python-pptx."""
 from __future__ import annotations
 
@@ -93,19 +93,43 @@ def deck(tmp_path_factory):
     return {"res": res, "slides": slides, "pptx": pptx}
 
 
-def test_figures_nobody_gave_are_labelled_illustrative_and_the_made_up_report_is_gone(deck):
+def test_figures_nobody_gave_are_taken_out_and_the_made_up_report_is_gone(deck):
+    """The user did not ask for illustrative numbers: nothing is labelled illustrative. Each figure is traced or taken
+    out, the source line naming a report nobody gave comes off, and the deck and the answer agree."""
     slides = deck["slides"]
     assert len(slides) == 5
     assert not any(FAKE_SOURCE in t or "2034" in t and "Report" in t for t in slides), slides
-    for n in (2, 3, 4):                                      # the slides that carry the invented figures
-        assert re.search(r"(?i)illustrative figures", slides[n - 1]), (n, slides[n - 1][-400:])
-    assert not re.search(r"(?i)illustrative", slides[0]) and not re.search(r"(?i)illustrative", slides[4])
+    assert not any(re.search(r"(?i)illustrative", t) for t in slides), slides
+    joined = " ".join(slides)
+    for gone in ("62%", "28%", "+57.0%", "17.8"):
+        assert gone not in joined, (gone, joined[-500:])
 
 
-def test_the_engines_answer_names_the_slides_and_forbids_the_claim(deck):
+def test_the_engines_answer_matches_the_deck(deck):
     a = deck["res"]["answer"]
-    assert "slides 2, 3, 4 are illustrative" in a and "never say the figures are real or that none were made up" in a
-    assert "Every figure on the slides is from" not in a
+    assert "illustrative" not in a.lower() and "Not finished" not in a
+    assert "I took the rest out" not in a
+    assert deck["res"]["ok"] is True
+
+
+def test_the_unfinished_reply_is_short_and_plain():
+    from engines.forge import trace as TR
+    rep = {"done": False, "researched": False, "missing": [
+        {"slide": 3, "figure": "+57.0%", "context": "CAGR +57.0%", "requested": False},
+        {"slide": 4, "figure": "62%", "context": "62%", "requested": False}]}
+    s = TR.reply_sentence(rep)
+    assert s.strip() == ("Slides 3 and 4 need numbers I could not find in your files. Do you have a report or file I "
+                         "should use, or should I leave those numbers out?")
+    for bad in ("qa.json", "LibreOffice", "P13", "check"):
+        assert bad not in s
+    asked = dict(rep, missing=[dict(rep["missing"][1], requested=True)])
+    assert "You asked for 62% on slide 4" in TR.reply_sentence(asked)
+
+
+def test_the_illustrative_label_is_used_only_when_the_user_asked_for_it():
+    from engines.forge import trace as TR
+    assert not TR.asked_illustrative(BRIEF)
+    assert TR.asked_illustrative("Make a deck with illustrative numbers.")
 
 
 def test_label_unsourced_keeps_what_the_request_or_a_cited_page_gives():
@@ -127,7 +151,7 @@ def test_a_deck_from_the_users_file_is_not_labelled():
     labelled away."""
     from engines.forge import build as B
     src = open(B.__file__, encoding="utf-8").read()
-    assert "if not GR.has_sources(brief):" in src.split("def tidy():", 1)[1].split("def draw():", 1)[0]
+    assert "GR.has_sources(brief) and _TRI.asked_illustrative(" in src.split("def tidy():", 1)[1].split("def draw():", 1)[0]
     assert GR.has_sources("deck\n--- report.pdf ---\ntext") and GR.has_sources("deck\n\nFacts\n- F1: 47%")
     assert not GR.has_sources("Make a 5-slide deck about X.")
 

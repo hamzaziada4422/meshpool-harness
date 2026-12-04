@@ -869,7 +869,8 @@ def plain_rules(codes: list[str]) -> str:
             "P28": "The requested brand is applied", "P29": "No number the sources do not support",
             "P30": "Source lines are complete", "P31": "Nothing is crowded", "P32": "The cover is filled",
             "P33": "Text is legible against its background", "P34": "Market sizes add up",
-            "P35": "Title shares are supported", "P36": "Arithmetic in the text is right"}
+            "P35": "Title shares are supported", "P36": "Arithmetic in the text is right",
+            "P37": "Labels, lines and markers sit clear of text"}
     names = [RULE_NAMES.get(c) or more.get(c, c) for c in codes]
     return "; ".join(n[0].lower() + n[1:] for n in names) or "none"
 
@@ -1131,6 +1132,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += figures_sentence(res)
+    from engines.forge import trace as TR
+    answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question
     answer += design_sentence(res.get("design"))
     answer += panel_sentence(res.get("panel"))
     if built_model:                                            # the Excel model behind the numbers, delivered too
@@ -1167,7 +1170,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         answer += f" ({rv['note']}.)" if rv.get("score") is not None else f" {rv['note'][0].upper()}{rv['note'][1:]}."
     if res.get("content_failed"):                              # said in the chat; never written into the file
         answer += " Not written: " + "; ".join(res["content_failed"]) + "."
-    return {"ok": Path(pptx).exists(), "answer": answer,
+    return {"ok": Path(pptx).exists() and bool((res.get("trace") or {}).get("done", True)), "answer": answer,
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None}
 

@@ -462,7 +462,7 @@ class Grid:
                     tw = _txt_w(self.total_text(j), self.lsize, True) + 0.06
                     du, dv = self.text_du_dv(tw, self.lh)
                     tv = self.top_v(j)
-                    out.append((self.u(j) - du / 2, self.u(j) + du / 2, tv + 0.02, tv + 0.06 + dv, "total"))
+                    out.append((self.u(j) - du / 2, self.u(j) + du / 2, tv + _tg(self), tv + _tg(self) + 0.04 + dv, "total"))
                 continue
             for i, val in enumerate(col):
                 if val is None:
@@ -600,7 +600,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             tv = G.top_v(j)
             # the box with its 0.02 in insets: its text sits 0.04 in over the bar, and what a check measures is
             # what is drawn
-            P.ops.append(("total", (j, text, G.rect(G.u(j) - du / 2, G.u(j) + du / 2, tv + 0.02, tv + 0.06 + dv))))
+            P.ops.append(("total", (j, text, G.rect(G.u(j) - du / 2, G.u(j) + du / 2, tv + _tg(G), tv + _tg(G) + 0.04 + dv))))
             P.reach = max(P.reach, tv + 0.06 + dv)
     P.reach = max([P.reach] + [o[3] for o in obs])
     vert = not G.horizontal
@@ -773,7 +773,7 @@ def _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov):
         span_top = max(G.span_top(u0 - 0.05, u1 + 0.05, obs), max([p[3] for p in P.placed + P.runs
                                                                     if p[0] < u1 and p[1] > u0] + [0.0]))
         run = span_top + max(0.5, 0.2 + PILL_H / 2 + LABEL_CLEAR)
-        P.ops.append(("elbow", (u0, u1, e0 + 0.15, e1 + 0.15, run, lab, "Cagr", False, True, prov)))
+        P.ops.append(("elbow", (u0, u1, e0 + 0.27, e1 + 0.27, run, lab, "Cagr", False, True, prov)))
         P.placed.append(((u0 + u1) / 2 - pw / 2, (u0 + u1) / 2 + pw / 2, run - PILL_H / 2, run + PILL_H / 2))
         P.reach = max(P.reach, run + PILL_H / 2 + 0.02)
         return
@@ -810,6 +810,11 @@ def _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov):
     P.placed.append(((u0 + u1) / 2 - pw / 2, (u0 + u1) / 2 + pw / 2, mv - PILL_H / 2, mv + PILL_H / 2))
     P.runs.append((u0, u1, min(a_v, b_v) + lift, max(a_v, b_v) + lift))
     P.reach = max(P.reach, a_v + lift, b_v + lift, mv + PILL_H / 2)
+
+
+def _tg(G) -> float:
+    """How far past the bar end a stack total starts: bars across need a clearer gap than columns (0.02 in touched)."""
+    return 0.06 if G.horizontal else 0.02
 
 
 def _nudge(P, j, u):
@@ -969,7 +974,7 @@ def _breaks_v(G, x, y0, y1, obs) -> list[tuple[float, float]]:
         if o[4] not in ("label", "total"):
             continue
         r = G.rect(o[0], o[1], o[2], o[3])
-        if r[0] - 0.04 <= x <= r[2] + 0.04:
+        if r[0] - 0.1 <= x <= r[2] + 0.14:                  # a label is set wider than it is measured: keep well clear
             cuts.append((r[1] - 0.04, r[3] + 0.04))
     runs, cur = [], y0
     for a, b in sorted(cuts):
@@ -1297,7 +1302,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     f = s.points[j].format
                     f.fill.solid()
                     f.fill.fore_color.theme_color = c["_neg_color"]
-        _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl)
+        _series_labels(s, i, kind, G, series, {"dark": TC.ACCENT_5, "light": TC.TEXT_2}.get(series[i].get("label_ink") or c.get("label_ink"), col),
+                       lsize, dec, usfx, fmt, hl)   # label_ink: a re-layout flips the label colour on a fill that hid it
     _draw_plan(ctx, sl, n, c, G, P, lsize)
     if kind in AREAS:
         _area_labels(ctx, sl, n, c, G, plot, lsize)

@@ -281,6 +281,19 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
         bad_faces = {m for m in re.findall(r'<a:(?:latin|ea|cs) typeface="([^"]*)"', xml) if m and not m.startswith("+")}
         if bad_faces:
             _f(findings, 8, n, f"a fixed typeface is used ({', '.join(sorted(bad_faces))}) instead of the theme's fonts.")
+        loose = 0
+        for r_ in sl._element.iter(f"{{{A}}}r"):         # text that has no layout to inherit from names the theme font itself
+            anc = [e.tag for e in r_.iterancestors()]
+            sp = next((e for e in r_.iterancestors() if e.tag in (f"{{{P}}}sp", f"{{{A}}}tc")), None)
+            if sp is None or (sp.tag == f"{{{P}}}sp" and sp.find(f".//{{{P}}}ph") is not None):
+                continue
+            rp = r_.find(f"{{{A}}}rPr")
+            if not (r_.findtext(f"{{{A}}}t") or "").strip():
+                continue
+            if rp is None or rp.find(f"{{{A}}}latin") is None:
+                loose += 1
+        if loose:
+            _f(findings, 8, n, "text in a free text box or a table cell does not name the theme's font, so it can fall back to another font.")
         if "<a:srgbClr" in xml:
             _f(findings, 8, n, "a fixed colour is used instead of a theme colour.")
         floor = float(rl.get("min_font") or 12)
