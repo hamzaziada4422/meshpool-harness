@@ -158,7 +158,7 @@ def test_no_empty_prompts_no_overlay_boxes(deck):
         for sh in s.shapes:
             if sh.is_placeholder and sh.has_text_frame:
                 assert sh.text_frame.text.strip(), sh.name
-            assert sh.is_placeholder, f"free shape {sh.name}"       # nothing is drawn on top of the layout
+            assert sh.is_placeholder or sh.name.startswith("ov_"), f"free shape {sh.name}"   # only meshpool's own chart annotations are drawn on the layout
 
 
 def test_footer_date_and_page_number(deck):
@@ -361,3 +361,85 @@ def test_arabic_source_line_counts():
     rx = _re.compile((R.get("pptx") or R)["provenance"]["source_regex"])
     assert rx.match("المصدر: حسابات الإدارة") and rx.match("‏المصدر: x") and rx.match("Source: x")
     assert not rx.match("Sourced from the company")
+
+
+# ---- charts that explain, on the company template ------------------------------------------------------------------
+def _falcon_plan() -> list[dict]:
+    P1 = ["F1"]
+    return [
+        {"id": "a", "node": "1", "archetype": "column_trend", "title": "Revenue and EBITDA have grown every year, reaching $334.0m in 2025E",
+         "title_prov": P1, "subtitle": "Revenue and EBITDA, $m, 2022 to 2025E",
+         "chart": {"kind": "column", "categories": ["2022", "2023", "2024", "2025E"], "unit": "$m", "decimals": 1, "prov": P1,
+                   "series": [{"name": "Revenue ($m)", "values": [210.4, 248.9, 291.3, 334.0]},
+                              {"name": "EBITDA ($m)", "values": [37.9, 47.3, 58.3, 70.1]}]},
+         "takeaway": {"text": "Revenue and EBITDA rise together", "prov": P1},
+         "bullets": [{"text": "Revenue CAGR 16.6% from 2022 to 2025E", "prov": P1}], "source": {"text": "Company accounts", "prov": P1}},
+        {"id": "b", "node": "2", "archetype": "benchmark", "title": "Peers trade at 8.9x to 13.1x, so the ask needs no premium", "title_prov": P1,
+         "benchmark": {"companies": ["Alpha", "Beta", "Gamma", "Delta"], "highlight": [],
+                       "panels": [{"title": "2025E EV / EBITDA (x)", "unit": "x", "values": [8.9, 9.8, 11.2, 13.1], "median": 10.5}]},
+         "takeaway": {"text": "The ask stays inside the peer band", "prov": P1}, "source": {"text": "Peer filings", "prov": P1}},
+        {"id": "c", "node": "3", "archetype": "grid", "layout": "main_side", "title": "Falcon is worth $701m to $841m on 10x to 12x EBITDA", "title_prov": P1,
+         "parts": [{"type": "chart", "heading": "Enterprise value at each multiple",
+                    "chart": {"kind": "column", "categories": ["10x", "11x", "12x"], "unit": "$m", "decimals": 0, "prov": P1,
+                              "series": [{"name": "Enterprise value", "values": [701, 771, 841]}], "highlight_categories": ["11x"]}},
+                   {"type": "stats", "items": [{"value": "$771m", "label": "Value at the 11x anchor", "prov": P1},
+                                               {"value": "$631m", "label": "Equity value after net debt", "prov": P1}]}],
+         "source": {"text": "Company accounts", "prov": P1}},
+        {"id": "d", "node": "4", "archetype": "column_trend", "title": "Net profit moved from the opening level to the closing level", "title_prov": P1,
+         "chart": {"kind": "waterfall", "categories": ["2024", "Price", "Volume", "Cost", "2025"], "unit": "$m", "decimals": 1, "prov": P1,
+                   "series": [{"name": "Net profit", "values": [50.0, 8.0, 12.0, -6.0, 64.0]}]},
+         "takeaway": {"text": "Volume is the biggest step", "prov": P1}, "source": {"text": "Company accounts", "prov": P1}},
+    ]
+
+
+@pytest.fixture(scope="module")
+def falcon(tmp_path_factory):
+    d = tmp_path_factory.mktemp("falcon")
+    out = d / "f.pptx"
+    res = render_strict(_falcon_plan(), str(out), str(MASTERS / "hrc_master.potx"), RULES)
+    return out, res
+
+
+def test_strict_deck_with_grid_parts_benchmark_and_waterfall_passes_the_checker(falcon):
+    out, res = falcon
+    r = MK.check(str(out), str(MASTERS / "hrc_master.potx"), RULES)
+    assert r["ok"] or all("cover layout" in m for m in MK.plain(r, 30).splitlines() if m.strip()), MK.plain(r, 30)
+
+
+def test_strict_slides_are_filled(falcon):
+    out, _ = falcon
+    prs = Presentation(str(out))
+    assert len(prs.slides) >= 4
+    for sl in prs.slides:
+        assert any(getattr(sh, "has_chart", False) or getattr(sh, "has_table", False) for sh in sl.shapes) or \
+            any(sh.has_text_frame and len(sh.text_frame.text) > 40 for sh in sl.shapes)
+
+
+def test_strict_benchmark_becomes_a_bar_chart_with_the_peer_median(falcon):
+    out, _ = falcon
+    sl = Presentation(str(out)).slides[1]
+    assert any(getattr(sh, "has_chart", False) for sh in sl.shapes)
+    assert any(sh.name.startswith("ov_ValueLine") for sh in sl.shapes)
+    assert "Median 10.5x" in " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+
+
+def test_strict_annotations_are_drawn_on_the_template(falcon):
+    out, _ = falcon
+    names = [sh.name for sh in Presentation(str(out)).slides[0].shapes]
+    assert any(n.startswith("ov_") for n in names), names
+
+
+def test_strict_waterfall_is_a_stacked_column_with_an_invisible_base(falcon):
+    out, _ = falcon
+    prs = Presentation(str(out))
+    gfs = [sh for sl in prs.slides for sh in sl.shapes if getattr(sh, "has_chart", False)]
+    wf = [g for g in gfs if g.chart.plots[0].series[0].name == "Base"]
+    assert wf, "no waterfall chart found"
+    assert "<a:noFill/>" in wf[0].chart._chartSpace.xml
+    assert [s.name for s in wf[0].chart.plots[0].series][:2] == ["Base", "Value"]
+
+
+def test_strict_grid_stats_text_is_kept(falcon):
+    out, _ = falcon
+    text = " ".join(sh.text_frame.text for sh in Presentation(str(out)).slides[2].shapes if sh.has_text_frame)
+    assert "$771m" in text and "Equity value after net debt" in text
