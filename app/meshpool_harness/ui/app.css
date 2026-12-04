@@ -603,12 +603,13 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .scope.prov{grid-template-columns:minmax(0,1fr);margin:4px 0 12px}
 .scopeopt{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
 .scopeopt b{font-size:var(--fs-s);font-weight:600}.scopeopt small{font-size:var(--fs-xs);color:var(--ink-3);line-height:1.35}
-.scopeopt{position:relative;padding-left:42px}
+.scopeopt{position:relative;padding-left:40px}
 .scopeopt::before{content:"";position:absolute;left:14px;top:14px;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--ink-3);background:var(--surface)}
 .scopeopt:hover{border-color:var(--ink-3)}
 .scopeopt[aria-checked="true"]{border-color:var(--pool);box-shadow:0 0 0 1px var(--pool) inset;background:var(--pool-soft)}
 .scopeopt[aria-checked="true"]::before{border-color:var(--pool);background:radial-gradient(circle,var(--pool) 0 4px,var(--surface) 5px)}
 .scopeopt[aria-checked="false"]{box-shadow:none}
+.scopeopt[aria-checked="true"] small{color:var(--ink-2)}
 .onb-card[hidden]{display:none!important}
 .res.warn{color:var(--ink)} .res.warn a{font-weight:600}
 .scopeopt:focus{outline:none}.scopeopt:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -1090,11 +1091,11 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .pv-sheet thead th.sortable{cursor:pointer;user-select:none}
 .pv-sheet thead th.sortable:hover{color:var(--ink)}
 .pv-grip{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize}
-.pv-grip:hover{background:var(--accent,#4f6bed);opacity:.35}
-.pv-sheet td.sel{outline:2px solid var(--accent,#4f6bed);outline-offset:-2px}
+.pv-grip:hover{background:var(--pool);opacity:.35}
+.pv-sheet td.sel{outline:2px solid var(--pool);outline-offset:-2px}
 .pv-sheet td.unc::after{content:"?";color:var(--ink-3);font-size:var(--fs-xs);font-style:italic}
 .pv-sheet td.fx,.pv-sheet td{cursor:cell}
-.pv-fxbar{padding:5px 12px;border-bottom:1px solid var(--line-2);background:var(--fill);font:var(--fs-xs) ui-monospace,Menlo,Consolas,monospace;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.6em}
+.pv-fxbar{padding:4px 12px;border-bottom:1px solid var(--line-2);background:var(--fill);font:var(--fs-xs) ui-monospace,Menlo,Consolas,monospace;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.6em}
 .pv-fxbar.idle{color:var(--ink-3);font-family:inherit}
 .pv-tools{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line-2);background:var(--surface)}
 .pv-filter{flex:0 1 240px;min-width:0;font:inherit;font-size:var(--fs-s);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
@@ -1239,3 +1240,8 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .riskbox{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--line);background:var(--warn-bg);border-radius:var(--r-m);padding:8px 12px;margin:8px 0;font-size:var(--fs-s);color:var(--ink)}
 /* P2: Settings, Your data, Free up space: the size of each part */
 #dParts .cs{flex:none;color:var(--ink-3);font-variant-numeric:tabular-nums}#dParts .switchrow{margin-top:8px}
+
+.devrow{display:flex;align-items:center;gap:12px;margin:24px 0 4px;color:var(--ink-3);font-size:13px}
+.devrow .switch{margin-top:0}
+
+.dlgerr{color:var(--del);font-size:13px;margin:8px 0 0}

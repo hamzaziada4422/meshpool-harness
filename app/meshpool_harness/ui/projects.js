@@ -23,7 +23,7 @@
 
   // Create a project: a name and what it is for. Resolves with the new project's id, or "" when cancelled.
   window.newProjectFlow = async function ({stay = false} = {}) {
-    const name = await ask({title: "New project", text: "A project keeps related chats together, with its own instructions, files and memory.", value: "", ok: "Create project"});
+    const name = await ask({title: "New project", text: "A project keeps related chats together, with its own instructions, files and memory.", value: "", ok: "Create project", required: "Give the project a name, for example Acme deal."});
     if (!name) return "";
     try {
       const p = await post("/api/pj", {name});

@@ -152,7 +152,7 @@ def test_5_a_local_endpoint_takes_two_calls_and_the_setting_still_wins(monkeypat
     assert GW.provider_cap("http://localhost:11434/v1") == 2       # release review: 6 at once thrashed Ollama
     assert GW.provider_cap("http://127.0.0.1:8080/v1") == 2
     assert GW.provider_cap("https://llm.meshpool.ai/v1") == 16
-    assert GW.wait_line(2, 6) == "Waiting: other meshpool chats are using the model right now (2 of 6)."
+    assert "other requests" in GW.wait_line(2, 6) and "2 of 6" not in GW.wait_line(2, 6)
     monkeypatch.setitem(GW._CFG, "v", "3")
     monkeypatch.setitem(GW._CFG, "t", 1e18)                 # the cached setting is fresh
     assert GW.health("http://localhost:11434/v1", "k-omar5").gate.limit == 3
@@ -177,7 +177,7 @@ def test_5_the_shared_wait_names_how_many_of_how_many_without_the_setting_name(t
     texts = [e["text"] for e in events if e["type"] == "status"]
     GW._Slots.give(other)
     t.join(5)
-    assert texts and all("MH_MAX_INFLIGHT" not in x and x.startswith("Waiting: other meshpool chats") for x in texts)
+    assert texts and all("MH_MAX_INFLIGHT" not in x and x == GW.wait_line(1, 2) for x in texts)
     for x in seen:
         h.release(True, x)
     h.release(True, a)

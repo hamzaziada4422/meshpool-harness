@@ -157,7 +157,7 @@ def test_the_approval_view_shows_the_file_under_its_name_and_no_scratch_path():
     blob = json.dumps(v)
     assert "/tmp/" not in blob and "mkdir" not in blob and "<<" not in blob, blob
     w = approval_view("bash", "Run a Python step on price?", PYSTEP)
-    assert "/tmp/" not in json.dumps(w) and w["sum"].startswith("Run a Python step"), w
+    assert "/tmp/" not in json.dumps(w) and "Python" not in w["sum"] and w["sum"], w
     assert approval_view("edit", "Write a.py?", "diff") == {}
 
 

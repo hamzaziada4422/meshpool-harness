@@ -186,8 +186,9 @@ function renderSel() {
   // the model's own name in every mode, never the word "Model" when a model is known (user report, 0.0.24)
   const mid = c.model || (S.models || {}).default || "";
   const auto = modelIsAuto(c);                       // Auto chosen: the chip says "Auto"; the model is in the tooltip
-  const label = auto ? "Auto" : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
-  const mtip = auto ? `Auto: meshpool uses ${modelName(mid)} and sizes the effort to each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
+  const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
+  const label = auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
+  const mtip = auto && !code && !devOn() ? "Recommended: meshpool chooses the best model for each request. Click to change." : auto ? `Auto: meshpool uses ${modelName(mid)} and sizes the effort to each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || MODE_NAME.ask;   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
@@ -195,7 +196,7 @@ function renderSel() {
   if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="The project the next chat goes into" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
   else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="The folder it works in" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="The repository it works on" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
   else left = `<span class="disc">Answers can be wrong. Check what matters.</span>`;
-  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
+  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;
@@ -292,8 +293,8 @@ const CARDS = () => [
   {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: "Add your " + lowBrand(S.settings?.key_name || "meshpool") + " key", text: "meshpool needs a key to talk to a model. It takes a minute.", cta: "Add key", fn: () => openSettings("general")},
   {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: "Connect GitHub", text: "Let meshpool work on your repositories and pull requests.", cta: "Connect", fn: () => openSettings("connectors")},
   {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: "Keep related work together", text: "A project gives its chats shared instructions, files and memory.", cta: "New project", fn: () => newProjectFlow()},
-  // phase 2: no slide library yet. Shown in Chat (not the Code tab) until dismissed or opened
-  {id: "slidelib", show: S.mode !== "code" && slideLibEmpty(), title: "Use your own slide templates", text: S.libBuiltin ? "meshpool comes with a slide library. Add your own templates in Settings, Slide library, and new decks use them too." : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: "Open Slide library", fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
+  // phase 2: no slide library yet. Shown in Chat (not the Code tab) after the first chat, until dismissed or opened
+  {id: "slidelib", show: S.mode !== "code" && chatCount() >= 1 && slideLibEmpty(),   title: "Use your own slide templates", text: S.libBuiltin ? "meshpool comes with a slide library. Add your own templates in Settings, Slide library, and new decks use them too." : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: "Open Slide library", fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
 ];
 // Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
 function slideLibEmpty() {
@@ -340,6 +341,5 @@ function renderHero() {
 // The deck starter with no slide library: one hint, once (phase 2)
 function deckStarterHint(text) {
   if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;
-  store("slidelib_hint", 1);
-  toast(S.libBuiltin ? "meshpool includes a slide library. You can add your own templates in Settings, Slide library." : "Add your slide templates in Settings, Slide library.", 8000, {label: "Open", fn: () => openSettings("library")});
+  store("slidelib_hint", 1);        // the home card already says it; a toast over the first message hid it (qa1-014)
 }

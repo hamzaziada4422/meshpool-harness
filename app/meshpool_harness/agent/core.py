@@ -3566,6 +3566,29 @@ def office_detail(name: str, args: dict, root=None) -> str:
 _SCRATCH_PATH = re.compile(r"(?:/tmp|/var/folders|/private/var)/[^\s'\"<>;&|)]*")
 
 
+_CALC_HINTS = [(r"margin", "the margins"), (r"ebitda", "EBITDA"), (r"\birr\b|\bmoic\b", "the returns"),
+               (r"growth|cagr", "the growth rates"), (r"average|mean\(|\.mean", "the averages"),
+               (r"\btotal|\bsum\(|\.sum\(|subtotal", "the totals"), (r"ratio|leverage", "the ratios")]
+
+
+def _plain_program_line(line: str, detail: str) -> str:
+    """"Run a Python step on a.csv (2 steps: ls, python3)" in words for someone who does not read code (qa1-011):
+    "Read a.csv and calculate the margins". The words come from the script itself; with none, "run a calculation"."""
+    m = re.match(r"Run a (Python|R|JavaScript) step(?: on (.+?))?(?: \((\d+) steps: (.+)\))?$", line)
+    if not m:
+        return line
+    on, progs = m.group(2), [x.strip() for x in (m.group(4) or "").split(",") if x.strip()]
+    low = str(detail or "").lower()
+    hint = next((h for rx, h in _CALC_HINTS if re.search(rx, low)), "")
+    action = f"calculate {hint}" if hint else "run a calculation"
+    reads = on or any(p in _READERS for p in progs)
+    if on:
+        return f"Read {on} and {action}"
+    if reads:
+        return f"Read the files in this folder and {action}"
+    return action[0].upper() + action[1:]
+
+
 def approval_view(kind: str, title: str, detail: str) -> dict:
     """What an approval card shows a person who does not read shell: {"sum": one plain line, "file": {"name", "text", "run"}
     when the command writes a file with a heredoc}. The command itself, scratch paths and all, stays in the card's
@@ -3577,6 +3600,7 @@ def approval_view(kind: str, title: str, detail: str) -> dict:
     if not line or line.lower().startswith(("run this", "run these", "start this", "execute terminal", "terminal")):
         line = _plain_command_title(d).rstrip("?").strip()
     line = _SCRATCH_PATH.sub("a temporary folder", line)
+    line = _plain_program_line(line, d)
     out: dict = {"sum": line[:160]} if line else {}
     if "<<" in d:
         head, bodies = _strip_heredocs(d)
@@ -5573,8 +5597,10 @@ class Agent:
                 # B5 (0.0.21 audit): name the endpoint, say how long it waited, and offer the way out (the page adds
                 # Try again and Open Settings from the event's "again" and "settings")
                 waited = max(1, int(round((getattr(self, "_down_budget", 0) or 0) / 60)))
-                msg = (f"Can't reach {self._endpoint_host()}. It did not answer for {waited} min. Try again, or switch "
-                       "to another provider in Settings.")
+                _h = self._endpoint_host()
+                _h = "the model service" if (not _h or re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|localhost(?::\d+)?|\[.*\](?::\d+)?|.*:\d+", _h)) else _h
+                msg = (f"Can't reach {_h}. It did not answer for {waited} min, so meshpool stopped waiting. Press Try again, "
+                       "or check the connection in Settings.")
                 down_err = True
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
@@ -5596,7 +5622,7 @@ class Agent:
                 self.rotate_route()
             where = self._error_where()
             from meshpool_harness.core import errtext as ET
-            if quota:                                  # short and plain; the service's words go under Details, scrubbed
+            if quota or down_err:                      # short and plain; the service's words go under Details, scrubbed
                 pass
             elif msg == raw:                           # no plain sentence above: say what the reply itself said
                 msg = ET.explain(raw, **where)
@@ -5621,7 +5647,8 @@ class Agent:
                            "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
             else:
                 self.emit({"type": "error", "text": msg,
-                           **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err
+                           **({"again": True, "settings": True, "host": self._endpoint_host(),
+                               "detail": ET.scrub(ET.detail(raw, **where), where.get("key", ""))} if down_err
                               else {"again": True} if net else {})})
             try:
                 from meshpool_harness.agent import extras as EXF

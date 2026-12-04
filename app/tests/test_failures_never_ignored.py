@@ -62,12 +62,12 @@ def test_a_check_that_could_not_run_is_named_with_its_reason_and_is_never_all_go
                  unchecked=[("how the slides look when drawn", "LibreOffice did not start")])
     sm = CK.summary("r1")
     assert sm["line"] == ("Checked the slide layout and text. Not checked: how the slides look when drawn in deck.pptx "
-                          "(LibreOffice did not start)."), sm["line"]
-    assert sm["not_checked"] == ["how the slides look when drawn in deck.pptx (LibreOffice did not start)"]
+                          "(slide pictures could not be made on this computer)."), sm["line"]
+    assert sm["not_checked"] == ["how the slides look when drawn in deck.pptx (slide pictures could not be made on this computer)"]
     assert any(i.get("not_checked") for i in sm["items"])
     short, full = CK.footer("", sm)
     assert short == "Checked · 1 not checked" and "all good" not in short, short
-    assert "LibreOffice did not start" in full
+    assert "slide pictures could not be made on this computer" in full and "LibreOffice" not in full
     ev = CK.events_for("r1")
     nc = [e for e in ev if e.get("not_checked")]
     assert len(nc) == 1 and not nc[0]["ok"] and nc[0]["text"].startswith("Not checked: how the slides look")
@@ -121,7 +121,8 @@ def test_check_deck_says_the_render_did_not_run_and_to_say_so(tmp_path, monkeypa
     assert "Run check_deck once more" in out and "which check did not run and why" in out, out
     assert "do not tell the user to ignore it" in out
     sm = CK.summary("r3")
-    assert any("how the slides look when drawn" in x and "soffice did not answer" in x for x in sm["not_checked"]), sm
+    assert any("how the slides look when drawn" in x and "slide pictures could not be made" in x for x in sm["not_checked"]), sm
+    assert any("soffice did not answer" in x for x in sm["details"]), sm      # the real cause stays in Details
     assert "some slides did not draw" not in sm["line"]             # the file is not blamed for LibreOffice
 
 
@@ -186,7 +187,7 @@ def test_values_left_blank_at_the_end_of_the_turn_are_said_under_the_reply(tmp_p
     core._cache_formula_values(tmp_path, time.time() - 60)
     sm = CK.summary("r5")
     assert sm["not_checked"] and "the formula results" in sm["not_checked"][0], sm
-    assert "LibreOffice is not installed" in sm["not_checked"][0]
+    assert "could not be calculated on this computer" in sm["not_checked"][0] and "LibreOffice" not in sm["not_checked"][0]
 
 
 # ---------- the finish check: done (or "ignore it") over a failed check is sent back once ------------------------------
@@ -217,7 +218,7 @@ def test_a_done_reply_over_a_check_that_did_not_run_is_sent_back_once(tmp_path):
     assert out.startswith("I made deck.pptx. The slides were not checked")
     notes = [t for t in _texts(sent[-1]) if t.startswith("[meshpool] Your reply says the work is done")]
     assert len(notes) == 1, _texts(sent[-1])
-    assert "not checked: how the slides look when drawn in deck.pptx (LibreOffice did not start)" in notes[0]
+    assert "not checked: how the slides look when drawn in deck.pptx (slide pictures could not be made on this computer)" in notes[0]
     assert "Do not tell the user to ignore it" in notes[0]
     assert any(e.get("type") == "review_round" for e in ev)        # the first answer is folded away in the chat
 
@@ -412,7 +413,7 @@ def test_the_deck_engine_never_says_checked_after_rendering_when_it_could_not_dr
     assert checked_phrase({"rules": {}}) == "checked after rendering. "
     got = checked_phrase({"not_checked": [("how the slides look when drawn", "soffice did not answer within 60 s")]})
     assert "after rendering" not in got
-    assert got == "checked, but how the slides look when drawn was not checked (soffice did not answer within 60 s). "
+    assert got == "checked, but how the slides look when drawn was not checked (slide pictures could not be made on this computer). "
 
 
 def test_the_workbook_engine_says_recalculated_only_when_it_could(monkeypatch):

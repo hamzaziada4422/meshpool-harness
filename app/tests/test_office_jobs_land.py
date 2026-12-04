@@ -92,12 +92,41 @@ def test_a_rebuild_replaces_this_chats_own_earlier_file_and_never_the_users(proj
     OJ.run(b, timeout=60)
     OJ.report(b)
     assert sorted(x.name for x in project.glob("region_summary*")) == ["region_summary.xlsx"]
-    (project / "region_summary.xlsx").write_bytes(b"the user's own edit")          # changed by the user: kept
+    (project / "region_summary.xlsx").write_bytes(b"opened and saved since")        # still this chat's own file
     c, _ = OJ.start("sheets", "regional summary for the board", [], project, scope="chat-lina")
     OJ.run(c, timeout=60)
     OJ.report(c)
-    assert (project / "region_summary.xlsx").read_bytes() == b"the user's own edit"
+    assert sorted(x.name for x in project.glob("region_summary*")) == ["region_summary.xlsx"]
+    assert (project / "region_summary.xlsx").read_bytes() != b"opened and saved since"   # a revision, same file (qa2)
+    (project / "board.xlsx").write_bytes(b"the user's own file")                      # not made by this chat: never touched
+    assert OJ._own_earlier(project / "board.xlsx", "chat-lina") is False
+
+
+def test_a_file_open_elsewhere_gets_a_copy_and_the_report_says_so_plainly(project, fake_engine, monkeypatch):
+    a, _ = OJ.start("sheets", "region summary", [], project, scope="chat-open")
+    OJ.run(a, timeout=60)
+    OJ.report(a)
+    real = OJ.os.replace
+    calls = {"n": 0}
+
+    def locked(src, dst):                                       # the first replace of the existing file is refused
+        if str(dst).endswith("region_summary.xlsx") and calls["n"] == 0:
+            calls["n"] += 1
+            raise PermissionError("in use")
+        return real(src, dst)
+    monkeypatch.setattr(OJ.os, "replace", locked)
+    b, _ = OJ.start("sheets", "a different summary of regions by month", [], project, scope="chat-open")
+    OJ.run(b, timeout=60)
+    text, _ = OJ.report(b)
     assert (project / "region_summary (2).xlsx").is_file()
+    assert "open in another program" in text and "region_summary.xlsx" in text, text
+
+
+def test_the_report_asks_for_a_short_plain_reply(project, fake_engine):
+    a, _ = OJ.start("sheets", "region summary", [], project, scope="chat-short")
+    OJ.run(a, timeout=60)
+    text, _ = OJ.report(a)
+    assert "two to four short plain sentences" in text and "No headings" in text, text
 
 
 def test_a_slow_job_returns_a_still_running_handle_and_lands_once(project, fake_engine, monkeypatch):
@@ -211,3 +240,27 @@ def test_listing_labels_reads_max_column_once_per_sheet(tmp_path, monkeypatch):
     labels = [VX._label(ws, r) for r in range(1, ws.max_row + 1)]
     assert labels[0] == "Region" and labels[5] == "North"
     assert calls["n"] < 50, calls
+
+
+def test_a_revision_over_a_hand_edited_file_can_be_undone_to_the_hand_edited_bytes(project, fake_engine, tmp_path,
+                                                                                   monkeypatch):
+    """Finding A: the revision replaces the chat's own file even after the user edited it by hand, and Undo of that turn
+    gives the hand-edited version back, byte for byte."""
+    from meshpool_harness.checkpoints import Checkpoints
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    a, _ = OJ.start("sheets", "region summary", [], project, scope="chat-undo")
+    OJ.run(a, timeout=60)
+    OJ.report(a)
+    book = project / "region_summary.xlsx"
+    hand = b"edited by hand in Excel, outside meshpool"
+    book.write_bytes(hand)
+    cp = Checkpoints(str(project), tmp_path / "cp", mode="journal", shared=tmp_path / "shared")
+    cp.begin_turn("revise the summary")
+    with cp.tool("office_task", {"request": "revise"}):
+        b, _ = OJ.start("sheets", "a different summary of regions by month", [], project, scope="chat-undo")
+        OJ.run(b, timeout=60)
+        OJ.report(b)
+    cp.end_turn()
+    assert book.read_bytes() != hand and not list(project.glob("region_summary (2)*"))
+    cp.revert_to_before(1)
+    assert book.read_bytes() == hand

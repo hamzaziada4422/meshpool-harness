@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import logging
 import os
 import re
 import subprocess
@@ -233,8 +234,9 @@ def _sha_of(p: Path) -> str:
 
 
 def _own_earlier(dest: Path, scope: str) -> bool:
-    """dest is a file an earlier job of this chat delivered, unchanged since: a rebuild may replace it (the turn's
-    checkpoint keeps the earlier version for Undo) instead of leaving "name (2).xlsx" beside it."""
+    """dest is a file an earlier job of this chat delivered: a revision replaces it (the turn's checkpoint keeps the
+    earlier version for Undo) instead of leaving "name (2).pptx" beside it and asking which one to keep (qa2). The
+    file having been opened and saved since does not make it someone else's: it is still the chat's own deck."""
     try:
         want = dest.resolve()
     except OSError:
@@ -243,7 +245,7 @@ def _own_earlier(dest: Path, scope: str) -> bool:
         if x.get("scope", "") != scope:
             continue
         for p, sha in (x.get("delivered_sha") or {}).items():
-            if Path(p) == want and sha and _sha_of(want) == sha:
+            if Path(p) == want and sha:
                 return True
     return False
 
@@ -300,7 +302,15 @@ def deliver(jid: str) -> list[Path]:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 tmp = dest.with_name(f".{dest.name}.{jid}.part")
                 shutil.copy2(f, tmp)
-                os.replace(tmp, dest)                   # never a half-written file under the user's name
+                try:
+                    os.replace(tmp, dest)               # never a half-written file under the user's name
+                except OSError:                         # the file is open in another program: a copy, said plainly
+                    if not dest.exists():
+                        raise
+                    keep = dest
+                    dest = _free(dest)
+                    os.replace(tmp, dest)
+                    j.setdefault("copies", []).append((keep.name, dest.name))
             except OSError:
                 continue
             got.append(dest)
@@ -509,8 +519,9 @@ def previews(j: dict) -> list[str]:
         for f in out.glob("*.pdf"):                   # the PDF it drew them from is not kept
             f.unlink()
     except Exception as e:  # noqa: BLE001 - no LibreOffice: the chat says the pictures could not be drawn
-        idx["why"] = "LibreOffice could not draw the slides" if "office" in str(e).lower() or \
-            isinstance(e, (FileNotFoundError, OSError)) else f"{type(e).__name__}"
+        idx["why"] = "Slide pictures could not be made on this computer" if "office" in str(e).lower() or \
+            isinstance(e, (FileNotFoundError, OSError)) else "Slide pictures could not be made"
+        logging.getLogger("meshpool.office").info("slide preview failed: %s: %s", type(e).__name__, e)
     (out / "index.json").write_text(json.dumps(idx))
     return idx["images"]
 
@@ -622,6 +633,13 @@ def _qa(j: dict) -> str:
     return qa
 
 
+DECK_REPLY = ("Your reply about a deck or workbook that is ready is two to four short plain sentences: what was made, one "
+              "line on what was checked, and only what needs the user's decision, as a question they can answer with "
+              "a click. No headings, no lists of what is in the file, no folder paths (the result card under your "
+              "reply shows the file), nothing about how it was built. If meshpool can fix a problem itself, fix it "
+              "instead of telling the user to. A revision changes the same file; never offer to rename or move it.")
+
+
 def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str, bool]:
     """(the text the agent reads, failed). Files are listed relative to rel_to when given, else absolute."""
     j = JOBS[jid]
@@ -671,6 +689,10 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         lines.append("What the build did (for you; tell the user in your own words): " + _plain_notes(notes)[:2500])
     if qa:
         lines += ["Forge QA:", qa]
+    for keep, copy in j.get("copies") or []:
+        lines.append(f"Say this plainly: \"{keep}\" is open in another program, so the new version was saved as "
+                     f"\"{copy}\". Close the first and the new one can take its place.")
+    lines.append(DECK_REPLY)
     lines.append("Telling the user: say in plain words what was checked (for a workbook, the totals and formulas). "
                  "A check is worth telling only when it is a real problem in their file, said in plain words; rule "
                  "ids, check counts and rules that do not apply to this kind of file mean nothing to the user, and "

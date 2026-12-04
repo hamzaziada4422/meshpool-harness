@@ -309,7 +309,7 @@ function askList(list) {
   if (!seen.length) return "";
   return `<ul class="asklist" aria-label="Files">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">and ${seen.length - 8} more</li>` : ""}</ul>`;
 }
-function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = []}) {
+function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = ""}) {
   return new Promise(res => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
     const input = value !== undefined;
@@ -317,10 +317,19 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
     document.body.appendChild(sc);
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
     const val = () => check ? {checked: $("#dlgCk", sc).checked} : input ? ($("#dlgIn", sc).value.trim() || (allowEmpty ? "" : null)) : true;
-    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); done(document.activeElement?.dataset?.a === "0" ? (input ? null : false) : val()); } };
+    // required: an empty box says what is missing, inside the dialog, and the dialog stays (qa1-002)
+    const submit = () => {
+      const v = val();
+      if (required && input && !v) {
+        let er = $(".dlgerr", sc); if (!er) { er = document.createElement("p"); er.className = "dlgerr"; er.setAttribute("role", "alert"); $("#dlgIn", sc).after(er); }
+        er.textContent = required; $("#dlgIn", sc).setAttribute("aria-invalid", "true"); $("#dlgIn", sc).focus(); return;
+      }
+      done(v);
+    };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") done(input ? null : false); else submit(); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(input ? null : false); });
-    $$("[data-a]", sc).forEach(b => b.onclick = () => done(b.dataset.a === "1" ? val() : (input ? null : false)));
+    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else done(input ? null : false); });
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
@@ -1186,13 +1195,11 @@ function newThread(opt) {
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
   restoreDraft(); $("#input").focus();
 }
-const STARTERS = [
-  ["Summarize a document", "Read the document I attach and write a one-page summary as a Word file."],
-  ["Research a question", "Research this and give me a short answer with sources: "],
-  ["Build a spreadsheet", "Build a 3-year revenue model for a SaaS company with 3 pricing tiers, as an Excel file with formulas."],
-  ["Make a presentation", "Make a 6-slide deck on why engineering teams should track AI spend per team."],
-  ["Analyse some data", "Analyse the spreadsheet I attach: the main trends, anything unusual, and a short summary."],
-  ["Write or fix code", "Help me with some code. Here is what I need: "],
+const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box
+  ["Make a pitch deck from these files", "Make a pitch deck from the files I attach: an investment committee deck with the business, the financials, the valuation and the main risks."],
+  ["Spread financials into Excel", "Spread the financial statements I attach into an Excel workbook, one column per period, with the totals and ratios as formulas."],
+  ["Build a DCF from this annual report", "Build a DCF valuation in Excel from the annual report I attach, with my assumptions shown in one place and the result on the first sheet."],
+  ["Summarize this report", "Read the report I attach and write a one-page summary as a Word file: the main points, the numbers that matter and anything unusual."],
 ];
 /* ---------- opening a chat, live delivery, scrolling ----------
    A chat is built off-screen (cur.stage) and swapped in whole, so switching never shows a blank or half-built list.
@@ -1567,7 +1574,7 @@ function workTick(cur) {
 // The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
-  const t = String(ev.text || ""), h = String(ev.host || "").trim();
+  const t = String(ev.text || ""), h = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^localhost\b|^\[|:\d+$/i.test(String(ev.host || "").trim()) ? "" : String(ev.host || "").trim();   // an address and port mean nothing to the reader (qa1-013)
   if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
   const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);
@@ -1933,6 +1940,17 @@ const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Try
 const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
+// The checked answer is the one to read. The first answer stays under a fold only when it says something the final one
+// does not; when the two are nearly the same words (same figures, same files), the first goes (qa1-006).
+function dropRepeatedFold(cur, finalText) {
+  const d = cur.foldEl; cur.foldEl = null;
+  if (!d || !d.isConnected) return;
+  const words = t => new Set(String(t || "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
+  const a = words(cur.foldText), b = words(finalText);
+  if (!a.size || !b.size) return;
+  let same = 0; for (const w of a) if (b.has(w)) same++;
+  if (same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5) d.remove();
+}
 function applyEv(ev) {
   try { return applyEvRaw(ev); }
   catch (e) {
@@ -1966,7 +1984,7 @@ function applyEvRaw(ev) {
       if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
       if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
       if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
-      cur.officeEl?.remove(); cur.officeEl = null;   // "Starting the office tools..." was the wait before this message
+      cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = null;   // "Starting the office tools..." was the wait before this message
       closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.tpaths = []; cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
       { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? "just now" : ""}</span><button class="iconbtn" data-ma="edit" data-tip="Edit and send again" data-tip-pos="below" aria-label="Edit and send again">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="Copy" data-tip-pos="below" aria-label="Copy">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="Rewind to here" data-tip-pos="below" aria-label="Rewind to here">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="Fork from here" data-tip-pos="below" aria-label="Fork from here">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
       break; }
@@ -1990,6 +2008,7 @@ function applyEvRaw(ev) {
       if (cur.live) { if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; }
       else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
       cur.lastText = stripGoal(ev.text || "") || cur.lastText;
+      if (cur.foldEl && !ev.append && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
       break;
     case "review_round": {                               // the reply above was written before the check: fold it away
       endLook(cur, "");                                  // this look is over: a second round writes its own line
@@ -1998,6 +2017,7 @@ function applyEvRaw(ev) {
       if (el && el.isConnected && !el.closest("details")) {
         const d = document.createElement("details"); d.className = "notedet fold";
         d.innerHTML = `<summary>First answer, before the check</summary>`; el.replaceWith(d); d.appendChild(el);
+        cur.foldEl = d; cur.foldText = cur.lastText || el.textContent || "";
       }
       cur.lastAi = null; cur.lastText = ""; break; }
     case "tool_start": {
@@ -2232,11 +2252,18 @@ function questionCard(ev, add) {
         <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="Something else" aria-label="Your own answer to: ${esc(q.question)}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
       </div></fieldset>`;
   }).join("");
-  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span><button type="button" class="btn primary qsend">${many ? "Send answers" : "Continue"}</button></div></div>`, "qcard");
+  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span>${many ? `<button type="button" class="linkbtn qback" hidden>Back</button>` : ""}<button type="button" class="btn primary qsend">${many ? "Next" : "Continue"}</button></div></div>`, "qcard");
   d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", "A question from the agent"); d.dataset.n = qs.length;
+  // several questions come one at a time: the next shows when this one is answered, and the last one sends (owner: simple)
+  let step = 0;
+  const fss = $$(".qq", d);
+  const show = n => {
+    step = Math.max(0, Math.min(fss.length - 1, n));
+    if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = step === fss.length - 1 ? "Send answers" : "Next"; }
+  };
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });
-    const ok = $$(".qq", d).every(fs => $$(".qopt[aria-checked=true]", fs).length);
+    const ok = (many ? [fss[step]] : fss).every(fs => $$(".qopt[aria-checked=true]", fs).length) && (!many || step < fss.length - 1 || fss.every(fs => $$(".qopt[aria-checked=true]", fs).length));
     $(".qsend", d).disabled = !ok || d.classList.contains("sent");
   };
   const pick = (fs, row) => {
@@ -2245,9 +2272,11 @@ function questionCard(ev, add) {
     const on = multi ? row.getAttribute("aria-checked") !== "true" : true;
     if (!multi) { rows.forEach(x => x.setAttribute("aria-checked", "false")); inp.value = ""; }
     row.setAttribute("aria-checked", on ? "true" : "false"); sync();
+    if (many && !multi && step < fss.length - 1) setTimeout(() => { if (!d.classList.contains("sent")) { show(step + 1); sync(); } }, 180);   // one click answers and moves on
   };
   const submit = async () => {
     if ($(".qsend", d).disabled) return;
+    if (many && step < fss.length - 1) { show(step + 1); sync(); return; }
     const answers = $$(".qq", d).map(fs => ({selected: $$(".qopt[data-l][aria-checked=true]", fs).map(b => b.dataset.l), other: $("input", fs).value.trim()}));
     d.classList.add("sent"); $$("button, input", d).forEach(x => x.disabled = true);
     try { await post(`/api/agent/${S.cur.id}/reply`, {question_id: ev.id, answers}); clearTimeout(S.cur.pollT); poll(); $("#input")?.focus({preventScroll: true}); }
@@ -2261,6 +2290,9 @@ function questionCard(ev, add) {
     inp.oninput = () => { if (!multi && inp.value.trim()) $$(".qopt[data-l]", fs).forEach(x => x.setAttribute("aria-checked", "false")); sync(); };
   });
   $(".qsend", d).onclick = submit;
+  if (many) $(".qback", d).onclick = () => { show(step - 1); sync(); };
+  d._step = () => step;
+  show(0);
   d.addEventListener("keydown", e => qKeys(e, d));
   sync();
   if (!ev.timeout_s) $$("button, input", d).forEach(x => x.disabled = true);   // answered at once (no one to ask)
@@ -2270,7 +2302,7 @@ function questionCard(ev, add) {
 // Keys for the open question: inside the card, and from an empty message box so the reader never has to reach for the mouse.
 function qKeys(e, d) {
   if (d.classList.contains("done") || d.classList.contains("sent") || e.isComposing || e.altKey) return;
-  const inInput = e.target.tagName === "INPUT", fs = e.target.closest?.(".qq") || $(".qq", d);
+  const inInput = e.target.tagName === "INPUT", fs = e.target.closest?.(".qq") || $(".qq:not([hidden])", d) || $(".qq", d);
   const rows = $$(".qopt[data-l], .qother input", fs), k = e.key;
   if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); const i = rows.indexOf(e.target.closest(".qopt")?.matches(".qother") ? $("input", e.target.closest(".qopt")) : e.target); rows[(i < 0 ? (k === "ArrowDown" ? 0 : rows.length - 1) : (i + (k === "ArrowDown" ? 1 : -1) + rows.length) % rows.length)]?.focus(); return; }
   if (/^[1-9]$/.test(k) && !inInput && !e.metaKey && !e.ctrlKey) { const r = rows[+k - 1]; if (r) { e.preventDefault(); if (r.tagName === "INPUT") r.focus(); else { d._pick(fs, r); r.focus(); } } return; }
@@ -3238,7 +3270,9 @@ function spHTML(d, pr) {
   const buttons = [["term", ICON.term, "Terminal"], ["browser", ICON.globe, "Browser"], ["preview", ICON.dir, "Preview"], ["diff", ICON.diff, "Changes"], [panelSet().includes("files") ? "files" : "outputs", ICON.files, panelSet().includes("files") ? "Files" : "Artifacts"]]
     .filter(([k]) => panelSet().includes(k));
   const own = !!S.cur?.view?.scratch, chat = chatMode();     // chat mode: the folder, the steps and the files; nothing for developers
-  const envHTML = chat && !own ? `<div class="sprow">${ICON.folder}<span><b>${esc(env.name)}</b><small title="${esc(env.folder)}">${esc(shortPath(env.folder))}</small></span></div>` : own ? `<div class="sprow">${ICON.folder}<span><b>This chat’s own folder</b><small>Private to this chat. Files it makes show under Artifacts.</small></span></div>` : `<div class="sprow">${env.managed ? ICON.cloud : ICON.cpu}<span><b>${esc(env.label)}</b>${env.managed ? "" : `<small title="${esc(env.folder)}">${esc(shortPath(env.folder))}</small>`}</span></div>
+  // chat mode names the folder, never its path or an internal chat id (qa1-016); "Show in folder" opens it
+  const idLike = /^[0-9a-f]{8,}$/i.test(String(env.name || "")) || /[\\/](chats|scratch)[\\/]/.test(String(env.folder || ""));
+  const envHTML = chat && !own && !idLike ? `<div class="sprow">${ICON.folder}<span><b>${esc(env.name)}</b><small>The folder meshpool works in</small></span><button class="linkbtn" id="spReveal" type="button">${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}</button></div>` : chat && !own ? `<div class="sprow">${ICON.folder}<span><b>This chat’s own folder</b><small>Private to this chat. Files it makes show under Artifacts.</small></span><button class="linkbtn" id="spReveal" type="button">${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}</button></div>` : own ? `<div class="sprow">${ICON.folder}<span><b>This chat’s own folder</b><small>Private to this chat. Files it makes show under Artifacts.</small></span></div>` : `<div class="sprow">${env.managed ? ICON.cloud : ICON.cpu}<span><b>${esc(env.label)}</b>${env.managed ? "" : `<small title="${esc(env.folder)}">${esc(shortPath(env.folder))}</small>`}</span></div>
     ${rp ? `<div class="sprow">${ICON.pr}<span><b>${rp.url ? `<a href="${esc(rp.url)}" target="_blank" rel="noopener">${esc(rp.slug)}</a>` : esc(env.name)}</b><small>${rp.slug ? "GitHub repository" : "Git repository without a GitHub remote"}</small></span></div>` : `<div class="sprow">${ICON.dir}<span><b>${esc(env.name)}</b><small>Not a Git repository</small></span></div>`}
     ${br ? `<div class="sprow">${ICON.branch}<span><b>${esc(br.name)}</b><small>${br.upstream ? `${br.ahead} to push, ${br.behind} to pull` : "Not pushed yet"}</small></span></div>
       <div class="row spbr"><select id="spBr" aria-label="Switch branch">${br.branches.map(b => `<option ${b === br.name ? "selected" : ""}>${esc(b)}</option>`).join("")}</select></div>
@@ -3316,6 +3350,7 @@ function spDraw(sid, root, d) {
   $$("details.spsec", body).forEach(el => el.ontoggle = () => { const o = store("sp_open") || {}; o[el.dataset.k] = el.open; store("sp_open", o); });
   $$("[data-go]", body).forEach(b => b.onclick = () => togglePanel(b.dataset.go, true));
   $("#spRoute", body)?.addEventListener("click", e => routeMenu(e.currentTarget.parentElement));
+  $("#spReveal", body)?.addEventListener("click", () => edReveal(root, ""));
   $$("[data-open]", body).forEach(b => b.onclick = () => openPreview(root, b.dataset.open));
   $("#spBr", body)?.addEventListener("change", e => gitAct({action: "checkout", branch: e.target.value}));
   $("#spCreate", body)?.addEventListener("click", () => gitAct({action: "checkout", branch: $("#spNew").value, create: true}));
@@ -3377,6 +3412,21 @@ function openGithubPicker(opts = {}) {
 
 /* ================================== settings ================================== */
 /* The settings window (openSettings, the seven pages and their tabs) is in settings2.js. */
+// Developer details (qa1-009, -010): engineering wording and set-up (agent engines, model addresses, tool commands) stay
+// behind one switch that is off for everyone until they turn it on.
+const devOn = () => { try { return localStorage.getItem("mp_dev") === "1"; } catch (e) { return false; } };
+const devRow = () => `<div class="devrow"><label class="switch"><input type="checkbox" id="devSw" ${devOn() ? "checked" : ""} aria-label="Show developer details"><span></span></label><span>Show developer details</span></div>`;
+function devBind(b, sec) { $("#devSw", b)?.addEventListener("change", e => { try { localStorage.setItem("mp_dev", e.target.checked ? "1" : "0"); } catch (x) { /* private mode */ } renderSection(sec); }); }
+// Which skills a banker or analyst would look for (qa1-010): finance and office work first, software work behind developer details.
+const SKILL_FIN = /\b(financ\w*|valuation|dcf|lbo|comps?|earnings|portfolio|invest\w*|equity|credit|budget\w*|forecast\w*|variance|reconcil\w*|audit|accounting|ledger|journal|spreadsheet|excel|workbook|xlsx|deck|slides?|powerpoint|pptx|word|docx|pdf|memo|report\w*|research|summar\w*|meeting|email|contract|legal|market|pitch|model(?:l?ing)?|sec|filing\w*|10-?k)\b/i;
+const SKILL_DEV = /\b(api|rest|graphql|next\.?js|react|vue|angular|node\w*|typescript|javascript|python|django|flask|rust|golang|java|kotlin|swift|docker\w*|kubernetes|k8s|terraform|git|github|gitlab|ci|cd|devops|deploy\w*|debug\w*|refactor\w*|lint\w*|unit-?test\w*|tdd|pytest|jest|code|coding|codebase|repo|repository|pull-?request|pr|commit|branch|compiler|frontend|backend|database|migration\w*|orm|css|html|tailwind|webpack|vite|npm|pip|sdk|cli|microservice\w*|architecture|system-?design|security-?review|engineering|developer|programming|software|bug)\b/i;
+function skillKind(s) {
+  const t = `${s.name || ""} ${s.description || ""}`.replace(/_/g, " ");
+  if (SKILL_FIN.test(t) && !/\b(api|code|git|deploy\w*|typescript|react|next\.?js|docker\w*)\b/i.test(String(s.name || ""))) return "finance";
+  return SKILL_DEV.test(t) ? "dev" : "other";
+}
+const PLAIN_AGENT = {"meshpool-auto": "Chooses the right way of working for each task and tells you which one it used.",
+  "meshpool-work": "Makes Word, Excel and PowerPoint files, reads PDFs and does research. Every deck and workbook is checked before it reaches you."};
 async function renderSection(sec) {
   const b = $("#mbody"); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
@@ -3387,12 +3437,13 @@ async function renderSection(sec) {
   if (sec === "models") {
     if (!S.models) await loadModels();
     const M = S.models;
-    b.innerHTML = `${close}<h3>Models</h3><p class="lead">Every model your key can use on ${esc(M.base_url)}. Star the ones you use most; they show first in the picker.</p>
+    b.innerHTML = `${close}<h3>Models</h3><p class="lead">${devOn() ? `Every model your key can use on ${esc(M.base_url)}.` : "The models you can use."} Star the ones you use most; they show first in the picker.</p>
       <div style="display:flex;gap:8px;margin-bottom:12px"><input id="smq" class="btn" style="flex:1;text-align:left;font-weight:400" placeholder="Search models"><button class="btn" id="smr">${ICON.refresh} Refresh</button></div>
-      ${M.error ? `<div class="res bad">${esc(M.error)}</div>` : ""}<ul class="rows2" id="sml"></ul>`;
+      ${M.error ? `<div class="res bad">${esc(devOn() ? M.error : "The list of models could not be loaded. Check your connection and press Refresh.")}</div>` : ""}<ul class="rows2" id="sml"></ul>${devRow()}`;
+    devBind(b, "models");
     const draw = () => {
       const q = $("#smq").value.trim().toLowerCase();
-      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + esc(m.caps.join(", ")) : ""}</small></span>
+      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${devOn() && m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + esc(devOn() ? m.caps.join(", ") : m.caps.map(c => c === "vision" ? "reads images" : c).join(", ")) : ""}</small></span>
         ${m.id === M.default ? `<span class="badge modified">Default</span>` : `<button class="btn" data-def="${esc(m.id)}">Make default</button>`}
         <button class="iconbtn" data-fav="${esc(m.id)}" title="Favorite" style="color:${M.favorites.includes(m.id) ? "var(--warn)" : "var(--ink-3)"}">${ICON.star}</button></li>`).join("") || `<li class="pnote">No models.</li>`;
       // A refused change says why; it used to end in an unhandled promise rejection and nothing on screen.
@@ -3559,7 +3610,7 @@ async function renderSection(sec) {
     return;
   } else if (sec === "skills") {
     await loadSkills();
-    b.innerHTML = `${close}<h3>Skills</h3><p class="lead">Skills are instructions the agent loads when a task matches, or when you type <code>$name</code> in the message box. They use the same SKILL.md format as Codex and Hermes, and meshpool shares them with every agent.</p>
+    b.innerHTML = `${close}<h3>Skills</h3><p class="lead">Skills are instructions the agent loads when a task matches, or when you type <code>$name</code> in the message box. ${devOn() ? "They use the same SKILL.md format as Codex and Hermes, and meshpool shares them with every agent." : "Switch on the ones you want; meshpool shares them with every agent."}</p>
       <div class="dropzone" id="skDrop" tabindex="0" role="button">Drop a skill folder, a .zip or a SKILL.md here, or click to choose files<input type="file" id="skFile" multiple hidden></div>
       <div class="res bad" id="skBad" role="status" hidden></div>
       <ul class="rows2" id="skl"></ul>
@@ -3568,12 +3619,16 @@ async function renderSection(sec) {
         <label class="field"><span>When to use it (one line)</span><input id="skDesc" placeholder="Write release notes from the commits since the last tag."></label>
         <label class="field"><span>Instructions</span><textarea id="skBody" class="code" placeholder="Step-by-step instructions the agent follows."></textarea></label>
         <button class="btn primary" id="skCreate">Create skill</button></div></details>
-      <div class="res" id="skRes"></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="skImp">Import from other apps</button><button class="btn" id="skOpen">Browse the skills folder</button></div><div id="skImpBox" style="margin-top:8px"></div>`;
-    $("#skImp").onclick = () => importPanel($("#skImpBox"), r => { if (r) renderSection("skills"); });
+      <div class="res" id="skRes"></div>${devOn() ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="skImp">Import from other apps</button><button class="btn" id="skOpen">Browse the skills folder</button></div>` : ""}<div id="skImpBox" style="margin-top:8px"></div>${devRow()}`;
+    devBind(b, "skills");
+    if ($("#skImp")) $("#skImp").onclick = () => importPanel($("#skImpBox"), r => { if (r) renderSection("skills"); });
     const drawSk = () => {
       const bad = $("#skBad"), pb = S.skillProblems || [];       // B2: a skill that could not be read is named, not hidden
       if (bad) { bad.hidden = !pb.length; bad.innerHTML = skillProblemsHtml(pb); }
-      $("#skl").innerHTML =S.skills.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      const all = S.skills, shownSk = (devOn() ? [...all] : all.filter(x => skillKind(x) !== "dev")), hiddenSk = all.length - shownSk.length;
+      shownSk.sort((x, y) => (skillKind(x) === "finance" ? 0 : 1) - (skillKind(y) === "finance" ? 0 : 1));        // finance work first
+      $("#skl").innerHTML = shownSk.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      if (hiddenSk > 0) $("#skl").insertAdjacentHTML("beforeend", `<li class="pnote">${hiddenSk} skill${hiddenSk === 1 ? "" : "s"} for software work ${hiddenSk === 1 ? "is" : "are"} hidden. Switch on developer details below to see ${hiddenSk === 1 ? "it" : "them"}.</li>`);
       $$("#skl input[data-id]").forEach(i => i.onchange = () => skillAct({action: "toggle", id: i.dataset.id, on: i.checked}));
       $$("#skl [data-rm]").forEach(x => x.onclick = async () => { if (await ask({title: "Remove this skill?", text: "Its folder is deleted from your skills folder. This can't be undone.", ok: "Remove skill", danger: true})) skillAct({action: "remove", id: x.dataset.rm}); });
       $$("#skl [data-edit]").forEach(x => x.onclick = async () => {
@@ -3611,16 +3666,19 @@ async function renderSection(sec) {
       } else upload([...e.dataTransfer.files]);
     };
     $("#skCreate").onclick = () => { if (!$("#skName").value.trim() || !$("#skBody").value.trim()) { RES("skRes").className = "res bad"; RES("skRes").textContent = "Give the skill a name and instructions."; return; } skillAct({action: "create", name: $("#skName").value, description: $("#skDesc").value, body: $("#skBody").value}); };
-    $("#skOpen").onclick = () => openHomeFolder("skills");
+    if ($("#skOpen")) $("#skOpen").onclick = () => openHomeFolder("skills");
   } else if (sec === "plugins") { await drawPlugins(b, close);
   } else if (sec === "harnesses") {
     await loadHarnesses();
-    const ex = S.hInfo.examples || [];
-    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}. meshpool Auto picks a good agent for each task. Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.</p>
-      <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research. Hermes adds long-term memory for ongoing work."}</small></label>`).join("")}</div>
-      <ul class="rows2">${S.harnesses.filter(h => !h.hidden).map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(h.description || "")}</small>${h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
+    const dev = devOn(), ex = dev ? (S.hInfo.examples || []) : [];
+    const plainAgent = h => h.type === "auto" || h.id === "meshpool-work" || (h.mode === "cowork" && h.id !== "hermes" && h.available !== false && h.ready !== false);
+    const shown = S.harnesses.filter(h => !h.hidden && (dev || plainAgent(h)));       // the coding engines and Hermes are developer details
+    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. meshpool Auto picks the right one for each task.${dev ? ` What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}.` : ""}${dev ? ` Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.` : ""}</p>
+      <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].filter(([m]) => dev || m === "cowork").map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false && (dev || plainAgent(h))).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research." + (dev ? " Hermes adds long-term memory for ongoing work." : "")}</small></label>`).join("")}</div>
+      <ul class="rows2">${shown.map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(!dev && PLAIN_AGENT[h.id] || h.description || "")}</small>${dev && h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
       ${ex.length ? `<h3 style="font-size:16px;margin:16px 0 8px">Add one</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${ex.map(e => `<button class="btn" data-ex="${esc(e.id)}">${esc(e.name)}</button>`).join("")}</div>` : ""}
-      <div class="dropzone" id="hDrop" style="margin-top:16px" tabindex="0" role="button">Or drop an agent's .json file here<input type="file" id="hFile" accept=".json" hidden></div><div class="res" id="hRes"></div>`;
+      ${dev ? `<div class="dropzone" id="hDrop" style="margin-top:16px" tabindex="0" role="button">Or drop an agent's .json file here<input type="file" id="hFile" accept=".json" hidden></div>` : ""}<div class="res" id="hRes"></div>${devRow()}`;
+    devBind(b, "harnesses");
     const act = async body => { try { await post("/api/harnesses", body); await loadHarnesses(); renderSection("harnesses"); renderBar(); } catch (e) { RES("hRes").className = "res bad"; RES("hRes").textContent = e.message; } };
     $$("[data-rm]", b).forEach(x => x.onclick = () => act({remove: x.dataset.rm}));
     $$("[data-login]", b).forEach(x => x.onclick = async () => {
@@ -3638,23 +3696,25 @@ async function renderSection(sec) {
     });
     $$("[data-dm]", b).forEach(x => x.onchange = async () => { await act({default_mode: x.dataset.dm, id: x.value}); store("harness_" + x.dataset.dm, null); if (!S.cur) { S.draft.harness = modeHarness(); renderBar(); renderHero(); } });
     $$("[data-ex]", b).forEach(x => x.onclick = () => act({example: x.dataset.ex}));
-    const hd = $("#hDrop"); hd.onclick = () => $("#hFile").click();
+    const hd = $("#hDrop"); if (hd) {
+    hd.onclick = () => $("#hFile").click();
     $("#hFile").onchange = async () => { for (const f of $("#hFile").files) await act({text: await f.text()}); };
     hd.ondragover = e => { e.preventDefault(); hd.classList.add("over"); }; hd.ondragleave = () => hd.classList.remove("over");
-    hd.ondrop = async e => { e.preventDefault(); hd.classList.remove("over"); for (const f of e.dataTransfer.files) await act({text: await f.text()}); };
+    hd.ondrop = async e => { e.preventDefault(); hd.classList.remove("over"); for (const f of e.dataTransfer.files) await act({text: await f.text()}); }; }
   } else if (sec === "mcp") {
     const m = await api("/api/mcp");
-    b.innerHTML = `${close}<h3>Tools (MCP servers)</h3><p class="lead">Tools every agent can use. Browser use and computer use are built in. New chats pick up changes.</p>
+    b.innerHTML = `${close}<h3>Tools</h3><p class="lead">Tools every agent can use, such as reading your files, looking up filings and prices, and searching the web. New chats pick up changes.</p>
       ${m.error ? `<div class="res bad">${esc(m.error)}</div>` : ""}
-      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details></span></li>`).join("")}</ul>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">Check servers</button><button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button></div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
+      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}${devOn() ? `<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details>` : ""}</span></li>`).join("")}</ul>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">${devOn() ? "Check servers" : "Check that tools work"}</button>${devOn() ? `<button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button>` : ""}</div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
       <div id="mEd" hidden style="margin-top:12px"><textarea class="code" id="mText">${esc(m.text)}</textarea><button class="btn primary" id="mSave" style="margin-top:8px">Save mcp.json</button><p class="lead" style="font-size:13px;margin-top:8px">The common mcpServers format most MCP apps use. Write \${NAME} to use a value from the settings file, such as \${GITHUB_TOKEN}.</p></div>`;
     $$("input[data-n]", b).forEach(i => i.onchange = () => post("/api/mcp", {name: i.dataset.n, enabled: i.checked}).catch(e => toast(e.message)));
-    $("#mEdit").onclick = () => $("#mEd").hidden = !$("#mEd").hidden;
-    $("#mImp").onclick = () => importPanel($("#mImpBox"), r => { if (r) setTimeout(() => renderSection("mcp"), 1500); });
+    if ($("#mEdit")) $("#mEdit").onclick = () => $("#mEd").hidden = !$("#mEd").hidden;
+    if ($("#mImp")) $("#mImp").onclick = () => importPanel($("#mImpBox"), r => { if (r) setTimeout(() => renderSection("mcp"), 1500); });
     $("#mSave").onclick = async () => { try { await post("/api/mcp", {text: $("#mText").value}); renderSection("mcp"); } catch (e) { RES("mRes").className = "res bad"; RES("mRes").textContent = e.message; } };
     $("#mTest").onclick = async () => { RES("mRes").className = "res"; RES("mRes").textContent = "Starting each server..."; try { const r = await post("/api/mcp/test", {workdir: curRoot()}); const rows = r.status.filter(s => s.status !== "disabled"); RES("mRes").className = "res"; /* each server has its own colour: one broken server does not paint the working ones red */ RES("mRes").innerHTML = rows.map(s => `<div class="srv ${s.status === "connected" ? "ok" : s.status === "starting" ? "wait" : "bad"}">${esc(s.name)}: ${s.status === "connected" ? `connected, ${s.tools.length} tools` : esc(s.error || s.status)}</div>`).join("") || "No servers are on."; } catch (e) { RES("mRes").className = "res bad"; RES("mRes").textContent = e.message; } };
-    drawMcpLibrary(b);
+    await drawMcpLibrary(b);
+    b.insertAdjacentHTML("beforeend", devRow()); devBind(b, "mcp");
   } else if (sec === "permissions") {
     const draw = async body => {
       const r = await post("/api/permissions", body || {});
@@ -3756,7 +3816,7 @@ async function renderSection(sec) {
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
 const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
-  ["custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider."],
+  ["custom", "Another API key", "A key from OpenAI, OpenRouter or another model service."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
 // Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
@@ -3971,12 +4031,15 @@ async function drawMcpLibrary(b) {
   const fields = e => e.settings.map(s => `<label class="field" style="margin-top:4px"><span>${esc(s.name)}</span><input data-ms="${esc(s.name)}" type="${secret(s.name) ? "password" : "text"}" placeholder="${esc(s.hint)}" autocomplete="off" spellcheck="false"></label>`).join("");
   const button = e => e.transport === "connector" || e.transport === "oauth" ? (e.enabled ? "" : `<button class="btn" data-ma="${esc(e.id)}">Connect</button>`)
     : !e.added ? `<button class="btn" data-ma="${esc(e.id)}">Add</button>` : e.enabled ? "" : `<button class="btn primary" data-mo="${esc(e.id)}">${e.settings.length ? "Save and turn on" : "Turn on"}</button>`;
-  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
+  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${dev && e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${dev ? `${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}` : e.settings.length ? "Needs a key or sign-in from you" : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
+  const dev = devOn();
+  const order = ["finance", "files", "data", "research", "productivity", "design", "dev"];
+  const cats = [...d.categories].filter(c => dev || c !== "dev").sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const draw = () => {
     const cat = S.mcpLibCat || "";
-    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">Library</h3><p class="lead" style="font-size:13px">Well-known MCP servers, checked to exist. Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...d.categories].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
-      <ul class="rows2">${d.library.filter(e => !cat || e.category === cat).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
+    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">More tools</h3><p class="lead" style="font-size:13px">${dev ? "Well-known MCP servers, checked to exist. " : ""}Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...cats].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
+      <ul class="rows2">${d.library.filter(e => (dev || e.category !== "dev") && (!cat || e.category === cat)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
     $$("[data-mc]", box).forEach(x => x.onclick = () => { S.mcpLibCat = x.dataset.mc; draw(); });
     $$("[data-ma]", box).forEach(x => x.onclick = async () => {
       try {
