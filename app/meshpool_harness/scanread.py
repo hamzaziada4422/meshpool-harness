@@ -28,7 +28,7 @@ from meshpool_harness import numnorm as N
 from meshpool_harness import pdfpages as PP
 from meshpool_harness import visionread as VR
 
-VERSION = 4
+VERSION = 8
 PROGRESS = {"fn": None}                 # set by a caller that wants plain-words progress lines
 
 
@@ -253,7 +253,7 @@ def _set_status(cell: Cell) -> None:
     for src, s in cell.reads.items():
         if s:
             groups.setdefault(_norm(s), []).append((src, s))
-    order = ["vision", "local", "vision2", "vision3"]
+    order = ["vision", "local", "vision2", "vision3", "vision4", "arith"]
     cell.why = ""
     if len(groups) == 1:
         srcs = next(iter(groups.values()))
@@ -347,6 +347,52 @@ def _decide_by_checks(pages: list) -> bool:
     return changed
 
 
+def _printed_like(cell: Cell, value: float) -> str:
+    """`value` written the way this cell was printed (digits, separators, brackets), for showing as a candidate reading."""
+    ref = cell.pick or next(iter(cell.alts()), "") or ""
+    n = int(round(abs(value)))
+    east = any("٠" <= ch <= "٩" for ch in ref)
+    sep = "٬" if "٬" in ref else ","
+    t = f"{n:,}".replace(",", sep)
+    if east:
+        t = t.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    return f"({t})" if value < 0 else t
+
+
+def _arithmetic_candidates(pages: list) -> None:
+    """Totals that still do not add up after every look: where one cell, changed by a single digit slip, would make the
+    total foot, that value is added as the cell's "arith" reading and the cell is marked unsure (never settled silently).
+    Where several cells could be the slip, each is marked unsure."""
+    by_key = {p.key: p for p in pages}
+    fs, _ = _failing(pages)
+    for f in fs:
+        if f.check != "foot" or f.level != "fail":
+            continue
+        key, i, c = f.cells[0]
+        p = by_key.get(key)
+        if p is None:
+            continue
+        sols = SC.implied_fixes(stmt_of(p).rows, i, c)
+        if not sols:
+            continue
+        one = len(sols) == 1
+        seen = set()
+        for sol in sols:
+            for j, v in sol:
+                if (j, v) in seen:
+                    continue
+                seen.add((j, v))
+                cell = p.rows[j].cells[c]
+                if cell.reads.get("arith") and not one:
+                    continue
+                cell.reads["arith"] = _printed_like(cell, v)
+                if one:
+                    cell.pick = cell.reads["arith"]
+                cell.status = "unsure"
+                cell.why = ("it does not add up as read; the totals around it would work with " + cell.reads["arith"]) if one else \
+                    "a total near it does not add up and this could be the slip"
+
+
 def _refresh(pages: list) -> None:
     for p in pages:
         for r in p.rows:
@@ -382,9 +428,10 @@ def resolve(pages: list, looks=()) -> None:
                 v = None
             if v:
                 _add_reading(p, name, v)
-                p.how.append("looked at again" if name == "vision2" else "looked at a third time")
+                p.how.append({"vision2": "looked at again", "vision3": "looked at a third time"}.get(name, "looked at closely"))
         if todo:
             _refresh(pages)
+    _arithmetic_candidates(pages)
     fs, bad = _failing(pages)
     for p in pages:
         for i, r in enumerate(p.rows):
@@ -523,6 +570,8 @@ def _local(img):
 
 
 def local_available() -> bool:
+    if os.environ.get("MH_SCAN_LOCAL", "1") == "0":
+        return False
     try:
         from meshpool_harness import ocr
         return ocr.available()
@@ -553,8 +602,16 @@ def _bands(img, per: int = 8):
         y += 1
     lines = [l for l in lines if l[1] - l[0] >= 8]
     cols = np.where(a.sum(axis=0) > 1)[0]
-    if not len(cols) or len(lines) < 4:
+    if not len(cols):
         return []
+    if len(lines) < 4:                                   # blurred or faint: lines cannot be told apart, cut equal strips
+        top, bot = (lines[0][0], lines[-1][1]) if lines else (0, img.height)
+        if bot - top < img.height * 0.25:
+            top, bot = int(img.height * 0.1), int(img.height * 0.9)
+        n = max(4, per // 2)
+        h = (bot - top) / n
+        lines = [(int(top + k * h), int(top + (k + 1) * h)) for k in range(n * 3)]
+        lines = [(y0, min(y1, img.height)) for y0, y1 in lines if y0 < img.height]
     x0, x1 = max(0, int(cols[0]) - 25), min(img.width, int(cols[-1]) + 25)
     out = []
     step = max(2, per - 2)
@@ -598,6 +655,11 @@ def _piece_rows(img, page: PageData, jobs: list) -> dict:
 def _look_bands(img, page: PageData):
     """Second look: the page in enlarged pieces of about eight lines each."""
     return _piece_rows(img, page, _bands(img))
+
+
+def _look_fine(img, page: PageData):
+    """Fourth look: very tight pieces (about three lines each, so every digit is large), read with the same column hint."""
+    return _piece_rows(img, page, _bands(img, per=3))
 
 
 def _look_rescaled(img, page: PageData):
@@ -687,7 +749,9 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
         p.how.append(err)
     looks = []
     if vis and opts.get("second", True):
-        looks = [("vision2", lambda page: _look_bands(img, page)), ("vision3", lambda page: _look_rescaled(img, page))]
+        flat = PP.flatten(img)
+        looks = [("vision2", lambda page: _look_bands(flat, page)), ("vision3", lambda page: _look_rescaled(flat, page)),
+                 ("vision4", lambda page: _look_fine(flat, page))]
     resolve([p], looks=looks)
     if cf:
         try:

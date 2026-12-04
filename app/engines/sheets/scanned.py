@@ -37,10 +37,15 @@ LINES = [
     ("capex", "Capital expenditure", "cf"), ("cfi", "Cash from investing activities", "cf"),
     ("dividends", "Dividends paid", "cf"), ("cff", "Cash from financing activities", "cf"),
     ("net_change_cash", "Net change in cash", "cf"),
+    ("cash_begin", "Cash at beginning of year", "cf"), ("cash_end", "Cash at end of year", "cf"),
+    ("sga", "Selling, general and administrative expenses", "pl"), ("other_income", "Other income", "pl"),
+    ("total_noncurrent_assets", "Total non-current assets", "bs"), ("intangibles", "Intangible assets and goodwill", "bs"),
+    ("total_noncurrent_liabilities", "Total non-current liabilities", "bs"), ("lease_liab", "Lease liabilities", "bs"),
+    ("employee_benefits", "Employee end-of-service benefits", "bs"),
+    ("share_capital", "Share capital", "bs"), ("retained_earnings", "Retained earnings", "bs"), ("reserves", "Reserves", "bs"),
 ]
 LINE = {k: (lab, st) for k, lab, st in LINES}
-_ROLE_TO_KEY = {"total_current_assets": "total_current_assets", "total_current_liabilities": "total_current_liabilities",
-                "cash_end": None, "cash_begin": None, "total_noncurrent_assets": None, "share_capital": None, "gross_profit": "gross_profit"}
+_ROLE_TO_KEY: dict = {}
 FRIENDLY = {k: lab.lower() for k, lab, _ in LINES}
 FRIENDLY.update({"revenue": "revenue", "net_income": "profit for the year", "da": "depreciation and amortisation"})
 _CUR = [(re.compile(r"(?i)\bsar\b|riyal|ريال|ر\.س"), "SAR"), (re.compile(r"(?i)\baed\b|dirham|درهم"), "AED"),
@@ -67,6 +72,12 @@ class FCell:
     def unsure(self) -> bool:
         return self.status == "unsure"
 
+    @property
+    def confidence(self) -> str:
+        return {"agree": "high (every reading agrees)", "check": "medium (the readings differed; the totals decided)",
+                "single": "low (read once; the totals around it add up)" if self.why != "unchecked" else "low (read once)",
+                "unsure": "unsure"}.get(self.status, self.status)
+
 
 @dataclass
 class Financials:
@@ -80,6 +91,7 @@ class Financials:
     notes: list = field(default_factory=list)
     findings: list = field(default_factory=list)  # plain-words failed checks
     other_unsure: list = field(default_factory=list)   # unsure cells of rows that are not standard lines
+    unmapped: list = field(default_factory=list)       # {"page", "label", "values": {year: printed}, "why", "unsure"}
     share_scale: float = 1.0          # the share count's own unit (a label saying thousands: 1000)
 
     def cell(self, key: str, year: int) -> FCell | None:
@@ -95,15 +107,19 @@ class Financials:
 
     def reply_note(self) -> str:
         u = self.unsure_cells()
+        tail = ""
+        if self.unmapped:
+            n = len(self.unmapped)
+            tail = f" {n} line{'s' if n != 1 else ''} of the statements could not be matched to a standard line and {'are' if n != 1 else 'is'} listed as printed at the bottom of the Historicals sheet."
         if not u:
-            return ""
+            return tail.strip()
         bits = []
         for c in u[:12]:
             name = FRIENDLY.get(c.key) or c.label or c.key
             alts = [a for a in c.alts if a]
             bits.append(f"{name} {c.year} was hard to read ({' or '.join(alts)})" if len(alts) > 1 else f"{name} {c.year} was hard to read")
         more = f"; and {len(u) - 12} more" if len(u) > 12 else ""
-        return "Check before sending: " + "; ".join(bits) + more + "."
+        return "Check before sending: " + "; ".join(bits) + more + "." + tail
 
     def to_dict(self) -> dict:
         return {"years": self.years, "unit": self.unit_words, "currency": self.currency,
@@ -192,6 +208,8 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                 if key is None:
                     if cell.status == "unsure":
                         fin.other_unsure.append(FCell("", y, num.value, "unsure", "", cell.why, [_show(a) for a in cell.alts()], p.index + 1, r.label))
+                    if not SC.is_total(r.label) or not role:
+                        _note_unmapped(fin, p, r, y, cell, "no standard line matches this label" if not role else "not a line the spread keeps")
                     continue
                 val = num.value
                 if key == "shares":
@@ -201,6 +219,9 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                 fc = FCell(key, y, val, cell.status, f"scanned p.{p.index + 1}, {_how(p, cell)}", cell.why,
                            [_show(a) for a in cell.alts()], p.index + 1, r.label)
                 old = cells.get(key, {}).get(y)
+                if old is not None and old.page == p.index + 1 and old.label != r.label and key not in ("net_income", "da"):
+                    _note_unmapped(fin, p, r, y, cell, f"a second line also matched {LINE[key][0].lower()}; the first was kept")
+                    continue
                 if key == "net_income" and old is not None and p.kind == "cf":
                     continue                        # the income statement's figure stays; the cash flow's is a cross-check
                 if old is not None and prefer.get(key) == "cf" and p.kind != "cf":
@@ -217,6 +238,16 @@ def financials_from_pages(path: str, pages: list) -> Financials:
             if f not in fin.findings:
                 fin.findings.append(f)
     return fin
+
+
+def _note_unmapped(fin, p, r, y, cell, why: str) -> None:
+    for u in fin.unmapped:
+        if u["page"] == p.index + 1 and u["label"] == r.label:
+            u["values"][y] = _show(cell.pick)
+            u["unsure"] = u["unsure"] or cell.status == "unsure"
+            return
+    fin.unmapped.append({"page": p.index + 1, "label": r.label, "values": {y: _show(cell.pick)}, "why": why,
+                         "unsure": cell.status == "unsure"})
 
 
 LINE_KIND = {"pl": "income statement", "bs": "balance sheet", "cf": "cash flow statement"}
@@ -269,7 +300,139 @@ INPUT_ASSUMPTIONS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "beta_unle
                      "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005}
 
 
-def write_historicals(ws, fin: Financials, row: int = 3) -> dict:
+def _runs(idx: list) -> list:
+    """Consecutive row numbers grouped into (first, last) runs."""
+    out: list = []
+    for j in sorted(idx):
+        if out and j == out[-1][1] + 1:
+            out[-1][1] = j
+        else:
+            out.append([j, j])
+    return [tuple(x) for x in out]
+
+
+def write_spread(ws, fin: Financials, row: int = 3) -> dict:
+    """Spread tab: every printed line of each statement page, years across. Line items are blue inputs (the page, the
+    row as printed, the confidence and every reading in a cell note; yellow when unsure). A total that adds up from the
+    lines above it is a live SUM of them, with the printed total kept beside it as an input and a check that the two
+    agree; a total that does not add up as read stays the printed number, yellow, and says so. The original label is
+    kept next to the standard line it was mapped to; lines that match no standard line are marked as such."""
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter as L
+    from meshpool_harness import scanread as SR
+    from engines.sheets import builder as B
+    wb = ws.parent
+    n = len(fin.years)
+    ycol = {y: L(3 + i) for i, y in enumerate(fin.years)}
+    pcol = {y: L(3 + n + i) for i, y in enumerate(fin.years)}
+    src = L(3 + 2 * n)
+    ncols = 3 + 2 * n
+    unit = f"{fin.currency + ' ' if fin.currency else ''}{fin.unit_words or 'units'}"
+    B.title(ws, f"Spread of the statements read from {Path(fin.path).name} (amounts in {unit}). Blue: read from the page. "
+                f"Black: formula. Yellow: hard to read or does not add up.", 1)
+    B.header(ws, row, ["Line as printed", "Standard line"] + [f"FY{y}A" for y in fin.years]
+             + [f"FY{y} total as printed" for y in fin.years] + ["Source and notes"])
+    B.freeze(ws, f"C{row + 1}")
+    yellow = PatternFill("solid", fgColor="FFF2A8")
+    r = row + 1
+    loc: dict = {}
+    formula_rows: list = []
+    flagged_totals: list = []
+    unmapped_lines = 0
+    for p in sorted(fin.pages, key=lambda x: x.index):
+        if p.kind not in ("pl", "bs", "cf") or not p.rows:
+            continue
+        cmap: dict = {}
+        for c, h in enumerate(p.columns):
+            y = N.year_of(h)
+            if y and y in ycol and y not in cmap:
+                cmap[y] = c
+        if not cmap:
+            continue
+        st = SR.stmt_of(p)
+        styles = {c: N.column_style([x.cells[c].pick for x in p.rows if c < len(x.cells) and x.cells[c].pick]) for c in cmap.values()}
+        B.section(ws, r, f"{LINE_KIND[p.kind].capitalize()} (page {p.index + 1})", ncols)
+        r += 1
+        base = r
+        members: dict = {}
+        for i, sr in enumerate(st.rows):
+            if SC.row_kind(sr) != "total":
+                continue
+            cols = [c for c in cmap.values() if c < len(sr.vals) and sr.vals[c] is not None]
+            for c0 in cols[:1]:
+                m = SC.foot_members(st.rows, i, c0)
+                if m and all(abs(sum((st.rows[j].vals[c] if c < len(st.rows[j].vals) and st.rows[j].vals[c] is not None else 0) for j in m)
+                                 - sr.vals[c]) <= SC._tol(sr.vals[c]) for c in cols):
+                    members[i] = m
+        for i, pr in enumerate(p.rows):
+            rr = base + i
+            ws.cell(row=rr, column=1, value=pr.label)
+            vals = [(y, c, pr.cells[c]) for y, c in cmap.items() if c < len(pr.cells) and pr.cells[c].pick]
+            is_total = SC.row_kind(st.rows[i]) == "total"
+            if not vals:
+                ws.cell(row=rr, column=1).font = Font(name=ws.cell(row=rr, column=1).font.name, bold=True)
+                continue
+            role = SC.role_of(pr.label)
+            key = _key_for(role, p.kind)
+            ws.cell(row=rr, column=2, value=LINE[key][0] if key in LINE else ("(not mapped)" if not is_total else "(subtotal, not a DCF line)"))
+            if key is None and not is_total:
+                unmapped_lines += 1
+            loc.setdefault((p.index + 1, pr.label), rr)
+            notes: list = []
+            for y, c, cell in vals:
+                num = N.parse(cell.pick, styles[c])
+                if num is None:
+                    ws[f"{ycol[y]}{rr}"] = _show(cell.pick)
+                    notes.append(f"FY{y}: not a number as read ({_show(cell.pick)})")
+                    continue
+                fmt = "num2" if key == "eps" else "int"
+                ref = f"{ycol[y]}{rr}"
+                note = f"{_how(p, cell)}\nPage {p.index + 1}, row as printed: {pr.label}\nConfidence: " + FCell(
+                    key or "", y, num.value, cell.status, "", cell.why).confidence + (
+                    f"\nReadings: {', '.join(dict.fromkeys(_show(a) for a in cell.alts()))}" if len(set(cell.alts())) > 1 else "")
+                if i in members:
+                    pref = f"{pcol[y]}{rr}"
+                    B.input_cell(ws, pref, num.value, fmt)
+                    ws[pref].comment = Comment("Printed total, kept to check the sum.\n" + note, "meshpool")
+                    expr = "+".join(f"SUM({ycol[y]}{base + a}:{ycol[y]}{base + b})" if b > a else f"{ycol[y]}{base + a}"
+                                    for a, b in _runs(members[i]))
+                    B._f(ws, ref, expr, fmt, total=True)
+                    if cell.status == "unsure":
+                        ws[pref].fill = yellow
+                        ws[pref].comment = Comment("UNSURE. " + ws[pref].comment.text, "meshpool")
+                else:
+                    B.input_cell(ws, ref, num.value, fmt)
+                    if is_total:
+                        ws[ref].font = Font(name=ws[ref].font.name, bold=True, color=ws[ref].font.color)
+                    if cell.status == "unsure":
+                        ws[ref].fill = yellow
+                        note = "UNSURE. " + note
+                    ws[ref].comment = Comment(note, "meshpool")
+            if i in members:
+                formula_rows.append((p.index + 1, pr.label, rr, [y for y, _, _ in vals]))
+                notes.append(f"adds up from {len(members[i])} lines above; page {p.index + 1}")
+            elif is_total and vals:
+                flagged_totals.append((p.index + 1, pr.label))
+                notes.append(f"page {p.index + 1}: this total does not add up from the lines above as read; the printed number is kept")
+            else:
+                notes.append(f"page {p.index + 1}")
+            ws[f"{src}{rr}"] = "; ".join(notes)
+        r = base + len(p.rows) + 1
+    if "Checks" in wb.sheetnames:
+        for pg, lab, rr, ys in formula_rows:
+            terms = "+".join(f"ABS({ycol[y]}{rr}-{pcol[y]}{rr})" for y in ys)
+            B.add_check(wb, f"Spread page {pg}: {lab} adds up to the printed total", "=" + terms, sheet=ws.title)
+    ws.column_dimensions["A"].width = 46
+    ws.column_dimensions["B"].width = 30
+    for c in list(ycol.values()) + list(pcol.values()):
+        ws.column_dimensions[c].width = 14
+    ws.column_dimensions[src].width = 60
+    return {"loc": loc, "ycol": ycol, "sheet": ws.title, "formula_rows": len(formula_rows), "flagged_totals": flagged_totals,
+            "unmapped_lines": unmapped_lines, "next_row": r}
+
+
+def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = None) -> dict:
     """Historicals tab: one row per standard line, years across, every number a blue input with a comment (source and
     flags); unsure cells are yellow and say so; derived lines are formulas."""
     from openpyxl.comments import Comment
@@ -281,7 +444,8 @@ def write_historicals(ws, fin: Financials, row: int = 3) -> dict:
     src = get_column_letter(2 + len(fin.years))
     unit = f"{fin.currency + ' ' if fin.currency else ''}{fin.unit_words or 'units'}"
     B.title(ws, f"Historical financial statements read from {Path(fin.path).name} (amounts in {unit})", 1)
-    B.header(ws, row, ["Line item"] + [f"FY{y}A" for y in fin.years] + ["Source"])
+    printed = get_column_letter(3 + len(fin.years))
+    B.header(ws, row, ["Line item"] + [f"FY{y}A" for y in fin.years] + ["Source", "As printed in the document"])
     B.freeze(ws, f"B{row + 1}")
     yellow = PatternFill("solid", fgColor="FFF2A8")
     r = row + 1
@@ -300,9 +464,14 @@ def write_historicals(ws, fin: Financials, row: int = 3) -> dict:
                 fc = fin.cell(key, y)
                 if fc is None or fc.value is None:
                     continue
-                fmt = "usd2" if key == "eps" else "usd"
-                B.input_cell(ws, f"{c}{r}", fc.value, fmt)
-                note = f"{fc.source}" + (f"\nOther readings: {', '.join(fc.alts)}" if len(fc.alts) > 1 else "")
+                fmt = "num2" if key == "eps" else "int"
+                at = spread and spread["loc"].get((fc.page, fc.label))
+                if at and y in spread["ycol"]:
+                    B._f(ws, f"{c}{r}", f"={B._q(spread['sheet'])}!{spread['ycol'][y]}{at}", fmt)
+                else:
+                    B.input_cell(ws, f"{c}{r}", fc.value, fmt)
+                note = f"{fc.source}\nPage {fc.page}, row as printed: {fc.label}\nConfidence: {fc.confidence}" + (
+                    f"\nReadings: {', '.join(fc.alts)}" if len(fc.alts) > 1 else "")
                 if fc.unsure:
                     ws[f"{c}{r}"].fill = yellow
                     note = "UNSURE. " + note
@@ -310,6 +479,8 @@ def write_historicals(ws, fin: Financials, row: int = 3) -> dict:
                 nm = f"h_{key}_{y}"
                 B.define_name(wb, nm, f"{B._q(ws.title)}!${c}${r}")
                 names[(key, y)] = nm
+            first = sorted(fin.cells[key].values(), key=lambda c: (c.page, c.year))[0]
+            ws[f"{printed}{r}"] = first.label
             flags = [f"FY{c.year}: {c.source}" for c in fin.cells[key].values() if c.unsure]
             ws[f"{src}{r}"] = f"scanned page{'s' if len(pages) != 1 else ''} {', '.join(map(str, pages))}" + (
                 "; UNSURE " + "; ".join(flags) if flags else "")
@@ -334,6 +505,29 @@ def write_historicals(ws, fin: Financials, row: int = 3) -> dict:
             names[(key, y)] = f"h_{key}_{y}"
         ws[f"{src}{r}"] = "Derived from the lines above"
         r += 1
+    for key, lab, num, den in (("gross_margin", "Gross margin", "gross_profit", "revenue"),
+                               ("operating_margin", "Operating margin", "operating_income", "revenue"),
+                               ("ebitda_margin", "EBITDA margin", "ebitda", "revenue"),
+                               ("net_margin", "Net margin", "net_income", "revenue")):
+        if num not in where or den not in where:
+            continue
+        ws.cell(row=r, column=1, value=lab)
+        for c, y in zip(cols, fin.years):
+            if fin.value(den, y) is None or (num != "ebitda" and fin.value(num, y) is None):
+                continue
+            B._f(ws, f"{c}{r}", f'=IF(N({c}{where[den]})=0,"",N({c}{where[num]})/N({c}{where[den]}))', "pct")
+        ws[f"{src}{r}"] = f"{lab} = {FRIENDLY.get(num, num)} / {FRIENDLY.get(den, den)}, by formula"
+        r += 1
+    for key, lab, base_key in (("revenue_growth", "Revenue growth", "revenue"), ("net_income_growth", "Profit growth", "net_income")):
+        if base_key not in where:
+            continue
+        ws.cell(row=r, column=1, value=lab)
+        for k, (c, y) in enumerate(zip(cols, fin.years)):
+            if k and fin.value(base_key, y) is not None and fin.value(base_key, fin.years[k - 1]) is not None:
+                pc = cols[k - 1]
+                B._f(ws, f"{c}{r}", f'=IF(N({pc}{where[base_key]})=0,"",N({c}{where[base_key]})/N({pc}{where[base_key]})-1)', "pct")
+        ws[f"{src}{r}"] = f"Year-on-year change in {FRIENDLY.get(base_key, base_key)}, by formula"
+        r += 1
     u = fin.unsure_cells()
     if u:
         r += 1
@@ -342,18 +536,65 @@ def write_historicals(ws, fin: Financials, row: int = 3) -> dict:
         for c in u:
             ws.cell(row=r, column=1, value=f"{FRIENDLY.get(c.key) or c.label} FY{c.year} (page {c.page})")
             ws.cell(row=r, column=2, value=" or ".join(c.alts) if c.alts else "")
+            ws.cell(row=r, column=3 + len(fin.years), value=c.label)
+            r += 1
+    if fin.unmapped:
+        r += 1
+        B.section(ws, r, "Lines that were not matched to a standard line (as printed, not used in the DCF)", len(cols) + 2)
+        r += 1
+        for um in fin.unmapped:
+            ws.cell(row=r, column=1, value=um["label"])
+            for c, y in zip(cols, fin.years):
+                if y in um["values"]:
+                    ws[f"{c}{r}"] = um["values"][y]
+            ws[f"{src}{r}"] = f"page {um['page']}: {um['why']}" + ("; UNSURE" if um["unsure"] else "")
             r += 1
     ws.column_dimensions["A"].width = 52
     for c in cols:
         ws.column_dimensions[c].width = 14
     ws.column_dimensions[src].width = 60
+    ws.column_dimensions[printed].width = 44
     return {"rows": where, "cols": dict(zip(fin.years, cols)), "names": names, "next_row": r + 2}
+
+
+def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> dict:
+    """A workbook with the spread only: Spread (line items as blue inputs with their source page, totals as formulas),
+    Historicals (standard lines linked to the spread, margins and growth by formula) and Checks (each total against the
+    printed total, the balance sheet balance, and a count of the numbers that were hard to read)."""
+    from engines.sheets import builder as B
+    if not fin.years:
+        raise ValueError("no statement years were read, so there is nothing to spread")
+    wb = B.banker_workbook(f"{company or Path(fin.path).stem}: spread of the financial statements",
+                           f"Read from {Path(fin.path).name}. Blue cells were read from the page; black cells are formulas.",
+                           middle=("Spread", "Historicals"))
+    spread = write_spread(wb["Spread"], fin, 3)
+    hist = write_historicals(wb["Historicals"], fin, 3, spread)
+    _balance_checks(wb, fin, hist)
+    if fin.unsure_cells():
+        wb["Cover"]["B" + str(wb["Cover"].max_row + 2)] = fin.reply_note()
+    wb.save(str(out_path))
+    return {"path": str(out_path), "unsure": [c.__dict__ for c in fin.unsure_cells()], "note": fin.reply_note(),
+            "historicals": hist, "spread": spread}
+
+
+def _balance_checks(wb, fin: Financials, hist: dict) -> None:
+    from engines.sheets import builder as B
+    rows, cols = hist["rows"], hist["cols"]
+    for y in fin.years:
+        c = cols[y]
+        if "total_assets" in rows and "total_liab_equity" in rows and fin.value("total_assets", y) is not None \
+                and fin.value("total_liab_equity", y) is not None:
+            B.add_check(wb, f"Historicals FY{y}: total assets equal total liabilities and equity",
+                        f"=Historicals!{c}{rows['total_assets']}-Historicals!{c}{rows['total_liab_equity']}")
+    if fin.unsure_cells():
+        B.add_check(wb, f"Historicals: {len(fin.unsure_cells())} number(s) were hard to read (yellow cells); confirm them against the document",
+                    f"={len(fin.unsure_cells())}", tol=0.01)
 
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
               company: str = "") -> dict:
-    """A DCF workbook from scanned historicals: Cover, Inputs, Historicals, DCF, Checks. Forecast drivers are taken from
-    the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
+    """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
+    from the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
     capital inputs are placeholders (source: assumption) to be replaced. No model call."""
     from engines.sheets import builder as B
     A = {**INPUT_ASSUMPTIONS, **(assumptions or {})}
@@ -364,9 +605,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     cur = fin.currency or "the reporting currency"
     wb = B.banker_workbook(f"{company or Path(fin.path).stem}: discounted cash flow valuation",
                            f"Historicals read from scanned statements ({Path(fin.path).name}); forecast and valuation by formula.",
-                           middle=("Inputs", "Historicals", "DCF"))
+                           middle=("Inputs", "Spread", "Historicals", "DCF"))
     hs, ins, dcf = wb["Historicals"], wb["Inputs"], wb["DCF"]
-    hist = write_historicals(hs, fin, 3)
+    spread = write_spread(wb["Spread"], fin, 3)
+    hist = write_historicals(hs, fin, 3, spread)
     names = hist["names"]
 
     def h(key, year=last):
@@ -431,15 +673,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             c.value = c.value.replace("($m", f"({fin.currency or 'currency'} m")
         elif isinstance(c.value, str) and "($)" in c.value:
             c.value = c.value.replace("($)", f"({fin.currency or 'currency'})")
-    rows, cols = hist["rows"], hist["cols"]
-    for y in fin.years:
-        c = cols[y]
-        if "total_assets" in rows and "total_liab_equity" in rows and fin.value("total_assets", y) is not None \
-                and fin.value("total_liab_equity", y) is not None:
-            B.add_check(wb, f"Historicals FY{y}: total assets equal total liabilities and equity",
-                        f"=Historicals!{c}{rows['total_assets']}-Historicals!{c}{rows['total_liab_equity']}")
-        if "net_income" in rows and "pl_net" not in rows:
-            pass
+    _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
     if u:

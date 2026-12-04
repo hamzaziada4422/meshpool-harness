@@ -81,48 +81,75 @@ _TOTAL_EN = re.compile(r"^(total\b|net (cash|increase|decrease|change|profit|inc
                        r"cash (and cash equivalents )?at (the )?end|closing cash|ebitda|equity attributable)")
 _TOTAL_AR = re.compile(r"^(اجمالي|مجموع|الاجمالي|المجموع|صافي|الربح (التشغيلي|الاجمالي|قبل|بعد)|اجمالي الربح|ربح (السنه|الفتره)|"
                        r"خساره (السنه|الفتره)|(الربح|الخساره) (للسنه|للفتره)|النقد (وما في حكمه )?في نهايه|الدخل (التشغيلي|قبل))")
-# Role of a line, by label (folded): the standard lines a model needs. Order matters: first match wins.
+# Role of a line, by label (folded): the standard lines a model needs. Order matters: first match wins. Arabic wording covers
+# IFRS style (الاصول, المطلوبات) and Saudi SOCPA / local style (الموجودات, الخصوم, مجموع, الدخل من العمليات).
+_A = r"(الاصول|الموجودات)"
+_L = r"(المطلوبات|الخصوم|الالتزامات)"
+_Q = r"(حقوق (الملكيه|المساهمين|الشركاء|الملاك))"
+_T = r"(اجمالي|مجموع|الاجمالي|المجموع)"
 ROLES: list[tuple[str, str]] = [
-    ("total_liab_equity", r"(total liabilities and (share ?holders'? )?equity|total equity and liabilities|اجمالي (المطلوبات|الخصوم) وحقوق|"
-                          r"مجموع (المطلوبات|الخصوم) وحقوق|اجمالي حقوق الملكيه والمطلوبات|اجمالي حقوق الملكيه والخصوم)"),
-    ("total_current_assets", r"(total current assets|اجمالي الاصول المتداوله|مجموع الاصول المتداوله)"),
-    ("total_noncurrent_assets", r"(total non.?current assets|اجمالي الاصول غير المتداوله|مجموع الاصول غير المتداوله)"),
-    ("total_assets", r"(^total assets|اجمالي الاصول$|مجموع الاصول$|اجمالي الموجودات$|مجموع الموجودات$)"),
-    ("total_current_liabilities", r"(total current liabilities|اجمالي (المطلوبات|الخصوم) المتداوله|مجموع (المطلوبات|الخصوم) المتداوله)"),
-    ("total_liabilities", r"(^total liabilities$|اجمالي (المطلوبات|الخصوم)$|مجموع (المطلوبات|الخصوم)$)"),
-    ("total_equity", r"(^total (share ?holders'? )?equity|اجمالي حقوق (الملكيه|المساهمين)|مجموع حقوق (الملكيه|المساهمين))"),
-    ("cfo", r"(net cash (generated )?(from|provided by|flows? from).{0,20}operating|cash (generated )?from operating activities|"
-            r"صافي النقد (من|الناتج من|المتوفر من).{0,12}(الانشطه )?التشغيل)"),
-    ("cfi", r"(net cash (used in|from|\(used in\)|used for).{0,25}investing|صافي النقد (المستخدم في|من|الناتج من).{0,12}الاستثمار)"),
-    ("cff", r"(net cash (used in|from|\(used in\)|used for).{0,25}financing|صافي النقد (المستخدم في|من|الناتج من).{0,12}التمويل)"),
-    ("net_change_cash", r"(net (increase|decrease|change).{0,30}cash|صافي (الزياده|النقص|التغير).{0,20}النقد)"),
-    ("cash_begin", r"(cash.{0,40}(at )?(the )?beginning|opening cash|النقد.{0,20}(في )?بدايه)"),
-    ("cash_end", r"(cash.{0,40}(at )?(the )?end of|closing cash|النقد.{0,20}(في )?نهايه)"),
+    ("total_liab_equity", r"(total (liabilities and (share ?holders'? |owners'? )?equity|equity and liabilities)|" + _T + " " + _L + r" و" + _Q
+                          + "|" + _T + " " + _Q + r" و" + _L + ")"),
+    ("total_current_assets", r"(total current assets|" + _T + " " + _A + r" (المتداوله|المتداوله)|" + _A + r" المتداوله " + _T + ")"),
+    ("total_noncurrent_assets", r"(total non.?current assets|" + _T + " " + _A + r" (غير المتداوله|طويله الاجل)|" + _T + " " + _A + r" الثابته)"),
+    ("total_assets", r"(^total assets|^" + _T + " " + _A + r"$|^" + _A + r" " + _T + "$)"),
+    ("total_current_liabilities", r"(total current liabilities|" + _T + " " + _L + r" (المتداوله|قصيره الاجل))"),
+    ("total_noncurrent_liabilities", r"(total non.?current liabilities|" + _T + " " + _L + r" (غير المتداوله|طويله الاجل))"),
+    ("total_liabilities", r"(^total liabilities$|^" + _T + " " + _L + "$)"),
+    ("total_equity", r"(^total (share ?holders'? |owners'? )?equity|^" + _T + " " + _Q + r"|^" + _T + r" حقوق الملكيه العائده)"),
+    ("cfo", r"(net cash (generated )?(from|provided by|flows? from|\(used in\)).{0,20}operating|cash (generated )?from operating activities|"
+            r"صافي (النقد|التدفقات? النقديه|النقدييه) (من|الناتج من|المتوفر من|الناتجه من|المتولد من|المستخدم في)? ?(الانشطه |انشطه )?التشغيل|"
+            r"صافي النقد (من|الناتج من|المتوفر من).{0,12}التشغيل)"),
+    ("cfi", r"(net cash (used in|from|\(used in\)|used for|flows? used in).{0,25}investing|"
+            r"صافي (النقد|التدفقات? النقديه) (المستخدم|المستخدمه|من|الناتج من|المتوفر من)? ?(في|من)? ?(الانشطه |انشطه )?الاستثمار)"),
+    ("cff", r"(net cash (used in|from|\(used in\)|used for|flows? from).{0,25}financing|"
+            r"صافي (النقد|التدفقات? النقديه) (المستخدم|المستخدمه|من|الناتج من|المتوفر من)? ?(في|من)? ?(الانشطه |انشطه )?التمويل)"),
+    ("net_change_cash", r"(net (increase|decrease|change|\(decrease\) ?/? ?increase|increase ?/? ?\(decrease\)).{0,30}cash|"
+                        r"صافي (الزياده|النقص|التغير|الزياده ?/ ?\(النقص\)|\(النقص\) ?/ ?الزياده).{0,30}النقد)"),
+    ("cash_begin", r"(cash.{0,40}(at )?(the )?beginning|opening cash|النقد.{0,30}(في )?بدايه)"),
+    ("cash_end", r"(cash.{0,40}(at )?(the )?end of|closing cash|النقد.{0,30}(في )?نهايه)"),
     ("capex", r"((purchase|acquisition|additions?)( of| to)? (property|plant|fixed assets|equipment|pp&e|tangible)|capital expenditure|"
-             r"(شراء|اقتناء|اضافات)( الى)? (ممتلكات|عقارات|اصول ثابته|الاصول الثابته|معدات)|مصروفات رأسماليه|نفقات رأسماليه)"),
-    ("da", r"(depreciation|amorti[sz]ation|الاستهلاك|الاطفاء|اهلاك)"),
+             r"(شراء|اقتناء|اضافات|اضافه|المدفوع لشراء|المدفوع لاقتناء)( الى| علي| الي)? ?(ممتلكات|عقارات|اصول ثابته|الاصول الثابته|موجودات ثابته|معدات|الممتلكات)|"
+             r"مصروفات رأسماليه|نفقات رأسماليه|مصروفات راسماليه|نفقات راسماليه)"),
+    ("da", r"(depreciation|amorti[sz]ation|الاستهلاك|استهلاك|الاطفاء|اطفاء|اهلاك|الاهلاك)"),
     ("revenue", r"(^revenues?$|^net revenues?|^sales$|^net sales|^turnover|revenue from contracts|^total revenues?|^الايرادات$|^ايرادات|"
-                r"^المبيعات$|^صافي المبيعات|^صافي الايرادات|^اجمالي الايرادات)"),
-    ("cogs", r"(cost of (sales|revenues?|goods sold)|تكلفه (المبيعات|الايرادات|البضاعه المباعه)|تكاليف (المبيعات|الايرادات))"),
-    ("gross_profit", r"(^gross (profit|margin)|اجمالي الربح|مجمل الربح)"),
-    ("operating_income", r"(^operating (profit|income)|الربح التشغيلي|ربح التشغيل|الدخل التشغيلي)"),
-    ("interest_expense", r"(finance (costs?|expenses?)|interest expense|تكاليف التمويل|تكلفه التمويل|مصروفات? (الفوائد|التمويل)|اعباء تمويليه)"),
-    ("pretax_income", r"((profit|income|loss|earnings) before (income )?(zakat|tax)|الربح قبل (الزكاه|الضريبه)|ربح السنه قبل|الربح قبل)"),
-    ("income_tax", r"(income tax|zakat|tax expense|مصروف (ضريبه|الزكاه)|ضريبه الدخل|الزكاه)"),
+                r"^المبيعات$|^مبيعات|^صافي المبيعات|^صافي الايرادات|^اجمالي الايرادات|^ايرادات التشغيل|^الايرادات من العقود)"),
+    ("cogs", r"(cost of (sales|revenues?|goods sold)|تكلفه (المبيعات|الايرادات|البضاعه المباعه|المبيعات والخدمات)|تكاليف (المبيعات|الايرادات)|"
+             r"^تكلفه الايرادات|^كلفه (المبيعات|الايرادات))"),
+    ("gross_profit", r"(^gross (profit|margin)|^اجمالي الربح|^مجمل الربح|^الربح الاجمالي|^مجموع الربح|^اجمالي الدخل)"),
+    ("sga", r"(selling|general and administrative|administrative expenses|(مصاريف|مصروفات|نفقات) (بيع|اداريه|عموميه|تسويق)|"
+            r"مصاريف (البيع|الاداره)|مصروفات (البيع|الاداره))"),
+    ("operating_income", r"(^operating (profit|income)|^profit from operations|^income from operations|الربح التشغيلي|ربح التشغيل|الدخل التشغيلي|"
+                         r"الدخل من العمليات|الربح من العمليات|ربح العمليات|الربح من الانشطه التشغيليه|نتيجه التشغيل)"),
+    ("interest_paid", r"(interest paid|finance (costs?|charges?) paid|فوائد مدفوعه|اعباء تمويليه مدفوعه|تكاليف (التمويل|تمويل) المدفوعه|تكاليف تمويل مدفوعه)"),
+    ("interest_expense", r"(finance (costs?|expenses?|charges?)|interest expense|تكاليف التمويل|تكلفه التمويل|مصروفات? (الفوائد|التمويل)|"
+                         r"اعباء تمويليه|اعباء ماليه|اعباء التمويل|مصاريف تمويل|مصاريف الفوائد|تكاليف تمويل)"),
+    ("pretax_income", r"((profit|income|loss|earnings) before (income )?(zakat|tax)|الربح قبل (الزكاه|الضريبه)|ربح السنه قبل|الدخل قبل|"
+                      r"(الربح|الدخل|الخساره) قبل (الزكاه|الضريبه|احتساب)|الربح قبل)"),
+    ("income_tax", r"(income tax|zakat|tax expense|مصروف (ضريبه|الزكاه)|ضريبه الدخل|الزكاه|الضريبه)"),
     ("net_income", r"(^(net )?(profit|income|earnings|loss)( \(loss\))? (for|of) the (year|period)|^net (profit|income)|^profit for|ربح السنه|"
-                   r"^صافي (الربح|الدخل|ربح)|خساره السنه|صافي (ربح|خساره) السنه)"),
-    ("eps", r"(earnings per share|\beps\b|ربحيه السهم|(ربح|خساره) السهم|نصيب السهم)"),
-    ("shares", r"(weighted average (number of )?(ordinary )?shares|number of shares|عدد الاسهم|المتوسط المرجح لعدد الاسهم)"),
-    ("cash", r"(^cash( and (cash )?(equivalents|bank balances|balances with banks))|^cash and bank|^النقد|^نقد وما|^النقدييه)"),
-    ("receivables", r"(trade (and other )?receivables|accounts receivable|^receivables|ذمم مدينه|مدينون تجاريون|عملاء|حسابات مدينه)"),
-    ("inventory", r"(^inventor(y|ies)|المخزون|مخزون)"),
-    ("ppe", r"(property,? plant (and|&) equipment|^fixed assets|الممتلكات والاله والمعدات|ممتلكات وآلات|الاصول الثابته)"),
-    ("payables", r"(trade (and other )?payables|accounts payable|^payables|ذمم دائنه|دائنون تجاريون|حسابات دائنه)"),
+                   r"^صافي (الربح|الدخل|ربح|دخل|خساره)|خساره السنه|صافي (ربح|خساره|دخل) (السنه|الفتره)|الدخل للسنه|^الربح للسنه|^ربح الفتره)"),
+    ("eps", r"(earnings per share|\beps\b|ربحيه السهم|ربح السهم|(ربح|خساره) السهم|نصيب السهم|ربحيه السهم الاساسيه)"),
+    ("shares", r"(weighted average (number of )?(ordinary )?shares|number of shares|عدد الاسهم|المتوسط المرجح لعدد الاسهم|المتوسط المرجح)"),
+    ("cash", r"(^cash( and (cash )?(equivalents|bank balances|balances with banks))|^cash and bank|^النقد|^نقد وما|^النقدييه|^نقد و|^الصندوق)"),
+    ("receivables", r"(trade (and other )?receivables|accounts receivable|^receivables|ذمم مدينه|الذمم المدينه|مدينون تجاريون|مدينون|عملاء|حسابات مدينه|"
+                    r"ذمم العملاء|اوراق قبض)"),
+    ("inventory", r"(^inventor(y|ies)|^المخزون|^مخزون|^بضاعه|^بضاعه ومخزون)"),
+    ("intangibles", r"(intangible|goodwill|موجودات غير ملموسه|الاصول غير الملموسه|اصول غير ملموسه|شهره|الشهره)"),
+    ("ppe", r"(property,? plant (and|&) equipment|^fixed assets|^ppe|الممتلكات والاله والمعدات|ممتلكات وآلات|ممتلكات والات|الممتلكات والالات والمعدات|ممتلكات واله|ممتلكات ومصانع|"
+            r"الممتلكات والمصانع والمعدات|ممتلكات ومعدات|الممتلكات والمعدات|الاصول الثابته|الموجودات الثابته|عقارات والات)"),
+    ("payables", r"(trade (and other )?payables|accounts payable|^payables|ذمم دائنه|الذمم الدائنه|دائنون تجاريون|دائنون|حسابات دائنه|"
+                 r"ذمم الموردين|الموردون|اوراق دفع)"),
     ("short_debt", r"(short.?term (borrowings?|loans?|debt)|current portion of (long.?term )?(borrowings?|loans?|debt)|bank overdraft|"
-                   r"قروض قصيره الاجل|الجزء المتداول من القروض|تمويل قصير الاجل)"),
-    ("long_debt", r"(long.?term (borrowings?|loans?|debt)|non.?current (borrowings?|loans?)|قروض طويله الاجل|تمويل طويل الاجل)"),
-    ("dividends", r"(dividends? paid|توزيعات (ارباح )?مدفوعه|ارباح موزعه مدفوعه)"),
-    ("share_capital", r"(share capital|رأس المال|راس المال)"),
+                   r"قروض قصيره الاجل|الجزء المتداول من (القروض|التمويل|قروض)|تمويل قصير الاجل|قروض متداوله|السحب على المكشوف|تسهيلات بنكيه قصيره)"),
+    ("long_debt", r"(long.?term (borrowings?|loans?|debt)|non.?current (borrowings?|loans?)|قروض طويله الاجل|تمويل طويل الاجل|قروض غير متداوله|"
+                  r"الجزء غير المتداول من (القروض|التمويل))"),
+    ("lease_liab", r"(lease liabilit|التزامات (عقود )?الايجار|التزامات ايجار|التزامات عقود التاجير|التزامات التاجير)"),
+    ("employee_benefits", r"(end of service|employee benefits?|post.?employment|منافع (الموظفين|نهايه الخدمه)|مكافاه نهايه الخدمه|التزامات منافع الموظفين)"),
+    ("dividends", r"(dividends? paid|توزيعات (ارباح )?مدفوعه|ارباح موزعه مدفوعه|ارباح موزعه|توزيعات ارباح)"),
+    ("share_capital", r"(share capital|رأس المال|راس المال|رأس مال)"),
+    ("retained_earnings", r"(retained earnings|accumulated (profits|losses)|الارباح المبقاه|ارباح مبقاه|ارباح مدوره|الارباح المدوره|الخسائر المتراكمه)"),
+    ("reserves", r"(statutory reserve|reserves?$|احتياطي|الاحتياطي النظامي|احتياطيات)"),
 ]
 _ROLES_C = [(k, re.compile(p)) for k, p in ROLES]
 
@@ -131,6 +158,8 @@ def role_of(label: str) -> str:
     f = fold(label)
     for k, rx in _ROLES_C:
         if rx.search(f):
+            if k == "revenue" and re.search(r"(\bother\b|non.?operating|finance income|interest income|اخري|اخر |غير التشغيل|غير تشغيل|عوائد|فوائد)", f):
+                return "other_income"            # "other revenue", "non-operating revenue": not the line the DCF grows
             return k
     return ""
 
@@ -168,7 +197,7 @@ def detect_units(text: str) -> tuple[float, str]:
 # ---------- the checks ----------------------------------------------------------------------------------------------------
 
 def _tol(x: float) -> float:
-    return max(1.5, 0.0003 * abs(x))
+    return max(3.0, 0.00003 * abs(x))
 
 
 def _num_rows(rows: list, col: int):
@@ -197,6 +226,98 @@ def foots(rows: list, i: int, col: int) -> tuple[bool, list]:
             if len(vs) >= 1 and abs(sum(vs) - tot) <= _tol(tot):
                 return True, block
     return ok, block
+
+
+def foot_members(rows: list, i: int, col: int):
+    """The rows whose values in `col` add up to the total in row i (the same search as foots), as a list of row indices in
+    order, or None when no block of rows above adds up to it."""
+    tot = rows[i].vals[col] if col < len(rows[i].vals) else None
+    if tot is None:
+        return None
+    kinds = [row_kind(r) for r in rows]
+    above = [(j, rows[j].vals[col]) for j in range(i) if col < len(rows[j].vals) and rows[j].vals[col] is not None and kinds[j] != "head"]
+    seq = above[-30:]
+    for start in range(len(seq)):
+        win = seq[start:]
+        for variant in ("all", "lines", "totals"):
+            js = [j for j, v in win if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
+            if js and abs(sum(rows[j].vals[col] for j in js) - tot) <= _tol(tot):
+                return js
+    return None
+
+
+def edit1(a: float, b: float) -> bool:
+    """Whether two whole numbers differ by a single digit slip: one digit more, one fewer, or one changed (same sign)."""
+    if a is None or b is None or (a < 0) != (b < 0) or a == b:
+        return False
+    x, y = str(int(round(abs(a)))), str(int(round(abs(b))))
+    if abs(len(x) - len(y)) > 1:
+        return False
+    if len(x) == len(y):
+        return sum(1 for p, q in zip(x, y) if p != q) == 1
+    if len(x) < len(y):
+        x, y = y, x
+    return any(x[:k] + x[k + 1:] == y for k in range(len(x)))
+
+
+_LOOKALIKE = {"0": "689", "1": "74", "2": "7", "3": "85", "4": "91", "5": "63", "6": "580", "7": "12", "8": "0369", "9": "480"}
+
+
+def slips(v: float) -> set:
+    """Whole numbers one digit slip away from v (same sign): a digit dropped, or one changed to a look-alike digit."""
+    sign = -1 if v < 0 else 1
+    t = str(int(round(abs(v))))
+    out = set()
+    for k in range(len(t)):
+        if len(t) > 1:
+            out.add(int(t[:k] + t[k + 1:]))
+        for d in _LOOKALIKE.get(t[k], ""):
+            u = t[:k] + d + t[k + 1:]
+            if not (k == 0 and d == "0" and len(t) > 1):
+                out.add(int(u))
+    out.discard(int(t))
+    return {sign * x for x in out}
+
+
+def implied_fixes(rows: list, i: int, col: int) -> list:
+    """For a total that does not add up: the smallest sets of cells (one, else two) that, each changed by one digit slip,
+    would make it add up. Returns a list of solutions, each a list of (row index, value). Several solutions of the same
+    size mean the arithmetic cannot say which cells are wrong."""
+    tot = rows[i].vals[col]
+    if tot is None:
+        return []
+    ok, block = foots(rows, i, col)
+    if ok:
+        return []
+    kinds = [row_kind(r) for r in rows]
+    members = [j for j in block if rows[j].vals[col] is not None]
+    sols: dict = {1: set(), 2: set()}
+    for variant in ("all", "lines", "totals"):
+        ms = [j for j in members if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
+        if not ms:
+            continue
+        need = tot - sum(rows[j].vals[col] for j in ms)        # what the lines must gain for the total to hold
+        cells = [(j, rows[j].vals[col], 1) for j in ms] + [(i, tot, -1)]
+        eff: list = []                                          # (row, new value, effect on the gap)
+        for j, v, sg in cells:
+            eff.append([(j, nv, sg * (nv - v)) for nv in slips(v)])
+        for k, es in enumerate(eff):
+            for j, nv, e in es:
+                if abs(e - need) <= _tol(tot):
+                    sols[1].add(((j, nv),))
+        if not sols[1]:
+            for k in range(len(eff)):
+                index: dict = {}
+                for j, nv, e in eff[k]:
+                    index.setdefault(e, []).append((j, nv))
+                for m in range(k + 1, len(eff)):
+                    for j2, nv2, e2 in eff[m]:
+                        for j1, nv1 in index.get(need - e2, []):
+                            sols[2].add(tuple(sorted(((j1, nv1), (j2, nv2)))))
+    for n in (1, 2):
+        if sols[n]:
+            return [list(x) for x in sorted(sols[n])]
+    return []
 
 
 def check_footing(st: Stmt) -> list[Finding]:

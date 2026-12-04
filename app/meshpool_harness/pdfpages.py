@@ -284,6 +284,25 @@ def enhance(img):
         return ImageOps.autocontrast(img.convert("L"), cutoff=1)
 
 
+def flatten(img, upscale_below: int = 1500):
+    """A second, easier-to-read copy of a faint, shaded or blurred page: the uneven light divided out, speckle
+    removed, the contrast stretched and the strokes lightly sharpened, bigger when the page is small. Pillow and numpy only (no OpenCV), so it
+    runs everywhere. Used for the extra looks; the first read stays on the plain page."""
+    import numpy as np
+    from PIL import Image, ImageFilter, ImageOps
+    g = img.convert("L")
+    small = g.copy()
+    small.thumbnail((400, 400), Image.BILINEAR)
+    bg = small.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(10)).resize(g.size, Image.BILINEAR)
+    a = np.asarray(g).astype(np.float32) / np.maximum(np.asarray(bg).astype(np.float32), 1.0)
+    out = Image.fromarray(np.clip(a * 255.0, 0, 255).astype(np.uint8))
+    out = ImageOps.autocontrast(out.filter(ImageFilter.MedianFilter(3)), cutoff=0.5)
+    k = upscale_below / max(out.size)
+    if k > 1:
+        out = out.resize((int(out.width * k), int(out.height * k)), Image.LANCZOS)
+    return out.filter(ImageFilter.UnsharpMask(radius=1.5, percent=60, threshold=3))
+
+
 def best_orientation(img, score) -> int:
     """0, 90, 180 or 270: the turn that reads best. `score(image) -> float` is the local reader's mean line confidence
     times text length on a reduced copy. The page stays as it is unless a turn is clearly better."""

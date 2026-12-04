@@ -20,6 +20,7 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MESHPOOL_API_KEY", "x")
     monkeypatch.setenv("MH_DOC_CACHE", "0")
+    monkeypatch.setenv("MH_SCAN_LOCAL", "0")           # these tests are about the model's reading and the arithmetic
     yield
     VR.set_transport(None)
 
@@ -196,3 +197,111 @@ def test_office_tools_are_registered_and_say_plainly_when_the_file_is_missing(tm
     assert "read_financials" in t and "dcf_from_scanned" in t
     out, err = O.read_financials(str(tmp_path / "nothing.pdf"))
     assert err and "not found" in out.lower()
+
+
+# ---- a digit slip that every reading shares is caught by the totals, and shown with the value the totals imply -----------
+def test_slips_and_the_values_the_totals_imply():
+    assert SC.edit1(350000, 35000) and SC.edit1(84064, 840064) and not SC.edit1(35000, 35000) and not SC.edit1(35000, -35000)
+    rows = [SC.Row("Repayment of borrowings", ["(350,000)"]), SC.Row("Interest paid", ["(34,820)"]),
+            SC.Row("Dividends paid", ["(840,064)"]), SC.Row("Net cash used in financing activities", ["(153,884)"])]
+    st = SC.Stmt("p1", "cf", ["2024"], rows)
+    sols = SC.implied_fixes(st.rows, 3, 0)
+    assert sols == [[(0, -35000), (2, -84064)]]
+
+
+def test_a_misreading_all_the_reads_share_is_flagged_with_the_value_that_adds_up():
+    spec = TRUTH["fixtures"]["en_cf.jpg"]
+    VR.set_transport(_oracle("en_cf.jpg", corrupt=("Repayment of borrowings", 0, "(350,000)")))
+    pd = SR.read_image_file(str(FIX / "en_cf.jpg"))
+    row = next(r for r in pd.rows if r.label.lower().startswith("repayment"))
+    c = row.cells[0]
+    assert c.status == "unsure" and c.reads.get("arith") == "(35,000)" and c.pick == "(35,000)"
+
+
+def test_the_spread_marks_the_unsure_number_and_names_it_in_one_sentence(tmp_path):
+    VR.set_transport(_oracle("en_cf.jpg", corrupt=("Repayment of borrowings", 0, "(350,000)")))
+    pd = SR.read_image_file(str(FIX / "en_cf.jpg"))
+    fin = SN.financials_from_pages(str(FIX / "en_cf.jpg"), [pd])
+    note = fin.reply_note()
+    assert note.startswith("Check before sending") and "350,000" in note and "35,000" in note
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Historicals"
+    from engines.sheets import builder as B
+    SN.write_historicals(ws, fin)
+    flagged = [c for r in ws.iter_rows() for c in r if c.comment and c.comment.text.startswith("UNSURE")]
+    # the repayment line is not a standard line, so it is listed as printed instead of being forced into one
+    assert any("Repayment" in str(c.value) for r in ws.iter_rows() for c in r)
+    assert fin.unmapped or flagged
+
+
+# ---- the spread is a live workbook: inputs are blue, totals margins growth and the balance check are formulas (qa1-012) ---
+def _read_report():
+    VR.set_transport(_page_router())
+    return SN.read_financials(FIX / "report_en.pdf")
+
+
+def _blue(c):
+    return c.font.color is not None and str(c.font.color.rgb).endswith("0000FF") or (c.font.color is not None and str(c.font.color.rgb).upper().endswith("1F4E9F"))
+
+
+def test_the_spread_has_formulas_blue_inputs_and_source_pages(tmp_path):
+    import openpyxl
+    from engines.sheets import builder as B
+    fin = _read_report()
+    res = SN.build_spread(fin, tmp_path / "spread.xlsx")
+    wb = openpyxl.load_workbook(res["path"])
+    sp = wb["Spread"]
+    forms = [c for r in sp.iter_rows() for c in r if isinstance(c.value, str) and c.value.startswith("=")]
+    inputs = [c for r in sp.iter_rows() for c in r if isinstance(c.value, (int, float))]
+    assert len(forms) >= 6 and len(inputs) >= 30
+    assert all(c.font.color.rgb == B.INPUT_FONT.color.rgb for c in inputs)
+    assert all(c.font.color.rgb != B.INPUT_FONT.color.rgb for c in forms)
+    assert sum(1 for c in inputs if c.comment and "Page" in c.comment.text) == len(inputs)
+    # totals are sums of the lines above them, not typed
+    assert any("SUM(" in c.value for c in forms)
+    h = wb["Historicals"]
+    hform = [c.value for r in h.iter_rows() for c in r if isinstance(c.value, str) and c.value.startswith("=")]
+    assert any("Spread" in f and "!" in f for f in hform), "standard lines link to the spread"
+    labels = [str(r[0].value) for r in h.iter_rows()]
+    assert "Gross margin" in labels and "Revenue growth" in labels and "Net margin" in labels
+    assert not [c for r in h.iter_rows() for c in r if isinstance(c.value, (int, float)) and c.column > 1 and c.row > 3]
+
+
+def test_the_spread_recalculates_to_the_printed_numbers_and_the_checks_pass(tmp_path):
+    from engines.sheets import qa
+    from meshpool_harness.office_runtime import Unavailable
+    fin = _read_report()
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx")
+    try:
+        wb = qa.recalc_values(res["path"])
+    except Unavailable:
+        pytest.skip("LibreOffice is not installed")
+    ch = wb["Checks"]
+    status = [r[2].value for r in ch.iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert status and all(s == "OK" for s in status), status
+    assert ch["F3"].value == "OK"
+    sp, hs = wb["Spread"], wb["Historicals"]
+    errs = [c.coordinate for ws in wb.worksheets for r in ws.iter_rows() for c in r if isinstance(c.value, str) and c.value.startswith("#")]
+    assert not errs
+    d = TRUTH["dcf"]
+    row = next(r for r in hs.iter_rows() if r[0].value == "Revenue")
+    ys = sorted(TRUTH["columns"])
+    want = dict(zip(TRUTH["columns"], d["revenue"]))
+    assert [row[1 + i].value for i in range(len(ys))] == [want[y] for y in ys]
+    ta = next(r for r in hs.iter_rows() if r[0].value == "Total assets")
+    tl = next(r for r in hs.iter_rows() if r[0].value == "Total liabilities and equity")
+    assert [ta[1 + i].value for i in range(len(ys))] == [tl[1 + i].value for i in range(len(ys))]
+
+
+def test_an_unsure_number_stays_a_flagged_blue_input_and_the_sum_still_shows_the_gap(tmp_path):
+    import openpyxl
+    VR.set_transport(_oracle("en_cf.jpg", corrupt=("Repayment of borrowings", 0, "(350,000)")))
+    pd = SR.read_image_file(str(FIX / "en_cf.jpg"))
+    fin = SN.financials_from_pages(str(FIX / "en_cf.jpg"), [pd])
+    res = SN.build_spread(fin, tmp_path / "s.xlsx")
+    sp = openpyxl.load_workbook(res["path"])["Spread"]
+    flagged = [c for r in sp.iter_rows() for c in r if c.comment and c.comment.text.startswith("UNSURE")]
+    assert flagged and all(c.fill.fgColor.rgb.endswith("FFF2A8") for c in flagged)
+    assert any("Repayment" in str(r[0].value) for r in sp.iter_rows())

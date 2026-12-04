@@ -638,6 +638,28 @@ def read_financials(path: str, pages: str | None = None):
             "\n\nA number marked unsure was hard to read: tell the user, and never pick one of its readings yourself."), False
 
 
+def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+    """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
+    p = _resolve(path)
+    if not p.exists():
+        return f"File not found: {p}", True
+    if not _readable(p):
+        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    try:
+        from engines.sheets import scanned
+        fin = scanned.read_financials(p, pages=pages)
+        dest = _dest(filename, "spread.xlsx", ".xlsx")
+        res = scanned.build_spread(fin, dest, company=company or "")
+    except Exception as e:  # noqa: BLE001
+        return f"Could not build the spread from {p.name}: {e}", True
+    out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page and how sure the "
+           "reading is in a cell note; subtotals and totals, margins, growth and the balance check are formulas, and the "
+           "Checks tab compares every total with the printed one.")
+    if res["note"]:
+        out += "\n" + res["note"] + " Say this to the user in your reply."
+    return out, False
+
+
 def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     """A DCF workbook whose historicals come from a scanned annual report."""
     p = _resolve(path)
@@ -1557,6 +1579,10 @@ TOOLS = {
                         "scanned or picture PDF, English or Arabic, as numbers by year with checks. A number marked unsure "
                         "is shown with both readings. `pages` (\"3-5\") is optional.",
                         {"path": S, "pages": S}, ["path"]),
+    "spread_from_scanned": (spread_from_scanned, "Spread the statements of a scanned or picture financial report (English or "
+                            "Arabic) into an .xlsx: numbers read are blue inputs with their page, totals, margins, growth and "
+                            "the balance check are formulas. Hard-to-read numbers are flagged, never guessed.",
+                            {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "dcf_from_scanned": (dcf_from_scanned, "Build a DCF workbook (.xlsx) from the statements in a scanned annual report. "
                          "Historicals come from the scan with their source pages; unsure numbers are listed.",
                          {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
