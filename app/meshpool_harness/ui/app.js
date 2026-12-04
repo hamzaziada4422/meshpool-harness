@@ -1179,13 +1179,11 @@ function newThread(opt) {
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
   restoreDraft(); $("#input").focus();
 }
-const STARTERS = [
-  ["Summarize a document", "Read the document I attach and write a one-page summary as a Word file."],
-  ["Research a question", "Research this and give me a short answer with sources: "],
-  ["Build a spreadsheet", "Build a 3-year revenue and margin model for a company with three product lines, as an Excel file with formulas."],
-  ["Make a presentation", "Make a 6-slide investment committee deck on a mid-size industrial company: its business, financials, valuation and main risks."],
-  ["Analyse some data", "Analyse the spreadsheet I attach: the main trends, anything unusual, and a short summary."],
-  ["Draft an email", "Draft a short update email to a client from the notes I attach: "],
+const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box
+  ["Make a pitch deck from these files", "Make a pitch deck from the files I attach: an investment committee deck with the business, the financials, the valuation and the main risks."],
+  ["Spread these financial statements into Excel", "Spread the financial statements I attach into an Excel workbook, one column per period, with the totals and ratios as formulas."],
+  ["Build a DCF from this annual report", "Build a DCF valuation in Excel from the annual report I attach, with my assumptions shown in one place and the result on the first sheet."],
+  ["Summarize this report", "Read the report I attach and write a one-page summary as a Word file: the main points, the numbers that matter and anything unusual."],
 ];
 /* ---------- opening a chat, live delivery, scrolling ----------
    A chat is built off-screen (cur.stage) and swapped in whole, so switching never shows a blank or half-built list.
