@@ -110,3 +110,17 @@ def test_starter_prompts_are_for_finance_work(page):
     joined = " ".join(labels).lower()
     assert "engineering" not in joined and "write or fix code" not in joined and "ai spend" not in joined, labels
     assert "investment committee" in joined
+
+
+def test_empty_project_name_keeps_the_dialog_and_says_what_is_missing(page):
+    """qa1-002: Create project with an empty name used to close the dialog without a word."""
+    page.evaluate("() => { newProjectFlow(); }")
+    page.wait_for_selector("#dlgIn", timeout=10000)
+    page.click("[data-a='1']")
+    page.wait_for_selector(".dlgerr", timeout=5000)
+    assert "Give the project a name" in page.inner_text(".dlgerr")
+    assert page.locator("#dlgIn").count() == 1                      # the dialog is still open
+    shot(page, "qa1-002_after")
+    page.fill("#dlgIn", "Acme deal")
+    page.click("[data-a='1']")
+    page.wait_for_selector("#dlgIn", state="detached", timeout=10000)

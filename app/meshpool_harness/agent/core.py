@@ -5597,8 +5597,10 @@ class Agent:
                 # B5 (0.0.21 audit): name the endpoint, say how long it waited, and offer the way out (the page adds
                 # Try again and Open Settings from the event's "again" and "settings")
                 waited = max(1, int(round((getattr(self, "_down_budget", 0) or 0) / 60)))
-                msg = (f"Can't reach {self._endpoint_host()}. It did not answer for {waited} min. Try again, or switch "
-                       "to another provider in Settings.")
+                _h = self._endpoint_host()
+                _h = "the model service" if (not _h or re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|localhost(?::\d+)?|\[.*\](?::\d+)?|.*:\d+", _h)) else _h
+                msg = (f"Can't reach {_h}. It did not answer for {waited} min, so meshpool stopped waiting. Press Try again, "
+                       "or check the connection in Settings.")
                 down_err = True
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
@@ -5620,7 +5622,7 @@ class Agent:
                 self.rotate_route()
             where = self._error_where()
             from meshpool_harness.core import errtext as ET
-            if quota:                                  # short and plain; the service's words go under Details, scrubbed
+            if quota or down_err:                      # short and plain; the service's words go under Details, scrubbed
                 pass
             elif msg == raw:                           # no plain sentence above: say what the reply itself said
                 msg = ET.explain(raw, **where)
@@ -5645,7 +5647,8 @@ class Agent:
                            "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
             else:
                 self.emit({"type": "error", "text": msg,
-                           **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err
+                           **({"again": True, "settings": True, "host": self._endpoint_host(),
+                               "detail": ET.scrub(ET.detail(raw, **where), where.get("key", ""))} if down_err
                               else {"again": True} if net else {})})
             try:
                 from meshpool_harness.agent import extras as EXF

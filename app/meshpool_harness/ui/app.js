@@ -293,7 +293,7 @@ function askList(list) {
   if (!seen.length) return "";
   return `<ul class="asklist" aria-label="Files">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">and ${seen.length - 8} more</li>` : ""}</ul>`;
 }
-function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = []}) {
+function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = ""}) {
   return new Promise(res => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
     const input = value !== undefined;
@@ -301,10 +301,19 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
     document.body.appendChild(sc);
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
     const val = () => check ? {checked: $("#dlgCk", sc).checked} : input ? ($("#dlgIn", sc).value.trim() || (allowEmpty ? "" : null)) : true;
-    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); done(document.activeElement?.dataset?.a === "0" ? (input ? null : false) : val()); } };
+    // required: an empty box says what is missing, inside the dialog, and the dialog stays (qa1-002)
+    const submit = () => {
+      const v = val();
+      if (required && input && !v) {
+        let er = $(".dlgerr", sc); if (!er) { er = document.createElement("p"); er.className = "dlgerr"; er.setAttribute("role", "alert"); $("#dlgIn", sc).after(er); }
+        er.textContent = required; $("#dlgIn", sc).setAttribute("aria-invalid", "true"); $("#dlgIn", sc).focus(); return;
+      }
+      done(v);
+    };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") done(input ? null : false); else submit(); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(input ? null : false); });
-    $$("[data-a]", sc).forEach(b => b.onclick = () => done(b.dataset.a === "1" ? val() : (input ? null : false)));
+    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else done(input ? null : false); });
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
@@ -1550,7 +1559,7 @@ function workTick(cur) {
 // The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
-  const t = String(ev.text || ""), h = String(ev.host || "").trim();
+  const t = String(ev.text || ""), h = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^localhost\b|^\[|:\d+$/i.test(String(ev.host || "").trim()) ? "" : String(ev.host || "").trim();   // an address and port mean nothing to the reader (qa1-013)
   if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
   const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);

@@ -1242,3 +1242,5 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 
 .devrow{display:flex;align-items:center;gap:10px;margin:22px 0 4px;color:var(--ink-3);font-size:13px}
 .devrow .switch{margin-top:0}
+
+.dlgerr{color:var(--bad,#b3261e);font-size:13px;margin:6px 0 0}

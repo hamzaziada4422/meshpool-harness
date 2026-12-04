@@ -340,6 +340,5 @@ function renderHero() {
 // The deck starter with no slide library: one hint, once (phase 2)
 function deckStarterHint(text) {
   if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;
-  store("slidelib_hint", 1);
-  toast(S.libBuiltin ? "meshpool includes a slide library. You can add your own templates in Settings, Slide library." : "Add your slide templates in Settings, Slide library.", 8000, {label: "Open", fn: () => openSettings("library")});
+  store("slidelib_hint", 1);        // the home card already says it; a toast over the first message hid it (qa1-014)
 }
