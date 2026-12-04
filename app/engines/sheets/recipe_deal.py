@@ -569,6 +569,8 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
                    "give them, else the last annual report), with EBITDA adjusted for stock compensation and cash "
                    "including short-term investments; each row names its source and period on the Comps tab. "
                    + PEER_NOTE)
+    if s.get("peers") and not s.get("peers_given"):
+        out.append("Peers I chose (tell me if you want others): " + ", ".join(p["name"] for p in s["peers"]) + ".")
     if s.get("peers_reasons"):
         out.append("About the peers: " + " ".join(s["peers_reasons"]))
     elif s.get("peers_failed"):
@@ -623,6 +625,9 @@ def source_peers(spec: dict, want: int | None = None, task: str | None = None, *
     """Replace the model's peer list with filed and market figures (peer_data). Peers that cannot be sourced are
     dropped and named; with fewer than three sourced, the comps are left out rather than invented."""
     names = spec.get("peer_names") or []
+    given = peers_given(task or "")
+    if given:                                                # confirmed by the user: theirs, not the model's
+        names, spec = given, dict(spec, peer_names=given, peer_labels={}, peers_given=True)
     if task is not None and not ASKS_PEERS.search(task):     # comps nobody asked for are left out
         return dict(spec, peers=[], peer_names=[])
     if not names or os.environ.get("MH_PEER_DATA", "1") == "0":
@@ -656,9 +661,72 @@ COMPS = re.compile(r"(?i)\bcomps\b|comparable compan|trading comparables|peer (?
 
 PEERS_PROMPT = """List the listed companies whose trading multiples the request asks for: the ones it names (as US
 tickers), or, when it names a sector or a target, 5-8 US-listed peers a banker would use. Give no figures: they are
-fetched from SEC filings and market prices in code. Return ONLY JSON:
+fetched from SEC filings and market prices in code. Set "named" to true for a company the request itself names, false
+for one you chose. Return ONLY JSON:
 {"title": "short workbook title", "target": "the company the comps are for, or empty",
- "peers": [{"name": "Veeva Systems", "ticker": "VEEV"}]}"""
+ "peers": [{"name": "Veeva Systems", "ticker": "VEEV", "named": false}]}"""
+
+# The user's confirmed peer list rides on the request as a last line: "Peers: VEEV, BSY, PTC".
+PEERS_LINE = re.compile(r"(?im)^[ \t]*peers?[ \t]*:[ \t]*(.+?)[ \t]*$")
+
+
+def peers_given(task: str) -> list[str]:
+    """The peers the user confirmed or typed ("Peers: VEEV, BSY, PTC" on a line of its own), or []."""
+    ms = PEERS_LINE.findall(task or "")
+    if not ms:
+        return []
+    return [x.strip() for x in re.split(r"\s*[,;]\s*|\s+and\s+", ms[-1]) if x.strip()][:12]
+
+
+def propose_peers(task: str, client=None, model: str | None = None, task_id: str = "peers") -> list[dict]:
+    """The peers the model would use, [{"name", "ticker", "named"}], so the user can confirm them before the build."""
+    if client is None:
+        from meshpool_harness.core.client import LiveClient
+        from meshpool_harness.providers import configured_model
+        client, model = LiveClient("forge_model"), configured_model(model)
+    got = ask_peers(task, client, model, task_id).get("peers") or []
+    return [{"name": str(p.get("name") or p.get("ticker")).strip(), "ticker": str(p.get("ticker") or "").strip(),
+             "named": bool(p.get("named"))} for p in got if isinstance(p, dict) and (p.get("name") or p.get("ticker"))]
+
+
+def peers_needed_text(peers: list[dict], tool: str = "make_spreadsheet") -> str:
+    """The tool answer that asks the user to confirm the peers (like the deck brief: the agent asks with ask_user)."""
+    shown = ", ".join(f"{p['name']} ({p['ticker']})" if p.get("ticker") and p["ticker"] != p["name"] else p["name"]
+                      for p in peers)
+    tickers = ", ".join(p.get("ticker") or p["name"] for p in peers)
+    qs = [{"header": "Peers", "question": f"I would compare against these companies: {shown}. Build with these?",
+           "options": [{"label": "Build with these", "description": "Use this list as it is", "recommended": True},
+                       {"label": "Change the list", "description": "Choose Other and type the companies you want, "
+                                                                    "by name or ticker", "recommended": False}]}]
+    return "\n".join([
+        "PEERS NEEDED: nothing was built yet. The model compares a company with its peers, and the user has not seen "
+        "which ones. Ask the user (Meshpool agents: one ask_user call with this question; if you were told not to "
+        "check in, skip the question and build with the list below, then name the peers in your reply). Then call "
+        f"{tool} again with the same request and one more line at the end: Peers: <the confirmed tickers, comma "
+        "separated>.", "",
+        f"Proposed peers: {shown}", f"To build with them: add the line  Peers: {tickers}", "",
+        "questions_json: " + json.dumps(qs, ensure_ascii=False)])
+
+
+def peers_needed(task: str, tool: str = "make_spreadsheet", propose=None) -> str | None:
+    """None when the build can go ahead; else the PEERS NEEDED text. A comps or deal model with comps is not built on
+    peers the user has not seen: asked once, then the confirmed list rides on the request. Not asked when the request
+    already gives the peers or says to use defaults, when every peer is one the request names, or when no list can
+    be proposed (then the build goes ahead and its reply lists the peers)."""
+    t = task or ""
+    if os.environ.get("MH_PEER_DATA", "1") == "0" or os.environ.get("MH_ASK_AUTO") == "1" or peers_given(t):
+        return None
+    if not ((applies(t) or applies_comps(t)) and ASKS_PEERS.search(t)):
+        return None
+    if re.search(r"(?i)\buse (?:the )?defaults\b|\bbrief[_ ]ok\b|\byour (?:call|choice)\b|\bdon'?t ask\b|\bno questions\b", t):
+        return None
+    try:
+        peers = (propose or propose_peers)(t)
+    except Exception:  # noqa: BLE001 - never block a build on the proposal itself
+        return None
+    if not peers or all(p.get("named") for p in peers):
+        return None
+    return peers_needed_text(peers, tool)
 
 
 PEER_TEXT = [("name", "Company"), ("ccy", "Reports in")]
@@ -721,6 +789,9 @@ def applies_comps(task: str) -> bool:
 
 
 def ask_peers(task: str, client, model: str, task_id: str) -> dict:
+    given = peers_given(task)
+    if given:                                        # the user's confirmed list: no model call for it
+        return {"title": "Trading comparables", "target": "", "peers": [{"name": g, "named": True} for g in given]}
     r = client.chat(model=model, messages=[{"role": "system", "content": PEERS_PROMPT},
                                            {"role": "user", "content": task[:20000]}],
                     max_tokens=3000, temperature=0.0, task_id=f"{task_id}-peers",

@@ -303,3 +303,70 @@ def test_a_deal_model_without_three_priced_peers_leaves_the_comps_out_and_says_w
     monkeypatch.setattr(R, "peer_data", lambda names, **kw: (four, failed))
     s = R.source_peers({"peer_names": ["AAPL", "MSFT", "KO", "SAP"]})
     assert len(s["peers"]) == 4 and s["peers"][-1]["price"] is None                     # kept, price still to enter
+
+
+# ---- the user sees the peers before the model is built
+PEERS = [{"name": "Veeva Systems", "ticker": "VEEV", "named": False}, {"name": "Bentley Systems", "ticker": "BSY",
+                                                                          "named": False}]
+
+
+def test_the_proposed_peers_are_shown_in_plain_words_with_one_question():
+    txt = R.peers_needed("Build a comps table for a vertical SaaS company", "make_spreadsheet", propose=lambda t: PEERS)
+    assert txt.startswith("PEERS NEEDED") and "Veeva Systems (VEEV), Bentley Systems (BSY)" in txt
+    assert "Peers: VEEV, BSY" in txt
+    qs = json.loads(txt.split("questions_json: ")[1])
+    assert len(qs) == 1 and qs[0]["header"] == "Peers"
+    assert [o["label"] for o in qs[0]["options"]] == ["Build with these", "Change the list"]
+    assert qs[0]["options"][0]["recommended"] and "Veeva Systems (VEEV)" in qs[0]["question"]
+    from meshpool_harness.agent import ask as ASK
+    ASK.normalize({"questions": qs})                                    # the shape ask_user takes
+
+
+def test_the_peers_are_not_asked_when_given_named_or_headless(monkeypatch):
+    task = "Build a comps table for a vertical SaaS company"
+    assert R.peers_needed(task + "\nPeers: VEEV, BSY, PTC", propose=lambda t: PEERS) is None
+    assert R.peers_needed(task, propose=lambda t: [dict(p, named=True) for p in PEERS]) is None   # the user named them
+    assert R.peers_needed(task + ", use defaults", propose=lambda t: PEERS) is None
+    assert R.peers_needed("Summarise our Q3 sales", propose=lambda t: PEERS) is None              # not a comps request
+    monkeypatch.setenv("MH_ASK_AUTO", "1")                                                         # headless / Full access
+    assert R.peers_needed(task, propose=lambda t: PEERS) is None
+
+    def broken(t):
+        raise RuntimeError("model down")
+    monkeypatch.delenv("MH_ASK_AUTO")
+    assert R.peers_needed(task, propose=broken) is None                 # a failed proposal never blocks the build
+
+
+def test_the_confirmed_peers_replace_the_models(monkeypatch):
+    task = "LBO with comps\nPeers: VEEV, BSY, PTC"
+    assert R.peers_given(task) == ["VEEV", "BSY", "PTC"]
+    seen = {}
+    monkeypatch.setattr(R, "peer_data", lambda names, **kw: (seen.setdefault("names", names) and [], []))
+    R.source_peers({"peer_names": ["XXXX", "YYYY"], "peer_labels": {"XXXX": "x"}}, task=task)
+    assert seen["names"] == ["VEEV", "BSY", "PTC"]
+    out = R.ask_peers(task, client=None, model="m", task_id="t")        # no model call when the list is given
+    assert [p["name"] for p in out["peers"]] == ["VEEV", "BSY", "PTC"]
+
+
+def test_the_reply_names_the_peers_it_chose_and_the_ones_you_gave_are_not_relabelled(monkeypatch):
+    rows = run(["AAPL", "MSFT", "KO"])[0]
+    monkeypatch.setattr(R, "peer_data", lambda names, **kw: (rows, []))
+    s = R.source_peers({"peer_names": ["AAPL", "MSFT", "KO"]}, task="comps")
+    assert not s.get("peers_given") and len(s["peers"]) == 3
+    s2 = R.source_peers({"peer_names": ["AAPL"]}, task="comps\nPeers: AAPL, MSFT, KO")
+    assert s2["peers_given"] is True
+
+
+def test_make_spreadsheet_asks_for_the_peers_first_and_builds_once_confirmed(monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    built = []
+    monkeypatch.setattr(O, "_engine", lambda engine, request, files, save_as=None: (built.append(request) or ("built", False)))
+    monkeypatch.setattr(R, "propose_peers", lambda task, **kw: PEERS)
+    text, err = O.make_spreadsheet("Trading comps for a vertical SaaS company")
+    assert text.startswith("PEERS NEEDED") and not built and not err
+    text, _ = O.make_spreadsheet("Trading comps for a vertical SaaS company\nPeers: VEEV, BSY")
+    assert text == "built" and built[-1].endswith("Peers: VEEV, BSY")
+    text, _ = O.make_spreadsheet("Region summary of the sales")           # nothing about peers: straight through
+    assert text == "built"
+    from meshpool_harness.agent.core import WORK_SYSTEM
+    assert "PEERS NEEDED" in WORK_SYSTEM
