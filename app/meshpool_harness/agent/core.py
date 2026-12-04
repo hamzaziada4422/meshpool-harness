@@ -526,9 +526,7 @@ between.
 office_task request (e.g. "density: present", "ocean theme", "exactly 8 slides", "audience: the board").
 - If the result says no one answered, go ahead with your recommendations and list them as assumptions in your reply.
 - If make_deck answers "BRIEF NEEDED", ask its questions (keep its options and recommendations) in one ask_user call, \
-then call it again with the answers as fields. If you already asked them, pass brief_ok=true. If make_deck or make_spreadsheet answers "PEERS NEEDED", ask its one question in one ask_user call (it lists \
-the companies it would compare against), then call it again with the same request plus a last line "Peers: " and the \
-confirmed tickers; if you were told not to check in, call it again with the proposed list and name the peers in your reply.
+then call it again with the answers as fields. If you already asked them, pass brief_ok=true.
 
 Rules
 - Copy values the request gives (dates, amounts, labels, names) exactly as written, unless it asks you to reformat them: do not rewrite an ISO date, add a note such as "(excl. VAT)" or round a figure the user gave.

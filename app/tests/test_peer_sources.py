@@ -368,5 +368,3 @@ def test_make_spreadsheet_asks_for_the_peers_first_and_builds_once_confirmed(mon
     assert text == "built" and built[-1].endswith("Peers: VEEV, BSY")
     text, _ = O.make_spreadsheet("Region summary of the sales")           # nothing about peers: straight through
     assert text == "built"
-    from meshpool_harness.agent.core import WORK_SYSTEM
-    assert "PEERS NEEDED" in WORK_SYSTEM
