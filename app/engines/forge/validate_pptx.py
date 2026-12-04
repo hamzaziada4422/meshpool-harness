@@ -647,6 +647,20 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                                   "workbook.", slide=n, shape=c["shape"], fix_scope="renderer"))
                 continue
             _chart_refs(n, c, failures)
+            rng = next((se for se in c["series"] if str(se.get("name")) == "Range"), None)
+            if rng is not None and any(str(se.get("name")) == "Low" for se in c["series"]) and \
+                    not any(v for v in rng["values"] if isinstance(v, (int, float))):
+                failures.append(F("P14", "football_field_empty", f"Slide {n}, {c['shape']}: the football field bars are "
+                                  "empty (every range is zero, so no bar is drawn). Give each method a low and a high "
+                                  "that differ.", slide=n, shape=c["shape"], fix_scope="renderer"))
+        lows = {sh["name"].rsplit("RangeLow", 1)[1]: sh["text"].strip() for sh in s["shapes"]
+                if "RangeLow" in sh["name"] and sh["text"]}
+        twice = [k for k, v in lows.items() if any("RangeHigh" in sh["name"] and sh["name"].endswith("RangeHigh" + k)
+                                                    and sh["text"].strip() == v for sh in s["shapes"])]
+        if twice:
+            failures.append(F("P14", "football_field_labels_twice", f"Slide {n}: the football field prints the same figure "
+                              f"as both the low and the high label for {len(twice)} method(s); each figure should show "
+                              "once.", slide=n, fix_scope="renderer"))
 
         # ---------------- P3 tables
         for sh in s["shapes"]:

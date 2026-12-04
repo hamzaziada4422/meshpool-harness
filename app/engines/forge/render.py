@@ -1489,8 +1489,9 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     plot = (px0, head / h, 0.97 - px0 - 0.03, ph / h)
     cd = CategoryChartData()
     cd.categories = cats
-    cd.add_series("Low", lows)
-    cd.add_series("Range", [hi - lo for lo, hi in zip(lows, highs)])
+    minw = 0.012 * (amax - amin)                               # a point estimate is a thin bar, never an empty one
+    cd.add_series("Low", [lo - minw / 2 if hi - lo < minw else lo for lo, hi in zip(lows, highs)])
+    cd.add_series("Range", [max(hi - lo, minw) for lo, hi in zip(lows, highs)])
     gf = sl.shapes.add_chart(XL_CHART_TYPE.BAR_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd)
     positive_axis_ids(gf.chart)
     gf.name = name
@@ -1575,6 +1576,9 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
                      "numbers": False}], ctx, n)
     for j, (lo, hi) in enumerate(zip(lows, highs)):
         cy = top + band * (j + 0.5)
+        if abs(hi - lo) < 1e-12:                               # one figure, once, beside the bar
+            label(px(hi) + 0.04, cy, fmt_value(hi, unit, dec), f"{pre}RangeHigh{j + 1}", False)
+            continue
         label(px(lo) - 0.04, cy, fmt_value(lo, unit, dec), f"{pre}RangeLow{j + 1}", True)
         label(px(hi) + 0.04, cy, fmt_value(hi, unit, dec), f"{pre}RangeHigh{j + 1}", False)
     _alt(gf, c.get("alt") or "Valuation ranges by method (football field)"
@@ -1963,7 +1967,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     return gf
 
 
-_PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}|fy\s?\d{2,4}|q[1-4]|h[12])\b")
+_PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}[aefpb]?|fy\s?\d{2,4}[aefpb]?|q[1-4]|h[12])\b")
 _TARGET_CAT = re.compile(r"(?i)\b(target|goal)\b")      # a budget or a plan is a figure, drawn solid (a dashed
 # three-year budget beside spend to date read as a confusing hollow bar: blind review, two rounds)
 PLOT_FR = (0.02, 0.03, 0.96, 0.85)                       # x, y, w, h of an annotated column chart's plot area
@@ -2755,6 +2759,11 @@ def normalize(s: dict) -> dict:
         s["chart"] = dict(s["chart"], kind="range")
     if isinstance(s.get("chart"), dict) and _is_bridge(s["chart"]):
         s["chart"] = dict(s["chart"], kind="waterfall")   # start + steps = end: draw it as the bridge it is
+    try:
+        from .chart_auto import annotate_slide            # the annotation the message needs, from the data and takeaway
+        s = annotate_slide(s)
+    except Exception:  # noqa: BLE001 - an annotation is never worth a lost slide
+        pass
     t = s.get("table")
     if isinstance(t, dict):
         t = dict(t)
@@ -2872,6 +2881,9 @@ def range_problems(c: dict) -> list[str]:
     bad = [cats[i] for i, (a, b) in enumerate(zip(se[0]["values"], se[1]["values"])) if a > b]
     if bad:
         return [f"low above high for {', '.join(map(str, bad))}"]
+    if cats and all(abs(a - b) < 1e-12 for a, b in zip(se[0]["values"], se[1]["values"])):
+        return ["every method has the same low and high, so there are no ranges to draw; "
+                "a football field needs a low and a high that differ for each method"]
     out = []
     if len(cats) < FF_MIN_METHODS:
         out.append(f"a football field with {len(cats)} method{'s' if len(cats) != 1 else ''} is not a valuation "
@@ -2936,7 +2948,7 @@ def chart_problems(c: dict) -> list[str]:
         return range_problems(c)
     from . import chartforms as CF
     kp = CF.kind_problems(c) + CF.annotation_problems(c)
-    if kp or c.get("kind") == "scatter":
+    if kp or c.get("kind") in ("scatter",) + CF.EXTRA_KINDS:
         return kp
     cats = [str(x) for x in c.get("categories") or []]
     series = [se for se in c.get("series") or [] if isinstance(se, dict)]
@@ -3101,7 +3113,8 @@ def schema_errors(s: dict) -> list[str]:
     if a == "exhibit_argument" and not s.get("title_right"):
         errs.append("'title_right' is missing: the right half's title continues the left title's thought")
     c = s.get("chart") or {}
-    if c and c.get("kind") not in ("bubble", "stats") and not (c.get("kind") == "scatter" and c.get("points")) \
+    if c and c.get("kind") not in ("bubble", "stats", "histogram", "box_summary") \
+            and not (c.get("kind") == "scatter" and c.get("points")) \
             and (not c.get("categories") or not c.get("series")):
         errs.append("chart needs 'categories' and 'series' [{name, values}] with one value per category")
     errs += chart_problems(c) if c.get("kind") != "stats" else []
