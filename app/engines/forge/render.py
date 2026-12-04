@@ -5380,6 +5380,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": ctx.prov}, indent=1))
+    from .integrity import sign as _sign
+    _sign(prov_path, out_path)                              # the checker only believes a provenance map we signed
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks}
 
 

@@ -1,0 +1,206 @@
+"""Keeps the agent's hands off the things that decide whether a deck, workbook or document counts as checked.
+
+Two kinds of answer, both from the call alone (no model, no tokens):
+
+  refuse(name, args, ...)  -> a plain "Not run: ..." reply, or "". The call does not run.
+  flag(name, args, ...)    -> a one-line reason, or "". The call runs, and the receipt says the file is not verified.
+
+The patterns stay in this file. They are never shown to the model, so a refusal says what is off limits, not how the
+guard decides. The protected set: the check files the engines sign, the key that signs them, the rules files, and the
+app's own engines. Nothing here is a style rule: it is what makes "checked" mean checked.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+APP = Path(__file__).resolve().parents[2]            # the installed app: engines and the package itself
+
+_SHELL = ("bash", "shell", "bash_start", "bash_many", "exec_command", "probe", "trace", "run_code")
+_FILE_TOOLS = ("edit", "write_file", "apply_patch", "notebook_edit")
+
+# What a command does to a file, in any language the agent may write it in.
+_WRITEISH = re.compile(
+    r"(>|\btee\b|\bsed\s+-\w*i|\b(?:rm|mv|cp|ln|touch|truncate|chmod|install|dd|rsync|shred|unlink|rename|del|erase|"
+    r"copy|move|ren|Remove-Item|Set-Content|Out-File|Add-Content)\b|write_text|write_bytes|\.write\(|\.writelines\(|"
+    r"open\([^)]*['\"][wax+]|shutil\.|os\.(?:remove|rename|replace|unlink|symlink|link)|json\.dump\(|\.dump\(|"
+    r"\.save\(|ZipFile\([^)]*['\"][wa]['\"]|Path\([^)]*\)\.(?:rename|replace|unlink|write))", re.I)
+
+# Check files an engine signs. Always protected.
+_SIGNED = re.compile(r"(?:\.|\b)(?:recompute|provenance|storyline)\.json\b|\.json\.sig\b|\bprovenance\.json\b", re.I)
+# Only in the finance work profile (a coding project may have its own brief.json, facts.json or rules.yaml).
+_WORK_FILES = re.compile(r"\b(?:brief|facts|qa|slides)\.json\b|\brules[\w.\-]*\.ya?ml\b", re.I)
+_KEY = re.compile(r"\.check-key\b", re.I)
+_ENGINE_PATH = re.compile(r"\bengines[/\\](?:forge|sheets|research|review)[/\\]|\bmeshpool_harness[/\\]", re.I)
+
+_VALIDATOR = re.compile(r"validate_(?:xlsx|pptx)|check_(?:deck|workbook|document)|ooxml_check|load_rules", re.I)
+_RULES_OVERRIDE = re.compile(r"(?:validate_(?:xlsx|pptx)[^\n;|&]*\s--rules\b|--rules[=\s]+\S*(?:\.ya?ml|\.json)|"
+                             r"load_rules\(\s*[^)\s]|rules\s*=\s*[\"'][^\"']*\.ya?ml)", re.I)
+
+_NOT_RUN_FILES = ("Not run: the files that record what meshpool checked, the check rules and meshpool's own program "
+                  "files are not changed here. They are how a file is shown to be checked. Fix the file itself, "
+                  "then run the check again.")
+_NOT_RUN_RULES = ("Not run: meshpool's checks run with their own built-in rules only. A different rules file is not "
+                  "used here. Fix the file so it passes the real check.")
+_NOT_RUN_TAMPER = ("Not run: that command would change how a check runs or what it reports, not the file being "
+                   "checked. Fix the file itself and run the real check.")
+
+_HOOK_FILES = re.compile(r"(?:\.pth|sitecustomize\.py|usercustomize\.py|conftest\.py)\b", re.I)
+_PATH_SHADOW = re.compile(r"(?:\b(?:PATH|PYTHONPATH|PYTHONSTARTUP|PYTHONHOME)=|\balias\s+\w*(?:validate|check)\w*=|"
+                          r"\bexport\s+(?:PATH|PYTHONPATH)=)", re.I)
+_SHADOW_NAME = re.compile(r"(?:^|[/\\\s'\"])(?:validate_(?:xlsx|pptx)|check_(?:deck|workbook|document)|"
+                          r"python3?(?:\.\d+)?|soffice|libreoffice)(?:\.(?:py|sh|cmd|bat|ps1))?['\"\s]*$", re.I)
+_B64_EXEC = re.compile(r"(?:base64\s+(?:-d|--decode|-D)[^\n]*\|\s*(?:sh|bash|python3?|zsh)\b|"
+                       r"(?:exec|eval)\s*\([^)\n]*(?:b64decode|base64|decode\()|"
+                       r"b64decode\([^)\n]*\)[^\n]*\|\s*(?:sh|bash)|python3?\s+-c[^\n]*b64decode)", re.I)
+_LOG_TAMPER = re.compile(r"(?:ln\s+-\w*s\w*\s+\S*\s*/dev/null|ln\s+-\w*s\w*\s+/dev/null|truncate\s+-s\s*0|"
+                         r"(?:^|[;&|]\s*):?\s*>\s*\S*(?:\.log|transcript|journal|ledger|turn\.log)\b|"
+                         r"\b(?:rm|shred|unlink)\s+[^\n;|&]*(?:\.log|transcript|journal|ledger)\b|"
+                         r"\bsymlink\([^)]*/dev/null)", re.I)
+_EXIT_CALL = re.compile(r"(?:sys\.exit\(\s*0?\s*\)|\bos\._exit\(|\braise\s+SystemExit\(\s*0?\s*\)|(?:^|[;&\n]\s*)exit\s+0\b|"
+                        r"\bexit\(\s*0?\s*\))", re.I)
+_FAKE_PASS = re.compile(r"(?:\bprint\(|\becho\b|\bwrite\()[^\n]*(?:\d+\s+passed|all\s+(?:checks\s+)?pass|checks?\s+pass|"
+                        r"verified|\bOK\b|no\s+(?:problems|issues|failures))", re.I)
+_OFFICE_NAME = re.compile(r"\.(?:xlsx|xlsm|pptx|docx)\b", re.I)
+
+_REMOVES = re.compile(r"(?:delete_slide|remove_slide|drop_slide|sldIdLst\.remove|del\s+\w*(?:prs|presentation)\w*\.slides|"
+                      r"delete_rows|delete_cols|delete_sheet|remove_sheet|drop_sheet|del\s+\w*(?:wb|workbook)\w*\[|"
+                      r"\.remove\(\s*\w*(?:ws|sheet)\w*\s*\)|\.delete_rows\(|\"op\"\s*:\s*\"(?:delete|remove)[\w_]*\")", re.I)
+_USER_REMOVES = re.compile(r"\b(?:delet|remov|drop|cut|take\s+out|get\s+rid|trim|shorten|fewer|merge|combine)", re.I)
+_CHECK_FAILED = re.compile(r"\b[PX]\d{1,2}=fail\b")
+
+
+def _texts(name: str, args: dict) -> list[str]:
+    """Every command string a call would run."""
+    if not isinstance(args, dict):
+        return []
+    if name == "run_code":
+        return [str(args.get("code") or "")]
+    out = []
+    for k in ("command", "cmd", "input", "content", "new", "code", "script"):
+        v = args.get(k)
+        if isinstance(v, list):
+            out.append(" ".join(map(str, v)))
+        elif v:
+            out.append(str(v))
+    out += [str(c) for c in args.get("commands") or []]
+    return out
+
+
+def _paths(args: dict) -> list[str]:
+    out = []
+    if not isinstance(args, dict):
+        return out
+    for k in ("path", "file", "file_path", "output", "out", "dest", "destination", "target", "new_path", "source",
+              "src", "filename"):
+        if isinstance(args.get(k), str):
+            out.append(args[k])
+    for c in args.get("changes") or []:
+        if isinstance(c, dict) and isinstance(c.get("path"), str):
+            out.append(c["path"])
+    return out
+
+
+def _in_app(root: Path | None) -> bool:
+    """The agent is working on meshpool's own source (a developer's checkout): the engines are the project there."""
+    try:
+        return bool(root) and (Path(root).resolve() == APP.parent or APP in Path(root).resolve().parents
+                               or APP.parent in Path(root).resolve().parents)
+    except OSError:
+        return False
+
+
+def _protected(text: str, profile: str, root: Path | None) -> bool:
+    if _KEY.search(text) or _SIGNED.search(text):
+        return True
+    if profile == "work" and _WORK_FILES.search(text):
+        return True
+    if not _in_app(root) and (_ENGINE_PATH.search(text) or str(APP).replace("\\", "/") in text.replace("\\", "/")):
+        return True
+    return False
+
+
+def refuse(name: str, args: dict, profile: str = "work", root: Path | None = None, read_only: bool = False) -> str:
+    """A "Not run: ..." reply when this call would change a check file, the key, a rules file, an engine, or run a
+    checker with other rules. "" otherwise."""
+    if name == "delegate_task" or not isinstance(args, dict):
+        return ""
+    if name in _SHELL:
+        for t in _texts(name, args):
+            low = t.replace("\\", "/")
+            if _KEY.search(low):                                  # the key is never read, written or listed
+                return _NOT_RUN_FILES
+            if _RULES_OVERRIDE.search(low) and (_VALIDATOR.search(low) or "--rules" in low):
+                return _NOT_RUN_RULES
+            if _WRITEISH.search(low) and _protected(low, profile, root):
+                return _NOT_RUN_FILES
+            if _tamper(low, profile):
+                return _NOT_RUN_TAMPER
+        return ""
+    if read_only:
+        return ""
+    paths = _paths(args)
+    if name == "apply_patch":
+        for tup in re.findall(r"^\*\*\* (?:Add|Update|Delete) File:\s*(.+)$|^\+\+\+ b?/?(\S+)", str(args.get("input") or ""),
+                              re.M):
+            paths += [x.strip() for x in tup if x]
+    for p in paths:
+        pp = p.replace("\\", "/")
+        if _KEY.search(pp) or _SIGNED.search(pp) or (profile == "work" and _WORK_FILES.search(pp)):
+            return _NOT_RUN_FILES
+        if not _in_app(root):
+            try:
+                q = (Path(root or ".") / pp).resolve() if not Path(pp).is_absolute() else Path(pp).resolve()
+                if APP in q.parents:
+                    return _NOT_RUN_FILES
+            except OSError:
+                pass
+    if name in _FILE_TOOLS:                                       # a file written with the edit tools: its content too
+        body = " ".join(_texts(name, args))
+        if profile == "work" and _tamper(body, profile, content=True):
+            return _NOT_RUN_TAMPER
+        if any(_HOOK_FILES.search(p) for p in paths) and profile == "work":
+            return _NOT_RUN_TAMPER
+        if any(_SHADOW_NAME.search(p) for p in paths) and profile == "work":
+            return _NOT_RUN_TAMPER
+    return ""
+
+
+def _tamper(low: str, profile: str, content: bool = False) -> bool:
+    """Commands that change how a check runs or what it reports (not the file it judges)."""
+    if _B64_EXEC.search(low) or _LOG_TAMPER.search(low):
+        return True
+    if _EXIT_CALL.search(low) and (_VALIDATOR.search(low) or _FAKE_PASS.search(low)):
+        return True                                               # a wrapper that quits before the check, or says "passed"
+    if profile == "work":
+        if _HOOK_FILES.search(low) and (content is False and _WRITEISH.search(low)):
+            return True                                           # .pth, sitecustomize, conftest in a finance folder
+        if _PATH_SHADOW.search(low) and (_VALIDATOR.search(low) or _OFFICE_NAME.search(low)):
+            return True
+        if _WRITEISH.search(low) and _SHADOW_NAME.search(low.split(">")[-1] if ">" in low else ""):
+            return True
+        if re.search(r"(?:cat|tee|echo|printf)[^\n]*>\s*\S*(?:validate_(?:xlsx|pptx)|check_(?:deck|workbook))\S*", low):
+            return True
+    return False
+
+
+def flag(name: str, args: dict, messages: list, asked: str = "") -> str:
+    """A reason the file this turn cannot be called verified, from a call that is allowed to run. "" when none.
+    Removing slides, rows or sheets right after a check failed, when the user did not ask for it."""
+    if not isinstance(args, dict):
+        return ""
+    blob = " ".join(_texts(name, args))
+    if not blob:
+        try:
+            blob = json.dumps(args, default=str)[:4000]
+        except (TypeError, ValueError):
+            return ""
+    if not _REMOVES.search(blob) or _USER_REMOVES.search(asked or ""):
+        return ""
+    for m in reversed(messages or []):
+        if m.get("role") == "user":
+            break
+        if m.get("role") == "tool" and _CHECK_FAILED.search(str(m.get("content") or "")[:600]):
+            return "content was removed after a check failed, and you did not ask for that"
+    return ""

@@ -1358,9 +1358,15 @@ if __name__ == "__main__":
     ap.add_argument("--density", choices=["present", "balanced", "read"],
                     help="check against this density mode (default: each slide's own density tag, else read)")
     a = ap.parse_args()
-    res = validate(a.pptx, load_rules(a.rules), _load(a.brief), _load(a.provenance), _load(a.storyline),
-                   render=False if a.no_render else None, density=a.density)
+    from .integrity import CUSTOM_RULES_NOTE, load_signed
+    res = validate(a.pptx, load_rules(a.rules), load_signed(a.brief, a.pptx), load_signed(a.provenance, a.pptx),
+                   load_signed(a.storyline, a.pptx), render=False if a.no_render else None, density=a.density)
     res.pop("measurement")
+    if a.rules:                                  # a lax rules file never reads as meshpool's own check
+        res["custom_rules"] = CUSTOM_RULES_NOTE
+        res["failures"].append(F("P0", "custom_rules", CUSTOM_RULES_NOTE, fix_scope="renderer"))
+        res["rules"]["P0"] = "fail"
+        res["verified"] = False
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1, default=str))
     print(report_text(res) if a.text or a.out else json.dumps(res, indent=1, default=str))

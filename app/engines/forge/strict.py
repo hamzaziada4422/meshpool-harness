@@ -716,6 +716,8 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
     prs.save(out_path)
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": prov}, indent=1))
+    from .integrity import sign as _sign
+    _sign(prov_path, out_path)
     return {"slides": deck.n, "errors": deck.errors, "provenance": prov_path, "design": {}, "remarks": deck.remarks}
 
 

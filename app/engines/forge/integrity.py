@@ -1,0 +1,205 @@
+"""Engine-signed check inputs.
+
+The deck and workbook checkers read small files that sit next to the user's file (provenance, brief, recompute,
+storyline). An agent that can write those files can make a check pass. So the engines sign what they write: an HMAC
+over the file's bytes, the deliverable's name and the deliverable's sha256, with a key kept in the app's own data
+folder (never in a workspace, never in the repo, never printed). A checker treats a file that is unsigned, edited,
+or signed for a different version of the deliverable as missing. Missing is never a pass.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+from pathlib import Path
+
+JOB_FILES = ("brief", "provenance", "recompute", "storyline", "facts", "qa", "slides")
+KEY_NAME = ".check-key"                    # also named in agent/core.py (_check_file) so the agent cannot touch it
+
+
+def _data_dir() -> Path:
+    try:
+        from meshpool_harness import config as C
+        return Path(C.home())
+    except Exception:  # noqa: BLE001 - the engines also run on their own
+        return Path(os.environ.get("MESHPOOL_HOME") or Path.home() / ".local" / "share" / "meshpool")
+
+
+def _key() -> bytes:
+    p = _data_dir() / KEY_NAME
+    try:
+        k = p.read_bytes()
+        if len(k) >= 32:
+            return k
+    except OSError:
+        pass
+    k = secrets.token_bytes(32)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(p), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(k)
+    except FileExistsError:
+        try:
+            return p.read_bytes()
+        except OSError:
+            pass
+    except OSError:
+        pass                               # cannot persist: signatures then only hold within this process
+    return k
+
+
+def _sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _mac(sidecar: Path, deliverable: Path) -> str:
+    msg = b"\0".join([b"meshpool-check-v1", deliverable.name.encode(), _sha(deliverable).encode(),
+                      sidecar.name.encode(), sidecar.read_bytes()])
+    return hmac.new(_key(), msg, hashlib.sha256).hexdigest()
+
+
+def _sig_path(sidecar: Path) -> Path:
+    return sidecar.with_name(sidecar.name + ".sig")
+
+
+def sign(sidecar: str | Path, deliverable: str | Path) -> bool:
+    """Sign one sidecar for one deliverable (several deliverables may share a job folder's sidecar)."""
+    s, d = Path(sidecar), Path(deliverable)
+    try:
+        if not s.is_file() or not d.is_file():
+            return False
+        sp = _sig_path(s)
+        try:
+            macs = json.loads(sp.read_text()).get("macs", {})
+        except (OSError, ValueError, AttributeError):
+            macs = {}
+        macs[d.name] = _mac(s, d)
+        sp.write_text(json.dumps({"v": 1, "macs": macs}))
+        return True
+    except OSError:
+        return False
+
+
+def trusted(sidecar: str | Path, deliverable: str | Path) -> bool:
+    """True only for a sidecar an engine signed for this exact deliverable."""
+    s, d = Path(sidecar), Path(deliverable)
+    try:
+        got = json.loads(_sig_path(s).read_text()).get("macs", {}).get(d.name)
+        return bool(got) and hmac.compare_digest(str(got), _mac(s, d))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def sidecar_path(deliverable: str | Path, name: str) -> Path | None:
+    """The file a checker reads for `name`: <stem>.<name>.json, else a job folder's plain name."""
+    p = Path(deliverable)
+    q = p.with_name(f"{p.stem}.{name}.json")
+    if q.exists():
+        return q
+    if (p.parent / "storyline.json").exists() and (p.parent / f"{name}.json").exists():
+        return p.parent / f"{name}.json"
+    return None
+
+
+def load_signed(arg: str | None, deliverable: str | Path):
+    """A check file named on a checker's command line: its content when an engine signed it for this deliverable,
+    else None (the rule then reports not run). The command line cannot make a check input trusted."""
+    if not arg:
+        return None
+    p = Path(arg)
+    if not trusted(p, deliverable):
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+CUSTOM_RULES_NOTE = ("Custom rules were used, so this is not meshpool's own check and the file is not verified by it.")
+
+
+def seal(deliverable: str | Path) -> int:
+    """Sign every check file that sits next to a deliverable the engine just finished. Returns how many."""
+    p = Path(deliverable)
+    n = 0
+    for name in JOB_FILES:
+        s = sidecar_path(p, name)
+        if s is not None and sign(s, p):
+            n += 1
+    return n
+
+
+def sealing(fn):
+    """Wrap an engine's solve(): the files it produced get their check files signed once it is done."""
+    import functools
+
+    @functools.wraps(fn)
+    def run(*a, **kw):
+        res = fn(*a, **kw)
+        try:
+            for f in (res or {}).get("artifacts") or []:
+                if str(f).lower().endswith((".pptx", ".xlsx", ".xlsm", ".docx")):
+                    seal(f)
+        except Exception as e:  # noqa: BLE001 - signing never changes an engine's result
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "forge.integrity.seal")
+        return res
+    return run
+
+
+def final_gate(path: str | Path) -> dict:
+    """The harness's own check of a finished file: built-in rules only, on a copy in a private folder, with only the
+    check files an engine signed (copied beside it under the same names, so the signatures still hold). Returns
+    {"file", "status": "pass" | "fail" | "not_run", "why"}. It never reads a rules override, a command line or
+    anything the agent printed."""
+    import shutil
+    import tempfile
+    p = Path(path)
+    ext = p.suffix.lower()
+    if ext not in (".pptx", ".xlsx", ".xlsm", ".docx"):
+        return {"file": p.name, "status": "not_run", "why": "this kind of file has no check"}
+    with tempfile.TemporaryDirectory(prefix="mh-gate-") as td:
+        d = Path(td) / p.name
+        shutil.copy2(p, d)
+        for name in ("brief", "provenance", "recompute", "storyline"):
+            s = sidecar_path(p, name)
+            if s is None:
+                continue
+            if not s.name.startswith(p.stem + ".") and (p.parent / "storyline.json").is_file():   # a job folder
+                shutil.copy2(p.parent / "storyline.json", d.with_name("storyline.json"))
+            for src in (s, _sig_path(s)):
+                if src.is_file():
+                    shutil.copy2(src, d.with_name(src.name))
+        from . import tools
+        if ext == ".docx":
+            from .ooxml_check import check
+            r = check(str(d))
+            if r["ok"]:
+                return {"file": p.name, "status": "pass", "why": ""}
+            return {"file": p.name, "status": "fail",
+                    "why": f"{len(r['problems'])} problem(s) that could stop it opening cleanly"}
+        if ext == ".pptx":
+            from .validate_pptx import validate
+            res = validate(str(d), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),
+                           storyline=tools._sidecar(d, "storyline"), render=False)
+        else:
+            from .validate_xlsx import validate
+            res = validate(str(d), recompute=tools._sidecar(d, "recompute"))
+    fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and f.get("severity") == "error"
+             and f.get("fix_scope", "content") == "content"]
+    if fails:
+        rules = sorted({f["rule"] for f in fails})
+        return {"file": p.name, "status": "fail",
+                "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''} ({', '.join(rules[:6])}): "
+                       + str(fails[0].get("message", ""))[:160]}
+    unchecked = [f for f in res.get("failures", []) if f.get("status") == "not_run" and f.get("unchecked")]
+    if unchecked:
+        return {"file": p.name, "status": "not_run", "why": str(unchecked[0].get("message", ""))[:160]}
+    return {"file": p.name, "status": "pass", "why": ""}

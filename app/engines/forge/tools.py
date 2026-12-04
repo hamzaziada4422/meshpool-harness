@@ -19,17 +19,35 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 
 
 def _sidecar(path: Path, name: str):
-    p = path.with_name(f"{path.stem}.{name}.json")
-    if not p.exists():
-        # a job folder (built by forge) keeps its sidecars under the plain name; a user's own deck never borrows
-        # an unrelated job's file from the same folder
-        if not (path.parent / "storyline.json").exists():
-            return None
-        p = path.parent / f"{name}.json"
+    """A check file next to the deliverable, only when an engine signed it for this exact file (integrity.py). A file
+    the agent or the user wrote, or one signed for an older version of the deliverable, reads as missing."""
+    from . import integrity
+    p = integrity.sidecar_path(path, name)
+    if p is None or not integrity.trusted(p, path):
+        return None
     try:
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        return json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def _untrusted(path: Path, name: str) -> bool:
+    """A check file sits next to the deliverable but no engine signed it for this version."""
+    from . import integrity
+    p = integrity.sidecar_path(path, name)
+    return p is not None and not integrity.trusted(p, path)
+
+
+def _untrusted_note(res: dict, rule: str, name: str, path: Path) -> None:
+    """Say why a rule did not run: the file beside the deliverable was not made by meshpool, so it was not used."""
+    if not _untrusted(path, name):
+        return
+    for f in res.get("failures", []):
+        if f.get("rule") == rule and f.get("status") in ("not_run", "fail"):
+            f["message"] = ("A file next to this one that holds the checks' inputs was not made by meshpool, or the "
+                            "file changed after it was made, so it was not used. " + f["message"])
+            f["unchecked"] = True
+            break
 
 
 def _p22(path: str, data_files, request) -> list[dict]:
@@ -51,6 +69,7 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
     res = validate(str(p), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
                    render=render)
     p22 = _p22(str(p), data_files, request)
+    _untrusted_note(res, "P13", "provenance", p)
     res["failures"] += p22
     if p22:
         res["rules"]["P22"] = "fail"
@@ -88,6 +107,7 @@ def check_workbook(path: str) -> tuple[str, bool]:
     if not p.exists():
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
+    _untrusted_note(res, "X7", "recompute", p)
     return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook"), False
 
 
