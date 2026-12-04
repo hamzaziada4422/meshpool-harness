@@ -58,3 +58,39 @@ def test_message_with_an_image_shows_at_once(page, tmp_path):
     assert page.locator(".msg-user").count() == 1                           # the later event joins it: no second bubble
     page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.state === 'idle'", timeout=90000)
     assert page.locator(".msg-user").count() == 1
+
+
+def _fake_chat(page, cid="t-f1"):
+    page.evaluate("""cid => { openThread(cid, true); if (S.cur.pollT) { clearTimeout(S.cur.pollT); clearInterval(S.cur.pollT); }
+        S.cur.pollT = null; stopStream(S.cur); S.cur.stage = null; $('#col').replaceChildren(); $('#col').classList.remove('loading'); }""", cid)
+
+
+def _play(page, evs):
+    _fake_chat(page)
+    return page.evaluate("""evs => {
+        const cur = S.cur; cur.q = evs.map((e, i) => Object.assign({i}, e)); drainQ(cur, true);
+        const txt = e => e.textContent.replace(/\\s+/g, ' ').trim();
+        return {open: Array.from(document.querySelectorAll('#col > .msg-ai')).map(txt),
+                folded: Array.from(document.querySelectorAll('#col details.notedet')).map(txt)}; }""", evs)
+
+
+def _reply(text, **kw):
+    return dict({"type": "assistant", "text": text, "streamed": False, "has_tools": False}, **kw)
+
+
+FIRST = "Done. I saved Portfolio_Summary.docx. Total value is $3,522,360 for both funds, Alpha Growth $1,924,060 and Beta Income $1,598,300."
+
+
+def test_a_repeated_first_answer_is_not_shown_twice(page):
+    """qa1-006: after the check the chat held two near-identical answers; one answer is shown."""
+    got = _play(page, [{"type": "user", "text": "summarise"}, _reply(FIRST), {"type": "review_round", "round": 1},
+                       _reply(FIRST.replace("Done. I saved", "I saved")), {"type": "turn_end", "turn": {}}])
+    assert len(got["open"]) == 1 and got["folded"] == [], got
+    shot(page, "qa1-006_after")
+
+
+def test_a_first_answer_that_differs_stays_under_a_fold(page):
+    got = _play(page, [{"type": "user", "text": "summarise"}, _reply(FIRST), {"type": "review_round", "round": 1},
+                       _reply("The file could not be opened as first written, so I rebuilt the table of holdings with three columns and rechecked every total against the statements."),
+                       {"type": "turn_end", "turn": {}}])
+    assert len(got["open"]) == 1 and len(got["folded"]) == 1 and got["folded"][0].startswith("First answer, before the check"), got
