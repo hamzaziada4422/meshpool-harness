@@ -2240,6 +2240,9 @@ class Workspace:
                                     "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command],
                                    env, timeout_s, encoding="utf-8", cwd=cwd)
                 else:
+                    # Last resort: no bash and not Windows (a stripped-down Linux image). The text is the agent's own
+                    # shell command, which the permission rules and the sandbox setting have already judged; it can
+                    # use pipes and redirects, so it cannot be split into an argv list. Not for any other input.
                     r = self._proc(command, env, timeout_s, shell=True, cwd=cwd)
             code, out = r.returncode, _C.redact_secrets(r.stdout + ("\n" + r.stderr if r.stderr else ""))   # OSS-29
         except subprocess.TimeoutExpired as e:

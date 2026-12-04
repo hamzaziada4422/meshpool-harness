@@ -194,7 +194,11 @@ function pvBody() {
     const f = document.createElement("iframe");
     f.className = "pv-frame"; f.title = m.name || "HTML preview";
     f.setAttribute("sandbox", "allow-scripts allow-forms");   // scripts and forms work (a sign-up form can be tried); never allow-same-origin with scripts; no popups, no top navigation
-    f.srcdoc = m.text; st.appendChild(f); return;
+    // The page keeps the HTML on the server and frames the address it gets back: a frame made from srcdoc would take
+    // on this page's security policy, which allows no inline script, and the preview's own scripts would stop.
+    st.appendChild(f);
+    post("/api/preview/frame", {html: m.text}).then(r => { if (id === PVX.id && f.isConnected) f.src = r.url; }, () => { f.srcdoc = m.text; });
+    return;
   }
   if (m.kind === "md") {
     if (PVX.code) return pvCode(m.text);

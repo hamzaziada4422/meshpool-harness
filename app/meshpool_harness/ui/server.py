@@ -48,7 +48,36 @@ IDLE_TIMEOUT_S = 120
 # Only Office on the web may show the panel in a frame (its add-in frames live on these hosts; the desktop apps do not
 # frame it). No SharePoint or live.com: any tenant can put pages there.
 OFFICE_FRAMES = ("frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.office365.com "
-                 "https://*.microsoft365.com https://*.cloud.microsoft")
+                 "https://*.microsoft365.com https://*.cloud.microsoft; object-src 'none'; base-uri 'none'")
+
+
+def app_csp(nonce: str) -> str:
+    """The Content-Security-Policy of the app's own page (security review: model output, file names and web content
+    all reach this page, so a missed escape must not become script). Scripts only from this server, plus the one
+    inline script that carries the session token, which has this response's nonce; no eval, no plug-ins, no <base>.
+    Styles may be inline (the page sets style attributes). Frames may show any web page (the Preview panel frames the
+    user's own dev server) but never take the page over: they cannot script it."""
+    return ("default-src 'self'; "
+            f"script-src 'self' 'nonce-{nonce}'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob: https:; "
+            "font-src 'self' data:; "
+            "media-src 'self' blob: data:; "
+            "connect-src 'self' http://localhost:* http://127.0.0.1:*; "
+            "worker-src 'self' blob:; "
+            "frame-src 'self' http: https: blob: data:; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
+# A page with no script of its own (the refusal page, the sign-in result): nothing may load, nothing may frame it.
+PLAIN_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+# HTML a preview shows in a frame (a page the agent made, or a code block from a reply). It runs in an opaque origin:
+# its scripts and forms work, but it cannot reach the app's page, token or cookies. A frame made from srcdoc would
+# inherit the app's policy and lose its scripts, so the page hands the HTML here and frames the address it gets back.
+PREVIEW_FRAME_CSP = "sandbox allow-scripts allow-forms; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+PREVIEW_FRAMES: "dict[str, bytes]" = {}
+PREVIEW_FRAME_MAX = 24
+PREVIEW_FRAME_BYTES = 8_000_000
 OFFICE_HTTPD: list = []
 OFFICE_CHATS: set = set()      # the chats the Office panel started: the only ones its token reaches
 # The page that carries TOKEN is served only to the app's own window: it opens open_url(port), whose key sets an
@@ -109,7 +138,7 @@ def open_url(port: int) -> str:
 # What a reload with only the session cookie gets: no token. Its script sends the cookie with PAGE (kept by the full
 # page in this origin's localStorage) to POST /session and goes on to the one-time address it gets back.
 BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
-             b"sans-serif;color:#0B131F\"><p id=m>Opening meshpool...</p><script>(async () => {"
+             b"sans-serif;color:#0B131F\"><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
              b"let page = \"\"; try { page = localStorage.getItem(\"mp_page\") || \"\"; } catch (e) {}"
              b"try { if (page) { const r = await fetch(\"/session\", {method: \"POST\", cache: \"no-store\", "
              b"headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({page})});"
@@ -727,16 +756,19 @@ class Handler(BaseHTTPRequestHandler):
             key = parse_qs(u.query).get("k", [""])[0]
             keyed = _key_ok(key, self._session_ok())
             if not keyed and os.environ.get("MH_UI_OPEN_PAGE") != "1" and self._session_ok():
-                return self._send(200, BOOT_PAGE, "text/html; charset=utf-8",
-                                  {"Content-Security-Policy": "frame-ancestors 'none'"})
+                nonce = secrets.token_urlsafe(16)
+                return self._send(200, BOOT_PAGE.replace(b"__NONCE__", nonce.encode()), "text/html; charset=utf-8",
+                                  {"Content-Security-Policy": app_csp(nonce)})
             if not (keyed or os.environ.get("MH_UI_OPEN_PAGE") == "1"):
                 return self._send(403, b"<!doctype html><meta charset=utf-8><title>meshpool</title><p>Open meshpool "
                                        b"from its app icon, or with the link the app printed when it started.</p>",
-                                  "text/html; charset=utf-8", {"Content-Security-Policy": "frame-ancestors 'none'"})
-            html = (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_TOKEN__", TOKEN) \
+                                  "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
+            nonce = secrets.token_urlsafe(16)
+            html = (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_NONCE__", nonce) \
+                .replace("__MESHPOOL_TOKEN__", TOKEN) \
                 .replace("__MESHPOOL_DESKTOP__", "true" if DESKTOP else "false").replace("__MESHPOOL_VER__", UI_VER) \
                 .replace("__MESHPOOL_PAGE__", PAGE)
-            extra = {"Content-Security-Policy": "frame-ancestors 'none'", "Cache-Control": "no-store"}
+            extra = {"Content-Security-Policy": app_csp(nonce), "Cache-Control": "no-store"}
             if keyed:
                 extra["Set-Cookie"] = f"mp_s={SESSION}; HttpOnly; SameSite=Strict; Path=/"
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra)
@@ -766,7 +798,14 @@ class Handler(BaseHTTPRequestHandler):
                     "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0B131F\"><div style=\"max-width:"
                     "460px\"><h2 style=\"margin:0 0 8px\">" + ("Connected" if ok else "Sign-in did not finish") +
                     "</h2><p>" + msg.replace("<", "&lt;") + "</p></div>")
-            return self._send(200 if ok else 400, page.encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200 if ok else 400, page.encode("utf-8"), "text/html; charset=utf-8",
+                              {"Content-Security-Policy": PLAIN_PAGE_CSP})
+        m = re.fullmatch(r"/preview-frame/([\w-]{20,64})", u.path)
+        if m:                                         # HTML for a preview frame: the address itself is the secret
+            page = PREVIEW_FRAMES.get(m.group(1))
+            if page is None:
+                return self._send(404, {"error": "not found"})
+            return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": PREVIEW_FRAME_CSP})
         if u.path == "/healthz":
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
         if u.path == "/favicon.svg":
@@ -1087,6 +1126,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"url": f"/?k={_once_key()}"})
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
+        if u.path == "/api/preview/frame":           # keep some HTML for a sandboxed preview frame (see PREVIEW_FRAME_CSP)
+            html = str((self._json() or {}).get("html") or "").encode("utf-8")
+            if len(html) > PREVIEW_FRAME_BYTES:
+                return self._send(413, {"error": "That page is too large to preview."})
+            fid = secrets.token_urlsafe(18)
+            PREVIEW_FRAMES[fid] = html
+            while len(PREVIEW_FRAMES) > PREVIEW_FRAME_MAX:
+                PREVIEW_FRAMES.pop(next(iter(PREVIEW_FRAMES)), None)
+            return self._send(200, {"url": f"/preview-frame/{fid}"})
         if u.path.startswith("/api/company"):        # Settings > Company, the company look for decks
             return self._company(u)
         if u.path.startswith(EXTRA_PREFIXES):        # 0.0.10: memory page, insights, summaries, receipts
