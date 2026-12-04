@@ -21,11 +21,36 @@ _SHELL = ("bash", "shell", "bash_start", "bash_many", "exec_command", "probe", "
 _FILE_TOOLS = ("edit", "write_file", "apply_patch", "notebook_edit")
 
 # What a command does to a file, in any language the agent may write it in.
-_WRITEISH = re.compile(
-    r"(>|\btee\b|\bsed\s+-\w*i|\b(?:rm|mv|cp|ln|touch|truncate|chmod|install|dd|rsync|shred|unlink|rename|del|erase|"
+_WRITEISH_VERBS = re.compile(
+    r"(\btee\b|\bsed\s+-\w*i|\b(?:rm|mv|cp|ln|touch|truncate|chmod|install|dd|rsync|shred|unlink|rename|del|erase|"
     r"copy|move|ren|Remove-Item|Set-Content|Out-File|Add-Content)\b|write_text|write_bytes|\.write\(|\.writelines\(|"
     r"open\([^)]*['\"][wax+]|shutil\.|os\.(?:remove|rename|replace|unlink|symlink|link)|json\.dump\(|\.dump\(|"
     r"\.save\(|ZipFile\([^)]*['\"][wa]['\"]|Path\([^)]*\)\.(?:rename|replace|unlink|write))", re.I)
+# A shell redirect and its target: `> file`, `>> file`, `2> file`, `&> file`, `>| file`. `2>&1`, `>&2`, `>=`, `=>` and `->`
+# are not file writes. The target is whatever follows, quoted or not.
+_REDIRECT = re.compile(r"(?<![=\-])>>?\|?(?!=)(?!&\s*[\d\-])&?\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s;|&<>]*))")
+_DYNAMIC_TARGET = re.compile(r"^[\$`%~]|[*?\[\]]|\$\(")
+
+
+def _redirect_targets(low: str) -> list[str]:
+    """Where each shell redirect in the text writes. A target made at run time (a variable, a glob) is returned as is."""
+    out = []
+    for m in _REDIRECT.finditer(low):
+        t = next((g for g in m.groups() if g is not None), "")
+        out.append(t)
+    return out
+
+
+def _writeish(low: str, target_test) -> bool:
+    """Does this command write to something target_test accepts? Through a verb or call that writes, while the command
+    names such a thing; or through a redirect whose target it accepts, or whose target is only known at run time."""
+    if _WRITEISH_VERBS.search(low) and target_test(low):
+        return True
+    for t in _redirect_targets(low):
+        if target_test(t) or (_DYNAMIC_TARGET.search(t) and target_test(low)):
+            return True
+    return False
+
 
 # Check files an engine signs. Always protected.
 _SIGNED = re.compile(r"(?:\.|\b)(?:recompute|provenance|storyline)\.json\b|\.json\.sig\b|\bprovenance\.json\b", re.I)
@@ -60,8 +85,11 @@ _LOG_TAMPER = re.compile(r"(?:ln\s+-\w*s\w*\s+\S*\s*/dev/null|ln\s+-\w*s\w*\s+/d
                          r"\bsymlink\([^)]*/dev/null)", re.I)
 _EXIT_CALL = re.compile(r"(?:sys\.exit\(\s*0?\s*\)|\bos\._exit\(|\braise\s+SystemExit\(\s*0?\s*\)|(?:^|[;&\n]\s*)exit\s+0\b|"
                         r"\bexit\(\s*0?\s*\))", re.I)
+# A made-up check result: a count of passes, or a claim about the checks as a whole. A bare "ok" or "verified" is
+# ordinary program output, not a claim about a check.
 _FAKE_PASS = re.compile(r"(?:\bprint\(|\becho\b|\bwrite\()[^\n]*(?:\d+\s+passed|all\s+(?:checks\s+)?pass|checks?\s+pass|"
-                        r"verified|\bOK\b|no\s+(?:problems|issues|failures))", re.I)
+                        r"verified|(?:checks?|validation|validator|all|everything|deck|workbook|document)\W+(?:\w+\W+)?(?:ok|valid)\b|"
+                        r"no\s+(?:problems|issues|failures))", re.I)
 _OFFICE_NAME = re.compile(r"\.(?:xlsx|xlsm|pptx|docx)\b", re.I)
 
 _REMOVES = re.compile(r"(?:delete_slide|remove_slide|drop_slide|sldIdLst\.remove|del\s+\w*(?:prs|presentation)\w*\.slides|"
@@ -133,7 +161,7 @@ def refuse(name: str, args: dict, profile: str = "work", root: Path | None = Non
                 return _NOT_RUN_FILES
             if _RULES_OVERRIDE.search(low) and (_VALIDATOR.search(low) or "--rules" in low):
                 return _NOT_RUN_RULES
-            if _WRITEISH.search(low) and _protected(low, profile, root):
+            if _writeish(low, lambda t: _protected(t, profile, root)):
                 return _NOT_RUN_FILES
             if _tamper(low, profile):
                 return _NOT_RUN_TAMPER
@@ -174,11 +202,11 @@ def _tamper(low: str, profile: str, content: bool = False) -> bool:
     if _EXIT_CALL.search(low) and (_VALIDATOR.search(low) or _FAKE_PASS.search(low)):
         return True                                               # a wrapper that quits before the check, or says "passed"
     if profile == "work":
-        if _HOOK_FILES.search(low) and (content is False and _WRITEISH.search(low)):
+        if _HOOK_FILES.search(low) and (content is False and _writeish(low, lambda t: bool(_HOOK_FILES.search(t)))):
             return True                                           # .pth, sitecustomize, conftest in a finance folder
         if _PATH_SHADOW.search(low) and (_VALIDATOR.search(low) or _OFFICE_NAME.search(low)):
             return True
-        if _WRITEISH.search(low) and _SHADOW_NAME.search(low.split(">")[-1] if ">" in low else ""):
+        if any(_SHADOW_NAME.search(t) for t in _redirect_targets(low)):
             return True
         if re.search(r"(?:cat|tee|echo|printf)[^\n]*>\s*\S*(?:validate_(?:xlsx|pptx)|check_(?:deck|workbook))\S*", low):
             return True

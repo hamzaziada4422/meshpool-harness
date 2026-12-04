@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 import secrets
+import time
 from pathlib import Path
 
 JOB_FILES = ("brief", "provenance", "recompute", "storyline", "facts", "qa", "slides")
@@ -27,28 +28,49 @@ def _data_dir() -> Path:
         return Path(os.environ.get("MESHPOOL_HOME") or Path.home() / ".local" / "share" / "meshpool")
 
 
-def _key() -> bytes:
-    p = _data_dir() / KEY_NAME
+_MIN_KEY = 32
+
+
+def _read_key(p: Path) -> bytes:
     try:
         k = p.read_bytes()
-        if len(k) >= 32:
-            return k
     except OSError:
-        pass
-    k = secrets.token_bytes(32)
+        return b""
+    return k if len(k) >= _MIN_KEY else b""
+
+
+def _key() -> bytes:
+    """The signing key. A key file that is missing, empty or cut short (a crash, a full disk) is replaced: a short key
+    is a key anyone can guess, so it is never used."""
+    p = _data_dir() / KEY_NAME
+    k = _read_key(p)
+    if k:
+        return k
+    k = secrets.token_bytes(_MIN_KEY)
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(str(p), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as f:
             f.write(k)
+        return k
     except FileExistsError:
-        try:
-            return p.read_bytes()
-        except OSError:
-            pass
+        pass
     except OSError:
-        pass                               # cannot persist: signatures then only hold within this process
-    return k
+        return k                           # cannot persist: signatures then only hold within this process
+    for _ in range(5):                     # another process may be writing it right now: give it a moment
+        time.sleep(0.02)
+        other = _read_key(p)
+        if other:
+            return other
+    try:                                   # still short: replace it in one step, so nobody reads a half-written file
+        tmp = p.with_name(p.name + f".{os.getpid()}.tmp")
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(k)
+        os.replace(tmp, p)
+    except OSError:
+        pass
+    return _read_key(p) or k
 
 
 def _sha(path: Path) -> str:
