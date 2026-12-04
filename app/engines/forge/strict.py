@@ -599,7 +599,7 @@ class Deck:
             gf = self._chart_into(bypos[slot.idx], slot, c, sl, n, s)
             k_ = c.get("kind") or "column"                    # the kind really drawn, for the visual graph
             self.drawn = getattr(self, "drawn", {})
-            self.drawn.setdefault(str(n), []).append(k_ if k_ in KINDS else "column")
+            self.drawn.setdefault(str(n), []).append(k_ if k_ in KINDS or k_ == "waterfall" else "column")
             if gf is not None:
                 gf._element.find(f".//{qn('p:cNvPr')}").set("descr", f"Chart: {_clean(s.get('title'))}")
             used.add(slot.idx)
