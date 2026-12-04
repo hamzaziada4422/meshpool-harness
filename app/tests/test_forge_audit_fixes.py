@@ -216,7 +216,7 @@ def test_icon_name_uses_the_icon_search_before_the_dot():
     assert R.icon_name("bank") == "landmark"                                    # was circle-dot
     assert R.icon_name("handshake") == "handshake"
     assert R.icon_name("zzzqqxx") == "circle-dot"                               # nothing found: the old fallback
-    assert (R.ICONS / f"{R.icon_name('bank')}.svg").exists()
+    assert R._has_lucide(R.icon_name('bank'))                                     # bundled (icons are packed)
 
 
 def test_existing_icon_picks_do_not_change():
