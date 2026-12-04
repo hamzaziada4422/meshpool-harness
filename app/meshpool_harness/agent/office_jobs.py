@@ -543,6 +543,42 @@ def turn_previews(scope: str, since: float) -> list[dict]:
     return out
 
 
+def slide_alternatives(scope: str, job: str, limit: int = 2) -> dict:
+    """The other ways to show a slide, ranked, from the job's slides.json: {"4": [{"label": "A bar chart", "visual":
+    "bar"}]}. A slide carries them under "alternatives" (or "alt_visuals"), each a string or {"label"|"visual"|"name"}.
+    A deck whose slides carry none gets {}. Never raises: the card just has no control."""
+    try:
+        base = scratch_root(scope).resolve()
+        f = (base / str(job)).resolve() / "slides.json"
+        if base not in f.parents or not f.is_file():
+            return {}
+        data = json.loads(f.read_text(encoding="utf-8"))
+        slides = data.get("slides") if isinstance(data, dict) else data
+        out = {}
+        for i, sl in enumerate(slides if isinstance(slides, list) else []):
+            if not isinstance(sl, dict):
+                continue
+            raw = sl.get("alternatives") or sl.get("alt_visuals") or []
+            alts = []
+            for a in raw if isinstance(raw, list) else []:
+                if isinstance(a, str):
+                    lab, vis = a, a
+                elif isinstance(a, dict):
+                    vis = str(a.get("visual") or a.get("name") or a.get("label") or "")
+                    lab = str(a.get("label") or a.get("name") or a.get("visual") or "")
+                else:
+                    continue
+                lab = " ".join(lab.replace("_", " ").replace("-", " ").split())[:60]
+                if lab and lab.lower() not in {x["label"].lower() for x in alts}:
+                    alts.append({"label": lab[:1].upper() + lab[1:], "visual": vis[:60]})
+            if alts:
+                n = sl.get("n") or sl.get("slide") or i + 1
+                out[str(n if isinstance(n, int) else i + 1)] = alts[:limit]
+        return out
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def preview_file(scope: str, rel: str) -> Path | None:
     """A preview picture of this chat's jobs (GET /api/deck-preview), or None: only a .png under the chat's own job
     folder, never anything else."""
