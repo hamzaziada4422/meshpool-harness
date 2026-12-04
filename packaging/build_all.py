@@ -27,6 +27,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -442,6 +443,25 @@ def linux_app():
         (drv / "node").symlink_to(os.path.relpath(root / "node" / "bin" / "node", drv))
 
 
+def precompile(py: Path, *dirs: Path) -> bool:
+    """Bytecode for the app folder and the runtime's libraries, written at build time with the app's own Python. The
+    launcher sets PYTHONDONTWRITEBYTECODE (the install folder stays as it was signed), so without this every start on
+    Windows compiled the standard library, the packages and the app from source: seconds of CPU on a business laptop
+    and, with antivirus scanning each file opened, the slowest part of the first start. Default (timestamp) checking,
+    not unchecked-hash: an in-app update that replaces a .py file must never run its old bytecode. Best effort: a
+    Python this machine cannot run leaves the folder as it was (the app still works, only slower to start)."""
+    ok = True
+    for d in dirs:
+        try:
+            r = subprocess.run([str(py), "-m", "compileall", "-q", "-j0", "-x", r"[\\/]tests?[\\/]|[\\/]test_[^\\/]*\.py$", str(d)],
+                               capture_output=True, text=True, timeout=1800, env={**os.environ, "PYTHONPATH": ""})
+            ok = ok and r.returncode == 0
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"precompile skipped for {d}: {e}")
+            ok = False
+    return ok
+
+
 def win_runtime(root: Path):
     """The Windows Python into <app root>/runtime, with python3.exe beside python.exe (bundled_tools.add_python_aliases):
     skills and models type python3, which on Windows otherwise opens the Microsoft Store stub."""
@@ -469,6 +489,7 @@ def win_app():
     media_tools(root / "app", "win")
     speech_model(root / "app")
     docs(root / "harness-docs")
+    precompile(root / "runtime" / "python.exe", root / "app", root / "runtime" / "Lib")     # faster first start
     stamp(PKG / "nsis/installer.nsi", OUT / "app-win" / "installer.nsi")
     # The uninstaller generator and the shared macro: the release build writes and signs the uninstaller with these
     # before it builds the installer, so the uninstaller carries a signature too.

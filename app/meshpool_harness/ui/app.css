@@ -37,6 +37,8 @@
   --t-press:120ms; --t-hover:120ms; --t-fast:120ms; --t-menu:160ms; --t-side:200ms; --t-med:200ms; --t-slow:200ms;   /* 120 hover and press, 160 menus, 200 panels */
   color-scheme:light;
 }
+/* Older business laptops: a 14 inch 1080p screen at 150% scaling is a 1280 px page, where 12 px words are hard to read. */
+@media (max-width:1400px){:root{--fs-xs:13px}}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#141415; --side:#0f0f10; --surface:#19191b; --raise:#232325;
   --hover:#232325; --hover-raise:#2e2e31; --sel:#2c2c2f; --sel-ring:rgba(237,237,237,.06); --fill:#1e1e20;

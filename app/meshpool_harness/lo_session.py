@@ -5,7 +5,7 @@ new profile: half a second of CPU on a fast Linux machine, several seconds on a 
 time. Here one LibreOffice is started with --accept and a small worker (lo_worker.py, in LibreOffice's own Python,
 which has the uno module) converts each file in it. A conversion then costs only the conversion itself.
 
-- Started on first use, closed after MH_LO_IDLE_S seconds unused (default 300) and when meshpool exits.
+- Started on first use, closed after MH_LO_IDLE_S seconds unused (default 120: an idle LibreOffice is 200 MB a small laptop needs) and when meshpool exits.
 - One job at a time (LibreOffice is single-threaded inside); callers wait their turn.
 - Its own throwaway profile, made once per start with the bundled fonts and the always-recalculate settings
   (engines.forge.common._profile_fonts). It never touches the user's own LibreOffice or its profile.
@@ -57,9 +57,9 @@ def enabled() -> bool:
 
 def idle_s() -> float:
     try:
-        return max(5.0, float(os.environ.get("MH_LO_IDLE_S", "300")))
+        return max(5.0, float(os.environ.get("MH_LO_IDLE_S", "120")))
     except ValueError:
-        return 300.0
+        return 120.0
 
 
 def _group_kw() -> dict:

@@ -4966,11 +4966,16 @@ def recover_worktrees():
 
 
 def probe_mcp():
-    """At app start, start every enabled MCP server once and remember which fail, so threads skip broken ones."""
+    """A little after app start, start every enabled MCP server of the user's own once and remember which fail, so
+    threads skip broken ones. Meshpool's own tool servers are not started here (each is a Python process of 50 MB or
+    more and a few hundred files to open, which a laptop with antivirus feels at launch); a chat starts them when it
+    needs them. Runs at low priority."""
     try:
-        time.sleep(3)
+        time.sleep(float(os.environ.get("MH_PROBE_MCP_DELAY_S", "20")))
         C.load_into_env(override=True)
-        M.Manager(roots=[str(Path.home())]).start(timeout=45, use_health=False).close()
+        from meshpool_harness import lowpri
+        with lowpri.background():
+            M.Manager(roots=[str(Path.home())]).start(timeout=45, use_health=False, skip_builtin=True).close()
     except Exception:  # noqa: BLE001
         pass
 
