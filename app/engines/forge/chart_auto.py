@@ -67,8 +67,47 @@ def _dec(chart: dict, vals: list[float]) -> int:
     return 0 if all(abs(v - round(v)) < 1e-9 for v in vals) else 1
 
 
+def _same_precision(chart: dict, slide: dict | None) -> dict:
+    """A CAGR arrow shows the growth rate at the precision the slide's own text uses ("16.6%" in a bullet: "+16.6% p.a.")."""
+    cg = chart.get("cagr")
+    if not isinstance(cg, dict) or isinstance(cg.get("decimals"), int) or cg.get("label"):
+        return chart
+    cats = [str(v) for v in chart.get("categories") or []]
+    series = [se for se in chart.get("series") or [] if isinstance(se, dict)]
+    try:
+        from .chartforms import _years
+        j0 = cats.index(str(cg.get("from", cats[0])))
+        j1 = cats.index(str(cg.get("to", cats[-1])))
+        pick = cg.get("series")
+        se = next((x for i, x in enumerate(series) if x.get("name") == pick or i == pick), series[0])
+        a, b = _num(se["values"][j0]), _num(se["values"][j1])
+        g = ((b / a) ** (1 / _years(cats, j0, j1)) - 1) * 100
+    except Exception:  # noqa: BLE001 - the renderer's own default stands
+        return chart
+    dec = 1
+    for tok in re.findall(r"(\d+(?:\.(\d+))?)\s*%", _said(chart, slide) + " " + " ".join(
+            str(b.get("text") if isinstance(b, dict) else b) for b in (slide or {}).get("bullets") or [])):
+        if abs(float(tok[0]) - abs(g)) < (0.15 if tok[1] else 0.51):
+            dec = len(tok[1])
+            if tok[1] and abs(float(tok[0]) - abs(g)) < 0.15:         # the slide's own figure is the one to show
+                style = str(cg.get("style") or "elbow").lower()
+                sign = "+" if g >= 0 else "\u2212"
+                lab = f"{sign}{tok[0]}% p.a." if style in ("arrow", "straight", "diagonal") else f"CAGR {sign}{tok[0]}%"
+                return dict(chart, cagr=dict(cg, decimals=dec, label=lab))
+            break
+    else:
+        return chart                                          # no figure of the slide to match: the renderer's default stands
+    return dict(chart, cagr=dict(cg, decimals=dec))
+
+
 def auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     """The chart with the annotations its data and the slide's wording call for (a new dict; the input is untouched)."""
+    if not isinstance(chart, dict) or chart.get("auto") is False:
+        return chart
+    return _same_precision(_auto_annotate(chart, slide), slide)
+
+
+def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
     if not isinstance(chart, dict) or chart.get("auto") is False:
         return chart
     kind = chart.get("kind") or "column"
