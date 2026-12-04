@@ -125,7 +125,7 @@ def _guides(prs) -> tuple[list, list]:
     roots = [m._element for m in prs.slide_masters]
     try:
         roots.append(etree.fromstring(next(r.target_part for r in prs.part.rels.values() if r.reltype.endswith("/presProps")).blob))
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - a deck without presentation guides
         pass
     for root in roots:
         for g in root.iter(f"{{{P15}}}guide"):

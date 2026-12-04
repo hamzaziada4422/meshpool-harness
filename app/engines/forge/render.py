@@ -420,7 +420,7 @@ def _searched_icon(k: str) -> str | None:
         for r in IC.search(k.replace("-", " "), set="lucide", limit=5):
             if r["score"] >= 3.0 and r["name"] in names:
                 return r["name"]
-    except Exception:                                      # noqa: BLE001 - no search: the plain fallback icon
+    except Exception:                                      # noqa: BLE001, S110 - no search: the plain fallback icon
         pass
     return None
 
