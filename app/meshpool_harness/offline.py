@@ -16,6 +16,7 @@ The enforcement points: ``agent/core.py`` (the tool list and a refusal when a mo
 from __future__ import annotations
 
 import os
+import re
 
 # The agent's own tools that reach the internet.
 WEB_TOOLS = frozenset({"web_search", "web_research", "fetch_url", "web_fetch"})
@@ -117,3 +118,49 @@ def harness_refusal(harness: dict) -> str:
     if not isinstance(harness, dict) or harness.get("type") not in ("acp", "pi"):
         return ""
     return HARNESS_MESSAGE.format(name=harness.get("name") or "That agent")
+
+
+# Where the system cannot take a command off the network (Windows, a Linux without user namespaces), two weaker
+# guards: programs are pointed at a proxy that does not exist, and a command that plainly goes online is not run.
+_DEAD_PROXY = "http://127.0.0.1:9"
+
+
+def deny_env(env: dict) -> dict:
+    """Point the usual download routes at a closed port: curl, wget, git, pip, npm, Python, PowerShell 7 and most
+    other tools read these. Local addresses stay reachable."""
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "FTP_PROXY", "http_proxy", "https_proxy", "all_proxy",
+              "ftp_proxy", "npm_config_proxy", "npm_config_https_proxy"):
+        env[k] = _DEAD_PROXY
+    env["NO_PROXY"] = env["no_proxy"] = "localhost,127.0.0.1,::1"
+    env["npm_config_offline"] = "true"
+    env["PIP_NO_INDEX"] = "1"
+    env["MH_NO_INTERNET"] = "1"
+    return env
+
+
+_NET_PROGS = re.compile(
+    r"(?:^|[\s;&|(`'\"])(?:[\w./\\:-]*[/\\])?(curl|wget|aria2c|invoke-webrequest|invoke-restmethod|iwr|irm|"
+    r"start-bitstransfer|bitsadmin|ssh|scp|sftp|ftp|tftp|telnet|nc|ncat|netcat|socat|ping|nslookup|dig|"
+    r"test-netconnection|test-connection)(?:\.exe)?(?=$|[\s;&|)`'\"])", re.I)
+_NET_SUBCMDS = re.compile(
+    r"\bgit\s+(?:clone|fetch|pull|push|ls-remote|remote\s+update|submodule\s+update)\b|"
+    r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip|conda|mamba)\s+install\b|\buv\s+(?:add|sync)\b|"
+    r"\b(?:npm|pnpm|yarn|bun)\s+(?:install|i|ci|add|update|upgrade)\b|\bnpx\s|\b(?:winget|choco|scoop|brew|apt|apt-get)\s+install\b|"
+    r"\bdocker\s+(?:pull|push|login)\b|\bNet\.WebClient\b|\bHttpClient\b|\bDownloadString\b|\bDownloadFile\b|"
+    r"\burlopen\b|\brequests\.(?:get|post|put|head)\b|\bhttpx\.|\bsocket\.(?:create_connection|socket)\b|"
+    r"\bhttps?://(?!(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$))", re.I)
+
+
+def screen(command: str) -> str:
+    """The plain refusal for a command that plainly goes online, "" for one that does not seem to. Only used where
+    the system cannot take commands off the network, so it is a guess: it reads the command, not what it does."""
+    text = str(command or "")
+    m = _NET_PROGS.search(text)
+    what = m.group(1) if m else ""
+    if not what:
+        m = _NET_SUBCMDS.search(text)
+        what = " ".join(m.group(0).split())[:40] if m else ""
+    if not what:
+        return ""
+    return (f"[meshpool] The internet is off for this chat, and this computer cannot cut a command off the network, "
+            f"so meshpool did not run this command ({what} goes online). Turn the internet on to run it.")

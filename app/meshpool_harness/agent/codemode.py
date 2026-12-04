@@ -192,9 +192,18 @@ def run(agent, code: str, timeout=None, shown: list | None = None) -> tuple[str,
     env = _C.user_env() if _C.packaged() else ws._py_env(_C.scrub_env(dict(os.environ)))
     env.update(PYTHONUTF8="1", PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     argv = [sys.executable, str(script)]
+    net_off = bool(getattr(ws, "net_off", None) and ws.net_off())
+    if net_off:                                    # the internet is off for this chat (offline.py)
+        from meshpool_harness import offline as OFF
+        from meshpool_harness.core import sandbox as _SB
+        OFF.deny_env(env)
+        if os.name == "nt" or not _SB.can_cut_net():    # nothing takes it off the network: read the program
+            why = OFF.screen(code)
+            if why:
+                return why, False
     if os.name != "nt":
         from meshpool_harness.core import sandbox as _SB
-        argv = _SB.wrap(argv, ws.root, mode=ws.get_mode() if getattr(ws, "get_mode", None) else None)
+        argv = _SB.wrap(argv, ws.root, mode=ws.get_mode() if getattr(ws, "get_mode", None) else None, no_net=net_off)
     kw = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
     p = subprocess.Popen(argv, cwd=str(ws.root), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **kw)

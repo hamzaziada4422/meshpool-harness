@@ -168,3 +168,89 @@ def test_settings_data_info_and_capability(tmp_path, monkeypatch):
     SV.set_capability("internet", True)
     assert not OFF.global_off()
     assert "made by" in SV.data_info()["model_line"] or SV.data_info()["model_line"].startswith("Your model")
+
+
+# ---- commands: no network in Full access too, and where there is no sandbox at all
+
+def test_full_access_command_gets_no_network_prefix(tmp_path, monkeypatch):
+    from meshpool_harness.core import sandbox as SB
+    monkeypatch.setenv("MH_SANDBOX", "")
+    argv = ["bash", "-c", "curl https://example.com"]
+    lin = SB.wrap(argv, tmp_path, platform="linux", which=lambda n: "/usr/bin/unshare" if n == "unshare" else None,
+                  mode="auto", no_net=True)
+    assert lin[0] == "unshare" and "--net" in lin and lin[-3:] == argv
+    mac = SB.wrap(argv, tmp_path, platform="darwin", which=lambda n: "/usr/bin/sandbox-exec", mode="auto", no_net=True)
+    assert mac[:2] == ["sandbox-exec", "-p"] and "(deny network*)" in mac[2] and "file-write" not in mac[2]
+    assert SB.wrap(argv, tmp_path, platform="linux", which=lambda n: None, mode="auto", no_net=False) == argv
+    assert SB.wrap(argv, tmp_path, platform="win32", which=lambda n: None, mode="auto", no_net=True) == argv
+
+
+@pytest.mark.parametrize("cmd", ["curl https://example.com", "wget -q http://x.org/f", "iwr https://a.b -OutFile f",
+                                 "C:\\tools\\curl.exe -O https://a", "git clone https://github.com/a/b",
+                                 "pip install pandas", "npm install", "python -c \"import urllib.request as u; u.urlopen('https://a')\"",
+                                 "(New-Object Net.WebClient).DownloadFile('https://a','f')", "ssh host ls"])
+def test_screen_refuses_commands_that_go_online(cmd):
+    assert "internet is off" in OFF.screen(cmd)
+
+
+@pytest.mark.parametrize("cmd", ["ls -la", "python app.py", "npm run build", "git status", "git commit -m x",
+                                 "python -m pytest -q", "Get-ChildItem", "echo done"])
+def test_screen_lets_local_commands_run(cmd):
+    assert OFF.screen(cmd) == ""
+
+
+def test_deny_env_points_downloads_at_a_closed_port():
+    env = OFF.deny_env({})
+    assert env["HTTPS_PROXY"] == env["http_proxy"] == "http://127.0.0.1:9"
+    assert "localhost" in env["NO_PROXY"] and env["MH_NO_INTERNET"] == "1"
+
+
+def _listener():
+    import socket
+    import threading
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+
+    def accept():
+        while True:
+            try:
+                srv.accept()[0].close()
+            except OSError:
+                return
+    threading.Thread(target=accept, daemon=True).start()
+    return srv
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the real run is checked on Linux")
+def test_full_access_command_really_has_no_network(tmp_path, monkeypatch):
+    from meshpool_harness.core import sandbox as SB
+    from meshpool_harness.core.tools import Workspace
+    if not SB.can_cut_net():
+        pytest.skip("this computer cannot take a command off the network")
+    monkeypatch.setenv("MH_SANDBOX", "")
+    srv = _listener()
+    port = srv.getsockname()[1]
+    ws = Workspace(str(tmp_path), str(tmp_path / ".run"))
+    ws.get_mode = lambda: "auto"                         # Full access: the write sandbox is off
+    cmd = (f"{sys.executable} -c \"import socket; socket.create_connection(('127.0.0.1', {port}), 3); print('CONN' + 'ECTED')\"; "
+           "echo made > made.txt")
+    ws.net_off = lambda: False
+    assert "CONNECTED" in ws.bash(cmd)
+    ws.net_off = lambda: True
+    out = ws.bash(cmd)
+    srv.close()
+    assert "CONNECTED" not in out
+    assert (tmp_path / "made.txt").read_text().strip() == "made"     # files are as writable as before
+
+
+def test_without_a_cut_a_command_that_goes_online_is_not_run(tmp_path, monkeypatch):
+    from meshpool_harness.core import sandbox as SB
+    from meshpool_harness.core.tools import Workspace
+    monkeypatch.setattr(SB, "can_cut_net", lambda platform=None: False)
+    ws = Workspace(str(tmp_path), str(tmp_path / ".run"))
+    ws.get_mode = lambda: "auto"
+    ws.net_off = lambda: True
+    out = ws.bash("curl -sS https://example.com; echo RAN")
+    assert "internet is off" in out and "RAN" not in out.replace("[meshpool]", "")
+    assert "local" in ws.bash("echo local")

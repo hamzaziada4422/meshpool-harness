@@ -2181,6 +2181,17 @@ class Workspace:
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
         return env
 
+    def _net_refusal(self, command, env, local=True) -> str:
+        """The internet is off for this chat. Every command is pointed at a closed proxy; where this computer cannot
+        take a command off the network itself (Windows, a Linux without user namespaces, a container), one that
+        plainly goes online is not run: the plain refusal, or "" to run it."""
+        from meshpool_harness import offline as OFF
+        from meshpool_harness.core import sandbox as _SB
+        OFF.deny_env(env)
+        if local and os.name != "nt" and _bash() and _SB.can_cut_net():
+            return ""
+        return OFF.screen(command)
+
     def _run(self, command, timeout_s, kind, record=True, raw=False, ctx=True, cwd=None, login=False):
         cap = 1800 if os.environ.get("MH_MODE") == "terminal" else 900   # terminal tasks: builds, training runs
         timeout_s = max(1, min(int(timeout_s or (300 if kind == 'check' else 180)), cap))
@@ -2191,7 +2202,11 @@ class Workspace:
                 env = _C.user_env()
             else:
                 env = self._py_env(_C.scrub_env(dict(os.environ)))
-            if self.container and not command.lstrip().startswith("docker "):
+            net_off = bool(self.net_off and self.net_off())
+            refused = self._net_refusal(command, env, local=not self.container) if net_off else ""
+            if refused:
+                r = subprocess.CompletedProcess(command, 1, refused, "")
+            elif self.container and not command.lstrip().startswith("docker "):
                 cdir = self.cdir if not cwd else self._cpath(os.path.relpath(cwd, self.root).replace(os.sep, "/"))
                 r = self._docker_run(cdir, command, timeout_s)
             else:
@@ -2215,8 +2230,11 @@ class Workspace:
                     if login and _C.packaged():
                         command = _login_path_prefix() + command
                     argv = [bash, "-lc" if login else "-c", command]
-                    r = self._proc(argv if office else _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline, no_net=bool(self.net_off and self.net_off())),
-                                   env, timeout_s, cwd=cwd)
+                    if office:
+                        run = (_SB.net_cut(argv) or argv) if net_off else argv
+                    else:
+                        run = _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline, no_net=net_off)
+                    r = self._proc(run, env, timeout_s, cwd=cwd)
                 elif os.name == "nt":                            # no Git Bash: PowerShell, not cmd.exe
                     r = self._proc(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                                     "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command],
@@ -2274,6 +2292,11 @@ class Workspace:
         env.setdefault("PYTHONUTF8", "1")
         env["PYTHONUNBUFFERED"] = "1"
         self._scratch(env)
+        net_off = bool(self.net_off and self.net_off())
+        if net_off:
+            refused = self._net_refusal(command, env)
+            if refused:
+                raise ToolError(refused)
         bash = _bash()
         kw = {"creationflags": 0x00000200 | 0x08000000} if os.name == "nt" else {"start_new_session": True}
         if bash:
@@ -2282,7 +2305,9 @@ class Workspace:
                 from meshpool_harness.core import sandbox as _SB
                 mode = self.get_mode() if self.get_mode else None
                 if not (_SB.requested(mode) and _SB.office_only(command, self.root)):    # as in _run
-                    args = _SB.wrap(args, self.root, mode=mode, no_net=bool(self.net_off and self.net_off()))
+                    args = _SB.wrap(args, self.root, mode=mode, no_net=net_off)
+                elif net_off:
+                    args = _SB.net_cut(args) or args
             else:
                 args = [bash, "-c", fix_nul_redirect(command)]
         elif os.name == "nt":
