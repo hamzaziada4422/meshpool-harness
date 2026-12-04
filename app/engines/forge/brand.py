@@ -557,6 +557,21 @@ def make_master(deck_path: str, out_path: str) -> tuple[bool, str, float | None]
     return True, "", right
 
 
+def make_strict_master(deck_path: str, out_path: str) -> bool:
+    """A designed master (several layouts, chart or table boxes, a second master...): a copy with its slides removed and
+    nothing else touched, any slide size, any artwork. False when the master is a plain one (the usual path serves it)."""
+    from .common import open_pptx
+    from . import master_catalog as MC
+    prs = open_pptx(deck_path)
+    if not MC.wants_strict(prs):
+        return False
+    for sid in list(prs.slides._sldIdLst):
+        prs.part.drop_rel(sid.rId)
+        prs.slides._sldIdLst.remove(sid)
+    prs.save(out_path)
+    return True
+
+
 def _align_placeholders(prs) -> None:
     """Title and body placeholders of the master and its layouts on the forge margins (left 0.6 in, right 12.733 in),
     their heights and vertical positions kept: the forge grid and the page checks read the master's margins."""
@@ -618,6 +633,8 @@ def _installed(face: str) -> bool:
 def learn(paths: list[str], name: str | None = None, folder: str | None = None) -> dict:
     """A brand profile from one or more decks (.pptx / .potx). The logo and the master copy are written into
     `folder` (default: a new folder under the brand store). Nothing is saved as the active profile."""
+    rules_files = [str(p) for p in paths if str(p).lower().endswith((".md", ".txt", ".docx"))
+                   and re.search(r"(?i)rule|guideline|style|brand|template", Path(str(p)).name)]
     paths = [str(p) for p in paths if str(p).lower().endswith((".pptx", ".potx", ".pptm"))]
     if not paths:
         raise ValueError("Add at least one PowerPoint file (.pptx or .potx).")
@@ -669,12 +686,40 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     nm, footer = _name_and_footer(decks)
     # master: the deck with the most slides that can serve as the template
     template, why, tdeck, corner = None, "", None, None
-    for dd in sorted(decks, key=lambda x: -x["slides"]):
+    strict = False
+    for dd in sorted(decks, key=lambda x: -x["slides"]):             # a designed master is followed exactly
+        tp = out / "master.pptx"
+        try:
+            if make_strict_master(dd["path"], str(tp)):
+                template, tdeck, strict = str(tp), dd, True
+                break
+        except Exception as e:                                       # noqa: BLE001 - the usual master path still runs
+            notes.append(f"{dd['name']}: its master could not be followed exactly ({type(e).__name__}).")
+    for dd in ([] if strict else sorted(decks, key=lambda x: -x["slides"])):
         tp = out / "master.pptx"
         ok, why, corner = make_master(dd["path"], str(tp))
         if ok:
             template, tdeck = str(tp), dd
             break
+    if strict:
+        # the template's own theme is the look: the profile shows its real colours and fonts, and nothing rewrites them
+        colors = {**colors, **{k: theme[k] for k in colors if k in theme}}
+        colors["hlink"], colors["folHlink"] = colors.get("accent1", colors["hlink"]), colors.get("accent6", colors["folHlink"])
+        fonts = {k: (tdeck["fonts"].get(k) or fonts[k]) for k in ("major", "minor")}
+        notes[:] = [n for n in notes if not n.startswith("No logo was found")]
+        notes.insert(0, "meshpool will build decks on your template exactly: your layouts, fonts, colours, footer and page numbers.")
+    rules_text, rules_file = "", ""
+    if strict:
+        from . import master_catalog as MC
+        for rf in rules_files:
+            rules_text, rules_file = MC.read_rules_file(rf), Path(rf).name
+            if rules_text.strip():
+                break
+        if not rules_text.strip():
+            rules_text, rules_file = MC.sibling_rules(tdeck["path"])
+        if rules_text.strip():
+            (out / "rules.txt").write_text(rules_text[:20000], encoding="utf-8")
+            notes.append(f"meshpool also follows the rules that came with it ({rules_file}).")
     if not template:
         notes.append(f"The slide master cannot be reused ({why}); decks use the forge layout with your colours, "
                      "fonts and logo.")
@@ -683,11 +728,12 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     return {"id": out.name if folder else pid, "name": name or nm or "", "footer": footer or "", "colors": colors,
             "fonts": fonts, "logo": logo, "logo_on_master": logo_on_master, "template": template,
             "template_mode": "master" if template else "forge", "master_note": "" if template else why,
-            "master_corner": corner,
+            "master_corner": corner, "strict_master": strict, "follow_exactly": strict,
+            "rules_text": rules_text[:20000], "rules_file": rules_file,
             "sources": [{"file": dd["name"], "slides": dd["slides"]} for dd in decks],
             "found": {"theme": theme, "top_colors": [h for h, _ in usage.most_common(12)],
                       "fonts_used": [f for f, _ in used.most_common(6)], "slide_sizes": sizes},
-            "notes": notes, "problems": check_roles(colors)}
+            "notes": notes, "problems": [] if strict else check_roles(colors)}
 
 
 # ------------------------------------------------------------------ the store
@@ -731,7 +777,7 @@ def clean(prof: dict) -> dict:
     p["footer"] = str(prof.get("footer") or "")[:120]
     if p.get("template_mode") not in ("master", "forge") or (p.get("template_mode") == "master" and not p.get("template")):
         p["template_mode"] = "forge"
-    p["problems"] = check_roles(cols)
+    p["problems"] = [] if (p.get("follow_exactly") and p.get("template_mode") == "master") else check_roles(cols)
     return p
 
 
@@ -833,6 +879,11 @@ def render_kwargs(prof: dict | None) -> dict:
     out = {"theme": theme, "brand": {"firm": prof["name"] or None, "footer": prof["footer"] or None,
                                      "logo": prof["logo"] if prof.get("logo") and Path(prof["logo"]).exists() and
                                      not (prof["template_mode"] == "master" and prof.get("logo_on_master")) else None}}
+    if prof.get("strict_master") and prof.get("follow_exactly") and prof.get("template_mode") == "master" \
+            and prof.get("template") and Path(prof["template"]).exists():
+        out["brand"]["logo"] = None                       # the master carries its own logo; nothing is added on top
+        out.update({"template": prof["template"], "strict": True, "house_rules": prof.get("rules_text") or ""})
+        return out
     tpl = master_template(prof)
     if tpl:
         out["template"] = tpl

@@ -25,7 +25,7 @@ SAMPLES = "company-sample"                     # runs/<SAMPLES>/out/, served by 
 
 def _view(p: dict) -> dict:
     """A profile for the browser: the logo inlined (it is small), no server paths."""
-    out = {k: v for k, v in p.items() if k not in ("logo", "template")}
+    out = {k: v for k, v in p.items() if k not in ("logo", "template", "rules_text")}
     out["has_master"] = bool(p.get("template") and Path(p["template"]).exists())
     logo = p.get("logo")
     if logo and Path(logo).exists() and Path(logo).stat().st_size < 3_000_000:
