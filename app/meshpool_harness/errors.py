@@ -13,6 +13,30 @@ def _name(path) -> str:
     return os.path.basename(p.replace("\\", "/")) or p
 
 
+# Windows codes that mean the company's computer rules, not a fault in meshpool or the file
+_WIN_BLOCKED = (1260, 4551, 1261, 225, 226)           # AppLocker or Windows Defender Application Control, antivirus
+_WIN_CLOUD = (362, 391, 393, 398)                     # OneDrive: the file is online only, or OneDrive is busy
+_BLOCKED_TEXT = ("Windows or your company's security software stopped a program that meshpool needs ({what}). "
+                 "This is a rule on this computer, not a problem with your file. Ask your IT team to allow meshpool, "
+                 "then try again.")
+_CLOUD_TEXT = ("{what} is on OneDrive and is not fully on this computer yet. Open OneDrive, choose \u201cAlways keep "
+               "on this device\u201d for it, wait for it to finish, then try again.")
+_PROTECT_TEXT = ("Windows would not let meshpool save {what}. If this folder is protected by Windows Security "
+                 "(ransomware protection), save in another folder or ask your IT team to allow meshpool.")
+
+
+def _windows_reason(code, what: str, path: str = "") -> str:
+    """The plain sentence for a Windows error number the company's rules or OneDrive cause, else ""."""
+    if code in _WIN_BLOCKED:
+        return _BLOCKED_TEXT.format(what=what)
+    if code in _WIN_CLOUD:
+        return _CLOUD_TEXT.format(what=what)
+    if code == 206 or (code in (3, 2) and len(path) >= 250):       # a path past Windows' 260-character limit
+        return (f"The folder path for {what} is too long for Windows. Move the project to a shorter folder, "
+                "for example one straight under Documents, then try again.")
+    return ""
+
+
 def os_error(e: BaseException) -> str:
     """An OSError in plain words with what to do, or "" when it is not one this knows."""
     if not isinstance(e, OSError):
@@ -22,6 +46,11 @@ def os_error(e: BaseException) -> str:
     win = getattr(e, "winerror", None)
     if win in (32, 33):                              # Windows: another program has the file open
         return f"{what} is open in another program (for example Word or Excel). Close it there, then try again."
+    said = _windows_reason(win, what, str(getattr(e, "filename", "") or ""))
+    if said:
+        return said
+    if win == 5 and isinstance(e, PermissionError):  # access denied where nothing has the file open
+        return _PROTECT_TEXT.format(what=what)
     if isinstance(e, FileNotFoundError):
         return f"No file or folder named {what} was found. Check the name and the folder, then try again."
     if isinstance(e, IsADirectoryError):
@@ -155,7 +184,11 @@ def tool_card(out: str) -> str:
     if e:
         code, path = int(e.group(1)), e.group(3) or file or ""
         name = _name(path) or "the file"
-        if code in (32, 33) and "WinError" in msg:
+        if "WinError" in msg and _windows_reason(code, name, path):
+            text = _windows_reason(code, name, path)
+        elif code == 5 and "WinError" in msg and typ == "PermissionError":
+            text = _PROTECT_TEXT.format(what=name)
+        elif code in (32, 33) and "WinError" in msg:
             text = f"{name} is open in another program (for example Word or Excel). Close it there, then try again."
         elif code == _errno.EACCES or code == _errno.EPERM or typ == "PermissionError":
             text = (f"meshpool is not allowed to open {name}. Check its permissions, or close the program that has it "

@@ -172,15 +172,19 @@ def test_2_before_every_command_and_change_asks_for_all_of_them(proj, monkeypatc
     assert all("{" not in x["title"] for x in asked)
 
 
-def test_2_without_a_sandbox_the_one_yes_for_the_folder_covers_office_files(proj, monkeypatch):
+def test_2_without_a_sandbox_office_files_need_no_yes_and_one_yes_covers_shell_work(proj, monkeypatch):
+    """Windows (no sandbox): meshpool's own office tools write only inside the folder, so they never ask there; the
+    one yes for the folder is about shell commands, which nothing fences in."""
     _office_files(proj)
     a, asked = _agent(proj, monkeypatch, sandbox=False, answer=("always", ""))
-    assert a._permit(OFFICE + "make_spreadsheet", {"request": "x"})[0]
-    assert asked[0]["scope"].startswith("ordinary commands and edits in this folder")
     for tool, args in NEW_FILES:
         assert a._permit(OFFICE + tool, args)[0], tool
+    assert a._permit(OFFICE + "make_spreadsheet", {"request": "x"})[0]
+    assert asked == []
     assert a._permit("bash", {"command": "python3 x.py"})[0]
-    assert len(asked) == 1                                      # one rule for shell work and office files
+    assert len(asked) == 1 and asked[0]["scope"] == "ordinary steps in this folder"
+    assert a._permit("bash", {"command": "python3 y.py"})[0]
+    assert len(asked) == 1                                      # the one yes covers the rest of the chat
 
 
 def test_2_an_open_file_outside_or_unrestorable_still_asks(proj, tmp_path, monkeypatch):

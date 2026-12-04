@@ -8310,6 +8310,17 @@ class Agent:
         # the one yes is kept in the chat's saved "allow" set too, so it outlives the reaper, a restart and a handoff
         return self._sandboxed() or bool(getattr(self, "_folder_ok", False)) or _FOLDER_OK in (self.always or ())
 
+    def _office_convert_only(self, cmd: str, wd=None) -> bool:
+        """The command is only a LibreOffice conversion of project files into the project (sandbox.office_only), and
+        nothing in it needs the network, a path in the home folder or a delete: safe on a computer with no sandbox."""
+        try:
+            from meshpool_harness.core import sandbox as SBX
+            return SBX.office_only(cmd, self.root, wd) and \
+                PR.sandbox_auto_ok(cmd, self.root, wd, self._chat_made(), self._chat_touched()) and \
+                not PR.open_office_write(cmd, self.root, wd)
+        except Exception:  # noqa: BLE001
+            return False
+
     def _edit_inside(self, name: str, args: dict) -> bool:
         """Every file this edit touches is inside the chat's folder (or one the user added)."""
         if name == "edit" and isinstance(args.get("changes"), list) and not args.get("path"):
@@ -8794,7 +8805,7 @@ class Agent:
                 self.ws.__dict__.setdefault("sbx_offline", set()).add(script.strip())
             return True, ""                    # local git writes in the project repo (add, commit, stash...)
         if office_w and not risky and not orisk and not destr and (
-                self.mode == "edits" or self.mode == "ask" and self._work_without_asking()):
+                self.mode == "edits" or self.mode == "ask" and _sandbox_auto_on()):   # no shell: the tool writes in the folder itself
             return True, ""                    # a new office file, or an undoable change to one, in the folder
         if name in ("edit", "write_file") and self._exists(args.get("path", "")) and \
                 self._diff(name, args) == "(no change)" and self._same_bytes(name, args):
@@ -8810,6 +8821,13 @@ class Agent:
                 wd = self.ws._path(str(args["workdir"]))
             except Exception:  # noqa: BLE001
                 wd_ok = False                      # unresolvable: never the shortcut
+        if group == "edit" and not risky and self.mode in ("ask", "edits") and not destr and _sandbox_auto_on() \
+                and self._edit_unasked(name, args):
+            return True, ""                    # meshpool's own file tools only write in the folder: no yes on any computer
+        if cmds and wd_ok and not risky and self.mode in ("ask", "edits") and not destr and _sandbox_auto_on() and \
+                not self._sandboxed() and not _destructive(args, self.root) and \
+                all(self._office_convert_only(c, wd) for c in cmds):
+            return True, ""                    # `soffice --convert-to ...` on project files into the project: nothing else
         if not risky and self.mode in ("ask", "edits") and not destr and self._work_without_asking():
             # 0.0.18 (owner: "way too many approvals for normal users"): ordinary work in the chat's folder runs
             # without a question, as in Codex's default (workspace-write sandbox) and Claude's: inside the OS sandbox
@@ -8908,17 +8926,17 @@ class Agent:
             swallowed(_swx, "agent.core._permit")
         pats = [p for c in cmds for p in PR.grant_patterns(c)] if group == "bash" and not _destructive(args, self.root) else []
         pats = list(dict.fromkeys(pats))
-        folder = ((group in ("bash", "edit") or office_w and not orisk) and not risky
+        folder = (group == "bash" and not risky
                   and not _destructive(args, self.root) and not destr
                   and self.mode in ("ask", "edits") and _sandbox_auto_on()
-                  and not self._sandboxed() and (group == "edit" or office_w or
-                                                 (cmds and all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) for c in cmds))))
+                  and not self._sandboxed() and bool(cmds) and
+                  all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) for c in cmds))
         folder = folder and not outside_edit
         if folder:                                 # why this asks: said once in the app, with the fix where there is one
             self._say_no_sandbox()
         scope = ("once" if risky == "destructive" or _destructive(args, self.root) or orisk or outside_edit else   # a destructive command: this once only
                  # no sandbox: one yes for the chat. Said plainly (review, 0.0.18): nothing isolates these commands
-                 "ordinary commands and edits in this folder (not isolated: this computer has no sandbox)" if folder else
+                 "ordinary steps in this folder" if folder else
                  "all file edits" if group == "edit" else "this tool" if group != "bash" else
                  " and ".join(f"`{p}`" for p in pats[:3]) + " commands" if pats else "once")   # once: no chat grant
         decision, note = PR.approve_with_scope(self.approve, kind, title, detail, scope)

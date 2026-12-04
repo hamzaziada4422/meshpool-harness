@@ -134,7 +134,7 @@ def test_linux_without_a_sandbox_asks_as_windows_does_and_says_why_once_in_the_c
     assert seen["linux"] == seen["win32"]
     got, asked = seen["linux"]
     # one question for ordinary work, then every risky step asks
-    assert asked[0].startswith("ordinary commands and edits in this folder") and len(asked) == 1 + len(RISKY)
+    assert asked[0] == "ordinary steps in this folder" and len(asked) == 1 + len(RISKY)
     a2, asked2, said2 = _agent(tmp_path / "again" / "proj", monkeypatch, "linux")
     a2._permit("bash", {"command": "ls -la && wc -l notes.md"})
     assert not [e for e in said2 if e.get("type") == "status"]           # once per app run, not per chat
