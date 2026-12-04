@@ -432,7 +432,8 @@ def test_a_slide_added_to_a_deck_keeps_its_title_in_the_title_placeholder(tmp_pa
     t = new.shapes.title
     assert t is not None and t.is_placeholder, [sh.name for sh in new.shapes]
     assert t.placeholder_format.type == PP_PLACEHOLDER.TITLE
-    assert t.text_frame.text.startswith("A five-plant rollout turns positive in year 1")
+    # the renderer breaks a long title into two balanced lines with a soft line break (render.py _balanced): same words
+    assert " ".join(t.text_frame.text.split()).startswith("A five-plant rollout turns positive in year 1")
     assert len([sh for sh in new.placeholders if sh.placeholder_format.type == PP_PLACEHOLDER.TITLE]) == 1
     assert t.left is not None and t.width is not None and t.top is not None      # its own geometry
     from engines.forge.validate_pptx import validate

@@ -49,7 +49,7 @@ def test_scan_does_not_stop_at_deep_directory(tmp_path, monkeypatch):
         (tmp_path / f"d{i}" / "f.xlsx").write_text("x")
     (tmp_path / "node_modules" / "p").mkdir(parents=True)
     (tmp_path / "node_modules" / "p" / "x.xlsx").write_text("x")
-    monkeypatch.setattr(FR, "_allowed", lambda f: tmp_path)
+    monkeypatch.setattr(FR, "_allowed", lambda f, picked=False: tmp_path)
     assert FR.scan(str(tmp_path))["files"] == 5
 
 

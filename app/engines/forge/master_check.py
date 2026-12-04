@@ -446,26 +446,32 @@ def _chart_checks(sl, frame, n, rl, findings, floor):
 
 def _render_check(deck_path, prs, cat, findings):
     """12: draw the deck and compare the logo and tag regions with the same regions on the first slide that shows the master."""
-    import subprocess
     import tempfile
-    from PIL import Image
-    from .common import find_soffice
-    soffice = find_soffice()
-    if not soffice:
+    from .common import find_soffice, soffice_convert
+    if not find_soffice():
+        return
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
         return
     with tempfile.TemporaryDirectory() as td:
-        subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", td, deck_path], capture_output=True, timeout=240)
-        pdf = Path(td) / (Path(deck_path).stem + ".pdf")
+        try:                                   # the shared LibreOffice launcher: clean environment, own profile, kept session
+            pdf = soffice_convert(deck_path, "pdf", td)
+        except Exception:  # noqa: BLE001 - an optional check never fails the deck
+            return
         if not pdf.exists():
             return
-        subprocess.run(["pdftoppm", "-r", "50", "-png", str(pdf), str(Path(td) / "p")], capture_output=True, timeout=240)
-        pages = sorted(Path(td).glob("p-*.png"))
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            pages = [doc[i].render(scale=50 / 72).to_pil() for i in range(len(doc))]
+        finally:
+            doc.close()
         ref = {}
         for n, (sl, pg) in enumerate(zip(prs.slides, pages), 1):
             lay = next((x for x in cat.layouts if x.layout._element is sl.slide_layout._element), None)
             if lay is None or not lay.shows_master:
                 continue
-            im = Image.open(pg).convert("L")
+            im = pg.convert("L")
             sx = im.width / cat.size[0]
             for name in ("HRC_Logo", "HRC_Tag"):
                 for sh in sl.slide_layout.slide_master.shapes:

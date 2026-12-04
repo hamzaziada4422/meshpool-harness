@@ -86,21 +86,19 @@ def test_q2_007_source_scan_does_not_visit_excluded_folders(tmp_path, monkeypatc
 
 
 # Q2-008: a cell reference to text inside SUM(a, b) is ignored by Excel, the preview calculator gives #VALUE!
-@BUG
 def test_q2_008_sum_of_cell_refs_ignores_text_cells(tmp_path):
     openpyxl = pytest.importorskip("openpyxl")
     from meshpool_harness import xl_eval as X
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "S"
-    ws["A1"], ws["A3"] = 10, "n/a"
+    ws["A1"], ws["A3"], ws["B1"] = 10, "n/a", "=SUM(A1,A3)"
     p = tmp_path / "t.xlsx"
     wb.save(p)
     assert X.compute(p, {("S", "B1"): "=SUM(A1,A3)"}).get(("S", "B1")) == 10.0
 
 
 # Q2-009: two chosen slide-library files with non-English names land on the same staged file name
-@BUG
 def test_q2_009_staged_non_ascii_names_do_not_collide(tmp_path, monkeypatch):
     from meshpool_harness import config as C
     from meshpool_harness import slide_library as S
@@ -119,7 +117,6 @@ def test_q2_010_percent_is_not_compared_with_an_amount(asked):
 
 
 # Q2-011: the workbook preview drops the thousands separator for any whole number from 1900 to 2100 (treated as a year)
-@BUG
 def test_q2_011_amounts_between_1900_and_2100_get_a_separator_like_their_neighbours():
     from meshpool_harness.ui import previews as P
     col = [P._plain(x) for x in (1500, 1950, 2150)]

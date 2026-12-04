@@ -65,7 +65,7 @@ def test_b6_a_converter_failure_has_no_paths_or_tool_output():
 
 
 def test_f24_formula_cells_without_cached_values_show_the_formula(proj, monkeypatch):
-    """Without LibreOffice to calculate them, formula cells with no stored value show the formula."""
+    """Without LibreOffice to calculate them, formula cells with no stored value stay blank and are marked uncalculated."""
     import openpyxl
     from meshpool_harness import xl_values
     monkeypatch.setattr(xl_values, "values", lambda *a, **k: None)
@@ -74,7 +74,10 @@ def test_f24_formula_cells_without_cached_values_show_the_formula(proj, monkeypa
     ws["A1"], ws["A2"], ws["B1"] = 5, "=A1*2", "=SUM(A1:A2)"
     wb.save(proj / "f.xlsx")                       # openpyxl writes no cached values
     rows = P.meta(str(proj), "f.xlsx")["sheets"][0]["rows"]
-    assert rows[1][0] == "=A1*2" and rows[0][1] == "=SUM(A1:A2)" and rows[0][0] == "5"
+    sheet = P.meta(str(proj), "f.xlsx")["sheets"][0]
+    # an uncalculated formula is a blank cell with a marker, never the formula text shown as if it were the value
+    assert rows[1][0] == "" and rows[0][1] == "" and rows[0][0] == "5"
+    assert set(sheet["uncalc"]) == {"1:0", "0:1"} and sheet["formulas"]["1:0"] == "=A1*2"
 
 
 def test_f24_formula_cells_without_cached_values_show_the_computed_value_when_libreoffice_runs(proj):

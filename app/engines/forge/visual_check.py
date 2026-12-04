@@ -50,6 +50,7 @@ named in _PILL_PARTS: their own clearance is P31's. A panel, band, card or icon 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from pptx.oxml.ns import qn
 
@@ -354,6 +355,21 @@ def _hits(a, b, tol=0.0) -> bool:
     return ix > tol and iy > tol
 
 
+_FALLBACK_PAD = 1.12
+
+
+def _is_fallback(face: str, path) -> bool:
+    """True when the font that measures this text is neither the face itself nor its metric-compatible twin (Gelasio for
+    Georgia, Carlito for Calibri): on a computer without Georgia the stand-in serif is narrower, so a head that wraps
+    in the reader's PowerPoint would measure as one line here."""
+    if not path:
+        return False
+    from .render import METRIC
+    name = Path(str(path)).name.lower().replace(" ", "")
+    twins = [face.lower().replace(" ", "")] + [b.lower().replace(" ", "") for a, b in METRIC if a.lower() == face.lower()]
+    return not any(name.startswith(t) for t in twins)
+
+
 def _extent(sh, faces: dict):
     """Where a text box's text really sits (its box's width, the height of its wrapped lines), placed by its vertical
     anchor: text that needs more lines than the box holds grows out of the box (up, for a bottom-anchored head)."""
@@ -381,7 +397,8 @@ def _extent(sh, faces: dict):
             path = font_file(face, bold, False, METRIC)[0]
         except Exception:  # noqa: BLE001
             path = None
-        n = len(_lines(p.text, width, size, path)) if wrap else 1
+        w = width / _FALLBACK_PAD if _is_fallback(face, path) else width   # a stand-in font is measured with room to spare
+        n = len(_lines(p.text, w, size, path)) if wrap else 1
         h += max(1, n) * size * 1.2 / 72
     h += mt + mb
     try:

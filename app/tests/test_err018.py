@@ -468,8 +468,7 @@ def test_er17_transient_200_error_is_still_retried(env, srv, monkeypatch):
 def test_er17_quota_200_detail_has_no_internal_prefix(env, srv, monkeypatch):
     s = srv(body(200, {"error": {"message": "Insufficient credits: budget exceeded"}}))
     text, _ = turn(env, s.base, monkeypatch)
-    assert text.endswith(f"({s.host}, model plain-model answered without a model reply; the service said: Insufficient "
-                         "credits: budget exceeded)"), text
+    assert text == "Your meshpool account is out of credit. Add credit at meshpool.ai, then press Try again.", text
     assert "QUOTA" not in text and "HTTP 200" not in text and "not a model reply:" not in text
 
 

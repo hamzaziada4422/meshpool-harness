@@ -82,6 +82,9 @@ def _cells(rng: str):
     return [[f"{L(c)}{r}" for c in range(c1, c2 + 1)] for r in range(r1, r2 + 1)]
 
 
+_AGG = frozenset({"SUM", "AVERAGE", "MEDIAN", "MIN", "MAX", "PRODUCT"})
+
+
 class _Rng(list):
     """A range's values, as a flat list (a function takes them all)."""
 
@@ -332,7 +335,10 @@ class Calc:
         args = []
         if self._peek()[1] != ")":
             while True:
-                args.append(self._expr())
+                one_ref = (name in _AGG and self._peek()[0] == "ref" and ":" not in self._peek()[1]
+                           and self.toks[self.i + 1][1] in (",", ")"))
+                a = self._expr()
+                args.append(_Rng([a]) if one_ref and not isinstance(a, _Rng) else a)   # a text cell given by reference is skipped, as in Excel
                 if self._peek()[1] == ",":
                     self._eat()
                     continue

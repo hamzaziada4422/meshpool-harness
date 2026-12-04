@@ -43,6 +43,7 @@ def budget(path: Path, cached: dict | None = None) -> None:
     ws.append(["Total", "=SUM(B4:B5)", "=SUM(C4:C5)", "=SUM(D4:D5)", "=SUM(E4:E5)"])
     for c in "BCDE":
         ws[f"{c}6"].number_format = "#,##0"
+    ws["A7"] = "Budget year"                              # the row label says year, so 2026 gets no digit group
     ws["B7"] = 0.031
     ws["B7"].number_format = "0.0%"
     ws["C7"] = -1234.5
