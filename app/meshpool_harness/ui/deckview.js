@@ -204,7 +204,7 @@ function dvMore(sec, kind) {
   if (kind === "alt") {
     more.appendChild(dvEl("span", "dv-ml", "Other ways to show this slide"));
     const row = dvEl("div", "dv-chips");
-    for (const a of (DV.info?.alternatives?.[String(i)] || []).slice(0, 2)) {
+    for (const a of ((DV.info?.alternatives || {})[String(i)] || (S.cur?.deckAlts || {})[String(PVX.path || "").split("/").pop()]?.[String(i)] || []).slice(0, 2)) {
       const b = dvEl("button", "btn dv-alt", a.label); b.type = "button"; b.title = `Redo slide ${i} as: ${a.label}`;
       b.onclick = () => { if (typeof deckReshow010 === "function") deckReshow010(i, a.label); };
       row.appendChild(b);
@@ -229,12 +229,12 @@ function dvMore(sec, kind) {
   more.appendChild(ul);
 }
 function dvFooters() {
-  const info = DV.info; if (!info) return;
+  const info = DV.info || {}, kept = (S.cur?.deckAlts || {})[String(PVX.path || "").split("/").pop()] || {};   // the chat's own copy when the server has none
   const ok = info.sources_state === "ok";
   $$(".dv-s").forEach(sec => {
     const n = +sec.dataset.i + 1, ft = $(".dv-ft", sec), chg = $(".dv-chg", ft);
     $$(".dv-b[data-a='src'], .dv-b[data-a='alt']", ft).forEach(b => b.remove());
-    const rows = ok ? info.sources?.[String(n)] || [] : [], alts = (info.alternatives?.[String(n)] || []).slice(0, 2);
+    const rows = ok ? info.sources?.[String(n)] || [] : [], alts = ((info.alternatives || {})[String(n)] || kept[String(n)] || []).slice(0, 2);
     const mk = (kind, label, aria, icon) => { const b = dvBtn("dv-b", aria, icon, label); b.dataset.a = kind; b.title = label; b.setAttribute("aria-expanded", "false"); b.onclick = () => dvMore(sec, kind); return b; };
     if (rows.length) chg.before(mk("src", "Sources", `Where the figures on slide ${n} came from`, DV_IC.src));
     if (alts.length) chg.before(mk("alt", "Other ways to show this", `Other ways to show slide ${n}`, DV_IC.alt));

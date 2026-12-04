@@ -129,17 +129,18 @@ def source_of(fact: dict | None, prov_id: str = "") -> dict:
     where = _where(fact)
     tail = re.search(r"\(([^()]*)\)\s*$", text)
     if tail and not name:
-        m = _FILE.search(tail.group(1))
-        if m:
-            name = m.group(0)
-            where = where or _plain(tail.group(1).replace(m.group(0), "")).strip(" ,;:-")
+        parts = [x.strip() for x in re.split(r"[,;]", tail.group(1)) if x.strip()]
+        first = next((x for x in parts if re.search(r"\.(?:xlsx|xlsm|xls|csv|tsv|pdf|docx?|pptx?|txt|md|json|html?)$", x, re.I)), "")
+        if first:
+            name = first
+            where = where or ", ".join(x for x in parts if x != first)
     if not name and tail and re.match(r"(?i)\s*(?:p\.|pp\.|page|sheet|table|note|section|row|cell)", tail.group(1)):
         where = where or _plain(tail.group(1))
     if name:
         return {"kind": "file", "name": name[:120], "where": where[:120], "url": "", "label": label}
     if fact.get("agent_asserted"):
         return {"kind": "unknown", "name": "", "where": "", "url": "", "label": label}
-    if isinstance(fact.get("source"), str) and fact["source"].strip():
+    if isinstance(fact.get("source"), str) and fact["source"].strip() and not re.match(r"(?i)^\s*[a-z][a-z0-9+.-]*:", fact["source"]):
         return {"kind": "file", "name": _plain(fact["source"])[:120], "where": where[:120], "url": "", "label": label}
     return {"kind": "unknown", "name": "", "where": where[:120], "url": "", "label": label}
 
