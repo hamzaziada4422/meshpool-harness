@@ -42,7 +42,7 @@ def test_progress_panel_names_the_folder_without_a_path_or_an_id(app):
 def test_the_slide_library_hint_is_not_a_toast_over_the_first_message(app):
     with sync_api.sync_playwright() as pg_:
         b, pg = new_page(pg_, app)
-        pg.evaluate("() => { localStorage.removeItem('mp_slidelib_hint'); }")
+        pg.evaluate("() => { localStorage.removeItem('mp_slidelib_hint'); S.libEmpty = true; S.libBuiltin = true; }")
         pg.evaluate("() => { try { deckStarterHint('Make a pitch deck from these files'); } catch (e) {} }")
         pg.wait_for_timeout(600)
         assert pg.locator(".toast", has_text="slide library").count() == 0

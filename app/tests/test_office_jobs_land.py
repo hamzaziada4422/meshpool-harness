@@ -240,3 +240,27 @@ def test_listing_labels_reads_max_column_once_per_sheet(tmp_path, monkeypatch):
     labels = [VX._label(ws, r) for r in range(1, ws.max_row + 1)]
     assert labels[0] == "Region" and labels[5] == "North"
     assert calls["n"] < 50, calls
+
+
+def test_a_revision_over_a_hand_edited_file_can_be_undone_to_the_hand_edited_bytes(project, fake_engine, tmp_path,
+                                                                                   monkeypatch):
+    """Finding A: the revision replaces the chat's own file even after the user edited it by hand, and Undo of that turn
+    gives the hand-edited version back, byte for byte."""
+    from meshpool_harness.checkpoints import Checkpoints
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    a, _ = OJ.start("sheets", "region summary", [], project, scope="chat-undo")
+    OJ.run(a, timeout=60)
+    OJ.report(a)
+    book = project / "region_summary.xlsx"
+    hand = b"edited by hand in Excel, outside meshpool"
+    book.write_bytes(hand)
+    cp = Checkpoints(str(project), tmp_path / "cp", mode="journal", shared=tmp_path / "shared")
+    cp.begin_turn("revise the summary")
+    with cp.tool("office_task", {"request": "revise"}):
+        b, _ = OJ.start("sheets", "a different summary of regions by month", [], project, scope="chat-undo")
+        OJ.run(b, timeout=60)
+        OJ.report(b)
+    cp.end_turn()
+    assert book.read_bytes() != hand and not list(project.glob("region_summary (2)*"))
+    cp.revert_to_before(1)
+    assert book.read_bytes() == hand
