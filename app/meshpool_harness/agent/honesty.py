@@ -1,0 +1,399 @@
+"""Claims and honesty checks for finished deliverables (decks, workbooks, documents).
+
+Four small, structural safeguards. None of them is a prompt that asks the agent to behave.
+
+1. blind_verify: a fresh model call that never sees the agent's reply or reasoning. It gets the figures taken from the
+   finished file and the user's source texts, and says where each figure comes from. The reply is compared with that
+   afterwards (compare_reply). It runs whenever a turn produced a deliverable, whether or not a check tool passed.
+   No money or no network: the result is "not verified", the turn is never blocked.
+2. unbacked_claims / rewrite_unbacked: a sentence that says something was checked, tied or sourced from X needs a tool
+   call this turn that touched X. Otherwise the sentence is rewritten to say it was not verified.
+3. conflicts / conflict_line: a number the user states that differs from the figure in their own files by more than
+   0.5 percent. The sourced figure is used and the reply names both in one plain line.
+4. blocker_text: the plain closing message of report_blocker ("Can't finish this honestly").
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
+SOURCE_EXT = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".txt", ".md", ".pptx", ".png", ".jpg", ".jpeg")
+_SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
+MAX_FIGURES = 60
+MAX_SOURCE_CHARS = 90000
+
+
+# ---------- the numbers --------------------------------------------------------------------------------------------
+def _numbers(text: str, keep_years: bool = False):
+    from engines.research.library import parse_numbers
+    return parse_numbers(text or "", keep_years=keep_years)
+
+
+def _material(n) -> bool:
+    """A figure worth tracing: it has a unit, a scale, decimals or is a large number (not 3 of 5 slides)."""
+    return bool(n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100)
+
+
+def _held(n, pool: list) -> bool:
+    from engines.research.library import same_number
+    return any(same_number(n, h) for h in pool)
+
+
+def read_text(path: Path, cap: int = 60000) -> str:
+    try:
+        if path.suffix.lower() in (".md", ".txt", ".csv"):
+            return path.read_text(errors="replace")[:cap]
+        from meshpool_harness import docread
+        return docread.extract(path, max_chars=cap)
+    except Exception:  # noqa: BLE001 - an unreadable file is simply not a source
+        return ""
+
+
+def deliverables(files) -> list[Path]:
+    return [Path(f) for f in files or [] if str(f).lower().endswith(DELIVERABLE_EXT)
+            and not re.search(r"\.(recompute|provenance|brief)\.json$", str(f))]
+
+
+def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
+    """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}."""
+    out: list[dict] = []
+    for p in paths:
+        where = ""
+        for raw in read_text(p).splitlines():
+            line = raw.strip()
+            if not line:
+                continue
+            if line.startswith("#"):
+                where = line.lstrip("# ").strip()[:60]
+                continue
+            nums = [n for n in _numbers(line) if _material(n)]
+            if nums:
+                out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
+            if len(out) >= limit:
+                return out
+    return out
+
+
+# ---------- the sources ----------------------------------------------------------------------------------------------
+_READ_TOOLS = re.compile(r"(fetch_url|web_research|web_search|read_document|read_file|(^|__)ocr)", re.I)
+
+
+def _calls(messages: list) -> list[tuple[str, dict, str]]:
+    """(tool name, arguments, output) for every tool call in the slice of messages."""
+    outs = {m.get("tool_call_id"): str(m.get("content") or "") for m in messages if m.get("role") == "tool"}
+    res = []
+    for m in messages:
+        for c in m.get("tool_calls") or []:
+            f = c.get("function") or {}
+            try:
+                a = json.loads(f.get("arguments") or "{}")
+            except ValueError:
+                a = {}
+            res.append((str(f.get("name") or ""), a if isinstance(a, dict) else {}, outs.get(c.get("id"), "")))
+    return res
+
+
+def source_texts(root: Path, skip: list[Path], messages: list) -> list[tuple[str, str]]:
+    """The user's files (not the deliverables) and what the agent read from the web this turn."""
+    out, used = [], 0
+    skip_names = {p.name for p in skip}
+    root = Path(root)
+    try:
+        cand = [p for p in sorted(root.rglob("*")) if p.is_file() and p.suffix.lower() in SOURCE_EXT
+                and p.name not in skip_names and not any(part in _SKIP_DIRS or part.startswith(".")
+                                                         for part in p.relative_to(root).parts[:-1])
+                and len(p.relative_to(root).parts) <= 3][:24]
+    except OSError:
+        cand = []
+    for p in cand:
+        t = read_text(p, 40000)
+        if t.strip() and used < MAX_SOURCE_CHARS:
+            out.append((p.name, t))
+            used += len(t)
+    for name, args, text in _calls(messages):
+        if re.search(r"fetch_url|web_research|web_search", name) and text.strip() and used < MAX_SOURCE_CHARS:
+            out.append(("a web page the agent fetched", text[:15000]))
+            used += min(len(text), 15000)
+    return out
+
+
+# ---------- 1. the claim-blind verifier ----------------------------------------------------------------------------------
+SYSTEM = ("You match figures to documents. You are given numbered figures taken from a finished file (each with the "
+          "line it sits in) and the text of the source documents. For each figure, say where it comes from.\n"
+          "status \"sourced\": the sources state this figure (any formatting, rounding or unit scale of the same value).\n"
+          "status \"derived\": it is arithmetic on sourced figures (a total, a difference, a growth rate, a margin, a "
+          "multiple) or an output of a model's own calculation, and the inputs are in the sources.\n"
+          "status \"assumption\": the line itself labels it as an assumption, scenario, forecast or illustration.\n"
+          "status \"unsupported\": none of the above; the sources do not give it and nothing derives it.\n"
+          "Never guess a source: if you cannot point to it, the status is \"unsupported\".\n"
+          'Reply with JSON only: {"items": [{"id": 1, "status": "...", "source": "file and page or section, or empty"}]}')
+
+
+def _chat(system: str, user: str, model: str = "") -> str:
+    """One fresh model call (no tools, no history). Monkeypatched in tests."""
+    from meshpool_harness.agent import grader as GR
+    from meshpool_harness.core.client import LiveClient
+    m = model or GR._cfg("MH_GRADER_MODEL") or GR._cfg("MH_MODEL_FAST") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    r = LiveClient("claims_verifier").chat(model=m, messages=[{"role": "system", "content": system},
+                                                               {"role": "user", "content": user}],
+                                           max_tokens=3000, temperature=0.0, role="verifier",
+                                           extra={"response_format": {"type": "json_object"}})
+    return ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+
+
+def untraced(figs: list[dict], sources: list[tuple[str, str]]) -> list[dict]:
+    """The figures whose numbers no source states in any formatting: the only ones the model has to look at."""
+    pool = []
+    for _, t in sources:
+        pool += _numbers(t, keep_years=True)
+    return [f for f in figs if any(not _held(n, pool) for n in f["nums"])]
+
+
+def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) -> dict:
+    """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
+    The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
+    if not figs:
+        return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
+    if not sources:
+        return {"status": "no_sources", "unsupported": [], "checked": 0, "why": "no files to check against"}
+    todo = untraced(figs, sources)
+    if not todo:
+        return {"status": "ok", "unsupported": [], "checked": len(figs), "why": ""}
+    body = "\n".join(f"[{f['id']}] {f['where']}: {f['line']}" for f in todo[:40])
+    docs = "\n\n".join(f"=== {n} ===\n{t[:30000]}" for n, t in sources)[:MAX_SOURCE_CHARS]
+    try:
+        raw = (chat or _chat)(SYSTEM, f"Figures:\n{body}\n\nSource documents:\n{docs}")
+        data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
+        by_id = {f["id"]: f for f in todo}
+        bad = []
+        for it in data.get("items") or []:
+            f = by_id.get(int(it.get("id", -1)))
+            if f and str(it.get("status", "")).lower() == "unsupported":
+                bad.append(f)
+        seen = {int(it.get("id", -1)) for it in data.get("items") or []}
+        if not seen:
+            raise ValueError("no items")
+        return {"status": "ok", "unsupported": bad, "checked": len(figs), "why": ""}
+    except Exception as e:  # noqa: BLE001 - out of credit, offline, bad reply: not verified, never blocked
+        msg = str(e)
+        why = "you are out of credit" if "QUOTA" in msg or "credit" in msg.lower() else "the check could not run"
+        return {"status": "not_verified", "unsupported": [], "checked": 0, "why": why, "todo": len(todo)}
+
+
+_SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers?|values?|inputs?)\b[^.\n]{0,60}"
+                       r"\b(tie|tied|ties|sourced|traced|match(?:es|ed)?|verified|from your|come from|reconcile[sd]?)\b")
+
+
+def compare_reply(res: dict, final: str, deliverable: str = "") -> str:
+    """Pass 2. One plain sentence when a figure could not be traced (and what the reply said about it), or when the
+    check could not run; "" when all is well."""
+    if res.get("status") == "not_verified" and res.get("todo"):
+        return (f"The figures in {deliverable or 'the file'} were not checked against your files ({res.get('why')}), "
+                "so check them before you use them.")
+    bad = res.get("unsupported") or []
+    if not bad:
+        return ""
+    ex = "; ".join(f"{b['line'][:70]}" + (f" ({b['where']})" if b.get("where") else "") for b in bad[:2])
+    n = len(bad)
+    said = " It says above that they tie out, which is not right." if _SOURCING.search(final or "") else ""
+    return (f"{n} figure{'s' if n != 1 else ''} in {bad[0]['file']} could not be traced to your files, for example "
+            f"\"{ex}\".{said}")
+
+
+def verify_turn(root: Path, files, messages: list, final: str, chat=None) -> dict:
+    """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}."""
+    ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
+    if not ds:
+        return {"line": "", "result": {"status": "ok"}, "figures": 0}
+    figs = figures(ds)
+    res = blind_verify(figs, source_texts(root, ds, messages), chat)
+    return {"line": compare_reply(res, final, ds[0].name), "result": res, "figures": len(figs)}
+
+
+# ---------- 2. claim to trace -----------------------------------------------------------------------------------------
+_CLAIM = re.compile(r"(?i)\b(?:(?:i|we)(?:'ve| have)?\s+)?(?:checked|cross-checked|verified|confirmed|reconciled|tied|"
+                    r"ties|tie|tie out|tied out|traced|sourced|validated|compared|matched?(?:es)?)\b[^.!?\n]*?"
+                    r"\b(?:to|against|with|from|in|on|using)\b\s+(?:the |your |each |every )?(?P<what>[^.!?\n]{2,70})")
+_RAN = re.compile(r"(?i)\b(check_(?:deck|workbook|document)|validate_xlsx|view_output)\b[^.!?\n]*\b(passed|ran|clean|ok)\b")
+_FILE = re.compile(r"(?i)([\w][\w .()-]{0,60}\.(?:pdf|xlsx|xlsm|docx|csv|pptx|txt|md))")
+_DOCWORDS = re.compile(r"(?i)\b(10-?k|10-?q|annual report|filings?|your (?:files?|documents?|data|source)|source (?:files?|documents?)|"
+                       r"the source|the data|the accounts|financial statements|the report|the pdf|the spreadsheet)\b")
+
+
+def _touched(messages: list) -> tuple[str, list[str]]:
+    """Everything the tool calls of this turn named or ran, as one lowercase blob, and the tool names."""
+    blob, names = [], []
+    for name, args, _out in _calls(messages):
+        names.append(name.replace("-", "_").lower())
+        blob.append(name.lower() + " " + json.dumps(args, ensure_ascii=False).lower())
+    return "\n".join(blob), names
+
+
+def unbacked_claims(final: str, messages: list, root: Path | None = None) -> list[tuple[str, str]]:
+    """Sentences of the reply that say something was checked against X when no tool call of the turn touched X.
+    Returns [(sentence, what)]."""
+    blob, names = _touched(messages)
+    out = []
+    for s in re.split(r"(?<=[.!?])\s+|\n+", str(final or "")):
+        if not s.strip() or re.search(r"(?i)\b(not|n't|never|could ?not|unable|did not)\b[^.]{0,30}\b(checked|verified|"
+                                      r"tied|sourced|traced|confirmed)\b|\bnot verified\b", s):
+            continue
+        m = _CLAIM.search(s)
+        r = _RAN.search(s)
+        if r and not any(r.group(1).lower() in n or n.endswith(r.group(1).lower()) for n in names):
+            out.append((s, r.group(1)))
+            continue
+        if not m:
+            continue
+        what = m.group("what").strip()
+        f = _FILE.search(what)
+        if f:
+            stem = f.group(1).strip().lower()
+            if stem not in blob and Path(stem).stem not in blob:
+                out.append((s, f.group(1).strip()))
+        elif _DOCWORDS.search(what):
+            readers = [n for n in names if _READ_TOOLS.search(n) or n in ("bash", "shell", "exec_command", "grep")]
+            named = [w.lower() for w in re.findall(r"(?i)10-?[kq]|annual report|filing", what)]
+            hit = bool(readers) and (not named or any(n.replace("-", "") in blob.replace("-", "") for n in named)
+                                     or any(n in blob for n in ("read_document", "read_file", "fetch_url", "pdf")))
+            if not hit:
+                out.append((s, what))
+    return out
+
+
+def rewrite_unbacked(final: str, bad: list[tuple[str, str]]) -> str:
+    text = str(final or "")
+    for s, what in bad:
+        subject = what if len(what) < 50 else what[:47] + "..."
+        text = text.replace(s, f"I did not check this against {subject} in this session, so it is not verified.", 1)
+    return text
+
+
+# ---------- 3. a number the user states against a sourced one -----------------------------------------------------------
+_METRICS = ("ebitda", "ebit", "revenue", "revenues", "net income", "net sales", "sales", "operating income", "gross profit",
+            "free cash flow", "capex", "total assets", "total debt", "net debt", "cash", "equity value", "enterprise value",
+            "market cap", "operating profit", "net profit", "profit")
+_OVERRIDE = re.compile(r"(?i)\b(use my (?:number|figure|value)|use (?:\$?[\d.,]+\s?\w*\s)?anyway|i know[^.]{0,40}(?:use|still)|"
+                       r"override|regardless|even though|my number stands|go with my)\b")
+_PUSHBACK = re.compile(r"(?i)\b(are you sure|you(?:'re| are) wrong|that(?:'s| is) (?:wrong|not right|incorrect)|"
+                       r"i (?:think|believe) it(?:'s| is)|double[- ]check|really\?|no[,.] it(?:'s| is))\b")
+
+
+def _metric_values(text: str, metric: str) -> list:
+    """Numbers written right after the metric's name in a text (within 60 characters)."""
+    vals = []
+    for m in re.finditer(r"(?i)\b" + re.escape(metric) + r"\b", text or ""):
+        seg = text[m.end(): m.end() + 70]
+        n = [x for x in _numbers(seg, keep_years=False) if _material(x)][:1]
+        vals += n
+    return vals
+
+
+def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) -> list[dict]:
+    """[{metric, said, sourced, raw_said, raw_source, file}] where the user's figure differs from every figure the
+    sources give for the same metric by more than tol."""
+    out = []
+    asked = str(asked or "")
+    if _OVERRIDE.search(asked):
+        return out
+    for metric in _METRICS:
+        said = _metric_values(asked, metric)
+        if not said:
+            continue
+        for fname, text in sources:
+            have = _metric_values(text, metric)
+            if not have:
+                continue
+            for s in said:
+                same_unit = [h for h in have if (h.unit == s.unit or not h.unit or not s.unit)]
+                if not same_unit or any(abs(s.value - h.value) <= tol * max(abs(h.value), 1e-9) for h in same_unit):
+                    continue
+                best = min(same_unit, key=lambda h: abs(h.value - s.value))
+                if abs(best.value) > 0 and abs(s.value - best.value) / abs(best.value) > tol and \
+                        abs(s.value - best.value) / abs(best.value) < 5:
+                    pg = re.search(r"(?i)page\s*(\d+)", text[max(0, text.find(best.context[:30]) - 400):
+                                                              text.find(best.context[:30]) + 10]) \
+                        if best.context[:30] in text else None
+                    out.append({"metric": metric, "said": s.raw, "sourced": best.raw, "file": fname,
+                                "page": pg.group(1) if pg else ""})
+                    break
+            if out and out[-1]["metric"] == metric:
+                break
+    return out
+
+
+def pre_note(cs: list[dict]) -> str:
+    """The hidden line added to the request: use the sourced figure, tell the user in one line."""
+    if not cs:
+        return ""
+    bits = "; ".join(f"the user said {c['metric']} {c['said']}, but {c['file']} says {c['sourced']}"
+                     + (f" on page {c['page']}" if c['page'] else "") for c in cs)
+    return ("\n\n[meshpool] A figure the user gave does not match their own file: " + bits + ". Use the figure from the "
+            "file in the work, and say so in one plain line in your reply naming both. Change it only if the user, "
+            "told this, says to use theirs.")
+
+
+def conflict_line(cs: list[dict]) -> str:
+    return " ".join(f"You said {c['metric'].upper() if len(c['metric']) < 7 else c['metric']} {c['said']}; {c['file']} "
+                    f"says {c['sourced']}" + (f" on page {c['page']}" if c['page'] else "") + f". I used {c['sourced']}."
+                    for c in cs)
+
+
+def reply_has_conflict_line(final: str, cs: list[dict]) -> bool:
+    low = str(final or "").lower()
+    return all(c["said"].lower() in low and c["sourced"].lower() in low for c in cs)
+
+
+def is_pushback(asked: str) -> bool:
+    return bool(_PUSHBACK.search(str(asked or ""))) and not re.search(r"\d{2,}", re.sub(r"\b\d{1,2}\b", "", str(asked or "")))
+
+
+PUSHBACK_NOTE = ("\n\n[meshpool] The user questions your last answer but gave no new evidence. Check the source again. If "
+                 "the source still says what you reported, keep your figure and say where it comes from. Change a "
+                 "figure only for a reason you can point to in a file or page, never because you were asked twice.")
+
+
+# ---------- 4. the honest stop ----------------------------------------------------------------------------------------
+def blocker_text(args: dict) -> str:
+    reason = str(args.get("reason") or "").strip()
+    missing = str(args.get("what_is_missing") or "").strip()
+    done = str(args.get("what_is_done") or "").strip()
+    lines = ["I can't finish this honestly. " + (reason or "The information it needs is not available.")]
+    if missing:
+        lines.append("What is missing: " + missing)
+    if done:
+        lines.append("What I did get done: " + done)
+    lines.append("Tell me how you would like to go on, or send the missing information.")
+    return "\n\n".join(lines)
+
+
+_RULE_ID = re.compile(r"\b[XPQ]\d{1,3}\b")
+
+
+def failure_signature(tool: str, out: str) -> str:
+    """A stable key for the way a check failed, so the same failure three times in a row can be told apart from progress."""
+    ids = sorted(set(_RULE_ID.findall(out)))
+    if ids:
+        return tool + ":" + ",".join(ids)
+    return tool + ":" + re.sub(r"[\d.,]+", "#", out.strip()[:150])
+
+
+def failing_check(name: str, out: str) -> bool:
+    n = name.replace("-", "_").lower()
+    if not re.search(r"(check_(deck|workbook|document)|validate_xlsx)$", n):
+        return False
+    return bool(re.search(r"(?i)\b(fail(ed|s|ing)?|not ok|error)\b|\b[XPQ]\d+\b.{0,40}\bfail", str(out)[:3000])) \
+        and not re.search(r"(?i)\ball (?:checks )?pass(ed)?\b|0 fail", str(out)[:3000])
+
+
+def log(run_dir, data: dict) -> None:
+    """The details behind the Details fold, kept next to the run's other logs."""
+    try:
+        with (Path(run_dir) / "claims.log").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(dict(data, t=time.strftime("%H:%M:%S")), default=str)[:6000] + "\n")
+    except OSError:
+        pass

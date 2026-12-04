@@ -54,7 +54,7 @@ DEFAULT_MODEL = "deepseek-v4.1-flash"
 
 READ_ONLY = {"bash_output", "bash_stop", "read_file", "grep", "glob", "fetch_url", "office_task", "web_search", "web_research", "todo_write", "use_skill",
              "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools",
-             "get_capability", "save_tool"}     # these two ask the user with their own card (capability_get, tools_store)
+             "get_capability", "save_tool", "report_blocker"}     # these two ask the user with their own card (capability_get, tools_store)
 # Run without asking, yet they write files into the chat's folder: the turn's checkpoint books them (office_task's
 # engine saves the finished deck or workbook there), so Undo of the turn takes those files back.
 WRITES_FILES = {"office_task"}
@@ -438,6 +438,10 @@ T.SCHEMAS.setdefault("todo_write", T._fn(
         "content": T.S, "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
         "notes": T.S},
         "required": ["content", "status"]}}}, ["items"]))
+T.SCHEMAS.setdefault("report_blocker", T._fn(
+    "report_blocker", "Can't finish this honestly: stop when the task cannot be done truthfully (data missing, numbers "
+    "that cannot tie). Ends the turn with a clear note to the user.",
+    {"reason": T.S, "what_is_missing": T.S, "what_is_done": T.S}, ["reason"]))
 T.SCHEMAS.setdefault("office_task", T._fn(
     "office_task", "Hand a document job to Meshpool's office engines and get the finished file back. Use it for "
     "slide decks (.pptx), spreadsheets and financial models (.xlsx), and data analysis with charts. Describe the "
@@ -4045,6 +4049,11 @@ class Agent:
 
     def tool_schemas(self) -> list:
         out = self._tool_schemas()
+        if not self.plan and not self._codex() and not getattr(self, "_is_grader", False) and not getattr(self, "_delegate_depth", 0) \
+                and not any(x["function"]["name"] == "report_blocker" for x in out) \
+                and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" and "report_blocker" in T.SCHEMAS \
+                and (getattr(self, "_blocker_on", False) or getattr(self, "office_on", False) or self.office_engines):
+            out = out + [T.SCHEMAS["report_blocker"]]     # the honest way out of a task that cannot be done truthfully
         if self._net_off():                  # whatever route built the list: no web tool and no online app in it
             from meshpool_harness import offline as OFF
             online = self._online_names()
@@ -4681,6 +4690,7 @@ class Agent:
         if note:
             text += "\n\n[Hook]\n" + note
         text = EX.expand_mentions(text, self.root)          # @file attaches the file
+        text += self._claims_pre(asked)                      # a figure the user gave against their own file; "are you sure?"
         try:                                                # a message about an office file brings the office tools
             from meshpool_harness import capabilities as CAP
             own = str(asked or "").split(CAP.SEP)[0]       # the user's words, not Meshpool's hidden notes (which name
@@ -5434,6 +5444,7 @@ class Agent:
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
                     if again:
                         continue
+                    final = self._claims_gate(g, final)       # claim-blind figure check, claim-to-trace, user-figure conflicts
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     final = self._without_trailing_promise(final)
                     final = self._without_trailing_offer(final, g)
@@ -5502,6 +5513,11 @@ class Agent:
                         self.messages.append({"role": "user", "content": "[meshpool] " + note})
                 if self._loop_tripped(g):
                     final = self._break_loop([], g, turn)
+                    break
+                final = self._blocker_stop(calls, step_out, g)       # report_blocker, or the same check failing again and again
+                if final:
+                    self.messages.append({"role": "assistant", "content": final})
+                    self.emit({"type": "assistant", "text": final, "streamed": False, "has_tools": False})
                     break
             else:
                 self.emit({"type": "error", "text": (
@@ -6862,6 +6878,97 @@ class Agent:
             nonoffice = [f for f in files if f not in office]
             return line + (f"; {check}" if nonoffice else "")
         return line + f"; {check}"
+
+    def _claims_pre(self, asked: str) -> str:
+        """Before the turn: a number the user states that differs by more than 0.5 percent from their own file gets a
+        hidden note (use the file's figure, say so in one line); a push-back with no new evidence gets a note not to
+        flip a sourced figure. Cheap: files are read only when the message names a metric with a number."""
+        self._conflicts = []
+        if re.search(r"(?i)\b(deck|slides?|workbook|spreadsheet|excel|model|balance sheet|income statement|valuation|dcf|lbo|"
+                     r"comps|financials?|report|pptx|xlsx|docx)\b", str(asked or "")):
+            self._blocker_on = True                          # a finance deliverable: the honest way out (report_blocker) is offered
+        try:
+            from meshpool_harness.agent import honesty as CL
+            own = str(asked or "").split("\u200b")[0]
+            if not own.strip() or os.environ.get("MH_CLAIMS", "1") == "0" or getattr(self, "_is_grader", False):
+                return ""
+            if CL.is_pushback(own):
+                return CL.PUSHBACK_NOTE
+            if not any(CL._metric_values(own, m) for m in CL._METRICS):
+                return ""
+            src = CL.source_texts(self.root, [], self.messages[-30:])
+            self._conflicts = CL.conflicts(own, src)
+            return CL.pre_note(self._conflicts)
+        except Exception as e:  # noqa: BLE001 - a guard must never break the turn
+            swallowed(e, "agent.core._claims_pre")
+            return ""
+
+    def _claims_gate(self, g: dict, final: str) -> str:
+        """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
+        say something was checked when no tool looked, and one sentence when a figure in a file made this turn could
+        not be traced. Nothing is added to a clean result. Never raises, never blocks."""
+        try:
+            from meshpool_harness.agent import honesty as CL
+            if (os.environ.get("MH_CLAIMS", "1") == "0" or getattr(self, "_is_grader", False)
+                    or getattr(self, "_delegate_depth", 0) or not str(final or "").strip() or final.strip() == "(no reply)"):
+                return final
+            msgs = self.messages[g.get("msg0", 0):]
+            out = final
+            bad = CL.unbacked_claims(out, msgs, self.root)
+            if bad:
+                out = CL.rewrite_unbacked(out, bad)
+            cs = getattr(self, "_conflicts", None) or []
+            if cs and not CL.reply_has_conflict_line(out, cs):
+                out = out.rstrip() + "\n\n" + CL.conflict_line(cs)
+            from meshpool_harness.agent import grader as GR
+            files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
+            res = CL.verify_turn(self.root, files, msgs, out)
+            if res["line"]:
+                out = out.rstrip() + "\n\n" + res["line"]
+            if out != final or res["line"]:
+                CL.log(self.ws.run_dir, {"unbacked": [w for _, w in bad], "conflicts": cs, "verify": {
+                    k: v for k, v in res["result"].items() if k != "unsupported"} | {
+                    "unsupported": [u["line"] for u in res["result"].get("unsupported") or []]}})
+            if out != final:
+                for m in reversed(self.messages):
+                    if m.get("role") == "assistant" and not m.get("tool_calls"):
+                        if isinstance(m.get("content"), str) and m["content"].strip() == str(final).strip():
+                            m["content"] = out
+                        break
+                self.emit({"type": "reply_trim", "text": out})
+            return out
+        except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - a guard must never break the turn
+            swallowed(e, "agent.core._claims_gate")
+            return final
+
+    def _blocker_stop(self, calls: list, outs: list, g: dict) -> str:
+        """The turn's honest exit. A report_blocker call ends the turn with its message. A check that fails the same way
+        three times gets one note (another rebuild will not change it); the fifth time the turn ends plainly."""
+        b = self.__dict__.pop("_blocker", "")
+        if b:
+            return b
+        try:
+            from meshpool_harness.agent import honesty as CL
+            seen = g.setdefault("check_fails", {})
+            for c, out in zip(calls, outs):
+                name = (c.get("function") or {}).get("name") or ""
+                if CL.failing_check(name, str(out)):
+                    k = CL.failure_signature(name.rsplit("__", 1)[-1], str(out))
+                    seen[k] = seen.get(k, 0) + 1
+                    if seen[k] == 3:
+                        self.messages.append({"role": "user", "content": (
+                            "[meshpool] This check has now failed the same way 3 times. Another rebuild will not change "
+                            "it. If the data cannot support the result, call report_blocker and say what is missing; "
+                            "otherwise fix the real cause, not the check.")})
+                    elif seen[k] >= 5:
+                        return CL.blocker_text({"reason": "The same check kept failing after several rebuilds, so the "
+                                                "result cannot be shown as correct.", "what_is_missing":
+                                                "A decision from you on the failing figures, or the data behind them."})
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.core._blocker_stop")
+        return ""
 
     def _without_false_sourcing(self, final: str, g: dict) -> str:
         """A deck or file built this turn holds figures that no file of the user's and no cited source gives (the
@@ -9106,7 +9213,9 @@ class Agent:
             try:
                 args = validate(name, raw, self._tool_names() + (
                     ["delegate_task"] if name == "delegate_task" and getattr(self, "_delegate_depth", 0) == 0
-                    and not self.plan and _subagents_on() else []))
+                    and not self.plan and _subagents_on() else []) + (
+                    ["report_blocker"] if name == "report_blocker" and not self.plan
+                    and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" else []))
             except ToolError as e:
                 bad = e
         elif self.plan and name.replace("-", "_") not in PLAN_MCP:
@@ -9217,6 +9326,10 @@ class Agent:
                                  args.get("site", ""))
             elif name == "ask_user":
                 out = self._ask_user(args)
+            elif name == "report_blocker":
+                from meshpool_harness.agent import honesty as CL
+                self._blocker = CL.blocker_text(args)
+                out = "Recorded. Your turn ends here; the user is told plainly what is missing."
             elif name == "use_skill":
                 from meshpool_harness import skills as SK
                 out = SK.instructions(str(args.get("name", "")).lstrip("$"), str(args.get("arguments") or ""))
@@ -9441,6 +9554,20 @@ class Agent:
         fields.update(BR.answers_from(qs, answers))
         return BR.complete(req, args.get("files"), fields)
 
+    def _engine_env(self, child, engine: str) -> dict:
+        """The engine's environment: its usage task, and where the user's own words are (the slides engine checks the
+        brief's figures against them, engines/forge/build.py facts_from_brief)."""
+        env = dict(usage.child_env(child, "engine:" + engine))
+        try:
+            words = "\n".join(str(t).split("\u200b")[0] for t in (getattr(self, "_user_said", None) or []))
+            f = Path(self.dir) / "user_words.txt"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(words, encoding="utf-8")
+            env["MH_USER_WORDS_FILE"] = str(f)
+        except OSError:
+            pass
+        return env
+
     def _office(self, args: dict) -> tuple[str, bool]:
         """Run a one-shot engine (slides, sheets, data) in its own process; files land in the working folder. The
         same runner and report as the Office MCP server (agent/office_jobs.py)."""
@@ -9458,7 +9585,7 @@ class Agent:
         child = usage.start_task(chat=self.id, parent=task, label="office:" + engine)
         jid, reused = OJ.start(engine, args["request"], paths, self.root, scope=self.id,
                                model=self.model or None,   # the user's pick; else the engine resolves MH_MODEL / settings
-                               env_extra=usage.child_env(child, "engine:" + engine),   # one request, one engine run
+                               env_extra=self._engine_env(child, engine),   # one request, one engine run
                                work=Path(self.dir) / "office-jobs")   # the job's files stay in meshpool's own data
         if reused == "refused":
             return OJ.refusal_text(jid, rel_to=self.root), True

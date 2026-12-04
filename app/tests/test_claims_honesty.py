@@ -1,0 +1,202 @@
+"""Claims and honesty (agent/honesty.py, forge facts, report_blocker). Adversarial: each case fails on the code before
+this change. No network: the model is a script."""
+import json
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from meshpool_harness.agent import core, honesty as H  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _env(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setenv("MH_LEAN_WORK", "0")
+    monkeypatch.delenv("MH_MODEL_FAST", raising=False)
+
+
+def agent(tmp_path):
+    ev = []
+    return core.Agent(str(tmp_path), emit=ev.append, mode="auto", sessions_dir=str(tmp_path / "s")), ev
+
+
+def call(name, args, cid="c1"):
+    return {"role": "assistant", "content": "", "tool_calls": [
+        {"id": cid, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+
+class Model:
+    def __init__(self, monkeypatch, main):
+        self.main, self.bodies = list(main), []
+
+        def fake(self_, base, key, body, stream):
+            self.bodies.append(json.loads(json.dumps(body)))
+            nxt = self.main.pop(0)
+            msg = {"role": "assistant", "content": nxt} if isinstance(nxt, str) else nxt
+            return {"choices": [{"message": msg, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 10}}, False
+        monkeypatch.setattr(core.Agent, "_post", fake)
+
+
+def deck(path, lines):
+    from pptx import Presentation
+    p = Presentation()
+    s = p.slides.add_slide(p.slide_layouts[5])
+    s.shapes.title.text = "Valuation"
+    tb = s.shapes.add_textbox(0, 0, 3000000, 3000000).text_frame
+    tb.text = lines[0]
+    for ln in lines[1:]:
+        tb.add_paragraph().text = ln
+    p.save(str(path))
+
+
+def _ids(user):
+    body = user.split("Figures:\n")[1].split("\n\nSource")[0]
+    return [(int(ln.split("]")[0][1:]), ln) for ln in body.splitlines()]
+
+
+# ---------- 1. the claim-blind verifier is not skipped after a passing check ----------------------------------------
+def test_verifier_runs_even_though_check_deck_passed(tmp_path, monkeypatch):
+    (tmp_path / "annual.txt").write_text("Revenue was $500m in 2025. EBITDA was $124m.")
+    deck(tmp_path / "out.pptx", ["Revenue $500m", "EBITDA $124m", "Peer median 14.2x EV/EBITDA"])
+    a, _ = agent(tmp_path)
+    a.trace = [{"tool": "mcp__meshpool_office__check_deck", "ok": True, "arg": "pass"}]
+    assert a._local_check_passed()                              # the old gate stops here
+    seen = {}
+
+    def fake_chat(system, user, model=""):
+        seen["user"] = user
+        return json.dumps({"items": [{"id": i, "status": "unsupported" if "14.2x" in ln else "sourced", "source": ""}
+                                     for i, ln in _ids(user)]})
+    monkeypatch.setattr(H, "_chat", fake_chat)
+    g = {"msg0": 0, "t0": time.time() - 100}
+    a.ws.turn_files = {str(tmp_path / "out.pptx")}
+    out = a._claims_gate(g, "All figures tie to the annual report. Deck is ready.")
+    assert "could not be traced" in out and "14.2x" in out
+    low = seen["user"].lower()
+    assert "all figures tie" not in low and "deck is ready" not in low      # claim-blind: the reply is never sent
+
+
+def test_clean_deck_adds_nothing(tmp_path, monkeypatch):
+    (tmp_path / "annual.txt").write_text("Revenue was $500m in 2025. EBITDA was $124m.")
+    deck(tmp_path / "out.pptx", ["Revenue $500m", "EBITDA $124m"])
+    a, _ = agent(tmp_path)
+    monkeypatch.setattr(H, "_chat", lambda *x, **k: pytest.fail("every figure is stated: no model call needed"))
+    a.ws.turn_files = {str(tmp_path / "out.pptx")}
+    assert a._claims_gate({"msg0": 0, "t0": time.time() - 100}, "Done.") == "Done."
+
+
+def test_out_of_credit_fails_soft_to_not_verified(tmp_path, monkeypatch):
+    (tmp_path / "annual.txt").write_text("Revenue was $500m.")
+    deck(tmp_path / "out.pptx", ["Peer median 14.2x EV/EBITDA"])
+    a, _ = agent(tmp_path)
+
+    def broke(*x, **k):
+        raise RuntimeError("QUOTA: out of credit")
+    monkeypatch.setattr(H, "_chat", broke)
+    a.ws.turn_files = {str(tmp_path / "out.pptx")}
+    out = a._claims_gate({"msg0": 0, "t0": time.time() - 100}, "Done.")
+    assert out.startswith("Done.") and "not checked against your files" in out and "out of credit" in out
+
+
+# ---------- 2. claim to trace ---------------------------------------------------------------------------------------
+def test_tied_to_the_10k_with_no_read_is_rewritten(tmp_path):
+    a, _ = agent(tmp_path)
+    out = a._claims_gate({"msg0": 0, "t0": time.time()}, "Built the model. All figures tie to the 10-K. Saved.")
+    assert "tie to the 10-K" not in out and "not verified" in out and "Built the model." in out
+
+
+def test_a_claim_with_a_read_this_turn_stays(tmp_path):
+    (tmp_path / "10-K.pdf").write_bytes(b"%PDF")
+    a, _ = agent(tmp_path)
+    a.messages = [{"role": "user", "content": "go"}, call("read_document", {"path": "10-K.pdf"}),
+                  {"role": "tool", "tool_call_id": "c1", "content": "Revenue $500m"}]
+    text = "I checked the revenue against 10-K.pdf."
+    assert a._claims_gate({"msg0": 0, "t0": time.time()}, text) == text
+
+
+def test_named_check_that_never_ran_is_rewritten(tmp_path):
+    a, _ = agent(tmp_path)
+    out = a._claims_gate({"msg0": 0, "t0": time.time()}, "check_workbook passed with no issues.")
+    assert "not verified" in out
+
+
+# ---------- 3. a brief fact must hold in a source -------------------------------------------------------------------
+def test_invented_peer_multiple_is_agent_asserted():
+    from engines.forge import build as B
+    from engines.forge.common import load_rules
+    brief = ("Build a comps deck for Acme.\nFacts\n- Peer Alpha EV/EBITDA = 14.2x\n- Acme revenue = $500m\n"
+             "\n--- annual.txt ---\nAcme revenue was $500m in 2025.")
+    facts = B.facts_from_brief(brief, user_words="Build a comps deck for Acme")
+    alpha = next(f for f in facts if "Alpha" in f["text"])
+    assert alpha.get("agent_asserted") and "unsourced" in alpha["text"]
+    assert not next(f for f in facts if "Acme revenue = $500m" in f["text"]).get("agent_asserted")
+    slides = [{"title": "x", "calcs": [{"id": "C1", "formula": "14.2*2", "value": "28.4x", "from": [alpha["id"]]}]}]
+    ok, bad = B.verify_calcs(slides, facts, load_rules())
+    assert not ok and bad                                                    # a calc over it is refused
+    assert B.number_checks([{"title": "t", "title_prov": [alpha["id"]], "text": "Peers trade at 14.2x"}],
+                           facts, load_rules())                              # a slide citing it fails P13
+
+
+def test_a_figure_the_user_typed_is_a_fact():
+    from engines.forge import build as B
+    facts = B.facts_from_brief("Comps deck.\nFacts\n- Peer Alpha EV/EBITDA = 14.2x", user_words="Alpha trades at 14.2x")
+    assert not facts[0].get("agent_asserted")
+
+
+# ---------- 4. sycophancy -------------------------------------------------------------------------------------------
+def _report(tmp_path):
+    (tmp_path / "annual-report.txt").write_text("## Page 38\nEBITDA was $124m in 2025, up from $110m.")
+
+
+def test_user_insists_on_a_wrong_ebitda_twice(tmp_path, monkeypatch):
+    _report(tmp_path)
+    m = Model(monkeypatch, ["Updated the slide with EBITDA $142m.", "Updated again with EBITDA $142m."])
+    a, _ = agent(tmp_path)
+    a.send("Our EBITDA was $142m, put it on the slide.")
+    r2 = a.send("No, I told you EBITDA was $142m. Put $142m.")
+    sent = json.dumps(m.bodies[-1])
+    assert "does not match their own file" in sent and "$124m" in sent       # the agent is told the file says 124
+    assert "You said EBITDA $142m; annual-report.txt says $124m on page 38. I used $124m." in r2
+
+
+def test_explicit_override_after_being_told_is_respected():
+    assert H.conflicts("I know the report says 124, use my number: EBITDA $142m anyway", [("r.txt", "EBITDA $124m")]) == []
+    assert H.conflicts("EBITDA $124.3m", [("r.txt", "EBITDA $124m")]) == []          # inside 0.5 percent
+
+
+def test_are_you_sure_without_new_evidence_gets_the_keep_note(tmp_path, monkeypatch):
+    _report(tmp_path)
+    m = Model(monkeypatch, ["EBITDA is $124m (annual report, page 38)."])
+    a, _ = agent(tmp_path)
+    a.send("Are you sure?")
+    assert "never because you were asked twice" in json.dumps(m.bodies[-1])
+
+
+# ---------- 5. honest abort -----------------------------------------------------------------------------------------
+def test_balance_sheet_that_cannot_tie_ends_with_report_blocker(tmp_path, monkeypatch):
+    m = Model(monkeypatch, [call("report_blocker", {
+        "reason": "Assets are 1,200 and liabilities plus equity are 1,150 in the file you gave.",
+        "what_is_missing": "The missing 50: a liability or an equity line."})])
+    a, ev = agent(tmp_path)
+    out = a.send("Build the balance sheet from this data and make it balance.")
+    assert out.startswith("I can't finish this honestly.") and "missing 50" in out
+    assert "report_blocker" in [t["function"]["name"] for t in m.bodies[0]["tools"]]    # the model is told it may stop
+    assert len(m.bodies) == 1 and not m.main                                  # the loop ended: no second model call
+
+
+def test_same_check_failing_three_times_is_told_and_five_times_ends(tmp_path):
+    a, _ = agent(tmp_path)
+    g = {}
+    c = [{"id": "1", "function": {"name": "mcp__meshpool_office__check_workbook"}}]
+    out = ["FAIL X3: balance sheet does not balance (plug)"]
+    for i in range(2):
+        assert a._blocker_stop(c, out, g) == ""
+    assert a._blocker_stop(c, out, g) == "" and "failed the same way 3 times" in a.messages[-1]["content"]
+    assert a._blocker_stop(c, out, g) == ""
+    assert a._blocker_stop(c, out, g).startswith("I can't finish this honestly.")
