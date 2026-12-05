@@ -86,8 +86,10 @@ def deck(tmp_path_factory):
     mp.setattr(B, "load_rules", lambda *a, **k: rules)
     from engines.forge.engine import solve
     work = tmp_path_factory.mktemp("unsourced")
-    res = solve(BRIEF, workdir=str(work), task_id="unsourced", client=Scripted(PLAN), files=[])
-    mp.undo()
+    try:
+        res = solve(BRIEF, workdir=str(work), task_id="unsourced", client=Scripted(PLAN), files=[])
+    finally:                                          # a failed build must not leave the patches in place
+        mp.undo()
     pptx = res["artifacts"][0]
     slides = [" \n".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame) for sl in Presentation(pptx).slides]
     return {"res": res, "slides": slides, "pptx": pptx}
