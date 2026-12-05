@@ -9,6 +9,9 @@ Live (through meshpool_harness.offline.require(), so nothing is sent when the in
     TreasuryLive        U.S. Treasury daily par yield curve, 10-year
     DamodaranERPLive    Damodaran's monthly implied equity risk premium
     CBELive             Central Bank of Egypt fixed-coupon treasury bond auction results (accepted weighted yield)
+    UAETBondsLive       UAE Ministry of Finance T-Bond / T-Sukuk auction releases (yield to maturity per tranche)
+Snapshot: PegSnapshot (data/pegs.json), the dollar pegs that make today's US rate the local rate where no local
+yield can be read (Saudi Arabia: NDMC releases carry no yields).
 
     default_fetchers(live=True)     # the set build_dcf uses; live=False for offline runs and tests
 """
@@ -354,6 +357,188 @@ class CBELive:
                      f"the {best['date']} auction", page=f"{best['tenor']:g}-year")]
 
 
+# ---- UAE: Ministry of Finance T-Bond / T-Sukuk auctions -----------------------------------------------------------
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov",
+                                       "dec"), 1)}
+_PCT = r"(\d{1,2}\.\d{1,3})\s*(?:%|per\s?cent)"
+_MAT = r"matur\w*\s+(?:in\s+)?(?:the\s+)?\(?([A-Za-z]{3,9})\.?\s+(20\d\d)"
+YTM_FWD = re.compile(r"(?i)" + _PCT + r"[^%]{0,90}?" + _MAT)
+YTM_REV = re.compile(r"(?i)" + _MAT + r"[^%]{0,60}?" + _PCT)
+UAE_QUERIES = (("UAE Treasury Sukuk Bonds auction yield to maturity", "wam.ae"),
+               ("Treasury Bonds auction yield to maturity", "mof.gov.ae"),
+               ("UAE Ministry of Finance Treasury Bonds auction yield to maturity percent", ""))
+UAE_OFFICIAL = ("mof.gov.ae", "wam.ae")
+
+
+def _month(name: str) -> int:
+    return _MONTHS.get((name or "").lower()[:3], 0)
+
+
+def parse_auction_yields(text: str) -> list:
+    """[{yield, maturity (date)}] from an auction release: '4.95 percent for the tranche maturing in October 2029',
+    'Treasury Bonds: 5.05 per cent, maturing in January 2031', 'maturing in May 2027 ... 4.32%'."""
+    t = re.sub(r"\s+", " ", text or "")
+    out, seen = [], set()
+    for m in YTM_FWD.finditer(t):
+        out.append((float(m.group(1)), m.group(2), m.group(3)))
+    if not out:                                    # 'maturing in May 2027 ... 4.32%' only when the usual order is absent
+        for m in YTM_REV.finditer(t):
+            out.append((float(m.group(3)), m.group(1), m.group(2)))
+    res = []
+    for y, mon, yr in out:
+        mo = _month(mon)
+        if not mo or not 0.5 <= y <= 40:
+            continue
+        key = (round(y, 3), mo, int(yr))
+        if key in seen:
+            continue
+        seen.add(key)
+        res.append({"yield": round(y / 100, 6), "maturity": dt.date(int(yr), mo, 15)})
+    return res
+
+
+_DATE_PATTERNS = ((r"(20\d\d)-(\d\d)-(\d\d)", "ymd"), (r"(\d{1,2})/(\d{1,2})/(20\d\d)", "dmy"),
+                  (r"([A-Z][a-z]{2,8})\.? (\d{1,2}),? (20\d\d)", "mdy"), (r"(\d{1,2}) ([A-Z][a-z]{2,8}) (20\d\d)", "dMy"))
+
+
+def page_date(text: str, meta: str = "") -> str:
+    """The date a page states (its metadata first, then the first date in the text), ISO; '' when none."""
+    for src in (meta or "", (text or "")[:6000]):
+        for pat, kind in _DATE_PATTERNS:
+            m = re.search(pat, src)
+            if not m:
+                continue
+            try:
+                g = m.groups()
+                if kind == "ymd":
+                    d = dt.date(int(g[0]), int(g[1]), int(g[2]))
+                elif kind == "dmy":
+                    d = dt.date(int(g[2]), int(g[1]), int(g[0]))
+                elif kind == "mdy":
+                    d = dt.date(int(g[2]), _month(g[0]), int(g[1]))
+                else:
+                    d = dt.date(int(g[2]), _month(g[1]), int(g[0]))
+                return d.isoformat()
+            except ValueError:
+                continue
+    return ""
+
+
+def _search_pages(queries, official, limit: int = 6) -> list:
+    """[(url, text, date)] for the best results of the queries: official pages rendered when their text is filled in
+    by script. Pages the registry blocks are never read."""
+    from meshpool_harness import web
+    from . import registry as _reg
+    reg = _reg.load()
+    urls = []
+    for q, site in queries:
+        try:
+            for r in web.search(q, n=8, site=site):
+                u = r.get("url") or ""
+                if u and u not in urls and not reg.is_blocked(u):
+                    urls.append(u)
+        except Exception:  # noqa: BLE001 - the next query
+            continue
+        if len(urls) >= limit * 2:
+            break
+    pages = []
+    for u in urls[: limit * 2]:
+        text, meta = "", ""
+        try:
+            d = web.fetch(u)
+            text, meta = d.get("text") or "", d.get("date") or ""
+        except Exception:  # noqa: BLE001
+            pass
+        if not parse_auction_yields(text) and any(u.split("/")[2].endswith(o) for o in official):
+            try:
+                text = rendered(u)
+            except Unavailable:
+                pass
+        if parse_auction_yields(text):
+            pages.append((u, text, meta))
+        if len(pages) >= limit:
+            break
+    return pages
+
+
+class UAETBondsLive:
+    """The longest dirham government bond in the latest Ministry of Finance auction (yield to maturity). Official
+    pages (mof.gov.ae, wam.ae) are the source; a press report of the same release is rated and kept only when it
+    names the ministry, so it can corroborate or stand in at lower confidence."""
+    source_ids = ("uae_mof_tbonds",)
+
+    def __init__(self, pages: list | None = None):
+        self.pages = pages                         # [(url, text, date)] for tests
+
+    def fetch(self, req) -> list:
+        if req.input_key != "risk_free_local":
+            return []
+        from . import registry as _reg
+        if _reg.country_code(req.company.country) != "AE":
+            return []
+        reg = _reg.load()
+        if self.pages is not None:
+            pages = self.pages
+        else:                                      # the latest months first, so the newest release is found
+            t = dt.date.today()
+            months = [(t.replace(day=1) - dt.timedelta(days=31 * i)) for i in range(3)]
+            recent = tuple((f"Treasury Sukuk Bonds auction {m.strftime('%B %Y')} yield to maturity", "")
+                           for m in months)
+            pages = _search_pages(recent + UAE_QUERIES, UAE_OFFICIAL, limit=8)
+        cands = []
+        for url, text, meta in pages:
+            host = _reg._host(url)
+            official = any(host == o or host.endswith("." + o) for o in UAE_OFFICIAL)
+            r = None if official else reg.rate(url, text=text)
+            if r is not None and not r.can_set:
+                continue
+            d = page_date(text, meta)
+            if not d:
+                continue
+            for y in parse_auction_yields(text):
+                tenor = (y["maturity"] - dt.date.fromisoformat(d)).days / 365.25
+                if tenor >= 0.5:
+                    cands.append((d, tenor, y, url, official))
+        if not cands:
+            raise Unavailable("no UAE treasury auction release with yields to maturity was found")
+        latest = max(c[0] for c in cands)
+        recent = [c for c in cands if (dt.date.fromisoformat(latest) - dt.date.fromisoformat(c[0])).days <= 10]
+        top = max(c[1] for c in recent)
+        figs, hosts = [], set()
+        for d, tenor, y, url, official in sorted(recent, key=lambda c: not c[4]):
+            if abs(tenor - top) > 0.3 or _reg._host(url) in hosts:
+                continue
+            hosts.add(_reg._host(url))
+            mat = y["maturity"].strftime("%B %Y")
+            figs.append(Figure(value=y["yield"], unit="pct",
+                               source=SourceRef("uae_mof_tbonds" if official else "unlisted", url=url, as_of=d,
+                                                page=f"tranche maturing {mat}",
+                                                publisher="UAE Ministry of Finance" if official else _reg._host(url)),
+                               confidence=Confidence.HIGH if official else Confidence.LOW,
+                               retrieved=dt.date.today().isoformat(),
+                               note=f"AED government bond, {tenor:.1f}-year (maturing {mat}), yield to maturity at the "
+                                    f"auction released {d}" + ("" if official else ", as reported by the press")))
+        return figs
+
+
+class PegSnapshot:
+    """Fixed dollar pegs (data/pegs.json), each from its central bank."""
+    source_ids = ("currency_pegs",)
+
+    def fetch(self, req) -> list:
+        if req.input_key != "currency_peg":
+            return []
+        from .registry import country_code
+        d = _json("pegs.json")
+        row = d["rows"].get(country_code(req.params.get("country") or req.company.country))
+        if not row:
+            return []
+        return [Figure(value=row["per_usd"], unit="ratio",
+                       source=SourceRef("currency_pegs", url=row["url"], as_of=d["as_of"], publisher=row["publisher"]),
+                       confidence=Confidence.HIGH, retrieved=dt.date.today().isoformat(),
+                       note=f"{row['currency']} fixed at {row['per_usd']:g} per US dollar since {row['since']}")]
+
+
 def default_fetchers(live: bool = True) -> list:
-    snaps = [DamodaranSnapshot(), IMFSnapshot(), TreasurySnapshot(), EgyptRules()]
-    return ([TreasuryLive(), DamodaranERPLive(), CBELive()] if live else []) + snaps
+    snaps = [DamodaranSnapshot(), IMFSnapshot(), TreasurySnapshot(), EgyptRules(), PegSnapshot()]
+    return ([TreasuryLive(), DamodaranERPLive(), CBELive(), UAETBondsLive()] if live else []) + snaps

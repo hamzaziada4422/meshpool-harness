@@ -98,7 +98,7 @@ class Registry:
                 max_confidence=Confidence(s.get("max_confidence", "high")), notes=s.get("notes", ""))
         self.inputs: dict[str, InputRule] = {}
         for key, r in (data.get("inputs") or {}).items():
-            regions = {code.upper(): {k: tuple(v or ()) for k, v in (o or {}).items()}
+            regions = {code.upper(): {k: (int(v) if k == "max_age_days" else tuple(v or ())) for k, v in (o or {}).items()}
                        for code, o in (r.get("regions") or {}).items()}
             self.inputs[key] = InputRule(key=key, unit=r.get("unit", "pct"), max_age_days=r.get("max_age_days"),
                                          primary=tuple(r.get("primary") or ()),
@@ -149,11 +149,27 @@ class Registry:
             return UrlVerdict("trusted", best.id, best.tier, h)
         return UrlVerdict("unlisted", tier=3, host=h)
 
+    def rate(self, url: str, text: str = "", issuer_domains=()):
+        """A rating for a page the registry does not list (rating.py): who publishes it, whether it is primary, dated
+        and safe. A listed source keeps its registry tier; this is for everything else."""
+        from . import rating as _R
+        return _R.rate(url, text=text, issuer_domains=issuer_domains, blocked=self.blocked,
+                       cross_check=self.cross_check)
+
     def is_blocked(self, url: str) -> bool:
         return self.classify(url).status == "blocked"
 
     # ---- grading
-    def grade(self, fig: Figure, key: str, today: _dt.date, corroborated: bool = False) -> tuple:
+    def max_age(self, key: str, country: str = ""):
+        """The freshness rule for an input, with the country's override (a monthly auction market needs a longer
+        window than a weekly one)."""
+        r = self.inputs.get(key)
+        if r is None:
+            return None
+        return r.regions.get(country_code(country), {}).get("max_age_days", r.max_age_days)
+
+    def grade(self, fig: Figure, key: str, today: _dt.date, corroborated: bool = False, rating=None,
+              country: str = "") -> tuple:
         """(Confidence, [Flag]) for a figure used as input `key`. Starts from the source's tier, drops a level when
         stale, rises a level when an independent source corroborates it, and is capped by the source's
         max_confidence. A blocked URL is a BLOCK flag and confidence NONE."""
@@ -180,7 +196,8 @@ class Registry:
                                   f"the URL is on {verdict.host}, which is not a domain of {src.name}.", key))
             if key in self.inputs:
                 prim, alt = self.order(key)
-                allowed = set(prim + alt) | {i for o in self.inputs[key].regions.values() for v in o.values() for i in v}
+                allowed = set(prim + alt) | {i for o in self.inputs[key].regions.values() for k, v in o.items()
+                                             if k != "max_age_days" for i in v}
                 if sid not in allowed and sid not in RESERVED_SOURCES:
                     flags.append(Flag("source_not_listed_for_input", Severity.INFO,
                                       f"{src.name} is not listed for {key}; confidence is capped at medium.", key))
@@ -189,6 +206,18 @@ class Registry:
             tier = 1
         elif sid == "derived":
             tier = max([i.source.tier or 2 for i in fig.inputs] or [2])
+        elif sid == "unlisted" and verdict and verdict.status == "trusted":
+            tier, cap = verdict.tier, self.sources[verdict.source_id].max_confidence   # a listed domain after all
+        elif fig.source.url and verdict and verdict.status == "unlisted" and sid not in ("convention",):
+            r = rating or self.rate(fig.source.url)  # a page the registry has never seen: rate it on its merits
+            tier, cap = r.tier, r.max_confidence
+            if not r.can_set:
+                tier, cap = 3, min(cap, Confidence.LOW, key=lambda c: c.rank)
+            flags.append(Flag("unlisted_source", Severity.INFO if r.can_set else Severity.REVIEW,
+                              "Not in the registry; rated " + r.summary() + ".", key))
+            if corroborated and r.can_set:
+                from . import rating as _R
+                cap = _R.lift(cap, cap)
         else:                                        # 'unlisted', 'convention', or an id not in the file
             tier = 3
         if verdict and verdict.status == "cross_check":
@@ -198,13 +227,14 @@ class Registry:
         level = _LEVELS.index(Confidence(start.get(tier, "low")))
         rule = self.inputs.get(key)
         age = fig.age_days(today)
-        if rule and rule.max_age_days is not None:
+        max_age = self.max_age(key, country)
+        if rule and max_age is not None:
             if age is None and sid not in ("user", "convention"):
                 flags.append(Flag("undated", Severity.REVIEW, f"the figure for {key} has no as-of date.", key))
                 level -= int(self.rules.get("stale_drops", 1))
-            elif age is not None and age > rule.max_age_days:
+            elif age is not None and age > max_age:
                 flags.append(Flag("stale", Severity.REVIEW,
-                                  f"the figure for {key} is {age} days old; the freshness rule is {rule.max_age_days} days.",
+                                  f"the figure for {key} is {age} days old; the freshness rule is {max_age} days.",
                                   key))
                 level -= int(self.rules.get("stale_drops", 1))
         if age is not None and age < -1:
@@ -214,11 +244,18 @@ class Registry:
         level = max(1, min(level, _LEVELS.index(cap)))
         return _LEVELS[level], flags
 
-    def admit(self, fig: Figure, key: str, today: _dt.date, corroborated: bool = False) -> tuple:
+    def admit(self, fig: Figure, key: str, today: _dt.date, corroborated: bool = False, rating=None,
+              country: str = "") -> tuple:
         """(the figure with its tier and confidence filled in, flags). The engine calls this on every fetched figure."""
-        conf, flags = self.grade(fig, key, today, corroborated)
-        tier = self.sources[fig.source.source_id].tier if fig.source.source_id in self.sources else (
-            1 if fig.source.source_id in ("statements", "user") else 3)
+        conf, flags = self.grade(fig, key, today, corroborated, rating, country)
+        sid = fig.source.source_id
+        tier = self.sources[sid].tier if sid in self.sources else (1 if sid in ("statements", "user") else 3)
+        if sid == "unlisted" and fig.source.url and self.classify(fig.source.url).status == "trusted":
+            tier = self.classify(fig.source.url).tier
+        if sid not in self.sources and sid not in ("statements", "user", "convention") and fig.source.url and \
+                self.classify(fig.source.url).status == "unlisted":
+            r = rating or self.rate(fig.source.url)
+            tier = r.tier if r.can_set else 3
         return replace(fig, confidence=conf, source=replace(fig.source, tier=tier)), flags
 
     def corroborates(self, a: Figure, b: Figure) -> bool:
@@ -238,7 +275,8 @@ class Registry:
         """Problems in the registry file as plain sentences; [] when it is consistent."""
         out = []
         for key, r in self.inputs.items():
-            ids = list(r.primary) + list(r.alternates) + [i for o in r.regions.values() for v in o.values() for i in v]
+            ids = list(r.primary) + list(r.alternates) + [i for o in r.regions.values() for k, v in o.items()
+                                                          if k != "max_age_days" for i in v]
             for i in ids:
                 if i not in self.sources:
                     out.append(f"input {key} names source {i!r}, which is not defined under sources")

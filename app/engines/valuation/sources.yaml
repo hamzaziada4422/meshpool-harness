@@ -20,7 +20,7 @@
 # reference academic dataset); 2 = reliable alternate (a reputable publisher of the same data, or a documented method);
 # 3 = unlisted (any URL not on this file: low confidence, never enough alone for a key figure).
 
-version: "2026-12-05.1"
+version: "2026-12-05.2"
 updated: 2026-12-05
 
 confidence_rules:
@@ -220,13 +220,39 @@ sources:
     regions: [SA]
     notes: No public government sukuk yield curve was found on SAMA's site (checked 2026-12-05); try NDMC, then the method.
   ndmc_saudi:
-    name: National Debt Management Center (Saudi government sukuk issuance and yields)
+    name: National Debt Management Center (Saudi government sukuk issuance)
     publisher: NDMC, Saudi Arabia
     url: https://www.ndmc.gov.sa/
     kind: rates
     tier: 1
     domains: [ndmc.gov.sa]
     regions: [SA]
+    notes: >-
+      Monthly issuance releases give tranche sizes and maturities but no yields (checked 2026-12-05), and the exchange's
+      sukuk pages refuse automated reads, so the riyal rate comes from the dollar peg (currency_pegs) until a yield source
+      is found.
+  uae_mof_tbonds:
+    name: UAE Ministry of Finance, Treasury Bond and Treasury Sukuk auction results (yield to maturity per tranche)
+    publisher: UAE Ministry of Finance (released through WAM, the official news agency)
+    url: https://mof.gov.ae/
+    kind: rates
+    tier: 1
+    domains: [mof.gov.ae, wam.ae]
+    regions: [AE]
+    cadence: monthly auctions
+    notes: >-
+      Dirham T-Bonds and T-Sukuk out to about 2031 (2026). The release states the yield to maturity of each tranche. The
+      pages are filled in by script, so the fetcher renders them; a press report of the same release that names the
+      ministry is rated (rating.py) and may stand in at lower confidence.
+  currency_pegs:
+    name: Dollar pegs stated by the central banks (SAR, AED, QAR, BHD, OMR, JOD)
+    publisher: The issuing central banks
+    url: https://www.sama.gov.sa/
+    kind: policy
+    tier: 1
+    domains: []
+    regions: [SA, AE, QA, BH, OM, JO]
+    notes: data/pegs.json. A fixed peg makes today's dollar rate the local rate when no local yield can be read.
   gastat:
     name: General Authority for Statistics, Saudi Arabia (CPI, GDP)
     publisher: GASTAT
@@ -553,12 +579,20 @@ inputs:
     regions:
       EG: {primary: [cbe, mof_egypt], alternates: [method_local_rf]}
       SA: {primary: [ndmc_saudi, sama], alternates: [method_local_rf]}
-      AE: {primary: [cbuae], alternates: [method_local_rf]}
+      AE: {primary: [uae_mof_tbonds, cbuae], alternates: [method_local_rf], max_age_days: 45}
       US: {primary: [us_treasury_par_curve], alternates: [fred]}
     rule: >-
       Policy (owner, 2026-12-05): today's rate in every country. Take the latest yield on the longest fixed-coupon local
-      government bond and subtract the sovereign default spread when the sovereign is not AAA (Damodaran). Only when no
-      local yield can be read, carry the US rate over with the IMF inflation differential, and flag it.
+      government bond and subtract the sovereign default spread when the sovereign is not AAA (Damodaran). When no local
+      yield can be read and the currency has a fixed dollar peg (currency_peg), today's US 10-year yield is the local rate.
+      Otherwise carry the US rate over with the IMF inflation differential, and flag it. Freshness: 14 days (weekly
+      auctions); 45 days where auctions are monthly (UAE).
+  currency_peg:
+    unit: ratio
+    max_age_days: 3650
+    primary: [currency_pegs]
+    alternates: []
+    rule: The fixed exchange rate against the dollar and the year it was set, from the central bank.
   inflation:
     unit: pct
     max_age_days: 240

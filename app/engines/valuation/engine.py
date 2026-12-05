@@ -144,7 +144,7 @@ class ResearchEngine:
                 if figs:
                     break
             for fig in figs:
-                adm, flags = self.registry.admit(fig, input_key, self.today)
+                adm, flags = self.registry.admit(fig, input_key, self.today, country=company.country)
                 if any(fl.severity == Severity.BLOCK for fl in flags):
                     self.rejected.append((fig, flags))
                     continue
@@ -155,7 +155,7 @@ class ResearchEngine:
         for i, (fig, flags) in enumerate(got):
             corr = any(self.registry.corroborates(fig, other) for j, (other, _) in enumerate(got) if j != i)
             if corr:
-                fig, flags = self.registry.admit(fig, input_key, self.today, corroborated=True)
+                fig, flags = self.registry.admit(fig, input_key, self.today, corroborated=True, country=company.country)
             out.append(_with_flags(fig, flags))
         return out
 

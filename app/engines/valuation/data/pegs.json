@@ -1,0 +1,12 @@
+{
+  "as_of": "2026-12-05",
+  "note": "Fixed dollar pegs as stated by each central bank. Kuwait (basket) and Egypt (floating) are not pegged.",
+  "rows": {
+    "SA": {"currency": "SAR", "per_usd": 3.75, "since": 1986, "publisher": "Saudi Central Bank (SAMA)", "url": "https://www.sama.gov.sa/"},
+    "AE": {"currency": "AED", "per_usd": 3.6725, "since": 1997, "publisher": "Central Bank of the UAE", "url": "https://www.centralbank.ae/"},
+    "QA": {"currency": "QAR", "per_usd": 3.64, "since": 2001, "publisher": "Qatar Central Bank", "url": "https://www.qcb.gov.qa/"},
+    "BH": {"currency": "BHD", "per_usd": 0.376, "since": 2001, "publisher": "Central Bank of Bahrain", "url": "https://www.cbb.gov.bh/"},
+    "OM": {"currency": "OMR", "per_usd": 0.3845, "since": 1986, "publisher": "Central Bank of Oman", "url": "https://cbo.gov.om/"},
+    "JO": {"currency": "JOD", "per_usd": 0.709, "since": 1995, "publisher": "Central Bank of Jordan", "url": "https://www.cbj.gov.jo/"}
+  }
+}

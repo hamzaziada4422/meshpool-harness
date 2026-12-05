@@ -187,7 +187,8 @@ def risk_free(ctx: Context):
                f"Risk-free rate in {cur}, today's rate by policy: the latest yield on the longest fixed-coupon "
                f"government bond ({_pc(y.value)}, {y.note.split(',')[1].strip() if ',' in y.note else y.source.source_id}) "
                f"less the sovereign default spread ({_pc(spread.value)}, Damodaran), so default risk is not counted "
-               "twice when the country risk premium is added to the cost of equity.", [fig, y, spread])
+               "twice when the country risk premium is added to the cost of equity.",
+               [fig, y, spread] + [o for o in loc[1:3] if o.source.url != y.source.url])   # corroborating readings
         infl = ctx.fetch("inflation", country=mc)
         if infl and v - infl[0].value > 0.06:
             a.flag("rate_inflation_gap", Severity.INFO,
@@ -200,8 +201,20 @@ def risk_free(ctx: Context):
                                                  f"{y.source.page}; a 10-year yield would match long cash flows "
                                                  "better.")
         return a
-    # today's local yield could not be read: the US rate carried over with long-run inflation, flagged
+    # no local yield, but the currency is fixed to the dollar: today's US rate is today's local rate
     us = ctx.fetch("risk_free_usd")
+    peg = ctx.fetch("currency_peg", country=mc)
+    if us and peg:
+        a = _A("risk_free", us[0].value, "pct", "usd_peg",
+               f"Risk-free rate in {cur}, today's rate by policy: the 10-year US Treasury yield ({_pc(us[0].value)} on "
+               f"{us[0].source.as_of}). {peg[0].note} ({peg[0].source.publisher}), so today's dollar rate is the local "
+               "rate; the risk that the peg or the sovereign fails is in the country risk premium, not here.",
+               [us[0], peg[0]])
+        a.flag("pegged_currency", Severity.INFO,
+               f"No {cur} government bond yield could be read today, so the rate comes from the dollar peg. A local "
+               "government yield, when one is published, would replace it.")
+        return a
+    # today's local yield could not be read: the US rate carried over with long-run inflation, flagged
     inf_l = ctx.fetch("inflation", country=mc)
     inf_u = ctx.fetch("inflation", country="US")
     if not (us and inf_l and inf_u):
