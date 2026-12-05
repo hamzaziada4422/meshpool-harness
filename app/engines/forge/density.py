@@ -394,8 +394,8 @@ def _word_budget(s: dict, mode: str, arch: str, notes: _Notes) -> None:
                 out.append((parent, key, trim))
         elif isinstance(v, dict):
             for k, x in v.items():
-                if k not in SKIP:
-                    slots_of(x, v, k, trim and k not in KEEP, out)
+                if k not in SKIP and not str(k).startswith("_") and k != "alternatives":   # _qa, _viz: never on
+                    slots_of(x, v, k, trim and k not in KEEP, out)                        # the page, never counted
         elif isinstance(v, list):
             for i, x in enumerate(v):
                 slots_of(x, v, i, trim, out)

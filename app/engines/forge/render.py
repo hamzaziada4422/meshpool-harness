@@ -2372,6 +2372,50 @@ def uncurrency(v):
     return v
 
 
+def _top_stats(s: dict) -> None:
+    """A top-level "stats" block (some writers add one to any slide) is drawn by no archetype, and its words still
+    counted against the page's word budget, so real bullets were cut for figures nobody saw. It becomes a stats part on
+    a grid with room, the metrics row of a summary or cover without one, else lines in the notes."""
+    st = s.pop("stats")
+    items = st.get("items") if isinstance(st, dict) else st
+    items = [i for i in items or [] if isinstance(i, dict) and str(i.get("value") or "").strip()]
+    if not items:
+        return
+    a = s.get("archetype")
+    if a == "grid" and isinstance(s.get("parts"), list) and len(s["parts"]) < 4:
+        s["parts"].append({"type": "stats", "items": items})
+    elif a in ("executive_summary", "cover") and not s.get("metrics"):
+        s["metrics"] = items
+    else:
+        _cut_note(s, [f"{i.get('value')}: {i.get('label') or ''}".strip(": ") for i in items])
+
+
+def _grid_strays(s: dict) -> None:
+    """A grid slide draws its parts only. Bullets and a takeaway the writer put beside the parts were dropped from the
+    page without a word (live bank deck, slide 7: three bullets and the so-what): they become a text part and a
+    callout part while the grid has room (four parts), else they go to the notes."""
+    parts = s["parts"]
+    room = lambda: len(parts) < 4                           # noqa: E731
+    bl = s.pop("bullets", None)
+    if isinstance(bl, list) and bl:
+        txt = next((p for p in parts if isinstance(p, dict) and p.get("type") == "text"), None)
+        if txt is not None:
+            txt["bullets"] = list(txt.get("bullets") or []) + bl
+        elif room():
+            ids = list(dict.fromkeys(i for b in bl if isinstance(b, dict) for i in b.get("prov") or []))
+            parts.append({"type": "text", "bullets": bl, **({"prov": ids} if ids else {})})
+        else:
+            _cut_note(s, [b.get("text", "") if isinstance(b, dict) else str(b) for b in bl])
+    tk = s.pop("takeaway", None)
+    t = tk.get("text") if isinstance(tk, dict) else tk
+    if isinstance(t, str) and t.strip():
+        if any(isinstance(p, dict) and p.get("type") == "callout" for p in parts) or not room():
+            _cut_note(s, [t])
+        else:
+            parts.append({"type": "callout", "text": t,
+                          **({"prov": tk["prov"]} if isinstance(tk, dict) and tk.get("prov") else {})})
+
+
 def _echoes(desc: str, cat: str, val) -> bool:
     """A descriptor that only restates its bar: its category and/or its plotted value, nothing else ("2021: $41B")."""
     t = re.sub(r"\*\*", "", str(desc or "")).strip()
@@ -2941,6 +2985,10 @@ def normalize(s: dict) -> dict:
                           for f in s["footnotes"]]
     if gaps:
         NT.qa(s, "Not available in the sources, left out of the text: " + "; ".join(g for g in gaps if g))
+    if "stats" in s:
+        _top_stats(s)                                      # no archetype draws a top-level "stats": it vanished
+    if s.get("archetype") == "grid" and isinstance(s.get("parts"), list):
+        _grid_strays(s)                                    # a grid draws only its parts: the rest would vanish
     for k in ("title", "title_right"):                       # no "…" continuation: reviewers read it as cut off
         if isinstance(s.get(k), str):
             s[k] = re.sub(r"^\s*(?:\.\.\.|…)\s*", "", re.sub(r"\s*(?:\.\.\.|…)\s*$", "", s[k]))

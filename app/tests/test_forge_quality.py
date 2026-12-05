@@ -543,3 +543,30 @@ def test_descriptors_that_only_restate_their_bars_are_not_drawn():
     assert _echoes("2021: $41B", "2021", 41) and _echoes("$64B", "2025", 64)
     assert not _echoes("10.2x listed-peer median", "Trading comparables", 1050)
     assert not _echoes("+12%", "2025", 64) and not _echoes("2025: $70B", "2025", 64)
+
+
+def test_internal_keys_never_cost_a_slide_its_bullets():
+    from engines.forge import density as D
+    bl = [{"text": f"Point {i} is a complete short sentence of evidence"} for i in range(3)]
+    s = normalize({"archetype": "table_focus", "title": "T", "table": {"columns": ["A", "B"], "rows": [["x", "1"]]},
+                   "bullets": bl, "_qa": ["[P13] " + "word " * 120]})
+    assert len(D.condense(s, "balanced")["bullets"]) == 3
+
+
+def test_a_stray_stats_block_is_drawn_or_noted_never_lost():
+    st = {"items": [{"value": "$0.14", "label": "Dividend per share"}]}
+    s = normalize({"archetype": "table_focus", "title": "T", "table": {"columns": ["A"], "rows": [["x"]]}, "stats": st})
+    assert "stats" not in s and "$0.14" in s.get("notes", "")
+    g = normalize({"archetype": "grid", "title": "T", "parts": [{"type": "text", "bullets": ["a"]}], "stats": st})
+    assert g["parts"][-1]["type"] == "stats"
+    e = normalize({"archetype": "executive_summary", "title": "T", "points": [{"lead": "x"}], "stats": st})
+    assert e["metrics"][0]["value"] == "$0.14"
+
+
+def test_a_grid_draws_the_bullets_and_takeaway_written_beside_its_parts():
+    g = normalize({"archetype": "grid", "title": "T", "parts": [{"type": "chart", "chart": {"kind": "bar"}}],
+                   "bullets": [{"text": "New mandates add $14M", "prov": ["F9"]}],
+                   "takeaway": {"text": "The plan lifts EBITDA by $15M", "prov": ["F9"]}})
+    kinds = [p["type"] for p in g["parts"]]
+    assert kinds == ["chart", "text", "callout"] and "bullets" not in g and "takeaway" not in g
+    assert g["parts"][1]["prov"] == ["F9"] and g["parts"][2]["text"].startswith("The plan")
