@@ -687,8 +687,22 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if _analyst_on():                                    # judgement on this business and this ask, on top of the evidence
         from engines.valuation import analyst as AN
         from engines.valuation import rules as RU
+        import copy as _copy
+        before = (_copy.deepcopy(aset.assumptions), forecast_years)
         dec = AN.apply(aset, AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client), forecast_years)
         forecast_years = dec["years"]
+        pv = _preview(aset, fin, names, A, assumptions, forecast_years, mkt)
+        if dec["applied"] and (pv["terminal_fcf_m"] <= 0 or pv["enterprise_value_m"] <= 0):
+            # a going concern whose cash flow never turns positive is not a credible forecast: back to the baseline
+            seen = aset.checks.get("analyst", {})
+            aset.assumptions, forecast_years = before
+            for k in ("revenue_growth", "ebitda_margin", "capex_pct_revenue", "nwc_pct_revenue"):
+                if aset.get(k) is not None:
+                    aset[k].flag("analyst_reverted", RU.Severity.REVIEW if hasattr(RU, "Severity") else "review",
+                                 "The analyst's forecast left the last year's free cash flow at or below zero "
+                                 f"({pv['terminal_fcf_m']:,.0f} m), so the baseline was kept; the analyst's view: "
+                                 f"{seen.get('headline', '')}")
+            aset.checks["analyst"] = dict(seen, reverted=True, applied=[])
         if getattr(aset, "_yardsticks", None) is not None:
             RU.recheck(aset, aset._yardsticks)
     if _review_on():                                     # held to the references: the user's, then the model library
@@ -931,6 +945,7 @@ def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
         p.shares = mkt[0].shares_m
     ev = MC.ev_of(p)
     out = {"wacc": round(p.wacc, 4), "terminal_growth": round(p.gt, 4), "enterprise_value_m": round(ev, 1),
+           "terminal_fcf_m": round(MC._fcf(p, p.g, p.m, p.n), 1),
            "terminal_value_share_of_ev": round(MC.tv_share_of(p), 3),
            "implied_exit_ev_ebitda": round(MC.implied_exit_multiple(p) or 0, 2)}
     if p.shares_read or mkt[0].shares_m:

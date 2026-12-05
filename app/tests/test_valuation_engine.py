@@ -601,3 +601,19 @@ def test_a_plain_valuation_ask_reaches_the_dcf_tool():
     for ask in ("sort the values in column B of budget.xlsx", "update the DCF in model.xlsx",
                 "make a 10 slide pitch deck on valuation trends", "make a 10 slide pitch deck"):
         assert not valuation_job(ask), ask
+
+
+def test_an_analyst_forecast_with_no_positive_cash_flow_is_reverted(tmp_path, monkeypatch):
+    reply = {"headline": "Severe downside.", "choices": {
+        "margin_start": {"value": 0.0, "reason": "collapse", "evidence": ["E1"]},
+        "margin_end": {"value": 0.0, "reason": "collapse", "evidence": ["E1"]},
+        "nwc": {"value": 1.2, "reason": "stress", "evidence": ["E1"]}}}
+    client = MockClient([{"role": "assistant", "content": _json.dumps(reply)}])
+    monkeypatch.setattr(SN, "_review_client", lambda: client)
+    base = SN.build_dcf(_egp(), tmp_path / "b.xlsx", market={"country": "Egypt", "industry": "Apparel"})
+    monkeypatch.setenv("MH_VALUATION_ANALYST", "1")
+    res = SN.build_dcf(_egp(), tmp_path / "a.xlsx", market={"country": "Egypt", "industry": "Apparel"})
+    a = res["assumptions"]
+    assert a["checks"]["analyst"]["reverted"] is True
+    assert "analyst_reverted" in [f["code"] for f in a["assumptions"]["ebitda_margin"]["flags"]]
+    assert res["market"]["dcf_per_share"] == pytest.approx(base["market"]["dcf_per_share"], rel=1e-9)

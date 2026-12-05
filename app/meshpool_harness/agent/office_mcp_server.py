@@ -1777,8 +1777,8 @@ TOOLS = {
                             "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx. path: report; none: company (ticker, year) finds "
-                         "it. brief: the user's ask. Pass country, industry; market_price, consensus_target if given.",
+    "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx from path or company (finds filings). Also "
+                         "country, industry, brief=the ask; market_price, consensus_target if given.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
                           "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,

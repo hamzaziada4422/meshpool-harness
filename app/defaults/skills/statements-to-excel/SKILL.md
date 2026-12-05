@@ -1,6 +1,6 @@
 ---
 name: statements-to-excel
-description: Put the income statement, balance sheet and cash flow of a scanned, photographed or PDF financial report (English or Arabic) into Excel, or build a DCF from it or from a company name. Use for "spread these statements into Excel", "put this annual report in a spreadsheet", "build a DCF from this report", "build a DCF of Oriental Weavers".
+description: Put the income statement, balance sheet and cash flow of a scanned, photographed or PDF financial report (English or Arabic) into Excel, or build a DCF from it. Use for "spread these statements into Excel", "put this annual report in a spreadsheet", "build a DCF from this report".
 ---
 
 # Statements to Excel
