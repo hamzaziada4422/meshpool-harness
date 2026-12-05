@@ -3,7 +3,6 @@ only timed out is not cached as failed, close during a start leaves no process, 
 up, the terminal's environment reaches servers, many chats keep the helper count bounded."""
 import json
 import os
-import signal
 import subprocess
 import sys
 import threading
@@ -42,14 +41,16 @@ def _server(home, name="ws16", **kw):
 
 
 def _alive(pid: int) -> bool:
+    import psutil                                # os.kill(pid, 0) would send Ctrl+C to a process group on Windows
     try:
-        os.kill(pid, 0)
-    except OSError:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE      # a zombie is not running
+    except psutil.Error:
         return False
-    try:                                         # a zombie is not running
-        return Path(f"/proc/{pid}/stat").read_text().split(") ")[1][0] != "Z"
-    except OSError:
-        return True
+
+
+def _kill(pid: int) -> None:
+    import psutil
+    psutil.Process(pid).kill()
 
 
 def _wait(cond, t=8.0):
@@ -114,7 +115,7 @@ def test_timeout_raises_and_cancels(home):
 def test_dead_idle_server_restarts_on_next_call(home):
     s = _server(home)
     pid = int(s.call("pid", {})[0])
-    os.kill(pid, signal.SIGKILL)
+    _kill(pid)
     assert _wait(lambda: not s._entry.t.alive)
     text, failed = s.call("echo", {})
     assert (text, failed) == ("ok", False)
@@ -125,7 +126,7 @@ def test_dead_idle_server_restarts_on_next_call(home):
 def test_write_to_dead_server_restarts_and_retries_once(home):
     s = _server(home)
     pid = int(s.call("pid", {})[0])
-    os.kill(pid, signal.SIGKILL)
+    _kill(pid)
     _wait(lambda: not _alive(pid))
     assert _wait(lambda: not s._entry.t.alive)      # the reader finishes noticing first: a late EOF would clear the flag again
     s._entry.t.alive = True                        # now it looks unaware of the death: the write is what fails
@@ -145,7 +146,7 @@ def test_private_server_restarts_when_dead(home):
     s = _server(home, name="browser-ws16")         # "browser" servers are not pooled
     assert s._entry is None
     pid = int(s.call("pid", {})[0])
-    os.kill(pid, signal.SIGKILL)
+    _kill(pid)
     assert _wait(lambda: not s.t.alive)
     assert s.call("echo", {}) == ("ok", False)
     s.close()
@@ -198,9 +199,13 @@ def test_first_response_budget(monkeypatch):
 
 
 def test_cold_start_reports_still_starting_and_connects_later(home, monkeypatch):
-    npx = home / "uvx"
-    npx.write_text(f"#!/bin/sh\nexec {sys.executable} {SERVER} {home}\n")
-    npx.chmod(0o755)
+    if os.name == "nt":                              # a .cmd stub: the shell script below cannot run on Windows
+        npx = home / "uvx.cmd"
+        npx.write_text(f'@echo off\r\n"{sys.executable}" "{SERVER}" "{home}"\r\n')
+    else:
+        npx = home / "uvx"
+        npx.write_text(f"#!/bin/sh\nexec {sys.executable} {SERVER} {home}\n")
+        npx.chmod(0o755)
     monkeypatch.setenv("WS16_INIT_DELAY", "3")
     monkeypatch.setenv("MH_MCP_INIT_S", "1")
     m = M.Manager(roots=[str(home)], path=home / "none.json",
@@ -216,14 +221,14 @@ def test_cold_start_reports_still_starting_and_connects_later(home, monkeypatch)
 # ---------- M06-03: close before the start returns leaves no process ----------
 
 def _procs_with(marker: str) -> list[int]:
+    import psutil
     out = []
-    for d in Path("/proc").iterdir():
-        if d.name.isdigit():
-            try:
-                if marker.encode() in (d / "cmdline").read_bytes() and int(d.name) != os.getpid():
-                    out.append(int(d.name))
-            except OSError:
-                pass
+    for p in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            if marker in " ".join(p.info.get("cmdline") or []) and p.pid != os.getpid():
+                out.append(p.pid)
+        except psutil.Error:
+            pass
     return [p for p in out if _alive(p)]
 
 
@@ -243,7 +248,9 @@ def test_close_during_start_stops_what_it_started(home, monkeypatch):
 # ---------- P-10: pipes are closed with the helper ----------
 
 def _fds() -> int:
-    return len(os.listdir("/proc/self/fd"))
+    import psutil                                # open descriptors, or open handles on Windows
+    me = psutil.Process()
+    return me.num_handles() if os.name == "nt" else me.num_fds()
 
 
 def test_fd_count_returns_to_baseline(home):
@@ -331,6 +338,7 @@ def test_idle_helper_is_reaped(home, monkeypatch):
 
 # ---------- S-13 / B11 / P-08 / H-20: many chats, bounded helpers, higher fd limit ----------
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no open-file limit to raise")
 def test_raise_file_limit(monkeypatch):
     import resource
     seen = []
@@ -364,6 +372,7 @@ def test_thirty_chats_share_bounded_helpers(home):
 
 # ---------- H-16: the terminal's environment ----------
 
+@pytest.mark.skipif(os.name == "nt", reason="the terminal's own environment is only read from a Mac or Linux login shell")
 def test_login_shell_env_is_imported_once(home, monkeypatch):
     fake = home / "fakesh"
     fake.write_text('#!/bin/sh\nexec env FAKE_FROM_RC=hello PATH="/opt/fake/bin:$PATH" /bin/sh -c "$2"\n')

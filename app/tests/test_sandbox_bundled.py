@@ -102,6 +102,9 @@ def _agent(root, monkeypatch, plat, answer=("always", "")):
     monkeypatch.delenv("MH_SANDBOX", raising=False)
     monkeypatch.setattr(SB, "available", lambda *a, **k: plat == "darwin")   # Windows, and Linux without one
     monkeypatch.setattr(SB, "install_command", lambda os_release=None: "sudo apt install bubblewrap")
+    real_notice = SB.unavailable_notice                  # the notice for the computer being played, not the one running
+    monkeypatch.setattr(SB, "unavailable_notice", lambda platform=None, which=None, os_release=None:
+                        real_notice(platform or plat, which, os_release))
     monkeypatch.setattr(SB.shutil, "which", lambda n: None if n == "bwrap" else _WHICH(n))   # no system bwrap,
     monkeypatch.setattr(SB, "_bundled_bwrap", lambda: "/opt/Meshpool/app/vendor/bwrap/bwrap")      # the app's refused
     asked, said = [], []
