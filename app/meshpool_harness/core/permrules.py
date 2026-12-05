@@ -502,9 +502,10 @@ _CD_FIRST = re.compile(r"""[ \t]*cd[ \t]+("[^"$`\\\n]*"|'[^'\n]*'|[A-Za-z0-9_./+
 
 # On Windows a folder is often written C:\Users\me\proj. Backslashes are plain characters in single quotes and in
 # PowerShell, and a backslash that bash swallows only turns the name into a relative one (inside the working folder,
-# which is checked too), so they are allowed there. Inside double quotes a backslash before \ " $ ` stays out.
+# which is checked too), so they are allowed there. Unquoted, a backslash must come before a plain character: `sub\&&x`
+# is `cd 'sub&' & x` to bash. Inside double quotes a backslash before \ " $ ` stays out.
 _CD_FIRST_NT = re.compile(
-    r"""[ \t]*cd[ \t]+("(?:[^"$`\\\n]|\\(?![\\"$`\n]))*"|'[^'\n]*'|[A-Za-z0-9_./\\+@%:,-]+)[ \t]*&&[ \t]*(?=\S)""")
+    r"""[ \t]*cd[ \t]+("(?:[^"$`\\\n]|\\(?![\\"$`\n]))*"|'[^'\n]*'|(?:[A-Za-z0-9_./+@%:,-]|\\(?=[A-Za-z0-9_.]))+)[ \t]*&&[ \t]*(?=\S)""")
 _MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$", re.S)
 
 

@@ -355,7 +355,7 @@ def _nul_is_not_a_terminal() -> None:
     try:
         if sys.stdin.isatty() and not _stdin_is_console():
             import io
-            sys.stdin = io.StringIO("")          # reads end-of-file, and isatty() is False
+            sys.stdin = io.TextIOWrapper(io.BytesIO(b""), encoding="utf-8")   # end-of-file, not a tty, has .buffer
     except Exception:  # noqa: BLE001
         pass
 
