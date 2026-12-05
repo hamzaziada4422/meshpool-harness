@@ -421,3 +421,183 @@ def test_build_dcf_runs_the_review_before_the_workbook(tmp_path, monkeypatch):
     from openpyxl import load_workbook
     rows = [[c.value for c in r] for r in load_workbook(res["path"])["Assumption research"].iter_rows(min_row=5)]
     assert any(r[0] == "(review round 1)" for r in rows)
+
+
+# ---------------------------------------------------------------------------------------------- playbook: bridge and Egypt
+def _orwe_with_claims():
+    import test_market_check as T
+    fin = T._orwe()
+    for k, lab, vals in (("nci", "Non controlling interest", (1966368620.0, 2134004061.0)),
+                         ("fin_investments", "Investments at fair value through other comprehensive income",
+                          (1010593966.0, 1061481664.0))):
+        fin.cells[k] = {y: SN.FCell(k, y, v, "agree", "truth_FY2025.json", page=1, label=lab)
+                        for y, v in zip([2025, 2024], vals)}
+    return fin
+
+
+def test_the_bridge_subtracts_minorities_and_adds_investments(tmp_path):
+    from engines.sheets import qa
+    from engines.sheets import statement_checks as SC
+    assert SC.role_of("Non controlling interest") == "nci" and SC.role_of("الحقوق غير المسيطرة") == "nci"
+    assert SC.role_of("Investments at fair value through other comprehensive income") == "fin_investments"
+    assert SC.role_of("Investments in associates") == "associates"
+    res = SN.build_dcf(_orwe_with_claims(), tmp_path / "o.xlsx",
+                       market={"market_price": 27.5, "shares_outstanding_m": 665.107268, "country": "Egypt",
+                               "industry": "Furn/Home Furnishings"})
+    p = res["market"]["ctx"]["params"]
+    base = SN.build_dcf(T_orwe(), tmp_path / "b.xlsx", market={"market_price": 27.5, "shares_outstanding_m": 665.107268,
+                                                               "country": "Egypt", "industry": "Furn/Home Furnishings"})
+    q = base["market"]["ctx"]["params"]
+    assert p.debt - q.debt == pytest.approx(1966.368620) and p.cash - q.cash == pytest.approx(1010.593966)
+    try:
+        wb = qa.recalc_values(res["path"])
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ == "Unavailable":
+            pytest.skip("LibreOffice is not installed")
+        raise
+
+    def nv(n):
+        d = wb.defined_names[n]
+        sh, ref = d.attr_text.split("!")
+        return wb[sh.strip("'")][ref.replace("$", "")].value
+    assert nv("nci_claims") == pytest.approx(1966.368620) and nv("non_op_investments") == pytest.approx(1010.593966)
+    assert nv("dcf_per_share") == pytest.approx(res["market"]["dcf_per_share"], rel=1e-9)
+    assert nv("mc_shadow_base") == pytest.approx(nv("dcf_per_share"), rel=1e-9)
+
+
+def T_orwe():
+    import test_market_check as T
+    return T._orwe()
+
+
+def test_egyptian_tax_includes_the_employee_profit_share():
+    a = V.research_assumptions(_egp(), company="X", country="Egypt", industry="Apparel", fetchers=_offline(), today=TODAY)
+    t = a["tax_rate"]
+    assert t.value == pytest.approx(0.225 + 0.10 * (1 - 0.225))
+    assert t.method == "statutory_plus_profit_share" and {"damodaran_ctryprem", "egypt_rules"} <= {
+        e.source.source_id for e in t.evidence}
+    assert not [f for f in t.flags if f.code == "tax_vs_statutory"]
+    sa = V.research_assumptions(copy.deepcopy(_report()), company="X", country="Saudi Arabia", industry="Apparel",
+                                fetchers=_offline(), today=TODAY)
+    assert sa["tax_rate"].value == pytest.approx(0.20)
+    og = V.research_assumptions(_egp(), company="X", country="Egypt", industry="Oil/Gas (Production and Exploration)",
+                                fetchers=_offline(), today=TODAY)
+    assert og["tax_rate"].value == pytest.approx(0.4055 + 0.10 * (1 - 0.4055))
+
+
+# ---------------------------------------------------------------------------------------------- the model library
+from engines.valuation import library as LIB  # noqa: E402
+
+
+@pytest.mark.parametrize("industry,flags,want", [
+    ("Banks (Regional)", [], "bank"), ("Insurance (General)", [], "insurance"), ("R.E.I.T.", [], "reit"),
+    ("Oil/Gas (Production and Exploration)", [], "upstream_oil_gas"), ("Metals & Mining", [], "mining"),
+    ("Drugs (Biotechnology)", [], "biotech"), ("Green & Renewable Energy", [], "project_finance"),
+    ("Utility (General)", [], "utility"), ("Apparel", [("loss_making", "")], "high_growth"), ("Apparel", [], "corporate")])
+def test_the_router_picks_the_model_type(industry, flags, want):
+    assert LIB.model_type(industry, flags) == want
+
+
+def test_the_library_is_complete():
+    lib = LIB.library()
+    assert len(lib["patterns"]) == 13
+    for k, t in lib["types"].items():
+        assert t["benchmarks"] and all(b["url"].startswith("https://") for b in t["benchmarks"]), k
+        for f in ("name", "cash_flow", "rate", "terminal", "drivers", "sensitivities"):
+            assert t.get(f), (k, f)
+
+
+def test_the_reviewer_studies_the_library_and_the_cached_benchmark(tmp_path, monkeypatch):
+    monkeypatch.setattr(RF, "root", lambda: tmp_path / "refs")
+    d = tmp_path / "refs" / "benchmarks"
+    d.mkdir(parents=True)
+    (d / "107-25-Walmart-DCF-Model.xlsx.md").write_text("Sheet DCF | Discount Rate (WACC) [=WACC] | Terminal Value")
+    got = dict(RF.texts(model_type="corporate"))
+    lib = next(v for k, v in got.items() if k.startswith("model library"))
+    assert "Corporate unlevered DCF" in lib and "Drive revenue from operating units" in lib
+    bench = next(v for k, v in got.items() if k.startswith("benchmark workbook: Walmart"))
+    assert "[=WACC]" in bench
+    assert any(k.startswith("built-in exemplar") for k in got)            # no user reference yet
+    a = _set()
+    assert a.route["model_type"] == "corporate"
+    client = MockClient([{"role": "assistant", "content": _json.dumps({"overall": 8, "issues": []})}])
+    RV.review(a, None, client, models=["m"])
+    sent = client.requests[0]["messages"][1]["content"]
+    assert "model library: Corporate unlevered DCF" in sent and "[=WACC]" in sent
+
+
+def test_a_resource_company_is_routed_to_its_model_and_says_so():
+    a = V.research_assumptions(_egp(), company="X", country="Egypt", industry="Metals & Mining", fetchers=_offline(),
+                               today=TODAY)
+    assert a.route["model_type"] == "mining"
+    assert "model_mining" in [f.code for f in a.flags]
+
+
+# ---------------------------------------------------------------------------------------------- the analyst
+from engines.valuation import analyst as AN  # noqa: E402
+
+
+def _decision(**ch):
+    return {"status": "ok", "headline": "A capacity-bound exporter.", "choices": ch}
+
+
+def test_the_analyst_decides_the_forecast_within_the_guard_rails():
+    a = _set()
+    gt = a["terminal_growth"].at(0)
+    da = a["da_pct_revenue"].at(0)
+    hist_m = [e.value for e in a["ebitda_margin"].evidence if e.source.source_id == "statements"]
+    res = AN.apply(a, _decision(
+        growth_y1={"value": 0.15, "reason": "Export volumes are capacity-bound until the new line opens."},
+        margin_start={"value": hist_m[-1], "reason": "Energy costs stay high next year."},
+        margin_end={"value": hist_m[-1] + 0.01, "reason": "The cost shock unwinds."},
+        capex_start={"value": da + 0.02, "reason": "New line under construction."},
+        capex_end={"value": da + 0.005, "reason": "Maintenance plus modest growth."},
+        nwc={"value": a["nwc_pct_revenue"].value, "reason": "Inventory days hold."},
+        years={"value": 7, "reason": "Two years to reach a steady state after the new line."}), 5)
+    assert res["years"] == 7
+    g = a["revenue_growth"]
+    assert len(g.path) == 7 and g.path[0] == pytest.approx(0.15) and g.path[-1] == pytest.approx(gt)
+    assert g.method == "analyst" and "capacity-bound" in g.reason
+    assert len(a["ebitda_margin"].path) == 7 and a["ebitda_margin"].method == "analyst"
+    assert a["capex_pct_revenue"].path[-1] >= da
+    assert a.checks["analyst"]["headline"] == "A capacity-bound exporter."
+
+
+def test_the_analyst_cannot_break_the_rails():
+    a = _set()
+    base_m = list(a["ebitda_margin"].path)
+    da = a["da_pct_revenue"].at(0)
+    AN.apply(a, _decision(
+        growth_y1={"value": 0.9, "reason": "big"},                       # far above twice GDP, nothing cited
+        margin_start={"value": 0.6, "reason": "optimism"}, margin_end={"value": 0.6, "reason": "optimism"},
+        capex_start={"value": da, "reason": "x"}, capex_end={"value": da / 2, "reason": "below D&A"}), 5)
+    assert a["revenue_growth"].method != "analyst"
+    assert a["ebitda_margin"].path == pytest.approx(base_m, abs=1e-5)
+    assert a["capex_pct_revenue"].path[-1] >= da
+    refused = [n for n, _ in a.checks["analyst"]["refused"]]
+    assert {"first-year growth", "margin path", "capex path"} <= set(refused)
+    assert "The analyst weighed" in a["ebitda_margin"].reason
+
+
+def test_the_analyst_reads_the_ask_and_the_business(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_VALUATION_ANALYST", "1")
+    reply = {"headline": "A lender's downside view.", "choices": {"years": {"value": 6, "reason": "lender horizon"}}}
+    client = MockClient([{"role": "assistant", "content": _json.dumps(reply)}])
+    monkeypatch.setattr(SN, "_review_client", lambda: client)
+    res = SN.build_dcf(_egp(), tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Apparel"},
+                       brief="Value it for a bank weighing a five-year loan; I want the downside.")
+    sent = client.requests[0]["messages"][1]["content"]
+    assert "five-year loan" in sent and "FY2024" in sent and "not a template" in sent
+    assert client.requests[0]["temperature"] == AN.TEMPERATURE
+    assert len(res["assumptions"]["assumptions"]["revenue_growth"]["value"]) == 6
+    assert res["market"]["ctx"]["params"].n == 6
+
+
+def test_a_plain_valuation_ask_reaches_the_dcf_tool():
+    from meshpool_harness.office_intent import statements_job, valuation_job
+    for ask in ("Value Oriental Weavers", "build a DCF of Elsewedy Electric", "what is CIB worth?",
+                "I need a fair value for ORWE for an IC memo", "قيم شركة السويدي", "تقييم شركة النساجون الشرقيون"):
+        assert statements_job(ask), ask
+    for ask in ("sort the values in column B of budget.xlsx", "update the DCF in model.xlsx",
+                "make a 10 slide pitch deck on valuation trends", "make a 10 slide pitch deck"):
+        assert not valuation_job(ask), ask

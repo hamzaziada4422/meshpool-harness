@@ -79,14 +79,23 @@ def remove_reference(rid: str) -> bool:
     return False
 
 
-def texts(limit_chars: int = 6000, most: int = 2) -> list:
-    """[(label, text)] of the user's references, newest last, each cut to limit_chars; the built-in exemplar when the
-    user has none. source is 'user' or 'default' in the label."""
+def texts(limit_chars: int = 6000, most: int = 2, model_type: str = "", fetch: bool = False) -> list:
+    """[(label, text)] the reviewer studies, in this order: the user's own references (newest last); the model
+    library's standard for the company's model type (the patterns mined from the benchmark workbooks and the type's
+    specification) with an excerpt of the type's benchmark workbook (downloaded once when fetch, kept on this
+    computer); and the synthetic exemplar when the user has added nothing."""
     out = []
     for m in references()[-most:]:
         t = (root() / m["id"] / "text.md")
         if t.is_file():
             out.append((f"user reference: {m['label']}", t.read_text(encoding="utf-8")[:limit_chars]))
-    if not out and DEFAULT.is_file():
+    if model_type:
+        from . import library as LIB
+        out.append((f"model library: {LIB.describe(model_type)['name']}", LIB.standard_text(model_type)))
+        title, bench = LIB.benchmark_excerpt(model_type, limit_chars, fetch=fetch)
+        if bench:
+            out.append((f"benchmark workbook: {title} (cells with their formulas; study the structure, never copy "
+                        "its numbers)", bench))
+    if not references() and DEFAULT.is_file():
         out.append(("built-in exemplar (synthetic)", DEFAULT.read_text(encoding="utf-8")[:limit_chars]))
     return out

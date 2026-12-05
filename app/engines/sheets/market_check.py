@@ -458,6 +458,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
         tax = max(0.0, min(0.4, abs(v("income_tax")) / v("pretax_income")))
     debt = (v("short_debt") + v("long_debt")) * sm if has("total_debt") else 0.0
     cash = v("cash") * sm if has("cash") else 0.0
+    debt += abs(v("nci") or 0) * sm if has("nci") else 0.0          # claims: the outside shareholders' share
+    cash += sum((v(k) or 0) for k in ("associates", "fin_investments") if has(k)) * sm   # non-operating assets
     shares_read = bool(has("shares") and v("shares"))
     sh = v("shares") * fin.share_scale / 1e6 if shares_read else 1.0
     ni = v("net_income") * sm if v("net_income") is not None else None
@@ -573,10 +575,12 @@ def critique(p: Params, ctx: dict) -> list:
         add("growth_hist", "Forecast revenue growth against the company's history", p.g, None, None, True, "",
             "Fewer than two years of revenue were read, so there is no growth history.", True)
     if ct:
-        st = ct["tax"]
+        ps = ctx.get("profit_share") or 0.0
+        st = ct["tax"] + ps * (1 - ct["tax"])
         add("tax", "Tax rate against the statutory rate", p.tax, st - TAX_TOL, st + TAX_TOL, abs(p.tax - st) <= TAX_TOL + 1e-12,
             f"The tax rate is {_pc(p.tax)} against a statutory rate of {_pc(st)} in {ct['name']} "
-            f"(Damodaran, January 2026), within {TAX_TOL * 100:g} points counts as in line.")
+            + (f"({_pc(ct['tax'])} tax plus the {_pc(ps, 0)} employee profit share on what is left) " if ps else "")
+            + f"(Damodaran, January 2026), within {TAX_TOL * 100:g} points counts as in line.")
     else:
         add("tax", "Tax rate against the statutory rate", p.tax, None, None, True, "",
             "Country not given, so the tax rate could not be set against the statutory rate: send country.", True)
@@ -738,7 +742,8 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_nw", "Working capital / change in revenue", "nwc_pct", "pct"),
              ("rd_tax", "Tax rate", "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
              ("rd_w", "WACC", "dcf_wacc", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
-             ("rd_debt", "Debt (m)", "total_debt", "usd"), ("rd_cash", "Cash (m)", "cash", "usd"),
+             ("rd_debt", "Debt and non-controlling interests (m)", "total_debt+nci_claims", "usd"),
+             ("rd_cash", "Cash and non-operating investments (m)", "cash+non_op_investments", "usd"),
              ("rd_sh", "Diluted shares (m)", "diluted_shares", "num")]
     for nm, lab, src, fmt in links:
         rd.cell(row=r, column=1, value=lab)
@@ -950,7 +955,10 @@ def add_market_check(wb, ctx: dict) -> dict:
     r += 1
     yard("Mature-market equity risk premium", mature_erp(), "pct", "mc_erp", REF.COUNTRY_SOURCE + " (United States total premium less its country premium)")
     yard("Country risk premium", ct["crp"] if ct else nan_, "pct", "mc_crp", REF.COUNTRY_SOURCE)
-    yard("Statutory corporate tax rate", ct["tax"] if ct else nan_, "pct", "mc_tax_stat", REF.COUNTRY_SOURCE)
+    ps_ = ctx.get("profit_share") or 0.0
+    yard("Statutory corporate tax rate" + (" plus employee profit share" if ps_ else ""),
+         (ct["tax"] + ps_ * (1 - ct["tax"])) if ct else nan_, "pct", "mc_tax_stat",
+         REF.COUNTRY_SOURCE + ("; employee profit share: Companies Law 159 of 1981" if ps_ else ""))
     ws.cell(row=r, column=1, value="Sector")
     ws.cell(row=r, column=2, value=ind["name"] if ind else None)
     ws.cell(row=r, column=7, value="Matched to Damodaran's industry names" if ind else "Not given: the sector yardstick below stays empty")
@@ -976,7 +984,8 @@ def add_market_check(wb, ctx: dict) -> dict:
     line("Market price against the consensus target (target / price - 1)",
          '=IF(AND(ISNUMBER(mc_px),ISNUMBER(mc_tp)),mc_tp/mc_px-1,"n/a")', "pct", "mc_target_upside")
     line("Market cap (m)", '=IF(AND(ISNUMBER(mc_px),ISNUMBER(mc_shares)),mc_px*mc_shares,"n/a")', "usd", "mc_mcap", "Price x shares")
-    line("Net debt (m)", "=total_debt-cash", "usd", "mc_net_debt", "Debt less cash, from the model")
+    line("Net debt and other claims (m)", "=total_debt+nci_claims-cash-non_op_investments", "usd", "mc_net_debt",
+         "Debt and non-controlling interests less cash and non-operating investments, from the model")
     line("Market enterprise value (m)", '=IF(ISNUMBER(mc_mcap),mc_mcap+mc_net_debt,"n/a")', "usd", "mc_ev", "Market cap + net debt")
     line("DCF enterprise value (m)", "=dcf_ev", "usd", "mc_dcf_ev", "From the DCF tab")
     line("DCF enterprise value against the market's", '=IF(ISNUMBER(mc_ev),mc_dcf_ev/mc_ev-1,"n/a")', "pct", "mc_gap_ev")

@@ -751,7 +751,7 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
 
 
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
-                          company: str | None = None, year: int | None = None,
+                          company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
                           consensus_target: float | None = None, consensus_date: str | None = None,
                           consensus_source: str | None = None, ticker: str | None = None, country: str | None = None,
@@ -790,7 +790,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
         res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf, "lookup": bool(given or mf)},
-                                statements_url=src_url if statements_url else "")
+                                statements_url=src_url if statements_url else "",
+                                brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
     except Exception as e:  # noqa: BLE001
         return f"Could not build the DCF from {p.name}: {e}", True
     a = res.get("assumptions") or {}
@@ -865,10 +866,12 @@ def spread_from_scanned(path: str, filename: str | None = None, pages: str | Non
 
 
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
-                     company: str | None = None, year: int | None = None, **market):
+                     company: str | None = None, year: int | None = None, brief: str | None = None, **market):
     extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file",) and v not in (None, "")}
     if year:
         extra["year"] = int(year)
+    if brief:
+        extra["brief"] = str(brief)[:3000]
     return _slow("dcf_from_scanned", _dcf_from_scanned_now, path or "", filename=filename, pages=pages, company=company,
                  **extra)
 
@@ -1774,10 +1777,9 @@ TOOLS = {
                             "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx. path: the report; none: company (ticker, year) "
-                         "and it finds the filing. Pass country, industry; market_price, consensus_target when given, "
-                         "never invented.",
-                         {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"},
+    "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx. path: report; none: company (ticker, year) finds "
+                         "it. brief: the user's ask. Pass country, industry; market_price, consensus_target if given.",
+                         {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
                           "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
                           "consensus_source": S, "ticker": S, "country": S, "industry": S,

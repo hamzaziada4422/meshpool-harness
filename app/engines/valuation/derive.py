@@ -97,6 +97,21 @@ def _stmt_fig(ctx: Context, value, note, keys: list) -> Figure:
 
 # ---------------------------------------------------------------------------------------------- routing (edge cases)
 def route(ctx: Context) -> dict:
+    """The valuation path and the model type from the library (data/model_library.yaml) the reviewer holds it to."""
+    from . import library as LIB
+    r = _route(ctx)
+    r["model_type"] = LIB.model_type(ctx.company.industry, r.get("flags") or [])
+    spec = LIB.describe(r["model_type"])
+    r["model_name"] = spec["name"]
+    if r["model_type"] not in ("corporate", "high_growth", "bank", "insurance"):
+        r.setdefault("flags", []).append(
+            (f"model_{r['model_type']}", f"This is a {spec['name']} business: the benchmark model uses {spec['cash_flow']}, "
+                                         f"{spec['rate']}, terminal value: {spec['terminal']}. The FCFF DCF here is a "
+                                         f"cross-check; drivers that matter: {spec['drivers']}."))
+    return r
+
+
+def _route(ctx: Context) -> dict:
     """Which valuation path fits (Build Brief, appendix A). fcff unless the company is a financial firm (excess
     return model; the FCFF DCF is refused), and flags for loss-making, distressed and cyclical-trough companies."""
     ind = (ctx.company.industry or "").lower()
@@ -133,7 +148,7 @@ def yardsticks(ctx: Context) -> Yardsticks:
     ng = getattr(tg, "_nominal_gdp", None) if tg else None
     rf = _done(ctx, "risk_free")
     tax = ctx.done.get("tax_rate")
-    st = next((e.value for e in (tax.evidence if tax else []) if "corporate tax rate" in e.note), None)
+    st = getattr(tax, "_statutory", None) if tax else None
     peer = None
     em = _done(ctx, "ebitda_margin")
     ind_m = getattr(em, "_industry", None) if em else None
@@ -324,7 +339,26 @@ def tax_rate(ctx: Context):
               "applies in the long run and to the interest tax shield.")
     if eff:
         reason += f" The effective rate over the last {len(eff)} year(s) was a median of {_pc(_median(eff))}."
-    a = _A("tax_rate", figs[0].value, "pct", "statutory", reason, figs[:1] + eff)
+    st = figs[0]
+    if country_code(ctx.company.country) == "EG" and "oil" in (ctx.company.industry or "").lower():
+        og = ctx.fetch("tax_rate_statutory", oil_gas=True)
+        og = [f for f in og if f.source.source_id == "egypt_rules"]
+        if og:
+            st = og[0]
+            reason = f"Oil and gas exploration and production pays {_pc(st.value)} corporate tax in Egypt ({st.source.publisher})."
+    value, ev, ps = st.value, [st] + eff, 0.0
+    if country_code(ctx.company.country) == "EG" and ctx.route.get("path") != "financial":
+        share = ctx.fetch("employee_profit_share")
+        if share:
+            ps = share[0].value
+            value = st.value + ps * (1 - st.value)
+            ev = [st, share[0]] + eff
+            reason += (f" Egyptian companies also pay at least {_pc(ps)} of distributable profit to employees ({share[0].note}); "
+                       f"Egyptian standards book it through equity, so it is taken here as a combined rate on operating "
+                       f"profit: {_pc(st.value)} + {_pc(ps)} x (1 - {_pc(st.value)}) = {_pc(value)}.")
+    a = _A("tax_rate", round(value, 6), "pct", "statutory" if not ps else "statutory_plus_profit_share", reason, ev)
+    a._profit_share = ps
+    a._statutory = value
     if country_code(ctx.company.country) == "SA":
         a.flag("zakat", Severity.REVIEW, "Saudi companies pay zakat (2.5% of the zakat base) on the Saudi and GCC "
                                          "share and 20% income tax on the foreign share; check the ownership split.")

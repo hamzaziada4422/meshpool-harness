@@ -203,6 +203,37 @@ a spreadsheet, typed numbers), and `from_financials()` adapts the scanned reader
 Not yet: valuation pages or deck slides built from the model (when they are, each exhibit is paired with its argument
 and a figure is stated at most twice on a page, as the deck side requires).
 
+## 6b. Judgement, not templates: the analyst
+
+The user only writes what they need ("value Oriental Weavers for an IC memo"). The agent routes any valuation ask to
+`dcf_from_scanned` by itself (`office_intent.valuation_job`, the agent's instructions) and passes the user's words as
+the brief (the call's own record of the user's words when the agent passes none). Inside the tool everything runs on
+its own: find the filings, read them, research the evidence, decide, review, build.
+
+`analyst.py` is where the forecast is decided: the configured model reads the ask, what the company does (its history
+in figures, its model type, the market evidence) and the evidence with the rule-based baseline, and chooses first-year
+growth, the margin path, the capex path, working capital and the number of forecast years (5 to 10), each with its
+reason. It runs at a moderate temperature: the same evidence can be read differently for a lender's downside and a
+buyer's plan. The references (the user's, then the model library's patterns and the benchmark workbook of the type)
+are a standard of reasoning, never a template. Guard rails: the discount rate is not the analyst's; capex never ends
+below D&A; a margin or working capital far outside history and peers, or growth above twice nominal GDP, needs cited
+evidence; a refused choice is kept in the reason as the alternate weighed. Switch: `MH_VALUATION_ANALYST=0`.
+
+## 6c. The model library and the playbook
+
+`data/model_library.yaml` encodes the owner's playbook (`docs/dcf/PLAYBOOK_EGYPT.md`): eleven model types (corporate,
+high growth, bank, insurance, REIT, upstream oil and gas, midstream, mining, biotech, project finance, utility) with
+their cash flow, rate, terminal value, drivers, sensitivities and best free worked workbooks, and the thirteen patterns
+mined from those workbooks. The router names the type for each company; resource, REIT, biotech, project and utility
+businesses are flagged with the benchmark model's structure; banks and insurers are refused. The type's benchmark
+workbook is downloaded once (through the offline guard), read cell by cell with its formulas, and kept on the device
+under `valuation_refs/benchmarks` for the analyst and the reviewer to study. Switch: `MH_VALUATION_BENCHMARKS=0`.
+
+From the playbook, also built: the bridge subtracts non-controlling interests and adds associates and financial
+investments (new statement lines, English and Arabic); Egyptian companies carry the employee profit share (at least
+10% of distributable profit, booked through equity under EAS) as a combined rate on operating profit, tax + 10% x
+(1 - tax); oil and gas exploration and production uses 40.55%; the CBE policy rate is a dated input.
+
 ## 7. Built, and what is still open
 
 Decisions taken (owner can change them):

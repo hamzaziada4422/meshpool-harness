@@ -248,6 +248,23 @@ class TreasuryLive:
         return [_fig(v, "pct", "us_treasury_par_curve", url, d, f"US Treasury 10-year par yield on {d}", page="BC_10YEAR")]
 
 
+class EgyptRules:
+    """Egyptian rules with their sources (data/egypt.json): employee profit share, oil and gas tax, the policy rate."""
+    source_ids = ("egypt_rules",)
+
+    def fetch(self, req) -> list:
+        d = _json("egypt.json")
+        key = {"employee_profit_share": "employee_profit_share", "policy_rate": "policy_rate",
+               "tax_rate_statutory": "oil_gas_tax" if req.params.get("oil_gas") else None}.get(req.input_key)
+        if not key or key not in d:
+            return []
+        r = d[key]
+        f = _fig(r["value"], "pct", "egypt_rules", r["url"], r["as_of"], r["note"])
+        return [Figure(value=f.value, unit=f.unit, source=SourceRef("egypt_rules", url=r["url"], as_of=r["as_of"],
+                                                                    publisher=r["publisher"]),
+                       confidence=f.confidence, retrieved=f.retrieved, note=r["note"])]
+
+
 class TreasurySnapshot:
     """The last 10-year Treasury yield saved in data/rates.json: used when the live feed cannot be read (stale after a
     week, and flagged so)."""
@@ -338,5 +355,5 @@ class CBELive:
 
 
 def default_fetchers(live: bool = True) -> list:
-    snaps = [DamodaranSnapshot(), IMFSnapshot(), TreasurySnapshot()]
+    snaps = [DamodaranSnapshot(), IMFSnapshot(), TreasurySnapshot(), EgyptRules()]
     return ([TreasuryLive(), DamodaranERPLive(), CBELive()] if live else []) + snaps

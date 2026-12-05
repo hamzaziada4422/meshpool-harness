@@ -428,6 +428,15 @@ sources:
     domains: [eta.gov.eg]
     regions: [EG]
 
+  egypt_rules:
+    name: Egyptian rules the DCF applies (employee profit share, sector tax rates, the CBE policy rate), bundled with their sources
+    publisher: Companies Law 159 of 1981 via Fair Labor Association; Deloitte Egypt tax highlights 2026; CBE via Daily News Egypt
+    kind: reference
+    tier: 2
+    domains: [fairlabor.org, deloitte.com, dailynewsegypt.com]
+    regions: [EG]
+    notes: data/egypt.json. Tax law changed in July 2026 (Laws 148 to 155); confirm details with tax advisers on each deal.
+
   # ------------------------------------------------------------------ consensus and broker research
   user_consensus:
     name: Consensus or broker figures given by the user (from a licensed terminal or a broker note)
@@ -613,8 +622,20 @@ inputs:
     primary: [pwc_tax_summaries, damodaran_ctryprem]
     alternates: [kpmg_tax_rates, damodaran_tax]
     regions:
-      EG: {primary: [eta_egypt, pwc_tax_summaries], alternates: [kpmg_tax_rates, damodaran_ctryprem]}
+      EG: {primary: [eta_egypt, pwc_tax_summaries], alternates: [kpmg_tax_rates, damodaran_ctryprem, egypt_rules]}
       SA: {primary: [zatca, pwc_tax_summaries], alternates: [kpmg_tax_rates, damodaran_ctryprem]}
+  employee_profit_share:
+    unit: pct
+    primary: [egypt_rules]
+    alternates: []
+    rule: >-
+      Egypt: at least 10% of distributable profit goes to employees, booked through equity under EAS, so reported earnings
+      overstate what owners keep. Applied as a combined rate on operating profit: tax + share x (1 - tax).
+  policy_rate:
+    unit: pct
+    max_age_days: 60
+    primary: [cbe, egypt_rules]
+    alternates: [financial_press]
   industry_margin:
     unit: pct
     max_age_days: 400

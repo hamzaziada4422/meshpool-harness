@@ -186,6 +186,13 @@ ROLES: list[tuple[str, str]] = [
                    r"^صافي (الربح|الدخل|ربح|دخل|خساره)|خساره السنه|صافي (ربح|خساره|دخل) (السنه|الفتره)|الدخل للسنه|^الربح للسنه|^ربح الفتره)"),
     ("eps", r"(earnings per share|\beps\b|ربحيه السهم|ربح السهم|(ربح|خساره) السهم|نصيب السهم|ربحيه السهم الاساسيه)"),
     ("shares", r"(weighted average (number of )?(ordinary )?shares|number of shares|عدد الاسهم|المتوسط المرجح لعدد الاسهم|المتوسط المرجح)"),
+    ("nci", r"(non.?controlling interests?|minority interests?|حقوق الاقليه|الحقوق غير المسيطره|حقوق غير المسيطره|"
+            r"الحصص غير المسيطره|حصص غير مسيطره)"),
+    ("associates", r"(investments? in (associates?|joint ventures?)|equity.?accounted investees|associates and joint ventures|"
+                   r"استثمارات في شركات (شقيقه|زميله)|استثمارات في مشروعات مشتركه)"),
+    ("fin_investments", r"(^(financial )?investments at fair value|financial assets at (fair value|amortized cost|amortised cost)|"
+                        r"^treasury bills|استثمارات (ماليه )?بالقيمه العادله|اصول ماليه بالقيمه العادله|اصول ماليه بالتكلفه المستهلكه|"
+                        r"^اذون الخزانه|^اذون خزانه)"),
     ("cash", r"(^cash( and (cash )?(equivalents|bank balances|balances with banks))|^cash and bank|^النقد|^نقد وما|^النقدييه|^نقد و|^الصندوق)"),
     ("receivables", r"(trade (and other )?receivables|accounts receivable|^receivables|ذمم مدينه|الذمم المدينه|مدينون تجاريون|مدينون|عملاء|حسابات مدينه|"
                     r"ذمم العملاء|اوراق قبض)"),

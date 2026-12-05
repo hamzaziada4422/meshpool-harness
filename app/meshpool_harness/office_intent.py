@@ -101,13 +101,27 @@ _STMT = re.compile(r"\b(?:financial\s+)?statements?\b|\bfinancials\b|\bbalance\s
 _STMT_TO = re.compile(r"\b(?:spread|excel|xlsx|spreadsheet|workbook|sheet|dcf|model|valuation)\b", re.I)
 
 
-def statements_job(text: str) -> bool:
-    """A request to put a report's statements into Excel, or to build a DCF from a report ("spread these statements
-    into Excel", "build a DCF from this report"). Those go through spread_from_scanned and dcf_from_scanned, which
-    read scans and check every total, so the chat must offer them (not Codex's one command tool, which read the pages
-    by shell OCR)."""
+_VALUE = re.compile(r"\b(?:dcf|valu(?:e|ation|ing)|fair\s+value|intrinsic\s+value|price\s+target|target\s+price|"
+                    r"(?:what(?:'s|\s+is)|how\s+much\s+is)\s+.{1,60}\s+worth|worth)\b|تقييم|القيمة العادلة|القيمه العادله|قي?ّ?م\s+شرك|كم\s+(?:تساوي|قيمة|قيمه)", re.I)
+_VALUE_NOT = re.compile(r"\b(?:value|values)\s+(?:in|of)\s+(?:column|cell|row|the\s+(?:column|cell|row|field))|"
+                        r"\.(?:xlsx|xlsm|xls|docx?|pptx?|csv)\b|\b(?:deck|slides?|presentation)\b", re.I)
+
+
+def valuation_job(text: str) -> bool:
+    """A request to value a company, with or without its report ("value Oriental Weavers", "a DCF of Elsewedy",
+    "what is CIB worth"). dcf_from_scanned finds the filings, researches the assumptions and builds the model, so the
+    chat offers it; the user names no tool. An edit to a workbook or deck the user already has is not one."""
     t = str(text or "").split(SEP)[0]
-    return bool(_STMT.search(t) and _STMT_TO.search(t))
+    return bool(_VALUE.search(t)) and not _VALUE_NOT.search(t)
+
+
+def statements_job(text: str) -> bool:
+    """A request to put a report's statements into Excel, or to build a DCF from a report or of a company ("spread
+    these statements into Excel", "build a DCF from this report", "value Oriental Weavers"). Those go through
+    spread_from_scanned and dcf_from_scanned, which read scans, check every total and research the assumptions, so the
+    chat must offer them (not Codex's one command tool, which read the pages by shell OCR)."""
+    t = str(text or "").split(SEP)[0]
+    return bool(_STMT.search(t) and _STMT_TO.search(t)) or valuation_job(t)
 
 
 _REVISIONS = re.compile(r"\b(?:track(?:ed)?[\s-]+changes?|track changes|redline|redlin(?:e|ing)|revision marks?)\b", re.I)

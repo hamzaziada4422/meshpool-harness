@@ -42,6 +42,8 @@ LINES = [
     ("total_noncurrent_assets", "Total non-current assets", "bs"), ("intangibles", "Intangible assets and goodwill", "bs"),
     ("total_noncurrent_liabilities", "Total non-current liabilities", "bs"), ("lease_liab", "Lease liabilities", "bs"),
     ("employee_benefits", "Employee end-of-service benefits", "bs"),
+    ("nci", "Non-controlling interests", "bs"), ("associates", "Investments in associates and joint ventures", "bs"),
+    ("fin_investments", "Other financial investments", "bs"),
     ("share_capital", "Share capital", "bs"), ("retained_earnings", "Retained earnings", "bs"), ("reserves", "Reserves", "bs"),
 ]
 LINE = {k: (lab, st) for k, lab, st in LINES}
@@ -634,7 +636,7 @@ def _balance_checks(wb, fin: Financials, hist: dict) -> None:
 
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
-              company: str = "", market: dict | None = None, statements_url: str = "") -> dict:
+              company: str = "", market: dict | None = None, statements_url: str = "", brief: str = "") -> dict:
     """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
     from the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
     capital inputs are placeholders (source: assumption) to be replaced. No model call.
@@ -680,10 +682,19 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         us = reference_us_rate()
         if us is not None:
             mkt = (mkt[0], us.value, f"{us.note} ({us.source.url})")
-    if _review_on():                                     # judgement against the user's reference valuations
+    aset._brief = brief or ""
+    client = _review_client() if (_analyst_on() or _review_on()) else None
+    if _analyst_on():                                    # judgement on this business and this ask, on top of the evidence
+        from engines.valuation import analyst as AN
+        from engines.valuation import rules as RU
+        dec = AN.apply(aset, AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client), forecast_years)
+        forecast_years = dec["years"]
+        if getattr(aset, "_yardsticks", None) is not None:
+            RU.recheck(aset, aset._yardsticks)
+    if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
         RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
-                       _review_client(), yardsticks=getattr(aset, "_yardsticks", None))
+                       client, yardsticks=getattr(aset, "_yardsticks", None))
     R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
         if k not in (assumptions or {}) and k in A:
@@ -781,13 +792,25 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         researched("nwc_pct_revenue", "Working capital / revenue (level; the cash flow is its change)", "nwc_pct")
         fc["nwc"] = R["nwc_pct_revenue"]
     if has_tx:
-        researched("tax_rate", "Tax rate (statutory, marginal)", "tax_rate")
+        ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
+        researched("tax_rate", "Tax rate (statutory, marginal)" if not ps else
+                   "Tax and employee profit share (combined rate on operating profit)", "tax_rate")
         fc["tax"] = R["tax_rate"]
+        A["_profit_share"] = ps
     A["_forecast"] = fc
     book.section("Balance sheet claims")
     td = h("total_debt")
     link("Debt (millions)", f"={td}*h_to_m" if td else "=0", "usd", "total_debt", "Historicals" if td else "not read")
     link("Cash (millions)", f"={h('cash')}*h_to_m" if h("cash") else "=0", "usd", "cash", "Historicals" if h("cash") else "not read")
+    link("Non-controlling interests (millions, book value)", f"={h('nci')}*h_to_m" if h("nci") else "=0", "usd", "nci_claims",
+         "Historicals" if h("nci") else "not read",
+         "Consolidated EBITDA includes 100% of subsidiaries, so the outside shareholders' share is subtracted. At book "
+         "value: when a subsidiary is material, value its stake at market.")
+    inv = [h(k) for k in ("associates", "fin_investments") if h(k)]
+    link("Associates and financial investments (millions)", "=(" + "+".join(inv) + ")*h_to_m" if inv else "=0", "usd",
+         "non_op_investments", "Historicals" if inv else "not read",
+         "Their income is not in operating EBITDA, so they are added to enterprise value at book (fair value where "
+         "the statements carry it).")
     sh = h("shares")
     if not sh and mkt[0].shares_m:                      # no share count in the statements: the one the user gave stands in, said so
         book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
@@ -819,7 +842,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                                       {"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "{g}",
                                        "fmt": "usd"}],
                       revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
-                      capex=("capex_pct", "capex_pct_end"))
+                      capex=("capex_pct", "capex_pct_end"),
+                      names={"minorities": "nci_claims", "investments": "non_op_investments"})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
         if isinstance(c.value, str) and "($m" in c.value:
@@ -840,6 +864,29 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict()}
+
+
+def _analyst_on() -> bool:
+    from engines.valuation import analyst as AN
+    return AN.enabled()
+
+
+def _company_context(fin, company, mkt, aset) -> str:
+    """What the analyst knows about the business: who it is, its history in figures, and the market evidence."""
+    lines = [f"{company or Path(fin.path).stem}; country {mkt[0].country or '?'}; industry {mkt[0].industry or '?'}; "
+             f"reports in {fin.currency or '?'} ({fin.unit_words or 'units'}); model type "
+             f"{aset.route.get('model_name') or aset.route.get('model_type') or 'corporate'}."]
+    for y in fin.years:
+        bits = [f"{k} {fin.value(k, y):,.0f}" for k in ("revenue", "gross_profit", "operating_income", "net_income",
+                                                         "capex", "da", "inventory", "receivables")
+                if fin.value(k, y) is not None]
+        lines.append(f"FY{y}: " + "; ".join(bits))
+    if mkt[0].price:
+        lines.append(f"Market price {mkt[0].price} {fin.currency or ''}" + (f", consensus target {mkt[0].target}"
+                                                                           if mkt[0].target else ""))
+    for code, msg in aset.route.get("flags") or []:
+        lines.append(f"Note: {msg}")
+    return "\n".join(lines)
 
 
 def _review_on() -> bool:
@@ -950,7 +997,8 @@ def _market_check(wb, fin: Financials, A: dict, hist: dict, out: dict, forecast_
         p.shares = mi.shares_m
     ctx = {"params": p, "market": mi, "currency": fin.currency, "dcf": out, "hist": hist, "last": fin.years[-1],
            "country_ref": MC.country_ref(mi.country, fin.currency), "industry_ref": MC.industry_ref(mi.industry),
-           "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known}
+           "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known,
+           "profit_share": A.get("_profit_share") or 0.0}
     ctx["sheets"] = MC.add_market_check(wb, ctx)
     s = MC.summary(ctx)
     s["ctx"] = ctx

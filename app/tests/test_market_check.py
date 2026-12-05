@@ -374,7 +374,7 @@ def test_the_workbook_always_has_the_market_tabs_and_asks_for_a_price_when_none_
 
 
 def test_the_sheet_agrees_with_python_and_the_standard_checks_still_pass(tmp_path):
-    res, wb = _build(tmp_path, market={"market_price": 5.0, "consensus_target": 10.0, "country": "Egypt",
+    res, wb = _build(tmp_path, market={"market_price": 4.0, "consensus_target": 10.0, "country": "Egypt",
                                        "industry": "Furn/Home Furnishings"}, assumptions=USD_INPUTS)
     s = res["market"]
     ch = wb["Checks"]

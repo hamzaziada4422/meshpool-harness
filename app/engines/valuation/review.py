@@ -23,8 +23,11 @@ from .records import AssumptionSet, Severity, Status
 MAX_ROUNDS = 2
 PASS = 7                           # the reviewer's overall score (1-10) at which the loop stops
 SYSTEM = """You are the valuation partner who signs off a DCF before it goes to a client. You hold every assumption to
-THE STANDARD: the reference valuations below (the user's own examples, or the built-in exemplar). Study how they argue
-each number: a sourced basis, a stated reason, the alternates weighed, the cross-check. Never copy their numbers.
+THE STANDARD: the material below: the user's own reference valuations first, then the model library (the patterns
+mined from the best free worked models and the specification of this company's model type), an excerpt of that
+type's benchmark workbook, and a synthetic exemplar. Study how they build and argue each number: a sourced basis, a
+stated reason, the alternates weighed, the cross-check, the structure the model type calls for. Never copy their
+numbers, and do not ask for a template: judge whether each choice fits THIS business and THIS ask.
 
 For the assumption set you are given, find where it falls short of the standard: a value with a thin or single
 basis, a reason that does not explain the choice, an alternate that should have been weighed, numbers that do not fit
@@ -47,6 +50,10 @@ def material(aset: AssumptionSet, preview: dict | None = None) -> tuple:
     c = aset.company
     lines.append(f"Company: {c.name} | country {c.country or '?'} | currency {c.currency or '?'} | industry "
                  f"{c.industry or '?'} | valuation path: {aset.route.get('path', 'fcff')}")
+    if getattr(aset, "_brief", ""):
+        lines.append(f"The ask (the user's words): {aset._brief[:1500]}")
+    if aset.checks.get("analyst", {}).get("headline"):
+        lines.append(f"The analyst's view of the business: {aset.checks['analyst']['headline']}")
     lines.append("House policy (decided by the owner, not an error to raise): the risk-free rate is today's local "
                  "government bond yield less the sovereign default spread, in every country. Judge whether the rest of "
                  "the model is consistent with it (near-term growth carrying today's inflation).")
@@ -87,7 +94,8 @@ def review(aset: AssumptionSet, preview: dict | None, client, models: list | Non
     if client is None:
         return {"status": "not_run", "why": "no model client", "issues": []}
     text, _ = material(aset, preview)
-    std = "\n\n".join(f"--- {lab} ---\n{t}" for lab, t in _refs.texts())
+    std = "\n\n".join(f"--- {lab} ---\n{t}" for lab, t in _refs.texts(model_type=aset.route.get("model_type", ""),
+                                                                       fetch=benchmarks_on()))
     user = f"THE STANDARD (reference valuations):\n{std}\n\nTHE ASSUMPTION SET TO REVIEW:\n{text}"
     last = ""
     for m in models or _models():
@@ -154,6 +162,12 @@ def review_loop(aset: AssumptionSet, preview_fn, client, yardsticks=None, models
             break
     aset.checks["review"] = rounds
     return rounds
+
+
+def benchmarks_on() -> bool:
+    """Download the model type's benchmark workbook for the reviewer (once, kept on this computer): on unless
+    MH_VALUATION_BENCHMARKS=0 (tests) or the internet is off (the offline guard refuses the download)."""
+    return os.environ.get("MH_VALUATION_BENCHMARKS", "1") != "0"
 
 
 def enabled() -> bool:
