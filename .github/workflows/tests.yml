@@ -13,6 +13,10 @@ on:
         type: choice
         default: all
         options: [all, linux, windows, windows-full, windows-perf]
+      files:
+        description: "windows-full only: test files to run in part 1 (space separated); empty runs the whole suite"
+        type: string
+        default: ""
 concurrency:
   group: tests-${{ github.ref }}-${{ inputs.jobs }}
   cancel-in-progress: true
@@ -146,12 +150,21 @@ jobs:
       - name: Tests, part ${{ matrix.part }} of 6 (each file in its own process, so a crash names its file)
         working-directory: app
         shell: bash
+        env:
+          ONLY: ${{ inputs.files }}
         run: |
           set +e
-          files=$(python -c "import glob; f=sorted(glob.glob('tests/test_*.py')); print(' '.join(f[${{ matrix.part }}-1::6]))")
+          if [ -n "$ONLY" ]; then
+            [ "${{ matrix.part }}" = 1 ] || exit 0
+            files="$ONLY"
+          else
+            files=$(python -c "import glob; f=sorted(glob.glob('tests/test_*.py')); print(' '.join(f[${{ matrix.part }}-1::6]))")
+          fi
           bad=0
           for f in $files; do
-            timeout 900 python -m pytest -q -p no:cacheprovider -W ignore -rfE "$f" > "$RUNNER_TEMP/one.txt" 2>&1
+            # with files given, what the tests drew stays in $RUNNER_TEMP/pt and is uploaded below
+            bt=(); [ -n "$ONLY" ] && bt=(--basetemp "$RUNNER_TEMP/pt/$(basename "$f" .py)")
+            timeout 900 python -m pytest -q -p no:cacheprovider -W ignore -rfE "${bt[@]}" "$f" > "$RUNNER_TEMP/one.txt" 2>&1
             rc=$?
             if [ $rc -ne 0 ] && [ $rc -ne 5 ]; then
               bad=1
@@ -160,6 +173,16 @@ jobs:
             fi
           done
           exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.files != '' && matrix.part == 1
+        with:
+          name: windows-drawn
+          path: |
+            ${{ runner.temp }}/pt/**/*.pdf
+            ${{ runner.temp }}/pt/**/*.png
+            ${{ runner.temp }}/pt/**/*.pptx
+          if-no-files-found: warn
+          retention-days: 7
 
   windows-perf:
     # Timings on a Windows runner (4 cores, antivirus on: the closest thing to an older business laptop), started by
