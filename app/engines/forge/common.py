@@ -208,16 +208,17 @@ def convert_key(src: str, to: str, exe: str, kind: str) -> str | None:
     return hashlib.sha256(sig.encode("utf-8")).hexdigest()[:40]
 
 
-def replace_file(tmp, out) -> None:
+def replace_file(tmp, out, same: bool = True) -> None:
     """os.replace(tmp, out) for a file several builds may write at once. Windows refuses ("access denied") while
-    another build is replacing or reading the same file; the bytes are the same either way, so wait a moment and, once
-    the other copy is in place, take that."""
+    another build is replacing or reading the same file. same=True (a cache keyed by its content): the bytes are the
+    same either way, so once the other copy is in place, take that. same=False (a file the user gets): keep trying,
+    and raise if it stays locked, so an older copy is never passed off as the new one."""
     for i in range(6):
         try:
             os.replace(tmp, out)
             return
         except PermissionError:
-            if i >= 1 and Path(out).exists():
+            if same and i >= 1 and Path(out).exists():
                 Path(tmp).unlink(missing_ok=True)
                 return
             time.sleep(0.05 * (i + 1))
@@ -235,7 +236,7 @@ def convert_cached(key: str | None, dest: Path) -> bool:
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + f".{os.getpid()}.part")
         shutil.copyfile(f, tmp)
-        replace_file(tmp, dest)
+        replace_file(tmp, dest, same=False)
     except OSError:
         return False
     return True
