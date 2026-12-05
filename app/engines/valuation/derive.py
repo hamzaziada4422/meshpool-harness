@@ -1,0 +1,465 @@
+"""How each DCF assumption is set (app/docs/dcf/DESIGN.md section 4), from the evidence the registry admits. Every
+rule returns an Assumption with its evidence and a reason a reviewer can check, or None (MISSING) when the evidence is
+not there. Nothing is invented: a convention is labelled as one and flagged.
+
+Policy numbers a reviewer may want to change are the constants below, each with why.
+"""
+from __future__ import annotations
+
+import math
+import statistics
+
+from .engine import ROUTER, Context, register
+from .fetchers import COUNTRY_NAMES, imf, industry_row
+from .records import Assumption, Confidence, Figure, Severity, SourceRef, Status
+from .registry import country_code
+from .rules import Yardsticks
+
+RECENT = 3                    # years of history behind a median: enough to damp one odd year, recent enough to matter
+MARGIN_CONVERGENCE = 1 / 3    # share of the gap to the industry margin closed by the last forecast year: margins are
+                              # persistent (McKinsey, ROIC persistence), so convergence is partial, not full
+THIN_INDUSTRY = 20            # an industry average from fewer firms is shrunk toward a beta of 1 (Blume-style)
+COVERAGE_DISTRESS = 1.25      # interest coverage below this is a B3/Caa synthetic rating: distress risk
+TROUGH = 0.5                  # last margin below half the multi-year median: a cyclical trough, normalised
+FINANCIAL_WORDS = ("bank", "insurance", "insurer", "reinsurance", "financial svcs", "financial services", "brokerage",
+                   "investments & asset", "asset management", "leasing", "microfinance", "takaful")
+
+
+# ---------------------------------------------------------------------------------------------- helpers
+def _conf(evidence: list) -> Confidence:
+    ranks = [e.confidence.rank for e in evidence if isinstance(e, Figure)]
+    return [Confidence.NONE, Confidence.LOW, Confidence.MEDIUM, Confidence.HIGH][min(ranks)] if ranks else Confidence.LOW
+
+
+def _A(key, value, unit, method, reason, evidence, low=None, high=None) -> Assumption:
+    return Assumption(key, value, unit=unit, method=method, reason=reason, evidence=list(evidence),
+                      confidence=_conf(evidence), low=low, high=high)
+
+
+def _derived(value, unit, note, inputs, as_of="") -> Figure:
+    dates = sorted(i.source.as_of for i in inputs if i.source.as_of)
+    return Figure(value=round(value, 6), unit=unit, source=SourceRef("derived", as_of=as_of or (dates[0] if dates else "")),
+                  confidence=_conf(list(inputs)), note=note, inputs=tuple(inputs))
+
+
+def _recent(figs: list, n: int = RECENT) -> list:
+    return [f for f in figs if isinstance(f.value, (int, float))][-n:]
+
+
+def _median(figs: list):
+    xs = [f.value for f in figs]
+    return statistics.median(xs) if xs else None
+
+
+def _pc(x: float) -> str:
+    return f"{x * 100:.1f}%"
+
+
+def _done(ctx: Context, key: str):
+    a = ctx.done.get(key)
+    return None if a is None or a.status == Status.MISSING or a.blocked else a
+
+
+def money_country(ctx: Context) -> str:
+    """The country whose currency the cash flows are in: the company's own when the reporting currency is its
+    currency, the US for dollars, Germany for euros. The risk-free rate and long-run growth follow this country."""
+    cc = country_code(ctx.company.country)
+    cur = (ctx.company.currency or "").upper()
+    rows = imf()["rows"]
+    home = rows.get(COUNTRY_NAMES.get(cc, "").lower())
+    if not cur or (home and home["currency"] == cur):
+        return cc
+    if cur == "USD":
+        return "US"
+    if cur == "EUR":
+        return "DE"
+    hit = next((n for n, r in rows.items() if r["currency"] == cur), None)
+    return country_code(hit) if hit else cc
+
+
+def _v(ctx: Context, key: str, year=None):
+    st = ctx.statements
+    if st is None:
+        return None
+    return st.value(key, year if year is not None else st.years[-1])
+
+
+def _stmt_fig(ctx: Context, value, note, keys: list) -> Figure:
+    st = ctx.statements
+    y = st.years[-1]
+    return Figure(value=round(value, 6), unit="ratio" if "x" in note[:3] else "pct",
+                  source=SourceRef("statements", title=st.source, as_of=f"{y}-12-31", tier=1),
+                  confidence=Confidence.LOW if any((k, y) in st.unsure for k in keys) else Confidence.HIGH, note=note)
+
+
+# ---------------------------------------------------------------------------------------------- routing (edge cases)
+def route(ctx: Context) -> dict:
+    """Which valuation path fits (Build Brief, appendix A). fcff unless the company is a financial firm (excess
+    return model; the FCFF DCF is refused), and flags for loss-making, distressed and cyclical-trough companies."""
+    ind = (ctx.company.industry or "").lower()
+    out = {"path": "fcff", "why": "A non-financial company with operating cash flows: unlevered free cash flow DCF.",
+           "flags": []}
+    if any(w in ind for w in FINANCIAL_WORDS):
+        return {"path": "financial", "flags": [],
+                "why": (f"{ctx.company.industry} is a financial firm: debt is raw material, not financing, so free cash "
+                        "flow to the firm is not meaningful. It needs an excess equity return or dividend model "
+                        "(Damodaran), which meshpool does not build yet.")}
+    st = ctx.statements
+    if st is None or not st.years:
+        return out
+    hist = ctx.history
+    oi, ie = _v(ctx, "operating_income"), _v(ctx, "interest_expense")
+    margins = [f.value for f in hist.get("ebitda_margin") or []]
+    if oi is not None and oi < 0 or (margins and margins[-1] < 0):
+        out["flags"].append(("loss_making", "Operating profit is negative in the last year: the margin path moves to "
+                                            "the industry level instead of extending the loss."))
+    if oi is not None and ie and abs(ie) > 0 and oi / abs(ie) < COVERAGE_DISTRESS:
+        out["flags"].append(("distress", f"Interest coverage is {oi / abs(ie):.2f}x (EBIT over finance costs), below "
+                                         f"{COVERAGE_DISTRESS}x: a going-concern DCF overstates value unless survival "
+                                         "is likely; weigh a probability of distress."))
+    if len(margins) >= 3 and margins[-1] > 0 and margins[-1] < TROUGH * statistics.median(margins):
+        out["flags"].append(("trough", f"The last EBITDA margin ({_pc(margins[-1])}) is below half the "
+                                       f"{len(margins)}-year median ({_pc(statistics.median(margins))}): the starting "
+                                       "margin is normalised to the median."))
+    return out
+
+
+def yardsticks(ctx: Context) -> Yardsticks:
+    tg = ctx.done.get("terminal_growth")
+    ng = getattr(tg, "_nominal_gdp", None) if tg else None
+    rf = _done(ctx, "risk_free")
+    tax = ctx.done.get("tax_rate")
+    st = next((e.value for e in (tax.evidence if tax else []) if "corporate tax rate" in e.note), None)
+    peer = None
+    em = _done(ctx, "ebitda_margin")
+    ind_m = getattr(em, "_industry", None) if em else None
+    if ind_m is not None:
+        peer = (ind_m * 0.5, ind_m * 1.5)
+    return Yardsticks(nominal_gdp=ng, rf_local=rf.at(0) if rf else None, statutory_tax=st, history=ctx.history,
+                      peer_margin=peer)
+
+
+ROUTER["fn"] = route
+ROUTER["yardsticks"] = yardsticks
+
+
+# ---------------------------------------------------------------------------------------------- discount rate
+@register("risk_free")
+def risk_free(ctx: Context):
+    mc = money_country(ctx)
+    if mc == "US":
+        us = ctx.fetch("risk_free_usd")
+        if not us:
+            return None
+        return _A("risk_free", us[0].value, "pct", "us_treasury_10y",
+                  f"The 10-year US Treasury yield ({_pc(us[0].value)} on {us[0].source.as_of}): the cash flows are in "
+                  "dollars.", us[:1])
+    if mc == "EG":
+        loc = ctx.fetch("risk_free_local")
+        rating = ctx.fetch("sovereign_rating")
+        spread = next((f for f in rating if f.unit == "pct"), None)
+        if loc and spread:
+            y = loc[0]
+            v = y.value - spread.value
+            fig = _derived(v, "pct", f"{_pc(y.value)} EGP government bond yield less {_pc(spread.value)} sovereign "
+                                     "default spread", [y, spread], as_of=y.source.as_of)
+            a = _A("risk_free", round(v, 6), "pct", "local_bond_less_default_spread",
+                   f"Risk-free rate in EGP: the latest accepted yield on the longest fixed-coupon EGP government bond "
+                   f"({_pc(y.value)}, {y.note.split(',')[1].strip() if ',' in y.note else 'CBE'}) less Egypt's "
+                   f"sovereign default spread ({_pc(spread.value)}, Damodaran), so default risk is not counted twice "
+                   "when the country risk premium is added to the cost of equity.", [fig, y, spread])
+            if "10-year" not in y.note and "-year" in y.note:
+                a.flag("short_tenor", Severity.INFO, f"The longest fixed-coupon bond in the latest auction is "
+                                                     f"{y.source.page}; a 10-year yield would match long cash flows "
+                                                     "better.")
+            return a
+    # every other case, and Egypt when the local yield could not be read: the US rate carried over with inflation
+    us = ctx.fetch("risk_free_usd")
+    inf_l = ctx.fetch("inflation", country=mc)
+    inf_u = ctx.fetch("inflation", country="US")
+    if not (us and inf_l and inf_u):
+        return None
+    v = (1 + us[0].value) * (1 + inf_l[0].value) / (1 + inf_u[0].value) - 1
+    fig = _derived(v, "pct", f"(1 + {_pc(us[0].value)}) x (1 + {_pc(inf_l[0].value)}) / (1 + {_pc(inf_u[0].value)}) - 1",
+                   [us[0], inf_l[0], inf_u[0]], as_of=us[0].source.as_of)
+    a = _A("risk_free", round(v, 6), "pct", "inflation_differential",
+           f"Risk-free rate in {ctx.company.currency or 'local currency'}: the US 10-year yield carried over with the "
+           f"long-run inflation difference (IMF WEO), Damodaran's method when no default-free local yield is "
+           "available.", [fig, us[0], inf_l[0], inf_u[0]])
+    if mc == "EG":
+        a.flag("rf_fallback", Severity.REVIEW,
+               "The CBE bond auction page could not be read, so the EGP risk-free rate comes from long-run inflation; "
+               "it is far below today's EGP yields, which lowers the discount rate. Check against the latest CBE "
+               "auction.")
+    return a
+
+
+@register("equity_risk_premium")
+def equity_risk_premium(ctx: Context):
+    figs = ctx.fetch("equity_risk_premium")
+    if not figs:
+        return None
+    f = max(figs, key=lambda x: x.source.as_of or "")
+    others = [x.value for x in figs if x is not f]
+    return _A("equity_risk_premium", f.value, "pct", "damodaran_implied",
+              f"Mature market equity risk premium: Damodaran's implied premium ({f.note}). The implied premium reads "
+              "what the market prices now; historical averages are unstable.", figs,
+              low=min([f.value] + others), high=max([f.value] + others))
+
+
+@register("country_risk_premium")
+def country_risk_premium(ctx: Context):
+    figs = ctx.fetch("country_risk_premium")
+    if not figs:
+        return None
+    a = _A("country_risk_premium", figs[0].value, "pct", "damodaran_rating_based",
+           f"{figs[0].note}: Damodaran's rating-based default spread scaled by equity to bond volatility, added to the "
+           "cost of equity.", figs[:1])
+    if figs[0].value > 0.01:
+        a.flag("crp_exposure", Severity.INFO,
+               "The whole country premium is applied because the revenue split by country is not known. If a large "
+               "share of revenue is earned abroad (exports), a premium weighted by where revenue is earned is lower. "
+               "The method is widely used but contested.")
+    return a
+
+
+@register("beta_unlevered")
+def beta_unlevered(ctx: Context):
+    figs = ctx.fetch("beta_unlevered", industry=ctx.company.industry)
+    if not figs:
+        return None
+    name, row = industry_row(ctx.company.industry)
+    b = figs[0].value
+    reason = (f"Damodaran's Emerging Markets unlevered beta for {name}, corrected for cash ({b:.2f}, "
+              f"{int(row.get('firms') or 0)} firms): an industry average, not the company's own regression, which is "
+              "noisy for a thinly traded stock. Relevered at the target debt weight in the model.")
+    ev = list(figs[:1])
+    if (row.get("firms") or 0) < THIN_INDUSTRY:
+        b2 = 0.67 * b + 0.33
+        ev.append(_derived(b2, "ratio", f"0.67 x {b:.2f} + 0.33 (shrunk toward 1: few firms)", figs[:1]))
+        reason += f" The industry has few firms, so the beta is shrunk toward 1 ({b2:.2f})."
+        b = b2
+    a = _A("beta_unlevered", round(b, 4), "ratio", "industry_unlevered", reason, ev)
+    if not (ctx.company.industry or "").strip() or not name.lower().startswith((ctx.company.industry or "").lower()[:4]):
+        a.flag("industry_match", Severity.REVIEW if not ctx.company.industry else Severity.INFO,
+               f"The industry was matched to Damodaran's '{name}'"
+               + (" because none was given; give the industry." if not ctx.company.industry else "; check the match."))
+    return a
+
+
+@register("cost_of_debt")
+def cost_of_debt(ctx: Context):
+    rf = _done(ctx, "risk_free")
+    if rf is None:
+        return None
+    oi, ie = _v(ctx, "operating_income"), _v(ctx, "interest_expense")
+    if oi is None:
+        return None
+    cov = 100.0 if not ie else oi / abs(ie)
+    cov_fig = _stmt_fig(ctx, cov, f"x interest coverage FY{ctx.statements.years[-1]}: EBIT / finance costs",
+                        ["operating_income", "interest_expense"])
+    spread = ctx.fetch("cost_of_debt", coverage=cov)
+    spread = [f for f in spread if f.source.source_id == "damodaran_ratings"]
+    rating = ctx.fetch("sovereign_rating")
+    cds = next((f for f in rating if f.unit == "pct"), None)
+    if not spread:
+        return None
+    parts = [rf.at(0), spread[0].value] + ([cds.value] if cds and money_country(ctx) != "US" else [])
+    v = sum(parts)
+    ev = [cov_fig, spread[0]] + ([cds] if cds and money_country(ctx) != "US" else [])
+    return _A("cost_of_debt", round(v, 6), "pct", "synthetic_rating",
+              f"Pre-tax cost of debt = risk-free {_pc(rf.at(0))} + company default spread {_pc(spread[0].value)} "
+              f"({spread[0].note}) + country default spread"
+              + (f" {_pc(cds.value)}" if cds and money_country(ctx) != "US" else " (none for dollars)")
+              + " (Damodaran's synthetic rating approach).", ev)
+
+
+@register("debt_weight")
+def debt_weight(ctx: Context):
+    figs = ctx.fetch("debt_weight", industry=ctx.company.industry)
+    if not figs:
+        return None
+    return _A("debt_weight", figs[0].value, "pct", "industry_market_weights",
+              f"Target debt to capital at market values: the Emerging Markets industry average ({figs[0].note}), "
+              "because the company states no target structure.", figs[:1])
+
+
+@register("tax_rate")
+def tax_rate(ctx: Context):
+    figs = ctx.fetch("tax_rate_statutory")
+    if not figs:
+        return None
+    eff = _recent(ctx.history.get("effective_tax") or [])
+    reason = (f"The statutory corporate rate ({_pc(figs[0].value)}, {figs[0].note}): it is the marginal rate that "
+              "applies in the long run and to the interest tax shield.")
+    if eff:
+        reason += f" The effective rate over the last {len(eff)} year(s) was a median of {_pc(_median(eff))}."
+    a = _A("tax_rate", figs[0].value, "pct", "statutory", reason, figs[:1] + eff)
+    if country_code(ctx.company.country) == "SA":
+        a.flag("zakat", Severity.REVIEW, "Saudi companies pay zakat (2.5% of the zakat base) on the Saudi and GCC "
+                                         "share and 20% income tax on the foreign share; check the ownership split.")
+    return a
+
+
+@register("terminal_growth")
+def terminal_growth(ctx: Context):
+    mc = money_country(ctx)
+    real, infl = ctx.fetch("real_gdp_growth", country=mc), ctx.fetch("inflation", country=mc)
+    if not (real and infl):
+        return None
+    ng = (1 + real[0].value) * (1 + infl[0].value) - 1
+    ngf = _derived(ng, "pct", f"(1 + {_pc(real[0].value)} real) x (1 + {_pc(infl[0].value)} inflation) - 1",
+                   [real[0], infl[0]])
+    rf = _done(ctx, "risk_free")
+    ng = round(ng, 6)
+    v, why = ng, "long-run nominal GDP growth"
+    ev = [ngf, real[0], infl[0]]
+    if rf is not None and rf.at(0) < ng:
+        v, why = rf.at(0), "the risk-free rate, which is below nominal GDP growth"
+        ev.append(rf.evidence[0])
+    a = _A("terminal_growth", round(v, 6), "pct", "min_gdp_rf",
+           f"Terminal growth is capped by {why} ({_pc(v)}). Long-run nominal GDP growth for "
+           f"{COUNTRY_NAMES.get(mc, mc)} is {_pc(ng)} (IMF WEO October 2026, 2031): no company outgrows its economy "
+           "forever.", ev, low=max(0.0, v - 0.01), high=v)
+    a._nominal_gdp = round(ng, 6)
+    return a
+
+
+# ---------------------------------------------------------------------------------------------- the forecast
+def _fade(g0: float, gt: float, n: int) -> list:
+    """Growth by year, fading log-linearly from g0 in year 1 to gt in year n (the workbook uses the same formula)."""
+    l0, lt = math.log(1 + g0), math.log(1 + gt)
+    return [round(math.exp(l0 + (lt - l0) * (t - 1) / max(1, n - 1)) - 1, 6) for t in range(1, n + 1)]
+
+
+def _ramp(a: float, b: float, n: int) -> list:
+    return [round(a + (b - a) * (t - 1) / max(1, n - 1), 6) for t in range(1, n + 1)]
+
+
+@register("revenue_growth")
+def revenue_growth(ctx: Context):
+    tg = _done(ctx, "terminal_growth")
+    if tg is None:
+        return None
+    gt = tg.at(0)
+    hist = _recent(ctx.history.get("revenue_growth") or [])
+    n = ctx.years
+    if not hist:
+        a = _A("revenue_growth", _fade(gt, gt, n), "pct", "convention",
+               "Fewer than two years of revenue were read, so growth starts at the terminal rate.", tg.evidence[:1])
+        a.method = "convention"
+        a.flag("no_growth_history", Severity.REVIEW, "No revenue growth history: give guidance or more years.")
+        return a
+    g0 = _median(hist)
+    path = _fade(g0, gt, n)
+    a = _A("revenue_growth", path, "pct", "history_fade_to_terminal",
+           f"Year 1 growth is the median of the last {len(hist)} reported year(s) ({_pc(g0)}); it then fades to terminal "
+           f"growth ({_pc(gt)}) by year {n}, because growth reverts to the economy's rate (McKinsey) and the last year "
+           "must be a steady state.", hist + tg.evidence[:1], low=min(path), high=max(path))
+    ng = getattr(tg, "_nominal_gdp", gt)
+    if g0 > 2 * max(ng, 0.01) and g0 - ng > 0.05:
+        a.flag("growth_above_economy", Severity.REVIEW,
+               f"Recent growth ({_pc(g0)}) is more than twice long-run nominal GDP growth ({_pc(ng)}); in a high "
+               "inflation or devaluation year much of it is price, not volume. Check management guidance.")
+    return a
+
+
+@register("ebitda_margin")
+def ebitda_margin(ctx: Context):
+    hist = _recent(ctx.history.get("ebitda_margin") or [], 5)
+    if not hist:
+        return None
+    n = ctx.years
+    flags = dict(ctx.route.get("flags") or [])
+    start = _median(hist[-RECENT:])
+    last = hist[-1].value
+    ind = ctx.fetch("industry_margin", industry=ctx.company.industry)
+    im = ind[0].value if ind else None
+    if "trough" in flags:
+        start = _median(hist)
+    if "loss_making" in flags and im is not None:
+        end, how = im, f"to the industry margin ({_pc(im)}) by year {n}, because the company is loss-making now"
+    elif im is not None:
+        end = start + MARGIN_CONVERGENCE * (im - start)
+        how = (f"a third of the way to the Emerging Markets industry margin ({_pc(im)}) by year {n}: margins are "
+               "persistent, so convergence is partial")
+    else:
+        end, how = start, "flat (no industry margin was found)"
+    path = _ramp(start, end, n)
+    a = _A("ebitda_margin", path, "pct", "history_toward_industry",
+           f"Starts at the median EBITDA margin of the last {min(RECENT, len(hist))} year(s) ({_pc(start)}; last year "
+           f"{_pc(last)}) and moves {how}.", hist + ind[:1], low=min(path + [h.value for h in hist]),
+           high=max(path + [h.value for h in hist]))
+    a._industry = im
+    return a
+
+
+@register("da_pct_revenue")
+def da_pct_revenue(ctx: Context):
+    hist = _recent(ctx.history.get("da_pct_revenue") or [])
+    if not hist:
+        return None
+    v = _median(hist)
+    return _A("da_pct_revenue", round(v, 6), "pct", "history_median",
+              f"D&A as a share of revenue: the median of the last {len(hist)} year(s) ({_pc(v)}).", hist)
+
+
+@register("capex_pct_revenue")
+def capex_pct_revenue(ctx: Context):
+    hist = _recent(ctx.history.get("capex_pct_revenue") or [])
+    da = _done(ctx, "da_pct_revenue")
+    tg = _done(ctx, "terminal_growth")
+    if not hist or da is None or tg is None:
+        return None
+    n, g = ctx.years, tg.at(0)
+    start = _median(hist)
+    ppe, rev = _v(ctx, "ppe"), _v(ctx, "revenue")
+    ev = list(hist) + da.evidence[:1]
+    if ppe and rev:
+        intensity = ppe / rev
+        end = da.at(0) + g / (1 + g) * intensity
+        ev.append(_stmt_fig(ctx, intensity, f"PP&E / revenue FY{ctx.statements.years[-1]}", ["ppe", "revenue"]))
+        how = (f"D&A ({_pc(da.at(0))}) plus the investment that keeps PP&E at {intensity:.2f}x revenue while revenue "
+               f"grows at the terminal rate ({_pc(g)})")
+    else:
+        ind = ctx.fetch("industry_reinvestment", industry=ctx.company.industry, field="capex_da")
+        ratio = min(2.0, max(1.0, ind[0].value)) if ind else 1.0
+        end = da.at(0) * ratio
+        ev += ind[:1]
+        how = f"D&A times the industry capex to D&A ratio ({ratio:.2f}x, bounded to 1 to 2)"
+    end = max(end, da.at(0))
+    path = _ramp(start, end, n)
+    return _A("capex_pct_revenue", path, "pct", "maintenance_plus_growth",
+              f"Starts at the median capex share of the last {len(hist)} year(s) ({_pc(start)}) and moves to a steady "
+              f"state of {_pc(end)} by year {n}: {how}. Capex never ends below D&A.", ev,
+              low=min(path), high=max(path))
+
+
+@register("nwc_pct_revenue")
+def nwc_pct_revenue(ctx: Context):
+    hist = _recent(ctx.history.get("nwc_pct_revenue") or [])
+    if hist:
+        v = _median(hist)
+        return _A("nwc_pct_revenue", round(v, 6), "pct", "history_level_median",
+                  f"Trade working capital (receivables plus inventory less payables) as a share of revenue: the median "
+                  f"level of the last {len(hist)} year(s) ({_pc(v)}). The cash flow is this share of each year's "
+                  "change in revenue.", hist, low=min(h.value for h in hist), high=max(h.value for h in hist))
+    ind = ctx.fetch("industry_reinvestment", industry=ctx.company.industry, field="nwc_sales")
+    if not ind:
+        return None
+    a = _A("nwc_pct_revenue", ind[0].value, "pct", "industry_level",
+           f"Working capital lines were not read, so the Emerging Markets industry level is used ({ind[0].note}).",
+           ind[:1])
+    a.flag("nwc_industry", Severity.INFO, "Working capital is the industry average, not the company's own.")
+    return a
+
+
+@register("exit_multiple")
+def exit_multiple(ctx: Context):
+    figs = ctx.fetch("exit_multiple", industry=ctx.company.industry)
+    if not figs:
+        return None
+    v = figs[0].value
+    return _A("exit_multiple", round(v, 4), "x", "industry_ev_ebitda",
+              f"EV / EBITDA of Emerging Markets firms in the industry ({figs[0].note}): a cross-check on the Gordon "
+              "terminal value, not the valuation itself.", figs[:1], low=round(v * 0.75, 2), high=round(v * 1.25, 2))

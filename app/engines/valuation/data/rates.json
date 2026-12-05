@@ -1,0 +1,4 @@
+{
+ "note": "Offline fallback for live rates. Refreshed by hand; a figure older than its input's freshness rule is flagged stale by the registry.",
+ "us_10y": {"value": 0.0508, "as_of": "2026-12-03", "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2026", "note": "US Treasury 10-year par yield on 2026-12-03"}
+}

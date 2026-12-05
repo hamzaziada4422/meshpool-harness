@@ -374,7 +374,7 @@ def test_the_workbook_always_has_the_market_tabs_and_asks_for_a_price_when_none_
 
 
 def test_the_sheet_agrees_with_python_and_the_standard_checks_still_pass(tmp_path):
-    res, wb = _build(tmp_path, market={"market_price": 5.0, "consensus_target": 7.5, "country": "Egypt",
+    res, wb = _build(tmp_path, market={"market_price": 5.0, "consensus_target": 10.0, "country": "Egypt",
                                        "industry": "Furn/Home Furnishings"}, assumptions=USD_INPUTS)
     s = res["market"]
     ch = wb["Checks"]
@@ -516,22 +516,28 @@ def test_orwe_fy2025_with_a_market_price_passed_in(tmp_path):
 
 
 def test_an_egyptian_model_starts_from_egyptian_rates_inside_the_band(tmp_path):
-    res, wb = _build(tmp_path, market={"country": "Egypt"})
+    fin = copy.deepcopy(_report())
+    fin.currency = "EGP"                                   # an Egyptian company reporting in pounds
+    res, wb = _build(tmp_path, market={"country": "Egypt"}, fin=fin)
     band = next(c for c in res["market"]["critique"] if c["key"] == "wacc_band")
     assert band["status"] == "OK", band["line"]
     assert _named(wb, "risk_free") > 0.15 and _named(wb, "terminal_growth") <= 0.11
     gdp = next(c for c in res["market"]["critique"] if c["key"] == "g_vs_gdp")
     assert gdp["status"] == "OK"
-    given, wb2 = _build(tmp_path, market={"country": "Egypt"}, assumptions={"risk_free": 0.2})
+    given, wb2 = _build(tmp_path, market={"country": "Egypt"}, assumptions={"risk_free": 0.2}, fin=fin)
     assert _named(wb2, "risk_free") == pytest.approx(0.2)
 
 
 def test_build_dcf_carries_the_researched_assumptions(tmp_path):
-    """dcf_from_scanned's DCF goes through engines/valuation: the result carries the assumption set with a reason for
-    every key, the user's inputs pass through as USER, and with no research available nothing replaces the inputs."""
-    res = SN.build_dcf(_report(), tmp_path / "dcf.xlsx", market={"country": "Egypt"}, assumptions={"terminal_growth": 0.06})
+    """dcf_from_scanned's DCF goes through engines/valuation: the result carries the assumption set with a reason and
+    evidence for every key, the user's inputs pass through as USER, and the researched values are what the model uses."""
+    res = SN.build_dcf(_report(), tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Apparel"},
+                       assumptions={"terminal_growth": 0.06})
     a = res["assumptions"]["assumptions"]
     assert a["terminal_growth"]["status"] == "user" and a["terminal_growth"]["value"] == 0.06
     assert all(v["reason"] for v in a.values())
-    assert a["beta_unlevered"]["status"] == "missing"
-    assert res["market"]["ctx"]["params"].bu == SN.INPUT_ASSUMPTIONS["beta_unlevered"]
+    assert all(v["evidence"] for v in a.values() if v["status"] in ("proposed", "flagged"))
+    beta = a["beta_unlevered"]
+    assert beta["status"] == "proposed" and beta["evidence"][0]["source"]["source_id"] == "damodaran_betas"
+    assert res["market"]["ctx"]["params"].bu == pytest.approx(beta["value"], abs=1e-6)
+    assert res["market"]["ctx"]["params"].bu != SN.INPUT_ASSUMPTIONS["beta_unlevered"]

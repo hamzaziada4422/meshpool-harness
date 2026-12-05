@@ -594,7 +594,7 @@ inputs:
       companies), relevered at the target debt to equity. A company's own regression beta is a cross-check only.
   cost_of_debt:
     unit: pct
-    max_age_days: 200
+    max_age_days: 400          # the ratings-to-spread table is annual; a company's own disclosed rate is newer
     primary: [statements, damodaran_ratings]
     alternates: [rating_agencies, cbe, sama]
     rule: >-

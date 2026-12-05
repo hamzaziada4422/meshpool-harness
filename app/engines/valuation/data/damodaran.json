@@ -1,0 +1,2994 @@
+{
+ "countries": {
+  "as_of": "2026-01-05",
+  "rows": {
+   "Abu Dhabi": {
+    "crp": 0.0064,
+    "default_spread": 0.0042,
+    "erp": 0.0487,
+    "rating": "Aa2",
+    "tax": 0.09
+   },
+   "Albania": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.15
+   },
+   "Algeria": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "NR",
+    "tax": 0.1007
+   },
+   "Andorra (Principality of)": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.1
+   },
+   "Angola": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.25
+   },
+   "Argentina": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.35
+   },
+   "Armenia": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.18
+   },
+   "Aruba": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.22
+   },
+   "Australia": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.3
+   },
+   "Austria": {
+    "crp": 0.0036,
+    "default_spread": 0.0023,
+    "erp": 0.0459,
+    "rating": "Aa1",
+    "tax": 0.23
+   },
+   "Azerbaijan": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.2
+   },
+   "Bahamas": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.0
+   },
+   "Bahrain": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.0
+   },
+   "Bangladesh": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.275
+   },
+   "Barbados": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.09
+   },
+   "Belarus": {
+    "crp": 0.2666,
+    "default_spread": 0.175,
+    "erp": 0.3089,
+    "rating": "C",
+    "tax": 0.25
+   },
+   "Belgium": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.25
+   },
+   "Belize": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.0
+   },
+   "Benin": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.3
+   },
+   "Bermuda": {
+    "crp": 0.011,
+    "default_spread": 0.0072,
+    "erp": 0.0533,
+    "rating": "A2",
+    "tax": 0.0
+   },
+   "Bolivia": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "Ca",
+    "tax": 0.25
+   },
+   "Bosnia and Herzegovina": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.1
+   },
+   "Botswana": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.22
+   },
+   "Brazil": {
+    "crp": 0.0324,
+    "default_spread": 0.0213,
+    "erp": 0.0747,
+    "rating": "Ba1",
+    "tax": 0.34
+   },
+   "Brunei": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "NR",
+    "tax": 0.0502
+   },
+   "Bulgaria": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.1
+   },
+   "Burkina Faso": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.275
+   },
+   "Cambodia": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.2
+   },
+   "Cameroon": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.33
+   },
+   "Canada": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.2614
+   },
+   "Cape Verde": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.2686
+   },
+   "Cayman Islands": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.0
+   },
+   "Chile": {
+    "crp": 0.011,
+    "default_spread": 0.0072,
+    "erp": 0.0533,
+    "rating": "A2",
+    "tax": 0.27
+   },
+   "China": {
+    "crp": 0.0091,
+    "default_spread": 0.006,
+    "erp": 0.0514,
+    "rating": "A1",
+    "tax": 0.25
+   },
+   "Colombia": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.35
+   },
+   "Congo (Democratic Republic of)": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.3
+   },
+   "Congo (Republic of)": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "Caa2",
+    "tax": 0.2686
+   },
+   "Cook Islands": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.2
+   },
+   "Costa Rica": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.3
+   },
+   "Croatia": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.18
+   },
+   "Cuba": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "Ca",
+    "tax": 0.35
+   },
+   "Curacao": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.22
+   },
+   "Cyprus": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.125
+   },
+   "Czech Republic": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.21
+   },
+   "C\u00f4te d'Ivoire": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.25
+   },
+   "Denmark": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.22
+   },
+   "Dominican Republic": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.27
+   },
+   "Ecuador": {
+    "crp": 0.1295,
+    "default_spread": 0.085,
+    "erp": 0.1718,
+    "rating": "Caa3",
+    "tax": 0.25
+   },
+   "Egypt": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.225
+   },
+   "El Salvador": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.3
+   },
+   "Estonia": {
+    "crp": 0.0091,
+    "default_spread": 0.006,
+    "erp": 0.0514,
+    "rating": "A1",
+    "tax": 0.2
+   },
+   "Ethiopia": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "Caa2",
+    "tax": 0.3
+   },
+   "Fiji": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.25
+   },
+   "Finland": {
+    "crp": 0.0036,
+    "default_spread": 0.0023,
+    "erp": 0.0459,
+    "rating": "Aa1",
+    "tax": 0.2
+   },
+   "France": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.2583
+   },
+   "Gabon": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "Caa2",
+    "tax": 0.3
+   },
+   "Gambia": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "NR",
+    "tax": 0.1136
+   },
+   "Georgia": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.15
+   },
+   "Germany": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.2993
+   },
+   "Ghana": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.25
+   },
+   "Greece": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.22
+   },
+   "Guatemala": {
+    "crp": 0.0324,
+    "default_spread": 0.0213,
+    "erp": 0.0747,
+    "rating": "Ba1",
+    "tax": 0.25
+   },
+   "Guernsey (States of)": {
+    "crp": 0.0091,
+    "default_spread": 0.006,
+    "erp": 0.0514,
+    "rating": "A1",
+    "tax": 0.0
+   },
+   "Guinea": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "NR",
+    "tax": 0.159
+   },
+   "Guinea-Bissau": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "NR",
+    "tax": 0.1395
+   },
+   "Guyana": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "NR",
+    "tax": 0.0631
+   },
+   "Haiti": {
+    "crp": 0.1295,
+    "default_spread": 0.085,
+    "erp": 0.1718,
+    "rating": "NR",
+    "tax": 0.1719
+   },
+   "Honduras": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.3
+   },
+   "Hong Kong": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.165
+   },
+   "Hungary": {
+    "crp": 0.0246,
+    "default_spread": 0.0162,
+    "erp": 0.0669,
+    "rating": "Baa2",
+    "tax": 0.09
+   },
+   "Iceland": {
+    "crp": 0.0091,
+    "default_spread": 0.006,
+    "erp": 0.0514,
+    "rating": "A1",
+    "tax": 0.21
+   },
+   "India": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.3
+   },
+   "Indonesia": {
+    "crp": 0.0246,
+    "default_spread": 0.0162,
+    "erp": 0.0669,
+    "rating": "Baa2",
+    "tax": 0.22
+   },
+   "Iran": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "NR",
+    "tax": 0.1395
+   },
+   "Iraq": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.15
+   },
+   "Ireland": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.125
+   },
+   "Isle of Man": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.0
+   },
+   "Israel": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.23
+   },
+   "Italy": {
+    "crp": 0.0246,
+    "default_spread": 0.0162,
+    "erp": 0.0669,
+    "rating": "Baa2",
+    "tax": 0.2781
+   },
+   "Jamaica": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.25
+   },
+   "Japan": {
+    "crp": 0.0091,
+    "default_spread": 0.006,
+    "erp": 0.0514,
+    "rating": "A1",
+    "tax": 0.2974
+   },
+   "Jersey (States of)": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.0
+   },
+   "Jordan": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.2
+   },
+   "Kazakhstan": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.2
+   },
+   "Kenya": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.3
+   },
+   "Korea": {
+    "crp": 0.0064,
+    "default_spread": 0.0042,
+    "erp": 0.0487,
+    "rating": "Aa2",
+    "tax": 0.264
+   },
+   "Korea, D.P.R.": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "NR",
+    "tax": 0.1978
+   },
+   "Kuwait": {
+    "crp": 0.0091,
+    "default_spread": 0.006,
+    "erp": 0.0514,
+    "rating": "A1",
+    "tax": 0.15
+   },
+   "Kyrgyzstan": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.1
+   },
+   "Laos": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "Caa2",
+    "tax": 0.2
+   },
+   "Latvia": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.2
+   },
+   "Lebanon": {
+    "crp": 0.2666,
+    "default_spread": 0.175,
+    "erp": 0.3089,
+    "rating": "C",
+    "tax": 0.17
+   },
+   "Liberia": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "NR",
+    "tax": 0.159
+   },
+   "Libya": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "NR",
+    "tax": 0.0814
+   },
+   "Liechtenstein": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.125
+   },
+   "Lithuania": {
+    "crp": 0.011,
+    "default_spread": 0.0072,
+    "erp": 0.0533,
+    "rating": "A2",
+    "tax": 0.15
+   },
+   "Luxembourg": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.2494
+   },
+   "Macao": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.25
+   },
+   "Macedonia": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.1
+   },
+   "Madagascar": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "NR",
+    "tax": 0.1265
+   },
+   "Malawi": {
+    "crp": 0.1295,
+    "default_spread": 0.085,
+    "erp": 0.1718,
+    "rating": "NR",
+    "tax": 0.1719
+   },
+   "Malaysia": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.24
+   },
+   "Maldives": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "Caa2",
+    "tax": 0.15
+   },
+   "Mali": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "Caa2",
+    "tax": 0.3
+   },
+   "Malta": {
+    "crp": 0.011,
+    "default_spread": 0.0072,
+    "erp": 0.0533,
+    "rating": "A2",
+    "tax": 0.35
+   },
+   "Mauritius": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.15
+   },
+   "Mexico": {
+    "crp": 0.0246,
+    "default_spread": 0.0162,
+    "erp": 0.0669,
+    "rating": "Baa2",
+    "tax": 0.3
+   },
+   "Moldova": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.12
+   },
+   "Mongolia": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.25
+   },
+   "Montenegro": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.15
+   },
+   "Montserrat": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.3
+   },
+   "Morocco": {
+    "crp": 0.0324,
+    "default_spread": 0.0213,
+    "erp": 0.0747,
+    "rating": "Ba1",
+    "tax": 0.33
+   },
+   "Mozambique": {
+    "crp": 0.1295,
+    "default_spread": 0.085,
+    "erp": 0.1718,
+    "rating": "Caa3",
+    "tax": 0.32
+   },
+   "Myanmar": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "NR",
+    "tax": 0.1978
+   },
+   "Namibia": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.32
+   },
+   "Nepal": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.25
+   },
+   "Netherlands": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.258
+   },
+   "New Zealand": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.28
+   },
+   "Nicaragua": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.3
+   },
+   "Niger": {
+    "crp": 0.1295,
+    "default_spread": 0.085,
+    "erp": 0.1718,
+    "rating": "Caa3",
+    "tax": 0.3
+   },
+   "Nigeria": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.3
+   },
+   "Norway": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.22
+   },
+   "Oman": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.15
+   },
+   "Pakistan": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.29
+   },
+   "Panama": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.25
+   },
+   "Papua New Guinea": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.3
+   },
+   "Paraguay": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.1
+   },
+   "Peru": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.295
+   },
+   "Philippines": {
+    "crp": 0.0246,
+    "default_spread": 0.0162,
+    "erp": 0.0669,
+    "rating": "Baa2",
+    "tax": 0.25
+   },
+   "Poland": {
+    "crp": 0.011,
+    "default_spread": 0.0072,
+    "erp": 0.0533,
+    "rating": "A2",
+    "tax": 0.19
+   },
+   "Portugal": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.315
+   },
+   "Qatar": {
+    "crp": 0.0064,
+    "default_spread": 0.0042,
+    "erp": 0.0487,
+    "rating": "Aa2",
+    "tax": 0.1
+   },
+   "Ras Al Khaimah (Emirate of)": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.1894
+   },
+   "Romania": {
+    "crp": 0.0285,
+    "default_spread": 0.0187,
+    "erp": 0.0708,
+    "rating": "Baa3",
+    "tax": 0.16
+   },
+   "Russia": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "NR",
+    "tax": 0.0814
+   },
+   "Rwanda": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.28
+   },
+   "Saudi Arabia": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.2
+   },
+   "Senegal": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.3
+   },
+   "Serbia": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.15
+   },
+   "Sharjah": {
+    "crp": 0.0324,
+    "default_spread": 0.0213,
+    "erp": 0.0747,
+    "rating": "Ba1",
+    "tax": 0.1894
+   },
+   "Sierra Leone": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "NR",
+    "tax": 0.1265
+   },
+   "Singapore": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.17
+   },
+   "Slovakia": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.21
+   },
+   "Slovenia": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.22
+   },
+   "Solomon Islands": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.3
+   },
+   "Somalia": {
+    "crp": 0.1295,
+    "default_spread": 0.085,
+    "erp": 0.1718,
+    "rating": "NR",
+    "tax": 0.1719
+   },
+   "South Africa": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.27
+   },
+   "Spain": {
+    "crp": 0.0155,
+    "default_spread": 0.0102,
+    "erp": 0.0578,
+    "rating": "A3",
+    "tax": 0.25
+   },
+   "Sri Lanka": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "Ca",
+    "tax": 0.3
+   },
+   "St. Maarten": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.2
+   },
+   "St. Vincent & the Grenadines": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.28
+   },
+   "Sudan": {
+    "crp": 0.2666,
+    "default_spread": 0.175,
+    "erp": 0.3089,
+    "rating": "NR",
+    "tax": 0.309
+   },
+   "Suriname": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.36
+   },
+   "Swaziland": {
+    "crp": 0.0712,
+    "default_spread": 0.0467,
+    "erp": 0.1135,
+    "rating": "B2",
+    "tax": 0.25
+   },
+   "Sweden": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.206
+   },
+   "Switzerland": {
+    "crp": 0.0,
+    "default_spread": 0.0,
+    "erp": 0.0423,
+    "rating": "Aaa",
+    "tax": 0.1961
+   },
+   "Syria": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "NR",
+    "tax": 0.1978
+   },
+   "Taiwan": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.2
+   },
+   "Tajikistan": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.18
+   },
+   "Tanzania": {
+    "crp": 0.0583,
+    "default_spread": 0.0383,
+    "erp": 0.1006,
+    "rating": "B1",
+    "tax": 0.3
+   },
+   "Thailand": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.2
+   },
+   "Togo": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.27
+   },
+   "Trinidad and Tobago": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.3
+   },
+   "Tunisia": {
+    "crp": 0.0971,
+    "default_spread": 0.0637,
+    "erp": 0.1394,
+    "rating": "Caa1",
+    "tax": 0.15
+   },
+   "Turkey": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.25
+   },
+   "Turks and Caicos Islands": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.0
+   },
+   "Uganda": {
+    "crp": 0.0841,
+    "default_spread": 0.0552,
+    "erp": 0.1264,
+    "rating": "B3",
+    "tax": 0.3
+   },
+   "Ukraine": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "Ca",
+    "tax": 0.18
+   },
+   "United Arab Emirates": {
+    "crp": 0.0064,
+    "default_spread": 0.0042,
+    "erp": 0.0487,
+    "rating": "Aa2",
+    "tax": 0.09
+   },
+   "United Kingdom": {
+    "crp": 0.0078,
+    "default_spread": 0.0051,
+    "erp": 0.0501,
+    "rating": "Aa3",
+    "tax": 0.25
+   },
+   "United States": {
+    "crp": 0.0023,
+    "default_spread": 0.0023,
+    "erp": 0.0446,
+    "rating": "Aa1",
+    "tax": 0.25
+   },
+   "Uruguay": {
+    "crp": 0.0207,
+    "default_spread": 0.0136,
+    "erp": 0.063,
+    "rating": "Baa1",
+    "tax": 0.25
+   },
+   "Uzbekistan": {
+    "crp": 0.0466,
+    "default_spread": 0.0306,
+    "erp": 0.0889,
+    "rating": "Ba3",
+    "tax": 0.15
+   },
+   "Venezuela": {
+    "crp": 0.2666,
+    "default_spread": 0.175,
+    "erp": 0.3089,
+    "rating": "C",
+    "tax": 0.34
+   },
+   "Vietnam": {
+    "crp": 0.039,
+    "default_spread": 0.0256,
+    "erp": 0.0813,
+    "rating": "Ba2",
+    "tax": 0.2
+   },
+   "Yemen, Republic": {
+    "crp": 0.1554,
+    "default_spread": 0.102,
+    "erp": 0.1977,
+    "rating": "NR",
+    "tax": 0.1978
+   },
+   "Zambia": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "Caa2",
+    "tax": 0.3
+   },
+   "Zimbabwe": {
+    "crp": 0.1166,
+    "default_spread": 0.0765,
+    "erp": 0.1589,
+    "rating": "NR",
+    "tax": 0.159
+   }
+  },
+  "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ctryprem.html"
+ },
+ "em_industries": {
+  "as_of": "2026-01-05",
+  "files": {
+   "betaemerg.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/betaemerg.xls",
+   "capexemerg.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/capexemerg.xls",
+   "marginemerg.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/marginemerg.xls",
+   "vebitdaemerg.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/vebitdaemerg.xls",
+   "waccemerg.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/waccemerg.xls",
+   "wcdataemerg.xls": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/wcdataemerg.xls"
+  },
+  "rows": {
+   "Advertising": {
+    "beta": 1.439916,
+    "bu": 1.163283,
+    "bu_cash": 1.280985,
+    "capex_da": 1.367948,
+    "de": 0.31585,
+    "dv": 0.240035,
+    "ebitda_margin": 0.040798,
+    "ev_ebitda": 20.111063,
+    "firms": 184.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.009227,
+    "nwc_sales": 0.137829,
+    "op_margin": 0.033421,
+    "sales_to_capital": 1.159861
+   },
+   "Aerospace/Defense": {
+    "beta": 1.282566,
+    "bu": 1.176046,
+    "bu_cash": 1.256269,
+    "capex_da": 2.004841,
+    "de": 0.120301,
+    "dv": 0.107383,
+    "ebitda_margin": 0.096372,
+    "ev_ebitda": 22.392405,
+    "firms": 151.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.029231,
+    "nwc_sales": 0.463505,
+    "op_margin": 0.081593,
+    "sales_to_capital": 1.233894
+   },
+   "Air Transport": {
+    "beta": 0.872526,
+    "bu": 0.544489,
+    "bu_cash": 0.591801,
+    "capex_da": 1.564851,
+    "de": 0.800197,
+    "dv": 0.444505,
+    "ebitda_margin": 0.15356,
+    "ev_ebitda": 12.367853,
+    "firms": 79.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.040692,
+    "nwc_sales": -0.090003,
+    "op_margin": 0.089703,
+    "sales_to_capital": 0.876211
+   },
+   "Apparel": {
+    "beta": 0.732439,
+    "bu": 0.612617,
+    "bu_cash": 0.666186,
+    "capex_da": 1.516903,
+    "de": 0.259781,
+    "dv": 0.206211,
+    "ebitda_margin": 0.073308,
+    "ev_ebitda": 11.958312,
+    "firms": 993.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.012593,
+    "nwc_sales": 0.208607,
+    "op_margin": 0.057434,
+    "sales_to_capital": 1.622694
+   },
+   "Auto & Truck": {
+    "beta": 1.350539,
+    "bu": 1.036653,
+    "bu_cash": 1.217157,
+    "capex_da": 1.685907,
+    "de": 0.402163,
+    "dv": 0.286816,
+    "ebitda_margin": 0.081587,
+    "ev_ebitda": 7.335664,
+    "firms": 89.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.028063,
+    "nwc_sales": -0.114302,
+    "op_margin": 0.042913,
+    "sales_to_capital": 1.777891
+   },
+   "Auto Parts": {
+    "beta": 1.524831,
+    "bu": 1.338873,
+    "bu_cash": 1.466893,
+    "capex_da": 1.991798,
+    "de": 0.184475,
+    "dv": 0.155744,
+    "ebitda_margin": 0.083602,
+    "ev_ebitda": 11.531417,
+    "firms": 592.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.039247,
+    "nwc_sales": 0.131211,
+    "op_margin": 0.054492,
+    "sales_to_capital": 1.605079
+   },
+   "Bank (Money Center)": {
+    "beta": 0.585698,
+    "bu": 0.249485,
+    "bu_cash": 0.304277,
+    "capex_da": null,
+    "de": 1.789919,
+    "dv": 0.641567,
+    "ebitda_margin": 0.006533,
+    "ev_ebitda": 69.367449,
+    "firms": 455.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.057428,
+    "nwc_sales": null,
+    "op_margin": 0.008219,
+    "sales_to_capital": 0.128007
+   },
+   "Banks (Regional)": {
+    "beta": 0.604031,
+    "bu": 0.119218,
+    "bu_cash": 0.1367,
+    "capex_da": null,
+    "de": 5.401253,
+    "dv": 0.843781,
+    "ebitda_margin": -0.001203,
+    "ev_ebitda": null,
+    "firms": 104.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.043293,
+    "nwc_sales": null,
+    "op_margin": -0.0001,
+    "sales_to_capital": 0.064214
+   },
+   "Beverage (Alcoholic)": {
+    "beta": 0.90571,
+    "bu": 0.888366,
+    "bu_cash": 0.952975,
+    "capex_da": 1.447108,
+    "de": 0.025931,
+    "dv": 0.025275,
+    "ebitda_margin": 0.334062,
+    "ev_ebitda": 15.502372,
+    "firms": 132.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.014849,
+    "nwc_sales": 0.160503,
+    "op_margin": 0.306826,
+    "sales_to_capital": 1.354646
+   },
+   "Beverage (Soft)": {
+    "beta": 0.570851,
+    "bu": 0.5501,
+    "bu_cash": 0.579525,
+    "capex_da": 2.046887,
+    "de": 0.050103,
+    "dv": 0.047713,
+    "ebitda_margin": 0.193961,
+    "ev_ebitda": 16.042758,
+    "firms": 40.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.055451,
+    "nwc_sales": -0.054053,
+    "op_margin": 0.177722,
+    "sales_to_capital": 2.420051
+   },
+   "Broadcasting": {
+    "beta": 0.903263,
+    "bu": 0.723316,
+    "bu_cash": 0.856225,
+    "capex_da": 0.957983,
+    "de": 0.33043,
+    "dv": 0.248363,
+    "ebitda_margin": 0.118958,
+    "ev_ebitda": 10.608082,
+    "firms": 63.0,
+    "kd": 0.064072,
+    "net_capex_sales": -0.044156,
+    "nwc_sales": 0.326881,
+    "op_margin": 0.063415,
+    "sales_to_capital": 0.5428
+   },
+   "Brokerage & Investment Banking": {
+    "beta": 0.967498,
+    "bu": 0.378837,
+    "bu_cash": 0.424159,
+    "capex_da": 3.340815,
+    "de": 2.063839,
+    "dv": 0.673612,
+    "ebitda_margin": 0.009494,
+    "ev_ebitda": 25.118586,
+    "firms": 468.0,
+    "kd": 0.064072,
+    "net_capex_sales": -0.102578,
+    "nwc_sales": -0.38093,
+    "op_margin": 0.011438,
+    "sales_to_capital": 0.163404
+   },
+   "Building Materials": {
+    "beta": 1.005171,
+    "bu": 0.825951,
+    "bu_cash": 0.890683,
+    "capex_da": 1.358611,
+    "de": 0.2882,
+    "dv": 0.223723,
+    "ebitda_margin": 0.118152,
+    "ev_ebitda": 12.315425,
+    "firms": 281.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.020193,
+    "nwc_sales": 0.254825,
+    "op_margin": 0.063493,
+    "sales_to_capital": 0.985906
+   },
+   "Business & Consumer Services": {
+    "beta": 1.097231,
+    "bu": 0.98395,
+    "bu_cash": 1.110808,
+    "capex_da": 1.428329,
+    "de": 0.152913,
+    "dv": 0.132632,
+    "ebitda_margin": 0.06148,
+    "ev_ebitda": 14.919431,
+    "firms": 379.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.010452,
+    "nwc_sales": 0.143522,
+    "op_margin": 0.047202,
+    "sales_to_capital": 1.73806
+   },
+   "Cable TV": {
+    "beta": 1.103695,
+    "bu": 0.938584,
+    "bu_cash": 1.027744,
+    "capex_da": 0.685246,
+    "de": 0.23365,
+    "dv": 0.189397,
+    "ebitda_margin": 0.17013,
+    "ev_ebitda": 15.074452,
+    "firms": 29.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.011077,
+    "nwc_sales": 0.043756,
+    "op_margin": 0.018126,
+    "sales_to_capital": 0.661
+   },
+   "Chemical (Basic)": {
+    "beta": 1.306326,
+    "bu": 0.969037,
+    "bu_cash": 1.060513,
+    "capex_da": 1.745268,
+    "de": 0.462301,
+    "dv": 0.316146,
+    "ebitda_margin": 0.092099,
+    "ev_ebitda": 13.912975,
+    "firms": 741.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.041906,
+    "nwc_sales": 0.079371,
+    "op_margin": 0.034513,
+    "sales_to_capital": 0.95973
+   },
+   "Chemical (Diversified)": {
+    "beta": 0.983274,
+    "bu": 0.792683,
+    "bu_cash": 0.859413,
+    "capex_da": 2.063818,
+    "de": 0.319348,
+    "dv": 0.24205,
+    "ebitda_margin": 0.156133,
+    "ev_ebitda": 9.891567,
+    "firms": 29.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.069973,
+    "nwc_sales": 0.16374,
+    "op_margin": 0.120027,
+    "sales_to_capital": 0.977976
+   },
+   "Chemical (Specialty)": {
+    "beta": 1.182251,
+    "bu": 1.027148,
+    "bu_cash": 1.106148,
+    "capex_da": 1.738324,
+    "de": 0.200563,
+    "dv": 0.167057,
+    "ebitda_margin": 0.140504,
+    "ev_ebitda": 14.085588,
+    "firms": 687.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.044771,
+    "nwc_sales": 0.181606,
+    "op_margin": 0.094479,
+    "sales_to_capital": 0.961213
+   },
+   "Coal & Related Energy": {
+    "beta": 0.988056,
+    "bu": 0.84205,
+    "bu_cash": 0.967444,
+    "capex_da": 2.110693,
+    "de": 0.230301,
+    "dv": 0.187191,
+    "ebitda_margin": 0.293932,
+    "ev_ebitda": 7.323224,
+    "firms": 96.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.083701,
+    "nwc_sales": -0.039838,
+    "op_margin": 0.171977,
+    "sales_to_capital": 1.056742
+   },
+   "Computer Services": {
+    "beta": 1.101243,
+    "bu": 1.022788,
+    "bu_cash": 1.082244,
+    "capex_da": 1.146769,
+    "de": 0.101882,
+    "dv": 0.092462,
+    "ebitda_margin": 0.075102,
+    "ev_ebitda": 16.43224,
+    "firms": 693.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.006171,
+    "nwc_sales": 0.591648,
+    "op_margin": 0.067825,
+    "sales_to_capital": 2.9012
+   },
+   "Computers/Peripherals": {
+    "beta": 1.590448,
+    "bu": 1.473773,
+    "bu_cash": 1.617776,
+    "capex_da": 5.642767,
+    "de": 0.10515,
+    "dv": 0.095145,
+    "ebitda_margin": 0.089852,
+    "ev_ebitda": 8.066537,
+    "firms": 244.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.054642,
+    "nwc_sales": 0.096103,
+    "op_margin": 0.056852,
+    "sales_to_capital": 2.121355
+   },
+   "Construction Supplies": {
+    "beta": 0.99734,
+    "bu": 0.80056,
+    "bu_cash": 0.90621,
+    "capex_da": 1.252831,
+    "de": 0.326475,
+    "dv": 0.246122,
+    "ebitda_margin": 0.111541,
+    "ev_ebitda": 10.264449,
+    "firms": 580.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.021524,
+    "nwc_sales": 0.154469,
+    "op_margin": 0.083207,
+    "sales_to_capital": 1.049051
+   },
+   "Diversified": {
+    "beta": 0.697914,
+    "bu": 0.36337,
+    "bu_cash": 0.430383,
+    "capex_da": 1.780809,
+    "de": 1.22283,
+    "dv": 0.550123,
+    "ebitda_margin": 0.15832,
+    "ev_ebitda": 9.242385,
+    "firms": 215.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.034916,
+    "nwc_sales": 0.052927,
+    "op_margin": 0.130417,
+    "sales_to_capital": 0.675245
+   },
+   "Drugs (Biotechnology)": {
+    "beta": 1.423716,
+    "bu": 1.33858,
+    "bu_cash": 1.413424,
+    "capex_da": 1.526863,
+    "de": 0.084475,
+    "dv": 0.077895,
+    "ebitda_margin": 0.04145,
+    "ev_ebitda": 14.312292,
+    "firms": 382.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.062753,
+    "nwc_sales": 0.50856,
+    "op_margin": -0.034555,
+    "sales_to_capital": 0.440068
+   },
+   "Drugs (Pharmaceutical)": {
+    "beta": 1.050897,
+    "bu": 0.973301,
+    "bu_cash": 1.050324,
+    "capex_da": 1.41767,
+    "de": 0.105889,
+    "dv": 0.09575,
+    "ebitda_margin": 0.155461,
+    "ev_ebitda": 13.270924,
+    "firms": 753.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.037839,
+    "nwc_sales": 0.285367,
+    "op_margin": 0.114157,
+    "sales_to_capital": 0.995315
+   },
+   "Education": {
+    "beta": 0.847331,
+    "bu": 0.674851,
+    "bu_cash": 0.770201,
+    "capex_da": 1.356428,
+    "de": 0.339463,
+    "dv": 0.253432,
+    "ebitda_margin": 0.253522,
+    "ev_ebitda": 8.079138,
+    "firms": 182.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.051197,
+    "nwc_sales": -0.018334,
+    "op_margin": 0.207683,
+    "sales_to_capital": 0.720416
+   },
+   "Electrical Equipment": {
+    "beta": 1.4751,
+    "bu": 1.315988,
+    "bu_cash": 1.450411,
+    "capex_da": 2.73921,
+    "de": 0.160588,
+    "dv": 0.138368,
+    "ebitda_margin": 0.093347,
+    "ev_ebitda": 16.916759,
+    "firms": 810.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.060748,
+    "nwc_sales": 0.22231,
+    "op_margin": 0.068755,
+    "sales_to_capital": 1.401042
+   },
+   "Electronics (Consumer & Office)": {
+    "beta": 1.212725,
+    "bu": 1.000588,
+    "bu_cash": 1.206291,
+    "capex_da": 0.930962,
+    "de": 0.281594,
+    "dv": 0.219722,
+    "ebitda_margin": 0.054848,
+    "ev_ebitda": 6.591924,
+    "firms": 81.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.001226,
+    "nwc_sales": 0.047845,
+    "op_margin": 0.027306,
+    "sales_to_capital": 3.104788
+   },
+   "Electronics (General)": {
+    "beta": 1.765297,
+    "bu": 1.575277,
+    "bu_cash": 1.723539,
+    "capex_da": 1.511644,
+    "de": 0.160216,
+    "dv": 0.138092,
+    "ebitda_margin": 0.078563,
+    "ev_ebitda": 14.103873,
+    "firms": 1050.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.026362,
+    "nwc_sales": 0.163076,
+    "op_margin": 0.044823,
+    "sales_to_capital": 1.761195
+   },
+   "Engineering/Construction": {
+    "beta": 1.020138,
+    "bu": 0.488596,
+    "bu_cash": 0.612949,
+    "capex_da": 2.426275,
+    "de": 1.444944,
+    "dv": 0.590993,
+    "ebitda_margin": 0.057738,
+    "ev_ebitda": 7.982629,
+    "firms": 999.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.020336,
+    "nwc_sales": 0.221773,
+    "op_margin": 0.044039,
+    "sales_to_capital": 1.5074
+   },
+   "Entertainment": {
+    "beta": 1.187443,
+    "bu": 1.11873,
+    "bu_cash": 1.215782,
+    "capex_da": 0.731764,
+    "de": 0.081579,
+    "dv": 0.075426,
+    "ebitda_margin": 0.16856,
+    "ev_ebitda": 11.137723,
+    "firms": 343.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.006622,
+    "nwc_sales": 0.106447,
+    "op_margin": 0.145043,
+    "sales_to_capital": 0.86385
+   },
+   "Environmental & Waste Services": {
+    "beta": 1.242503,
+    "bu": 0.823604,
+    "bu_cash": 0.890372,
+    "capex_da": 1.582856,
+    "de": 0.675542,
+    "dv": 0.403178,
+    "ebitda_margin": 0.179081,
+    "ev_ebitda": 13.742612,
+    "firms": 223.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.045516,
+    "nwc_sales": 0.455047,
+    "op_margin": 0.112887,
+    "sales_to_capital": 0.427572
+   },
+   "Farming/Agriculture": {
+    "beta": 0.661048,
+    "bu": 0.460596,
+    "bu_cash": 0.498001,
+    "capex_da": 1.495365,
+    "de": 0.578033,
+    "dv": 0.3663,
+    "ebitda_margin": 0.086152,
+    "ev_ebitda": 10.257745,
+    "firms": 312.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.016771,
+    "nwc_sales": 0.16808,
+    "op_margin": 0.069659,
+    "sales_to_capital": 1.292621
+   },
+   "Financial Svcs. (Non-bank & Insurance)": {
+    "beta": 0.698908,
+    "bu": 0.372127,
+    "bu_cash": 0.404143,
+    "capex_da": 1.917371,
+    "de": 1.166351,
+    "dv": 0.538394,
+    "ebitda_margin": 0.084341,
+    "ev_ebitda": 15.15539,
+    "firms": 697.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.016757,
+    "nwc_sales": 2.506578,
+    "op_margin": 0.092714,
+    "sales_to_capital": 0.177782
+   },
+   "Food Processing": {
+    "beta": 0.720449,
+    "bu": 0.560165,
+    "bu_cash": 0.608327,
+    "capex_da": 1.428523,
+    "de": 0.380045,
+    "dv": 0.275386,
+    "ebitda_margin": 0.10792,
+    "ev_ebitda": 10.747679,
+    "firms": 1030.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.016511,
+    "nwc_sales": 0.109188,
+    "op_margin": 0.081534,
+    "sales_to_capital": 1.565167
+   },
+   "Food Wholesalers": {
+    "beta": 0.641533,
+    "bu": 0.40021,
+    "bu_cash": 0.432969,
+    "capex_da": 1.310734,
+    "de": 0.800891,
+    "dv": 0.444719,
+    "ebitda_margin": 0.041928,
+    "ev_ebitda": 9.71554,
+    "firms": 121.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.007514,
+    "nwc_sales": 0.154279,
+    "op_margin": 0.034141,
+    "sales_to_capital": 2.62114
+   },
+   "Furn/Home Furnishings": {
+    "beta": 1.058682,
+    "bu": 0.937165,
+    "bu_cash": 1.105923,
+    "capex_da": 1.484807,
+    "de": 0.17222,
+    "dv": 0.146918,
+    "ebitda_margin": 0.103071,
+    "ev_ebitda": 8.228829,
+    "firms": 278.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.019608,
+    "nwc_sales": 0.021134,
+    "op_margin": 0.088263,
+    "sales_to_capital": 2.456914
+   },
+   "Green & Renewable Energy": {
+    "beta": 0.855087,
+    "bu": 0.570591,
+    "bu_cash": 0.590552,
+    "capex_da": 3.810958,
+    "de": 0.662238,
+    "dv": 0.398401,
+    "ebitda_margin": 0.605699,
+    "ev_ebitda": 15.07082,
+    "firms": 154.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.559092,
+    "nwc_sales": 0.244828,
+    "op_margin": 0.378679,
+    "sales_to_capital": 0.174359
+   },
+   "Healthcare Products": {
+    "beta": 1.381342,
+    "bu": 1.291667,
+    "bu_cash": 1.433944,
+    "capex_da": 1.776063,
+    "de": 0.09221,
+    "dv": 0.084426,
+    "ebitda_margin": 0.161842,
+    "ev_ebitda": 14.264996,
+    "firms": 380.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.042933,
+    "nwc_sales": 0.372013,
+    "op_margin": 0.101797,
+    "sales_to_capital": 0.697305
+   },
+   "Healthcare Support Services": {
+    "beta": 0.968471,
+    "bu": 0.661535,
+    "bu_cash": 0.778451,
+    "capex_da": 1.334413,
+    "de": 0.616251,
+    "dv": 0.381284,
+    "ebitda_margin": 0.041192,
+    "ev_ebitda": 10.090634,
+    "firms": 256.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.005155,
+    "nwc_sales": 0.242288,
+    "op_margin": 0.031382,
+    "sales_to_capital": 2.528227
+   },
+   "Heathcare Information and Technology": {
+    "beta": 1.559137,
+    "bu": 1.485471,
+    "bu_cash": 1.562276,
+    "capex_da": 2.709964,
+    "de": 0.065866,
+    "dv": 0.061796,
+    "ebitda_margin": 0.202384,
+    "ev_ebitda": 20.995475,
+    "firms": 146.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.102455,
+    "nwc_sales": 0.382303,
+    "op_margin": 0.184508,
+    "sales_to_capital": 0.574906
+   },
+   "Homebuilding": {
+    "beta": 0.711584,
+    "bu": 0.465051,
+    "bu_cash": 0.505867,
+    "capex_da": 2.211275,
+    "de": 0.704107,
+    "dv": 0.413183,
+    "ebitda_margin": 0.085562,
+    "ev_ebitda": 11.008324,
+    "firms": 46.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.021891,
+    "nwc_sales": 0.686322,
+    "op_margin": 0.106868,
+    "sales_to_capital": 0.823279
+   },
+   "Hospitals/Healthcare Facilities": {
+    "beta": 0.716884,
+    "bu": 0.619836,
+    "bu_cash": 0.646067,
+    "capex_da": 2.169822,
+    "de": 0.207957,
+    "dv": 0.172156,
+    "ebitda_margin": 0.16933,
+    "ev_ebitda": 18.821627,
+    "firms": 164.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.080801,
+    "nwc_sales": 0.052039,
+    "op_margin": 0.141321,
+    "sales_to_capital": 0.950616
+   },
+   "Hotel/Gaming": {
+    "beta": 0.704398,
+    "bu": 0.525044,
+    "bu_cash": 0.579802,
+    "capex_da": 1.26929,
+    "de": 0.453709,
+    "dv": 0.312105,
+    "ebitda_margin": 0.209776,
+    "ev_ebitda": 13.339112,
+    "firms": 427.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.027192,
+    "nwc_sales": -0.017281,
+    "op_margin": 0.144993,
+    "sales_to_capital": 0.55245
+   },
+   "Household Products": {
+    "beta": 0.847186,
+    "bu": 0.769473,
+    "bu_cash": 0.821014,
+    "capex_da": 1.955745,
+    "de": 0.134141,
+    "dv": 0.118275,
+    "ebitda_margin": 0.133926,
+    "ev_ebitda": 20.060043,
+    "firms": 339.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.033042,
+    "nwc_sales": 0.128756,
+    "op_margin": 0.111631,
+    "sales_to_capital": 1.193015
+   },
+   "Information Services": {
+    "beta": 1.065802,
+    "bu": 0.963365,
+    "bu_cash": 1.02913,
+    "capex_da": 0.799911,
+    "de": 0.14123,
+    "dv": 0.123752,
+    "ebitda_margin": 0.128887,
+    "ev_ebitda": 12.777523,
+    "firms": 49.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.019464,
+    "nwc_sales": 0.148072,
+    "op_margin": 0.117986,
+    "sales_to_capital": 2.780008
+   },
+   "Insurance (General)": {
+    "beta": 0.37417,
+    "bu": 0.303583,
+    "bu_cash": 0.363839,
+    "capex_da": 1.665095,
+    "de": 0.308826,
+    "dv": 0.235956,
+    "ebitda_margin": 0.122572,
+    "ev_ebitda": 7.968065,
+    "firms": 140.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.006786,
+    "nwc_sales": 0.115546,
+    "op_margin": 0.156413,
+    "sales_to_capital": 1.457709
+   },
+   "Insurance (Life)": {
+    "beta": 0.823081,
+    "bu": 0.569727,
+    "bu_cash": 0.7043,
+    "capex_da": 0.995936,
+    "de": 0.590641,
+    "dv": 0.371323,
+    "ebitda_margin": 0.155188,
+    "ev_ebitda": 7.318342,
+    "firms": 92.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.004139,
+    "nwc_sales": -0.192394,
+    "op_margin": 0.230481,
+    "sales_to_capital": 0.782927
+   },
+   "Insurance (Prop/Cas.)": {
+    "beta": 0.35938,
+    "bu": 0.310273,
+    "bu_cash": 0.331507,
+    "capex_da": 3.267053,
+    "de": 0.210216,
+    "dv": 0.173702,
+    "ebitda_margin": 0.114339,
+    "ev_ebitda": 6.956215,
+    "firms": 158.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.004409,
+    "nwc_sales": -0.019683,
+    "op_margin": 0.13016,
+    "sales_to_capital": 1.397702
+   },
+   "Investments & Asset Management": {
+    "beta": 0.668714,
+    "bu": 0.399616,
+    "bu_cash": 0.414602,
+    "capex_da": 11.804299,
+    "de": 0.894394,
+    "dv": 0.472127,
+    "ebitda_margin": 0.206388,
+    "ev_ebitda": 15.978929,
+    "firms": 486.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.050943,
+    "nwc_sales": 1.841386,
+    "op_margin": 0.219123,
+    "sales_to_capital": 0.125995
+   },
+   "Machinery": {
+    "beta": 1.511374,
+    "bu": 1.384249,
+    "bu_cash": 1.495569,
+    "capex_da": 1.794995,
+    "de": 0.121978,
+    "dv": 0.108717,
+    "ebitda_margin": 0.093768,
+    "ev_ebitda": 17.711938,
+    "firms": 987.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.034406,
+    "nwc_sales": 0.387672,
+    "op_margin": 0.065652,
+    "sales_to_capital": 1.083783
+   },
+   "Metals & Mining": {
+    "beta": 1.546768,
+    "bu": 1.301288,
+    "bu_cash": 1.401783,
+    "capex_da": 1.773208,
+    "de": 0.250556,
+    "dv": 0.200356,
+    "ebitda_margin": 0.131515,
+    "ev_ebitda": 11.15452,
+    "firms": 358.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.032682,
+    "nwc_sales": 0.153096,
+    "op_margin": 0.108034,
+    "sales_to_capital": 1.40756
+   },
+   "Office Equipment & Services": {
+    "beta": 0.749091,
+    "bu": 0.660797,
+    "bu_cash": 0.779155,
+    "capex_da": 3.037123,
+    "de": 0.177469,
+    "dv": 0.150721,
+    "ebitda_margin": 0.067696,
+    "ev_ebitda": 13.739119,
+    "firms": 78.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.039489,
+    "nwc_sales": 0.112167,
+    "op_margin": 0.042493,
+    "sales_to_capital": 2.128671
+   },
+   "Oil/Gas (Integrated)": {
+    "beta": 0.78854,
+    "bu": 0.704297,
+    "bu_cash": 0.742614,
+    "capex_da": 1.552258,
+    "de": 0.158869,
+    "dv": 0.13709,
+    "ebitda_margin": 0.245087,
+    "ev_ebitda": 6.344663,
+    "firms": 15.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.034007,
+    "nwc_sales": 0.029261,
+    "op_margin": 0.177438,
+    "sales_to_capital": 1.501072
+   },
+   "Oil/Gas (Production and Exploration)": {
+    "beta": 0.87491,
+    "bu": 0.707011,
+    "bu_cash": 0.813438,
+    "capex_da": 1.842681,
+    "de": 0.315416,
+    "dv": 0.239784,
+    "ebitda_margin": 0.512267,
+    "ev_ebitda": 4.823209,
+    "firms": 105.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.15033,
+    "nwc_sales": -0.005947,
+    "op_margin": 0.331232,
+    "sales_to_capital": 0.575798
+   },
+   "Oil/Gas Distribution": {
+    "beta": 0.627121,
+    "bu": 0.446108,
+    "bu_cash": 0.489818,
+    "capex_da": 2.321201,
+    "de": 0.538933,
+    "dv": 0.350199,
+    "ebitda_margin": 0.135266,
+    "ev_ebitda": 10.183501,
+    "firms": 120.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.072203,
+    "nwc_sales": 0.041568,
+    "op_margin": 0.081949,
+    "sales_to_capital": 1.078373
+   },
+   "Oilfield Svcs/Equip.": {
+    "beta": 0.922837,
+    "bu": 0.718787,
+    "bu_cash": 0.788412,
+    "capex_da": 2.235148,
+    "de": 0.37705,
+    "dv": 0.27381,
+    "ebitda_margin": 0.078346,
+    "ev_ebitda": 9.993287,
+    "firms": 228.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.031153,
+    "nwc_sales": 0.006952,
+    "op_margin": 0.056273,
+    "sales_to_capital": 1.666048
+   },
+   "Packaging & Container": {
+    "beta": 0.739673,
+    "bu": 0.561795,
+    "bu_cash": 0.612399,
+    "capex_da": 1.592447,
+    "de": 0.42054,
+    "dv": 0.296043,
+    "ebitda_margin": 0.102003,
+    "ev_ebitda": 12.016854,
+    "firms": 341.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.044882,
+    "nwc_sales": 0.247096,
+    "op_margin": 0.05436,
+    "sales_to_capital": 0.997598
+   },
+   "Paper/Forest Products": {
+    "beta": 0.901765,
+    "bu": 0.511916,
+    "bu_cash": 0.562614,
+    "capex_da": 1.651024,
+    "de": 1.011487,
+    "dv": 0.502855,
+    "ebitda_margin": 0.137013,
+    "ev_ebitda": 9.827363,
+    "firms": 197.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.057327,
+    "nwc_sales": 0.195303,
+    "op_margin": 0.047813,
+    "sales_to_capital": 0.676648
+   },
+   "Power": {
+    "beta": 0.773706,
+    "bu": 0.433148,
+    "bu_cash": 0.460992,
+    "capex_da": 2.772438,
+    "de": 1.044284,
+    "dv": 0.510831,
+    "ebitda_margin": 0.224421,
+    "ev_ebitda": 9.049929,
+    "firms": 328.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.139895,
+    "nwc_sales": 0.037841,
+    "op_margin": 0.144588,
+    "sales_to_capital": 0.554073
+   },
+   "Precious Metals": {
+    "beta": 1.576971,
+    "bu": 1.41757,
+    "bu_cash": 1.498908,
+    "capex_da": 2.115285,
+    "de": 0.149352,
+    "dv": 0.129944,
+    "ebitda_margin": 0.161076,
+    "ev_ebitda": 14.235662,
+    "firms": 64.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.084948,
+    "nwc_sales": 0.079564,
+    "op_margin": 0.156286,
+    "sales_to_capital": 1.390693
+   },
+   "Publishing & Newspapers": {
+    "beta": 0.897945,
+    "bu": 0.831047,
+    "bu_cash": 1.007606,
+    "capex_da": 1.202703,
+    "de": 0.106918,
+    "dv": 0.096591,
+    "ebitda_margin": 0.110549,
+    "ev_ebitda": 14.875687,
+    "firms": 171.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.009611,
+    "nwc_sales": 0.091599,
+    "op_margin": 0.069384,
+    "sales_to_capital": 0.976791
+   },
+   "R.E.I.T.": {
+    "beta": 0.447675,
+    "bu": 0.312803,
+    "bu_cash": 0.321537,
+    "capex_da": null,
+    "de": 0.57268,
+    "dv": 0.364143,
+    "ebitda_margin": 0.432444,
+    "ev_ebitda": 16.849182,
+    "firms": 208.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.292694,
+    "nwc_sales": -0.012887,
+    "op_margin": 0.62442,
+    "sales_to_capital": 0.095703
+   },
+   "Real Estate (Development)": {
+    "beta": 0.959009,
+    "bu": 0.386497,
+    "bu_cash": 0.452216,
+    "capex_da": 0.903358,
+    "de": 1.967436,
+    "dv": 0.663009,
+    "ebitda_margin": 0.050308,
+    "ev_ebitda": 14.057453,
+    "firms": 786.0,
+    "kd": 0.064072,
+    "net_capex_sales": -6.5e-05,
+    "nwc_sales": 1.747829,
+    "op_margin": 0.03185,
+    "sales_to_capital": 0.405971
+   },
+   "Real Estate (General/Diversified)": {
+    "beta": 1.013491,
+    "bu": 0.659168,
+    "bu_cash": 0.719302,
+    "capex_da": 1.831092,
+    "de": 0.713946,
+    "dv": 0.416551,
+    "ebitda_margin": 0.227083,
+    "ev_ebitda": 18.502044,
+    "firms": 205.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.039611,
+    "nwc_sales": 1.847765,
+    "op_margin": 0.175373,
+    "sales_to_capital": 0.173429
+   },
+   "Real Estate (Operations & Services)": {
+    "beta": 0.791719,
+    "bu": 0.541644,
+    "bu_cash": 0.58981,
+    "capex_da": 1.152187,
+    "de": 0.613223,
+    "dv": 0.380123,
+    "ebitda_margin": 0.258894,
+    "ev_ebitda": 14.699897,
+    "firms": 406.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.022763,
+    "nwc_sales": 0.222576,
+    "op_margin": 0.24976,
+    "sales_to_capital": 0.214768
+   },
+   "Recreation": {
+    "beta": 1.039328,
+    "bu": 0.882785,
+    "bu_cash": 0.994917,
+    "capex_da": 1.837782,
+    "de": 0.235528,
+    "dv": 0.190629,
+    "ebitda_margin": 0.114575,
+    "ev_ebitda": 13.282535,
+    "firms": 158.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.037877,
+    "nwc_sales": 0.144926,
+    "op_margin": 0.079179,
+    "sales_to_capital": 0.97294
+   },
+   "Reinsurance": {
+    "beta": 0.976745,
+    "bu": 0.786395,
+    "bu_cash": 0.90426,
+    "capex_da": null,
+    "de": 0.321496,
+    "dv": 0.243282,
+    "ebitda_margin": 0.127275,
+    "ev_ebitda": 8.307032,
+    "firms": 27.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.009267,
+    "nwc_sales": -0.611584,
+    "op_margin": 0.128089,
+    "sales_to_capital": 0.894005
+   },
+   "Restaurant/Dining": {
+    "beta": 0.819396,
+    "bu": 0.744164,
+    "bu_cash": 0.81797,
+    "capex_da": 0.901507,
+    "de": 0.134276,
+    "dv": 0.11838,
+    "ebitda_margin": 0.105627,
+    "ev_ebitda": 15.542597,
+    "firms": 184.0,
+    "kd": 0.064072,
+    "net_capex_sales": 3.6e-05,
+    "nwc_sales": -0.056116,
+    "op_margin": 0.041667,
+    "sales_to_capital": 2.155341
+   },
+   "Retail (Automotive)": {
+    "beta": 0.817941,
+    "bu": 0.52405,
+    "bu_cash": 0.582761,
+    "capex_da": 1.801475,
+    "de": 0.744865,
+    "dv": 0.42689,
+    "ebitda_margin": 0.059585,
+    "ev_ebitda": 8.950107,
+    "firms": 122.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.017632,
+    "nwc_sales": 0.093479,
+    "op_margin": 0.044239,
+    "sales_to_capital": 2.601895
+   },
+   "Retail (Building Supply)": {
+    "beta": 0.784625,
+    "bu": 0.622418,
+    "bu_cash": 0.663997,
+    "capex_da": 1.033355,
+    "de": 0.346138,
+    "dv": 0.257134,
+    "ebitda_margin": 0.098271,
+    "ev_ebitda": 9.504499,
+    "firms": 55.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.001493,
+    "nwc_sales": 0.162026,
+    "op_margin": 0.084598,
+    "sales_to_capital": 1.925432
+   },
+   "Retail (Distributors)": {
+    "beta": 0.757748,
+    "bu": 0.455986,
+    "bu_cash": 0.532707,
+    "capex_da": 2.523162,
+    "de": 0.878973,
+    "dv": 0.467794,
+    "ebitda_margin": 0.038173,
+    "ev_ebitda": 13.585084,
+    "firms": 731.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.022051,
+    "nwc_sales": 0.165678,
+    "op_margin": 0.026216,
+    "sales_to_capital": 2.379801
+   },
+   "Retail (General)": {
+    "beta": 1.034361,
+    "bu": 0.810676,
+    "bu_cash": 0.890169,
+    "capex_da": 1.07384,
+    "de": 0.366482,
+    "dv": 0.268194,
+    "ebitda_margin": 0.080622,
+    "ev_ebitda": 13.640871,
+    "firms": 147.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.009249,
+    "nwc_sales": -0.001745,
+    "op_margin": 0.060763,
+    "sales_to_capital": 1.439018
+   },
+   "Retail (Grocery and Food)": {
+    "beta": 1.013993,
+    "bu": 0.789376,
+    "bu_cash": 0.856215,
+    "capex_da": 1.1211,
+    "de": 0.37794,
+    "dv": 0.274279,
+    "ebitda_margin": 0.057218,
+    "ev_ebitda": 12.633365,
+    "firms": 97.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.006275,
+    "nwc_sales": -0.032102,
+    "op_margin": 0.037666,
+    "sales_to_capital": 3.122721
+   },
+   "Retail (REITs)": {
+    "beta": 0.60764,
+    "bu": 0.416974,
+    "bu_cash": 0.427749,
+    "capex_da": null,
+    "de": 0.607335,
+    "dv": 0.377852,
+    "ebitda_margin": 0.522664,
+    "ev_ebitda": 16.561236,
+    "firms": 39.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.13619,
+    "nwc_sales": -0.091369,
+    "op_margin": 0.627326,
+    "sales_to_capital": 0.083936
+   },
+   "Retail (Special Lines)": {
+    "beta": 0.896298,
+    "bu": 0.781809,
+    "bu_cash": 0.853284,
+    "capex_da": 1.063903,
+    "de": 0.194503,
+    "dv": 0.162832,
+    "ebitda_margin": 0.071988,
+    "ev_ebitda": 14.933582,
+    "firms": 282.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.004064,
+    "nwc_sales": 0.139482,
+    "op_margin": 0.065793,
+    "sales_to_capital": 2.134133
+   },
+   "Rubber& Tires": {
+    "beta": 0.924172,
+    "bu": 0.718423,
+    "bu_cash": 0.789923,
+    "capex_da": 1.938074,
+    "de": 0.380384,
+    "dv": 0.275564,
+    "ebitda_margin": 0.128749,
+    "ev_ebitda": 7.324224,
+    "firms": 72.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.042855,
+    "nwc_sales": 0.237946,
+    "op_margin": 0.078252,
+    "sales_to_capital": 1.347194
+   },
+   "Semiconductor": {
+    "beta": 1.944099,
+    "bu": 1.852379,
+    "bu_cash": 1.975903,
+    "capex_da": 2.054933,
+    "de": 0.065766,
+    "dv": 0.061708,
+    "ebitda_margin": 0.257927,
+    "ev_ebitda": 13.66326,
+    "firms": 546.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.134552,
+    "nwc_sales": 0.121437,
+    "op_margin": 0.203945,
+    "sales_to_capital": 1.034936
+   },
+   "Semiconductor Equip": {
+    "beta": 2.179577,
+    "bu": 1.968641,
+    "bu_cash": 2.086595,
+    "capex_da": 1.825631,
+    "de": 0.142313,
+    "dv": 0.124583,
+    "ebitda_margin": 0.106168,
+    "ev_ebitda": 21.428611,
+    "firms": 300.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.071617,
+    "nwc_sales": 0.429813,
+    "op_margin": 0.051268,
+    "sales_to_capital": 0.725003
+   },
+   "Shipbuilding & Marine": {
+    "beta": 0.880449,
+    "bu": 0.688858,
+    "bu_cash": 0.842751,
+    "capex_da": 1.834223,
+    "de": 0.36941,
+    "dv": 0.269759,
+    "ebitda_margin": 0.295753,
+    "ev_ebitda": 7.280801,
+    "firms": 252.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.060944,
+    "nwc_sales": -0.057211,
+    "op_margin": 0.199771,
+    "sales_to_capital": 0.589937
+   },
+   "Shoe": {
+    "beta": 0.814097,
+    "bu": 0.70485,
+    "bu_cash": 0.788837,
+    "capex_da": 1.350372,
+    "de": 0.205862,
+    "dv": 0.170718,
+    "ebitda_margin": 0.109691,
+    "ev_ebitda": 7.702951,
+    "firms": 60.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.014895,
+    "nwc_sales": 0.168358,
+    "op_margin": 0.075987,
+    "sales_to_capital": 1.617342
+   },
+   "Software (Entertainment)": {
+    "beta": 1.538532,
+    "bu": 1.446062,
+    "bu_cash": 1.50661,
+    "capex_da": 2.555327,
+    "de": 0.084934,
+    "dv": 0.078285,
+    "ebitda_margin": 0.25906,
+    "ev_ebitda": 14.619869,
+    "firms": 67.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.080092,
+    "nwc_sales": -0.140394,
+    "op_margin": 0.260808,
+    "sales_to_capital": 0.696763
+   },
+   "Software (Internet)": {
+    "beta": 1.417843,
+    "bu": 1.266809,
+    "bu_cash": 1.329191,
+    "capex_da": 4.003567,
+    "de": 0.158353,
+    "dv": 0.136705,
+    "ebitda_margin": 0.065581,
+    "ev_ebitda": 28.491152,
+    "firms": 49.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.084476,
+    "nwc_sales": 0.117978,
+    "op_margin": 0.041528,
+    "sales_to_capital": 1.626522
+   },
+   "Software (System & Application)": {
+    "beta": 1.584698,
+    "bu": 1.524201,
+    "bu_cash": 1.63966,
+    "capex_da": 2.375437,
+    "de": 0.052717,
+    "dv": 0.050077,
+    "ebitda_margin": 0.026804,
+    "ev_ebitda": 14.437856,
+    "firms": 548.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.077635,
+    "nwc_sales": 0.351,
+    "op_margin": 0.002798,
+    "sales_to_capital": 1.043213
+   },
+   "Steel": {
+    "beta": 1.157909,
+    "bu": 0.837111,
+    "bu_cash": 0.930136,
+    "capex_da": 1.657912,
+    "de": 0.508993,
+    "dv": 0.337306,
+    "ebitda_margin": 0.091346,
+    "ev_ebitda": 8.36524,
+    "firms": 555.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.028523,
+    "nwc_sales": 0.087182,
+    "op_margin": 0.053672,
+    "sales_to_capital": 1.182815
+   },
+   "Telecom (Wireless)": {
+    "beta": 0.784244,
+    "bu": 0.639601,
+    "bu_cash": 0.668444,
+    "capex_da": 1.286397,
+    "de": 0.300365,
+    "dv": 0.230985,
+    "ebitda_margin": 0.283267,
+    "ev_ebitda": 6.665215,
+    "firms": 68.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.037668,
+    "nwc_sales": -0.198589,
+    "op_margin": 0.156355,
+    "sales_to_capital": 0.890704
+   },
+   "Telecom. Equipment": {
+    "beta": 1.526192,
+    "bu": 1.425346,
+    "bu_cash": 1.514878,
+    "capex_da": 1.712972,
+    "de": 0.093972,
+    "dv": 0.0859,
+    "ebitda_margin": 0.066322,
+    "ev_ebitda": 17.794679,
+    "firms": 296.0,
+    "kd": 0.066313,
+    "net_capex_sales": 0.0189,
+    "nwc_sales": 0.277949,
+    "op_margin": 0.046928,
+    "sales_to_capital": 1.613353
+   },
+   "Telecom. Services": {
+    "beta": 0.714358,
+    "bu": 0.573451,
+    "bu_cash": 0.614125,
+    "capex_da": 0.638534,
+    "de": 0.326361,
+    "dv": 0.246057,
+    "ebitda_margin": 0.268137,
+    "ev_ebitda": 6.736188,
+    "firms": 142.0,
+    "kd": 0.064072,
+    "net_capex_sales": -0.050261,
+    "nwc_sales": -0.026485,
+    "op_margin": 0.131454,
+    "sales_to_capital": 0.840799
+   },
+   "Tobacco": {
+    "beta": 0.233416,
+    "bu": 0.225631,
+    "bu_cash": 0.230535,
+    "capex_da": 1.892579,
+    "de": 0.045828,
+    "dv": 0.04382,
+    "ebitda_margin": 0.223853,
+    "ev_ebitda": 14.908137,
+    "firms": 30.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.020461,
+    "nwc_sales": 0.308611,
+    "op_margin": 0.200069,
+    "sales_to_capital": 1.06642
+   },
+   "Total Market": {
+    "beta": 1.081353,
+    "bu": 0.754433,
+    "bu_cash": 0.847901,
+    "capex_da": 1.843859,
+    "de": 0.575551,
+    "dv": 0.365301,
+    "ebitda_margin": 0.123185,
+    "ev_ebitda": 10.918631,
+    "firms": 27360.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.036236,
+    "nwc_sales": null,
+    "op_margin": 0.09068,
+    "sales_to_capital": 0.689493
+   },
+   "Total Market (without financials)": {
+    "beta": 1.123049,
+    "bu": 0.90077,
+    "bu_cash": 0.987799,
+    "capex_da": 1.762112,
+    "de": 0.327753,
+    "dv": 0.246848,
+    "ebitda_margin": 0.131189,
+    "ev_ebitda": 10.811448,
+    "firms": 24760.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.037907,
+    "nwc_sales": 0.161111,
+    "op_margin": 0.091694,
+    "sales_to_capital": 1.060277
+   },
+   "Transportation": {
+    "beta": 1.027493,
+    "bu": 0.712173,
+    "bu_cash": 0.793799,
+    "capex_da": 1.300185,
+    "de": 0.588071,
+    "dv": 0.370305,
+    "ebitda_margin": 0.105494,
+    "ev_ebitda": 9.489386,
+    "firms": 330.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.014833,
+    "nwc_sales": 0.057952,
+    "op_margin": 0.074864,
+    "sales_to_capital": 1.225245
+   },
+   "Transportation (Railroads)": {
+    "beta": 0.958652,
+    "bu": 0.746984,
+    "bu_cash": 0.887278,
+    "capex_da": 1.711334,
+    "de": 0.376363,
+    "dv": 0.273448,
+    "ebitda_margin": 0.315111,
+    "ev_ebitda": 8.200098,
+    "firms": 18.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.068604,
+    "nwc_sales": 0.022697,
+    "op_margin": 0.241708,
+    "sales_to_capital": 0.378492
+   },
+   "Trucking": {
+    "beta": 0.80761,
+    "bu": 0.348285,
+    "bu_cash": 0.367381,
+    "capex_da": 0.580786,
+    "de": 1.751651,
+    "dv": 0.636582,
+    "ebitda_margin": 0.165755,
+    "ev_ebitda": 7.322244,
+    "firms": 76.0,
+    "kd": 0.066313,
+    "net_capex_sales": -0.023575,
+    "nwc_sales": 0.090338,
+    "op_margin": 0.128405,
+    "sales_to_capital": 0.860496
+   },
+   "Utility (General)": {
+    "beta": 0.698865,
+    "bu": 0.547976,
+    "bu_cash": 0.572474,
+    "capex_da": 2.544123,
+    "de": 0.365727,
+    "dv": 0.267789,
+    "ebitda_margin": 0.327614,
+    "ev_ebitda": 14.644222,
+    "firms": 14.0,
+    "kd": 0.060706,
+    "net_capex_sales": 0.144018,
+    "nwc_sales": -0.150261,
+    "op_margin": 0.202099,
+    "sales_to_capital": 0.379118
+   },
+   "Utility (Water)": {
+    "beta": 0.743869,
+    "bu": 0.437047,
+    "bu_cash": 0.472851,
+    "capex_da": 1.029517,
+    "de": 0.932438,
+    "dv": 0.482519,
+    "ebitda_margin": 0.358145,
+    "ev_ebitda": 10.203277,
+    "firms": 76.0,
+    "kd": 0.064072,
+    "net_capex_sales": 0.034871,
+    "nwc_sales": 0.188299,
+    "op_margin": 0.245469,
+    "sales_to_capital": 0.322084
+   }
+  },
+  "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datacurrent.html"
+ },
+ "ratings": {
+  "as_of": "2026-01-05",
+  "financial": [
+   {
+    "high": 0.049999,
+    "low": -100000.0,
+    "rating": "D2/D",
+    "spread": 0.19
+   },
+   {
+    "high": 0.099999,
+    "low": 0.05,
+    "rating": "C2/C",
+    "spread": 0.16
+   },
+   {
+    "high": 0.199999,
+    "low": 0.1,
+    "rating": "Ca2/CC",
+    "spread": 0.1261
+   },
+   {
+    "high": 0.299999,
+    "low": 0.2,
+    "rating": "Caa/CCC",
+    "spread": 0.0885
+   },
+   {
+    "high": 0.399999,
+    "low": 0.3,
+    "rating": "B3/B-",
+    "spread": 0.0509
+   },
+   {
+    "high": 0.499999,
+    "low": 0.4,
+    "rating": "B2/B",
+    "spread": 0.0321
+   },
+   {
+    "high": 0.599999,
+    "low": 0.5,
+    "rating": "B1/B+",
+    "spread": 0.0275
+   },
+   {
+    "high": 0.749999,
+    "low": 0.6,
+    "rating": "Ba2/BB",
+    "spread": 0.0184
+   },
+   {
+    "high": 0.899999,
+    "low": 0.75,
+    "rating": "Ba1/BB+",
+    "spread": 0.0138
+   },
+   {
+    "high": 1.199999,
+    "low": 0.9,
+    "rating": "Baa2/BBB",
+    "spread": 0.0111
+   },
+   {
+    "high": 1.49999,
+    "low": 1.2,
+    "rating": "A3/A-",
+    "spread": 0.0089
+   },
+   {
+    "high": 1.99999,
+    "low": 1.5,
+    "rating": "A2/A",
+    "spread": 0.0078
+   },
+   {
+    "high": 2.49999,
+    "low": 2.0,
+    "rating": "A1/A+",
+    "spread": 0.007
+   },
+   {
+    "high": 2.99999,
+    "low": 2.5,
+    "rating": "Aa2/AA",
+    "spread": 0.0055
+   },
+   {
+    "high": 100000.0,
+    "low": 3.0,
+    "rating": "Aaa/AAA",
+    "spread": 0.004
+   }
+  ],
+  "large_nonfinancial": [
+   {
+    "high": 0.199999,
+    "low": -100000.0,
+    "rating": "D2/D",
+    "spread": 0.19
+   },
+   {
+    "high": 0.649999,
+    "low": 0.2,
+    "rating": "C2/C",
+    "spread": 0.16
+   },
+   {
+    "high": 0.799999,
+    "low": 0.65,
+    "rating": "Ca2/CC",
+    "spread": 0.1261
+   },
+   {
+    "high": 1.249999,
+    "low": 0.8,
+    "rating": "Caa/CCC",
+    "spread": 0.0885
+   },
+   {
+    "high": 1.499999,
+    "low": 1.25,
+    "rating": "B3/B-",
+    "spread": 0.0509
+   },
+   {
+    "high": 1.749999,
+    "low": 1.5,
+    "rating": "B2/B",
+    "spread": 0.0321
+   },
+   {
+    "high": 1.999999,
+    "low": 1.75,
+    "rating": "B1/B+",
+    "spread": 0.0275
+   },
+   {
+    "high": 2.2499999,
+    "low": 2.0,
+    "rating": "Ba2/BB",
+    "spread": 0.0184
+   },
+   {
+    "high": 2.49999,
+    "low": 2.25,
+    "rating": "Ba1/BB+",
+    "spread": 0.0138
+   },
+   {
+    "high": 2.999999,
+    "low": 2.5,
+    "rating": "Baa2/BBB",
+    "spread": 0.0111
+   },
+   {
+    "high": 4.249999,
+    "low": 3.0,
+    "rating": "A3/A-",
+    "spread": 0.0089
+   },
+   {
+    "high": 5.499999,
+    "low": 4.25,
+    "rating": "A2/A",
+    "spread": 0.0078
+   },
+   {
+    "high": 6.499999,
+    "low": 5.5,
+    "rating": "A1/A+",
+    "spread": 0.007
+   },
+   {
+    "high": 8.499999,
+    "low": 6.5,
+    "rating": "Aa2/AA",
+    "spread": 0.0055
+   },
+   {
+    "high": 100000.0,
+    "low": 8.5,
+    "rating": "Aaa/AAA",
+    "spread": 0.004
+   }
+  ],
+  "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ratings.html"
+ },
+ "retrieved": "2026-12-05",
+ "source": "A. Damodaran, NYU Stern, pages.stern.nyu.edu/~adamodar (free with attribution)"
+}

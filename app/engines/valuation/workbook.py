@@ -43,7 +43,16 @@ def research_rows(aset: AssumptionSet) -> list:
                          "", e.note, e.confidence.value, "", "", s.source_id, s.publisher or s.title, s.url, s.as_of,
                          e.retrieved, s.page])
     for f in aset.flags:
-        rows.append(["(whole set)", "", "", f.message, "", "", f"{f.severity.value.upper()}: {f.code}"] + [""] * 6)
+        rows.append(["(whole model)", "", "", f.message, "", "", f"{f.severity.value.upper()}: {f.code}"] + [""] * 6)
+    for k, sid, why in aset.unavailable:
+        rows.append(["(source unavailable)", "", "", f"{sid} could not be read for {k}: {why}", "", "",
+                     "INFO: the next source in the registry was used"] + [""] * 6)
+    c = aset.checks.get("fcff_vs_excess_return")
+    if c:
+        rows.append(["(cross-check)", f"{c['gap'] * 100:.3f}%", "excess return", "Enterprise value by the excess return "
+                     f"(EVA) route against free cash flow, year-end discounting: {c['excess_return']:,.1f} against "
+                     f"{c['fcff']:,.1f}. They must agree; a gap means the cash flows are not internally consistent.",
+                     "", "", "" if c["gap"] < 0.001 else "REVIEW: the two routes disagree"] + [""] * 6)
     return rows
 
 
@@ -51,14 +60,17 @@ def write_research_tab(wb, aset: AssumptionSet, title: str = TAB):
     """Add (or replace) the research tab in an openpyxl workbook and return the sheet. Missing and flagged assumptions
     are shaded so they cannot be missed; URLs are links."""
     from openpyxl.styles import Alignment, Font, PatternFill
-    if title in wb.sheetnames:
-        del wb[title]
-    ws = wb.create_sheet(title)
+    if title in wb.sheetnames:                        # replace in place, so the tab keeps its position
+        ws = wb[title]
+        ws.delete_rows(1, ws.max_row + 1)
+    else:
+        ws = wb.create_sheet(title)
     ws["A1"] = f"{aset.company.name}: where every assumption comes from"
     ws["A1"].font = Font(bold=True, size=13)
     ws["A2"] = (f"Researched {aset.created or 'on the build date'} against source registry {aset.registry_version or '?'}. "
                 "Confidence: high = primary source, fresh; medium = reliable alternate or past its freshness window; "
-                "low = unlisted or stale. Rows shaded orange need a person to look; grey were not found.")
+                "low = unlisted or stale. Rows shaded orange need a person to look; grey were not found."
+                + (f" Valuation path: {aset.route.get('why')}" if aset.route.get("why") else ""))
     ws.append([])
     ws.append(HEAD)
     for c in ws[4]:

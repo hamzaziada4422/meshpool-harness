@@ -209,6 +209,9 @@ class AssumptionSet:
     flags: list = field(default_factory=list)          # flags that concern the set as a whole (cross-checks)
     created: str = ""
     registry_version: str = ""
+    route: dict = field(default_factory=dict)          # edge-case routing: {"path": "fcff" | "financial" | ..., "why": ...}
+    unavailable: list = field(default_factory=list)    # [input, source, reason] for sources that could not be read
+    checks: dict = field(default_factory=dict)         # internal cross-checks (e.g. FCFF against excess return)
     schema_version: int = SCHEMA_VERSION
 
     def __getitem__(self, key: str) -> Assumption:
@@ -243,7 +246,8 @@ class AssumptionSet:
         if int(d.get("schema_version", 0)) != SCHEMA_VERSION:
             raise ValueError(f"assumption set schema {d.get('schema_version')} is not {SCHEMA_VERSION}")
         out = cls(company=CompanyProfile(**d["company"]), created=d.get("created", ""),
-                  registry_version=d.get("registry_version", ""))
+                  registry_version=d.get("registry_version", ""), route=dict(d.get("route") or {}),
+                  unavailable=[list(u) for u in d.get("unavailable") or []], checks=dict(d.get("checks") or {}))
         out.flags = [_flag(f) for f in d.get("flags", [])]
         for k, a in (d.get("assumptions") or {}).items():
             out.assumptions[k] = Assumption(

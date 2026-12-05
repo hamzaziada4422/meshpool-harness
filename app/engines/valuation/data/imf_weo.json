@@ -1,0 +1,86 @@
+{
+ "as_of": "2026-10-01",
+ "note": "Five-year-ahead (2031) projections: NGDP_RPCH real GDP growth, PCPIPCH CPI inflation. Copied from engines/sheets/market_ref.py so the valuation package stays independent. as_of is the edition month (October 2026); the day is not part of the edition name.",
+ "rows": {
+  "egypt": {
+   "currency": "EGP",
+   "inflation": 0.05441,
+   "iso3": "EGY",
+   "real_growth": 0.04796
+  },
+  "france": {
+   "currency": "EUR",
+   "inflation": 0.01814,
+   "iso3": "FRA",
+   "real_growth": 0.0109
+  },
+  "germany": {
+   "currency": "EUR",
+   "inflation": 0.02062,
+   "iso3": "DEU",
+   "real_growth": 0.00608
+  },
+  "india": {
+   "currency": "INR",
+   "inflation": 0.04,
+   "iso3": "IND",
+   "real_growth": 0.06814
+  },
+  "jordan": {
+   "currency": "JOD",
+   "inflation": 0.02192,
+   "iso3": "JOR",
+   "real_growth": 0.03042
+  },
+  "kuwait": {
+   "currency": "KWD",
+   "inflation": 0.01917,
+   "iso3": "KWT",
+   "real_growth": 0.02235
+  },
+  "morocco": {
+   "currency": "MAD",
+   "inflation": 0.02025,
+   "iso3": "MAR",
+   "real_growth": 0.04037
+  },
+  "nigeria": {
+   "currency": "NGN",
+   "inflation": 0.1,
+   "iso3": "NGA",
+   "real_growth": 0.04181
+  },
+  "qatar": {
+   "currency": "QAR",
+   "inflation": 0.01998,
+   "iso3": "QAT",
+   "real_growth": 0.03318
+  },
+  "saudi arabia": {
+   "currency": "SAR",
+   "inflation": 0.02,
+   "iso3": "SAU",
+   "real_growth": 0.03615
+  },
+  "united arab emirates": {
+   "currency": "AED",
+   "inflation": 0.02,
+   "iso3": "ARE",
+   "real_growth": 0.03529
+  },
+  "united kingdom": {
+   "currency": "GBP",
+   "inflation": 0.02,
+   "iso3": "GBR",
+   "real_growth": 0.01426
+  },
+  "united states": {
+   "currency": "USD",
+   "inflation": 0.01916,
+   "iso3": "USA",
+   "real_growth": 0.01755
+  }
+ },
+ "source": "IMF World Economic Outlook, October 2026, 2031 projections (imf.org/external/datamapper), retrieved 2026-12-05",
+ "url": "https://www.imf.org/external/datamapper/api/v1/{indicator}/{iso3}"
+}

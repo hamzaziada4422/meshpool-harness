@@ -652,7 +652,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     cur = fin.currency or "the reporting currency"
     wb = B.banker_workbook(f"{company or Path(fin.path).stem}: discounted cash flow valuation",
                            f"Historicals read from scanned statements ({Path(fin.path).name}); forecast and valuation by formula.",
-                           middle=("Inputs", "Spread", "Historicals", "DCF", "Market check", "Reverse DCF"))
+                           middle=("Inputs", "Assumption research", "Spread", "Historicals", "DCF", "Market check", "Reverse DCF"))
     hs, ins, dcf = wb["Historicals"], wb["Inputs"], wb["DCF"]
     spread = write_spread(wb["Spread"], fin, 3)
     hist = write_historicals(hs, fin, 3, spread)
@@ -665,17 +665,25 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         for k, (v, why) in MC.country_defaults(cref, mkt[1]).items():
             if k not in (assumptions or {}):
                 A[k], srcs[k] = round(v, 4), why
-    # researched assumptions (engines/valuation): each with a source and a reason; the user's own inputs still win.
-    # Until the valuation derivers ship nothing comes back usable, so the inputs above stand unchanged.
+    # researched assumptions (engines/valuation): every value with its source, date and reason; the user's own inputs
+    # still win. Banks and insurers are refused here: an FCFF DCF would be a confident wrong number for them.
     from engines.valuation import research_assumptions, to_dcf_inputs
-    aset = research_assumptions(fin, company=company, country=mkt[0].country, ticker=mkt[0].ticker,
-                                industry=mkt[0].industry,
+    from engines.valuation.workbook import write_research_tab
+    aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
+                                ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
                                 given={k: v for k, v in (assumptions or {}).items() if k != "risk_free"})
+    if aset.route.get("path") == "financial":
+        raise ValueError(aset.route["why"])
+    if "placeholder" in (mkt[2] or ""):                    # the market check's yardsticks: the real US rate, dated
+        from engines.valuation.engine import reference_us_rate
+        us = reference_us_rate()
+        if us is not None:
+            mkt = (mkt[0], us.value, f"{us.note} ({us.source.url})")
+    R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
         if k not in (assumptions or {}) and k in A:
             a = aset.get(k) or aset.get("risk_free")
-            ev = a.evidence[0].source if a and a.evidence else None
-            A[k], srcs[k] = round(v, 4), (a.reason if a else "researched") + (f" ({ev.source_id}, {ev.as_of})" if ev else "")
+            A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -688,6 +696,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
 
     def link(label, expr, fmt, name, src, why=""):
         book.link(label, expr, fmt, name, src, why)
+
+    def researched(key, label, name, fmt="pct", value=None, low=None, high=None):
+        a = aset.get(key)
+        v = R[key] if value is None else value
+        book.add(label, round(v, 6), fmt, name, _research_source(a), _research_note(a, aset, key),
+                 a.low if low is None and a else low, a.high if high is None and a else high)
     book.section("From the historical statements (links)")
     rev, ebitda_ok = h("revenue"), h("ebitda") is not None
     if not rev:
@@ -695,26 +709,76 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     link(f"Revenue, FY{last} (millions)", f"={rev}*h_to_m", "usd", "revenue_base", f"Historicals, scanned page {fin.cell('revenue', last).page}")
     g = f"=({h('revenue')}/{h('revenue', prev)}-1)" if prev and h("revenue", prev) else "=0.05"
     link("Revenue growth, last historical year", g, "pct", "growth_hist", "Historicals")
-    book.add("Revenue growth, each forecast year", 0.05, "pct", "rev_growth", "assumption",
-             "Placeholder: replace with a driver-based view. The last historical growth is shown above.", 0.02, 0.09)
-    link("Revenue, first forecast year (millions)", "=revenue_base*(1+rev_growth)", "usd", "rev_start", "Computed")
+    fc: dict = {}
+    has_m = "ebitda_margin" in R
     if ebitda_ok:
-        link("EBITDA margin, last historical year", f"={h('ebitda')}/{rev}", "pct", "ebitda_margin", "Historicals")
-    else:
+        link("EBITDA margin, last historical year", f"={h('ebitda')}/{rev}", "pct",
+             "ebitda_margin_hist" if has_m else "ebitda_margin", "Historicals")
+    elif not has_m:
         book.add("EBITDA margin", 0.2, "pct", "ebitda_margin", "assumption", "EBITDA could not be built from the scans.")
     da = h("da") or h("da_pl")
-    link("Depreciation and amortisation / revenue", f"=ABS({da})/{rev}" if da else "=0.04", "pct", "da_pct", "Historicals" if da else "assumption")
+    has_da = "da_pct_revenue" in R
+    link("Depreciation and amortisation / revenue" + (", last historical year" if has_da else ""),
+         f"=ABS({da})/{rev}" if da else "=0.04", "pct", "da_pct_hist" if has_da else "da_pct",
+         "Historicals" if da else "assumption")
     cap = h("capex")
-    link("Capital expenditure / revenue", f"=ABS({cap})/{rev}" if cap else "=0.05", "pct", "capex_pct", "Historicals" if cap else "assumption")
-    nwc = [h(k) for k in ("receivables", "inventory", "payables")]
-    if all(nwc) and prev and all(h(k, prev) for k in ("receivables", "inventory", "payables")):
-        n1 = f"({h('receivables')}+{h('inventory')}-{h('payables')})"
-        n0 = f"({h('receivables', prev)}+{h('inventory', prev)}-{h('payables', prev)})"
-        link("Working capital / change in revenue", f"=({n1}-{n0})/({rev}-{h('revenue', prev)})", "pct", "nwc_pct", "Historicals")
-    else:
-        book.add("Working capital / change in revenue", 0.15, "pct", "nwc_pct", "assumption", "Not enough balance sheet lines were read.")
+    has_cx = "capex_pct_revenue" in R
+    link("Capital expenditure / revenue" + (", last historical year" if has_cx else ""),
+         f"=ABS({cap})/{rev}" if cap else "=0.05", "pct", "capex_pct_hist" if has_cx else "capex_pct",
+         "Historicals" if cap else "assumption")
+    has_nw = "nwc_pct_revenue" in R
+    if not has_nw:
+        nwc = [h(k) for k in ("receivables", "inventory", "payables")]
+        if all(nwc) and prev and all(h(k, prev) for k in ("receivables", "inventory", "payables")):
+            n1 = f"({h('receivables')}+{h('inventory')}-{h('payables')})"
+            n0 = f"({h('receivables', prev)}+{h('inventory', prev)}-{h('payables', prev)})"
+            link("Working capital / change in revenue", f"=({n1}-{n0})/({rev}-{h('revenue', prev)})", "pct", "nwc_pct", "Historicals")
+        else:
+            book.add("Working capital / change in revenue", 0.15, "pct", "nwc_pct", "assumption", "Not enough balance sheet lines were read.")
     pt, tx = h("pretax_income"), h("income_tax")
-    link("Tax rate", f"=MAX(0,MIN(0.4,ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate", "Historicals" if pt and tx else "assumption")
+    has_tx = "tax_rate" in R and "tax_rate" not in (assumptions or {})
+    link("Tax rate" + (", effective, last historical year" if has_tx else ""),
+         f"=MAX(0,MIN(0.4,ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate_hist" if has_tx else "tax_rate",
+         "Historicals" if pt and tx else "assumption")
+    book.section("Forecast drivers (researched: source and reasoning in each comment and on the Assumption research tab)")
+    if "revenue_growth" in R:
+        path = R["revenue_growth"]
+        researched("revenue_growth", "Revenue growth, first forecast year", "rev_growth", value=path[0])
+        book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
+                 "Growth fades log-linearly from the first-year rate to terminal growth, so the last forecast year is a "
+                 "steady state.")
+        fc.update(g=path[0], fade=1)
+    else:
+        book.add("Revenue growth, each forecast year", 0.05, "pct", "rev_growth", "assumption",
+                 "Placeholder: replace with a driver-based view. The last historical growth is shown above.", 0.02, 0.09)
+        book.add("Growth fades to terminal growth by the last year (1 = yes)", 0, "int", "growth_fade", "method",
+                 "Off: the growth placeholder is held flat.")
+    book.add("Forecast years", forecast_years, "int", "forecast_years", "convention")
+    link("Revenue, first forecast year (millions)", "=revenue_base*(1+rev_growth)", "usd", "rev_start", "Computed")
+    if has_m:
+        mp = R["ebitda_margin"]
+        researched("ebitda_margin", "EBITDA margin, first forecast year", "ebitda_margin", value=mp[0])
+        researched("ebitda_margin", "EBITDA margin, last forecast year", "ebitda_margin_end", value=mp[-1])
+        fc.update(m=mp[0], m_end=mp[-1])
+    else:
+        link("EBITDA margin, last forecast year", "=ebitda_margin", "pct", "ebitda_margin_end", "Held flat")
+    if has_da:
+        researched("da_pct_revenue", "Depreciation and amortisation / revenue", "da_pct")
+        fc["da"] = R["da_pct_revenue"]
+    if has_cx:
+        cp = R["capex_pct_revenue"]
+        researched("capex_pct_revenue", "Capital expenditure / revenue, first forecast year", "capex_pct", value=cp[0])
+        researched("capex_pct_revenue", "Capital expenditure / revenue, last forecast year", "capex_pct_end", value=cp[-1])
+        fc.update(capex=cp[0], capex_end=cp[-1])
+    else:
+        link("Capital expenditure / revenue, last forecast year", "=capex_pct", "pct", "capex_pct_end", "Held flat")
+    if has_nw:
+        researched("nwc_pct_revenue", "Working capital / revenue (level; the cash flow is its change)", "nwc_pct")
+        fc["nwc"] = R["nwc_pct_revenue"]
+    if has_tx:
+        researched("tax_rate", "Tax rate (statutory, marginal)", "tax_rate")
+        fc["tax"] = R["tax_rate"]
+    A["_forecast"] = fc
     book.section("Balance sheet claims")
     td = h("total_debt")
     link("Debt (millions)", f"={td}*h_to_m" if td else "=0", "usd", "total_debt", "Historicals" if td else "not read")
@@ -726,8 +790,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     else:
         link("Diluted shares (millions)", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
              "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read")
-    book.section("Cost of capital and terminal value (placeholders: replace with sourced inputs)")
-    for name, lab, fmt in (("risk_free", "Risk-free rate", "pct"), ("equity_risk_premium", "Equity risk premium", "pct"),
+    book.section("Cost of capital and terminal value (researched unless marked placeholder)")
+    for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
+                           ("equity_risk_premium", "Equity risk premium", "pct"),
                            ("beta_unlevered", "Unlevered beta", "num"), ("cost_of_debt", "Pre-tax cost of debt", "pct"),
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
                            ("exit_multiple", "Exit multiple, EV / EBITDA (x)", "x"), ("wacc_step", "WACC step in the grid", "pct"),
@@ -735,13 +800,21 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if name in (assumptions or {}):
             book.add(lab, A[name], fmt, name, "Given by the user")
         elif name in srcs:
-            book.add(lab, A[name], fmt, name, "assumption", srcs[name])
+            a = aset.get(name)
+            book.add(lab, A[name], fmt, name, _research_source(a) if a and name in R else "assumption", srcs[name])
+        elif name in ("wacc_step", "g_step"):
+            book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
         else:
             book.add(lab, A[name], fmt, name, "assumption", "Placeholder, not from the scans: replace and cite a source.")
     book.add("Mid-year discounting (1 = on)", 1, "int", "mid_year", "convention")
     years = [last + i for i in range(1, forecast_years + 1)]
-    out = B.dcf_block(dcf, 3, years, [{"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "rev_growth", "fmt": "usd"}],
-                      revenue="{rev}", margin="ebitda_margin", title_text="DCF")
+    gform = ("=EXP(LN(1+rev_growth)+growth_fade*(LN(1+terminal_growth)-LN(1+rev_growth))*({t}-1)"
+             "/MAX(1,forecast_years-1))-1")
+    out = B.dcf_block(dcf, 3, years, [{"key": "g", "label": "Revenue growth (driver)", "formula": gform, "fmt": "pct"},
+                                      {"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "{g}",
+                                       "fmt": "usd"}],
+                      revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
+                      capex=("capex_pct", "capex_pct_end"))
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
         if isinstance(c.value, str) and "($m" in c.value:
@@ -752,10 +825,40 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     notes = []
     u = fin.unsure_cells()
     mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt, shares_known=bool(sh) or bool(mkt[0].shares_m))
+    p = mc["ctx"]["params"]
+    eva, fcff = MC.ev_excess_return(p, ic0=0.0), MC.ev_fcff_year_end(p)
+    if eva is not None and fcff:
+        aset.checks["fcff_vs_excess_return"] = {"fcff": fcff, "excess_return": eva, "gap": abs(eva - fcff) / abs(fcff)}
+    aset.checks["tv_share"] = MC.tv_share_of(p)
+    write_research_tab(wb, aset)
     how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict()}
+
+
+def _research_source(a) -> str:
+    """Short source label for an input cell: the first piece of evidence's publisher (or registry id) and date."""
+    if a is None:
+        return "assumption"
+    if a.status.value == "user":
+        return "Given by the user"
+    e = next((x for x in a.evidence if x.source.source_id != "derived"), a.evidence[0] if a.evidence else None)
+    if e is None:
+        return "research"
+    who = e.source.publisher or e.source.source_id.replace("_", " ")
+    return f"{who}, {e.source.as_of}" if e.source.as_of else who
+
+
+def _research_note(a, aset, key: str) -> str:
+    if a is None:
+        return "researched"
+    bits = [a.reason]
+    if key == "risk_free" and aset.get("country_risk_premium") and aset["country_risk_premium"].value is not None:
+        bits.append(f"Includes the country risk premium of {aset['country_risk_premium'].value:.2%} "
+                    "(added to the cost of equity, not scaled by beta).")
+    bits += [f"{f.severity.value.upper()}: {f.message}" for f in a.flags if f.severity.value != "info"]
+    return " ".join(bits)
 
 
 def _market_inputs(fin: Financials, A: dict, market: dict) -> tuple:

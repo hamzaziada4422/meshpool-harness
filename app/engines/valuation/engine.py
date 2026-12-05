@@ -28,7 +28,17 @@ from .inputs import HistoricalStatements, history_evidence
 from .records import Assumption, AssumptionSet, CompanyProfile, Figure, Flag, Severity, Status
 
 # Every assumption the DCF needs: key -> (unit, the registry inputs its evidence comes from, one-line meaning).
-ASSUMPTION_KEYS = {
+ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate first, then the forecast that uses it
+    "risk_free": ("pct", ("risk_free_local", "risk_free_usd", "inflation"), "risk-free rate in the cash-flow currency"),
+    "equity_risk_premium": ("pct", ("equity_risk_premium",), "mature market equity risk premium"),
+    "country_risk_premium": ("pct", ("country_risk_premium", "sovereign_rating"), "added to the cost of equity"),
+    "beta_unlevered": ("ratio", ("beta_unlevered",), "industry unlevered beta, relevered in the DCF"),
+    "cost_of_debt": ("pct", ("cost_of_debt", "risk_free_local", "historical_financials"), "pre-tax marginal cost of debt"),
+    "debt_weight": ("pct", ("debt_weight",), "target D / (D + E) at market values"),
+    "tax_rate": ("pct", ("tax_rate_statutory", "historical_financials"),
+                 "tax on operating profit; the statutory (marginal) rate"),
+    "terminal_growth": ("pct", ("real_gdp_growth", "inflation", "risk_free_local"),
+                        "perpetual growth; at most nominal GDP growth and the risk-free rate"),
     "revenue_growth": ("pct", ("historical_financials", "guidance", "consensus", "real_gdp_growth", "inflation"),
                        "revenue growth by forecast year, fading to terminal growth"),
     "ebitda_margin": ("pct", ("historical_financials", "industry_margin", "consensus"),
@@ -38,16 +48,6 @@ ASSUMPTION_KEYS = {
                           "capex / revenue; at least D&A in the terminal year"),
     "nwc_pct_revenue": ("pct", ("historical_financials", "industry_reinvestment"),
                         "trade working capital as a level % of revenue; the cash flow is the change in the level"),
-    "tax_rate": ("pct", ("tax_rate_statutory", "historical_financials"),
-                 "tax on operating profit; effective rate near term, statutory in the terminal value"),
-    "risk_free": ("pct", ("risk_free_local", "risk_free_usd", "inflation"), "risk-free rate in the cash-flow currency"),
-    "equity_risk_premium": ("pct", ("equity_risk_premium",), "mature market equity risk premium"),
-    "country_risk_premium": ("pct", ("country_risk_premium", "sovereign_rating"), "added to the cost of equity"),
-    "beta_unlevered": ("ratio", ("beta_unlevered",), "peer median unlevered beta, relevered in the DCF"),
-    "cost_of_debt": ("pct", ("cost_of_debt", "risk_free_local", "historical_financials"), "pre-tax marginal cost of debt"),
-    "debt_weight": ("pct", ("debt_weight",), "target D / (D + E) at market values"),
-    "terminal_growth": ("pct", ("real_gdp_growth", "inflation", "risk_free_local"),
-                        "perpetual growth; at most nominal GDP growth and the risk-free rate"),
     "exit_multiple": ("x", ("exit_multiple",), "EV / EBITDA cross-check on the terminal value"),
 }
 
@@ -85,10 +85,15 @@ class Context:
     registry: _reg.Registry
     fetch: Callable[[str], list]
     log: list = field(default_factory=list)
+    years: int = 5                                  # explicit forecast years
+    done: dict = field(default_factory=dict)        # assumptions already set in this run (derivers run in key order)
+    overrides: dict = field(default_factory=dict)   # what the user gave
+    route: dict = field(default_factory=dict)       # edge-case routing decided before the derivers run
 
 
 Deriver = Callable[[Context], "Assumption | None"]
-DERIVERS: dict = {}               # key -> Deriver; phase 2 fills this (see DESIGN.md, "Derivation rules")
+DERIVERS: dict = {}               # key -> Deriver; derive.py fills it (see DESIGN.md section 4)
+ROUTER: dict = {}                 # {"fn": router(ctx) -> route dict, "yardsticks": fn(ctx) -> Yardsticks}
 
 
 def register(key: str):
@@ -104,29 +109,41 @@ def register(key: str):
 
 class ResearchEngine:
     def __init__(self, fetchers: list | None = None, registry: _reg.Registry | None = None,
-                 today: _dt.date | None = None, derivers: dict | None = None, stop_at_first: bool = False):
+                 today: _dt.date | None = None, derivers: dict | None = None, stop_at_first: bool = False,
+                 years: int = 5, router=None, yardsticks=None):
         self.registry = registry or _reg.load()
         self.fetchers = list(fetchers or [])
         self.today = today or _dt.date.today()
         self.derivers = dict(DERIVERS if derivers is None else derivers)
         self.stop_at_first = stop_at_first          # stop after the first source that returns an admitted figure
+        self.years = years
+        self.router = router if router is not None else ROUTER.get("fn")
+        self.yardsticks = yardsticks if yardsticks is not None else (ROUTER.get("yardsticks") or (lambda ctx: None))
         self.rejected: list = []                    # (figure, flags) dropped by the registry, kept for the audit trail
+        self.unavailable: list = []                 # (input, source, reason) for sources that could not be read
 
     # ---- fetching through the registry
-    def _fetcher_for(self, source_id: str):
-        return next((f for f in self.fetchers if source_id in tuple(f.source_ids)), None)
+    def _fetchers_for(self, source_id: str) -> list:
+        return [f for f in self.fetchers if source_id in tuple(f.source_ids)]
 
     def gather(self, input_key: str, company: CompanyProfile, **params) -> list:
-        """Every admitted figure for an input, primary sources first. Blocked figures are dropped (kept in
+        """Every admitted figure for an input, primary sources first. A source whose fetchers all fail is recorded in
+        self.unavailable with the reason (never skipped silently). Blocked figures are dropped (kept in
         self.rejected); stale or weak ones are kept with lowered confidence. Figures that agree across independent
         sources are graded as corroborated."""
         prim, alt = self.registry.order(input_key, company.country)
         got: list = []
         for sid in prim + alt:
-            f = self._fetcher_for(sid)
-            if f is None:
-                continue
-            for fig in f.fetch(FetchRequest(input_key, sid, company, params)) or []:
+            figs = []
+            for f in self._fetchers_for(sid):
+                try:
+                    figs = f.fetch(FetchRequest(input_key, sid, company, params)) or []
+                except Exception as e:  # noqa: BLE001 - a failed source is recorded, and the next one is tried
+                    self.unavailable.append((input_key, sid, str(e)[:300]))
+                    continue
+                if figs:
+                    break
+            for fig in figs:
                 adm, flags = self.registry.admit(fig, input_key, self.today)
                 if any(fl.severity == Severity.BLOCK for fl in flags):
                     self.rejected.append((fig, flags))
@@ -148,16 +165,21 @@ class ResearchEngine:
         """The assumption set for the company. overrides: {key: value} the user gave; they are used as given
         (status USER) and still checked by the rules. A key no deriver can set is MISSING, never filled in."""
         hist = history_evidence(statements) if statements else {}
-        ctx = Context(company, statements, hist, self.today, self.registry, lambda k, **p: self.gather(k, company, **p))
+        ctx = Context(company, statements, hist, self.today, self.registry, lambda k, **p: self.gather(k, company, **p),
+                      years=self.years, overrides=dict(overrides or {}))
         aset = AssumptionSet(company=company, created=self.today.isoformat(), registry_version=self.registry.version)
         overrides = dict(overrides or {})
         unknown = set(overrides) - set(ASSUMPTION_KEYS)
         if unknown:
             raise KeyError(f"unknown assumption keys in overrides: {sorted(unknown)}")
+        if self.router is not None:                 # edge cases first: the derivers read the route
+            aset.route = ctx.route = self.router(ctx) or {}
+            for code, msg in aset.route.get("flags") or []:
+                aset.flags.append(Flag(code, Severity.REVIEW, msg))
         for key, (unit, _, meaning) in ASSUMPTION_KEYS.items():
             if key in overrides:
-                aset.add(Assumption(key, overrides[key], unit=unit, method="user", reason="Given by the user.",
-                                    status=Status.USER))
+                ctx.done[key] = aset.add(Assumption(key, overrides[key], unit=unit, method="user",
+                                                    reason="Given by the user.", status=Status.USER))
                 continue
             fn = self.derivers.get(key)
             a = None
@@ -169,8 +191,10 @@ class ResearchEngine:
                 a.flags.append(Flag("not_researched", Severity.REVIEW,
                                     f"No value for {key.replace('_', ' ')}: give one or wait for the research to find it.",
                                     key))
-            aset.add(a)
-        y = yardsticks or _rules.Yardsticks(history=hist)
+            ctx.done[key] = aset.add(a)
+        for k, sid, why in self.unavailable:
+            aset.unavailable.append([k, sid, why])
+        y = yardsticks or self.yardsticks(ctx) or _rules.Yardsticks(history=hist)
         if not y.history:
             y.history = hist
         _rules.check(aset, y)
@@ -188,16 +212,43 @@ def _with_flags(fig: Figure, flags: list) -> Figure:
 
 def research_assumptions(fin=None, company: str = "", country: str = "", currency: str = "", ticker: str = "",
                          exchange: str = "", industry: str = "", given: dict | None = None, fetchers: list | None = None,
-                         today: _dt.date | None = None) -> AssumptionSet:
+                         today: _dt.date | None = None, years: int = 5, live: bool | None = None) -> AssumptionSet:
     """The one call a model builder makes. fin: the statements as read (scanned.Financials or anything with the same
     years/value/cell attributes), or None. given: values the user stated, by assumption key; they win and are still
-    checked. Never raises for missing research: a key nothing could set is MISSING with a reason."""
+    checked. live: read live sources (Treasury, CBE, Damodaran's monthly ERP) through the offline guard; default on,
+    off when MH_VALUATION_LIVE=0. Never raises for missing research: a key nothing could set is MISSING with a reason."""
+    import os
+    from . import fetchers as _F
     st = HistoricalStatements.from_financials(fin) if fin is not None and getattr(fin, "years", None) else None
+    if not country and (currency or (st.currency if st else "")):     # the country of the reporting currency
+        cur = (currency or st.currency).upper()
+        country = next((n for n, r in _F.imf()["rows"].items() if r["currency"] == cur and n not in ("germany", "france")),
+                       "germany" if cur == "EUR" else "")
     profile = CompanyProfile(company or (st.source if st and st.source else "company"), country=country or "",
                              currency=currency or (st.currency if st else ""), ticker=ticker or "", exchange=exchange or "",
                              industry=industry or "")
     known = {k: v for k, v in (given or {}).items() if k in ASSUMPTION_KEYS and v is not None}
-    return ResearchEngine(fetchers=fetchers, today=today).research(profile, st, overrides=known)
+    if live is None:
+        live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
+    fx = fetchers if fetchers is not None else _F.default_fetchers(live=live)
+    return ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known)
+
+
+def reference_us_rate(live: bool | None = None) -> Figure | None:
+    """The 10-year US Treasury yield with its date (live feed, else the saved copy): the yardstick the market check
+    builds its local-currency WACC band from."""
+    import os
+    from . import fetchers as _F
+    if live is None:
+        live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
+    for f in ([_F.TreasuryLive()] if live else []) + [_F.TreasurySnapshot()]:
+        try:
+            figs = f.fetch(FetchRequest("risk_free_usd", "us_treasury_par_curve", CompanyProfile("reference")))
+        except Exception:  # noqa: BLE001 - the saved copy stands in when the live feed cannot be read
+            continue
+        if figs:
+            return figs[0]
+    return None
 
 
 def to_dcf_inputs(aset: AssumptionSet) -> dict:

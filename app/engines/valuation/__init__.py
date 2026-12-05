@@ -11,3 +11,4 @@ from .records import (Assumption, AssumptionSet, CompanyProfile, Confidence, Fig
                       SourceRef, Status)
 from .registry import Registry, load as load_registry  # noqa: F401
 from .rules import Yardsticks, check  # noqa: F401
+from . import derive  # noqa: F401,E402  - registers the derivation rules and the edge-case router
