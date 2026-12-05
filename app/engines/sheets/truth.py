@@ -54,8 +54,33 @@ def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and not (isinstance(v, float) and math.isnan(v))
 
 
+def _dims(ws) -> tuple[int, int]:
+    """(max_row, max_column), worked out once per sheet: openpyxl's own properties scan every cell on each call, and a
+    check that asked once per row took minutes on a 100,000-row sheet. Recomputed when the sheet gains cells."""
+    cells = getattr(ws, "_cells", None)
+    if cells is None:                                   # a read-only sheet keeps its own dimensions
+        return ws.max_row, ws.max_column
+    key = len(cells)
+    got = getattr(ws, "_mh_dims", None)
+    if got is None or got[0] != key:
+        got = (key, ws.max_row, ws.max_column)
+        try:
+            ws._mh_dims = got
+        except AttributeError:
+            pass
+    return got[1], got[2]
+
+
+def _mr(ws) -> int:
+    return _dims(ws)[0]
+
+
+def _mc(ws) -> int:
+    return _dims(ws)[1]
+
+
 def _label(ws, row: int) -> str:
-    for c in range(1, min(ws.max_column, 6) + 1):
+    for c in range(1, min(_mc(ws), 6) + 1):
         v = ws.cell(row, c).value
         if isinstance(v, str) and v.strip() and not v.startswith("="):
             return v.strip()
@@ -181,7 +206,7 @@ class _Cmp:
 
 def _rows_by_label(ws) -> dict[str, list[int]]:
     out: dict[str, list[int]] = {}
-    for r in range(1, min(ws.max_row, 400) + 1):
+    for r in range(1, min(_mr(ws), 400) + 1):
         lab = _label(ws, r)
         if lab:
             out.setdefault(lab.lower(), []).append(r)
@@ -190,7 +215,7 @@ def _rows_by_label(ws) -> dict[str, list[int]]:
 
 def _find_row(ws, pattern: str, after: int = 0) -> int | None:
     rx = re.compile(pattern, re.I)
-    for r in range(after + 1, min(ws.max_row, 400) + 1):
+    for r in range(after + 1, min(_mr(ws), 400) + 1):
         if rx.search(_label(ws, r)):
             return r
     return None
@@ -198,7 +223,7 @@ def _find_row(ws, pattern: str, after: int = 0) -> int | None:
 
 def _forecast_cols(ws, row: int, first: int = 2) -> list[int]:
     cols = []
-    for c in range(first, ws.max_column + 1):
+    for c in range(first, _mc(ws) + 1):
         v = ws.cell(row, c).value
         if v is None:
             break
@@ -257,7 +282,7 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
         tv = fcf[-1] * (1 + g) / (wacc - g)
         ev = spv + tv / (1 + wacc) ** dp[-1]
         extras = 0.0
-        for r in range(1, ws.max_row + 1):
+        for r in range(1, _mr(ws) + 1):
             lab = _label(ws, r).lower()
             if re.match(r"(less|plus):", lab) and "total debt" not in lab and not lab.startswith("plus: cash"):
                 x = vals.get(sh, f"B{r}")
@@ -367,9 +392,9 @@ def _peer_blocks(ws):
     keys = {"share price": "price", "diluted shares": "shares", "total debt": "debt", "cash": "cash",
             "revenue ltm": "revenue", "ebitda ltm": "ebitda", "equity value": "equity", "enterprise value": "ev",
             "ev / revenue ltm": "ev_rev", "ev / ebitda ltm": "ev_ebitda", "ebitda margin": "margin"}
-    for r in range(1, min(ws.max_row, 300) + 1):
+    for r in range(1, min(_mr(ws), 300) + 1):
         col = {}
-        for c in range(1, ws.max_column + 1):
+        for c in range(1, _mc(ws) + 1):
             v = ws.cell(r, c).value
             if isinstance(v, str):
                 k = keys.get(re.sub(r"\s*\(.*?\)\s*$", "", v.strip().lower()))
@@ -378,7 +403,7 @@ def _peer_blocks(ws):
         if {"price", "shares", "debt", "cash", "ebitda", "ev", "ev_ebitda"} <= col.keys():
             first = r + 1
             last = first
-            while last <= ws.max_row and ws.cell(last, 1).value not in (None, "") and \
+            while last <= _mr(ws) and ws.cell(last, 1).value not in (None, "") and \
                     str(ws.cell(last, 1).value).strip().lower() not in ("mean", "median", "average"):
                 last += 1
             yield r, col, first, last - 1
@@ -437,7 +462,7 @@ def recompute_comps(wb, vals: _Values, names: dict, cmp: _Cmp):
                     return srt[f] + (srt[c] - srt[f]) * (k - f)
                 stats = {"mean": sum(data) / len(data), "median": median(data), "25th percentile": pct(lo),
                          "75th percentile": pct(hi)}
-                for r in range(last + 1, min(last + 8, ws.max_row + 1)):
+                for r in range(last + 1, min(last + 8, _mr(ws) + 1)):
                     lab = str(ws.cell(r, 1).value or "").strip().lower()
                     stat = stats.get(lab)
                     if stat is None:
@@ -452,7 +477,7 @@ def recompute_comps(wb, vals: _Values, names: dict, cmp: _Cmp):
 
 def _bs_rows(ws, B) -> dict[str, int]:
     rows: dict[str, int] = {}
-    for r in range(1, min(ws.max_row, 600) + 1):
+    for r in range(1, min(_mr(ws), 600) + 1):
         lab = _label(ws, r)
         if not lab:
             continue
@@ -463,7 +488,7 @@ def _bs_rows(ws, B) -> dict[str, int]:
 
 
 def _period_cols(ws, row: int) -> list[int]:
-    return [c for c in range(2, ws.max_column + 1) if ws.cell(row, c).value is not None]
+    return [c for c in range(2, _mc(ws) + 1) if ws.cell(row, c).value is not None]
 
 
 def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
@@ -545,16 +570,16 @@ def plug_findings(wb, B) -> list[dict]:
             return {rr for sh, rr, _ in _refs(wb, sheet, cell_formula) if sh == title and rr in total_rows}
         # a cell whose formula subtracts one total from another is an imbalance in disguise
         imbalance_cells = set()
-        for r in range(1, ws.max_row + 1):
-            for c in range(2, ws.max_column + 1):
+        for r in range(1, _mr(ws) + 1):
+            for c in range(2, _mc(ws) + 1):
                 v = ws.cell(r, c).value
                 if r not in total_rows and isinstance(v, str) and v.startswith("=") and len(reads(v)) >= 2:
                     imbalance_cells.add((r, c))
-        for r in range(1, min(ws.max_row, 600) + 1):
+        for r in range(1, min(_mr(ws), 600) + 1):
             lab = _label(ws, r)
             if not lab or (_CHECKISH.search(lab) and r not in total_rows):
                 continue
-            for c in range(2, ws.max_column + 1):
+            for c in range(2, _mc(ws) + 1):
                 v = ws.cell(r, c).value
                 if not (isinstance(v, str) and v.startswith("=")):
                     continue
@@ -620,7 +645,7 @@ def _scale(wb, vals: _Values, B) -> tuple[float | None, float | None]:
                 v = vals.get(ws.title, f"{get_column_letter(c)}{r}")
                 if _num(v):
                     assets = max(assets or 0.0, abs(v))
-        for row in ws.iter_rows(max_row=min(ws.max_row, 600)):
+        for row in ws.iter_rows(max_row=min(_mr(ws), 600)):
             for cell in row:
                 v = cell.value
                 v = vals.get(ws.title, cell.coordinate) if isinstance(v, str) and v.startswith("=") else v
@@ -637,7 +662,7 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
     for ws in wb.worksheets:
         if not _CHECK_SHEET.search(ws.title):
             continue
-        for row in ws.iter_rows(max_row=min(ws.max_row, 600)):
+        for row in ws.iter_rows(max_row=min(_mr(ws), 600)):
             for c in row:
                 v = c.value
                 where = f"{ws.title}!{c.coordinate}"
@@ -747,7 +772,7 @@ def _column_is_actual(ws, c) -> bool:
 def _col_has_formula(ws, c) -> bool:
     """Another row of this cell's column holds a formula: the column is a calculated series, not a column of data."""
     return any(isinstance(ws.cell(r, c.column).value, str) and ws.cell(r, c.column).value.startswith("=")
-               for r in range(1, min(ws.max_row, 600) + 1) if r != c.row)
+               for r in range(1, min(_mr(ws), 600) + 1) if r != c.row)
 
 
 def hardcode_findings(wb, names: dict) -> list[dict]:
@@ -763,8 +788,8 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
             continue
         is_input_tab = bool(_INPUT_SHEET.search(ws.title)) and not re.search(r"(?i)output|calc|model", ws.title)
         n = 0
-        for r in range(1, min(ws.max_row, 600) + 1):
-            cells = [ws.cell(r, c) for c in range(2, ws.max_column + 1)]
+        for r in range(1, min(_mr(ws), 600) + 1):
+            cells = [ws.cell(r, c) for c in range(2, _mc(ws) + 1)]
             n_formulas = sum(1 for c in cells if isinstance(c.value, str) and c.value.startswith("="))
             lab = _label(ws, r)
             for c in cells:
