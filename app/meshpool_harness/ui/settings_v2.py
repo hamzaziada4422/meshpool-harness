@@ -73,6 +73,7 @@ CAPS = [
     {"id": "subtasks", "name": "Sub-tasks", "desc": "Split big jobs into parts that run at the same time.", "kind": "env", "env": "MH_SUBAGENTS"},
     {"id": "look", "name": "Look at web pages it makes", "desc": "Before it says a web page, document or chart is done, meshpool opens it, checks it against your request and fixes what is wrong.", "kind": "env", "env": "MH_LOOK_REVIEW"},
     {"id": "grader", "name": "Independent check on big tasks", "desc": "A separate reviewer checks big jobs before meshpool tells you they are done.", "kind": "env", "env": "MH_GRADER"},
+    {"id": "scan_vision", "name": "Double-check scanned pages with your model", "desc": "Scanned pages are sent to your model to be read. This uses more credit and gives better numbers.", "kind": "env", "env": "MH_SCAN_VISION"},
     {"id": "tips", "name": "Show tips", "desc": "Now and then meshpool suggests a feature you may not know. Off hides every tip, in the app and in the terminal.", "kind": "env", "env": "MH_TIPS"},
     {"id": "plan_first", "name": "Plan first", "desc": "New chats start with a plan and wait for your OK.", "kind": "profile", "advanced": True},
     {"id": "computer", "name": "Computer use", "desc": "Let meshpool see your screen and use the mouse and keyboard.", "kind": "server", "server": "computer-use", "advanced": True},
@@ -106,11 +107,27 @@ def capabilities() -> list[dict]:
             row["browser_use"] = browser_use()              # which browser: Meshpool's, the installed one, or attached
         if c["id"] == "computer":
             row["computer_status"] = computer_status()      # what is missing (macOS permissions, Windows lock, Linux)
+        if c["id"] == "scan_vision":
+            note = scan_note()
+            if note:
+                row["note"] = note
         why = unavailable_reason(c["id"], row)
         if why:                                             # not a switch that looks usable and then fails in a chat
             row.update(available=False, on=False, reason=why)
         out.append(row)
     return out
+
+
+def scan_note() -> str:
+    """One plain line under the scanned-pages switch about what this computer can do on its own."""
+    try:
+        from meshpool_harness import ocr
+        local = ocr.available()
+    except Exception:  # noqa: BLE001
+        local = False
+    if not local:
+        return "This copy of meshpool cannot read scanned pages on this computer by itself, so your model reads them. Turning this off means scanned pages are not read."
+    return ""
 
 
 def unavailable_reason(cid: str, row: dict | None = None) -> str:

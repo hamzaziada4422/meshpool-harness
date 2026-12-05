@@ -608,6 +608,18 @@ def no_vision(base: str, model: str) -> bool:
     return _mem_get(base, model, "no_vision")
 
 
+def vision_ok(base: str, model: str) -> bool:
+    """Whether this model may be sent pictures: not one that refused them earlier, and not a family the hints table
+    marks "vision": false. A model the table does not mention is tried (a refusal is remembered by no_vision)."""
+    if no_vision(base, model):
+        return False
+    bare = _bare(model or "")
+    for row in _hints():
+        if "vision" in row and re.search(row["match"], bare, re.I):
+            return bool(row["vision"])
+    return True
+
+
 def reset() -> None:
     with _LOCK:
         _CACHE.clear()

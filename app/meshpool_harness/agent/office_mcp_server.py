@@ -662,6 +662,74 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
                           False), p)
 
 
+def read_financials(path: str, pages: str | None = None):
+    """The financial statements in a scanned, picture or text PDF (or a picture of a page), by year."""
+    p = _resolve(path)
+    if not p.exists():
+        return f"File not found: {p}", True
+    if not _readable(p):
+        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    try:
+        from engines.sheets import scanned
+        fin = scanned.read_financials(p, pages=pages)
+    except Exception as e:  # noqa: BLE001
+        return f"Could not read the statements in {p.name}: {e}", True
+    notes = "\n".join(n for n in fin.notes if n)
+    return (fin.markdown() + ("\n\n" + notes if notes else "") +
+            "\n\nA number marked unsure was hard to read: tell the user, and never pick one of its readings yourself. "
+            "To put these statements into Excel call spread_from_scanned with the same path, to build a DCF call "
+            "dcf_from_scanned; never build the workbook yourself or retype these numbers."), False
+
+
+_PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two plain sentences and nothing more: where the file "
+                "is and how many numbers to check, for example: \"Your statements are in Excel (statements.xlsx). 3 numbers "
+                "were hard to read; they are highlighted in yellow, please check them against page 4.\" Do not list the tabs, "
+                "do not explain how the file is built, do not mention reading methods, confidence, models, checks or steps, "
+                "do not open or re-check the file yourself, and never pick between two readings yourself.")
+
+
+def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+    """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
+    p = _resolve(path)
+    if not p.exists():
+        return f"File not found: {p}", True
+    if not _readable(p):
+        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    try:
+        from engines.sheets import scanned
+        fin = scanned.read_financials(p, pages=pages)
+        dest = _dest(filename, "spread.xlsx", ".xlsx")
+        res = scanned.build_spread(fin, dest, company=company or "")
+    except Exception as e:  # noqa: BLE001
+        return f"Could not build the spread from {p.name}: {e}", True
+    out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page in a cell note; "
+           "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
+           "with the printed one.")
+    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    return out, False
+
+
+def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+    """A DCF workbook whose historicals come from a scanned annual report."""
+    p = _resolve(path)
+    if not p.exists():
+        return f"File not found: {p}", True
+    if not _readable(p):
+        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    try:
+        from engines.sheets import scanned
+        fin = scanned.read_financials(p, pages=pages)
+        dest = _dest(filename, "dcf.xlsx", ".xlsx")
+        res = scanned.build_dcf(fin, dest, company=company or "")
+    except Exception as e:  # noqa: BLE001
+        return f"Could not build the DCF from {p.name}: {e}", True
+    out = (f"Saved the DCF workbook: {res['path']}. The historical numbers were read from the scanned statements and are "
+           "blue inputs on the Historicals tab, each with a note saying which page they came from. The cost of capital "
+           "and the forecast growth are placeholders to be replaced and sourced.")
+    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    return out, False
+
+
 XLSX_OPS = ("set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
             "set_column_width")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
@@ -1555,6 +1623,18 @@ TOOLS = {
                       "email, HTML or image file as text (OCR for scans). `sheet`, `pages` (\"1-3,7\"), `language`, "
                       "`ocr` (auto, always, never) are optional.",
                       {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
+    "read_financials": (read_financials, "Read the financial statements (income statement, balance sheet, cash flow) in a "
+                        "scanned or picture PDF, English or Arabic, as numbers by year with checks. A number marked unsure "
+                        "is shown with both readings. `pages` (\"3-5\") is optional. Only for looking at the numbers: to make an Excel "
+                        "file call spread_from_scanned, for a DCF dcf_from_scanned.",
+                        {"path": S, "pages": S}, ["path"]),
+    "spread_from_scanned": (spread_from_scanned, "Spread the statements of a scanned or picture financial report (English or "
+                            "Arabic) into an .xlsx: numbers read are blue inputs with their page, totals, margins, growth and "
+                            "the balance check are formulas. Hard-to-read numbers are flagged, never guessed.",
+                            {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
+    "dcf_from_scanned": (dcf_from_scanned, "Build a DCF workbook (.xlsx) from the statements in a scanned annual report. "
+                         "Historicals come from the scan with their source pages; unsure numbers are listed.",
+                         {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
                          "Word: replace_text, "
@@ -1652,7 +1732,7 @@ def _as_mcp(fn, props: dict):
     return call
 
 
-EDIT_TOOLS = ("edit_office_file", "read_document", "convert_document", "check_deck", "check_workbook", "check_document",
+EDIT_TOOLS = ("edit_office_file", "read_document", "read_financials", "convert_document", "check_deck", "check_workbook", "check_document",
               "revise_slides")
 
 

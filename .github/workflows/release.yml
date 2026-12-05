@@ -374,7 +374,7 @@ jobs:
           retry clone_hermes
           (cd vendor-hermes && git checkout -q "$HERMES_COMMIT" && git apply --ignore-whitespace ../../packaging/hermes-acp-server.patch && rm -rf .git)
           rt-win/python/python.exe ../packaging/hermes_requirements.py vendor-hermes > hermes-req.txt
-          retry rt-win/python/python.exe -m pip install -q --retries 10 --timeout 60 -r ../packaging/requirements-cli.txt -r hermes-req.txt $RUNTIME_EXTRAS
+          retry rt-win/python/python.exe -m pip install -q --retries 10 --timeout 60 -r ../packaging/requirements-cli.txt -r ../packaging/requirements-ocr.txt -r hermes-req.txt $RUNTIME_EXTRAS
           CURL=(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30)
           sums=$(retry "${CURL[@]}" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)
           NODE=$(printf '%s\n' "$sums" | grep -oE 'node-v22\.[0-9.]+-win-x64\.zip' | head -1)
@@ -598,7 +598,7 @@ jobs:
           retry clone_hermes
           (cd vendor-hermes && git checkout -q "$HERMES_COMMIT" && git apply --ignore-whitespace ../../packaging/hermes-acp-server.patch && rm -rf .git)
           "$PY" ../packaging/hermes_requirements.py vendor-hermes > hermes-req.txt
-          retry "$PY" -m pip install -q --retries 10 --timeout 60 --prefer-binary -r ../packaging/requirements-cli.txt -r hermes-req.txt $RUNTIME_EXTRAS
+          retry "$PY" -m pip install -q --retries 10 --timeout 60 --prefer-binary -r ../packaging/requirements-cli.txt -r ../packaging/requirements-ocr.txt -r hermes-req.txt $RUNTIME_EXTRAS
           CURL=(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30)
           sums=$(retry "${CURL[@]}" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)
           NODE=$(printf '%s\n' "$sums" | grep -oE 'node-v22\.[0-9.]+-linux-x64\.tar\.gz' | head -1)
@@ -794,7 +794,7 @@ jobs:
           python3 packaging/updater/make_manifest.py --version "$VER" \
             --runtime-file packaging/requirements-pinned.txt --runtime-file packaging/requirements-runtime.txt \
             --runtime-file packaging/bundled_tools.py --runtime-file packaging/lo_prune.py \
-            --runtime-file packaging/requirements-cli.txt --runtime-file packaging/mac/constraints.txt \
+            --runtime-file packaging/requirements-cli.txt --runtime-file packaging/requirements-ocr.txt --runtime-file packaging/mac/constraints.txt \
             --runtime-file packaging/hermes_requirements.py --runtime-file packaging/hermes-acp-server.patch \
             --previous prev/update-manifest.json -o dist/update-manifest.json
           LINUX=(); [ -s dist/Meshpool-Linux-x64.tar.gz ] && LINUX=(Meshpool-Linux-x64.tar.gz)
