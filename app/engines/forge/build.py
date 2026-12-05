@@ -2035,6 +2035,13 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
     return out
 
 
+def _slide_score(msgs) -> tuple[int, int]:
+    """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
+    from engines.forge.critics import CONTENT_BLOCKERS
+    tags = tuple(CONTENT_BLOCKERS)
+    return sum(1 for m in msgs if str(m).startswith(tags)), len(msgs)
+
+
 def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
     out: dict[int, list[str]] = {}
     for f in res["failures"]:
@@ -3185,6 +3192,7 @@ slide JSON.
         repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
+    per_best: dict = {}                                      # (index, node) -> (score, slide)
     best = None                                              # (score, round, slides): a repair round can make the deck
     for rnd in range(max_repair + 1):                        # worse (live build: P10 and P11 passed in rounds 2-3 and
         r, res = draw()                                      # failed again in round 4); the best round is kept
@@ -3193,6 +3201,11 @@ slide JSON.
         score = (sum(1 for v in res["rules"].values() if v == "fail"), rounds[-1]["content_failures"])
         if best is None or score < best[0]:
             best = (score, rnd, _copy.deepcopy(slides))
+        for i_, s_ in enumerate(slides):                     # each slide's own best version, by its blockers then
+            sc_ = _slide_score(fails.get(i_ + 1, []))        # its failures: a round fixes slide 3 and breaks slide 7
+            key_ = (i_, s_.get("node"))
+            if key_ not in per_best or sc_ < per_best[key_][0]:
+                per_best[key_] = (sc_, _copy.deepcopy(s_))
         if not fails or rnd == max_repair:
             break
         if len(rounds) >= 3 and rounds[-1]["content_failures"] >= rounds[-3]["content_failures"]:
@@ -3204,6 +3217,21 @@ slide JSON.
         fails = collect(r, res)
         rounds.append({"round": f"best={best[1]}", "rules": res["rules"],
                        "content_failures": sum(len(v) for v in fails.values())})
+    mixed = [_copy.deepcopy(per_best[(i_, s_.get("node"))][1]) if (i_, s_.get("node")) in per_best else s_
+             for i_, s_ in enumerate(slides)]
+    if any(json.dumps(a, sort_keys=True, default=str) != json.dumps(b, sort_keys=True, default=str)
+           for a, b in zip(mixed, slides)):
+        keep_ = (_copy.deepcopy(slides), r, res, fails)
+        before_ = (sum(1 for v in res["rules"].values() if v == "fail"), sum(len(v) for v in fails.values()))
+        slides[:] = mixed
+        r, res = draw()
+        fails = collect(r, res)
+        after_ = (sum(1 for v in res["rules"].values() if v == "fail"), sum(len(v) for v in fails.values()))
+        rounds.append({"round": "per-slide", "rules": res["rules"], "content_failures": after_[1]})
+        if after_ >= before_:                                # each slide at its best did not make a better deck
+            slides[:] = keep_[0]
+            r, res = draw()
+            fails = collect(r, res)
     if any("[repeat]" in m for v in fails.values() for m in v):
         cut = drop_repeats(slides)                           # what the writer left repeated is cut, not shipped
         if cut:
@@ -3487,6 +3515,7 @@ slide JSON.
                                                                          .get("max_rounds", 2)))))
         n_bad = lambda f: sum(1 for v in f.values() if any(m.startswith("[quality]") for m in v))  # noqa: E731
         g_best = None                                        # (failing slides, slides): a rework can make it worse
+        pre_g = (_cp.deepcopy(slides), {n: list(v) for n, v in fails.items()})
         for k in range(g_max + 1):
             qf = {n: [m for m in v if m.startswith("[quality]")] for n, v in fails.items()
                   if any(m.startswith("[quality]") for m in v) and not is_fixed(n - 1)}
@@ -3505,6 +3534,16 @@ slide JSON.
             slides[:] = _cp.deepcopy(g_best[1])              # the reworks left it worse: keep the best version
             r, res = draw()
             fails = collect(r, res)
+        same = len(slides) == len(pre_g[0]) and all(a.get("node") == b.get("node") for a, b in zip(slides, pre_g[0]))
+        worse = [n for n in range(1, len(slides) + 1)
+                 if same and _slide_score(fails.get(n, []))[0] > _slide_score(pre_g[1].get(n, []))[0]]
+        if worse:                                            # a rework for the look never costs a page its facts:
+            for n in worse:                                  # the live bank deck went from 18 failures to 30
+                slides[n - 1] = _cp.deepcopy(pre_g[0][n - 1])
+            r, res = draw()
+            fails = collect(r, res)
+            rounds.append({"round": f"gate-kept={','.join(map(str, worse))}", "rules": res["rules"],
+                           "content_failures": sum(len(v) for v in fails.values())})
         try:
             from engines.forge import critics as _CQ, whitespace as _WS
             quality = _CQ.gate_report(_WS.quality(str(pptx), [s_.get("archetype") for s_ in slides], rules), slides)

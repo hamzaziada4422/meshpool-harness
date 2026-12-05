@@ -326,3 +326,51 @@ def test_a_words_only_grid_is_composed_with_a_visual_per_block(tmp_path):
     render([s], str(out), carry=False, density="balanced")
     names = [sh.name for sh in Presentation(str(out)).slides[0].shapes]
     assert any(n.startswith(("ov_Icon", "ov_Fig", "ov_Step", "ov_Mark", "ov_Badge")) for n in names), names
+
+
+def test_a_gate_rework_that_costs_a_slide_its_sources_is_undone(tmp_path, monkeypatch):
+    from engines.forge.build import build
+    import engines.forge.build as B
+
+    def model(messages):
+        sys_, user = messages[0]["content"], messages[1]["content"]
+        if "engagement manager" in sys_:
+            return {"slides": [{"node": "0", "title": "Plan", "archetype": "cover"},
+                               {"node": "1", "title": "North revenue grew 18% to $420m", "archetype": "bar_takeaway",
+                                "evidence": ["F1"]},
+                               {"node": "2", "title": "Next steps to grow the North", "archetype": "closing"}]}
+        if "ONE consulting slide" in sys_:
+            x = json.loads(user.split("This slide: ", 1)[1].split("\n\nFacts", 1)[0])
+            if x["archetype"] == "cover":
+                return dict(x, subtitle="Board")
+            if x["archetype"] == "closing":
+                return dict(x, steps=[{"action": "Open stores", "detail": "Ten stores in the North"}])
+            return dict(x, title_prov=["F1"], chart={"kind": "bar", "categories": ["North", "South"],
+                                                     "series": [{"name": "Revenue", "values": [420, 310]}],
+                                                     "unit": "$m", "prov": ["F1"]},
+                        bullets=[{"text": "North grew 18%", "prov": ["F1"]}], source={"text": "Company accounts"})
+        if "Fix this one consulting slide" in sys_:
+            x = json.loads(user.split("Slide:\n", 1)[1].split("\n\nFacts", 1)[0])
+            if "[quality]" in user:                          # the look rework invents a figure with no source
+                x["bullets"] = (x.get("bullets") or []) + [{"text": "A rival spent $999m on stores in 2025"}]
+            return x
+        return {"edits": []}
+
+    def gate(slides, pptx, rules=None, attempts=None):
+        seen_g.append([(s.get("archetype"), s.get("title")) for s in slides])
+        n = next((i for i, s in enumerate(slides, 1) if "North revenue" in str(s.get("title"))), None)
+        return {n: ["[quality] the slide is mostly blank: rebuild it as a richer exhibit"]} if n else {}
+    seen_g = []
+    monkeypatch.setattr(B, "gate_checks", gate)
+    monkeypatch.setenv("MH_QUALITY_ROUNDS", "1")
+    old = (B.MODEL, B.STORY_MODEL)
+    B.MODEL = B.STORY_MODEL = "main"
+    try:
+        build("Northwind revenue was $420m in the North and $310m in the South in 2025; North grew 18%.",
+              str(tmp_path), 3, client=_Stub(model), task_id="t")
+    finally:
+        B.MODEL, B.STORY_MODEL = old
+    slides = json.loads((tmp_path / "slides.json").read_text())
+    assert "$999m" not in json.dumps(slides)                 # the rework's unsourced figure did not ship
+    rounds = json.loads((tmp_path / "qa.json").read_text())["rounds"]
+    assert any(str(x["round"]).startswith("gate-kept=") for x in rounds), (seen_g[:1], rounds)

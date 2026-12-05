@@ -193,14 +193,26 @@ def listed_namesake(text: str, ident: dict) -> bool:
     """A found page that gives a stock listing for a company the brief names but the identifier found private (no
     ticker) is about another firm with the same name: the real Meridian Bank (Nasdaq: MRBK) of Pennsylvania for the
     Meridian Bank of a sale brief. The fact is dropped rather than put in the deck as the client's."""
-    m = _LISTING.search(text or "")
-    if not m:
-        return False
+    text = text or ""
+    listed = _LISTING.search(text)
     for c in ident.get("companies") or []:
         name = (c.get("name") or c.get("short") or "").strip()
-        if name and not (c.get("ticker") or c.get("market_symbol")) and re.search(r"(?i)\b" + re.escape(name), text):
+        if not name or c.get("ticker") or c.get("market_symbol"):
+            continue
+        if listed and re.search(r"(?i)\b" + re.escape(name), text):
             return True
+        initials = "".join(w[0] for w in re.findall(r"[A-Za-z]+", name)).upper()
+        for m in re.finditer(r"(?i)\b" + re.escape(name) + r"\s*\((?-i:([A-Z]{2,5}))\)", text):
+            if m.group(1) not in (initials, initials[:len(m.group(1))]):   # "(MRBK)" is a ticker, "(MAM)" its initials
+                return True
     return False
+
+
+def _fact_where(f: dict) -> str:
+    """A found fact with where it came from: its text, source title and address (the ticker is often only there)."""
+    src = f.get("source")
+    src = " ".join(str(v) for v in src.values()) if isinstance(src, dict) else str(src or "")
+    return " ".join([str(f.get("text") or ""), src, str(f.get("url") or ""), str(f.get("title") or "")])
 
 
 def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], out_dir: str, rules: dict | None = None,
@@ -240,7 +252,7 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
     except Exception as e:  # noqa: BLE001
         res = {"facts": [], "questions": [{"question": q["question"], "status": f"failed: {str(e)[:120]}",
                                            "facts": []} for q in qs]}
-    new = [f for f in res.get("facts") or [] if not listed_namesake(f.get("text", ""), ident)]
+    new = [f for f in res.get("facts") or [] if not listed_namesake(_fact_where(f), ident)]
     have = " ".join(f.get("text", "") for f in facts + new)
     tics = [(c.get("name") or c.get("short"), c["market_symbol"]) for c in ident.get("companies") or []
             if c.get("market_symbol") and f"({c['market_symbol']}) share price" not in have]

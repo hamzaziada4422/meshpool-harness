@@ -18,3 +18,17 @@ def test_a_listing_for_a_private_company_marks_a_namesake():
                            ident)
     assert not listed_namesake("Meridian Bank sold its asset manager", ident)
     assert not listed_namesake("Apple (Nasdaq: AAPL) reported revenue", ident)
+
+
+def test_a_ticker_after_the_name_or_in_the_source_title_marks_a_namesake():
+    from engines.research.dossier import _fact_where
+    ident = {"companies": [{"name": "Meridian Bank", "ticker": "", "market_symbol": ""}]}
+    f = {"text": "Net Interest Income: $23.44 million compared to the $23.33 million estimate.",
+         "source": "finance.yahoo.com, Meridian Bank (MRBK) Q3 Earnings: Taking a Look at Key Metrics",
+         "url": "https://finance.yahoo.com/markets/stocks/articles/meridian-bank-mrbk-q3-earnings.html"}
+    assert not listed_namesake(f["text"], ident)
+    assert listed_namesake(_fact_where(f), ident)
+    ident["companies"].append({"name": "Meridian Asset Management", "ticker": ""})
+    assert not listed_namesake("Meridian Asset Management (MAM) grew AUM to $64B", ident)   # initials, not a ticker
+    assert not listed_namesake("Meridian Bank (MB) owns MAM", ident)
+    assert not listed_namesake("Meridian Bank (the seller) runs a sale process", ident)
