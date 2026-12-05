@@ -157,6 +157,7 @@ jobs:
           if [ -n "$ONLY" ]; then
             [ "${{ matrix.part }}" = 1 ] || exit 0
             files="$ONLY"
+            mkdir -p "$RUNNER_TEMP/pt"
           else
             files=$(python -c "import glob; f=sorted(glob.glob('tests/test_*.py')); print(' '.join(f[${{ matrix.part }}-1::6]))")
           fi
