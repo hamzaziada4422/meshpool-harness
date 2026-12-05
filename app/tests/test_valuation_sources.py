@@ -257,3 +257,115 @@ def test_country_premium_is_weighted_by_where_revenue_is_earned():
     assert c.method == "revenue_weighted"
     assert c.value == pytest.approx(0.6 * eg + 0.3 * de + 0.1 * eg, abs=1e-6)  # Atlantis keeps the home premium
     assert any(f.code == "crp_unplaced" and "Atlantis" in f.message for f in c.flags)
+
+
+# ---------------------------------------------------------------------------------------------- guidance and targets
+import json as _json  # noqa: E402
+
+from engines.valuation import guidance as GD  # noqa: E402
+from engines.valuation.records import SourceRef as _SR  # noqa: E402
+from meshpool_harness.core.client import MockClient  # noqa: E402
+
+REPORT = ("Revenue rose 18% in 2025. Going forward, management expects revenue to grow by 12% in 2026 as the new "
+          "line ramps up. The company plans capital expenditure of EGP 1.2 billion over the next two years. "
+          "We target an EBITDA margin of 16% by 2027. Our people are our strength.")
+
+
+def _reply(items):
+    return MockClient([{"role": "assistant", "content": _json.dumps({"items": items})}])
+
+
+def test_only_forward_looking_sentences_with_numbers_are_sent():
+    c = GD.candidates(REPORT)
+    assert "expects revenue to grow by 12%" in c and "EBITDA margin of 16%" in c
+    assert "Revenue rose 18% in 2025" not in c and "people are our strength" not in c
+
+
+def test_guidance_is_kept_only_when_the_quote_and_number_are_in_the_document():
+    client = _reply([
+        {"metric": "revenue_growth", "value": 0.12, "unit": "pct", "period": "FY2026",
+         "quote": "management expects revenue to grow by 12% in 2026"},
+        {"metric": "ebitda_margin", "value": 0.20, "unit": "pct", "period": "2027",
+         "quote": "We target an EBITDA margin of 16% by 2027"},                 # number not in the quote: dropped
+        {"metric": "revenue_growth", "value": 0.30, "unit": "pct", "period": "",
+         "quote": "revenue will triple to 30%"},                                # not in the document: dropped
+    ])
+    src = _SR("issuer_ir", url="https://ir.example.com/ar2025.pdf", as_of="2025-12-31", title="ar2025.pdf")
+    figs = GD.guidance_from_text(REPORT, client, src, models=["m"])
+    assert [(k, f.value) for k, f in figs] == [("revenue_growth", 0.12)]
+    assert "“management expects revenue to grow by 12% in 2026”" in figs[0][1].note
+    assert figs[0][1].confidence == Confidence.MEDIUM
+
+
+def test_guidance_becomes_citable_evidence_on_the_assumption():
+    import test_valuation_engine as TE
+    from engines.valuation import review as RV
+    a = V.research_assumptions(TE._egp(), company="X", country="Egypt", industry="Apparel",
+                               fetchers=F.default_fetchers(live=False), today=TODAY)
+    f = Figure(0.12, "pct", _SR("issuer_ir", url="https://ir.example.com/ar.pdf", as_of="2025-12-31"),
+               confidence=Confidence.MEDIUM, note="management guidance, revenue growth (FY2026): “...”")
+    rows = GD.attach(a, [("revenue_growth", f)])
+    assert rows and f in a["revenue_growth"].evidence
+    assert any(x.code == "guidance" for x in a["revenue_growth"].flags)
+    _, ev = RV.material(a)
+    assert any(fig is f for _, fig in ev.values())                            # the analyst and reviewer can cite it
+
+
+def test_broker_targets_are_verified_rated_and_recent():
+    pages = {
+        "https://www.reuters.com/x": {"text": "December 1, 2026. EFG Hermes raised its target price for Oriental "
+                                              "Weavers to EGP 34.5 per share, the broker said in a note.",
+                                      "date": "2026-12-01"},
+        "https://old-news.example/x": {"text": "January 3, 2025. CI Capital set a fair value of EGP 20 for Oriental "
+                                               "Weavers, according to the note.", "date": "2025-01-03"},
+    }
+    client = MockClient([
+        {"role": "assistant", "content": _json.dumps({"items": [
+            {"broker": "EFG Hermes", "target": 34.5, "currency": "EGP", "date": "2026-12-01",
+             "quote": "EFG Hermes raised its target price for Oriental Weavers to EGP 34.5 per share"}]})},
+        {"role": "assistant", "content": _json.dumps({"items": [
+            {"broker": "CI Capital", "target": 20, "currency": "EGP", "date": "2025-01-03",
+             "quote": "CI Capital set a fair value of EGP 20 for Oriental Weavers"}]})},
+    ])
+    t = GD.broker_targets("Oriental Weavers", client, search=lambda q, n=8: [{"url": u} for u in pages],
+                          fetch=lambda u: pages[u], today=TODAY, models=["m"])
+    assert [(x["broker"], x["target"]) for x in t] == [("EFG Hermes", 34.5)]  # the 2025 one is too old
+    assert "press" in t[0]["rating"]
+    assert "cross-check, not used in the model" in GD.targets_summary(t, "EGP")
+
+
+class _Gateway:
+    """A model endpoint that refuses any request mentioning a person's name, and answers the rest from a table."""
+    def __init__(self, answers):
+        self.answers, self.calls = answers, 0
+
+    def chat(self, model, messages, **kw):
+        self.calls += 1
+        text = messages[-1]["content"]
+        if "Jane Doe" in text:
+            raise RuntimeError("HTTP 400: the request was rejected as invalid")
+        items = [it for key, it in self.answers if key in text]
+        return {"choices": [{"message": {"content": _json.dumps({"items": items})}}]}
+
+
+def test_a_revenue_target_becomes_implied_growth_and_a_refused_sentence_is_retried_without_the_name():
+    text = ("Acme Carpets, the maker chaired by Jane Doe, now expects revenue of EGP29 billion for the year 2026.\n"
+            "The company targets an EBITDA margin of 17% next year.")
+    gw = _Gateway([("EGP29 billion", {"metric": "revenue", "value": 29e9, "unit": "amount", "period": "FY2026",
+                                       "quote": "now expects revenue of EGP29 billion for the year 2026"}),
+                   ("17%", {"metric": "ebitda_margin", "value": 0.17, "unit": "pct", "period": "FY2027",
+                            "quote": "targets an EBITDA margin of 17% next year"})])
+    figs = GD.guidance_from_text(text, gw, _SR("issuer_ir", url="https://ir.acme.example/p.pdf"), models=["m"])
+    assert sorted(k for k, _ in figs) == ["ebitda_margin", "revenue_growth"]
+    assert gw.calls <= GD.MAX_CALLS
+
+    class _Set:
+        checks: dict = {}
+
+        def get(self, k):
+            return None
+    rows = GD.attach(_Set(), figs, base_revenue=24.29e9)
+    g = next(r for r in rows if r["key"] == "revenue_growth")
+    assert g["value"] == pytest.approx(29 / 24.29 - 1, abs=1e-6) and "implied growth" in g["note"]
+    # without a base revenue the level stays out of the growth evidence
+    assert next(r for r in GD.attach(_Set(), figs) if r["unit"] == "num")["key"] == ""

@@ -651,6 +651,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
+    guidance_docs = [d for d in (market.pop("guidance_docs", None) or []) if d]   # presentations found with the filing
     last = fin.years[-1]
     prev = fin.years[-2] if len(fin.years) > 1 else None
     cur = fin.currency or "the reporting currency"
@@ -697,6 +698,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             mkt = (mkt[0], us.value, f"{us.note} ({us.source.url})")
     aset._brief = brief or ""
     client = _review_client() if (_analyst_on() or _review_on()) else None
+    targets = []
+    if client is not None:
+        targets = _guidance_and_targets(aset, fin, client, statements_url, guidance_docs, company, mkt)
     if _analyst_on():                                    # judgement on this business and this ask, on top of the evidence
         from engines.valuation import analyst as AN
         from engines.valuation import rules as RU
@@ -930,7 +934,39 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
-            "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress}
+            "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
+            "broker_targets": targets}
+
+
+def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt) -> list:
+    """Management guidance from the statements and any presentation (evidence on the assumptions it concerns), and,
+    when no target was given, broker targets from the press (a cross-check only). Each is verified word for word
+    against its document (engines/valuation/guidance.py)."""
+    import os
+    from engines.valuation import guidance as GD
+    from engines.valuation.records import SourceRef
+    if os.environ.get("MH_VALUATION_GUIDANCE", "1") != "0":
+        figs = []
+        for d in [fin.path] + list(docs):
+            url = statements_url.split(" ")[0] if d == fin.path and statements_url else ""
+            src = SourceRef("issuer_ir", title=Path(str(d)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
+                            publisher=company or "the company")
+            try:
+                figs += GD.guidance_from_file(str(d), client, src)
+            except Exception:  # noqa: BLE001 - guidance is extra evidence; the model stands without it
+                continue
+        rev = fin.value("revenue", fin.years[-1])
+        GD.attach(aset, figs, base_revenue=abs(rev) * fin.scale if rev else None)
+    targets = []
+    if os.environ.get("MH_VALUATION_TARGETS", "1") != "0" and not getattr(mkt[0], "target", None) and company \
+            and os.environ.get("MH_VALUATION_LIVE", "1") != "0":
+        try:
+            targets = GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or "")
+        except Exception:  # noqa: BLE001
+            targets = []
+        if targets:
+            aset.checks["broker_targets"] = targets
+    return targets
 
 
 def _analyst_on() -> bool:

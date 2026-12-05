@@ -478,7 +478,10 @@ sources:
     kind: consensus
     tier: 1
     domains: []
-    notes: There is no free consensus source reliable enough for EGX and Tadawul names; consensus is only ever given, never invented.
+    notes: >-
+      There is no free consensus source reliable enough for EGX and Tadawul names; consensus is only ever given,
+      never invented. Broker targets found in the press are reported beside the value as a cross-check (guidance.py),
+      each verified word for word against its article and rated, and never set an input.
   broker_research:
     name: Sell-side research the user attaches (initiation, results notes)
     publisher: the broker

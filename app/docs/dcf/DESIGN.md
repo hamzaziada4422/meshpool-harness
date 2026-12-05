@@ -12,7 +12,7 @@ agent already calls; the user sees the finished model and a short reply.
 |---|---|---|
 | A DCF of a company, no file | `dcf_from_scanned` with `company` (and `ticker`, `country`, `industry`, `year`) | `engines/valuation/filings.py` finds the statements: the company's investor relations site first, then the exchange's filed copy (EGX downloads), then reliable alternates; the best annual statements PDF is downloaded into the project and read |
 | A DCF from a report the user gave | `dcf_from_scanned` with `path` | the statements are read (OCR or digital) |
-| either | `scanned.build_dcf` | `research_assumptions()` sets every input from sourced evidence; banks and insurers are refused (an FCFF DCF would be a confident wrong number); the workbook is built with fading growth, margin and capex paths and an **Assumption research** tab |
+| either | `scanned.build_dcf` | `research_assumptions()` sets every input from sourced evidence; banks and insurers are valued by excess returns (`financial.py`); the workbook is built with fading growth, margin and capex paths and an **Assumption research** tab |
 
 What the user gets: the model (Inputs with source and reasoning in each comment), the Assumption research tab (one row
 per assumption with value, method, reason, confidence and flags, then one row per piece of evidence with publisher,
@@ -225,7 +225,7 @@ evidence; a refused choice is kept in the reason as the alternate weighed. Switc
 high growth, bank, insurance, REIT, upstream oil and gas, midstream, mining, biotech, project finance, utility) with
 their cash flow, rate, terminal value, drivers, sensitivities and best free worked workbooks, and the thirteen patterns
 mined from those workbooks. The router names the type for each company; resource, REIT, biotech, project and utility
-businesses are flagged with the benchmark model's structure; banks and insurers are refused. The type's benchmark
+businesses are flagged with the benchmark model's structure; banks and insurers get the excess return model. The type's benchmark
 workbook is downloaded once (through the offline guard), read cell by cell with its formulas, and kept on the device
 under `valuation_refs/benchmarks` for the analyst and the reviewer to study. Switch: `MH_VALUATION_BENCHMARKS=0`.
 
@@ -239,38 +239,60 @@ investments (new statement lines, English and Arabic); Egyptian companies carry 
 Decisions taken (owner can change them):
 - Risk-free rate, every country (owner's decision, 2026-12-05): today's rate. The latest yield on the longest
   fixed-coupon local government bond less the sovereign default spread (Damodaran), so the country premium added to the
-  cost of equity does not count default risk twice. Egypt reads it from the CBE auctions; when no local yield can be
-  read (no source yet for Saudi Arabia or the UAE, or the page is blocked), the inflation-differential rate is used and
-  flagged REVIEW. The reviewer is told the policy, and the gap to long-run inflation is noted as information.
+  cost of equity does not count default risk twice. Egypt: CBE fixed-coupon auctions (14-day freshness, weekly
+  auctions). UAE: the Ministry of Finance T-Bond and T-Sukuk auction releases on mof.gov.ae or WAM, yield to maturity of
+  the longest tranche (45-day freshness, monthly auctions); a press report of the same release that names the ministry
+  is rated and corroborates. Saudi Arabia: NDMC's monthly releases give no yields and the exchange refuses automated
+  reads, so the riyal rate is today's US 10-year yield through the 3.75 peg (the same for AED, QAR, BHD, OMR and JOD
+  when no local yield can be read); the peg's own risk sits in the country premium. Only a floating currency with no
+  readable yield falls back to the inflation-differential rate, flagged REVIEW.
+- Sources the registry has never seen (`rating.py`): rated by who publishes them (government, central bank, exchange or
+  regulator, multilateral, the issuer, university, rating agency or tax adviser, official news agency, press,
+  aggregator, user content), whether they name the primary source, whether they are dated and served over https.
+  Unlisted sources are capped at medium (the press at low, and only when it names the primary source) until another
+  independent source agrees; user content is rejected. Every rating carries its reasons into the research tab.
 - Explicit forecast: 5 years; growth fades log-linearly to terminal growth by year 5 (log-linear keeps revenue in
   closed form, so the reverse DCF stays an exact formula).
 - Margin: from the 3-year median, one third of the way to the industry margin (all the way when the company is
   loss-making; the median replaces a trough year).
-- Flags are shown, never blocking, except BLOCK (WACC at or below growth) and banks and insurers, which are refused.
+- Banks and insurers (`engines/sheets/financial.py`): equity is book value plus the present value of returns above
+  the cost of equity (Damodaran's excess return model). ROE starts at the recent median and keeps half of today's gap
+  to the cost of equity in the stable state (within 3 points); the payout moves to the sustainable 1 - g / ROE; the
+  industry's levered beta is used as is. The dividend discount value is computed beside it and must agree by clean
+  surplus (a Checks row). Each valuation path researches only its own keys.
+- Distress: with a synthetic rating of BB or worse (interest coverage), the value per share is also shown weighted by
+  Altman's ten-year default rate for that rating (Damodaran, Applied Corporate Finance, table 8.19) against a distress
+  sale of assets other than cash at 60% of book, never above the going concern.
+- Country risk by where revenue is earned: when the revenue split is given (`revenue_mix`), the premium is the
+  revenue-weighted average of the countries' premiums; a market the data cannot place keeps the home premium, flagged.
+- Guidance (`guidance.py`): forward-looking sentences with numbers from the statements document and the investor
+  presentation the locator finds are read by the model; a figure is kept only when its quote is in the document word
+  for word and the number is in the quote. It becomes evidence on the assumption it concerns, never a value by itself.
+- Broker targets: searched in the press when no target was given, verified the same way, rated, at most 180 days old;
+  reported beside the value as a cross-check and never used in the model (the registry's rule on consensus).
+- Flags are shown, never blocking, except BLOCK (WACC at or below growth).
 
-The Build Brief's five tests, all in `test_valuation_engine.py`:
-1. Reconciliation: FCFF equals the excess return (EVA) value for flat and ramped paths and any opening capital.
+The Build Brief's five tests, in `test_valuation_engine.py` and `test_valuation_sources.py`:
+1. Reconciliation: FCFF equals the excess return (EVA) value for flat and ramped paths and any opening capital; for
+   banks, the excess return value equals the dividend discount value.
 2. Terminal value share: computed and judged (above 75% REVIEW, as the market check does).
-3. Spread discipline: WACC at least 3 points above terminal growth; terminal growth never above nominal GDP or the
-   risk-free rate in the cash-flow currency (Egypt, Saudi Arabia, United States).
+3. Spread discipline: WACC (cost of equity for banks) at least 3 points above terminal growth; terminal growth never
+   above nominal GDP or the risk-free rate in the cash-flow currency (Egypt, Saudi Arabia, United States).
 4. No invented inputs: every assumption has a reason and dated evidence from a registry source, the statements, or a
    derived figure whose inputs are themselves sourced; no blocked URL; no placeholder left where research found a value.
-5. Routing: a bank is refused with the reason; a loss-making company moves to the industry margin; a distressed
-   company (interest coverage under 1.25x) is flagged.
+5. Routing: a bank or insurer goes to the excess return model; a loss-making company moves to the industry margin; a
+   distressed company is flagged and its value weighted for distress.
 
 Still open:
-- Banks and insurers: an excess equity return or dividend model (the brief's financial-firm path).
-- Distress: an explicit survival probability in the value, beyond the flag.
-- Country risk by where revenue is earned (needs the revenue split from the notes).
-- Guidance and capex plans from investor presentations (the locator finds them; reading them with the approved model
-  is next).
-- Consensus: still only from the user; no reliable free source for EGX names.
+- Consensus from a licensed source (paid: the owner's decision).
+- Saudi riyal government yields, if a readable source appears (the peg route stands in).
+- Revenue split read from the segment notes automatically (today it is given).
 - The second upload ("DCF Engine Source Spec") arrived as an error file; send it again if it adds sources.
 
 ## 8. Open questions for the owner
 
 1. Licensing paid data (consensus above all).
-2. Decided: today's rate in every country. Still to add: live sources of today's yield for Saudi Arabia and the UAE.
+2. Decided: today's rate in every country (UAE from the Ministry of Finance auctions; Saudi Arabia through the peg).
 3. Whether a REVIEW flag should stop delivery.
 
 

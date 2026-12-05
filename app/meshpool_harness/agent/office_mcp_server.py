@@ -719,6 +719,24 @@ _DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Y
               "re-check the file yourself, and never pick between two readings yourself.")
 
 
+_GUIDANCE_DOCS: dict = {}                       # company -> [the investor presentation found with its statements]
+
+
+def _presentation(res, company: str) -> list:
+    """The newest investor presentation the locator found on the company's own site (management guidance lives
+    there), downloaded; [] when there is none or it cannot be read."""
+    from engines.valuation import filings as FL
+    for f in [x for x in getattr(res, "filings", []) if x.kind == "presentation" and x.source_id == "issuer_ir"][:2]:
+        if not f.url.lower().split("?")[0].endswith(".pdf"):
+            continue
+        try:
+            return [FL.download(f.url, _project(), name=_safe_name(f"{company} presentation {f.year or ''}".strip(),
+                                                                   "presentation", ".pdf"))]
+        except Exception:  # noqa: BLE001 - the next one
+            continue
+    return []
+
+
 def _find_filing(company: str, ticker: str | None, country: str | None, year: int | None):
     """(path of the downloaded statements, their URL, None) or (None, None, message) when nothing could be found or
     read. Looks on the company's investor relations site first, then the exchange (engines/valuation/filings.py)."""
@@ -739,6 +757,7 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
                 note = f" A better match could not be downloaded ({tried[0]}), so the next one was used."
             if year and f.year and f.year < year:
                 note += f" The newest statements found cover {f.year}, not {year}."
+            _GUIDANCE_DOCS[company] = _presentation(res, company)
             return p, f.url + note, None
         except Exception as e:  # noqa: BLE001 - try the next candidate
             tried.append(f"{f.url} ({str(e)[:80]})")
@@ -790,7 +809,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
         res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
-                                                                     "lookup": bool(set(given) - {"revenue_mix"} or mf)},
+                                                                     "lookup": bool(set(given) - {"revenue_mix"} or mf),
+                                                                     "guidance_docs": _GUIDANCE_DOCS.pop(company or "", [])},
                                 statements_url=src_url if statements_url else "",
                                 brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
     except Exception as e:  # noqa: BLE001
@@ -808,6 +828,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
            + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "
            "tab." + (f" Not found, so left as placeholders: {', '.join(missing)}." if missing else "")
            + (f" Worth a look: {' '.join(review[:3])}" if review else ""))
+    bt = res.get("broker_targets")
+    if bt:
+        from engines.valuation import guidance as GD
+        out += " " + GD.targets_summary(bt, (res.get("market") or {}).get("currency") or "")
     d = res.get("distress")
     if d and d.get("per_share") is not None:
         out += (f" Interest coverage implies a {d['probability']:.0%} chance of distress within ten years, so the value "
