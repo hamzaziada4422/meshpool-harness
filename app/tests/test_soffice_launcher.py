@@ -191,7 +191,7 @@ def test_the_shell_runs_a_conversion_outside_the_sandbox_and_the_rest_inside(pro
 def test_paths_compare_without_regard_to_case_where_the_system_does(monkeypatch):
     """Windows paths are not case sensitive: a secret folder spelled ~\\.SSH is the same folder as ~\\.ssh."""
     from meshpool_harness.core import sandbox as SB
-    monkeypatch.setattr(SB.os.path, "normcase", lambda s: s)          # a case-sensitive system (Linux)
+    monkeypatch.setattr(SB.os.path, "normcase", lambda s: s.replace("/", SB.os.sep))   # case-sensitive (Linux)
     assert SB._under("/home/x/.ssh/id_rsa", "/home/x/.ssh") and not SB._under("/home/x/.SSH/id_rsa", "/home/x/.ssh")
-    monkeypatch.setattr(SB.os.path, "normcase", str.lower)             # Windows
+    monkeypatch.setattr(SB.os.path, "normcase", lambda s: s.lower().replace("/", SB.os.sep))   # Windows
     assert SB._under("/Home/X/.SSH/id_rsa", "/home/x/.ssh") and not SB._under("/home/x/.sshx", "/home/x/.ssh")
