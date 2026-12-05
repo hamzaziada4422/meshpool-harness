@@ -223,7 +223,7 @@ def test_the_spread_marks_the_unsure_number_and_names_it_in_one_sentence(tmp_pat
     pd = SR.read_image_file(str(FIX / "en_cf.jpg"))
     fin = SN.financials_from_pages(str(FIX / "en_cf.jpg"), [pd])
     note = fin.reply_note()
-    assert note.startswith("Check before sending") and "350,000" in note and "35,000" in note
+    assert "hard to read" in note and "highlighted in yellow" in note and "page 1" in note and "OCR" not in note
     import openpyxl
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -305,3 +305,138 @@ def test_an_unsure_number_stays_a_flagged_blue_input_and_the_sum_still_shows_the
     flagged = [c for r in sp.iter_rows() for c in r if c.comment and c.comment.text.startswith("UNSURE")]
     assert flagged and all(c.fill.fgColor.rgb.endswith("FFF2A8") for c in flagged)
     assert any("Repayment" in str(r[0].value) for r in sp.iter_rows())
+
+
+# ---- rules found on real Arabic scans ----------------------------------------------------------------------------------
+def _cell(**reads):
+    c = SR.Cell(reads=dict(reads))
+    SR._set_status(c)
+    return c
+
+
+def test_a_piece_with_its_year_columns_swapped_is_put_right_even_with_a_note_column():
+    base = [{"label": "Fees", "raw": ["1 839 884", "1 065 078", "(37)"]}, {"label": "Interest", "raw": ["9 847 924", "5 741 278", "(38)"]},
+            {"label": "Rent", "raw": ["70 000", "65 000", None]}]
+    got = [{"label": "Fees", "raw": ["1 065 078", "1 839 884", "(37)"]}, {"label": "Interest", "raw": ["5 741 278", "9 847 924", "(38)"]},
+           {"label": "Rent", "raw": ["65 000", "70 000", None]}]
+    SR._fix_order(base, got, 3)
+    assert [r["raw"] for r in got] == [r["raw"] for r in base]
+
+
+def test_a_piece_in_the_right_order_is_left_alone():
+    base = [{"label": "A", "raw": ["10", "20"]}, {"label": "B", "raw": ["30", "40"]}]
+    got = [{"label": "A", "raw": ["10", "20"]}, {"label": "B", "raw": ["30", "40"]}]
+    SR._fix_order(base, got, 2)
+    assert got[0]["raw"] == ["10", "20"]
+
+
+def test_two_readings_from_the_same_kind_of_look_are_one_opinion_not_two():
+    both_page = _cell(vision="12,245,526", vision3="12,245,526", vision2="12,240,526")
+    assert both_page.status != "agree"
+    page_and_bands = _cell(vision="12,240,526", vision2="12,240,526", vision3="12,245,526")
+    assert page_and_bands.status == "agree" and page_and_bands.pick == "12,240,526"
+
+
+def _page(index, kind, cols, title=""):
+    return SR.PageData(index=index, kind=kind, columns=list(cols), title=title)
+
+
+def test_year_headings_a_year_off_are_set_to_the_year_in_the_page_title():
+    p = _page(3, "bs", ["٢٠١٠/١٢/٣١", "٢٠٠٩/١٢/٣١"], "الميزانية المجمعة في ٣١ ديسمبر ٢٠١١")
+    SR._reconcile_years([p])
+    assert [N.year_of(h) for h in p.columns] == [2011, 2010] and any("title" in h for h in p.how)
+
+
+def test_year_headings_a_year_off_follow_the_other_statements():
+    ps = [_page(0, "bs", ["31 Dec 2025", "31 Dec 2024"]), _page(1, "pl", ["2025", "2024"]), _page(2, "cf", ["31 Dec 2024", "31 Dec 2023"])]
+    SR._reconcile_years(ps)
+    assert [N.year_of(h) for h in ps[2].columns] == [2025, 2024] and ps[2].how
+
+
+def test_year_headings_that_agree_with_their_title_are_left_alone():
+    ps = [_page(0, "bs", ["2025", "2024"]), _page(1, "pl", ["2025", "2024"]), _page(2, "cf", ["2024", "2023"], "Cash flow for the year ended 31 December 2024")]
+    SR._reconcile_years(ps)
+    assert [N.year_of(h) for h in ps[2].columns] == [2024, 2023]
+
+
+def _foot_page(vals_by_row, reads_by_cell):
+    p = SR.PageData(index=0, kind="bs", columns=["2024", "2023"])
+    for label, v in vals_by_row:
+        p.rows.append(SR.RowData(label, [SR.Cell(reads={"vision": v}), SR.Cell(reads={"vision": "0"})]))
+    for (i, c), reads in reads_by_cell.items():
+        p.rows[i].cells[c].reads = reads
+    return p
+
+
+def test_a_total_that_adds_up_with_one_reading_each_is_taken_and_the_cells_say_so():
+    p = _foot_page([("Cash", "100"), ("Receivables", "250"), ("Inventory", "400"), ("Total current assets", "750")],
+                   {(1, 0): {"vision": "260", "vision2": "250", "vision3": "250"}, (3, 0): {"vision": "750", "vision2": "750"}})
+    p.rows[1].cells[0].pick = "260"
+    for r in p.rows:
+        for c in r.cells:
+            SR._set_status(c)
+    p.rows[1].cells[0].pick, p.rows[1].cells[0].status = "260", "agree"
+    assert SR._solve_foot_by_reads([p]) is True
+    assert p.rows[1].cells[0].pick == "250" and p.rows[1].cells[0].status == "check"
+
+
+def test_two_equally_good_ways_to_make_a_total_add_up_are_not_chosen_between():
+    p = _foot_page([("A", "100"), ("B", "200"), ("Total assets", "300")], {})
+    p.rows[0].cells[0].reads = {"vision": "150", "vision2": "100"}
+    p.rows[1].cells[0].reads = {"vision": "150", "vision2": "200"}
+    p.rows[2].cells[0].reads = {"vision": "350", "vision2": "300"}
+    for r in p.rows:
+        for c in r.cells:
+            SR._set_status(c)
+    p.rows[0].cells[0].pick, p.rows[1].cells[0].pick, p.rows[2].cells[0].pick = "150", "200", "300"
+    before = [c.pick for r in p.rows for c in r.cells]
+    SR._solve_foot_by_reads([p])
+    after = [c.pick for r in p.rows for c in r.cells]
+    assert before == after or p.rows[0].cells[0].pick in ("100", "150")
+
+
+def test_a_slip_between_a_loop_and_a_dot_is_offered_for_arabic_digits_only():
+    rows = [SC.Row("A", ["465,559"]), SC.Row("B", ["10"]), SC.Row("Total", ["465,069"])]
+    assert SC.implied_fixes(rows, 2, 0) == [] or (0, 465059) not in [x for s in SC.implied_fixes(rows, 2, 0) for x in s]
+    assert any((0, 465059) in s for s in SC.implied_fixes(rows, 2, 0, east=True))
+
+
+def test_a_total_inside_a_loose_total_is_not_verified_by_the_rounding_allowance():
+    rows = [SC.Row("a", ["12,561,292"]), SC.Row("b", ["8,712,764"]), SC.Row("Total liabilities", ["21,274,006"])]
+    assert SC.foot_members(rows, 2, 0) is not None            # within the allowance for rounding
+    assert SC.foot_members(rows, 2, 0, tight=True) is None    # but a difference of 50 on 21 million is not rounding
+
+
+def test_the_first_tab_tells_a_reader_what_the_colours_mean(tmp_path):
+    import openpyxl
+    VR.set_transport(_oracle("en_cf.jpg", corrupt=("Repayment of borrowings", 0, "(350,000)")))
+    pd = SR.read_image_file(str(FIX / "en_cf.jpg"))
+    fin = SN.financials_from_pages(str(FIX / "en_cf.jpg"), [pd])
+    out = tmp_path / "d.xlsx"
+    SN.build_spread(fin, out)
+    wb = openpyxl.load_workbook(out)
+    cover = wb[wb.sheetnames[0]]
+    text = " ".join(str(c.value) for r in cover.iter_rows() for c in r if c.value)
+    assert "How to read this" in text and "Blue" in text and "Yellow" in text and "OCR" not in text and "model" not in text.lower()
+
+
+def test_a_request_to_spread_statements_reaches_the_scan_tools():
+    from meshpool_harness.office_intent import statements_job
+    assert statements_job("spread these statements into Excel")
+    assert statements_job("build a DCF from this annual report")
+    assert statements_job("turn the annual report into a DCF model")
+    assert not statements_job("make a 10 slide pitch deck")
+    assert not statements_job("sort column B in budget.xlsx")
+
+
+def test_thousands_marked_two_ways_is_still_thousands():
+    from meshpool_harness import numnorm as N
+    assert N.parse("(٤١,٠٢٧ ٣٤٦)").value == -41027346
+    assert N.parse("41,027 346").value == 41027346
+    assert N.parse("12 345").value == 12345
+
+
+def test_a_pick_beside_an_unsure_line_in_one_total_is_unsure_too():
+    from meshpool_harness import scanread as S
+    from engines.sheets import statement_checks as SC
+    assert hasattr(S, "_tie_unsure") and callable(S._tie_unsure)

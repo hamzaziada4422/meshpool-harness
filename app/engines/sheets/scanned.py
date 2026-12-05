@@ -4,7 +4,7 @@ working capital, cash, debt, shares).
 
     fin = read_financials("annual_report.pdf")           # Financials
     fin.value("revenue", 2024), fin.cell("revenue", 2024).source     # "scanned p.54, model and local OCR agree"
-    fin.reply_note()                                       # "Check before sending: revenue 2023 was hard to read (...)"
+    fin.reply_note()                                       # "2 numbers were hard to read; they are highlighted in yellow, please check them against page 4."
     res = build_dcf(fin, "out/dcf.xlsx")                   # Historicals (blue inputs, comments with source and flags),
                                                            # Inputs, DCF, Checks; res["unsure"] lists doubtful cells
 
@@ -106,20 +106,21 @@ class Financials:
         return sorted(out + self.other_unsure, key=lambda c: (c.page, c.key, c.year))
 
     def reply_note(self) -> str:
+        """One plain sentence for the user: how many numbers to confirm, that they are yellow, and on which page."""
         u = self.unsure_cells()
         tail = ""
         if self.unmapped:
             n = len(self.unmapped)
-            tail = f" {n} line{'s' if n != 1 else ''} of the statements could not be matched to a standard line and {'are' if n != 1 else 'is'} listed as printed at the bottom of the Historicals sheet."
+            tail = f" {n} line{'s' if n != 1 else ''} did not match a standard line and {'are' if n != 1 else 'is'} listed as printed at the bottom of the Historicals sheet."
         if not u:
             return tail.strip()
-        bits = []
-        for c in u[:12]:
-            name = FRIENDLY.get(c.key) or c.label or c.key
-            alts = [a for a in c.alts if a]
-            bits.append(f"{name} {c.year} was hard to read ({' or '.join(alts)})" if len(alts) > 1 else f"{name} {c.year} was hard to read")
-        more = f"; and {len(u) - 12} more" if len(u) > 12 else ""
-        return "Check before sending: " + "; ".join(bits) + more + "." + tail
+        pages = sorted({c.page for c in u if c.page})
+        where = ""
+        if pages:
+            where = " against page " + str(pages[0]) if len(pages) == 1 else " against pages " + ", ".join(map(str, pages[:-1])) + " and " + str(pages[-1])
+        n = len(u)
+        return (f"{n} number{'s were' if n != 1 else ' was'} hard to read; {'they are' if n != 1 else 'it is'} highlighted in yellow, "
+                f"please check {'them' if n != 1 else 'it'}{where}." + tail)
 
     def to_dict(self) -> dict:
         return {"years": self.years, "unit": self.unit_words, "currency": self.currency,
@@ -557,6 +558,24 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     return {"rows": where, "cols": dict(zip(fin.years, cols)), "names": names, "next_row": r + 2}
 
 
+def how_to_read(wb, fin: Financials) -> None:
+    """A short note on the first tab: what the colours mean and what to do about the yellow cells."""
+    from openpyxl.styles import Alignment, Font
+    c = wb["Cover"]
+    r = c.max_row + 2
+    c.cell(row=r, column=2, value="How to read this").font = Font(bold=True, size=12)
+    lines = ["Blue numbers were taken from your document. The page they came from is noted beside each one.",
+             "Black numbers are formulas. They change by themselves if you change a blue number.",
+             "Yellow cells were hard to read. Please check them against the page shown, then type the right number over them.",
+             "The Checks tab should show OK on every line. If one does not, a number on that statement was probably misread."]
+    for k, t in enumerate(lines, start=1):
+        cell = c.cell(row=r + k, column=2, value=t)
+        cell.alignment = Alignment(wrap_text=False)
+    n = len(fin.unsure_cells())
+    if n:
+        c.cell(row=r + len(lines) + 1, column=2, value=fin.reply_note()).font = Font(bold=True, color="9C5700")
+
+
 def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> dict:
     """A workbook with the spread only: Spread (line items as blue inputs with their source page, totals as formulas),
     Historicals (standard lines linked to the spread, margins and growth by formula) and Checks (each total against the
@@ -570,8 +589,7 @@ def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> di
     spread = write_spread(wb["Spread"], fin, 3)
     hist = write_historicals(wb["Historicals"], fin, 3, spread)
     _balance_checks(wb, fin, hist)
-    if fin.unsure_cells():
-        wb["Cover"]["B" + str(wb["Cover"].max_row + 2)] = fin.reply_note()
+    how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in fin.unsure_cells()], "note": fin.reply_note(),
             "historicals": hist, "spread": spread}
@@ -676,9 +694,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
-    if u:
-        cc = wb["Cover"]
-        cc["B" + str(cc.max_row + 2)] = fin.reply_note()
+    how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes}

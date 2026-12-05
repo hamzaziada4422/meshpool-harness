@@ -1,0 +1,457 @@
+{
+ "company": "Oriental Weavers (Arabic, 2011)",
+ "period": "year ended 31 December 2011",
+ "units": "EGP (whole pounds)",
+ "columns": [
+  "2011",
+  "2010"
+ ],
+ "source_en": "orwe_consol_FY2011_ar.pdf (pages 4, 5); typed by hand from the page picture, every total re-added",
+ "statements": {
+  "bs": [
+   {
+    "label": "Fixed assets (net)",
+    "values": [
+     1624174417,
+     1618219287
+    ]
+   },
+   {
+    "label": "Projects in progress",
+    "values": [
+     625807357,
+     543081133
+    ]
+   },
+   {
+    "label": "Investments in subsidiaries",
+    "values": [
+     39997000,
+     39997000
+    ]
+   },
+   {
+    "label": "Available-for-sale financial investments",
+    "values": [
+     102706751,
+     82805501
+    ]
+   },
+   {
+    "label": "Paid on account of available-for-sale investments",
+    "values": [
+     null,
+     19901250
+    ]
+   },
+   {
+    "label": "Goodwill",
+    "values": [
+     696835970,
+     696835970
+    ]
+   },
+   {
+    "label": "Deferred tax assets",
+    "values": [
+     null,
+     3722830
+    ]
+   },
+   {
+    "label": "Total long-term assets",
+    "values": [
+     3089521495,
+     3004562971
+    ]
+   },
+   {
+    "label": "Inventory",
+    "values": [
+     1813592469,
+     1588525910
+    ]
+   },
+   {
+    "label": "Customers and notes receivable",
+    "values": [
+     896616764,
+     805653189
+    ]
+   },
+   {
+    "label": "Debtors and other debit balances",
+    "values": [
+     198492775,
+     127927478
+    ]
+   },
+   {
+    "label": "Cash and cash equivalents",
+    "values": [
+     265378437,
+     531048585
+    ]
+   },
+   {
+    "label": "Total current assets",
+    "values": [
+     3174080445,
+     3053155162
+    ]
+   },
+   {
+    "label": "Provisions",
+    "values": [
+     75518138,
+     77462650
+    ]
+   },
+   {
+    "label": "Banks - credit balances",
+    "values": [
+     1618183358,
+     1274412220
+    ]
+   },
+   {
+    "label": "Current portion of long-term liabilities",
+    "values": [
+     234928473,
+     264184502
+    ]
+   },
+   {
+    "label": "Suppliers and notes payable",
+    "values": [
+     693881937,
+     702227775
+    ]
+   },
+   {
+    "label": "Dividends payable",
+    "values": [
+     2759439,
+     2027716
+    ]
+   },
+   {
+    "label": "Creditors and other credit balances",
+    "values": [
+     145217224,
+     157600152
+    ]
+   },
+   {
+    "label": "Total current liabilities",
+    "values": [
+     2770488569,
+     2477915015
+    ]
+   },
+   {
+    "label": "Working capital",
+    "values": [
+     403591876,
+     575240147
+    ]
+   },
+   {
+    "label": "Total investment",
+    "values": [
+     3493113371,
+     3579803118
+    ]
+   },
+   {
+    "label": "Issued and paid-up capital",
+    "values": [
+     450000000,
+     450000000
+    ]
+   },
+   {
+    "label": "Reserves",
+    "values": [
+     1437552208,
+     1420240900
+    ]
+   },
+   {
+    "label": "Unrealised gains on available-for-sale investments",
+    "values": [
+     451625,
+     451625
+    ]
+   },
+   {
+    "label": "Retained earnings",
+    "values": [
+     556679253,
+     450672212
+    ]
+   },
+   {
+    "label": "Net profit for the year",
+    "values": [
+     243025559,
+     342167861
+    ]
+   },
+   {
+    "label": "Foreign currency translation differences",
+    "values": [
+     199732870,
+     144348965
+    ]
+   },
+   {
+    "label": "Treasury shares",
+    "values": [
+     -14596505,
+     -14596505
+    ]
+   },
+   {
+    "label": "Equity of the parent company shareholders",
+    "values": [
+     2872845010,
+     2793285058
+    ]
+   },
+   {
+    "label": "Minority interest",
+    "values": [
+     227503668,
+     199955531
+    ]
+   },
+   {
+    "label": "Total shareholders equity",
+    "values": [
+     3100348678,
+     2993240589
+    ]
+   },
+   {
+    "label": "Long-term loans",
+    "values": [
+     389597585,
+     582341572
+    ]
+   },
+   {
+    "label": "Deferred sales tax instalments",
+    "values": [
+     88160,
+     478393
+    ]
+   },
+   {
+    "label": "Housing and construction bank loan",
+    "values": [
+     557845,
+     726533
+    ]
+   },
+   {
+    "label": "Fixed-asset creditors",
+    "values": [
+     388638,
+     3016031
+    ]
+   },
+   {
+    "label": "Deferred tax liabilities",
+    "values": [
+     2132465,
+     null
+    ]
+   },
+   {
+    "label": "Total long-term liabilities",
+    "values": [
+     392764693,
+     586562529
+    ]
+   },
+   {
+    "label": "Total equity and long-term liabilities",
+    "values": [
+     3493113371,
+     3579803118
+    ]
+   }
+  ],
+  "pl": [
+   {
+    "label": "Net sales",
+    "values": [
+     4608942531,
+     4059729386
+    ]
+   },
+   {
+    "label": "Cost of sales",
+    "values": [
+     -4252986620,
+     -3571557944
+    ]
+   },
+   {
+    "label": "Gross profit",
+    "values": [
+     355955911,
+     488171442
+    ]
+   },
+   {
+    "label": "Distribution expenses",
+    "values": [
+     -36262376,
+     -33576702
+    ]
+   },
+   {
+    "label": "Administrative and general expenses",
+    "values": [
+     -86108866,
+     -74188059
+    ]
+   },
+   {
+    "label": "Provisions and impairment",
+    "values": [
+     null,
+     -11236693
+    ]
+   },
+   {
+    "label": "Total operating expenses",
+    "values": [
+     -122371242,
+     -119001454
+    ]
+   },
+   {
+    "label": "Operating profit",
+    "values": [
+     233584669,
+     369169988
+    ]
+   },
+   {
+    "label": "Investment income",
+    "values": [
+     null,
+     3502500
+    ]
+   },
+   {
+    "label": "Gain on sale of investments",
+    "values": [
+     null,
+     2037395
+    ]
+   },
+   {
+    "label": "Interest income",
+    "values": [
+     12857357,
+     12860217
+    ]
+   },
+   {
+    "label": "Other income",
+    "values": [
+     156739064,
+     110888437
+    ]
+   },
+   {
+    "label": "Capital gains",
+    "values": [
+     218386,
+     10029662
+    ]
+   },
+   {
+    "label": "Finance costs",
+    "values": [
+     -87597070,
+     -84306746
+    ]
+   },
+   {
+    "label": "Foreign currency valuation differences",
+    "values": [
+     -18919134,
+     -21212225
+    ]
+   },
+   {
+    "label": "Other items subtotal",
+    "values": [
+     63298603,
+     33799240
+    ]
+   },
+   {
+    "label": "Profit before tax",
+    "values": [
+     296883272,
+     402969228
+    ]
+   },
+   {
+    "label": "Current income tax",
+    "values": [
+     -37714887,
+     -41284514
+    ]
+   },
+   {
+    "label": "Deferred tax",
+    "values": [
+     1549993,
+     257168
+    ]
+   },
+   {
+    "label": "Income tax for the year",
+    "values": [
+     -36164894,
+     -41027346
+    ]
+   },
+   {
+    "label": "Net profit after tax",
+    "values": [
+     260718378,
+     361941882
+    ]
+   },
+   {
+    "label": "Parent company shareholders",
+    "values": [
+     243025559,
+     342167861
+    ]
+   },
+   {
+    "label": "Minority interest",
+    "values": [
+     17692819,
+     19774021
+    ]
+   },
+   {
+    "label": "Basic earnings per share",
+    "values": [
+     2.21,
+     3.45
+    ]
+   }
+  ]
+ }
+}

@@ -484,7 +484,7 @@ when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 Research budget: when the request or its files already hold sourced research, use it and only look up what they \
 mark as a gap; otherwise prefer a few authoritative sources (filings, the company's releases) over many pages, and \
-stop researching once each number you need has a source. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting; never rewrite the file's XML by hand). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
+stop researching once each number you need has a source. A scanned, photographed or picture financial report, English or Arabic: to put its statements into Excel call spread_from_scanned, to build a DCF from it call dcf_from_scanned (give the file's path). They read the pages and check every total, so never read such pages with the shell, OCR or by eye; never retype a number. Tell the user in one or two plain sentences where the file is and what the tool says to check. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting; never rewrite the file's XML by hand). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
 office_task can make it: the engines carry the design system and the checks. To add or change slides in a deck the \
 user already has, use add_slides (it builds them in that deck's look and saves them into it; Undo keeps the earlier version); to change \
 slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
@@ -3812,8 +3812,10 @@ class Agent:
             if not (self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171"):
                 return False
             from meshpool_harness import capabilities as CAP
-            from meshpool_harness.office_intent import engines_wanted, wants_revisions
+            from meshpool_harness.office_intent import engines_wanted, statements_job, wants_revisions
             own = str(asked or "").split(CAP.SEP)[0]
+            if statements_job(own):
+                return False                         # spread_from_scanned and dcf_from_scanned read the statements
             if self.office_engines or engines_wanted(own) or wants_revisions(own) or self.deck_followup_for(own):
                 return False                         # a built deck's follow-up goes through revise_slides (phase 2)
             if self._office_panel_chat(own):

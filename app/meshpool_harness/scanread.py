@@ -28,7 +28,7 @@ from meshpool_harness import numnorm as N
 from meshpool_harness import pdfpages as PP
 from meshpool_harness import visionread as VR
 
-VERSION = 8
+VERSION = 20
 PROGRESS = {"fn": None}                 # set by a caller that wants plain-words progress lines
 
 
@@ -242,6 +242,16 @@ def build_page(index: int, vis: dict | None, loc: dict | None, vis2: dict | None
 
 # ---------- resolving ------------------------------------------------------------------------------------------------------
 
+_FAMILY = {"vision": "page", "vision3": "page", "vision2": "bands", "vision4": "fine", "vision5": "mid", "vision6": "big", "local": "local"}   # looks that share a picture size slip the same way
+
+
+def _close_reading(a: str, b: str) -> bool:
+    """Two readings that could be the same printed number slipped in a digit or two (about the same number of digits); a stray
+    note number or a dropped column is not a competitor."""
+    da, db = re.sub(r"\D", "", N.digits(a or "")), re.sub(r"\D", "", N.digits(b or ""))
+    return bool(da) and bool(db) and abs(len(da) - len(db)) <= 1
+
+
 def _set_status(cell: Cell) -> None:
     """From the readings alone: blank, single (one reading), agree (two or more readings give one number, or two of
     three do), or conflict."""
@@ -253,7 +263,7 @@ def _set_status(cell: Cell) -> None:
     for src, s in cell.reads.items():
         if s:
             groups.setdefault(_norm(s), []).append((src, s))
-    order = ["vision", "local", "vision2", "vision3", "vision4", "arith"]
+    order = ["vision", "local", "vision2", "vision3", "vision4", "vision5", "vision6", "arith"]
     cell.why = ""
     if len(groups) == 1:
         srcs = next(iter(groups.values()))
@@ -261,9 +271,13 @@ def _set_status(cell: Cell) -> None:
         cell.status = "agree" if len(srcs) >= 2 else "single"
         return
     ranked = sorted(groups.values(), key=lambda g: -len(g))
-    if len(ranked[0]) >= 2 and len(ranked[0]) > len(ranked[1]):
+    close = sum(len(g) for g in ranked if _close_reading(g[0][1], ranked[0][0][1]))
+    if len(ranked[0]) >= 2 and len(ranked[0]) > len(ranked[1]) and len({_FAMILY.get(x[0], x[0]) for x in ranked[0]}) >= 2:
         cell.pick = sorted(ranked[0], key=lambda x: order.index(x[0]) if x[0] in order else 9)[0][1]
-        cell.status, cell.why = "agree", f"{len(ranked[0])} of {len(cell.reads)} readings agree"
+        if len(ranked[0]) * 2 <= close:
+            cell.status, cell.why = "unsure", f"only {len(ranked[0])} of {close} close readings agree"      # a digit differs between looks; the sums are not asked to choose
+        else:
+            cell.status, cell.why = "agree", f"{len(ranked[0])} of {len(cell.reads)} readings agree"
         return
     first = cell.reads.get("vision") or cell.reads.get("local") or alts[0]
     cell.pick, cell.status = first, "conflict"
@@ -279,6 +293,74 @@ def _failing(pages: list) -> tuple[list, set]:
     return fs, cells
 
 
+def _read_values(cell: Cell) -> list:
+    """Each distinct number the readings of a cell give: [value, printed string, how many readings gave it]."""
+    out: dict = {}
+    for src, s in cell.reads.items():
+        if s and src != "arith":
+            v = SC.Row("", [s]).vals[0]
+            if v is not None:
+                out.setdefault(round(v, 4), [v, s, 0])[2] += 1
+    return list(out.values())
+
+
+def _solve_foot_by_reads(pages: list) -> bool:
+    """A total that does not add up, with several readings among the lines and the total: every way of choosing one reading
+    per cell is weighed exactly (sums, not guesses). When exactly one choice adds up with the most readings behind it, and
+    it moves at most two cells, it is taken and those cells are marked as decided by the arithmetic."""
+    by_key = {p.key: p for p in pages}
+    fs, _ = _failing(pages)
+    changed = False
+    for f in fs:
+        if f.check != "foot" or f.level != "fail":
+            continue
+        key, i, c = f.cells[0]
+        p = by_key.get(key)
+        if p is None:
+            continue
+        kinds = [SC.row_kind(r) for r in stmt_of(p).rows]
+        lines = [j for k2, j, c2 in f.cells[1:] if k2 == key and kinds[j] != "total"]
+        if len(lines) < 2 or len(lines) > 14:
+            continue
+        cells = [(j, p.rows[j].cells[c]) for j in lines] + [(i, p.rows[i].cells[c])]
+        opts = [_read_values(cell) for _, cell in cells]
+        if not all(opts) or not any(len(o) > 1 for o in opts):
+            continue
+        tot = p.rows[i].cells[c]
+        tv = SC.Row("", [tot.pick]).vals[0]
+        if tv is None:
+            continue
+        states = {0.0: (0, 1, ())}
+        for n, o in enumerate(opts):
+            sign = -1 if n == len(opts) - 1 else 1
+            new: dict = {}
+            for g, (votes, cnt, picks) in states.items():
+                for v, s, k in o:
+                    ng, nv = round(g + sign * v, 4), votes + k
+                    cur = new.get(ng)
+                    if cur is None or nv > cur[0]:
+                        new[ng] = (nv, cnt, picks + (s,))
+                    elif nv == cur[0]:
+                        new[ng] = (nv, cur[1] + cnt, cur[2])
+            states = new
+        tol = max(3.0, min(0.000002 * abs(tv), 33.0))      # a choice that adds up to within rounding, not within the loose allowance
+        hits = [st for g, st in states.items() if abs(g) <= tol]
+        if not hits:
+            continue
+        top = max(h[0] for h in hits)
+        win = [h for h in hits if h[0] == top]
+        if len(win) != 1 or win[0][1] != 1:
+            continue
+        picks = win[0][2]
+        moved = [(cell, s) for (_, cell), s in zip(cells, picks) if _norm(cell.pick) != _norm(s)]
+        if not moved or len(moved) > 2:
+            continue
+        for cell, s in moved:
+            cell.pick, cell.status, cell.why = s, "check", "the other reading did not add up"
+        changed = True
+    return changed
+
+
 def _decide_by_checks(pages: list) -> bool:
     """Readings the footing checks can settle. Where a check fails, the cells in it that have more than one reading are
     tried in every combination and the combination with the fewest failures is kept, even when the odd reading out was
@@ -289,6 +371,9 @@ def _decide_by_checks(pages: list) -> bool:
     changed = False
     for _ in range(4):
         again = False
+        if _solve_foot_by_reads(pages):
+            changed = again = True
+            continue
         fs, bad = _failing(pages)
         base = SC.score(fs)
         for f in fs:
@@ -359,12 +444,42 @@ def _printed_like(cell: Cell, value: float) -> str:
     return f"({t})" if value < 0 else t
 
 
+def _verified(pages: list) -> set:
+    """Cells that a total which adds up stands behind: the total and the lines it was found to be the sum of. A digit
+    wrong in one of these would have broken that total, so they are not the likely slip when another check fails."""
+    out = set()
+    for p in pages:
+        st = stmt_of(p)
+        if st.kind not in ("pl", "bs", "cf"):
+            continue
+        for i, r in enumerate(st.rows):
+            if SC.row_kind(r) != "total":
+                continue
+            for c in range(len(r.vals)):
+                if r.vals[c] is None:
+                    continue
+                js = SC.foot_members(st.rows, i, c, tight=True)
+                if js and len(js) >= 2:
+                    out.add((p.key, i, c))
+                    out.update((p.key, j, c) for j in js)
+    return out
+
+
+def _doubt(cell: Cell, why: str) -> None:
+    """A cell every reading agreed on, now in doubt because a check around it fails: kept as read, flagged."""
+    if cell.status in ("agree", "check", "single") and cell.reads:
+        cell.status, cell.why = "unsure", why
+
+
 def _arithmetic_candidates(pages: list) -> None:
-    """Totals that still do not add up after every look: where one cell, changed by a single digit slip, would make the
+    """Totals that still do not add up after every look. Where one cell, changed by a single digit slip, would make the
     total foot, that value is added as the cell's "arith" reading and the cell is marked unsure (never settled silently).
-    Where several cells could be the slip, each is marked unsure."""
+    Whatever the arithmetic says, every other line in that total that no other total confirms is marked unsure too: the
+    readings of a page often share a wrong digit, so a total that fails means "one of these lines is off", not "only the
+    line the digit slip points at"."""
     by_key = {p.key: p for p in pages}
     fs, _ = _failing(pages)
+    ver = _verified(pages)
     for f in fs:
         if f.check != "foot" or f.level != "fail":
             continue
@@ -372,9 +487,8 @@ def _arithmetic_candidates(pages: list) -> None:
         p = by_key.get(key)
         if p is None:
             continue
-        sols = SC.implied_fixes(stmt_of(p).rows, i, c)
-        if not sols:
-            continue
+        east = any("٠" <= ch <= "٩" for x in p.rows[i].cells[c].reads.values() if x for ch in x)
+        sols = SC.implied_fixes(stmt_of(p).rows, i, c, east)
         one = len(sols) == 1
         seen = set()
         for sol in sols:
@@ -391,6 +505,15 @@ def _arithmetic_candidates(pages: list) -> None:
                 cell.status = "unsure"
                 cell.why = ("it does not add up as read; the totals around it would work with " + cell.reads["arith"]) if one else \
                     "a total near it does not add up and this could be the slip"
+        for key2, j, c2 in f.cells:
+            if key2 == key and (key2, j, c2) not in ver:
+                _doubt(p.rows[j].cells[c2], "a total it belongs to does not add up and the numbers cannot say which line is off")
+
+
+def _unanimous(cell: Cell) -> bool:
+    """Two or more readings, all the same number."""
+    vals = [s for k, s in cell.reads.items() if s and k != "arith"]
+    return len(vals) >= 2 and len({_norm(v) for v in vals}) == 1
 
 
 def _refresh(pages: list) -> None:
@@ -440,6 +563,13 @@ def resolve(pages: list, looks=()) -> None:
                     cell.status, cell.why = "unsure", "the readings differ and the numbers do not settle it"
                 elif cell.status == "single" and (p.key, i, c) in bad:
                     cell.status, cell.why = "unsure", "read once and the numbers around it do not add up"
+    ver = _verified(pages)
+    for f in fs:
+        if f.level == "fail" and f.check in ("balance", "cash_roll", "net_income", "cash_tie"):
+            for key, i, c in f.cells:                    # every number in a tie that fails, unless a total confirms it
+                p = next((x for x in pages if x.key == key), None)
+                if p is not None and (key, i, c) not in ver:
+                    _doubt(p.rows[i].cells[c], f.message)
     for f in fs:
         if f.level != "fail":
             continue
@@ -465,20 +595,27 @@ def resolve(pages: list, looks=()) -> None:
 
 
 def _fix_order(base_rows: list, rows: list, ncol: int) -> None:
-    """A piece of a page can come back with its number columns in the other order. Where its lines match the page's
-    lines better reversed, reverse them (the years in the heading decide nothing for a piece that has no heading)."""
-    if ncol < 2:
+    """A piece of a page can come back with its columns in another order (the years in the heading decide nothing for a
+    piece that has no heading, and a note-number column sits among the columns). Every ordering of the columns is tried
+    against the page's own lines; the one that matches best is used, and the order as given is kept unless another
+    is strictly better."""
+    import itertools
+    if ncol < 2 or ncol > 6:
         return
     pairs = align(base_rows, rows, floor=0.3)
-    direct = rev = 0
-    for i, j in pairs:
-        a = [_norm(x) for x in base_rows[i]["raw"][:ncol]]
-        b = [_norm(x) for x in rows[j]["raw"][:ncol]]
-        direct += sum(1 for x, y in zip(a, b) if x and x == y)
-        rev += sum(1 for x, y in zip(a, b[::-1]) if x and x == y)
-    if rev > direct:
+    mine = [([_norm(x) for x in base_rows[i]["raw"][:ncol]], [_norm(x) for x in rows[j]["raw"][:ncol]]) for i, j in pairs]
+    def score(perm):
+        return sum(1 for a, b in mine for k in range(ncol) if a[k] and k < len(b) and perm[k] < len(b) and a[k] == b[perm[k]])
+    ident = tuple(range(ncol))
+    best, top = ident, score(ident)
+    for perm in itertools.permutations(range(ncol)):
+        sc = score(perm)
+        if sc > top:
+            best, top = perm, sc
+    if best != ident:
         for r in rows:
-            r["raw"] = list(reversed(r["raw"][:ncol])) + r["raw"][ncol:]
+            raw = (r["raw"][:ncol] + [None] * ncol)[:ncol]
+            r["raw"] = [raw[k] for k in best] + r["raw"][ncol:]
 
 
 def _add_reading(p: PageData, name: str, d: dict) -> None:
@@ -583,7 +720,7 @@ def vision_wanted() -> tuple[bool, str]:
     return VR.usable()
 
 
-def _bands(img, per: int = 8):
+def _bands(img, per: int = 8, phase: int = 0):
     """Enlarged horizontal pieces of a page (about `per` text lines each, one line shared), for a second look."""
     import numpy as np
     from PIL import ImageOps
@@ -615,8 +752,11 @@ def _bands(img, per: int = 8):
     x0, x1 = max(0, int(cols[0]) - 25), min(img.width, int(cols[-1]) + 25)
     out = []
     step = max(2, per - 2)
-    for s in range(0, len(lines), step):
-        grp = lines[s:s + per]
+    starts = list(range(0, len(lines), step))
+    if phase:                                            # cut the pieces at other places, so a line sits in different company
+        starts = [0] + list(range(phase, len(lines), step))
+    for s in starts:
+        grp = lines[s:s + per] if s else lines[:per if not phase else phase + 1]
         if not grp:
             break
         y0, y1 = max(0, grp[0][0] - 20), min(img.height, grp[-1][1] + 20)
@@ -660,6 +800,19 @@ def _look_bands(img, page: PageData):
 def _look_fine(img, page: PageData):
     """Fourth look: very tight pieces (about three lines each, so every digit is large), read with the same column hint."""
     return _piece_rows(img, page, _bands(img, per=3))
+
+
+def _look_mid(img, page: PageData):
+    """Fifth look: pieces of about five lines, cut at other places than the second look."""
+    return _piece_rows(img, page, _bands(img, per=5, phase=2))
+
+
+def _look_big(img, page: PageData):
+    """Sixth look: the whole page enlarged well beyond the first look."""
+    from PIL import Image
+    k = 3200 / max(img.size)
+    big = img.resize((max(1, int(img.width * k)), max(1, int(img.height * k))), Image.LANCZOS)
+    return _piece_rows(img, page, [big])
 
 
 def _look_rescaled(img, page: PageData):
@@ -749,9 +902,10 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
         p.how.append(err)
     looks = []
     if vis and opts.get("second", True):
-        flat = PP.flatten(img)
+        flat = PP.flatten(img) if os.environ.get("MH_SCAN_FLAT") == "1" else img     # flattened copy: opt-in, it made dev pages worse
         looks = [("vision2", lambda page: _look_bands(flat, page)), ("vision3", lambda page: _look_rescaled(flat, page)),
-                 ("vision4", lambda page: _look_fine(flat, page))]
+                 ("vision4", lambda page: _look_fine(flat, page)), ("vision5", lambda page: _look_mid(flat, page)),
+                 ("vision6", lambda page: _look_big(flat, page))]
     resolve([p], looks=looks)
     if cf:
         try:
@@ -782,21 +936,101 @@ def default_opts() -> dict:
     return {"vision": vis_ok, "local": local_available(), "second": True}
 
 
+def _years_of(p: PageData) -> tuple:
+    return tuple(y for y in (N.year_of(h) for h in p.columns) if y)
+
+
+def _title_year(p: PageData):
+    ys = [int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", N.digits(p.title or ""))]
+    return max(ys) if ys else None
+
+
+def _shift_years(p: PageData, mine: tuple, to: tuple, why: str) -> None:
+    delta = to[0] - mine[0]
+    for c, h in enumerate(p.columns):
+        y = N.year_of(h)
+        if y:
+            p.columns[c] = N.digits(str(h)).replace(str(y), str(y + delta), 1)
+    p.how.append("the years above the columns were read as " + " and ".join(map(str, mine)) + " and set to "
+                 + " and ".join(map(str, to)) + " " + why)
+
+
+def _reconcile_years(ps: list) -> None:
+    """The year headings of a statement can be read a year (or two) off, in every column the same way. The page's own title
+    says which year the statement is for, and the statements of one report share their years; where they agree with each
+    other and not with the headings, the headings are set to the years they give, and the page says so."""
+    from collections import Counter
+    stm = [p for p in ps if p.kind in ("pl", "bs", "cf") and len(_years_of(p)) >= 1]
+    if not stm:
+        return
+    common = ()
+    if len(stm) >= 3:
+        top, n = Counter(_years_of(p) for p in stm if len(_years_of(p)) >= 2).most_common(1)[0] if any(
+            len(_years_of(p)) >= 2 for p in stm) else ((), 0)
+        common = top if n >= 2 else ()
+    for p in stm:
+        mine = _years_of(p)
+        if len(mine) < 1:
+            continue
+        ty = _title_year(p)
+        if ty is not None and ty != mine[0] and 1 <= abs(ty - mine[0]) <= 3 and (not common or common[0] == ty):
+            want = tuple(ty - k for k in range(len(mine))) if all(mine[k] == mine[0] - k for k in range(len(mine))) else None
+            if want and (not common or want == common):
+                _shift_years(p, mine, want, "to match the year in the page title")
+                continue
+        if common and mine != common and len(mine) == len(common):
+            delta = common[0] - mine[0]
+            if delta and abs(delta) <= 3 and all(b - a == delta for a, b in zip(mine, common)) and (ty is None or ty != mine[0]):
+                _shift_years(p, mine, common, "to match the other statements")
+
+
 def settle_document(pages: dict) -> None:
     """After all pages are read: the checks that need more than one page (balance sheet against cash flow)."""
     ps = [p for p in pages.values() if p.rows]
-    if len(ps) < 2:
-        return
-    fs, bad = _failing(ps)
+    _reconcile_years(ps)
+    if len(ps) >= 2:
+        fs, bad = _failing(ps)
+        for p in ps:
+            for i, r in enumerate(p.rows):
+                for c, cell in enumerate(r.cells):
+                    if (p.key, i, c) in bad and cell.status in ("agree", "check", "single") and cell.status != "unsure":
+                        others = [f for f in fs if (p.key, i, c) in f.cells and f.check in ("net_income", "cash_tie")]
+                        if others:
+                            cell.status, cell.why = "unsure", others[0].message
+                            if others[0].message not in p.findings:
+                                p.findings.append(others[0].message)
+    _tie_unsure(ps)
+
+
+def _tie_unsure(ps: list) -> None:
+    """A total that adds up only stands behind its lines when every one of them is solid. Where a line of that total is
+    unsure, two wrong lines can cancel each other (one too high by 5,000, one too low by 5,000): a line the arithmetic
+    chose between readings (status "check") in such a total is unsure too, never a silent pick."""
     for p in ps:
-        for i, r in enumerate(p.rows):
-            for c, cell in enumerate(r.cells):
-                if (p.key, i, c) in bad and cell.status in ("agree", "check", "single") and cell.status != "unsure":
-                    others = [f for f in fs if (p.key, i, c) in f.cells and f.check in ("net_income", "cash_tie")]
-                    if others:
-                        cell.status, cell.why = "unsure", others[0].message
-                        if others[0].message not in p.findings:
-                            p.findings.append(others[0].message)
+        st = stmt_of(p)
+        if st.kind not in ("pl", "bs", "cf"):
+            continue
+        for i, r in enumerate(st.rows):
+            if SC.row_kind(r) != "total":
+                continue
+            for c in range(len(r.vals)):
+                if r.vals[c] is None:
+                    continue
+                js = SC.foot_members(st.rows, i, c)
+                if not js or len(js) < 2:
+                    continue
+                cells = [p.rows[j].cells[c] for j in js if j < len(p.rows) and c < len(p.rows[j].cells)]
+                cells.append(p.rows[i].cells[c])
+                gap = abs(sum(st.rows[j].vals[c] for j in js) - st.rows[i].vals[c])
+                if gap > 3.0:                          # adds up only within the rounding allowance: a pick the sums made
+                    for x in cells:                    # is not proven by it (a 42 gap on 16 million was a slipped digit)
+                        if x.status == "check":
+                            x.status, x.why = "unsure", "the total only nearly adds up"
+                if not any(x.status == "unsure" for x in cells):
+                    continue
+                for x in cells:
+                    if x.status == "check":
+                        x.status, x.why = "unsure", "a number in the same total is hard to read"
 
 
 FULL_LIMIT = 12                  # more scanned pages than this: find the statement pages by their titles first

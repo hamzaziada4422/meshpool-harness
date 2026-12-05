@@ -80,7 +80,8 @@ _TOTAL_EN = re.compile(r"^(total\b|net (cash|increase|decrease|change|profit|inc
                        r"operating (profit|income|loss)|(profit|loss|income|earnings) (before|after|for|from operat)|"
                        r"cash (and cash equivalents )?at (the )?end|closing cash|ebitda|equity attributable)")
 _TOTAL_AR = re.compile(r"^(اجمالي|مجموع|الاجمالي|المجموع|صافي|الربح (التشغيلي|الاجمالي|قبل|بعد)|اجمالي الربح|ربح (السنه|الفتره)|"
-                       r"خساره (السنه|الفتره)|(الربح|الخساره) (للسنه|للفتره)|النقد (وما في حكمه )?في نهايه|الدخل (التشغيلي|قبل))")
+                       r"خساره (السنه|الفتره)|(الربح|الخساره) (للسنه|للفتره)|النقد (وما في حكمه )?في نهايه|الدخل (التشغيلي|قبل)|"
+                       r"مجمل الربح|(الدخل|الربح) من العمليات|ربح العمليات|نتيجه التشغيل)")
 # Role of a line, by label (folded): the standard lines a model needs. Order matters: first match wins. Arabic wording covers
 # IFRS style (الاصول, المطلوبات) and Saudi SOCPA / local style (الموجودات, الخصوم, مجموع, الدخل من العمليات).
 _A = r"(الاصول|الموجودات)"
@@ -197,7 +198,9 @@ def detect_units(text: str) -> tuple[float, str]:
 # ---------- the checks ----------------------------------------------------------------------------------------------------
 
 def _tol(x: float) -> float:
-    return max(3.0, 0.00003 * abs(x))
+    # a printed total differs from its lines by the rounding of the lines: units, a few tens on the largest statements.
+    # Capped so that on a 2.5 billion total a 6,000 slip (7,500 allowed before) is not taken for rounding
+    return max(3.0, min(0.000003 * abs(x), 50.0))
 
 
 def _num_rows(rows: list, col: int):
@@ -228,9 +231,10 @@ def foots(rows: list, i: int, col: int) -> tuple[bool, list]:
     return ok, block
 
 
-def foot_members(rows: list, i: int, col: int):
+def foot_members(rows: list, i: int, col: int, tight: bool = False):
     """The rows whose values in `col` add up to the total in row i (the same search as foots), as a list of row indices in
-    order, or None when no block of rows above adds up to it."""
+    order, or None when no block of rows above adds up to it. `tight` allows only a rounding difference (a couple of
+    units, or two millionths), so a slipped digit in a long list cannot hide inside the tolerance."""
     tot = rows[i].vals[col] if col < len(rows[i].vals) else None
     if tot is None:
         return None
@@ -241,7 +245,7 @@ def foot_members(rows: list, i: int, col: int):
         win = seq[start:]
         for variant in ("all", "lines", "totals"):
             js = [j for j, v in win if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
-            if js and abs(sum(rows[j].vals[col] for j in js) - tot) <= _tol(tot):
+            if js and abs(sum(rows[j].vals[col] for j in js) - tot) <= (max(3.0, min(0.000002 * abs(tot), 33.0)) if tight else _tol(tot)):
                 return js
     return None
 
@@ -263,15 +267,16 @@ def edit1(a: float, b: float) -> bool:
 _LOOKALIKE = {"0": "689", "1": "74", "2": "7", "3": "85", "4": "91", "5": "63", "6": "580", "7": "12", "8": "0369", "9": "480"}
 
 
-def slips(v: float) -> set:
-    """Whole numbers one digit slip away from v (same sign): a digit dropped, or one changed to a look-alike digit."""
+def slips(v: float, east: bool = False) -> set:
+    """Whole numbers one digit slip away from v (same sign): a digit dropped, or one changed to a look-alike digit. In
+    Arabic-Indic digits 5 and 0 (a loop and a dot) are look-alikes too: `east` adds that pair."""
     sign = -1 if v < 0 else 1
     t = str(int(round(abs(v))))
     out = set()
     for k in range(len(t)):
         if len(t) > 1:
             out.add(int(t[:k] + t[k + 1:]))
-        for d in _LOOKALIKE.get(t[k], ""):
+        for d in _LOOKALIKE.get(t[k], "") + ({"0": "5", "5": "0"}.get(t[k], "") if east else ""):
             u = t[:k] + d + t[k + 1:]
             if not (k == 0 and d == "0" and len(t) > 1):
                 out.add(int(u))
@@ -279,7 +284,7 @@ def slips(v: float) -> set:
     return {sign * x for x in out}
 
 
-def implied_fixes(rows: list, i: int, col: int) -> list:
+def implied_fixes(rows: list, i: int, col: int, east: bool = False) -> list:
     """For a total that does not add up: the smallest sets of cells (one, else two) that, each changed by one digit slip,
     would make it add up. Returns a list of solutions, each a list of (row index, value). Several solutions of the same
     size mean the arithmetic cannot say which cells are wrong."""
@@ -300,7 +305,7 @@ def implied_fixes(rows: list, i: int, col: int) -> list:
         cells = [(j, rows[j].vals[col], 1) for j in ms] + [(i, tot, -1)]
         eff: list = []                                          # (row, new value, effect on the gap)
         for j, v, sg in cells:
-            eff.append([(j, nv, sg * (nv - v)) for nv in slips(v)])
+            eff.append([(j, nv, sg * (nv - v)) for nv in slips(v, east)])
         for k, es in enumerate(eff):
             for j, nv, e in es:
                 if abs(e - need) <= _tol(tot):

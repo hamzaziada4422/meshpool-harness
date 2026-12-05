@@ -97,6 +97,13 @@ def parse(raw, style: str = "us") -> Num | None:
         return None
     if _NIL.match(t):
         return Num(0, text, dash=True)
+    mixed = re.sub(r"[()\-+−‎‏\s]", lambda m: " " if m.group().isspace() else "", digits(text))
+    if re.fullmatch(r"\d{1,3}(?:[ ,.]\d{3}){2,}", mixed.strip()) and re.search(r"\d \d{3}", mixed) \
+            and re.search(r"\d[,.]\d{3}", mixed):
+        # 41,027 346: thousands marked with a comma in one place and a space in another. Still 41,027,346, never 41.027
+        v = float(re.sub(r"\D", "", mixed))
+        neg = "(" in text or "-" in text or "−" in text
+        return Num(_int_or_float(-v if neg else v), text, negative=neg, clean=False)
     neg = False
     if t.startswith("(") and t.endswith(")"):
         neg, t = True, t[1:-1]

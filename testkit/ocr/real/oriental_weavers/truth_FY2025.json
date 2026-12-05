@@ -1,0 +1,733 @@
+{
+ "company": "Oriental Weavers",
+ "period": "year ended 31 December 2025",
+ "units": "EGP (whole pounds)",
+ "columns": [
+  "2025",
+  "2024"
+ ],
+ "source_en": "OW_Consolidated_Financial_Statment_31_12_2025_a87aa13c3d.pdf (pages 5, 6, 9)",
+ "note": "statements as printed; the investing section prints its values one line off the labels in two places, the truth follows the printed line; one financing line (1,959,885 in 2025) has no label and is not in the truth",
+ "statements": {
+  "bs": [
+   {
+    "label": "Fixed assets",
+    "values": [
+     8145992227,
+     8898631092
+    ]
+   },
+   {
+    "label": "Projects in progress",
+    "values": [
+     432892831,
+     364395705
+    ]
+   },
+   {
+    "label": "Right of use assets",
+    "values": [
+     518695424,
+     540749442
+    ]
+   },
+   {
+    "label": "Deferred tax assets",
+    "values": [
+     8110231,
+     57080859
+    ]
+   },
+   {
+    "label": "Investments at fair value through other comprehensive income",
+    "values": [
+     1010593966,
+     1061481664
+    ]
+   },
+   {
+    "label": "Total non current assets",
+    "values": [
+     10116284679,
+     10922338762
+    ]
+   },
+   {
+    "label": "Inventory",
+    "values": [
+     10152672252,
+     11460683769
+    ]
+   },
+   {
+    "label": "Trades and notes receivable",
+    "values": [
+     4534598797,
+     4993106186
+    ]
+   },
+   {
+    "label": "Debtors and other debit accounts",
+    "values": [
+     1371760380,
+     1246108062
+    ]
+   },
+   {
+    "label": "Assets held for sale",
+    "values": [
+     69259868,
+     6753971
+    ]
+   },
+   {
+    "label": "Treasury bills",
+    "values": [
+     805438717,
+     1784491840
+    ]
+   },
+   {
+    "label": "Financial assets at amortized cost",
+    "values": [
+     492146156,
+     397440655
+    ]
+   },
+   {
+    "label": "Financial assets at fair value through profit or loss",
+    "values": [
+     903865786,
+     null
+    ]
+   },
+   {
+    "label": "Cash at banks and on hand",
+    "values": [
+     4632540191,
+     4093643341
+    ]
+   },
+   {
+    "label": "Total current assets",
+    "values": [
+     22962282147,
+     23982227824
+    ]
+   },
+   {
+    "label": "Total assets",
+    "values": [
+     33078566826,
+     34904566586
+    ]
+   },
+   {
+    "label": "Issued and paid up capital",
+    "values": [
+     665107268,
+     665107268
+    ]
+   },
+   {
+    "label": "Reserves",
+    "values": [
+     1534111447,
+     1522976435
+    ]
+   },
+   {
+    "label": "Retained earnings",
+    "values": [
+     2482016283,
+     1716117620
+    ]
+   },
+   {
+    "label": "Net profit for the period / year",
+    "values": [
+     2189343558,
+     2192283305
+    ]
+   },
+   {
+    "label": "Exchange differences arising on translation of financial statements",
+    "values": [
+     11995255064,
+     12810841902
+    ]
+   },
+   {
+    "label": "Total equity attributable to the parent company",
+    "values": [
+     18865833620,
+     18907326530
+    ]
+   },
+   {
+    "label": "Non controlling interest",
+    "values": [
+     1966368620,
+     2134004061
+    ]
+   },
+   {
+    "label": "Total equity",
+    "values": [
+     20832202240,
+     21041330591
+    ]
+   },
+   {
+    "label": "Long term loans",
+    "values": [
+     109644343,
+     129447949
+    ]
+   },
+   {
+    "label": "Lease contracts liabilities",
+    "values": [
+     443662340,
+     464844105
+    ]
+   },
+   {
+    "label": "Total non current liabilities",
+    "values": [
+     553306683,
+     594292054
+    ]
+   },
+   {
+    "label": "Provisions",
+    "values": [
+     241136369,
+     325910581
+    ]
+   },
+   {
+    "label": "Banks-Credit accounts",
+    "values": [
+     6613356814,
+     6949328786
+    ]
+   },
+   {
+    "label": "Lease contracts liabilities - current portion",
+    "values": [
+     182414674,
+     159721246
+    ]
+   },
+   {
+    "label": "Long term liabilities - current portion",
+    "values": [
+     120075884,
+     348674461
+    ]
+   },
+   {
+    "label": "Trades and notes payable",
+    "values": [
+     2792638925,
+     3430377678
+    ]
+   },
+   {
+    "label": "Dividends payable",
+    "values": [
+     171431033,
+     170680629
+    ]
+   },
+   {
+    "label": "Creditors and other credit accounts",
+    "values": [
+     1336918898,
+     1573371698
+    ]
+   },
+   {
+    "label": "Tax payable",
+    "values": [
+     235085306,
+     310878862
+    ]
+   },
+   {
+    "label": "Total current liabilities",
+    "values": [
+     11693057903,
+     13268943941
+    ]
+   },
+   {
+    "label": "Total liabilities",
+    "values": [
+     12246364586,
+     13863235995
+    ]
+   },
+   {
+    "label": "Total equity and liabilities",
+    "values": [
+     33078566826,
+     34904566586
+    ]
+   }
+  ],
+  "pl": [
+   {
+    "label": "Net sales",
+    "values": [
+     26622797999,
+     24288877875
+    ]
+   },
+   {
+    "label": "Cost of sales",
+    "values": [
+     -23272535382,
+     -21185701953
+    ]
+   },
+   {
+    "label": "Gross profit",
+    "values": [
+     3350262617,
+     3103175922
+    ]
+   },
+   {
+    "label": "Financial investments income",
+    "values": [
+     18508874,
+     177096014
+    ]
+   },
+   {
+    "label": "Capital gain",
+    "values": [
+     14593979,
+     42177712
+    ]
+   },
+   {
+    "label": "Other revenues",
+    "values": [
+     454183569,
+     594252959
+    ]
+   },
+   {
+    "label": "Treasury bills returns",
+    "values": [
+     430930850,
+     579166115
+    ]
+   },
+   {
+    "label": "Financial assets at amortized cost - returns",
+    "values": [
+     131952040,
+     50722790
+    ]
+   },
+   {
+    "label": "Gain on financial assets at fair value",
+    "values": [
+     918596,
+     null
+    ]
+   },
+   {
+    "label": "Interest income",
+    "values": [
+     253316404,
+     216179494
+    ]
+   },
+   {
+    "label": "Distribution expenses",
+    "values": [
+     -299019544,
+     -254754592
+    ]
+   },
+   {
+    "label": "General and administrative expenses",
+    "values": [
+     -752483532,
+     -630066477
+    ]
+   },
+   {
+    "label": "Expected credit loss",
+    "values": [
+     -253260437,
+     -24331700
+    ]
+   },
+   {
+    "label": "Formed provisions and impairment",
+    "values": [
+     -150112954,
+     -145206693
+    ]
+   },
+   {
+    "label": "Provision no longer",
+    "values": [
+     25647760,
+     null
+    ]
+   },
+   {
+    "label": "Finance expenses",
+    "values": [
+     -535526807,
+     -552552323
+    ]
+   },
+   {
+    "label": "Foreign exchange differences",
+    "values": [
+     -51440512,
+     -351533473
+    ]
+   },
+   {
+    "label": "Net profit for the period before income tax",
+    "values": [
+     2638470903,
+     2804325748
+    ]
+   },
+   {
+    "label": "Current income tax",
+    "values": [
+     -343889121,
+     -426367543
+    ]
+   },
+   {
+    "label": "Deferred tax",
+    "values": [
+     -31181909,
+     163723612
+    ]
+   },
+   {
+    "label": "Income tax for the period",
+    "values": [
+     -375071030,
+     -262643931
+    ]
+   },
+   {
+    "label": "Net profit for the period after income tax",
+    "values": [
+     2263399873,
+     2541681817
+    ]
+   },
+   {
+    "label": "The parent company",
+    "values": [
+     2189343558,
+     2192283305
+    ]
+   },
+   {
+    "label": "Non controlling interest",
+    "values": [
+     74056315,
+     349398512
+    ]
+   },
+   {
+    "label": "Basic earnings per share",
+    "values": [
+     3.02,
+     2.72
+    ]
+   }
+  ],
+  "cf": [
+   {
+    "label": "Net profit for the period before income tax",
+    "values": [
+     2638470903,
+     2804325748
+    ]
+   },
+   {
+    "label": "Fixed assets depreciation",
+    "values": [
+     1117728751,
+     1159905573
+    ]
+   },
+   {
+    "label": "Depreciation of right of use assets",
+    "values": [
+     159152334,
+     135886499
+    ]
+   },
+   {
+    "label": "Formed provisions and impairment",
+    "values": [
+     150112954,
+     145206693
+    ]
+   },
+   {
+    "label": "Provision no longer",
+    "values": [
+     -25647760,
+     null
+    ]
+   },
+   {
+    "label": "Expected credit loss",
+    "values": [
+     253260437,
+     24331700
+    ]
+   },
+   {
+    "label": "Interest income",
+    "values": [
+     -253316404,
+     -216179494
+    ]
+   },
+   {
+    "label": "Finance expenses",
+    "values": [
+     535526807,
+     552552323
+    ]
+   },
+   {
+    "label": "Treasury bills returns",
+    "values": [
+     -430930850,
+     -579166115
+    ]
+   },
+   {
+    "label": "Financial investments revenues",
+    "values": [
+     -18508874,
+     -177096014
+    ]
+   },
+   {
+    "label": "Capital (gain)",
+    "values": [
+     -14593979,
+     -42177712
+    ]
+   },
+   {
+    "label": "Operating profits before changes in working capital",
+    "values": [
+     4111254319,
+     3807589201
+    ]
+   },
+   {
+    "label": "Inventory",
+    "values": [
+     837490316,
+     -1587995320
+    ]
+   },
+   {
+    "label": "Trades and notes receivable and debit accounts",
+    "values": [
+     -322210382,
+     531137283
+    ]
+   },
+   {
+    "label": "Trades and notes payable and credit accounts",
+    "values": [
+     -733475436,
+     -210104009
+    ]
+   },
+   {
+    "label": "Cash flows provided by operating activities",
+    "values": [
+     3893058817,
+     2540627155
+    ]
+   },
+   {
+    "label": "Proceeds from interest income",
+    "values": [
+     253316404,
+     216179494
+    ]
+   },
+   {
+    "label": "Finance expenses paid",
+    "values": [
+     -535526807,
+     -552552323
+    ]
+   },
+   {
+    "label": "Income tax paid",
+    "values": [
+     -419682681,
+     -294144968
+    ]
+   },
+   {
+    "label": "Net cash flows provided by operating activities",
+    "values": [
+     3191165733,
+     1910109358
+    ]
+   },
+   {
+    "label": "Payments for purchase of fixed assets and projects in progress",
+    "values": [
+     -974456834,
+     -786456390
+    ]
+   },
+   {
+    "label": "Payments for purchasing financial investments",
+    "values": [
+     null,
+     null
+    ]
+   },
+   {
+    "label": "Proceeds from financial investments",
+    "values": [
+     18508874,
+     177096014
+    ]
+   },
+   {
+    "label": "Payments for purchasing investments at fair value through profit",
+    "values": [
+     23666676,
+     203228221
+    ]
+   },
+   {
+    "label": "Proceeds from sale of fixed assets",
+    "values": [
+     -903865786,
+     null
+    ]
+   },
+   {
+    "label": "Payments for purchase of treasury bills",
+    "values": [
+     -1569427386,
+     -3400940400
+    ]
+   },
+   {
+    "label": "Proceeds from treasury bills",
+    "values": [
+     3051710806,
+     3986944473
+    ]
+   },
+   {
+    "label": "Proceeds from financial assets at amortized cost",
+    "values": [
+     -115083895,
+     585917957
+    ]
+   },
+   {
+    "label": "Net cash flows provided by investing activities",
+    "values": [
+     -468947545,
+     765789875
+    ]
+   },
+   {
+    "label": "Proceeds from banks-credit accounts",
+    "values": [
+     -26802525,
+     1010700401
+    ]
+   },
+   {
+    "label": "Dividends paid and payments for non controlling interest",
+    "values": [
+     -1551147666,
+     -1073370212
+    ]
+   },
+   {
+    "label": "Payment for lease contracts liabilities",
+    "values": [
+     -135342858,
+     -112105018
+    ]
+   },
+   {
+    "label": "Exchange differences arising from translation of financial statements",
+    "values": [
+     30624681,
+     -903662644
+    ]
+   },
+   {
+    "label": "Payment for long term loans",
+    "values": [
+     -228909261,
+     -197547166
+    ]
+   },
+   {
+    "label": "Net cash flows used in financing activities",
+    "values": [
+     -1909617744,
+     -1275984639
+    ]
+   },
+   {
+    "label": "Net change in cash and cash equivalents during the period",
+    "values": [
+     812600444,
+     1399914594
+    ]
+   },
+   {
+    "label": "Cash and cash equivalents at the beginning of the period",
+    "values": [
+     4232775594,
+     2273365237
+    ]
+   },
+   {
+    "label": "Translation exchange differences related to cash and cash equivalents",
+    "values": [
+     -201101511,
+     559495763
+    ]
+   },
+   {
+    "label": "Cash and cash equivalents at end of the period",
+    "values": [
+     4844274527,
+     4232775594
+    ]
+   }
+  ]
+ }
+}
