@@ -326,6 +326,7 @@ class Health:
         self.next_probe = 0.0                       # while down: no one probes before this (shared backoff)
         self.fails = 0
         self.up_at = 0.0
+        self.ups = 0                                # times it came back; a counter, as a clock tick can be 16 ms
         self.waiters = 0                            # callers inside wait_until_up
 
     # the gate is shared by every model on the key
@@ -421,7 +422,7 @@ class Health:
                 if check_stop:
                     check_stop()                    # Stop works while waiting for another chat's probe
             self.prober = True
-            started = time.time()
+            started = self.ups
         got = None                                  # stays None when the probe raised (Stop): record nothing
         try:
             res = probe()
@@ -435,7 +436,7 @@ class Health:
                 self.prober = False
                 if got is None:
                     pass
-                elif got == "down" and self.up_at > started:   # an answer from before it came back: stale
+                elif got == "down" and self.ups != started:   # an answer from before it came back: stale
                     got = "up"
                 else:
                     self.last_probe = (time.time(), got)
@@ -465,6 +466,7 @@ class Health:
     def _mark_up(self):
         self.down_since, self.next_probe, self.fails = 0.0, 0.0, 0
         self.up_at = time.time()
+        self.ups += 1
         self.last_probe = (self.up_at, "up")
         self._clear_marker()
         self.cond.notify_all()
