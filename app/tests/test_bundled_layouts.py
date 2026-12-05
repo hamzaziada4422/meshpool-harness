@@ -200,7 +200,9 @@ def test_the_msi_fonts_reach_share_fonts_truetype_wherever_the_unpack_put_them(t
 _MSI_LAYOUTS = {"msiexec /a (Windows build)": "", "msiextract": "LibreOffice:."}
 
 
-@pytest.mark.parametrize("lo_dir", list(_MSI_LAYOUTS.values()), ids=list(_MSI_LAYOUTS))
+@pytest.mark.parametrize("lo_dir", [pytest.param(v, marks=pytest.mark.skipif(
+    bool(v) and os.name == "nt", reason="msiextract is the Linux cross-build tool; its folder name has a colon")) for v in
+    _MSI_LAYOUTS.values()], ids=list(_MSI_LAYOUTS))
 def test_the_windows_unpack_keeps_carlito_and_leaves_windows_folders_out_of_the_app(tmp_path, monkeypatch, lo_dir):
     """Release 0.0.20, second Windows failure: msiexec /a puts LibreOffice's folders straight in TARGETDIR, so moving
     everything in it took Fonts/ into the app too, and no font was left to find ("0 files"). The Windows folders stay

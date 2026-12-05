@@ -3969,8 +3969,7 @@ class Agent:
                     break
             return text                        # Codex's own text, unchanged: the data rule rides on the first message
         if os.name == "nt":
-            shell = (("bash (Git Bash). For Windows tools, run them through powershell -NoProfile -Command \"...\" "
-                      "or cmd /c \"...\"") if bash else
+            shell = (("Git Bash (Windows tools: powershell -NoProfile -Command \"...\")") if bash else
                      "PowerShell (no bash on this computer: write PowerShell commands; cmd /c \"...\" also works)")
         else:
             shell = "bash" if bash else "sh"

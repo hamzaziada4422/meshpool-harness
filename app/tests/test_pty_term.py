@@ -330,7 +330,7 @@ def test_xterm_is_bundled_and_served_from_the_app(server):
 def test_the_agent_never_types_into_the_terminal():
     """The shell takes only the person's keys: no agent tool or module other than the page routes writes to it."""
     pkg = ROOT / "app" / "meshpool_harness"
-    users = sorted(str(p.relative_to(pkg)) for p in pkg.rglob("*.py")
+    users = sorted(p.relative_to(pkg).as_posix() for p in pkg.rglob("*.py")
                    if "pty_term" in p.read_text(encoding="utf-8", errors="replace") and p.name != "pty_term.py")
     assert users == ["ui/agent_api.py", "ui/server.py", "ui/workbench.py"], users
     for name in ("agent_api.py", "workbench.py"):
