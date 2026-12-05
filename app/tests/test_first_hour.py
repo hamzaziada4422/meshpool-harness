@@ -417,5 +417,5 @@ def test_an_mcp_server_gets_the_bundled_node_ahead_of_the_login_path(tmp_path, m
     monkeypatch.setattr(MCP, "login_shell_env", lambda: {"PATH": os.pathsep.join(["/usr/local/bin", "/usr/bin", "/bin"]),
                                                          "HOME": str(tmp_path)})
     path = MCP.child_env()["PATH"].split(os.pathsep)
-    assert path[0] == node_bin, path
+    assert path[0] == (str(app.parent / "node") if os.name == "nt" else node_bin), path     # node.exe has no bin folder
     assert "/usr/local/bin" in path, "the login shell's folders are kept, after the app's own"

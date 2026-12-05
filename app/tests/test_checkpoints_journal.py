@@ -23,6 +23,14 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.delenv("MH_UNDO_TURNS", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _lf_files(monkeypatch):
+    """The tests hash file contents (sha1 of b"content 1\n"): files are written with LF on Windows too."""
+    real = Path.write_text
+    monkeypatch.setattr(Path, "write_text", lambda self, data, encoding=None, errors=None, newline="":
+                        real(self, data, encoding, errors, newline))
+
+
 def _proj(tmp_path, files=None):
     root = tmp_path / "proj"
     root.mkdir(exist_ok=True)

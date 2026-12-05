@@ -4,6 +4,7 @@ The provider decides each harness's credentials: every built-in agent runs on an
 OpenAI-compatible one) or the user's ChatGPT sign-in.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -231,6 +232,7 @@ def test_codex_gets_the_key_in_its_own_environment_only(home, monkeypatch):
     assert cx["env"]["MESHPOOL_API_KEY"] == "sk-openai-123" and cx["prepare"] == "codex"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="private file modes (0600) are a Linux/macOS feature; Windows keeps the profile folder private")
 def test_hermes_config_and_its_backup_are_private_from_the_start(home):
     import os
     import stat

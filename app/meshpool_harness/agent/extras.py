@@ -304,7 +304,8 @@ def _hook_file(raw: bytes) -> dict:
 
 def _hook_cmd(h: dict):
     """(what to run, shell?) for a hook. "args" (a list) runs the program directly with those arguments, never
-    through a shell. "shell": "bash" or "powershell" picks the shell; "windows" replaces the command on Windows."""
+    through a shell. "shell": "bash" or "powershell" picks the shell; "windows" replaces the command on Windows (and runs it in
+    cmd). Without either, a hook runs in bash on every system, Git Bash on Windows."""
     cmd = str(h.get("windows") or h["command"]) if os.name == "nt" and isinstance(h.get("windows"), str) \
         else h["command"]
     if isinstance(h.get("args"), list):
@@ -315,6 +316,10 @@ def _hook_cmd(h: dict):
         return [exe, "-NoProfile", "-NonInteractive", "-Command", cmd], False
     if sh == "bash" and os.name != "nt" and shutil.which("bash"):
         return [shutil.which("bash"), "-c", cmd], False
+    if os.name == "nt" and sh in ("", "bash") and not (isinstance(h.get("windows"), str) and h.get("windows")):
+        bash = C.find_bash()                  # hooks are written for bash (echo '...', cat > file): Git Bash, not cmd
+        if bash:
+            return [bash, "-c", cmd], False
     return cmd, True
 
 

@@ -145,7 +145,7 @@ def _context(out: str, ws, command: str) -> str:
         if line > len(src):
             continue
         s, e = max(1, line - CONTEXT), min(len(src), line + CONTEXT)
-        rel = os.path.relpath(key, ws.cdir if host is None else ws.root)
+        rel = os.path.relpath(key, ws.cdir if host is None else ws.root).replace(os.sep, "/")
         head = f"{rel} line {line}" + (f", column {col}" if col else "") + (f": {msg[:200]}" if msg else "")
         body = "\n".join(f"{'>' if i == line else ' '}{i:>4}  {src[i - 1][:240]}" for i in range(s, e + 1))
         block = f"{head}\n{body}"

@@ -1369,6 +1369,16 @@ class Checkpoints:
 
             rules = _ignore_rules(self.root)
             now = {p: self._value_of(p, rules, store=False) for p in agent_left}
+            if self._case_insensitive():
+                # a case-only rename (calc.py -> Calc.py): looked up by name, the old name finds the renamed file here,
+                # so it looked untouched; it is gone under its own name
+                for path in [p for p, v in now.items() if v is not None]:
+                    try:
+                        names = os.listdir((self.root / path).parent)
+                    except OSError:
+                        continue
+                    if path.rsplit("/", 1)[-1] not in names:
+                        now[path] = None
             # 1. decide every action first, touching nothing
             unlinks, writes = [], []
             for path, left in sorted(agent_left.items()):

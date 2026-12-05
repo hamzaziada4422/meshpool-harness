@@ -72,6 +72,7 @@ def test_parse_cached_rereads_a_file_changed_in_the_last_seconds(tmp_path, monke
     assert fsio.READS[0] - n0 == 3                     # just written: a same-tick change could hide, so it is read
     monkeypatch.setattr(fsio, "RACY_S", 0.0)           # as if those two seconds had passed
     _age(f)
+    time.sleep(0.05)                                   # Windows: a file's creation time (its ctime) cannot be aged
     fsio.parse_cached(f, json.loads, "t")
     n1 = fsio.READS[0]
     for _ in range(5):

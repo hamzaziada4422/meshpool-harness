@@ -462,7 +462,7 @@ def _git_safe_paths(root: str, hooks: Path) -> list | None:
             common = c if c.is_absolute() else gitdir / c
     except OSError:
         return None
-    home = Path(os.path.expanduser("~"))
+    home = Path(os.environ.get("HOME") or os.path.expanduser("~"))     # git reads HOME first, also on Windows
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     files = [gitdir / "config", gitdir / "config.worktree", gitdir / "commondir", common / "config",
              common / "config.worktree", here / ".gitmodules", home / ".gitconfig", xdg / "git" / "config",
@@ -689,6 +689,9 @@ def _confine(p) -> None:
 def _kill_tree(p) -> None:
     """End a process and everything it started."""
     import signal
+    if os.name == "nt":
+        from meshpool_harness import winjob
+        winjob.terminate(p)                  # the command's job: everything it started, even after its shell is gone
     if p.poll() is not None:
         return
     try:
@@ -1494,7 +1497,7 @@ class Workspace:
             files = [f for f in files if f not in skip]
         out, matched, truncated = [], 0, False
         for f in files:
-            rel = f.relative_to(self.root) if self.root in f.parents else f
+            rel = (f.relative_to(self.root) if self.root in f.parents else f).as_posix()   # a / path on Windows too: bash eats \
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
             if glob and not glob_match(str(rel), glob):
@@ -1569,9 +1572,9 @@ class Workspace:
             res = []
             for p in self._glob_paths(pattern):
                 if not inside_only or self._inside(p):
-                    res.append(str(p.relative_to(self.root)))
+                    res.append(p.relative_to(self.root).as_posix())
             if not any(ch in pattern for ch in ("node_modules", "dist/", "build/")):   # unless asked for by name
-                skip = {str(x.relative_to(self.root)) for x in self._ignored([self.root / r for r in res])}
+                skip = {x.relative_to(self.root).as_posix() for x in self._ignored([self.root / r for r in res])}
                 res = [r for r in res if r not in skip]
             res.sort()
         except (NotImplementedError, ValueError) as e:
@@ -2114,6 +2117,8 @@ class Workspace:
             if why:
                 try:
                     if os.name == "nt":
+                        from meshpool_harness import winjob
+                        winjob.terminate(p)      # first the command's own job: nothing it started can stay behind
                         subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True,
                                        creationflags=0x08000000)
                     else:

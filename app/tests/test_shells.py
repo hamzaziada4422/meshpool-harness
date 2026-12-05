@@ -14,4 +14,6 @@ def test_windows_terminal_shells(monkeypatch, tmp_path):
 
 def test_mac_and_linux_use_the_login_shell(monkeypatch):
     monkeypatch.setenv("SHELL", "/bin/bash")
+    real = W.os.path.exists                                                 # also true when this runs on Windows
+    monkeypatch.setattr(W.os.path, "exists", lambda p: p == "/bin/bash" or real(p))
     assert W._shell_cmd("echo hi", nt=False) == ["/bin/bash", "-lc", "echo hi"]

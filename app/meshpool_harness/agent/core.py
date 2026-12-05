@@ -1885,6 +1885,8 @@ def _risky_extra_dir(p: Path) -> str:
         rel = p.relative_to(home).parts
     except ValueError:
         rel = ()
+    if len(rel) > 3 and tuple(x.lower() for x in rel[:3]) == ("appdata", "local", "temp"):
+        rel = ()                                      # Windows scratch folder: not a settings folder
     if rel and (rel[0].startswith(".") or rel[0] in ("Library", "AppData")):
         return f"{p} is a private settings folder of your account; add a project folder instead."
     system = {"/etc", "/usr", "/bin", "/sbin", "/var", "/boot", "/lib", "/opt", "/System", "/Library", "/private",
