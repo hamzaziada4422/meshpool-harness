@@ -63,7 +63,7 @@ def test_outage_in_a_chat_ends_with_the_host_and_the_way_out(env, monkeypatch): 
     err = errs[0]
     # an address and port mean nothing to the people meshpool is for: the text says "the model service" and the event
     # still carries the host for the page
-    assert err["text"].startswith("Can't reach the model service. It did not answer for 1 min."), err
+    assert err["text"].startswith("Can't reach the model service. It did not answer for 1 min,"), err
     assert "Settings" in err["text"] and err.get("again") and err.get("settings") and err.get("host")
     down = [e for e in ev if e.get("type") == "status" and e.get("down") is True]
     assert down and all(e.get("host") == f"127.0.0.1:{port}" for e in down)
