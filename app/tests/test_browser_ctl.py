@@ -141,3 +141,15 @@ def test_control_port_is_private(monkeypatch):
         assert ctl.call("screenshot", "s2.png")["saved"] == os.path.join(os.path.realpath(other), "s2.png")
     finally:
         ctl.call("stop")
+
+
+def test_ctl_run_as_a_file_does_not_take_its_own_windows_job(monkeypatch):
+    """On Windows `ctl start` joined its own kill-on-close job (importing meshpool_harness does), so the browser daemon it
+    started was killed when `start` returned and the next command found "the browser is not running"."""
+    import subprocess
+    ctl_py = Path(__file__).resolve().parent.parent / "engines" / "browser" / "ctl.py"
+    env = {k: v for k, v in os.environ.items() if k != "MH_NO_JOB"}
+    code = ("import os, runpy, sys; runpy.run_path(sys.argv[1], run_name='probe'); "
+            "print('NOJOB=' + os.environ.get('MH_NO_JOB', ''))")
+    r = subprocess.run([sys.executable, "-c", code, str(ctl_py)], env=env, capture_output=True, text=True, timeout=60)
+    assert "NOJOB=1" in r.stdout, r.stdout + r.stderr

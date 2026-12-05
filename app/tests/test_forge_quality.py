@@ -418,9 +418,10 @@ def test_cover_shows_its_headline_figures(tmp_path):
     assert "role_numeral_CoverMetric2" in names
 
 
-def test_windows_uses_its_own_segoe_ui_for_drawing_and_measuring(tmp_path, monkeypatch):
+def test_windows_uses_its_own_segoe_ui_only_when_selawik_cannot_be_installed(tmp_path, monkeypatch):
     """On Windows LibreOffice did not load the profile's Selawik and drew Segoe UI as DejaVu Sans, so every deck
-    "overflowed" in the render check. Windows has Segoe UI: LibreOffice draws it, and the engine measures with it."""
+    "overflowed" in the render check. The app installs Selawik for the session; if Windows refuses, Segoe UI is both
+    drawn and measured, so the two still agree."""
     from engines import forge
     from engines.forge import common as C
     fonts = tmp_path / "Windows" / "Fonts"
@@ -430,6 +431,7 @@ def test_windows_uses_its_own_segoe_ui_for_drawing_and_measuring(tmp_path, monke
     monkeypatch.setenv("WINDIR", str(tmp_path / "Windows"))
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     monkeypatch.setattr(C, "_on_windows", lambda: True)
+    monkeypatch.setattr(C, "_install_selawik_for_session", lambda: False)
     assert C.windows_font_file("Segoe UI") == str(fonts / "segoeui.ttf")
     assert C.windows_font_file("Segoe UI", bold=True) == str(fonts / "segoeuib.ttf")
     assert C.windows_font_file("Segoe UI Semibold") is None and C.windows_font_file("Arial") is None
@@ -446,3 +448,26 @@ def test_windows_uses_its_own_segoe_ui_for_drawing_and_measuring(tmp_path, monke
     assert C.windows_font_file("Segoe UI") is None and set(C.font_substitutes()) == set(C.FONT_SUBSTITUTES)
     assert "selawik" in C.font_file("Segoe UI")[0].lower()
     C.font_file.cache_clear()
+
+
+def test_windows_measures_and_draws_with_the_installed_selawik(monkeypatch):
+    """With Selawik installed for the session, Windows measures Segoe UI as Selawik like every other computer and
+    LibreOffice's substitution table keeps Segoe UI -> Selawik, so a deck fits the same way on every system."""
+    from engines.forge import common as C
+    monkeypatch.setattr(C, "_on_windows", lambda: True)
+    monkeypatch.setattr(C, "_install_selawik_for_session", lambda: True)
+    C.font_file.cache_clear()
+    try:
+        assert C.windows_font_file("Segoe UI") is None
+        assert set(C.font_substitutes()) == set(C.FONT_SUBSTITUTES)
+        assert Path(C.font_file("Segoe UI")[0]).name == "Selawik-Regular.ttf"
+        assert Path(C.font_file("Segoe UI", True)[0]).name == "Selawik-Bold.ttf"
+    finally:
+        C.font_file.cache_clear()
+
+
+def test_selawik_install_is_a_quiet_no_op_without_the_windows_api(monkeypatch):
+    from engines.forge import common as C
+    monkeypatch.setattr(C, "_SELAWIK_TRIED", [])
+    monkeypatch.setattr(C, "_SELAWIK_SESSION", [])
+    assert C._install_selawik_for_session() is False
