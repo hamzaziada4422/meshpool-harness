@@ -1,0 +1,693 @@
+# meshpool valuation source registry
+#
+# Which sources the research engine trusts for each DCF input, which reliable alternates it may fall back to, which
+# sites it may use only to cross-check, and which it must never use. This file is data: edit it without touching code.
+#
+# How to edit
+#   - Add a source under `sources:` with a short id (lowercase, underscores). Give it the domains its pages live on, so
+#     a fetched URL can be tied back to it.
+#   - Point inputs at it under `inputs:`: `primary` is tried first, then `alternates`, in the order written.
+#     `regions` lists override the default order for a country (ISO 3166 alpha-2 code: EG, SA, AE, US ...).
+#   - `max_age_days` is the freshness rule: a figure older than this (from its as-of date) is flagged stale and its
+#     confidence drops one step. It is not thrown away; the reviewer decides.
+#   - `max_confidence` on a source caps how much any figure from it can be trusted (for example an unofficial feed).
+#   - `access: paid` sources are listed so the team knows they exist; they stay `enabled: false` until the owner
+#     approves a licence. Do not enable one without that approval.
+#   - Run `python -m pytest app/tests/test_valuation_registry.py` after editing: it checks every id resolves, no blocked
+#     domain is listed as trusted, and every input has at least one enabled source.
+#
+# Tiers: 1 = primary (the issuer, a regulator, an exchange, a central bank, a statistics agency, the IMF, or the
+# reference academic dataset); 2 = reliable alternate (a reputable publisher of the same data, or a documented method);
+# 3 = unlisted (any URL not on this file: low confidence, never enough alone for a key figure).
+
+version: "2026-12-05.1"
+updated: 2026-12-05
+
+confidence_rules:
+  # applied by registry.grade(): start from the tier, then adjust
+  tier_start: {1: high, 2: medium, 3: low}
+  stale_drops: 1            # a figure past max_age_days drops one level
+  corroborated_raises: 1    # a tier 2 figure confirmed by an independent source within tolerance rises one level (never above high)
+  corroboration_tolerance: 0.10   # relative difference allowed between two readings of the same figure
+
+sources:
+  # ------------------------------------------------------------------ company documents and filings
+  statements:
+    name: The company's statements as read by meshpool (OCR or digital), from the file the user provided
+    publisher: the company
+    kind: filing
+    tier: 1
+    domains: []
+    notes: Reserved id. Cells read as unsure stay flagged by the spread (scanned.py) and carry that flag here.
+  issuer_ir:
+    name: Company investor relations site (annual report, earnings release, investor presentation)
+    publisher: the company
+    kind: filing
+    tier: 1
+    domains: []             # matched by path (/investors, /ir, /annual-report) on the company's own domain
+    notes: Guidance and capex plans come from here first.
+  sec_edgar:
+    name: SEC EDGAR filings (10-K, 10-Q, 20-F, 8-K)
+    publisher: U.S. Securities and Exchange Commission
+    url: https://www.sec.gov/edgar/search/
+    kind: filing
+    tier: 1
+    domains: [sec.gov]
+    cadence: continuous
+  sec_xbrl_api:
+    name: SEC XBRL company facts API
+    publisher: U.S. Securities and Exchange Commission
+    url: https://data.sec.gov/api/xbrl/companyfacts/CIK{cik10}.json
+    kind: api
+    tier: 1
+    domains: [data.sec.gov]
+    notes: Each fact carries its accession number; engines/sheets/spreading.py already reads it.
+  egx_disclosures:
+    name: Egyptian Exchange company disclosures and financial statements
+    publisher: The Egyptian Exchange (EGX)
+    url: https://www.egx.com.eg/en/newssearch.aspx
+    kind: filing
+    tier: 1
+    domains: [egx.com.eg]
+    regions: [EG]
+  fra_egypt:
+    name: Financial Regulatory Authority of Egypt
+    publisher: FRA
+    url: https://fra.gov.eg/
+    kind: regulator
+    tier: 1
+    domains: [fra.gov.eg]
+    regions: [EG]
+  tadawul_disclosures:
+    name: Saudi Exchange issuer financial statements and announcements
+    publisher: Saudi Exchange (Tadawul)
+    url: https://www.saudiexchange.sa/wps/portal/saudiexchange/newsandreports/issuer-news/issuer-announcements
+    kind: filing
+    tier: 1
+    domains: [saudiexchange.sa, tadawul.com.sa]
+    regions: [SA]
+  cma_saudi:
+    name: Capital Market Authority, prospectuses and issuer filings
+    publisher: CMA Saudi Arabia
+    url: https://cma.gov.sa/en/
+    kind: regulator
+    tier: 1
+    domains: [cma.org.sa, cma.gov.sa]
+    regions: [SA]
+  dfm_disclosures:
+    name: Dubai Financial Market disclosures
+    publisher: DFM
+    url: https://www.dfm.ae/the-exchange/news-disclosures/disclosures
+    kind: filing
+    tier: 1
+    domains: [dfm.ae]
+    regions: [AE]
+  adx_disclosures:
+    name: Abu Dhabi Securities Exchange disclosures
+    publisher: ADX
+    url: https://www.adx.ae/en/issuers/issuers-information/listed-companies-disclosures
+    kind: filing
+    tier: 1
+    domains: [adx.ae]
+    regions: [AE]
+  argaam:
+    name: Argaam (Saudi and GCC financial statements and news, Arabic and English)
+    publisher: Argaam
+    url: https://www.argaam.com/
+    kind: data
+    tier: 2
+    domains: [argaam.com]
+    regions: [SA, AE, KW, QA]
+    notes: Reliable alternate for Tadawul statements and announcements; reconcile to the filing when it matters.
+  mubasher:
+    name: Mubasher (EGX and GCC market data and disclosures)
+    publisher: Mubasher Financial Services
+    url: https://www.mubasher.info/
+    kind: data
+    tier: 2
+    domains: [mubasher.info, english.mubasher.info]
+    regions: [EG, SA, AE]
+  financial_press:
+    name: Reputable financial press and wires (Reuters, Bloomberg News, Financial Times, Wall Street Journal)
+    publisher: various
+    kind: press
+    tier: 2
+    domains: [reuters.com, bloomberg.com, ft.com, wsj.com, asharq.com, asharqbusiness.com]
+    notes: Reports what a company or a regulator said; cite the primary statement when it can be fetched.
+  enterprise_egypt:
+    name: Enterprise (Egyptian business news)
+    publisher: Enterprise Ventures
+    url: https://enterprise.press/
+    kind: press
+    tier: 2
+    domains: [enterprise.press]
+    regions: [EG]
+
+  # ------------------------------------------------------------------ prices and market data
+  exchange_prices:
+    name: Closing prices published by the listing exchange
+    publisher: the listing exchange
+    kind: market
+    tier: 1
+    domains: [egx.com.eg, saudiexchange.sa, dfm.ae, adx.ae, nyse.com, nasdaq.com]
+  yahoo_chart:
+    name: Yahoo Finance chart endpoint (unofficial, delayed)
+    publisher: Yahoo
+    url: https://query1.finance.yahoo.com/v8/finance/chart/{ticker}
+    kind: market
+    tier: 2
+    domains: [query1.finance.yahoo.com, finance.yahoo.com]
+    max_confidence: medium
+    notes: Already used by market_check.lookup_price. Unofficial; confirm against the exchange for a deliverable.
+  stooq:
+    name: Stooq daily price history (CSV)
+    publisher: Stooq
+    url: https://stooq.com/
+    kind: market
+    tier: 2
+    domains: [stooq.com, stooq.pl]
+    max_confidence: medium
+
+  # ------------------------------------------------------------------ rates and macro
+  us_treasury_par_curve:
+    name: U.S. Treasury daily par yield curve
+    publisher: U.S. Department of the Treasury
+    url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve
+    kind: rates
+    tier: 1
+    domains: [home.treasury.gov, treasury.gov]
+    cadence: daily
+    notes: engines/sheets/market.treasury_yield reads the XML feed.
+  fred:
+    name: FRED, Federal Reserve Bank of St. Louis (DGS10 and other series)
+    publisher: Federal Reserve Bank of St. Louis
+    url: https://fred.stlouisfed.org/series/DGS10
+    kind: rates
+    tier: 2
+    domains: [fred.stlouisfed.org, stlouisfed.org]
+    cadence: daily
+  cbe:
+    name: Central Bank of Egypt (treasury bill and bond auction results, policy rates, inflation)
+    publisher: Central Bank of Egypt
+    url: https://www.cbe.org.eg/en/auctions/egp-t-bonds
+    kind: rates
+    tier: 1
+    domains: [cbe.org.eg]
+    regions: [EG]
+  mof_egypt:
+    name: Ministry of Finance of Egypt (government securities, financial monthly)
+    publisher: Ministry of Finance, Egypt
+    url: https://mof.gov.eg/
+    kind: rates
+    tier: 1
+    domains: [mof.gov.eg]
+    regions: [EG]
+  capmas:
+    name: CAPMAS, Egypt's statistics agency (CPI, GDP)
+    publisher: Central Agency for Public Mobilization and Statistics
+    url: https://www.capmas.gov.eg/
+    kind: statistics
+    tier: 1
+    domains: [capmas.gov.eg]
+    regions: [EG]
+  sama:
+    name: Saudi Central Bank (SAMA) statistics, SAIBOR, monthly bulletin
+    publisher: Saudi Central Bank
+    url: https://www.sama.gov.sa/en-US/Statistics/Pages/MonthlyStatistics.aspx
+    kind: rates
+    tier: 1
+    domains: [sama.gov.sa]
+    regions: [SA]
+    notes: No public government sukuk yield curve was found on SAMA's site (checked 2026-12-05); try NDMC, then the method.
+  ndmc_saudi:
+    name: National Debt Management Center (Saudi government sukuk issuance and yields)
+    publisher: NDMC, Saudi Arabia
+    url: https://www.ndmc.gov.sa/
+    kind: rates
+    tier: 1
+    domains: [ndmc.gov.sa]
+    regions: [SA]
+  gastat:
+    name: General Authority for Statistics, Saudi Arabia (CPI, GDP)
+    publisher: GASTAT
+    url: https://www.stats.gov.sa/
+    kind: statistics
+    tier: 1
+    domains: [stats.gov.sa]
+    regions: [SA]
+  cbuae:
+    name: Central Bank of the UAE (EIBOR, statistical bulletin)
+    publisher: Central Bank of the UAE
+    url: https://www.centralbank.ae/
+    kind: rates
+    tier: 1
+    domains: [centralbank.ae]
+    regions: [AE]
+  imf_weo:
+    name: IMF World Economic Outlook database (real GDP growth, CPI inflation, five-year projections)
+    publisher: International Monetary Fund
+    url: https://www.imf.org/external/datamapper/api/v1/{indicator}/{iso3}
+    kind: statistics
+    tier: 1
+    domains: [imf.org]
+    cadence: semiannual (April, October)
+    notes: Indicators NGDP_RPCH (real GDP growth) and PCPIPCH (CPI inflation). market_ref.py holds the October 2026 snapshot.
+  imf_article_iv:
+    name: IMF Article IV staff reports (country outlook, inflation path, debt)
+    publisher: International Monetary Fund
+    url: https://www.imf.org/en/Countries
+    kind: report
+    tier: 1
+    domains: [imf.org]
+  world_bank:
+    name: World Bank Global Economic Prospects and World Development Indicators
+    publisher: World Bank
+    url: https://data.worldbank.org/
+    kind: statistics
+    tier: 2
+    domains: [worldbank.org, data.worldbank.org]
+  oecd:
+    name: OECD Economic Outlook
+    publisher: OECD
+    url: https://www.oecd.org/economic-outlook/
+    kind: statistics
+    tier: 2
+    domains: [oecd.org]
+
+  # ------------------------------------------------------------------ cost of capital and industry data
+  damodaran_ctryprem:
+    name: Damodaran, Country Default Spreads and Risk Premiums
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ctryprem.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: semiannual (January, July)
+    access: free_attribution
+    notes: Country risk premium, total ERP, Moody's sovereign rating, corporate tax rate. market_ref.py holds January 2026.
+  damodaran_erp:
+    name: Damodaran, implied equity risk premium (monthly) and historical implied ERP
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histimpl.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: monthly
+    access: free_attribution
+  damodaran_betas:
+    name: Damodaran, betas by industry (US, Global, Emerging Markets)
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/Betas.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+    notes: >-
+      Use the Emerging Markets table for MENA companies (pc/datasets/betaemerg.xls, linked from datacurrent.html; there
+      is no HTML page), the US table as a cross-check.
+  damodaran_ratings:
+    name: Damodaran, synthetic rating table (interest coverage to rating to default spread)
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ratings.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+  damodaran_wacc:
+    name: Damodaran, cost of capital by industry (debt to capital at market values, cost of debt)
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wacc.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+  damodaran_margins:
+    name: Damodaran, operating and EBITDA margins by industry
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/margin.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+  damodaran_capex:
+    name: Damodaran, capital expenditures, D&A and reinvestment by industry
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/capex.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+  damodaran_wc:
+    name: Damodaran, working capital ratios by industry
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/wcdata.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+  damodaran_multiples:
+    name: Damodaran, EV multiples by sector (US, Global, Emerging Markets)
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/vebitda.html
+    kind: dataset
+    tier: 1
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+  damodaran_tax:
+    name: Damodaran, tax rates by industry and by country
+    publisher: A. Damodaran, NYU Stern
+    url: https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/taxrate.html
+    kind: dataset
+    tier: 2
+    domains: [pages.stern.nyu.edu]
+    cadence: annual (January)
+    access: free_attribution
+  kroll_erp:
+    name: Kroll recommended U.S. equity risk premium and normalized risk-free rate (public announcements)
+    publisher: Kroll
+    url: https://www.kroll.com/en/reports/cost-of-capital/recommended-us-equity-risk-premium-and-corresponding-risk-free-rates
+    kind: report
+    tier: 2
+    domains: [kroll.com]
+    notes: The announcement is free; the full Cost of Capital Navigator is paid and stays disabled below.
+  fernandez_survey:
+    name: Fernandez et al., survey of market risk premium and risk-free rate used by country (SSRN, annual)
+    publisher: P. Fernandez, IESE
+    url: https://papers.ssrn.com/sol3/cf_dev/AbsByAuth.cfm?per_id=12696
+    kind: paper
+    tier: 2
+    domains: [ssrn.com, papers.ssrn.com]
+    cadence: annual
+    notes: What practitioners use, by country. A cross-check on the ERP and the local risk-free rate, not a primary input.
+  rating_agencies:
+    name: Sovereign and corporate rating press releases (Moody's, S&P Global Ratings, Fitch)
+    publisher: Moody's, S&P Global, Fitch
+    kind: rating
+    tier: 1
+    domains: [moodys.com, ratings.moodys.com, spglobal.com, disclosure.spglobal.com, fitchratings.com]
+    notes: The press releases are free to read; the rating and its date are the figure.
+
+  # ------------------------------------------------------------------ tax
+  pwc_tax_summaries:
+    name: PwC Worldwide Tax Summaries (corporate income tax, zakat)
+    publisher: PwC
+    url: https://taxsummaries.pwc.com/
+    kind: reference
+    tier: 1
+    domains: [taxsummaries.pwc.com]
+    cadence: continuous
+  kpmg_tax_rates:
+    name: KPMG corporate tax rates table
+    publisher: KPMG
+    url: https://kpmg.com/dk/en/services/tax/corporate-tax/corporate-tax-rates-table.html
+    kind: reference
+    tier: 2
+    domains: [kpmg.com]
+    notes: OECD countries only (no Egypt or Saudi Arabia); last updated September 2025 when checked on 2026-12-05.
+  zatca:
+    name: Zakat, Tax and Customs Authority, Saudi Arabia
+    publisher: ZATCA
+    url: https://zatca.gov.sa/
+    kind: regulator
+    tier: 1
+    domains: [zatca.gov.sa]
+    regions: [SA]
+  eta_egypt:
+    name: Egyptian Tax Authority
+    publisher: ETA
+    url: https://www.eta.gov.eg/
+    kind: regulator
+    tier: 1
+    domains: [eta.gov.eg]
+    regions: [EG]
+
+  # ------------------------------------------------------------------ consensus and broker research
+  user_consensus:
+    name: Consensus or broker figures given by the user (from a licensed terminal or a broker note)
+    publisher: as stated by the user
+    kind: consensus
+    tier: 1
+    domains: []
+    notes: There is no free consensus source reliable enough for EGX and Tadawul names; consensus is only ever given, never invented.
+  broker_research:
+    name: Sell-side research the user attaches (initiation, results notes)
+    publisher: the broker
+    kind: consensus
+    tier: 2
+    domains: [efghermes.com, cicapital.com, alrajhi-capital.sa, sfc.sa, hsbc.com, jpmorgan.com, goldmansachs.com, morganstanley.com]
+    notes: One broker is one view; a consensus needs several.
+
+  # ------------------------------------------------------------------ paid: listed, disabled until the owner approves a licence
+  bloomberg:
+    name: Bloomberg Terminal / Data License
+    publisher: Bloomberg
+    kind: data
+    tier: 1
+    domains: []
+    access: paid
+    enabled: false
+  lseg:
+    name: LSEG Workspace / I/B/E/S consensus
+    publisher: LSEG
+    kind: data
+    tier: 1
+    domains: [lseg.com, refinitiv.com]
+    access: paid
+    enabled: false
+  capiq:
+    name: S&P Capital IQ
+    publisher: S&P Global Market Intelligence
+    kind: data
+    tier: 1
+    domains: [capitaliq.com, capitaliq.spglobal.com]
+    access: paid
+    enabled: false
+  kroll_navigator:
+    name: Kroll Cost of Capital Navigator
+    publisher: Kroll
+    kind: data
+    tier: 1
+    domains: []
+    access: paid
+    enabled: false
+
+  # ------------------------------------------------------------------ methods (derived figures cite these as their source)
+  method_local_rf:
+    name: Local-currency risk-free rate from the US rate and the inflation differential (Damodaran)
+    publisher: A. Damodaran, Country Risk (2025 edition, SSRN)
+    kind: method
+    tier: 2
+    domains: []
+    notes: (1 + rf_usd) x (1 + inflation_local) / (1 + inflation_us) - 1, with IMF WEO inflation. Used when the local government bond yield is missing or carries default risk.
+  method_relevered_beta:
+    name: Bottom-up beta, peers unlevered (Hamada) and relevered at the target structure
+    publisher: Damodaran; McKinsey, Valuation (8th edition), cost of capital chapter
+    kind: method
+    tier: 2
+    domains: []
+
+inputs:
+  # Each input: unit, freshness, the order of sources, and the rule the engine follows. Keys match engine.ASSUMPTION_KEYS
+  # (inputs that feed an assumption) or name a raw figure the assumptions are built from.
+  historical_financials:
+    unit: currency_m
+    max_age_days: 550          # the latest fiscal year should end within about 18 months of the valuation date
+    primary: [statements, issuer_ir, sec_edgar, sec_xbrl_api]
+    alternates: [argaam, mubasher]
+    regions:
+      EG: {primary: [statements, egx_disclosures, issuer_ir], alternates: [mubasher, enterprise_egypt]}
+      SA: {primary: [statements, tadawul_disclosures, issuer_ir, cma_saudi], alternates: [argaam, mubasher]}
+      AE: {primary: [statements, dfm_disclosures, adx_disclosures, issuer_ir], alternates: [argaam, mubasher]}
+  guidance:
+    unit: text
+    max_age_days: 200
+    primary: [issuer_ir, sec_edgar]
+    alternates: [argaam, mubasher, enterprise_egypt, financial_press]
+    regions:
+      EG: {primary: [issuer_ir, egx_disclosures]}
+      SA: {primary: [issuer_ir, tadawul_disclosures]}
+  consensus:
+    unit: num
+    max_age_days: 90
+    primary: [user_consensus]
+    alternates: [broker_research]
+  market_price:
+    unit: num
+    max_age_days: 5
+    primary: [exchange_prices]
+    alternates: [yahoo_chart, stooq]
+  shares_outstanding:
+    unit: num
+    max_age_days: 200
+    primary: [statements, issuer_ir, sec_edgar]
+    alternates: [argaam, mubasher]
+    regions:
+      EG: {primary: [statements, egx_disclosures]}
+      SA: {primary: [statements, tadawul_disclosures]}
+  risk_free_usd:
+    unit: pct
+    max_age_days: 7
+    primary: [us_treasury_par_curve]
+    alternates: [fred]
+  risk_free_local:
+    unit: pct
+    max_age_days: 14
+    primary: [method_local_rf]
+    alternates: []
+    regions:
+      EG: {primary: [cbe, mof_egypt], alternates: [method_local_rf]}
+      SA: {primary: [ndmc_saudi, sama], alternates: [method_local_rf]}
+      AE: {primary: [cbuae], alternates: [method_local_rf]}
+      US: {primary: [us_treasury_par_curve], alternates: [fred]}
+    rule: >-
+      Match the currency of the cash flows. Take the long local government bond yield and subtract the sovereign default
+      spread when the sovereign is not AAA (Damodaran); if no local yield is reliable, carry the US rate over with the IMF
+      inflation differential.
+  inflation:
+    unit: pct
+    max_age_days: 240
+    primary: [imf_weo]
+    alternates: [imf_article_iv, world_bank, oecd]
+    regions:
+      EG: {alternates: [cbe, capmas, imf_article_iv]}
+      SA: {alternates: [sama, gastat, imf_article_iv]}
+  real_gdp_growth:
+    unit: pct
+    max_age_days: 240
+    primary: [imf_weo]
+    alternates: [world_bank, oecd, imf_article_iv]
+    regions:
+      EG: {alternates: [capmas, imf_article_iv, world_bank]}
+      SA: {alternates: [gastat, imf_article_iv, world_bank]}
+  equity_risk_premium:
+    unit: pct
+    max_age_days: 400
+    primary: [damodaran_erp, damodaran_ctryprem]
+    alternates: [kroll_erp, fernandez_survey]
+  country_risk_premium:
+    unit: pct
+    max_age_days: 400
+    primary: [damodaran_ctryprem]
+    alternates: [rating_agencies]
+    rule: >-
+      Damodaran's rating-based default spread scaled by the ratio of equity to bond volatility. Added to the cost of
+      equity (the 'lambda' variant scales it by the company's exposure, used only with evidence of foreign revenue).
+  sovereign_rating:
+    unit: text
+    max_age_days: 400
+    primary: [rating_agencies]
+    alternates: [damodaran_ctryprem]
+  beta_unlevered:
+    unit: ratio
+    max_age_days: 400
+    primary: [damodaran_betas, method_relevered_beta]
+    alternates: []
+    rule: >-
+      Bottom-up: the median unlevered beta of 5 to 10 listed peers (Damodaran's Emerging Markets industry table for MENA
+      companies), relevered at the target debt to equity. A company's own regression beta is a cross-check only.
+  cost_of_debt:
+    unit: pct
+    max_age_days: 400          # the ratings-to-spread table is annual; a company's own disclosed rate is newer
+    primary: [statements, damodaran_ratings]
+    alternates: [rating_agencies, cbe, sama]
+    rule: >-
+      The company's marginal borrowing rate: its disclosed loan rates in the notes, or the local risk-free rate plus the
+      default spread for its actual or synthetic rating (interest coverage), plus the country default spread when local
+      rates do not already carry it.
+  debt_weight:
+    unit: pct
+    max_age_days: 400
+    primary: [damodaran_wacc]
+    alternates: [statements]
+    rule: Target structure at market values; the peer median when the company has no stated target.
+  tax_rate_statutory:
+    unit: pct
+    max_age_days: 400
+    primary: [pwc_tax_summaries, damodaran_ctryprem]
+    alternates: [kpmg_tax_rates, damodaran_tax]
+    regions:
+      EG: {primary: [eta_egypt, pwc_tax_summaries], alternates: [kpmg_tax_rates, damodaran_ctryprem]}
+      SA: {primary: [zatca, pwc_tax_summaries], alternates: [kpmg_tax_rates, damodaran_ctryprem]}
+  industry_margin:
+    unit: pct
+    max_age_days: 400
+    primary: [damodaran_margins]
+    alternates: [statements]
+  industry_reinvestment:
+    unit: ratio
+    max_age_days: 400
+    primary: [damodaran_capex, damodaran_wc]
+    alternates: []
+  exit_multiple:
+    unit: x
+    max_age_days: 400
+    primary: [damodaran_multiples]
+    alternates: [user_consensus, broker_research]
+
+cross_check_only:
+  # Aggregators that are often right but rarely say where a number came from. A figure from these may corroborate a
+  # figure from a listed source; it can never set a value on its own. Confidence is capped at low.
+  domains:
+    - tradingeconomics.com
+    - investing.com
+    - marketscreener.com
+    - macrotrends.net
+    - stockanalysis.com
+    - companiesmarketcap.com
+    - worldgovernmentbonds.com
+    - countryeconomy.com
+    - statista.com
+    - simplywall.st
+    - gurufocus.com
+    - finbox.com
+    - alphaspread.com
+    - zawya.com
+  reason: Aggregators with partial or no sourcing; useful to spot an outlier, not to set an input.
+
+blocklist:
+  # Never used for any figure. A page from these is dropped before the engine reads a number from it.
+  domains:
+    - wikipedia.org
+    - wikiwand.com
+    - wikidata.org
+    - fandom.com
+    - investopedia.com
+    - corporatefinanceinstitute.com
+    - wallstreetmojo.com
+    - educba.com
+    - quora.com
+    - reddit.com
+    - medium.com
+    - substack.com
+    - blogspot.com
+    - wordpress.com
+    - tumblr.com
+    - stackexchange.com
+    - wallstreetoasis.com
+    - seekingalpha.com
+    - fool.com
+    - investorplace.com
+    - benzinga.com
+    - tipranks.com
+    - scribd.com
+    - slideshare.net
+    - coursehero.com
+    - chegg.com
+    - studocu.com
+    - x.com
+    - twitter.com
+    - facebook.com
+    - linkedin.com
+    - youtube.com
+    - tiktok.com
+  reason: >-
+    Encyclopaedias and explainers (secondary, editable, undated), forums and user content, content farms, document
+    dumps of unknown provenance, and social media. They may help a person find the primary source; the engine must then
+    fetch that source itself.

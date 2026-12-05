@@ -275,13 +275,15 @@ def country_defaults(ct: dict, rf_usd: float) -> dict:
 # ---------------------------------------------------------------------------------------------- the DCF in Python
 @dataclass
 class Params:
-    """The DCF's inputs: flat revenue growth and margin over n years, mid-year discounting, Gordon terminal value."""
+    """The DCF's inputs: revenue growth g in year 1 fading log-linearly to gtf by year n when fade is 1 (flat when 0),
+    an EBITDA margin and a capex share that move linearly by dm and dcx over the forecast, mid-year discounting and a
+    Gordon terminal value. With fade 0 and dm = dcx = 0 this is the flat model."""
     rb: float                # revenue of the last actual year, millions
-    g: float                 # revenue growth, each forecast year
-    m: float                 # EBITDA margin
+    g: float                 # revenue growth, first forecast year
+    m: float                 # EBITDA margin, first forecast year
     da: float                # D&A / revenue
-    capex: float             # capex / revenue
-    nwc: float               # working capital / change in revenue
+    capex: float             # capex / revenue, first forecast year
+    nwc: float               # working capital / change in revenue (the level share of revenue)
     tax: float
     gt: float                # terminal growth
     debt: float
@@ -298,6 +300,10 @@ class Params:
     ebitda_ltm: float | None = None
     revenue_ltm: float | None = None
     net_income_ltm: float | None = None
+    fade: float = 0.0        # 1: growth fades to gtf by year n
+    gtf: float | None = None  # where growth fades to (the model's terminal growth); held when gt is solved for
+    dm: float = 0.0          # EBITDA margin, last year minus first
+    dcx: float = 0.0         # capex / revenue, last year minus first
 
     @property
     def wacc(self) -> float:
@@ -306,20 +312,33 @@ class Params:
         return (1 - self.dw) * ke + self.dw * self.kd * (1 - self.tax)
 
 
+def _rev(p: Params, g: float, t: int) -> float:
+    """Revenue in year t (0 = last actual): ln rev_t = ln rb + t ln(1+g) + fade (ln(1+gtf) - ln(1+g)) t(t-1) / 2(n-1),
+    the closed form of the sheet's growth row, so the shadow DCF can be a formula."""
+    gtf = p.gt if p.gtf is None else p.gtf
+    l0, lt = math.log(1 + g), math.log(1 + gtf)
+    return p.rb * math.exp(t * l0 + p.fade * (lt - l0) * t * (t - 1) / (2 * max(1, p.n - 1)))
+
+
+def _fcf(p: Params, g: float, m: float, t: int) -> float:
+    s = (t - 1) / max(1, p.n - 1)
+    mt, cx = m + p.dm * s, p.capex + p.dcx * s
+    k = mt - p.tax * max(0.0, mt - p.da) - cx
+    r = _rev(p, g, t)
+    return r * k - p.nwc * (r - _rev(p, g, t - 1))
+
+
 def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
     """Enterprise value with any of growth, margin, WACC or terminal growth replaced (same formulas as the sheet)."""
     g = p.g if g is None else g
     m = p.m if m is None else m
     w = p.wacc if w is None else w
     gt = p.gt if gt is None else gt
-    if w <= gt:
+    if w <= gt or g <= -1:
         return math.nan
-    k = m - p.tax * max(0.0, m - p.da) - p.capex
-    rev = lambda t: p.rb * (1 + g) ** t  # noqa: E731
-    fcf = lambda t: rev(t) * k - p.nwc * (rev(t) - rev(t - 1))  # noqa: E731
     dp = lambda t: t - p.mid / 2  # noqa: E731
-    pv = sum(fcf(t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
-    return pv + fcf(p.n) * (1 + gt) / (w - gt) / (1 + w) ** dp(p.n)
+    pv = sum(_fcf(p, g, m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
+    return pv + _fcf(p, g, m, p.n) * (1 + gt) / (w - gt) / (1 + w) ** dp(p.n)
 
 
 def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
@@ -328,20 +347,43 @@ def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
 
 def tv_share_of(p: Params) -> float:
     ev = ev_of(p)
-    k = p.m - p.tax * max(0.0, p.m - p.da) - p.capex
-    rev = lambda t: p.rb * (1 + p.g) ** t  # noqa: E731
-    fcfn = rev(p.n) * k - p.nwc * (rev(p.n) - rev(p.n - 1))
     w = p.wacc
-    tv = fcfn * (1 + p.gt) / (w - p.gt) / (1 + w) ** (p.n - p.mid / 2)
+    tv = _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (w - p.gt) / (1 + w) ** (p.n - p.mid / 2)
     return tv / ev if ev else 0.0
 
 
 def implied_exit_multiple(p: Params) -> float | None:
-    k = p.m - p.tax * max(0.0, p.m - p.da) - p.capex
-    rev = lambda t: p.rb * (1 + p.g) ** t  # noqa: E731
-    fcfn = rev(p.n) * k - p.nwc * (rev(p.n) - rev(p.n - 1))
-    ebitda_n = rev(p.n) * p.m
-    return None if ebitda_n <= 0 else fcfn * (1 + p.gt) / (p.wacc - p.gt) / ebitda_n
+    ebitda_n = _rev(p, p.g, p.n) * (p.m + p.dm)
+    return None if ebitda_n <= 0 else _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (p.wacc - p.gt) / ebitda_n
+
+
+def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
+    """Enterprise value by the excess return (EVA) route, year-end discounting: invested capital now plus the present
+    value of NOPAT less a capital charge on opening capital, with capital rolled forward by capex - D&A + change in
+    working capital. It equals the FCFF value discounted the same way when the cash flows are internally consistent
+    (Build Brief test 1), so a gap means a modelling error."""
+    w = p.wacc if w is None else w
+    if w <= p.gt:
+        return None
+    ic, pv = ic0, 0.0
+    for t in range(1, p.n + 1):
+        s = (t - 1) / max(1, p.n - 1)
+        r, r0 = _rev(p, p.g, t), _rev(p, p.g, t - 1)
+        mt, cx = p.m + p.dm * s, p.capex + p.dcx * s
+        nopat = r * mt - r * p.da - p.tax * max(0.0, r * (mt - p.da))
+        pv += (nopat - w * ic) / (1 + w) ** t
+        ic += r * cx - r * p.da + p.nwc * (r - r0)
+    fcf_n = _fcf(p, p.g, p.m, p.n)
+    tv = fcf_n * (1 + p.gt) / (w - p.gt)
+    return ic0 + pv + (tv - ic) / (1 + w) ** p.n
+
+
+def ev_fcff_year_end(p: Params, w=None) -> float | None:
+    w = p.wacc if w is None else w
+    if w <= p.gt:
+        return None
+    pv = sum(_fcf(p, p.g, p.m, t) / (1 + w) ** t for t in range(1, p.n + 1))
+    return pv + _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (w - p.gt) / (1 + w) ** p.n
 
 
 def brackets(p: Params, var: str) -> tuple:
@@ -419,10 +461,17 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     shares_read = bool(has("shares") and v("shares"))
     sh = v("shares") * fin.share_scale / 1e6 if shares_read else 1.0
     ni = v("net_income") * sm if v("net_income") is not None else None
-    return Params(rb=rev * sm, g=rev_growth, m=m, da=da, capex=cap, nwc=nwc, tax=tax, gt=A["terminal_growth"],
+    fc = A.get("_forecast") or {}                # researched forecast inputs build_dcf typed in place of the links
+    m_end = fc.get("m_end", fc.get("m", m))
+    cap_end = fc.get("capex_end", fc.get("capex", cap))
+    m, cap = fc.get("m", m), fc.get("capex", cap)
+    return Params(rb=rev * sm, g=fc.get("g", rev_growth), m=m, da=fc.get("da", da), capex=cap,
+                  nwc=fc.get("nwc", nwc), tax=fc.get("tax", tax), gt=A["terminal_growth"],
                   debt=debt, cash=cash, shares=sh, rf=A["risk_free"], bu=A["beta_unlevered"],
                   erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
-                  shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm, net_income_ltm=ni)
+                  shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
+                  net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
+                  dcx=cap_end - cap)
 
 
 def history_series(fin) -> dict:
@@ -678,9 +727,15 @@ def add_market_check(wb, ctx: dict) -> dict:
     rd["A2"].font = note_font
     B.header(rd, 3, ["Shadow DCF input", "Value", "Source"])
     r = 4
-    links = [("rd_rb", "Revenue, last actual year (m)", "revenue_base", "usd"), ("rd_g", "Revenue growth, each forecast year", "rev_growth", "pct"),
-             ("rd_m", "EBITDA margin", "ebitda_margin", "pct"), ("rd_da", "D&A / revenue", "da_pct", "pct"),
-             ("rd_cx", "Capex / revenue", "capex_pct", "pct"), ("rd_nw", "Working capital / change in revenue", "nwc_pct", "pct"),
+    links = [("rd_rb", "Revenue, last actual year (m)", "revenue_base", "usd"), ("rd_g", "Revenue growth, first forecast year", "rev_growth", "pct"),
+             ("rd_fade", "Growth fades to terminal growth (1 = yes)", "growth_fade", "int"),
+             ("rd_gtf", "Growth fades to (the model's terminal growth, held when terminal growth is solved)", "terminal_growth", "pct"),
+             ("rd_m", "EBITDA margin, first forecast year", "ebitda_margin", "pct"),
+             ("rd_dm", "EBITDA margin, last year less first", "ebitda_margin_end-ebitda_margin", "pct"),
+             ("rd_da", "D&A / revenue", "da_pct", "pct"),
+             ("rd_cx", "Capex / revenue, first forecast year", "capex_pct", "pct"),
+             ("rd_dcx", "Capex / revenue, last year less first", "capex_pct_end-capex_pct", "pct"),
+             ("rd_nw", "Working capital / change in revenue", "nwc_pct", "pct"),
              ("rd_tax", "Tax rate", "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
              ("rd_w", "WACC", "dcf_wacc", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
              ("rd_debt", "Debt (m)", "total_debt", "usd"), ("rd_cash", "Cash (m)", "cash", "usd"),
@@ -711,11 +766,19 @@ def add_market_check(wb, ctx: dict) -> dict:
 
     def price_expr(g="rd_g", m="rd_m", w="rd_w", gt="rd_gt"):
         g, m, w, gt = (f"({x})" for x in (g, m, w, gt))        # an expression such as rd_gt+0.01 must stay one term
-        k =f"({m}-rd_tax*MAX(0,{m}-rd_da)-rd_cx)"
-        rev, rev1 = f"rd_rb*(1+{g})^{T}", f"rd_rb*(1+{g})^({T}-1)"
-        revn, revn1 = f"rd_rb*(1+{g})^rd_n", f"rd_rb*(1+{g})^(rd_n-1)"
-        pv = f"SUMPRODUCT(({rev}*{k}-rd_nw*({rev}-{rev1}))/(1+{w})^{DP})"
-        tv = f"({revn}*{k}-rd_nw*({revn}-{revn1}))*(1+{gt})/({w}-{gt})/(1+{w})^rd_dpn"
+        nm1 = "MAX(1,rd_n-1)"
+        l0, lt = f"LN(1+{g})", "LN(1+rd_gtf)"
+
+        def rev(t):                                            # closed form of the model's fading growth row
+            return f"rd_rb*EXP(({t})*{l0}+rd_fade*({lt}-{l0})*({t})*(({t})-1)/(2*{nm1}))"
+
+        def k(t):                                              # cash margin: EBITDA margin less tax on EBIT less capex
+            mt = f"({m}+rd_dm*(({t})-1)/{nm1})"
+            cx = f"(rd_cx+rd_dcx*(({t})-1)/{nm1})"
+            return f"({mt}-rd_tax*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
+        fcf = lambda t: f"({rev(t)}*{k(t)}-rd_nw*({rev(t)}-{rev(f'({t})-1')}))"  # noqa: E731
+        pv = f"SUMPRODUCT({fcf(T)}/(1+{w})^{DP})"
+        tv = f"{fcf('rd_n')}*(1+{gt})/({w}-{gt})/(1+{w})^rd_dpn"
         return f"(({pv}+{tv})-rd_debt+rd_cash)/rd_sh"
     rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
     put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")

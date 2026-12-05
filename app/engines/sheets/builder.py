@@ -588,7 +588,7 @@ DCF_NAMES = {"rf": "risk_free", "beta_u": "beta_unlevered", "erp": "equity_risk_
 
 
 def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", names=None, prefix="dcf_",
-              title_text="DCF") -> dict:
+              title_text="DCF", capex=None) -> dict:
     """Driver-based unlevered DCF, every number linked to named inputs (put them in the assumption book first).
 
     years: ["2027E", ...] (ints become "2027E"). drivers: revenue drivers, one row each:
@@ -598,6 +598,7 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
       {key} = same year and {key@prev} = prior year.
     revenue: expression over driver keys, e.g. "{mw}*{util}*{price_per_mw}" (default: product of all drivers).
     margin: EBITDA margin input name, or (start_name, end_name) for a linear ramp to steady state.
+    capex: None (capex / revenue is the capex_pct input every year), or (start_name, end_name) for a linear ramp.
     names: override the input names in DCF_NAMES (rf, beta_u, erp, kd, tax, debt_weight, g, exit_multiple, da_pct,
       capex_pct, nwc_pct, revenue_base = last actual revenue, mid_year = 1 for mid-year discounting / 0 for year-end,
       debt, cash, shares, wacc_step, g_step; optional other_claims (minorities, preferred), size_premium).
@@ -677,7 +678,13 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     line("da", "Depreciation and amortisation ($m, negative)", f"=-{{revenue}}*{N['da_pct']}")
     line("ebit", "EBIT ($m)", "={ebitda}+{da}")
     line("tax", "Tax on EBIT ($m, negative; none on losses)", f"=-MAX(0,{{ebit}})*{N['tax']}")
-    line("capex", "Capex ($m, negative)", f"=-{{revenue}}*{N['capex_pct']}")
+    if isinstance(capex, (tuple, list)):
+        a, b = capex
+        tr = f"${F0}${rows['t']}:${L}${rows['t']}"
+        line("capex_pct", "Capex / revenue (%)", f"={a}+({b}-{a})*({{t}}-1)/MAX(1,COUNT({tr})-1)", None, "pct")
+        line("capex", "Capex ($m, negative)", "=-{revenue}*{capex_pct}")
+    else:
+        line("capex", "Capex ($m, negative)", f"=-{{revenue}}*{N['capex_pct']}")
     line("nwc", "Investment in working capital ($m, negative)", f"=-({{revenue}}-{rb})*{N['nwc_pct']}",
          f"=-({{revenue}}-{{revenue@prev}})*{N['nwc_pct']}")
     line("fcf", "Unlevered free cash flow ($m)", "={ebitda}+{tax}+{capex}+{nwc}", None, "usd", total=True)
