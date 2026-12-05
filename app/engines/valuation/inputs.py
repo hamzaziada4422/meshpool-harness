@@ -35,6 +35,15 @@ class HistoricalStatements:
         return (self.lines.get(key) or {}).get(year)
 
     @classmethod
+    def from_rows(cls, years: list, lines: dict, currency: str = "", scale: float = 1.0, source: str = "",
+                  unsure=(), url: str = "") -> "HistoricalStatements":
+        """From any reader: a digital filing (XBRL, a spreadsheet), an OCR engine, or numbers the user typed. lines is
+        {key: {year: value}} with the keys in LINE_KEYS; unsure is the (key, year) cells the reader doubts. The OCR
+        path (scanned.read_financials) is one reader among others, never assumed."""
+        return cls(years=list(years), lines={k: dict(v) for k, v in lines.items()}, currency=currency, scale=scale,
+                   source=source, unsure=set(unsure), url=url)
+
+    @classmethod
     def from_financials(cls, fin) -> "HistoricalStatements":
         lines, unsure, pages = {}, set(), {}
         for k in LINE_KEYS:

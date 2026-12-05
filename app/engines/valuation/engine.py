@@ -198,6 +198,7 @@ class ResearchEngine:
         if not y.history:
             y.history = hist
         _rules.check(aset, y)
+        aset._yardsticks = y                        # kept for the review loop's re-check
         return aset
 
 

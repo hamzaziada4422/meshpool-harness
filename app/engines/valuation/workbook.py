@@ -47,6 +47,11 @@ def research_rows(aset: AssumptionSet) -> list:
     for k, sid, why in aset.unavailable:
         rows.append(["(source unavailable)", "", "", f"{sid} could not be read for {k}: {why}", "", "",
                      "INFO: the next source in the registry was used"] + [""] * 6)
+    for i, rd in enumerate(aset.checks.get("review") or [], 1):
+        rows.append([f"(review round {i})", rd.get("overall") if rd.get("overall") is not None else "",
+                     "reference review", (rd.get("headline") or rd.get("why") or "")
+                     + (f" Revised: {', '.join(rd['changed'])}." if rd.get("changed") else ""), "", "",
+                     f"{rd.get('issues', 0)} issue(s), status {rd.get('status')}"] + [""] * 6)
     c = aset.checks.get("fcff_vs_excess_return")
     if c:
         rows.append(["(cross-check)", f"{c['gap'] * 100:.3f}%", "excess return", "Enterprise value by the excess return "

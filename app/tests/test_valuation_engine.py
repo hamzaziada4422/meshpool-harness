@@ -331,3 +331,93 @@ def test_statements_without_an_operating_profit_line_still_give_margins_and_a_co
     fin.data.pop("interest_expense")
     b = V.research_assumptions(fin, company="X", country="Egypt", industry="Apparel", fetchers=_offline(), today=TODAY)
     assert b["cost_of_debt"].method == "convention" and "coverage_unknown" in [f.code for f in b["cost_of_debt"].flags]
+
+
+# ---------------------------------------------------------------------------------------------- the reference review
+import json as _json  # noqa: E402
+
+from engines.valuation import refs as RF, review as RV  # noqa: E402
+from meshpool_harness.core.client import MockClient  # noqa: E402
+
+
+def _set():
+    return V.research_assumptions(_egp(), company="X", country="Egypt", industry="Apparel",
+                                  fetchers=_offline([F.CBELive(text=CBE_PAGE)]), today=TODAY)
+
+
+def _eid(aset, key, source_id):
+    _, ev = RV.material(aset)
+    return next(e for e, (k, f) in ev.items() if k == key and f.source.source_id == source_id)
+
+
+def test_the_reviewer_sees_the_standard_and_numbered_evidence():
+    a = _set()
+    reply = {"overall": 8, "headline": "Argued like the reference.", "issues": []}
+    client = MockClient([{"role": "assistant", "content": _json.dumps(reply)}])
+    rv = RV.review(a, {"wacc": 0.28}, client, models=["m"])
+    assert rv["status"] == "ok" and rv["overall"] == 8
+    sent = client.requests[0]["messages"][1]["content"]
+    assert "THE STANDARD" in sent and "built-in exemplar" in sent          # no user reference: the synthetic exemplar
+    assert "[risk_free]" in sent and "E1:" in sent and '"wacc": 0.28' in sent
+
+
+def test_rework_applies_only_values_the_cited_evidence_supports():
+    a = _set()
+    old = a["equity_risk_premium"].value
+    erp_e = _eid(a, "equity_risk_premium", "damodaran_ctryprem")
+    _, ev = RV.material(a)
+    ok_val = ev[erp_e][1].value
+    rv = {"status": "ok", "overall": 6, "issues": [
+        {"key": "equity_risk_premium", "severity": "review", "problem": "use the January figure", "fix": "use E",
+         "value": ok_val, "evidence": [erp_e]},
+        {"key": "beta_unlevered", "severity": "review", "problem": "beta too low", "fix": "raise to 1.5",
+         "value": 1.5, "evidence": [_eid(a, "beta_unlevered", "damodaran_betas")]},       # outside its evidence
+        {"key": "terminal_growth", "severity": "block", "problem": "argue the cap", "fix": "state why",
+         "value": None, "evidence": []}]}
+    changed = RV.rework(a, rv)
+    if ok_val != old:
+        assert changed == ["equity_risk_premium"] and a["equity_risk_premium"].value == pytest.approx(ok_val)
+        assert "Revised in review" in a["equity_risk_premium"].reason
+    assert a["beta_unlevered"].value != 1.5 and "reviewer" in [f.code for f in a["beta_unlevered"].flags]
+    assert a["terminal_growth"].status == Status.FLAGGED
+
+
+def test_review_loop_stops_at_the_pass_score_and_is_recorded():
+    a = _set()
+    client = MockClient([{"role": "assistant", "content": _json.dumps({"overall": 9, "headline": "fine", "issues": []})}])
+    rounds = RV.review_loop(a, lambda s: {"wacc": 0.3}, client, models=["m"])
+    assert len(rounds) == 1 and a.checks["review"][0]["overall"] == 9
+    assert RV.review(a, None, None)["status"] == "not_run"
+
+
+def test_user_references_are_kept_on_the_device_and_used(tmp_path, monkeypatch):
+    monkeypatch.setattr(RF, "root", lambda: tmp_path / "refs")
+    memo = tmp_path / "our_style.md"
+    memo.write_text("Risk-free: the 10-year bond less the default spread, with the T-bill curve as the cross-check.")
+    rid = RF.add_reference(memo, label="house style")
+    assert [r["label"] for r in RF.references()] == ["house style"]
+    assert RF.texts()[0][0] == "user reference: house style" and "T-bill curve" in RF.texts()[0][1]
+    assert RF.remove_reference(rid) and RF.texts()[0][0].startswith("built-in")
+
+
+def test_statements_from_any_reader():
+    st = V.HistoricalStatements.from_rows([2024, 2025], {"revenue": {2024: 100.0, 2025: 110.0}}, currency="EGP")
+    assert V.history_evidence(st)["revenue_growth"][0].value == pytest.approx(0.1)
+
+
+def test_build_dcf_runs_the_review_before_the_workbook(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_VALUATION_REVIEW", "1")
+    reply = {"overall": 6, "headline": "Growth is not argued against EGP inflation.", "issues": [
+        {"key": "revenue_growth", "severity": "review", "problem": "growth ignores today's inflation",
+         "fix": "argue near-term price growth", "value": None, "evidence": []}]}
+    client = MockClient([{"role": "assistant", "content": _json.dumps(reply)}])
+    monkeypatch.setattr(SN, "_review_client", lambda: client)
+    res = SN.build_dcf(_egp(), tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Apparel"})
+    a = res["assumptions"]
+    assert a["checks"]["review"][0]["overall"] == 6
+    assert "reviewer" in [f["code"] for f in a["assumptions"]["revenue_growth"]["flags"]]
+    sent = client.requests[0]["messages"][1]["content"]
+    assert "terminal_value_share_of_ev" in sent and "wacc" in sent
+    from openpyxl import load_workbook
+    rows = [[c.value for c in r] for r in load_workbook(res["path"])["Assumption research"].iter_rows(min_row=5)]
+    assert any(r[0] == "(review round 1)" for r in rows)

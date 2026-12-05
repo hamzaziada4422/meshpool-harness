@@ -48,6 +48,19 @@ def _wacc(a: AssumptionSet) -> float | None:
     return (1 - dw) * (rf + bl * erp + crp) + dw * kd * (1 - t)
 
 
+RULE_CODES = {"tg_above_gdp", "tg_above_rf", "wacc_below_tg", "wacc_tg_spread", "growth_not_faded", "capex_below_da",
+              "tax_vs_statutory", "beta_range"}
+
+
+def recheck(a: AssumptionSet, y: Yardsticks) -> list:
+    """Clear the rule flags and run the rules again (after a value changed in review)."""
+    for x in a.assumptions.values():
+        x.flags = [f for f in x.flags if f.code not in RULE_CODES and not f.code.endswith("_vs_history")]
+        if x.status == Status.FLAGGED and not any(f.severity in (Severity.REVIEW, Severity.BLOCK) for f in x.flags):
+            x.status = Status.PROPOSED
+    return check(a, y)
+
+
 def check(a: AssumptionSet, y: Yardsticks) -> list:
     """Run every rule; flags are attached to the assumption they concern (and returned)."""
     out: list = []

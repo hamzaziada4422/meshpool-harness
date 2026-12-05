@@ -186,6 +186,23 @@ Registry flags: `blocked_source`, `disabled_source`, `cross_check_only`, `stale`
 `wacc_below_tg`, `growth_not_faded`, `capex_below_da`, `tax_vs_statutory`, `beta_range`, `*_vs_history`. Flags show on
 the research tab and in the tool's reply.
 
+## 6a. Judgement against reference examples (the core; the rules are guard rails)
+
+`review.py` holds every assumption set, and a Python preview of what the model makes of it (WACC, enterprise value,
+terminal value share, implied exit multiple, value per share against the price), to reference valuations: the user's
+own, added with `refs.add_reference()` and kept on the device under `<meshpool home>/valuation_refs/`, or the
+built-in synthetic exemplar (`data/reference_default.md`) when the user has none. The reviewer (the configured model,
+deepseek v4.1 flash by default) returns issues per assumption; `rework()` applies a revised value only when it cites
+evidence already gathered and stays inside that evidence's range, and turns everything else into a visible flag. The
+rules are re-run after each change, for up to two rounds, before the workbook is built. Rounds, scores and revisions
+are listed on the Assumption research tab. Switch: `MH_VALUATION_REVIEW=0`.
+
+The OCR path is one reader among others: `HistoricalStatements.from_rows()` takes statements from any reader (XBRL,
+a spreadsheet, typed numbers), and `from_financials()` adapts the scanned reader.
+
+Not yet: valuation pages or deck slides built from the model (when they are, each exhibit is paired with its argument
+and a figure is stated at most twice on a page, as the deck side requires).
+
 ## 7. Built, and what is still open
 
 Decisions taken (owner can change them):

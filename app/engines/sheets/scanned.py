@@ -680,6 +680,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         us = reference_us_rate()
         if us is not None:
             mkt = (mkt[0], us.value, f"{us.note} ({us.source.url})")
+    if _review_on():                                     # judgement against the user's reference valuations
+        from engines.valuation import review as RV
+        RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
+                       _review_client(), yardsticks=getattr(aset, "_yardsticks", None))
     R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
         if k not in (assumptions or {}) and k in A:
@@ -836,6 +840,59 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict()}
+
+
+def _review_on() -> bool:
+    from engines.valuation import review as RV
+    return RV.enabled()
+
+
+def _review_client():
+    try:
+        from meshpool_harness.core.client import LiveClient
+        return LiveClient()
+    except Exception:  # noqa: BLE001 - no model configured: the review is recorded as not run
+        return None
+
+
+def _forecast_of(R: dict, assumptions: dict | None) -> dict:
+    """The researched forecast inputs as params_from_scanned reads them (the same mapping build_dcf types in)."""
+    fc: dict = {}
+    if "revenue_growth" in R:
+        fc.update(g=R["revenue_growth"][0], fade=1)
+    if "ebitda_margin" in R:
+        fc.update(m=R["ebitda_margin"][0], m_end=R["ebitda_margin"][-1])
+    if "da_pct_revenue" in R:
+        fc["da"] = R["da_pct_revenue"]
+    if "capex_pct_revenue" in R:
+        fc.update(capex=R["capex_pct_revenue"][0], capex_end=R["capex_pct_revenue"][-1])
+    if "nwc_pct_revenue" in R:
+        fc["nwc"] = R["nwc_pct_revenue"]
+    if "tax_rate" in R and "tax_rate" not in (assumptions or {}):
+        fc["tax"] = R["tax_rate"]
+    return fc
+
+
+def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
+    """What the model makes of the assumption set, in Python (the same mirror the market check uses), for the reviewer."""
+    from engines.sheets import market_check as MC
+    from engines.valuation import to_dcf_inputs
+    A2 = {**A, **{k: round(v, 6) for k, v in to_dcf_inputs(aset).items() if k not in (assumptions or {}) and k in A}}
+    A2["_forecast"] = _forecast_of(aset.values(), assumptions)
+    p = MC.params_from_scanned(fin, names, A2, forecast_years)
+    if not p.shares_read and mkt[0].shares_m:
+        p.shares = mkt[0].shares_m
+    ev = MC.ev_of(p)
+    out = {"wacc": round(p.wacc, 4), "terminal_growth": round(p.gt, 4), "enterprise_value_m": round(ev, 1),
+           "terminal_value_share_of_ev": round(MC.tv_share_of(p), 3),
+           "implied_exit_ev_ebitda": round(MC.implied_exit_multiple(p) or 0, 2)}
+    if p.shares_read or mkt[0].shares_m:
+        out["value_per_share"] = round(MC.price_of(p), 2)
+    if mkt[0].price:
+        out["market_price"] = mkt[0].price
+    if mkt[0].target:
+        out["consensus_target"] = mkt[0].target
+    return out
 
 
 def _research_source(a) -> str:
