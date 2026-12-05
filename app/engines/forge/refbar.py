@@ -441,9 +441,9 @@ def _exemplars() -> list[dict]:
                                            "title": title, "parts": parts}
     return [
         g("Margin rose four points in four years and now leads the peer group", "main_stack", "boxed",
-          [{"type": "chart", "heading": "Gross margin by year", "chart": chart}, {"type": "stats", "heading": "Headline figures", "items": stats[:2]}, callout]),
-        g("Four figures summarise the programme's first year", "quarters", "boxed",
-          [{"type": "stats", "heading": "Repeat business", "items": stats[:2]}, {"type": "stats", "heading": "Returns", "items": stats[2:]}, text, callout]),
+          [{"type": "chart", "heading": "Gross margin by year", "chart": chart}, {"type": "stats", "heading": "Headline figures", "items": stats}, callout]),
+        g("Four figures summarise the programme's first year", "main_side", "boxed",
+          [{"type": "chart", "heading": "Gross margin by year", "chart": chart}, {"type": "stats", "heading": "Returns", "items": stats}, text]),
         g("North leads on growth while discount control is the weakest capability", "halves", "bold",
           [{"type": "table", "heading": "Results by region, 2025", "table": table}, harvey]),
         g("The roll-out follows four steps across four regions", "halves_v", "boxed",
@@ -457,7 +457,7 @@ def _exemplars() -> list[dict]:
         g("Every capability needs work before the roll-out", "side_main", "boxed",
           [{"type": "timeline", "heading": "Milestones", "milestones": ms}, harvey]),
         g("Four figures carry the case for acting this year", "thirds", "boxed",
-          [{"type": "stats", "heading": "Today", "items": stats[:2]}, {"type": "chart", "heading": "Trend", "chart": chart}, text, callout]),
+          [{"type": "stats", "heading": "Today", "items": stats}, {"type": "chart", "heading": "Trend", "chart": chart}, text]),
     ]
 
 
