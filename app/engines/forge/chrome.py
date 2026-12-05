@@ -237,6 +237,8 @@ def tracker(ctx, s, sl) -> None:
     if len(secs) < 2 or not cur or s.get("archetype") in R.DIVIDERS:
         return
     secs = secs[:7]
+    if cur not in [x["title"].strip().lower() for x in secs]:       # a page outside the sections (the summary)
+        return
     k = len(secs)
     for i, sec in enumerate(secs):
         on = sec["title"].strip().lower() == cur
@@ -392,8 +394,8 @@ def cover_designed(ctx, s, sl, n, style: str) -> None:
         _to_back(sl, _poly(sl, stripe, TC.ACCENT_3, "ov_CoverStripe"))
         _to_back(sl, _poly(sl, pts_top + [(W, H), (0, H)], TC.ACCENT_1, "ov_CoverBlock"))
         x, w = R.LEFT, 9.2
-        end = _title_block(ctx, s, sl, n, x, w, 3.9, TC.TEXT_1, TC.TEXT_2)
-        R._fill(sl, x, 3.9 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
+        end = _title_block(ctx, s, sl, n, x, w, 3.4, TC.TEXT_1, TC.TEXT_2)
+        R._fill(sl, x, 3.4 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
         _cover_logos(sl, R.LEFT, 0.55)
         parts = [p for p in (re.sub(r"\*\*|\^\w+", "", s.get("date") or ""), _brand().get("client") or "") if p]
         if parts:
