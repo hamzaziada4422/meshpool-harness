@@ -138,7 +138,11 @@ def test_a_cd_the_shell_reads_differently_is_never_followed(tmp_path, monkeypatc
     except OSError:
         pass                                                      # Windows cannot name a folder like that: nothing to enter
     (root / "src").mkdir()
-    (root / "src" / "*").mkdir()
+    try:
+        (root / "src" / "*").mkdir()
+        star = True
+    except OSError:                                                   # Windows cannot name a folder "*"
+        star = False
     bash = shutil.which("bash")
     env = dict(os.environ, HOME=str(home))
     for c in ("cd\ntrue && cat .ssh/id_rsa", "cd {" + str(home) + ",} && cat .ssh/id_rsa", "cd true\n&& ls",
@@ -149,7 +153,8 @@ def test_a_cd_the_shell_reads_differently_is_never_followed(tmp_path, monkeypatc
             got = subprocess.run([bash, "-c", c], cwd=root, env=env, capture_output=True, text=True).stdout
             assert "SECRET-KEY" in got, (c, got)                      # the shell really reads the key: it must ask
     assert PR.safe_read("cd\ttrue\t&&\tls", root)                     # tabs are plain separators
-    assert PR.safe_read("cd 'src/*' && ls", root)                     # quoted, a glob is a plain name
+    if star:
+        assert PR.safe_read("cd 'src/*' && ls", root)                 # quoted, a glob is a plain name
 
 
 def test_with_cdpath_set_a_bare_folder_name_is_not_followed(tmp_path, monkeypatch):
