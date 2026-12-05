@@ -125,6 +125,10 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.jobs == 'windows-full'
     runs-on: windows-latest
     timeout-minutes: 120
+    # A diagnostic started by hand while Windows is brought to green: a failing part marks its own job red and lists
+    # its failures in the run summary, but does not fail the whole run (and send a "Run failed" email each time). The
+    # tests that guard main (pytest, windows) still fail the run.
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -170,7 +174,8 @@ jobs:
             if [ $rc -ne 0 ] && [ $rc -ne 5 ]; then
               bad=1
               echo "::group::$f (exit $rc)"; tail -60 "$RUNNER_TEMP/one.txt"; echo "::endgroup::"
-              grep -E "^(FAILED|ERROR) " "$RUNNER_TEMP/one.txt" || echo "CRASHED_OR_TIMEOUT $f exit $rc"
+              { grep -E "^(FAILED|ERROR) " "$RUNNER_TEMP/one.txt" || echo "CRASHED_OR_TIMEOUT $f exit $rc"; } \
+                | tee -a "$GITHUB_STEP_SUMMARY"
             fi
           done
           exit $bad
