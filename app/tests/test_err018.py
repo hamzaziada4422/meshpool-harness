@@ -267,8 +267,12 @@ def _free_port() -> int:
     was closed, Windows handed the same port to a server of another test and the call timed out instead."""
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    if os.name == "nt":                  # a connection to a port that is bound but not listening is not refused on
+        s.close()                        # Windows, it hangs until the timeout; only a port nobody holds is refused
+        return port
     _HELD.append(s)
-    return s.getsockname()[1]
+    return port
 
 
 def test_er09_connection_refused_is_plain(env, monkeypatch):
