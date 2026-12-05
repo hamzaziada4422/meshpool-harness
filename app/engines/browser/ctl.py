@@ -569,20 +569,12 @@ def main(argv=None):
             pass
         # Its own session (POSIX) or process group with no console (Windows): Ctrl+C or closing the terminal that
         # started a task must not take the browser with it.
-        # On Windows it also leaves the job the starting program runs in (a task runner, a terminal tab, a test
-        # runner closes its job when it ends and takes every process in it along); where the job does not allow that
-        # (access denied) it starts without.
         detach = ({"creationflags": 0x00000200 | 0x08000000} if os.name == "nt" else {"start_new_session": True})
         log = state_path().with_name("daemon.log")         # why it failed, when it does
         log.parent.mkdir(parents=True, exist_ok=True)
-        argv = [sys.executable, str(Path(__file__).resolve()), "_serve", outdir]
         with open(log, "w", encoding="utf-8") as errf:
-            try:
-                proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=errf, stdin=subprocess.DEVNULL,
-                                        **({"creationflags": detach["creationflags"] | 0x01000000}
-                                           if os.name == "nt" else detach))
-            except OSError:
-                proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=errf, stdin=subprocess.DEVNULL, **detach)
+            proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "_serve", outdir],
+                                    stdout=subprocess.DEVNULL, stderr=errf, stdin=subprocess.DEVNULL, **detach)
         for _ in range(90):
             try:
                 call("snapshot")
