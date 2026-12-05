@@ -649,6 +649,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     A = {**INPUT_ASSUMPTIONS, **(assumptions or {})}
     if not fin.years:
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
+    market = dict(market or {})
+    mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     last = fin.years[-1]
     prev = fin.years[-2] if len(fin.years) > 1 else None
     cur = fin.currency or "the reporting currency"
@@ -673,7 +675,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     from engines.valuation.workbook import write_research_tab
     aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
                                 ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
-                                statements_url=statements_url,
+                                statements_url=statements_url, revenue_mix=mix if isinstance(mix, dict) else None,
                                 given={k: v for k, v in (assumptions or {}).items() if k != "risk_free"})
     if aset.route.get("path") == "financial":            # banks and insurers: equity valued by excess returns
         from engines.sheets import financial as FN
@@ -875,10 +877,50 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             c.value = c.value.replace("($m", f"({fin.currency or 'currency'} m")
         elif isinstance(c.value, str) and "($)" in c.value:
             c.value = c.value.replace("($)", f"({fin.currency or 'currency'})")
+    pd_ = R.get("distress_probability") or 0.0
+    if pd_ > 0:                                          # rating BB or worse: weight the value for failing first
+        from engines.valuation import fetchers as _VF
+        dd = _VF._json("distress.json")
+        book.section("Distress (synthetic rating BB or worse)")
+        researched("distress_probability", "Probability of distress within ten years", "distress_prob")
+        book.add("Distress sale value of assets other than cash, share of book", dd["distress_sale_fraction"], "pct",
+                 "distress_sale_fraction", "convention", dd["distress_sale_note"])
+        ta = h("total_assets")
+        link("Total assets (millions)", f"={ta}*h_to_m" if ta else "=0", "usd", "total_assets_m",
+             "Historicals" if ta else "not read")
+        r0 = dcf.max_row + 2
+        B.section(dcf, r0, "Distress-weighted value (Damodaran): going concern x survival + distress sale x failure", 6)
+        rows = [("Distress sale value of the firm", "=cash+distress_sale_fraction*(total_assets_m-cash)", "usd",
+                 "distress_firm_value"),
+                ("Equity left after lenders and minorities in a distress sale (never above the going concern)",
+                 "=MIN(dcf_equity,MAX(0,distress_firm_value-total_debt-nci_claims))", "usd", "distress_equity"),
+                ("Equity value, weighted for distress", "=dcf_equity*(1-distress_prob)+distress_equity*distress_prob",
+                 "usd", "dcf_equity_distress"),
+                ("Value per share, weighted for distress", "=dcf_equity_distress/diluted_shares", "usd2",
+                 "dcf_per_share_distress")]
+        for i, (lab, expr, fmt, nm) in enumerate(rows, 1):
+            dcf.cell(row=r0 + i, column=1, value=lab)
+            B.formula(dcf, f"B{r0 + i}", expr, fmt)
+            B.define_name(wb, nm, f"'DCF'!$B${r0 + i}")
     _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
     mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt, shares_known=bool(sh) or bool(mkt[0].shares_m))
+    distress = None
+    if pd_ > 0 and mc.get("dcf_per_share") is not None:
+        pp = mc["ctx"]["params"]
+        m = fin.scale / 1e6
+        cash_m = (fin.value("cash", last) or 0) * m
+        ta_m = (fin.value("total_assets", last) or 0) * m
+        fv = cash_m + dd["distress_sale_fraction"] * (ta_m - cash_m)
+        nci_m = (fin.value("nci", last) or 0) * m
+        debt_m = sum(abs(fin.value(k, last) or 0) for k in ("short_debt", "long_debt")) * m
+        gc = mc["dcf_per_share"] * pp.shares
+        de = min(gc, max(0.0, fv - debt_m - nci_m))     # a forced sale is never worth more than the going concern
+        w = gc * (1 - pd_) + de * pd_
+        distress = {"probability": pd_, "going_concern_per_share": mc["dcf_per_share"],
+                    "distress_equity_m": de, "per_share": w / pp.shares if pp.shares else None}
+        aset.checks["distress"] = distress
     p = mc["ctx"]["params"]
     eva, fcff = MC.ev_excess_return(p, ic0=0.0), MC.ev_fcff_year_end(p)
     if eva is not None and fcff:
@@ -888,7 +930,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
-            "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict()}
+            "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress}
 
 
 def _analyst_on() -> bool:

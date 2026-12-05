@@ -193,6 +193,7 @@ class CompanyProfile:
     industry: str = ""           # free text; mapped to a Damodaran industry by the engine
     fiscal_year_end: str = ""    # "12-31"
     valuation_date: str = ""
+    revenue_mix: dict = field(default_factory=dict)   # {country: share of revenue}; weights the country risk premium
 
     def __post_init__(self):
         if not self.name.strip():

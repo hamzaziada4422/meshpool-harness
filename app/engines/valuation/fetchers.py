@@ -539,6 +539,25 @@ class PegSnapshot:
                        note=f"{row['currency']} fixed at {row['per_usd']:g} per US dollar since {row['since']}")]
 
 
+class DistressSnapshot:
+    """Altman's ten-year default probabilities by rating (data/distress.json), with the distress sale fraction."""
+    source_ids = ("altman_default_rates",)
+
+    def fetch(self, req) -> list:
+        if req.input_key != "default_probability":
+            return []
+        d = _json("distress.json")
+        r = (req.params.get("rating") or "").split("/")[-1].strip().upper()
+        if r not in d["ten_year_default"]:
+            return []
+        how = " (interpolated between BBB and BB)" if r in d["interpolated"] else ""
+        return [Figure(value=d["ten_year_default"][r], unit="pct",
+                       source=SourceRef("altman_default_rates", url=d["url"], as_of=d["as_of"], publisher=d["publisher"],
+                                        page="Table 8.19"),
+                       confidence=Confidence.MEDIUM, retrieved=dt.date.today().isoformat(),
+                       note=f"ten-year default probability for a {r} rating{how}")]
+
+
 def default_fetchers(live: bool = True) -> list:
-    snaps = [DamodaranSnapshot(), IMFSnapshot(), TreasurySnapshot(), EgyptRules(), PegSnapshot()]
+    snaps = [DamodaranSnapshot(), IMFSnapshot(), TreasurySnapshot(), EgyptRules(), PegSnapshot(), DistressSnapshot()]
     return ([TreasuryLive(), DamodaranERPLive(), CBELive(), UAETBondsLive()] if live else []) + snaps

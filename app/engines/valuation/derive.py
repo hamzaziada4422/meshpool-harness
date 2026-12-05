@@ -252,6 +252,9 @@ def country_risk_premium(ctx: Context):
     figs = ctx.fetch("country_risk_premium")
     if not figs:
         return None
+    mix = ctx.company.revenue_mix or {}
+    if mix:
+        return _weighted_crp(ctx, figs[0], mix)
     a = _A("country_risk_premium", figs[0].value, "pct", "damodaran_rating_based",
            f"{figs[0].note}: Damodaran's rating-based default spread scaled by equity to bond volatility, added to the "
            "cost of equity.", figs[:1])
@@ -260,6 +263,40 @@ def country_risk_premium(ctx: Context):
                "The whole country premium is applied because the revenue split by country is not known. If a large "
                "share of revenue is earned abroad (exports), a premium weighted by where revenue is earned is lower. "
                "The method is widely used but contested.")
+    return a
+
+
+HOME_WORDS = ("local", "domestic", "home", "محلي")
+
+
+def _weighted_crp(ctx: Context, home: Figure, mix: dict):
+    """Damodaran's operation-weighted country risk premium: each country's premium weighted by the share of revenue
+    earned there. A market the data cannot place keeps the home premium, flagged."""
+    tot = sum(mix.values())
+    parts, unknown, ev = [], [], [home]
+    for name, w in mix.items():
+        share = w / tot
+        if name.strip().lower() in HOME_WORDS:
+            parts.append((ctx.company.country or "home", share, home))
+            continue
+        f = ctx.fetch("country_risk_premium", country=name)
+        if f:
+            parts.append((name, share, f[0]))
+            if f[0] not in ev:
+                ev.append(f[0])
+        else:
+            parts.append((name, share, home))
+            unknown.append(name)
+    v = sum(s * f.value for _, s, f in parts)
+    how = " + ".join(f"{s:.0%} x {_pc(f.value)} ({n})" for n, s, f in parts)
+    fig = _derived(v, "pct", how, ev)
+    a = _A("country_risk_premium", round(v, 6), "pct", "revenue_weighted",
+           f"Weighted by where revenue is earned (Damodaran's operation-weighted premium): {how}. A company that earns "
+           "abroad is exposed to those markets' risk, not only its home country's.", [fig] + ev,
+           low=min(f.value for _, _, f in parts), high=max(f.value for _, _, f in parts))
+    if unknown:
+        a.flag("crp_unplaced", Severity.REVIEW, f"No country premium for {', '.join(unknown)}; the home premium was used "
+                                                "for that share. Name the countries to weight them properly.")
     return a
 
 
@@ -341,6 +378,44 @@ def debt_weight(ctx: Context):
     return _A("debt_weight", figs[0].value, "pct", "industry_market_weights",
               f"Target debt to capital at market values: the Emerging Markets industry average ({figs[0].note}), "
               "because the company states no target structure.", figs[:1])
+
+
+MATERIAL_DISTRESS = 0.16      # BB (16.6% ten-year default) or worse: distress changes the value enough to show it
+
+
+@register("distress_probability")
+def distress_probability(ctx: Context):
+    """Damodaran's distress adjustment: a going-concern DCF assumes the firm survives to collect its terminal value.
+    With a synthetic rating of BB or worse, the value is weighted by the chance of failing first (Altman's ten-year
+    default rates by rating) against what the assets would fetch in a distress sale."""
+    kd = _done(ctx, "cost_of_debt")
+    if kd is None:
+        return None
+    band = next((e for e in kd.evidence if e.source.source_id == "damodaran_ratings"), None)
+    if band is None:                                 # no coverage was measured (no finance costs read)
+        return _A("distress_probability", 0.0, "pct", "convention",
+                  "Interest coverage could not be measured, so no synthetic rating and no distress probability; the "
+                  "going-concern value stands.", kd.evidence[:1])
+    rating = band.note.split("synthetic rating ")[-1].strip()
+    figs = ctx.fetch("default_probability", rating=rating)
+    if not figs:
+        return None
+    p = figs[0].value
+    cov = next((e for e in kd.evidence if e.source.source_id == "statements"), None)
+    ev = ([cov] if cov else []) + [band, figs[0]]
+    if p < MATERIAL_DISTRESS:
+        return _A("distress_probability", 0.0, "pct", "not_material",
+                  f"Synthetic rating {rating} from interest coverage: a {_pc(p)} ten-year default probability (Altman). "
+                  "Better than BB, the going-concern value stands; the default risk is already in the cost of debt.", ev)
+    a = _A("distress_probability", round(p, 6), "pct", "altman_rating",
+           f"Synthetic rating {rating} from interest coverage: Altman's ten-year default rate for that class is "
+           f"{_pc(p)}. The value is the going-concern DCF weighted by survival ({_pc(1 - p)}) plus the distress sale "
+           "value weighted by failure (Damodaran), because a going-concern DCF assumes the firm lives to collect its "
+           "terminal value.", ev)
+    a.flag("distress_weighted", Severity.REVIEW,
+           f"The rating implied by interest coverage is {rating}: a {_pc(p)} chance of failing within ten years, so the "
+           "value per share is shown weighted for distress. Check the lenders' terms and any refinancing.")
+    return a
 
 
 @register("tax_rate")

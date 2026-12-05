@@ -195,3 +195,65 @@ def test_bank_workbook_recalculates_to_the_python_value(tmp_path):
     assert nv("equity_value") == pytest.approx(res["value"]["equity_value_m"], rel=1e-9)
     assert nv("ddm_value") == pytest.approx(nv("equity_value"), rel=1e-9)
     assert wb["Checks"]["F3"].value == "OK"
+
+
+# ---------------------------------------------------------------------------------------------- distress, geography
+def test_a_distressed_company_is_weighted_by_altmans_default_rate(tmp_path):
+    import test_valuation_engine as TE
+    fin = TE._Fin({"revenue": [800, 900, 1000], "operating_income": [60, 55, 50], "da": [-30, -32, -35],
+                   "interest_expense": [-70, -75, -80], "capex": [-60, -60, -60], "ppe": [400, 420, 440]})
+    a = V.research_assumptions(fin, company="X", country="Egypt", industry="Apparel",
+                               fetchers=F.default_fetchers(live=False), today=TODAY)
+    d = a["distress_probability"]
+    assert d.method == "altman_rating" and d.value == pytest.approx(0.85)      # coverage 0.62x: C, 85% (Altman)
+    assert any(e.source.source_id == "altman_default_rates" and "Table 8.19" in e.source.page for e in d.evidence)
+    assert any(f.code == "distress_weighted" for f in d.flags)
+
+
+def test_a_healthy_company_keeps_its_going_concern_value():
+    import test_valuation_engine as TE
+    a = V.research_assumptions(TE._egp(), company="X", country="Egypt", industry="Apparel",
+                               fetchers=F.default_fetchers(live=False), today=TODAY)
+    d = a["distress_probability"]
+    assert d.value == 0.0 and d.method in ("not_material", "convention")
+
+
+def test_distress_weighted_value_in_the_workbook_matches_python(tmp_path):
+    from engines.sheets import qa, scanned as SN
+    import test_market_check as TM
+    fin = TM._orwe()
+    y = fin.years[-1]
+    ebit = fin.value("operating_income", y) or fin.value("pretax_income", y)
+    fin.cells["interest_expense"] = {yy: SN.FCell("interest_expense", yy, -abs(ebit) / 1.1, "agree", "test", page=1,
+                                                  label="Finance costs") for yy in fin.years}
+    # finance costs set for the test: EBIT is pre-tax profit plus these, so coverage falls to about 2x (BB)
+    res = SN.build_dcf(fin, tmp_path / "d.xlsx", market={"country": "Egypt", "industry": "Furn/Home Furnishings",
+                                                         "market_price": 27.5, "shares_outstanding_m": 665.107268})
+    d = res["distress"]
+    assert d is not None and d["probability"] >= 0.16                 # BB or worse: material
+    assert d["per_share"] <= d["going_concern_per_share"] + 1e-9         # distress never adds value
+    try:
+        wb = qa.recalc_values(res["path"])
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ == "Unavailable":
+            pytest.skip("LibreOffice is not installed")
+        raise
+
+    def nv(n):
+        sh, ref = wb.defined_names[n].attr_text.split("!")
+        return wb[sh.strip("'")][ref.replace("$", "")].value
+    assert nv("dcf_per_share") == pytest.approx(d["going_concern_per_share"], rel=1e-9)
+    assert nv("dcf_per_share_distress") == pytest.approx(d["per_share"], rel=1e-9)
+
+
+def test_country_premium_is_weighted_by_where_revenue_is_earned():
+    import test_valuation_engine as TE
+    a = V.research_assumptions(TE._egp(), company="X", country="Egypt", industry="Apparel",
+                               fetchers=F.default_fetchers(live=False), today=TODAY,
+                               revenue_mix={"Local": 0.6, "Germany": 0.3, "Atlantis": 0.1})
+    c = a["country_risk_premium"]
+    eg = F.damodaran()["countries"]["rows"]["Egypt"]["crp"]
+    de = F.damodaran()["countries"]["rows"]["Germany"]["crp"]
+    assert c.method == "revenue_weighted"
+    assert c.value == pytest.approx(0.6 * eg + 0.3 * de + 0.1 * eg, abs=1e-6)  # Atlantis keeps the home premium
+    assert any(f.code == "crp_unplaced" and "Atlantis" in f.message for f in c.flags)

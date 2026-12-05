@@ -1,0 +1,12 @@
+{
+  "as_of": "2008-01-01",
+  "url": "https://pages.stern.nyu.edu/~adamodar/pdfiles/acf3E/book/ch8.pdf",
+  "publisher": "E. Altman (2008), as tabled by A. Damodaran, Applied Corporate Finance, Table 8.19",
+  "note": "Probability that a bond in each rating class defaults within ten years. BB+ is not in the table: the midpoint of BBB and BB is used, marked as interpolated.",
+  "ten_year_default": {"AAA": 0.0007, "AA": 0.0051, "A+": 0.0060, "A": 0.0066, "A-": 0.0250, "BBB": 0.0754,
+                       "BB+": 0.12085, "BB": 0.1663, "B+": 0.25, "B": 0.368, "B-": 0.45, "CCC": 0.5901, "CC": 0.70,
+                       "C": 0.85, "D": 1.0},
+  "interpolated": ["BB+"],
+  "distress_sale_fraction": 0.6,
+  "distress_sale_note": "Assets other than cash sold in distress at 60% of book value: Damodaran's worked examples use fire-sale values of roughly half to two thirds of book or fair value; an input the user can change."
+}

@@ -36,6 +36,8 @@ ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate 
     "beta_levered": ("ratio", ("beta_unlevered",), "industry levered beta, used as is for banks and insurers"),
     "cost_of_debt": ("pct", ("cost_of_debt", "risk_free_local", "historical_financials"), "pre-tax marginal cost of debt"),
     "debt_weight": ("pct", ("debt_weight",), "target D / (D + E) at market values"),
+    "distress_probability": ("pct", ("default_probability",),
+                             "chance the firm fails before its cash flows arrive; 0 when the rating is better than BB"),
     "tax_rate": ("pct", ("tax_rate_statutory", "historical_financials"),
                  "tax on operating profit; the statutory (marginal) rate"),
     "terminal_growth": ("pct", ("real_gdp_growth", "inflation", "risk_free_local"),
@@ -229,7 +231,7 @@ def _with_flags(fig: Figure, flags: list) -> Figure:
 def research_assumptions(fin=None, company: str = "", country: str = "", currency: str = "", ticker: str = "",
                          exchange: str = "", industry: str = "", given: dict | None = None, fetchers: list | None = None,
                          today: _dt.date | None = None, years: int = 5, live: bool | None = None,
-                         statements_url: str = "") -> AssumptionSet:
+                         statements_url: str = "", revenue_mix: dict | None = None) -> AssumptionSet:
     """The one call a model builder makes. fin: the statements as read (scanned.Financials or anything with the same
     years/value/cell attributes), or None. given: values the user stated, by assumption key; they win and are still
     checked. live: read live sources (Treasury, CBE, Damodaran's monthly ERP) through the offline guard; default on,
@@ -245,7 +247,9 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
                        "germany" if cur == "EUR" else "")
     profile = CompanyProfile(company or (st.source if st and st.source else "company"), country=country or "",
                              currency=currency or (st.currency if st else ""), ticker=ticker or "", exchange=exchange or "",
-                             industry=industry or "")
+                             industry=industry or "",
+                             revenue_mix={str(k): float(v) for k, v in (revenue_mix or {}).items()
+                                          if isinstance(v, (int, float)) and v > 0})
     known = {k: v for k, v in (given or {}).items() if k in ASSUMPTION_KEYS and v is not None}
     if live is None:
         live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
