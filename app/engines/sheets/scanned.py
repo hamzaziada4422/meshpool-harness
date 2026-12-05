@@ -658,6 +658,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     hist = write_historicals(hs, fin, 3, spread)
     names = hist["names"]
     mkt = _market_inputs(fin, A, market or {})            # what the user gave, or looked up; read before the Inputs tab is built
+    from engines.sheets import market_check as MC
+    srcs: dict = {}
+    cref = MC.country_ref(mkt[0].country, fin.currency)
+    if cref and cref["name"].lower() != "united states":   # the country's own rates, not dollar placeholders
+        for k, (v, why) in MC.country_defaults(cref, mkt[1]).items():
+            if k not in (assumptions or {}):
+                A[k], srcs[k] = round(v, 4), why
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -714,7 +721,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
                            ("exit_multiple", "Exit multiple, EV / EBITDA (x)", "x"), ("wacc_step", "WACC step in the grid", "pct"),
                            ("g_step", "Growth step in the grid", "pct")):
-        book.add(lab, A[name], fmt, name, "assumption", "Placeholder, not from the scans: replace and cite a source.")
+        if name in (assumptions or {}):
+            book.add(lab, A[name], fmt, name, "Given by the user")
+        elif name in srcs:
+            book.add(lab, A[name], fmt, name, "assumption", srcs[name])
+        else:
+            book.add(lab, A[name], fmt, name, "assumption", "Placeholder, not from the scans: replace and cite a source.")
     book.add("Mid-year discounting (1 = on)", 1, "int", "mid_year", "convention")
     years = [last + i for i in range(1, forecast_years + 1)]
     out = B.dcf_block(dcf, 3, years, [{"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "rev_growth", "fmt": "usd"}],

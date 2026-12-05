@@ -255,6 +255,23 @@ def wacc_band(rf_local: float, erp: float, crp: float, dw: float, kd: float, tax
     return f(b_lo), f(b_hi)
 
 
+def country_defaults(ct: dict, rf_usd: float) -> dict:
+    """Cost of capital defaults for the country of the statements, built the same way as the WACC band the check uses,
+    so a model of an Egyptian company does not start from dollar placeholders (a 9% WACC against an EGP band near 19%
+    to 20%). {key: (value, source)} for risk_free (local rate plus country risk, so the country risk is not scaled by
+    beta), equity_risk_premium (mature market), cost_of_debt and terminal_growth (at most nominal GDP growth and the
+    local risk-free rate)."""
+    us = REF.COUNTRIES["united states"]
+    rfl = local_rf(rf_usd, ct["inflation"], us["inflation"])
+    src = f"{ct['name']} defaults (Damodaran January 2026, IMF WEO): replace with sourced inputs"
+    return {"risk_free": (rfl + ct["crp"], f"{src}; {_pc(rfl)} {ct['currency']} risk-free plus {_pc(ct['crp'])} "
+                                          "country risk"),
+            "equity_risk_premium": (mature_erp(), f"{src}; mature market premium"),
+            "cost_of_debt": (rfl + ct["crp"] + 0.015, f"{src}; local rate plus country risk plus 1.5% credit spread"),
+            "terminal_growth": (min(ct["nominal_growth"], rfl), f"{src}; at most nominal GDP growth "
+                                                                f"({_pc(ct['nominal_growth'])}) and the local rate")}
+
+
 # ---------------------------------------------------------------------------------------------- the DCF in Python
 @dataclass
 class Params:

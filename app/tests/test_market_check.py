@@ -341,8 +341,11 @@ def _report():
     return TS._read_report()
 
 
-def _build(tmp_path, market=None, fin=None):
-    res = SN.build_dcf(fin or _report(), tmp_path / "dcf.xlsx", market=market)
+USD_INPUTS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "cost_of_debt": 0.06, "terminal_growth": 0.025}
+
+
+def _build(tmp_path, market=None, fin=None, assumptions=None):
+    res = SN.build_dcf(fin or _report(), tmp_path / "dcf.xlsx", market=market, assumptions=assumptions)
     try:
         wb = qa.recalc_values(res["path"])
     except Exception as e:  # noqa: BLE001
@@ -372,7 +375,7 @@ def test_the_workbook_always_has_the_market_tabs_and_asks_for_a_price_when_none_
 
 def test_the_sheet_agrees_with_python_and_the_standard_checks_still_pass(tmp_path):
     res, wb = _build(tmp_path, market={"market_price": 5.0, "consensus_target": 7.5, "country": "Egypt",
-                                       "industry": "Furn/Home Furnishings"})
+                                       "industry": "Furn/Home Furnishings"}, assumptions=USD_INPUTS)
     s = res["market"]
     ch = wb["Checks"]
     status = [r[2].value for r in ch.iter_rows(min_row=4) if r[0].value and r[2].value]
@@ -421,7 +424,7 @@ def test_a_given_share_count_stands_in_when_the_statements_have_none(tmp_path):
 
 def test_the_page_for_the_market_check_is_built_from_the_workbook(tmp_path):
     from engines.forge import finance_pages as FP
-    res, wb = _build(tmp_path, market={"market_price": 5.0, "country": "Egypt"})
+    res, wb = _build(tmp_path, market={"market_price": 5.0, "country": "Egypt"}, assumptions=USD_INPUTS)
     pages, facts = FP.pages_from_workbook(res["path"])
     page = next(p for p in pages if p["title"].startswith("The DCF is"))
     assert "above the market price" in page["title"] and "not changed" in page["footnotes"][0]
@@ -510,3 +513,14 @@ def test_orwe_fy2025_with_a_market_price_passed_in(tmp_path):
     assert all(x == "OK" for x in status), status
     adv = _advisory(wb)
     assert [a[2] for a in adv[-len(s["critique"]):]] == [c["status"] for c in s["critique"]]
+
+
+def test_an_egyptian_model_starts_from_egyptian_rates_inside_the_band(tmp_path):
+    res, wb = _build(tmp_path, market={"country": "Egypt"})
+    band = next(c for c in res["market"]["critique"] if c["key"] == "wacc_band")
+    assert band["status"] == "OK", band["line"]
+    assert _named(wb, "risk_free") > 0.15 and _named(wb, "terminal_growth") <= 0.11
+    gdp = next(c for c in res["market"]["critique"] if c["key"] == "g_vs_gdp")
+    assert gdp["status"] == "OK"
+    given, wb2 = _build(tmp_path, market={"country": "Egypt"}, assumptions={"risk_free": 0.2})
+    assert _named(wb2, "risk_free") == pytest.approx(0.2)

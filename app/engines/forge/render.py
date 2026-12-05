@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import math
 import re
 import tempfile
 import threading
@@ -62,7 +63,12 @@ T = {"title": 25, "sub": 18, "note": 9, "src": 9, "tag": 9, "label": 12, "body":
 DENSE = {"cell": 10, "lead": 10, "head": 14, "num": 20, "label": 10}            # challenge matrix (page 8)
 ARGUMENT = {"intro": 14, "bullet": 12, "callout": 12, "exhibit": 16, "unit": 12}  # exhibit + argument (page 3)
 FIRM = ""                   # a user's deck never carries the product name: the footer is empty unless a brand sets one
-BRAND = {"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None}   # the company look for this render (engines/forge/brand.py)
+BRAND = {"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None,
+         "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+         "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}   # the company look for this render (engines/forge/brand.py); the chrome keys: engines/forge/chrome.py
+BRAND_OFF = {"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None,
+             "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+             "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 _BASE = {"T": dict(T), "DENSE": dict(DENSE), "ARGUMENT": dict(ARGUMENT)}
 DENSITY = {"mode": "balanced", "bump": 1}       # deck density (engines/forge/density.py); set by render()
 
@@ -744,6 +750,8 @@ class Ctx:
         self.last_side = -9          # last slide whose chart had its text in a side panel (composition variety)
         self.last_arg = (-9, "")      # last text-led slide and its form (columns or rows): neighbours never share one
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
+        self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
+        self.agenda_slots = []        # agenda rows waiting for their page range
 
     def miss(self, n, where, words):
         self.overflow.append(f"slide {n}: {where} does not fit at the minimum size; cut about {words} words")
@@ -756,6 +764,11 @@ class Ctx:
             self.prov.setdefault(str(n), []).append({"text": raw, "prov": ids[0]})
 
 
+def CH_logo_reserve() -> float:
+    from .chrome import logo_reserve
+    return logo_reserve()
+
+
 def _header(ctx, s, sl, n, title_w=None):
     t = sl.shapes.title
     sub = bool(s.get("subtitle"))
@@ -764,6 +777,14 @@ def _header(ctx, s, sl, n, title_w=None):
     secno = s["_section"].split(" | ")[0] if (not band and s.get("_section") and title_w is None) else ""
     if (tracker or secno) and title_w is None:         # the section number sits in the top right corner
         title_w = span24(0, 21)[1]                     # ends on a column edge (P7)
+    lres = 0.0 if band else CH_logo_reserve()          # client and advisor logos at the top right (chrome.py)
+    if lres:                                           # the title keeps clear of them; the rule stays full width
+        title_w = min(title_w or (RIGHT - LEFT), RIGHT - LEFT - lres)
+        title_w = max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= LEFT + title_w + 1e-6]
+                      or [LEFT + 6]) - LEFT                  # ends on a column edge (P7)
+        lres_rule = True
+    else:
+        lres_rule = False
     # always write the full geometry: setting one dimension on an inherited placeholder resets the others
     t.left, t.width = Inches(LEFT), Inches(title_w or (RIGHT - LEFT))
     if band:
@@ -831,7 +852,7 @@ def _header(ctx, s, sl, n, title_w=None):
         if ssz == 14 and _need([{"text": sub_t, "size": 14}], w) > 0.35:
             ctx.miss(n, "the subtitle", max(3, len(sub_t.split()) // 3))
     if not band:                         # the white frame: an accent rule under the title (or its subtitle)
-        _rule(sl, LEFT, TITLE_RULE_Y, (RIGHT - LEFT) if title_w is None or secno else w, TC.ACCENT_1, 1.5,
+        _rule(sl, LEFT, TITLE_RULE_Y, (RIGHT - LEFT) if title_w is None or secno or lres_rule else w, TC.ACCENT_1, 1.5,
               "TitleRule")
     x = RIGHT - (1.0 if secno else 0.0)                 # tags sit left of the section number
     for k, tag in enumerate(reversed((s.get("tags") or [])[:2] if not sub else [])):
@@ -1043,9 +1064,12 @@ def _footer(ctx, s, sl, n):
             sw = min(sw, max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= lx_ - GUT + 1e-6]
                              or [sx + 2.0]) - sx)
         sb = source_blocks(t, sw)
+        if BRAND.get("tracker"):                      # tracker tabs sit under the source line: one line only
+            from .chrome import one_line_source
+            sb = one_line_source(sb, t, sw)
         if sb[0]["text"] != t:                        # whole clauses kept; what was left out is for the checks
             NT.qa(s, "Source line shortened; the rest: " + t[len(sb[0]["text"]):].strip(" ;,"))
-        _write(_box(sl, sx, SRC_Y, sw, 0.34, "Source"), sb)
+        _write(_box(sl, sx, SRC_Y, sw, 0.17 if BRAND.get("tracker") else 0.34, "Source"), sb)
     edges = [colx24(i) + CW for i in range(COLS)]
     snap = lambda x: max([e for e in edges if e <= x + 1e-6] or [colx(10)])  # noqa: E731 - box edges on the grid
     right = snap(BRAND["footer_right"] - 0.1) if BRAND.get("footer_right") else RIGHT   # master artwork there
@@ -1056,7 +1080,10 @@ def _footer(ctx, s, sl, n):
     else:
         firm = "" if BRAND.get("footer_right") else _firm_label(s)
         label = f"{firm}      {n}" if firm else f"{n}"
-    x = RIGHT
+    from . import chrome as CH                           # the running chrome: marks, header logos, tracker tabs
+    x = CH.top_row(ctx, s, sl)
+    CH.head_logos(ctx, s, sl)
+    CH.tracker(ctx, s, sl)
     for k, tag in enumerate(reversed(getattr(ctx, "stamps", None) or [])):   # the deck's stamp, on every content
         tw = 0.12 + _need_w(tag, T["tag"], True)                               # slide, above the title glyphs
         x -= tw
@@ -1070,7 +1097,7 @@ def _footer(ctx, s, sl, n):
         _rule(sl, LEFT, 0.12, snap(x - LEFT) if x < RIGHT else RIGHT - LEFT, TC.TEXT_1, 0.75, "FrameTop")
     lx = _label_x(label, right) if BRAND.get("footer_every") else colx(10)   # the whole footer on one line
     if right - lx >= 0.3:
-        _write(_box(sl, lx, SRC_Y, right - lx, 0.25, "Firm"),
+        _write(_box(sl, lx, SRC_Y, right - lx, 0.17 if BRAND.get("tracker") else 0.25, "Firm"),
                [{"text": label, "size": T["src"] + 1, "numbers": False, "align": PP_ALIGN.RIGHT}])
 
 
@@ -3286,6 +3313,11 @@ def a_argument_only(ctx, s, sl, n):
 def a_cover(ctx, s, sl, n):
     """Opening (and end) slide: short accent bar, large serif title, subtitle, hairline, date line, firm label.
     The title stays in the layout's title placeholder so outline view and accessibility tools see it."""
+    from . import chrome as CH
+    style = CH.cover_style(s)
+    if style != "dark":                                    # a brand graphic cover (chrome.py); "dark" is drawn below
+        CH.cover_designed(ctx, s, sl, n, style)
+        return
     clean = lambda t: re.sub(r"\*\*|\^\w+", "", t or "")
     secs = (getattr(ctx, "sections", None) or []) if s.get("archetype") == "cover" else []
     secs = secs if 2 <= len(secs) <= 6 else []
@@ -3395,6 +3427,8 @@ def a_cover(ctx, s, sl, n):
                                                          "color": soft}])
     if not dark:                                           # a logo drawn for white paper stays off the dark field
         _logo(sl, RIGHT, 0.5, 0.55, 2.6, "ov_Logo", x_left=LEFT)
+    CH._cover_logos(sl, RIGHT, 0.45, plate=dark, align_right=True)   # client and advisor logos (a plate on navy)
+    CH.top_row(ctx, s, sl, light=dark)
     cover_label = (BRAND.get("footer") if BRAND.get("footer_every") else None) or s.get("firm") or \
         BRAND.get("firm") or FIRM                          # "Footer on every slide": the cover too
     _write(_box(sl, colx(9), 6.65, RIGHT - colx(9), 0.3, "Firm"),
@@ -4809,6 +4843,9 @@ def a_football_field(ctx, s, sl, n):
     ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
 
 
+T_AGENDA_WORDS = 85                  # body words on an agenda page, under the 90 of P10
+
+
 def a_agenda(ctx, s, sl, n):
     """Agenda, and the section tracker that opens each section: one row per section with a filled number disc, a line
     icon, the section name, the claim it proves and its first page, hairlines between rows. With "current" set, that
@@ -4825,10 +4862,23 @@ def a_agenda(ctx, s, sl, n):
     big = rh >= 0.95
     name_sz, det_sz = (22, 14) if big else (18, 12)
     d = min(0.62, rh - 0.3)                                    # number disc
-    ix, nx = LEFT + d + 0.3, LEFT + 2 * d + 0.6                # icon, then name
-    px = RIGHT - 1.2                                           # page column
-    nw = colx24(11) - 0.1 - nx
-    dx, dw = colx24(12), px - 0.2 - colx24(12)
+    icons = len(secs) <= 4                                     # at most four icons on a page (P9); the discs number it
+    ix = LEFT + d + 0.3
+    snap = lambda v: colx24(min(23, max(0, math.ceil((v - LEFT) / (CW + GUT) - 1e-6))))  # noqa: E731 - next grid edge
+    nx = snap(LEFT + 2 * d + 0.6 if icons else LEFT + d + 0.3)  # name, on the grid (P7)
+    px = colx24(21)                                            # page column ("03 - 07")
+    nw = colx24(10) + CW - nx
+    dx, dw = colx24(12), colx24(20) + CW - colx24(12)
+    words = lambda t: len(re.findall(r"\S+", t or ""))  # noqa: E731
+    budget = T_AGENDA_WORDS - sum(words(x["title"]) for x in secs)
+    if sum(words(x.get("detail")) for x in secs) > budget:      # body words within P10: each claim cut to its first clause
+        per = max(0, budget // len(secs))
+        secs = [dict(x, detail=re.split(r",\s|;\s|:\s|\s(?:so|because|while|as)\s", x.get("detail") or "")[0].strip())
+                for x in secs]
+        if sum(words(x.get("detail")) for x in secs) > budget or any(words(x["detail"]) > max(per, 12) for x in secs):
+            secs = [dict(x, detail=None) for x in secs]        # still too long: names and pages only
+    if not hasattr(ctx, "agenda_slots"):
+        ctx.agenda_slots = []
     for i, sec in enumerate(secs):
         y = top + i * rh
         no = str(sec.get("no") or i + 1)
@@ -4840,9 +4890,10 @@ def a_agenda(ctx, s, sl, n):
         _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
                             "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
                     ctx, n, (LEFT, cy, d, d), MSO_ANCHOR.MIDDLE)
-        ic = next((icon_name(c) for c in (sec.get("icon"), sec["title"], sec.get("detail"))
-                   if c and icon_name(c) != "circle-dot"), "circle-dot")
-        _icon(sl, ic, ix, y + (rh - d * 0.85) / 2, d * 0.85, sec["title"], muted=not on)
+        if icons:
+            ic = next((icon_name(c) for c in (sec.get("icon"), sec["title"], sec.get("detail"))
+                       if c and icon_name(c) != "circle-dot"), "circle-dot")
+            _icon(sl, ic, ix, y + (rh - d * 0.85) / 2, d * 0.85, sec["title"], muted=not on)
         col = TC.TEXT_1 if on else TC.ACCENT_6
         _write(_box(sl, nx, y, nw, rh, f"AgendaName{i + 1}", MSO_ANCHOR.MIDDLE),
                [{"text": re.sub(r"\*\*", "", sec["title"]), "size": name_sz, "bold": True, "numbers": False, "color": col}])
@@ -4850,10 +4901,11 @@ def a_agenda(ctx, s, sl, n):
             _write(_box(sl, dx, y, dw, rh, f"AgendaDetail{i + 1}", MSO_ANCHOR.MIDDLE),
                    [{"text": re.sub(r"\*\*", "", sec["detail"]), "size": det_sz, "numbers": False,
                      "color": TC.TEXT_2 if on else TC.ACCENT_5}], ctx, n)
-        if sec.get("page"):
-            _write(_box(sl, px, y, RIGHT - px, rh, f"AgendaPage{i + 1}", MSO_ANCHOR.MIDDLE),
-                   [{"text": f"p. {sec['page']}", "size": det_sz, "numbers": False, "align": PP_ALIGN.RIGHT,
-                     "color": TC.TEXT_2 if on else TC.ACCENT_5}])
+        ctx.agenda_slots.append({"sl": sl, "x": px, "y": y, "w": RIGHT - px, "h": rh,
+                                 "name": f"AgendaPage{i + 1}", "size": det_sz + 2 if big else det_sz,
+                                 "color": TC.TEXT_2 if on else TC.ACCENT_5,
+                                 "key": re.sub(r"\*\*", "", sec["title"]).strip().lower(),
+                                 "fallback": sec.get("page")})   # the range is written once every page is known
         if i < len(secs) - 1 and not cur:
             _rule(sl, LEFT, y + rh, RIGHT - LEFT, TC.ACCENT_5, 0.5, f"AgendaRule{i + 1}")
 
@@ -4875,6 +4927,11 @@ def agenda_sections(slides: list[dict]) -> list[dict]:
     return out
 
 
+def a_divider(ctx, s, sl, n):
+    from .chrome import a_divider as _d
+    return _d(ctx, s, sl, n)
+
+
 def a_grid(ctx, s, sl, n):
     """A slide assembled from parts (chart, table, stats, text, callout, process, timeline, matrix2x2, harvey, quote)
     on a grid layout; see parts.py. Imported here, not at the top, because parts.py imports this module."""
@@ -4882,7 +4939,7 @@ def a_grid(ctx, s, sl, n):
     return _a_grid(ctx, s, sl, n)
 
 
-ARCHETYPES = {"argument_only": a_argument_only, "cover": a_cover, "section_divider": a_cover, "challenge_matrix": a_challenge_matrix,
+ARCHETYPES = {"argument_only": a_argument_only, "cover": a_cover, "section_divider": a_divider, "challenge_matrix": a_challenge_matrix,
               "text_matrix": a_challenge_matrix, "exhibit_argument": a_exhibit_argument, "table_focus": a_table_focus,
               "table_highlight": a_table_focus, "bar_takeaway": a_chart_takeaway, "column_trend": a_chart_takeaway,
               "line_trend": a_chart_takeaway, "stacked_composition": a_chart_takeaway,
@@ -4943,6 +5000,8 @@ def apply_rtl(prs) -> int:
                 if sh.left is not None and sh.width is not None:
                     sh.left = int(W - sh.left - sh.width)
                 geom = sh._element.find(f".//{A}prstGeom")
+                from .chrome import mirrored_align
+                mirrored_align(sh)
                 if geom is not None and geom.get("prst") in DIRECTIONAL:     # arrows and chevrons point the other way
                     xfrm = sh._element.find(f".//{A}xfrm")
                     if xfrm is not None:
@@ -5027,8 +5086,7 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     except Exception:                                      # noqa: BLE001 - unreadable rules: the strict default
         PICTURES["allow"] = False
     _set_icons(icon_set or (theme.get("icon_set") if isinstance(theme, dict) else None))
-    BRAND.update({"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None,
-                  **{k: v for k, v in (brand or {}).items() if k in BRAND}})
+    BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
     DENSITY["deck"] = set_density(density)
     NOTES["words"] = notes_words or NT.WORDS               # speaker notes: about 40 to 120 words unless asked for more
     spec = theme_spec(theme)
@@ -5392,8 +5450,6 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         if fn is None:
             errors.append(f"slide {n}: archetype '{arch}' is not in the library {sorted(ARCHETYPES)}")
             fn = a_chart_takeaway if s.get("chart") else a_challenge_matrix
-        if arch == "section_divider" and s.get("sections"):    # a divider in a deck with an agenda: the tracker
-            arch, fn = "agenda", a_agenda
         sl = prs.slides.add_slide(layout(prs, "Title Slide" if arch in DIVIDERS else "Title Only"))
         try:                                               # chart labels read on the deck's own colours
             from . import chartforms as _CF, component as _CO
@@ -5447,6 +5503,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             left = ctx.carry.get("rows") or (ctx.carry.get("table") or {}).get("rows") or []   # go to the notes
             NT.moved(s, ["; ".join(_txt(r.get("label")) if isinstance(r, dict) else ", ".join(map(str, r))
                                for r in left)])
+        if arch not in ("cover", "agenda", "end", "executive_summary") and str(s.get("section") or "").strip():
+            ctx.pages.append((n, str(s["section"])))        # page ranges for the agenda (chrome.py)
         if s.get("notes"):                                  # the one writer of a slide's notes: presenter prose only
             NT.write(sl, s["notes"], NOTES["words"])
         remarks += [f"slide {n}: {m}" for m in NT.qa_of(s)]   # the renderer's remarks: for the record, not the notes
@@ -5457,6 +5515,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             errors.append(f"slide {n}: rows carried to a continuation slide (content longer than one slide); "
                           f"{len(left)} rows left out because the slide count is fixed")
     errors += ctx.overflow
+    from .chrome import finish_agendas
+    finish_agendas(ctx)                                     # the agenda's "03 - 07" from the deck as built
     apply_rtl(prs)
     _reading_order(prs)
     try:                                                    # File > Info: the deck's title and the user, never

@@ -1395,6 +1395,10 @@ def _conflict_msgs(got: dict, n_slides: int) -> dict[int, list[str]]:
         if not isinstance(c, dict):
             continue
         ns = sorted({int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= n_slides})
+        raw = [re.sub(r"[\s*]", "", str(v)).lower() for v in c.get("values") or []]
+        if len(set(raw)) < 2 or re.search(r"\bno (?:conflict|disagreement|change needed)\b|\bconsistent\b",
+                                          str(c.get("fix", "")), re.I):
+            continue                                       # the model listed a figure that agrees with itself
         vals = ", ".join(map(str, c.get("values") or []))
         msg = (f"{c.get('quantity', 'a figure')} is given as {vals} across slides {', '.join(map(str, ns))}; use one "
                f"value and one precision everywhere: {c.get('fix', '')}")[:400]
@@ -1483,6 +1487,159 @@ def multiple_checks(slides) -> dict[int, list[str]]:
                     out.setdefault(n, []).append(
                         f"a multiple in the text does not hold: '{said.strip()[:120]}' - {base.strip()} x {mult}x is "
                         f"about {shown}, not {res.strip()}. Fix the figure so the multiple and the value agree")
+    return out
+
+
+_RNUM = r"(\d[\d,]*(?:\.\d+)?)\s?(B|bn|billion|M|m|million|K|k)?"
+_FACT_RANGE = re.compile(rf"([A-Za-z][A-Za-z /&'-]{{2,60}}?)\s+\$?\s?{_RNUM}\s*(?:to|-|\u2013|\u2014)\s*\$?\s?{_RNUM}"
+                         r"(?![\d.]*\s?(?:x|%|bp|times)\b)", re.I)
+_SLIDE_RANGE = re.compile(rf"\$\s?{_RNUM}\s*(?:to|-|\u2013|\u2014)\s*\$?\s?{_RNUM}\b(?!\s?(?:x|%))", re.I)
+_RANGE_STOP = {"the", "and", "of", "value", "values", "equity", "method", "methods", "valuation", "by", "for", "from",
+               "range", "between", "at", "is", "are", "give", "gives", "with", "on", "in", "a", "an", "to"}
+_RANGE_ALIAS = {"dcf": "discounted cash flow", "comps": "comparables", "trading multiples": "trading comparables"}
+_SCALE = {"b": 1e9, "bn": 1e9, "billion": 1e9, "m": 1e6, "million": 1e6, "k": 1e3}
+
+
+def _rwords(t: str) -> set[str]:
+    t = t.lower()
+    for a, b in _RANGE_ALIAS.items():
+        t = re.sub(rf"\b{a}\b", b, t)
+    return {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in re.findall(r"[a-z][a-z-]+", t)
+            if w not in _RANGE_STOP and len(w) > 2}
+
+
+def _fact_ranges(facts) -> list[tuple[str, set, float, float, str]]:
+    """Labelled money ranges in the facts: "trading comparables 1,050 to 1,240" under "($M)" ->
+    ('trading comparables', {...}, 1.05e9, 1.24e9, 'F8')."""
+    out = []
+    for f in facts or []:
+        text = str(f.get("text") or "") if isinstance(f, dict) else str(f)
+        head = text.split(":")[0] if text.count(":") > 1 else text.split(":")[0] if ":" in text[:120] else ""
+        hint = re.search(r"\$\s?(B|bn|billion|M|m|million|K)\b|(?:US)?\$\s?(?:in\s+)?(billion|million)s?", text)
+        hint_s = _SCALE.get(((hint.group(1) or hint.group(2)) if hint else "").lower(), None)
+        body = text[len(head) + 1:] if head and head != text else text
+        for seg in re.split(r"[;:]|(?<=\D)\.(?=\s)", body):
+            for m in _FACT_RANGE.finditer(seg):
+                if not ("$" in seg[m.start(2) - 3:m.start(2) + 1] or hint_s):
+                    continue
+                words = _rwords(m.group(1))
+                if not words or (not (m.group(3) or m.group(5)) and all(
+                        re.fullmatch(r"(19|20)\d\d", g) for g in (m.group(2), m.group(4)))):
+                    continue                                 # "2025 to 2026" is a span of years, not a range
+                u2 = (m.group(5) or m.group(3) or "").lower()
+                u1 = (m.group(3) or m.group(5) or "").lower()
+                lo = float(m.group(2).replace(",", "")) * _SCALE.get(u1, hint_s or 1)
+                hi = float(m.group(4).replace(",", "")) * _SCALE.get(u2, hint_s or 1)
+                out.append((m.group(1).strip(), words, lo, hi, (f.get("id") if isinstance(f, dict) else "") or ""))
+    return out
+
+
+def _shown_tol(num: str, unit: str | None) -> float:
+    dec = len((re.search(r"\.(\d+)", num) or [None, ""])[1])
+    return 0.5 * 10 ** -dec * _SCALE.get((unit or "").lower(), 1)
+
+
+def range_checks(slides, facts) -> dict[int, list[str]]:
+    """A money range shown under a method's name must be that method's range in the facts. The Meridian deck showed
+    '$1.2B to $1.4B' under discounted cash flow and under trading comparables, both copied from the precedent range
+    (the facts give 1,120 to 1,350 and 1,050 to 1,240). Checked to the precision shown."""
+    from engines.forge.render import normalize
+    known = _fact_ranges(facts)
+    out: dict[int, list[str]] = {}
+    if not known:
+        return out
+    for n, sl in enumerate(slides, 1):
+        if sl.get("fixed"):
+            continue
+        norm = normalize(sl)
+        texts = []
+        for p in norm.get("parts") or []:
+            if isinstance(p, dict) and p.get("type") in ("stats", "kpi_tiles", "benchmark_cards", "label_rows"):
+                for it in p.get("items") or p.get("rows") or []:
+                    if isinstance(it, dict):
+                        texts.append(" ".join(str(it.get(k) or "") for k in ("value", "label", "lead", "text", "name")
+                                              if isinstance(it.get(k), str)))
+            if isinstance(p, dict) and isinstance(p.get("rows"), list) and p.get("type") == "table":
+                texts += [" ; ".join(str(c.get("text", "") if isinstance(c, dict) else c) for c in r)
+                          for r in p["rows"] if isinstance(r, list)]
+        tab = norm.get("table")
+        if isinstance(tab, dict):
+            texts += [" ; ".join(str(c.get("text", "") if isinstance(c, dict) else c) for c in r)
+                      for r in tab.get("rows") or [] if isinstance(r, list)]
+        texts += [t for w, t in _strings(norm) if ".items[" not in w and ".rows[" not in w and not w.startswith("table")
+                  and not w.startswith("_")]
+        seen = set()
+        for t in texts:
+            t = re.sub(r"\*\*|\^\d+", "", t).lower()
+            for x, y in _RANGE_ALIAS.items():
+                t = re.sub(rf"\b{x}\b", y, t)
+            rngs = [m for m in _SLIDE_RANGE.finditer(t)]
+            if not rngs:
+                continue
+            labs = []                                        # (position, fact range) of every method named
+            for k in known:
+                pat = r"[\s-]+".join(re.escape(w) + r"[a-z]*" for w in re.findall(r"[a-z][a-z-]+", k[0].lower())
+                                      if w not in _RANGE_STOP)
+                labs += [((lm.start() + lm.end()) / 2, k) for lm in re.finditer(r"\b" + pat, t)] if pat else []
+            if not labs:
+                continue
+
+            def gap(pos, m):                                 # distance in the same clause, else none
+                lo, hi = sorted((int(pos), m.start() if pos < m.start() else m.end()))
+                return None if re.search(r";|\.\s|\n", t[lo:hi]) else abs(hi - lo)
+            for m in rngs:
+                near = [(g, k) for pos, k in labs if (g := gap(pos, m)) is not None]
+                if not near:
+                    continue
+                g, (label, words, lo, hi, fid) = min(near, key=lambda z: z[0])
+                if any(gap(pos, o) is not None and gap(pos, o) < g for pos, k in labs if k[0] == label
+                       for o in rngs if o is not m):
+                    continue                                 # the label sits closer to another range: that one is its
+                u1, u2 = m.group(2) or m.group(4), m.group(4) or m.group(2)
+                slo = float(m.group(1).replace(",", "")) * _SCALE.get((u1 or "").lower(), 1)
+                shi = float(m.group(3).replace(",", "")) * _SCALE.get((u2 or "").lower(), 1)
+                if abs(slo - lo) <= _shown_tol(m.group(1), u1) + 0.005 * lo and \
+                        abs(shi - hi) <= _shown_tol(m.group(3), u2) + 0.005 * hi:
+                    continue
+                key = (label.lower(), m.group(0))
+                if key in seen:
+                    continue
+                seen.add(key)
+                fmt = (lambda v: f"${v / 1e9:,.2f}B" if v >= 1e9 else f"${v / 1e6:,.0f}M")
+                out.setdefault(n, []).append(
+                    f"the range '{re.sub(r'(?<=\d)([bmk])\b', lambda z: z.group(1).upper(), m.group(0).strip())}' "
+                    f"is shown for {label.lower()}, but the facts give {label.lower()} "
+                    f"{fmt(lo)} to {fmt(hi)}{f' ({fid})' if fid else ''}. Show each method's own range; do not copy "
+                    "one method's figures onto another")
+    return out
+
+
+def tile_checks(slides) -> dict[int, list[str]]:
+    """Each tile in a row of figures carries its own number. The Meridian summary showed '$97M 2026 plan EBITDA' beside
+    '$97M 2026 EBITDA at the precedent median' (that tile should have been the value, about $1,106M): one figure twice
+    under two labels is either a wrong figure or a wasted tile."""
+    out: dict[int, list[str]] = {}
+    for n, sl in enumerate(slides, 1):
+        if sl.get("fixed"):
+            continue
+        groups = [p.get("items") for p in sl.get("parts") or [] if isinstance(p, dict)
+                  and p.get("type") in ("stats", "kpi_tiles", "benchmark_cards")]
+        groups += [sl.get("stats")] if isinstance(sl.get("stats"), list) else []
+        for items in groups:
+            seen: dict[str, str] = {}
+            for it in items or []:
+                if not isinstance(it, dict):
+                    continue
+                v = re.sub(r"[\s*,]", "", str(it.get("value") or "")).lower()
+                lab = str(it.get("label") or "").strip()
+                if not re.search(r"\d", v):
+                    continue
+                if v in seen and seen[v].lower() != lab.lower():
+                    out.setdefault(n, []).append(
+                        f"two tiles show the same figure {it.get('value')}: '{seen[v][:60]}' and '{lab[:60]}'. Each "
+                        "tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or "
+                        "replace the tile with a different fact")
+                seen.setdefault(v, lab)
     return out
 
 
@@ -2467,7 +2624,9 @@ supports it. Choose varied archetypes that prove each title.
         for x in plan:                           # writer-planned football field drew $900m-$900m bars and a hurdle
             if x.get("archetype") in VALUATION_ARCHETYPES:   # claim the model contradicts)
                 x["archetype"] = "argument_only"
-    plan, cut = fit_count(plan, narrative_n)
+    from engines.forge import chrome as CH            # section dividers (chrome.py): inside the asked slide count
+    div_k = CH.divider_count(plan) if not insert and CH.want_dividers(brief, slides_wanted, brand) else 0
+    plan, cut = fit_count(plan, narrative_n - div_k)
     if cut:
         story["cut_to_fit_count"] = cut
         (out / "storyline.json").write_text(json.dumps(story, indent=1))
@@ -2482,6 +2641,8 @@ supports it. Choose varied archetypes that prove each title.
                                                             **x.get("_viz", {})} for x in plan], indent=1))
         except Exception as _vx:  # noqa: BLE001 - the plan as the storyline made it
             swallowed(_vx, "forge.build.viz_assign")
+    if div_k:
+        plan = CH.add_dividers(plan, div_k)
     nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
 
     sizing_txt = ""
@@ -2613,6 +2774,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         for n, msgs in multiple_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        for n, msgs in range_checks(slides, facts).items():
+            fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
+        for n, msgs in tile_checks(slides).items():
+            fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         sized = SZ.slide_checks(slides, sizing_on, bands_on)    # bands that nest, sums that hold (P34 on the file)
         for n, msgs in sized.items():
             fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P34]")] + [f"[sizing] {m}" for m in msgs]

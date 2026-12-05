@@ -884,6 +884,12 @@ def render_kwargs(prof: dict | None) -> dict:
         out["brand"]["logo"] = None                       # the master carries its own logo; nothing is added on top
         out.update({"template": prof["template"], "strict": True, "house_rules": prof.get("rules_text") or ""})
         return out
+    for k in ("confidential", "draft", "tracker", "cover_style", "client", "advisor", "dividers"):
+        if prof.get(k) not in (None, ""):                    # deck chrome the profile sets (chrome.py)
+            out["brand"][k] = prof[k]
+    for k in ("client_logo", "advisor_logo"):
+        if prof.get(k) and Path(prof[k]).exists():
+            out["brand"][k] = prof[k]
     tpl = master_template(prof)
     if tpl:
         out["template"] = tpl

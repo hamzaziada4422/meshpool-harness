@@ -586,6 +586,31 @@ def _mentions(p, subj: list[str]) -> bool:
     return any(re.search(r"(?i)\b" + re.escape(n), hay) for n in subj)
 
 
+_FIRM_WORDS = {"inc", "corp", "corporation", "co", "company", "plc", "ltd", "limited", "llc", "group", "holdings", "sa",
+               "ag", "nv", "the"}
+
+
+def _namesake(text: str, names: list[str]) -> str | None:
+    """Another firm that shares the subject's first word: "Meridian Bank" or "Meridian Corporation (Nasdaq: MRBK)" on a
+    page found for "Meridian Asset Management". None when the page names the subject itself (in full or by its
+    initials) or names no such firm."""
+    full = [n.strip() for n in names or [] if len(re.findall(r"[A-Za-z]+", n or "")) >= 2]
+    for n in full:
+        words = [w for w in re.findall(r"[A-Za-z][\w&'-]*", n) if w.lower() not in _FIRM_WORDS]
+        if len(words) < 2:
+            continue
+        initials = "".join(w[0] for w in words).upper()
+        if re.search(r"(?i)\b" + r"\W+".join(map(re.escape, words[:2])), text) or \
+                (len(initials) >= 3 and re.search(rf"\b{initials}\b", text)):
+            continue                                    # the page names the subject: a namesake beside it is context
+        for m in re.finditer(rf"\b{re.escape(words[0])}\s+([A-Z][\w&'-]+)", text):
+            w = m.group(1)
+            if w.lower() != words[1].lower() and w.isalpha() and not w.isupper() and w.lower() not in _FIRM_WORDS \
+                    and w.lower() not in _ASK:
+                return f"{words[0]} {m.group(1)}"
+    return None
+
+
 def investigate(questions: list[dict | str], facts: list[dict], *, client=None, models: list[str] | None = None,
                 out_dir: str | None = None, rules: dict | None = None, task_id: str = "forge-research",
                 search_fn=None, fetch_fn=None, names: list[str] | None = None) -> dict:
@@ -690,6 +715,8 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
                 continue
             if q.get("_subject") and not _mentions(p, subj):   # about the subject, but the page is about
                 continue                                         # another company (a Microsoft call for Costco)
+            if _namesake(f"{text} {p.text}", names or []):     # same first word, another firm ("Meridian Bank"
+                continue                                         # for "Meridian Asset Management"): not the subject
             key = re.sub(r"\W+", "", text.lower())[:200]
             if key in known:
                 continue

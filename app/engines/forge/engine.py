@@ -1079,6 +1079,10 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     look, prof = brand_from(task, attached)
     from engines.forge import requested as RQ               # hex colours, fonts, footer text the request spells out
     look = RQ.merge(look, RQ.parse(task))                   # go into the build, and its QA loop checks them (P28)
+    from engines.forge.chrome import chrome_look                # draft tag, tracker tabs, cover style, dividers:
+    cl = chrome_look(task, options)                            # what the request or the options ask for
+    if cl:
+        look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
     iset = icon_set_for(task, options, look.get("theme"))
     if iset:                                                    # one icon set for the whole deck
         th = look.get("theme")

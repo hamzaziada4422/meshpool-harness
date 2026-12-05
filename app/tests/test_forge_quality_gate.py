@@ -309,3 +309,52 @@ def test_a_wrong_figure_keeps_the_deck_from_being_ready():
     assert not q2["ready"] and q2["slides"][1]["problems"] == ["a calculation on the page does not hold"]
     assert "slide 2" in q2["summary"]
     assert critics.gate_add_content(q, {1: ["[repeat] says it twice"]})["ready"]
+
+
+def test_a_method_range_copied_onto_another_method_fails():
+    from engines.forge.build import range_checks
+    facts = [{"id": "F8", "text": "F8: Valuation by method (equity value, $M): trading comparables 1,050 to 1,240; "
+                                  "precedent transactions 1,180 to 1,420; discounted cash flow 1,120 to 1,350."},
+             {"id": "F9", "text": "F9: EBITDA bridge 2025 to 2026: fees up, costs flat."}]
+    stats = {"type": "stats", "items": [{"value": "$1,180M to $1,420M", "label": "Precedent transactions"},
+                                        {"value": "$1.2B to $1.4B", "label": "Discounted cash flow"},
+                                        {"value": "$1.2B to $1.4B", "label": "Trading comparables give the lowest"}]}
+    bad = range_checks([{"title": "Methods", "parts": [stats]}], facts)
+    assert len(bad[1]) == 2 and "discounted cash flow $1.12B to $1.35B" in bad[1][0]
+    assert "trading comparables $1.05B to $1.24B" in bad[1][1]
+    stats["items"][1]["value"], stats["items"][2]["value"] = "$1.1B to $1.4B", "$1,050M to $1,240M"
+    assert range_checks([{"title": "Methods", "parts": [stats]}], facts) == {}
+
+
+def test_a_range_beside_another_methods_name_is_not_misread():
+    from engines.forge.build import range_checks
+    facts = [{"id": "F8", "text": "F8: Valuation by method ($M): precedent transactions 1,180 to 1,420; "
+                                  "discounted cash flow 1,120 to 1,350."}]
+    s = {"title": "Sell for $1.2B to $1.4B",
+         "footnotes": ["Price guide of $1.2B to $1.4B sits inside the discounted cash flow range of $1,120M to $1,350M.",
+                       "DCF gives $1.1B to $1.4B."]}
+    assert range_checks([s], facts) == {}
+    s["footnotes"].append("Precedent transactions: $1.1B to $1.3B.")
+    assert "precedent transactions $1.18B to $1.42B" in range_checks([s], facts)[1][0]
+
+
+def test_one_figure_on_two_tiles_fails():
+    from engines.forge.build import tile_checks
+    tiles = {"type": "stats", "items": [{"value": "$97M", "label": "2026 plan EBITDA"},
+                                        {"value": "11.4x", "label": "Precedent median multiple"},
+                                        {"value": "$97M", "label": "2026 EBITDA at the precedent median"}]}
+    assert "same figure $97M" in tile_checks([{"parts": [tiles]}])[1][0]
+    tiles["items"][2]["value"] = "$1,106M"
+    assert tile_checks([{"parts": [tiles]}]) == {}
+
+
+def test_a_consistency_item_that_agrees_with_itself_is_not_a_failure():
+    from engines.forge.build import _conflict_msgs
+    got = {"conflicts": [
+        {"quantity": "2025 EBITDA margin", "values": ["36%", "36%", "36%"], "slides": [2, 4, 12],
+         "fix": "All slides state 36%; no conflict."},
+        {"quantity": "2023 revenue", "values": ["$182M"], "slides": [4], "fix": "Only one value given; no conflict."},
+        {"quantity": "Price guide", "values": ["$1,180M to $1,420M", "$1.1B to $1.3B"], "slides": [2, 7],
+         "fix": "Use $1,180M to $1,420M."}]}
+    out = _conflict_msgs(got, 12)
+    assert list(out) == [7] and "Price guide" in out[7][0]
