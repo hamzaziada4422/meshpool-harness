@@ -580,3 +580,60 @@ def test_a_fact_with_a_declared_unit_matches_the_figure_in_another_scale():
         ["2025", "2026", "$82M", "-$6M"]
     s = {"archetype": "argument_only", "title": "Equity value of $1.05B to $1.24B", "title_prov": ["F8"]}
     assert number_checks([s], [{"id": "F8", "text": f}], load_rules()) == {}
+
+
+def test_two_periods_of_one_measure_and_a_flat_series_are_sent_back():
+    grid = {"archetype": "grid", "title": "t", "parts": [
+        {"type": "chart", "chart": {"kind": "column", "categories": ["2021", "2025"],
+                                    "series": [{"name": "Fee rate", "values": [38, 36]}], "unit": "bp"}},
+        {"type": "chart", "chart": {"kind": "combo", "categories": ["2023", "2024", "2025"],
+                                    "series": [{"name": "EBITDA", "values": [56, 66, 82]},
+                                               {"name": "Median multiple", "values": [11.4, 11.4, 11.4]}]}}]}
+    msgs = chart_checks([grid])[1]
+    assert any("only two periods" in m for m in msgs)
+    assert any("Median multiple" in m and "flat line" in m for m in msgs)
+    peers = {"archetype": "grid", "title": "t", "parts": [{"type": "chart", "chart": {
+        "kind": "bar", "categories": ["MAM", "Peer median"], "series": [{"name": "C/I", "values": [64, 59]}]}}]}
+    assert chart_checks([peers]) == {}
+
+
+def test_render_draws_a_two_period_chart_as_a_stat_and_drops_a_flat_series():
+    from engines.forge.render import normalize
+    s = {"archetype": "grid", "title": "t", "parts": [
+        {"type": "chart", "heading": "Fee rate on AUM", "chart": {
+            "kind": "column", "categories": ["2021", "2025"], "series": [{"name": "Fee rate", "values": [38, 36]}],
+            "unit": "bp", "decimals": 0, "target": 33, "target_label": "Peer median 33bp", "prov": ["F5"]}},
+        {"type": "chart", "chart": {"kind": "combo", "categories": ["2023", "2024", "2025"], "series": [
+            {"name": "EBITDA", "values": [56, 66, 82]}, {"name": "x", "values": [11.4, 11.4, 11.4], "kind": "line"}]}}]}
+    o = normalize(s)
+    st = o["parts"][0]
+    assert st["type"] == "stats" and st["heading"] == "Fee rate on AUM"
+    assert [i["value"] for i in st["items"]] == ["36bp", "33bp"]
+    assert st["items"][0]["delta"] == "−2bp from 38bp in 2021" and st["items"][1]["label"] == "Peer median"
+    assert [x["name"] for x in o["parts"][1]["chart"]["series"]] == ["EBITDA"]
+    assert o["parts"][1]["chart"]["kind"] == "column"
+    assert s["parts"][0]["type"] == "chart"                       # the writer's slide is not changed
+
+
+def test_a_range_in_two_units_is_written_in_one():
+    from engines.forge.render import uncurrency
+    assert uncurrency("Sell MAM for $1,106M to $1.3B") == "Sell MAM for $1.1B to $1.3B"
+    assert uncurrency("$950M to $1.2B") == "$0.95B to $1.2B"
+    assert uncurrency("$40M to $60M") == "$40M to $60M"
+
+
+def test_a_year_as_a_big_number_is_sent_back():
+    s = {"archetype": "grid", "title": "t", "parts": [{"type": "stats", "items": [
+        {"value": "$41M", "label": "EBITDA cut"}, {"value": "2027", "label": "Two renewals fall due"}]}]}
+    msgs = chart_checks([s])[1]
+    assert any("'2027' is a date" in m for m in msgs) and not any("$41M" in m for m in msgs)
+
+
+def test_a_short_label_loses_its_full_stop_and_a_heat_grid_stays_a_table():
+    from engines.forge.render import normalize, _table_as_chart
+    s = {"archetype": "grid", "title": "t", "parts": [{"type": "harvey", "criteria": ["a"], "rows": [
+        {"label": "Take-private at $14.20 a share.", "scores": [4]}, {"label": "Acme Inc.", "scores": [1]}]}]}
+    assert [r["label"] for r in normalize(s)["parts"][0]["rows"]] == ["Take-private at $14.20 a share", "Acme Inc."]
+    t = {"columns": ["Exit", "IRR at 5.0x", "IRR at 6.0x"], "rows": [["7.5x", "15%", "11%"], ["9.5x", "25%", "21%"]]}
+    assert _table_as_chart(t) is not None
+    assert _table_as_chart(dict(t, heat_grid={"center": "19%"})) is None

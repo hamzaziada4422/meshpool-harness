@@ -1475,6 +1475,8 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         colors[j] = SLICE[k_ % len(SLICE)]
     if isinstance(c.get("_colors"), list) and len(c["_colors"]) >= len(cats):   # a layout's own legend swatches
         colors = {j: c["_colors"][j] for j in range(len(cats))}
+    centre = R._txt(c.get("center") or "").strip() if kind == "doughnut" else ""
+    said = next((j for j in range(len(cats)) if centre and centre == f"{vals[j] / tot * 100:.0f}%"), None)
     for j in range(len(cats)):
         pt = ser.points[j]
         pt.format.fill.solid()
@@ -1483,7 +1485,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         pt.format.line.width = Pt(1.5)
         share = vals[j] / tot
         text = f"{share * 100:.0f}%"
-        if share < 0.035:
+        if share < 0.035 or j == said:                    # the centre already names this slice's share
             _delete_label(pt)
             continue
         inside = TC.BACKGROUND_1 if colors[j] in DARK else TC.TEXT_1
@@ -1493,8 +1495,11 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         cx, cy = gx + d / 2, y + d / 2
         r_in = d / 2 * (hole or 65) / 100
         tb = R._box(sl, cx - r_in * 0.9, cy - r_in * 0.6, r_in * 1.8, r_in * 1.2, "ov_DonutCentre", MSO_ANCHOR.MIDDLE)
-        R._write(tb, [{"text": R._txt(c["center"]), "size": lsize, "bold": True, "numbers": False,
-                       "align": PP_ALIGN.CENTER}], ctx, n)
+        paras = [{"text": R._txt(c["center"]), "size": lsize + (6 if said is not None else 0), "bold": True,
+                  "numbers": False, "align": PP_ALIGN.CENTER}]
+        if said is not None:                              # "52%" alone in the hole: say what it is a share of
+            paras.append({"text": cats[said], "size": max(10, lsize - 1), "numbers": False, "align": PP_ALIGN.CENTER})
+        R._write(tb, paras, ctx, n)
     R._alt(gf, c.get("alt") or f"{kind} chart: " + "; ".join(f"{cv} {v / tot * 100:.0f}%" for cv, v in zip(cats, vals)))
     return gf
 

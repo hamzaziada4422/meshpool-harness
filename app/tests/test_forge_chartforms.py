@@ -315,3 +315,19 @@ def test_a_mekko_name_in_a_narrow_column_never_drops_under_10pt(tmp_path):
     sizes = [run.font.size.pt for sh in prs.slides[0].shapes if sh.name.startswith("ov_Mekko") and sh.has_text_frame
              for p in sh.text_frame.paragraphs for run in p.runs if run.font.size]
     assert sizes and min(sizes) >= 10, sizes
+
+
+def test_a_doughnut_centre_that_repeats_a_slice_names_it_once(tmp_path):
+    s = {"archetype": "grid", "id": "s", "node": "1", "title": "Contract logistics is 52% of revenue",
+         "layout": "full", "parts": [{"type": "chart", "heading": "Revenue mix 2025", "chart": {
+             "kind": "doughnut", "categories": ["Contract logistics", "Freight forwarding", "Last-mile", "Other"],
+             "series": [{"name": "Share", "values": [52, 28, 14, 6]}], "unit": "%", "center": "52%",
+             "highlight_categories": ["Contract logistics"], "prov": ["F1"]}}], "source": "Source: board paper"}
+    r, prs, _ = _render([s], tmp_path)
+    sl = prs.slides[0]
+    centre = next(sh for sh in sl.shapes if sh.name == "ov_DonutCentre")
+    assert centre.text_frame.text.split("\n") == ["52%", "Contract logistics"]
+    g = next(sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart)
+    labels = [p.data_label.text_frame.text if p.data_label.has_text_frame else ""
+              for p in g.chart.plots[0].series[0].points]
+    assert "52%" not in labels and "28%" in labels

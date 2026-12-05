@@ -13,6 +13,7 @@ Theme colours and theme fonts only; native charts and tables. Writes <out>.pptx 
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import math
@@ -2358,10 +2359,32 @@ _DUP_CUR = re.compile(r"([$€£])\1+")
 _MM_UNIT = re.compile(r"([$€£]\s?\d[\d,]*(?:\.\d+)?)\s?MM\b")
 
 
+_MIXED_RANGE = re.compile(r"([$€£])(\d[\d,]*(?:\.\d+)?)\s?([MB])\b(\s*(?:to|-|–)\s*)([$€£]?)(\d[\d,]*(?:\.\d+)?)\s?([MB])\b")
+
+
+def _one_scale(m) -> str:
+    """"$1,106M to $1.3B" reads "$1.1B to $1.3B": a range is written in one unit, the larger one, with the decimals
+    the other end already shows (more only where fewer would move the figure by over 3%)."""
+    cur, a, ua, sep, cur2, b, ub = m.groups()
+    if ua == ub:
+        return m.group(0)
+    lo, hi = (a, b) if ua == "M" else (b, a)
+    x = float(lo.replace(",", "")) / 1000
+    d = len(hi.split(".")[1]) if "." in hi else 1
+    while d < 3 and x and abs(round(x, d) - x) / x > 0.03:
+        d += 1
+    conv = f"{x:.{d}f}"
+    a2, b2 = (conv, b) if ua == "M" else (a, conv)
+    return f"{cur}{a2}B{sep}{cur2}{b2}B"
+
+
 def uncurrency(v):
     """Currency written twice by a writer, deep: "$$88MM" reads "$88M". A doubled sign and the banker's "MM"
-    (millions) are model habits that no reader expects on a client page."""
+    (millions) are model habits that no reader expects on a client page. A range in two units ("$1,106M to $1.3B")
+    is written in one."""
     if isinstance(v, str):
+        if _MIXED_RANGE.search(v):
+            v = _MIXED_RANGE.sub(_one_scale, v)
         if "$$" not in v and "€€" not in v and "££" not in v and "MM" not in v:
             return v
         return _MM_UNIT.sub(r"\1M", _DUP_CUR.sub(r"\1", v))
@@ -2370,6 +2393,84 @@ def uncurrency(v):
     if isinstance(v, dict):
         return {k: (x if k in ("prov", "notes", "calcs") else uncurrency(x)) for k, x in v.items()}
     return v
+
+
+_PERIOD = re.compile(r"(?:FY)?\s*(?:19|20)\d\d\s*[A-Za-z ]{0,6}")
+
+
+def _fig(v, unit: str, decimals) -> str:
+    d = decimals if isinstance(decimals, int) else (0 if float(v).is_integer() else 1)
+    x = f"{abs(float(v)):,.{d}f}"
+    sign = "−" if float(v) < 0 else ""
+    u = str(unit or "").strip()
+    if u.startswith(("$", "€", "£")):
+        return f"{sign}{u[0]}{x}{u[1:]}"
+    return f"{sign}{x}{u}" if u in ("%", "bp", "x", "pp") else f"{sign}{x} {u}".strip()
+
+
+def _thin_charts(s: dict) -> None:
+    """Charts that carry no information are not drawn as charts. A series that is the same in every period (a
+    multiple repeated over each bar) is dropped; one measure for only two periods that barely moved (two bars: 38bp,
+    36bp) becomes a stat with its change and the comparator, which says the same thing without a useless picture."""
+    for p in s.get("parts") or []:
+        c = p.get("chart") if isinstance(p, dict) else None
+        if not isinstance(c, dict) or not isinstance(c.get("series"), list):
+            continue
+        ser = [x for x in c["series"] if isinstance(x, dict)]
+        flat = [x for x in ser if len(ser) > 1 and len(x.get("values") or []) >= 3
+                and all(isinstance(v, (int, float)) for v in x["values"]) and len(set(x["values"])) == 1]
+        if flat and len(flat) < len(ser):
+            c["series"] = [x for x in ser if x not in flat]
+            ser = c["series"]
+            if c.get("kind") == "combo" and len(ser) == 1:
+                c["kind"] = "column"
+        cats = [str(x) for x in c.get("categories") or []]
+        vals = (ser[0].get("values") or []) if len(ser) == 1 else []
+        if len(cats) == 2 and len(vals) == 2 and all(isinstance(v, (int, float)) for v in vals) \
+                and all(_PERIOD.fullmatch(x.strip()) for x in cats) and c.get("kind") not in ("waterfall", "range") \
+                and not c.get("cagr") and abs(vals[1] - vals[0]) < 0.2 * max(abs(vals[0]), abs(vals[1]), 1e-9):
+            # two near-equal bars (38bp, 36bp) say nothing; 410 to 1,260 with its growth arrow still does
+            unit, dec = c.get("unit") or ser[0].get("unit") or "", c.get("decimals")
+            name = str(ser[0].get("name") or p.get("heading") or "").strip()
+            diff = vals[1] - vals[0]
+            items = [{"value": _fig(vals[1], unit, dec), "label": f"{name}, {cats[1]}".strip(", "),
+                      "delta": f"{'+' if diff >= 0 else ''}{_fig(diff, unit, dec)} from {_fig(vals[0], unit, dec)} "
+                               f"in {cats[0]}", "prov": c.get("prov")}]
+            if isinstance(c.get("target"), (int, float)):
+                items.append({"value": _fig(c["target"], unit, dec),
+                              "label": re.sub(r"\s*[-−]?\d[\d.,]*\s*(?:bp|%|x|pp)?\s*$", "",
+                                              str(c.get("target_label") or "Comparator")).strip() or "Comparator",
+                              "prov": c.get("prov")})
+            head = p.get("heading") or c.get("heading") or ""
+            p.clear()
+            p.update({"type": "stats", "heading": head, "items": items})
+
+
+_LABEL_KEYS = ("label", "action", "lead", "name", "option", "step", "risk", "heading")
+
+
+def _label_stops(s: dict) -> None:
+    """A label is a name, not a sentence: "Take-private at $14.20 a share." loses its full stop. Only short labels
+    (12 words or fewer) with no sentence inside them; prose fields keep their punctuation."""
+    def fix(t):
+        if isinstance(t, str) and t.rstrip().endswith(".") and not t.rstrip().endswith("..") \
+                and len(t.split()) <= 12 and not re.search(r"[.!?]\s+\S", t.rstrip()[:-1]) \
+                and not re.search(r"\b(?:etc|Inc|Ltd|Co|Corp|No|vs)\.$", t.rstrip()):
+            return t.rstrip()[:-1]
+        return t
+
+    def walk(v, depth=0):
+        if depth > 4:
+            return v
+        if isinstance(v, list):
+            return [walk(x, depth + 1) for x in v]
+        if isinstance(v, dict):
+            return {k: (fix(x) if k in _LABEL_KEYS else walk(x, depth + 1) if isinstance(x, (list, dict)) else x)
+                    for k, x in v.items()}
+        return v
+    for k in ("rows", "steps", "parts", "options", "risks", "items", "blocks"):
+        if isinstance(s.get(k), list):
+            s[k] = walk(s[k])
 
 
 def _top_stats(s: dict) -> None:
@@ -2985,8 +3086,15 @@ def normalize(s: dict) -> dict:
                           for f in s["footnotes"]]
     if gaps:
         NT.qa(s, "Not available in the sources, left out of the text: " + "; ".join(g for g in gaps if g))
+    if s.get("archetype") == "grid" and isinstance(s.get("parts"), list):
+        s["parts"] = copy.deepcopy(s["parts"])            # normalize works on a copy: the writer's slide is kept
+        _thin_charts(s)
     if "stats" in s:
+        for k in ("parts", "metrics"):                     # appended to here: on a copy, never the writer's list
+            if isinstance(s.get(k), list):
+                s[k] = copy.deepcopy(s[k])
         _top_stats(s)                                      # no archetype draws a top-level "stats": it vanished
+    _label_stops(s)                                        # "Pass." as a row label reads as a sentence fragment
     if s.get("archetype") == "grid" and isinstance(s.get("parts"), list):
         _grid_strays(s)                                    # a grid draws only its parts: the rest would vanish
     for k in ("title", "title_right"):                       # no "…" continuation: reviewers read it as cut off
@@ -4092,6 +4200,8 @@ _NUMCELL = re.compile(r"^\s*([+\-−]?)\s*([$€£]?)\s*(\d[\d,]*(?:\.\d+)?)\s*(
 def _table_as_chart(t: dict):
     """A small table whose value columns are numbers in one unit -> clustered bar/column chart data (or None)."""
     rows = t.get("rows") or []
+    if t.get("heat_grid") or t.get("heat"):            # a sensitivity grid is read cell by cell: it stays a table
+        return None
     if t.get("total_row") and rows:                    # a total is not a category: it would dwarf the bars
         rows = rows[:-1]
     cols = t.get("columns") or []

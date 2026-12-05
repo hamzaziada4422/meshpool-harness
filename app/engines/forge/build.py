@@ -1241,7 +1241,17 @@ def chart_checks(slides) -> dict[int, list[str]]:
     """Pre-render chart sanity: one measure in one unit per chart, enough points for the chart kind."""
     out: dict[int, list[str]] = {}
     for n, s in enumerate(slides, 1):
-        charts = [c for c in ([s.get("chart")] + list(s.get("charts") or [])) if isinstance(c, dict)]
+        charts = [c for c in ([s.get("chart")] + list(s.get("charts") or [])
+                              + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)])
+                  if isinstance(c, dict)]
+        tiles = [it for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") == "stats"
+                 for it in p.get("items") or []] + list(s.get("metrics") or [])
+        for it in tiles:
+            v = str(it.get("value") if isinstance(it, dict) else it or "").strip()
+            if re.fullmatch(r"(?:FY|Q[1-4]\s*)?(?:19|20)\d\d", v):
+                out.setdefault(n, []).append(
+                    f"big number '{v}' is a date, not a figure: a year in a stat tile reads as a quantity. Put the "
+                    "amount it refers to in the tile (and the year in its label), or move the date to the text")
         for c in charts:
             cats = [str(x) for x in c.get("categories") or []]
             series = [se for se in c.get("series") or [] if isinstance(se, dict)]
@@ -1260,6 +1270,21 @@ def chart_checks(slides) -> dict[int, list[str]]:
                                              "sorted, with the key part highlighted")
             if len(series) == 1 and len(cats) < 2 and kind != "waterfall":
                 out.setdefault(n, []).append("chart with a single bar shows nothing; use kpi_tiles or add comparators")
+            periods = [bool(re.fullmatch(r"(?:FY)?\s*(?:19|20)\d\d\s*[A-Za-z ]{0,6}", cat.strip())) for cat in cats]
+            two = [v for v in (series[0].get("values") or []) if isinstance(v, (int, float))] if series else []
+            if len(series) == 1 and len(cats) == 2 and all(periods) and kind not in ("waterfall", "range") \
+                    and not c.get("cagr") and len(two) == 2 and abs(two[1] - two[0]) < 0.2 * max(map(abs, two)):
+                out.setdefault(n, []).append(
+                    f"chart plots one measure for only two periods ({cats[0]}, {cats[1]}) that barely differ: two "
+                    "near-equal bars say no more "
+                    "than the sentence beside them. Chart a series the facts give for 3 or more periods, or a "
+                    "comparison across peers or segments; else give the two figures as a stat with the change")
+            for se in series:
+                v = [x for x in se.get("values") or [] if isinstance(x, (int, float))]
+                if len(series) > 1 and len(v) >= 3 and len(set(v)) == 1:
+                    out.setdefault(n, []).append(
+                        f"series '{se.get('name') or ''}' is {v[0]:g} in every period: a flat line carries no "
+                        "information; drop it from the chart and state the figure in the text or a label")
             if kind == "range" or s.get("archetype") == "football_field":
                 kind = "range"
                 if len(cats) < 2:
