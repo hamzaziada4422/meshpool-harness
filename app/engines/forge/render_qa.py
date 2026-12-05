@@ -21,6 +21,9 @@ shape names, so a new exhibit is covered without being listed.
 """
 from __future__ import annotations
 
+import collections
+import hashlib
+
 SCALE = 2.0              # pixels per point: 1920 px across a 13.33 in slide
 INK_MIN = 0.06           # share of a text rectangle that must hold foreign ink to count (a rule across it counts whole)
 INK_DIST = 60            # sum of |dR|+|dG|+|dB| that makes a pixel differ from the flat colour under the text
@@ -57,6 +60,25 @@ def label_key(text: str) -> str:
     """A label's identity for matching the drawn text with the shape that holds it: no spaces or signs, 8 characters."""
     import re
     return re.sub(r"[\s\u2212\u2013\u2014+\-]+", "", text or "")[:8]
+
+
+_PAGES_KEEP = 64
+_PAGES: dict = collections.OrderedDict()
+PAGES_ANALYSED = [0]                # how many pages were really measured in this process (the tests count it)
+
+
+def _page_key(full, bare, spans, pics, lines, frames, k_in, skip_text, masked_labels) -> str:
+    """Everything the measuring of one page reads: the picture with and without its text, the text spans, the pictures
+    and lines, the frames, the scale and the words to skip. A page with the same key gives the same findings, so in a
+    repair round the pages that did not change are not measured again."""
+    h = hashlib.sha256()
+    for arr in (full, bare):
+        h.update(repr(arr.shape).encode())
+        h.update(arr.tobytes())
+    h.update(repr((spans, pics, lines, frames, k_in, skip_text,
+                   None if masked_labels is None else sorted(masked_labels), SCALE, INK_MIN, INK_DIST,
+                   CONTRAST_MIN, EDGE_PX)).encode())
+    return h.hexdigest()
 
 
 def _spans(page, h_pt):
@@ -122,6 +144,17 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             bare = page.render(scale=SCALE, rev_byteorder=True).to_numpy()[..., :3]
             page.close()
             H, W = bare.shape[:2]
+            pkey = _page_key(full, bare, spans, pics, lines, (frames[pi] if frames and pi < len(frames) else []) or [],
+                            k_in, skip_text, masked_labels)
+            kept = _PAGES.get(pkey)
+            if kept is not None:                                # this page looked exactly like this before: same findings
+                _PAGES.move_to_end(pkey)
+                for check, count, tail, boxes in kept:
+                    out.append({"slide": n, "check": check, "count": count, "message": f"Slide {n}: " + tail,
+                                "boxes": list(boxes)})
+                continue
+            PAGES_ANALYSED[0] += 1
+            first = len(out)
             fr = (frames[pi] if frames and pi < len(frames) else []) or []
             ink, faint, clip, coll = [], [], [], []
             boxes_in = []
@@ -216,6 +249,10 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                     out.append({"slide": n, "check": check, "count": len(items),
                                 "message": f"Slide {n}: " + msg.format("; ".join(items[:3])) + ".",
                                 "boxes": boxes_in[:6]})
+            _PAGES[pkey] = [(f["check"], f["count"], f["message"].split(": ", 1)[1], tuple(f["boxes"]))
+                           for f in out[first:]]
+            while len(_PAGES) > _PAGES_KEEP:
+                _PAGES.popitem(last=False)
     finally:
         doc.close()
     return out

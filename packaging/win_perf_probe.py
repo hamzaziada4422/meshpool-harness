@@ -2,6 +2,7 @@
 ThinkPad: 4 cores, antivirus on). Runs from a source checkout and also on Linux and macOS.
 
     python packaging/win_perf_probe.py [--out win_perf_results.json] [--repeat 3] [--port-base 9460] [--skip a,b]
+                                  [--profile deck]
 
 Needs: the app's own requirements (packaging/requirements-cli.txt; psutil is in it), LibreOffice (MH_SOFFICE, plus
 MH_ALLOW_SYSTEM_SOFFICE=1 outside a packaged app), optionally rapidocr + onnxruntime for the OCR step. It sets
@@ -392,6 +393,50 @@ def pngs_summary(files) -> list:
             for i, p in files]
 
 
+class DeckProfile:
+    """Optional cProfile of the deck step (--profile deck). Every probe step runs in its own thread, so each step
+    gets its own profile, started and stopped inside that thread; the profiles are added together at the end."""
+
+    def __init__(self, on: bool):
+        self.on = on
+        self.profiles: list = []
+
+    def wrap(self, fn):
+        if not self.on:
+            return fn
+        import cProfile
+
+        def go():
+            pr = cProfile.Profile()
+            self.profiles.append(pr)
+            pr.enable()
+            try:
+                return fn()
+            finally:
+                pr.disable()
+        return go
+
+    def top(self, n: int = 40) -> list:
+        """The n functions with the most cumulative time: where the time of the whole deck step goes."""
+        if not self.on or not self.profiles:
+            return []
+        import pstats
+        stats = pstats.Stats(*self.profiles)
+        rows = []
+        for (fn, line, name), (cc, nc, tt, ct, _callers) in stats.stats.items():
+            f = fn.replace("\\", "/")
+            if "/site-packages/" in f:
+                f = f.split("/site-packages/", 1)[1]
+            elif "/app/" in f:
+                f = f.rsplit("/app/", 1)[1]
+            else:
+                f = "/".join(f.split("/")[-2:])
+            rows.append({"function": f"{f}:{line}({name})", "calls": nc, "total_s": round(tt, 3),
+                         "cumulative_s": round(ct, 3)})
+        rows.sort(key=lambda r: -r["cumulative_s"])
+        return rows[:n]
+
+
 def worker_deck() -> dict:
     """Build, check and draw a 10-slide deck the way the agent's tools do, counting LibreOffice starts per step."""
     count_office_starts()
@@ -404,10 +449,11 @@ def worker_deck() -> dict:
     info = {"soffice": office_exe(), "resident_enabled": lo_session.enabled(), "slides_planned": len(slides)}
     st = Steps()
     box: dict = {}
+    prof = DeckProfile("deck" in {x.strip() for x in os.environ.get("PROBE_PROFILE", "").split(",")})
 
     def counted(name, fn, limit):
         before = len(STARTS)
-        rec = st.run(name, fn, limit)
+        rec = st.run(name, prof.wrap(fn), limit)
         rec["office_starts"] = len(STARTS) - before
         return rec
 
@@ -443,6 +489,8 @@ def worker_deck() -> dict:
     for k in range(1, int(os.environ.get("PROBE_DECK_ROUNDS", "5")) + 1):
         counted(f"round_{k}_revise_check_pictures", one_round(k), 400)
     info["office_starts_total"] = len(STARTS)
+    if prof.on:
+        info["profile_top40"] = prof.top(40)
     info["resident_session"] = lo_session.stats()
     info["steps"] = st.done
     info["pngs"] = box.get("pngs")
@@ -781,6 +829,11 @@ def table(res: dict) -> str:
                 L.append(f"    {s['step']:<28} {s['s']:>7} s  starts {s.get('office_starts')}  {tag}")
             if r.get("error"):
                 L.append(f"    ERROR {r['error']}")
+            if r.get("profile_top40"):
+                L.append("    top 40 functions by cumulative time (cProfile of build, check, pictures and the rounds):")
+                L.append(f"    {'cum s':>8} {'self s':>8} {'calls':>8}  function")
+                for pr_ in r["profile_top40"]:
+                    L.append(f"    {pr_['cumulative_s']:8.2f} {pr_['total_s']:8.2f} {pr_['calls']:8d}  {pr_['function']}")
         L.append(f"outputs compared: {dk['compare']}")
     oc = res.get("ocr")
     if oc:
@@ -804,11 +857,15 @@ def main(argv=None) -> int:
     ap.add_argument("--skip", default="", help="comma list of: env, imports, server, lo, deck, ocr")
     ap.add_argument("--deck-rounds", type=int, default=5, help="revise, check and draw rounds after the first build "
                     "(the real build runs up to about 3 repair and 3 review rounds, and the chat draws previews)")
+    ap.add_argument("--profile", default="", help="comma list of steps to run under cProfile: deck (the top 40 "
+                    "functions by cumulative time go into the JSON and the table)")
     ap.add_argument("--worker", default="")
     a = ap.parse_args(argv)
     if a.worker:
         return worker_main(a.worker)
     os.environ["PROBE_DECK_ROUNDS"] = str(a.deck_rounds)
+    if a.profile:
+        os.environ["PROBE_PROFILE"] = a.profile
     skip = {s.strip() for s in a.skip.split(",") if s.strip()}
     home = Path(tempfile.mkdtemp(prefix="wpp-home-"))
     res: dict = {"started": time.strftime("%Y-%m-%d %H:%M:%S"), "repeat": a.repeat}
