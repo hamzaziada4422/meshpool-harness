@@ -181,3 +181,81 @@ def test_a_revise_round_gives_the_same_report_and_pictures_with_less_work(tmp_pa
     fresh_txt, fresh_png = round_(1, "fresh")
     assert kept_txt == fresh_txt
     assert kept_png == fresh_png
+
+
+# ------------------------------------------------------------------ text widths, shape geometry, measure
+def _deck6(tmp_path):
+    from engines.forge.render import render
+    fx = ROOT / "tests" / "fixtures" / "daniel019" / "slides.json"
+    slides = json.loads(fx.read_text(encoding="utf-8"))[:6]
+    deck = tmp_path / "deck.pptx"
+    render(slides, str(deck))
+    return deck
+
+
+def test_text_widths_and_line_counts_are_remembered_and_equal_a_fresh_measure():
+    text = "Revenue grows twelve percent a year while the margin holds steady"
+    path = C.font_file("Calibri", False, False, ())[0]
+    first = C.text_width_in(text, 13.0, path)
+    hits = C.text_width_in.cache_info().hits
+    for _ in range(5):
+        assert C.text_width_in(text, 13.0, path) == first
+    assert C.text_width_in.cache_info().hits == hits + 5
+    assert first == C.text_width_in.__wrapped__(text, 13.0, path)
+    n = C.wrap_lines(text, 2.0, 13.0, path, 0.97)
+    hits = C.wrap_lines.cache_info().hits
+    assert C.wrap_lines(text, 2.0, 13.0, path, 0.97) == n == C.wrap_lines.__wrapped__(text, 2.0, 13.0, path, 0.97)
+    assert C.wrap_lines.cache_info().hits == hits + 1
+
+
+def test_the_font_file_size_and_text_are_all_part_of_the_remembered_width():
+    text = "Quarterly revenue and margin"
+    reg = C.font_file("Calibri", False, False, ())[0]
+    bold = C.font_file("Calibri", True, False, ())[0]
+    assert reg != bold
+    assert C.text_width_in(text, 12.0, reg) == C.text_width_in.__wrapped__(text, 12.0, reg)
+    assert C.text_width_in(text, 12.0, bold) == C.text_width_in.__wrapped__(text, 12.0, bold)
+    assert C.text_width_in(text, 12.0, bold) > C.text_width_in(text, 12.0, reg)
+    assert C.text_width_in(text, 24.0, reg) > C.text_width_in(text, 12.0, reg)
+    assert C.text_width_in(text + " now", 12.0, reg) > C.text_width_in(text, 12.0, reg)
+    assert C.text_width_in(text, 12.0, None) == len(text) * 12.0 * 0.5 / 72     # no font file: the plain estimate
+
+
+def test_the_visual_check_reads_each_shape_once_and_gives_the_same_findings(tmp_path, monkeypatch):
+    from engines.forge import visual_check as VC
+    deck = _deck6(tmp_path)
+    reads: dict = {}
+    real = VC._rect_raw
+
+    def counted(sh):
+        reads[sh._element] = reads.get(sh._element, 0) + 1
+        return real(sh)
+
+    monkeypatch.setattr(VC, "_rect_raw", counted)
+    kept = VC.check(str(deck), {})
+    assert reads and max(reads.values()) == 1                       # one geometry read per shape in a whole check
+    reads.clear()
+    fresh = VC._check(str(deck), {})                                 # outside a check nothing is kept
+    assert max(reads.values()) > 1
+    assert kept == fresh
+    assert VC._MEMO.get() is None                                    # and nothing is kept after a check
+
+
+def test_the_same_file_is_measured_once_and_each_caller_gets_its_own_copy(tmp_path):
+    from engines.forge import measure_pptx as MP
+    deck = _deck6(tmp_path)
+    a = MP.measure(str(deck))
+    runs = MP.MEASURE_RUNS[0]
+    b = MP.measure(str(deck))
+    assert MP.MEASURE_RUNS[0] == runs and a == b
+    b["slides"][0]["density"] = "changed"                            # the validator adds keys to what it is given
+    b["summary"].clear()
+    c = MP.measure(str(deck))
+    assert MP.MEASURE_RUNS[0] == runs and c == a and "density" not in c["slides"][0]
+    other = tmp_path / "other.pptx"
+    other.write_bytes(deck.read_bytes() + b"\0")                     # a different file is measured again
+    try:
+        MP.measure(str(other))
+    except Exception:  # noqa: BLE001 - a trailing byte may make the zip unreadable; it was still measured, not reused
+        pass
+    assert MP.MEASURE_RUNS[0] == runs + 1

@@ -49,6 +49,8 @@ named in _PILL_PARTS: their own clearance is P31's. A panel, band, card or icon 
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import re
 from pathlib import Path
 
@@ -78,7 +80,63 @@ NAMES = {
 RULES = list(NAMES)
 
 
+# One check reads each shape's geometry, text lines and extent once and reuses them: the same shape is asked for by
+# P31, P33 and P37 (and its text is laid out for each of them). The memo lives only inside a check, so it never
+# outlives the file it was read from; the shape elements are kept in it, so an element is never mistaken for another.
+_MEMO: contextvars.ContextVar = contextvars.ContextVar("visual_check_memo", default=None)
+MEMO_MISSES: dict = {"rect": 0, "extent": 0, "text_lines": 0, "shapes": 0}    # counted for the speed test
+
+
+@contextlib.contextmanager
+def _memo_scope():
+    if _MEMO.get() is not None:
+        yield
+        return
+    tok = _MEMO.set({})
+    try:
+        yield
+    finally:
+        _MEMO.reset(tok)
+
+
+def _shapes(sl) -> list:
+    """The shapes of a slide as one list, built once per check (python-pptx builds a new proxy per shape per pass)."""
+    m = _MEMO.get()
+    if m is None:
+        return list(sl.shapes)
+    k = ("s", sl._element)
+    got = m.get(k)
+    if got is None:
+        MEMO_MISSES["shapes"] += 1
+        got = m[k] = list(sl.shapes)
+    return got
+
+
+def _nm(sh):
+    """A shape's name (the same value as sh.name), read from the XML once per check."""
+    m = _MEMO.get()
+    if m is None:
+        return sh.name
+    k = ("n", sh._element)
+    if k in m:
+        return m[k]
+    got = m[k] = sh.name
+    return got
+
+
 def _rect(sh):
+    m = _MEMO.get()
+    if m is None:
+        return _rect_raw(sh)
+    k = ("r", sh._element)
+    if k in m:
+        return m[k]
+    MEMO_MISSES["rect"] += 1
+    got = m[k] = _rect_raw(sh)
+    return got
+
+
+def _rect_raw(sh):
     if sh.left is None or sh.width is None or sh.top is None or sh.height is None:
         return None
     return (sh.left / EMU, sh.top / EMU, (sh.left + sh.width) / EMU, (sh.top + sh.height) / EMU)
@@ -163,15 +221,15 @@ def _bars(gf) -> list[tuple]:
 
 
 def _p23(n, sl, out):
-    frames = [sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart]
+    frames = [sh for sh in _shapes(sl) if getattr(sh, "has_chart", False) and sh.has_chart]
     if not frames:
         return
     bars = [b for gf in frames for b in _bars(gf)]
     if not bars:
         return
     hits = []
-    for sh in sl.shapes:
-        if not sh.has_text_frame or not sh.text_frame.text.strip() or sh.name.startswith("ov_BarMark"):
+    for sh in _shapes(sl):
+        if not sh.has_text_frame or not sh.text_frame.text.strip() or _nm(sh).startswith("ov_BarMark"):
             continue
         r = _rect(sh)
         if r is None:
@@ -190,12 +248,12 @@ def _grid_gaps(sl, texts) -> list[str]:
     """Rows of a grid drawn as text boxes (the next steps: numbered rows under column heads) whose cell under a filled
     column is empty. Daniel, round 2: rows 3 and 4 of "What it involves" were blank while rows 1 and 2 had text, and
     the column check passed because the column was not empty as a whole."""
-    heads = [(sh, r) for sh, r in texts if sh.name.startswith("role_subtitle_Head")]
-    rows = sorted((r for sh, r in texts if re.fullmatch(r"role_numeral_\d+", sh.name)), key=lambda r: r[1])
+    heads = [(sh, r) for sh, r in texts if _nm(sh).startswith("role_subtitle_Head")]
+    rows = sorted((r for sh, r in texts if re.fullmatch(r"role_numeral_\d+", _nm(sh))), key=lambda r: r[1])
     if len(heads) < 2 or len(rows) < 2:
         return []
-    cells = [(sh, r) for sh, r in texts if not sh.name.startswith(("role_subtitle_Head", "role_numeral_", "ov_Tag"))
-             and sh.name not in ("Firm", "Source", "Footnotes")]
+    cells = [(sh, r) for sh, r in texts if not _nm(sh).startswith(("role_subtitle_Head", "role_numeral_", "ov_Tag"))
+             and _nm(sh) not in ("Firm", "Source", "Footnotes")]
     out = []
     for hs, hr in heads:
         filled = []
@@ -210,18 +268,18 @@ def _grid_gaps(sl, texts) -> list[str]:
 
 
 def _p24(n, sl, out):
-    texts = [(sh, _rect(sh)) for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip() and _rect(sh)]
+    texts = [(sh, _rect(sh)) for sh in _shapes(sl) if sh.has_text_frame and sh.text_frame.text.strip() and _rect(sh)]
     empty = []
     empty += _grid_gaps(sl, texts)
     for sh, r in texts:                                   # a column heading with nothing under it
-        if not sh.name.startswith("role_subtitle_Head"):
+        if not _nm(sh).startswith("role_subtitle_Head"):
             continue
-        under = [o for o, q in texts if o is not sh and not o.name.startswith(("role_subtitle_Head", "ov_Tag"))
-                 and o.name not in ("Firm", "Source", "Footnotes") and q[1] >= r[3] - 0.02
+        under = [o for o, q in texts if o is not sh and not _nm(o).startswith(("role_subtitle_Head", "ov_Tag"))
+                 and _nm(o) not in ("Firm", "Source", "Footnotes") and q[1] >= r[3] - 0.02
                  and r[0] - 0.05 <= (q[0] + q[2]) / 2 <= r[2] + 0.05]
         if not under:
             empty.append(f"the column '{sh.text_frame.text.strip()[:30]}' is empty")
-    for sh in sl.shapes:                                  # a table column without a value
+    for sh in _shapes(sl):                                  # a table column without a value
         if getattr(sh, "has_table", False) and sh.has_table:
             tb = sh.table
             rows = list(tb.rows)
@@ -257,16 +315,16 @@ _LABEL = re.compile(r"^\s*(?:\d{1,2}\u00a0\u00a0|\d{1,2}\.\s\s|[\u00b9\u00b2\u00
 
 def _p25(n, sl, out):
     bad = []
-    for sh in sl.shapes:
+    for sh in _shapes(sl):
         if not sh.has_text_frame:
             continue
-        if sh.name == "Footnotes":
+        if _nm(sh) == "Footnotes":
             for p in sh.text_frame.paragraphs:
                 for part in re.split(r"\s{4,}", p.text):      # notes side by side on one line
                     t = _LABEL.sub("", part).strip()
                     if t and (t[0].islower() or t[0] in ",;:)"):
                         bad.append(f"the footnote '{t[:40]}' starts mid-sentence")
-        elif sh.name == "Source":
+        elif _nm(sh) == "Source":
             t = sh.text_frame.text.strip()
             if re.search(r"(?i)\band others\s*$", t) or t.count("(") > t.count(")"):
                 bad.append(f"the source line '... {t[-40:]}' is cut short")
@@ -334,10 +392,20 @@ def _is_line(sh) -> bool:
 
 def _seg_hits(sh, r) -> bool:
     """Does the connector's straight path pass through rectangle r?"""
-    try:
-        x0, y0, x1, y1 = sh.begin_x / EMU, sh.begin_y / EMU, sh.end_x / EMU, sh.end_y / EMU
-    except Exception:  # noqa: BLE001
+    m = _MEMO.get()
+    k = ("g", sh._element)
+    if m is not None and k in m:
+        pts = m[k]
+    else:
+        try:
+            pts = sh.begin_x / EMU, sh.begin_y / EMU, sh.end_x / EMU, sh.end_y / EMU
+        except Exception:  # noqa: BLE001
+            pts = None
+        if m is not None:
+            m[k] = pts
+    if pts is None:
         return False
+    x0, y0, x1, y1 = pts
     for k in range(41):
         t = k / 40
         px, py = x0 + t * (x1 - x0), y0 + t * (y1 - y0)
@@ -371,6 +439,19 @@ def _is_fallback(face: str, path) -> bool:
 
 
 def _extent(sh, faces: dict):
+    m = _MEMO.get()
+    if m is None:
+        return _extent_raw(sh, faces)
+    k = ("e", sh._element, id(faces))
+    if k in m:
+        return m[k][0]
+    MEMO_MISSES["extent"] += 1
+    got = _extent_raw(sh, faces)
+    m[k] = (got, faces)                                  # faces kept alive with the answer, so its id stays its own
+    return got
+
+
+def _extent_raw(sh, faces: dict):
     """Where a text box's text really sits (its box's width, the height of its wrapped lines), placed by its vertical
     anchor: text that needs more lines than the box holds grows out of the box (up, for a bottom-anchored head)."""
     from .common import font_file, text_width_in  # noqa: F401
@@ -446,16 +527,16 @@ def same_source(note: str, source: str) -> bool:
 
 def _p30(n, sl, out):
     bad = []
-    src = next((sh.text_frame.text.strip() for sh in sl.shapes if sh.has_text_frame and sh.name == "Source"), "")
-    for sh in sl.shapes:
-        if not sh.has_text_frame or sh.name not in ("Source", "Footnotes"):
+    src = next((sh.text_frame.text.strip() for sh in _shapes(sl) if sh.has_text_frame and _nm(sh) == "Source"), "")
+    for sh in _shapes(sl):
+        if not sh.has_text_frame or _nm(sh) not in ("Source", "Footnotes"):
             continue
         t = sh.text_frame.text.strip()
         m = _INTERNAL.search(t)
         if m:
-            bad.append(f"the {'source line' if sh.name == 'Source' else 'footnote'} says '{m.group(0)}', a word for the "
+            bad.append(f"the {'source line' if _nm(sh) == 'Source' else 'footnote'} says '{m.group(0)}', a word for the "
                        "working files, not the source: name the report or file")
-        if sh.name == "Footnotes" and src:
+        if _nm(sh) == "Footnotes" and src:
             for p in sh.text_frame.paragraphs:
                 for part in re.split(r"\s{4,}", p.text):
                     if part.strip() and same_source(part, src):
@@ -476,8 +557,8 @@ LEG_CLEAR = 0.03      # a bracket's plain line may come this close to the label 
 
 def _content(sl, skip=()):
     out = []
-    for sh in sl.shapes:
-        if sh in skip or _DECOR.match(sh.name or "") or (sh.name or "").startswith(("ov_PointerMark",) + _BRACKET):
+    for sh in _shapes(sl):
+        if sh in skip or _DECOR.match(_nm(sh) or "") or (_nm(sh) or "").startswith(("ov_PointerMark",) + _BRACKET):
             continue
         try:
             pic = sh.shape_type == 13
@@ -542,39 +623,39 @@ def _legend_rect(gf):
 def _p31(n, sl, out, faces):
     bad = []
     content = _content(sl)
-    for sh in sl.shapes:                                  # a pointer or chevron squeezed against a panel
-        if not _DECOR.match(sh.name or ""):
+    for sh in _shapes(sl):                                  # a pointer or chevron squeezed against a panel
+        if not _DECOR.match(_nm(sh) or ""):
             continue
         d = _vis_rect(sh)
         hit = next((o for o, r in content if d is not None and _hits(_grow(d, CLEAR), r)), None)
         if hit is not None:
             what = hit.text_frame.text.strip()[:24] if hit.has_text_frame and hit.text_frame.text.strip() else \
-                ("the chart" if getattr(hit, "has_chart", False) and hit.has_chart else hit.name)
-            bad.append(f"the decoration {sh.name} sits on or against '{what}'")
-    labels = [lb for gf in sl.shapes if getattr(gf, "has_chart", False) and gf.has_chart for lb in _labels(gf)]
-    labels += [lg for gf in sl.shapes if getattr(gf, "has_chart", False) and gf.has_chart     # a fixed legend
+                ("the chart" if getattr(hit, "has_chart", False) and hit.has_chart else _nm(hit))
+            bad.append(f"the decoration {_nm(sh)} sits on or against '{what}'")
+    labels = [lb for gf in _shapes(sl) if getattr(gf, "has_chart", False) and gf.has_chart for lb in _labels(gf)]
+    labels += [lg for gf in _shapes(sl) if getattr(gf, "has_chart", False) and gf.has_chart     # a fixed legend
                for lg in [_legend_rect(gf)] if lg is not None]
-    labels += [(*_extent(sh, faces), sh.text_frame.text.strip()) for sh in sl.shapes      # stack totals and other
-               if (sh.name or "").startswith(("ov_StackTotal", "ov_AreaLabel")) and sh.has_text_frame   # drawn labels
+    labels += [(*_extent(sh, faces), sh.text_frame.text.strip()) for sh in _shapes(sl)      # stack totals and other
+               if (_nm(sh) or "").startswith(("ov_StackTotal", "ov_AreaLabel")) and sh.has_text_frame   # drawn labels
                and _extent(sh, faces) is not None]
-    for sh in sl.shapes:                                  # a bracket, arrow head or its label against a value label
-        if not (sh.name or "").startswith(_BRACKET):
+    for sh in _shapes(sl):                                  # a bracket, arrow head or its label against a value label
+        if not (_nm(sh) or "").startswith(_BRACKET):
             continue
         d = _vis_rect(sh)
-        nm = sh.name or ""                                # a pill, a label or an arrow head keeps BRACKET_CLEAR: a
+        nm = _nm(sh) or ""                                # a pill, a label or an arrow head keeps BRACKET_CLEAR: a
         clear = BRACKET_CLEAR if ("Label" in nm or nm.startswith("ov_Head")) else LEG_CLEAR   # head 0.08 in over a label read as touching
         if _is_line(sh):                                  # a line by its path, never its bounding box (a diagonal
             lb = next((lb for lb in labels if _seg_hits(sh, _grow(lb[:4], clear))), None)    # CAGR arrow's box
         else:                                                                                 # covers the bars)
             lb = next((lb for lb in labels if d is not None and _hits(_grow(d, clear), lb[:4], -0.001)), None)
         if lb is not None:
-            bad.append(f"{'the bracket' if 'Label' not in sh.name else 'the label'} "
+            bad.append(f"{'the bracket' if 'Label' not in _nm(sh) else 'the label'} "
                        f"{('' + sh.text_frame.text.strip()[:24] + ' ') if sh.has_text_frame and sh.text_frame.text.strip() else ''}"
                        f"touches the value label '{lb[4]}'")
-    sec = next((sh for sh in sl.shapes if sh.name == "ov_SectionNo" and sh.has_text_frame), None)
-    rule = next((sh for sh in sl.shapes if sh.name == "TitleRule"), None)
+    sec = next((sh for sh in sl.shapes if _nm(sh) == "ov_SectionNo" and sh.has_text_frame), None)   # a fresh pass: the loop below never matches it by identity
+    rule = next((sh for sh in _shapes(sl) if _nm(sh) == "TitleRule"), None)
     rule_y = rule.top / EMU if rule is not None else None
-    for sh in sl.shapes:                                  # text that grows out of its box into the section number
+    for sh in _shapes(sl):                                  # text that grows out of its box into the section number
         if not sh.has_text_frame or not sh.text_frame.text.strip() or sh is sec or sh == sl.shapes.title:
             continue
         r = _rect(sh)
@@ -599,14 +680,14 @@ COVER_FILL = 0.6      # the share of a two-column cover's field its content span
 def _p32(n, sl, out, faces):
     """A two-column cover (title on the left, the sections or figures on the right) fills its field: Daniel, round
     2, saw the content held in the middle half of the navy page, the top quarter empty."""
-    names = [sh.name or "" for sh in sl.shapes]
+    names = [_nm(sh) or "" for sh in _shapes(sl)]
     if not any(x.startswith(("ov_CoverSec", "role_numeral_CoverMetric")) for x in names):
         return
-    rule = next((sh for sh in sl.shapes if sh.name == "CoverRule"), None)
+    rule = next((sh for sh in _shapes(sl) if _nm(sh) == "CoverRule"), None)
     bottom = rule.top / EMU if rule is not None else 6.5
-    ext = [e for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip() and sh.name not in ("Date", "Firm")
+    ext = [e for sh in _shapes(sl) if sh.has_text_frame and sh.text_frame.text.strip() and _nm(sh) not in ("Date", "Firm")
            for e in [_extent(sh, faces)] if e is not None and e[1] < bottom]
-    ext += [r for sh in sl.shapes if (sh.name or "").startswith(("ov_CoverSecRule", "CoverMetricRule", "CoverBar"))
+    ext += [r for sh in _shapes(sl) if (_nm(sh) or "").startswith(("ov_CoverSecRule", "CoverMetricRule", "CoverBar"))
             for r in [_rect(sh)] if r is not None and r[1] < bottom]          # the list's hairlines and the bar
     if not ext:
         return
@@ -662,6 +743,19 @@ def _span(sh, y: float):
 
 
 def _text_lines(sh, faces) -> list[tuple[float, float, float, str, str]]:
+    m = _MEMO.get()
+    if m is None:
+        return _text_lines_raw(sh, faces)
+    k = ("t", sh._element, id(faces))
+    if k in m:
+        return m[k][0]
+    MEMO_MISSES["text_lines"] += 1
+    got = _text_lines_raw(sh, faces)
+    m[k] = (got, faces)
+    return got
+
+
+def _text_lines_raw(sh, faces) -> list[tuple[float, float, float, str, str]]:
     """(top, bottom, width, text, alignment) of each wrapped line of a shape's text, in inches, laid out from the top of its text
     frame, with the frame's left and right inset; the caller places them horizontally by the paragraph alignment."""
     from .common import font_file, text_width_in
@@ -693,7 +787,7 @@ def _text_lines(sh, faces) -> list[tuple[float, float, float, str, str]]:
 def _p33(n, sl, out, faces):
     from .requested import _color_of
     from .brand import contrast
-    shapes = [sh for sh in sl.shapes if _rect(sh) is not None]
+    shapes = [sh for sh in _shapes(sl) if _rect(sh) is not None]
     slanted = [sh for sh in shapes if _prst(sh) in _SLANTED]
     crossed = []
     for sh in shapes:
@@ -719,7 +813,7 @@ def _p33(n, sl, out, faces):
                 a, b = _span(host, top)
                 c_, d = _span(host, bot)
                 if lx < max(a, c_) - 0.03 or rx > min(b, d) + 0.03:
-                    crossed.append(f"\"{text[:40]}\" crosses the edge of {host.name}")
+                    crossed.append(f"\"{text[:40]}\" crosses the edge of {_nm(host)}")
                     break
             else:
                 continue
@@ -791,7 +885,7 @@ def _ink(sh, faces):
 
 def _p37(n, sl, out, faces):
     items = []
-    for sh in sl.shapes:
+    for sh in _shapes(sl):
         if sh.has_text_frame if hasattr(sh, "has_text_frame") else False:
             try:
                 k = _ink(sh, faces)
@@ -802,13 +896,13 @@ def _p37(n, sl, out, faces):
     bad = []
     for i, (a, ka) in enumerate(items):                   # text against text, when one of them is a declared overlay
         for b, kb in items[i + 1:]:
-            if not ((a.name or "").startswith("ov_") or (b.name or "").startswith("ov_")):
+            if not ((_nm(a) or "").startswith("ov_") or (_nm(b) or "").startswith("ov_")):
                 continue
             ix, iy = _inter(ka, kb)
             if ix > 0.03 and iy > 0.04:
                 bad.append(f"the text '{a.text_frame.text.strip()[:20]}' overlaps '{b.text_frame.text.strip()[:20]}'")
-    for sh in sl.shapes:                                  # a connector's path through any text; a small marker on a text
-        nm = sh.name or ""
+    for sh in _shapes(sl):                                  # a connector's path through any text; a small marker on a text
+        nm = _nm(sh) or ""
         if not nm.startswith("ov_") or nm.startswith(_PILL_PARTS) or _BACKGROUND.match(nm):
             continue
         if _is_line(sh):
@@ -833,6 +927,11 @@ def _p37(n, sl, out, faces):
 
 
 def layout_findings(path: str) -> list[str]:
+    with _memo_scope():
+        return _layout_findings(path)
+
+
+def _layout_findings(path: str) -> list[str]:
     """What a reader sees at once on a deck built or edited by hand (python-pptx, edit_office_file), for the look
     step: text that runs out of its box (measure_pptx, as P5), text over other text, and P33 (text across a slanted
     edge, text that does not stand out from its fill). The engine's own builds get the full rules in validate_pptx;
@@ -861,7 +960,7 @@ def layout_findings(path: str) -> list[str]:
     out: list[str] = []
     for n, sl in enumerate(prs.slides, 1):
         texts = []
-        for sh in sl.shapes:
+        for sh in _shapes(sl):
             if getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip():
                 try:
                     r = _extent(sh, faces)
@@ -890,6 +989,11 @@ def layout_findings(path: str) -> list[str]:
 
 
 def check(path: str, brief: dict | None = None) -> list[dict]:
+    with _memo_scope():
+        return _check(path, brief)
+
+
+def _check(path: str, brief: dict | None = None) -> list[dict]:
     """Failures for rules P23-P34 (P27 only when the brief says which stamps it allows)."""
     try:
         from pptx import Presentation
@@ -927,7 +1031,7 @@ def check(path: str, brief: dict | None = None) -> list[dict]:
             except Exception as _swx:  # noqa: BLE001
                 swallowed(_swx, "forge.visual_check.check")
         if stamps is not None:
-            bad = [sh.text_frame.text.strip() for sh in sl.shapes if sh.has_text_frame and sh.name.startswith("ov_Tag")
+            bad = [sh.text_frame.text.strip() for sh in _shapes(sl) if sh.has_text_frame and _nm(sh).startswith("ov_Tag")
                    and is_stamp(sh.text_frame.text) and not stamp_ok(sh.text_frame.text, set(stamps))]
             if bad:
                 out.append(F("P27", "stray_stamp", f"Slide {n}: the stamp '{bad[0]}' was not asked for in the brief. "

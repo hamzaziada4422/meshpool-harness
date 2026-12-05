@@ -568,7 +568,11 @@ def _arabic_font(bold: bool, size_pt: float):
         return ImageFont.truetype(ARABIC_FONT[bold], max(1, int(round(size_pt * 10))))
 
 
+@lru_cache(maxsize=262144)
 def text_width_in(text: str, size_pt: float, path: str | None) -> float:
+    """Width in inches of one line of text. The answer depends only on the text, the size and the font file path
+    (the file itself is chosen by the caller, so a different font file on another computer is a different key), so
+    it is remembered: the check and the renderer ask for the same few thousand strings again and again."""
     if text and ARABIC.search(text):                 # Arabic is measured shaped (joined letters), right to left, with
         bold = bool(path) and "bold" in path.lower()  # the bundled Noto Sans Arabic: Latin fonts have no Arabic glyphs
         f = _arabic_font(bold, size_pt)
@@ -581,6 +585,7 @@ def text_width_in(text: str, size_pt: float, path: str | None) -> float:
     return _pil_font(path, size_pt).getlength(text) / 10 / 72
 
 
+@lru_cache(maxsize=65536)
 def wrap_lines(text: str, width_in: float, size_pt: float, path: str | None, safety: float = 0.95) -> int:
     usable = max(width_in * safety, 0.05)
     n = 0
