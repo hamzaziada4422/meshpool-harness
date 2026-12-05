@@ -18,22 +18,34 @@ import os
 import re
 from pathlib import Path
 
-READER = """You are the client who will receive this deck: a senior reader at the company, intelligent and busy, who \
-was not in the room when it was written. You read each slide once, as printed below (title first, then the body in \
-reading order; the source line and footnotes are at the end).
+READER = """You are the client who will receive this deck: a senior, sceptical reader at the company (an investment \
+committee member or a board director), intelligent and busy, who was not in the room when it was written. You will act \
+on it and you will be asked about it, so you read every line and test it. Each slide is printed below as you see it \
+(title first, then the body in reading order; the source line and footnotes are at the end).
 
-For each slide answer honestly:
+For each slide answer:
 - "tells": in one plain sentence, what this slide tells you. Use only what is on the slide.
-- "proves_title": true if the body gives the evidence for the title's claim, false if the title claims more than the \
-body shows.
-- "unclear": the specific things you would not follow, each quoted from the slide with why, at most 3. Count only \
-real problems a client would stop on: an abbreviation or term never explained that a general business reader would \
-not know (not standard finance terms such as EBITDA, IRR, MOIC, CAGR, EV); a figure with no label of what it measures \
-or for which period; a claim nothing on the slide supports; a jump in the logic; a sentence that does not parse; \
-bullets that do not say why they matter. Do not list style preferences, missing extra analysis or wishes for more data.
-- "verdict": "clear" when a client would understand the slide and what it means for the decision, otherwise "unclear".
+- "proves_title": true only if the body shows the evidence for every claim in the title; false if the title claims \
+more than the body shows, or the body is about something else.
+- "unclear": the specific things you would stop on, each quoted from the slide with why, at most 3. Test for:
+  * a "so", "because", "which means" or "therefore" whose reason does not support its conclusion (a non sequitur: \
+for example staff contracts offered as proof that customers renew);
+  * a comparison of unlike things (a case set against an option, a 2025 figure against a 2030 one without saying so, \
+a share of one base against a share of another);
+  * the wrong party (shareholders where the fund is meant, revenue where profit is meant);
+  * a figure with no label of what it measures or for which period, or a number that contradicts another on the slide;
+  * a term or abbreviation a general business reader would not know (standard finance terms such as EBITDA, IRR, \
+MOIC, CAGR, EV, LTV, capex are fine);
+  * a claim nothing on the slide supports, a sentence that does not parse, or a bullet that does not say why it \
+matters to the decision.
+  Do not list style preferences, wishes for more analysis or extra data, or doubts about the figures themselves.
+- "verdict": "clear" when you would understand the slide, believe its logic and know what it means for the decision \
+without asking a question; otherwise "unclear".
 
-Be strict but fair: most slides of a good deck are "clear". Answer with JSON only:
+A slide marked "executive summary" states the answer and the claims the later slides prove: judge it on whether \
+each claim is specific (a figure or a named fact, not a vague assurance) and whether together they lead to the decision; \
+do not ask it to carry the evidence. Judge each slide on its own text. Do not pass a slide because the deck is good overall, and do not invent problems \
+a careful reader would not raise. Answer with JSON only:
 {"slides": [{"n": 4, "tells": "...", "proves_title": true, "unclear": [], "verdict": "clear"}]}"""
 
 _CHROME = re.compile(r"^(?:ov_Chrome|ov_SectionNo|Firm|TitleRule|SourceRule|ov_Logo|ov_Tracker|ov_Mark)", re.I)
@@ -102,7 +114,9 @@ def read(pptx: str | Path, slides: list[dict], client, models: list[str], *, int
     pages = {n: t for n, t in pages.items() if n not in skip}
     if not pages:
         return {}
-    text = "\n\n".join(f"SLIDE {n}\n{t}" for n, t in sorted(pages.items()))
+    kind = {n: " (executive summary)" for n, s in enumerate(slides, 1)
+            if isinstance(s, dict) and s.get("archetype") == "executive_summary"}
+    text = "\n\n".join(f"SLIDE {n}{kind.get(n, '')}\n{t}" for n, t in sorted(pages.items()))
     key = str(hash(text))
     if key not in _CACHE:
         got = None
