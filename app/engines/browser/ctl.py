@@ -34,6 +34,10 @@ from pathlib import Path
 
 if __package__ in (None, ""):                     # run as a file: make the app's packages importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    # Importing meshpool_harness puts a Windows process in a "kill on close" job (winjob.adopt_app). This command is
+    # short lived and starts the browser daemon: with its own job, the daemon died the moment `start` returned. Without
+    # one both stay in the job of the app that ran them, so the browser still ends with the app and not before.
+    os.environ.setdefault("MH_NO_JOB", "1")
 
 MARK = "data-mh-ref"
 TOKEN_HEADER = "X-MH-Token"

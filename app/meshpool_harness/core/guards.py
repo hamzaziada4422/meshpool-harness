@@ -263,9 +263,14 @@ class Guards:
         if not self.allow_test_edits and enabled("test_guard") and test_guard_mode() != "off":
             git = self._git_test_changes()
             if git is None:   # not a git repo: test files the agent wrote that still differ from what it first saw
-                touched = [p.replace(str(self.ws.root) + "/", "") for p in self.ws.written
-                           if p not in self.ws.created and TEST_PATH.search(p.replace(str(self.ws.root) + "/", ""))
-                           and self._still_changed(p)]
+                def rel(p):                      # the path inside the project, with / on Windows too
+                    q = str(p)
+                    try:
+                        return Path(q).relative_to(self.ws.root).as_posix()
+                    except ValueError:
+                        return q.replace("\\", "/")
+                touched = [rel(p) for p in self.ws.written
+                           if p not in self.ws.created and TEST_PATH.search(rel(p)) and self._still_changed(p)]
             else:             # git repo: judge by the actual diff, so a revert clears the flag
                 touched = git
             touched = sorted(set(touched))

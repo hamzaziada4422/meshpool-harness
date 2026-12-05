@@ -186,9 +186,17 @@ def test_a_question_asked_during_a_goal_can_be_answered_in_the_chat(make_page, a
         st = pg.evaluate("() => ({gs: S.cur && S.cur.view && S.cur.view.goal_state, text: document.querySelector('#col').innerText.slice(-1500)})")
         pytest.fail("no live question card in the chat: " + json.dumps(st)[:3000])
     assert pg.evaluate("() => !document.querySelector('.qcard:not(.done) .qsend').disabled")
-    pg.click(".qcard:not(.done) .qsend")
-    pg.wait_for_function("() => S.cur && S.cur.view && S.cur.view.goal_state && S.cur.view.goal_state.status === 'met'",
-                         timeout=120000)
+    for _ in range(4):                    # two questions: Next, then Send answers (the recommended ones are picked)
+        if not pg.locator(".qcard:not(.done) .qsend").count():
+            break
+        pg.click(".qcard:not(.done) .qsend")
+        pg.wait_for_timeout(300)
+    try:
+        pg.wait_for_function("() => S.cur && S.cur.view && S.cur.view.goal_state && S.cur.view.goal_state.status === 'met'",
+                             timeout=120000)
+    except Exception:  # noqa: BLE001
+        st = pg.evaluate("() => ({gs: S.cur && S.cur.view && S.cur.view.goal_state, text: document.querySelector('#col').innerText.slice(-1500)})")
+        pytest.fail("the goal did not carry on after the answer: " + json.dumps(st)[:3000] + "\n" + app["log"].read_text(errors="replace")[-3000:])
     assert not pg.errors
 
 

@@ -21,6 +21,9 @@ meshpool desktop bundles the open-source software below. Each component stays un
 | pandoc 2.19.2, unmodified, from the pypandoc_binary 1.13 wheel (`app/vendor/pandoc`) | GPL-2.0-or-later | Source: https://github.com/jgm/pandoc/releases/tag/2.19.2 |
 | OpenAI Whisper "base" speech model, converted to CTranslate2 format by Systran (`app/vendor/whisper/base`) | MIT | https://huggingface.co/Systran/faster-whisper-base (revision ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66) and https://github.com/openai/whisper |
 | PaddleOCR PP-OCRv5 and v6 models | Apache-2.0 | https://github.com/PaddlePaddle/PaddleOCR |
+| RapidOCR (Windows and Linux apps) | Apache-2.0 | https://github.com/RapidAI/RapidOCR |
+| OpenCV (opencv-python-headless, Windows and Linux apps) | Apache-2.0 | https://github.com/opencv/opencv-python |
+| python-bidi (Windows and Linux apps; a separate library the app loads, replaceable by the user) | LGPL-3.0 | https://github.com/MeirKriheli/python-bidi |
 | OpenAI Codex CLI (commit 097558c1bdfc6318cb0ce80a64816ca4d61c7814): base instructions, apply_patch format description and grammar, update_plan tool definition, and the apply_patch parser and matching rules re-implemented in Python for meshpool's "codex" engine style (`app/defaults/engines/codex`, notice and licence in that folder), Copyright 2025 OpenAI; modified by meshpool (see the NOTICE comment in `prompt.md`); `prompt-core.md`, `prompt-core-readfirst.md` and `prompt-core-verify.md` are adapted from the base instructions at commit e351ffa4 | Apache-2.0 | https://github.com/openai/codex |
 | OpenAI Codex CLI 0.171.0 (openai/codex), Copyright 2025 OpenAI: its base instructions and its `exec_command` tool definition and result format, as captured from one of its requests (`docs/results/codex171-request`), used by meshpool's "c171" harness profile, the default for code chats (`app/defaults/engines/codex/prompt-171.md`, `app/meshpool_harness/core/tools.py`); modified by meshpool (see the NOTICE comment in `prompt-171.md`) | Apache-2.0 | https://github.com/openai/codex |
 | OpenAI Codex CLI (openai/codex), Copyright 2025 OpenAI: the idea of its macOS Seatbelt sandbox (writable folders listed, network off by a switch; meshpool's profile allows by default and denies writes, while Codex's denies by default) and its `shell_environment_policy` default excludes (drop variables named like KEY, SECRET, TOKEN unless allowed) were followed in `app/meshpool_harness/core/sandbox.py` and `config.py` (`scrub_env`); the code is written anew in Python, no Codex source is copied | Apache-2.0 | https://github.com/openai/codex |
@@ -40,9 +43,9 @@ These are not inside the app. The first message to one of these agents downloads
 
 | Component | License | Source |
 |---|---|---|
-| Lucide icons 0.460.0 (`app/engines/slides/icons`) | ISC | https://lucide.dev (npm lucide-static) |
-| Tabler Icons 3.51.0, outline set without brand logos (`app/engines/icons/tabler`) | MIT | https://tabler.io/icons (npm @tabler/icons) |
-| Tabler Icons 3.51.0, filled set without brand logos (`app/engines/icons/bundles/tabler-filled.json.gz`, licence `app/engines/icons/tabler/LICENSE-tabler.txt`) | MIT | https://tabler.io/icons (npm @tabler/icons) |
+| Lucide icons 0.460.0 (`app/engines/icons/bundles/lucide.json.gz`, licence `LICENSE-lucide.txt` beside it) | ISC | https://lucide.dev (npm lucide-static) |
+| Tabler Icons 3.51.0, outline set without brand logos (`app/engines/icons/bundles/tabler.json.gz`, licence `LICENSE-tabler.txt` beside it) | MIT | https://tabler.io/icons (npm @tabler/icons) |
+| Tabler Icons 3.51.0, filled set without brand logos (`app/engines/icons/bundles/tabler-filled.json.gz`, licence `app/engines/icons/bundles/LICENSE-tabler.txt`) | MIT | https://tabler.io/icons (npm @tabler/icons) |
 | Phosphor Icons 2.1.1, six weights without the Brands category (`app/engines/icons/bundles/phosphor.json.gz`, `LICENSE-phosphor.txt`), Copyright (c) 2023 Phosphor Icons | MIT | https://phosphoricons.com (npm @phosphor-icons/core) |
 | Iconoir 7.12.2, regular and solid without brand logos (`app/engines/icons/bundles/iconoir.json.gz`, `LICENSE-iconoir.txt`), Copyright (c) 2021 Luca Burgio | MIT | https://iconoir.com (npm iconoir) |
 | Heroicons 2.2.0, 24 px outline and solid (`app/engines/icons/bundles/heroicons.json.gz`, `LICENSE-heroicons.txt`), Copyright (c) Tailwind Labs, Inc. | MIT | https://heroicons.com (npm heroicons) |

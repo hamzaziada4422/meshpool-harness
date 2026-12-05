@@ -151,7 +151,10 @@ def test_h01_plain_background_child_keeping_the_pipes(ws):
     t0 = time.time()
     out = ws.bash("sleep 30 &\necho hello", 60)
     assert time.time() - t0 < 8 and "hello" in out and "background process" in out
-    subprocess.run(["pkill", "-f", "sleep 30"], capture_output=True)
+    try:
+        subprocess.run(["pkill", "-f", "sleep 30"], capture_output=True)
+    except FileNotFoundError:      # Windows has no pkill: the stray sleep ends by itself
+        pass
 
 
 # ---- H-11 --------------------------------------------------------------------------------------------------------
@@ -204,7 +207,8 @@ def test_h28_every_spawn_gets_no_window_on_windows(monkeypatch):
     FakePopen(["x"])
     FakePopen(["x"], creationflags=0x200)
     FakePopen(["x"], creationflags=0x10)                 # asks for its own console: left alone
-    assert seen[0] & 0x08000000 and seen[1] == 0x200 | 0x08000000 and seen[2] == 0x10
+    low = 0x4000 if os.environ.get("MH_LOW_PRIORITY", "1") != "0" else 0    # helpers also start below normal priority
+    assert seen[0] & 0x08000000 and seen[1] == 0x200 | 0x08000000 | low and seen[2] == 0x10
     monkeypatch.setattr(os, "name", "posix")
     assert winproc.install(type("P", (), {"__init__": lambda self: None})) is False
 
@@ -259,8 +263,9 @@ def test_oss15_write_is_atomic_and_keeps_the_mode(tmp_path, monkeypatch):
     p = tmp_path / "run.sh"
     p.write_text("#!/bin/sh\necho 1\n")
     os.chmod(p, 0o755)
+    mode = p.stat().st_mode & 0o777                     # 0o755 on Linux and macOS; Windows has its own idea of a mode
     T.write_src(p, "#!/bin/sh\necho 2\n")
-    assert p.read_text().endswith("echo 2\n") and (p.stat().st_mode & 0o777) == 0o755
+    assert p.read_text().endswith("echo 2\n") and (p.stat().st_mode & 0o777) == mode
     assert [x.name for x in tmp_path.iterdir()] == ["run.sh"]
 
     def boom(*a, **k):

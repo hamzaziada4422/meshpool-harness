@@ -41,6 +41,24 @@ EVENTS = re.compile(r"(?i)\b(?:board meeting|board review|board session|steering
                     r"(?:management|leadership|executive) (?:meeting|committee|offsite)|ExCo)\b")
 GOALS = re.compile(r"(?i)\b(?:targets?|goals?)\b")
 ACRONYM = re.compile(r"\b[A-Z]{2,5}s?\b")
+_GOAL_FIG = re.compile(r"\d|\b(?:by|in|for)\s+(?:FY)?20\d\d\b")
+
+
+def _goal_with_figure(t: str):
+    """A target or goal the page sets: the word with a figure or a year beside it ("a 15% margin target", "targets
+    $2B by 2027"). "The platform the margin programme targets" sets nothing and is not flagged."""
+    for m in GOALS.finditer(t or ""):
+        near = t[max(0, m.start() - 15):m.end() + 35]      # "a 15% margin target", "targets $2B by 2027"
+        if _GOAL_FIG.search(near):
+            return m
+    return None
+# measures, units and deal vocabulary every finance reader knows: a CAGR worked out from the facts' own years is a
+# measure, not a name the sources must contain (live bank deck: "the name 'CAGR' is in neither the sources ...")
+COMMON_TERMS = {"CAGR", "EBITDA", "EBIT", "EBITA", "EV", "IRR", "MOIC", "LTM", "NTM", "YOY", "YTD", "QOQ", "EPS",
+                "ROIC", "ROE", "ROA", "ROCE", "FCF", "NPV", "WACC", "DCF", "LBO", "KPI", "KPIS", "AUM", "TAM", "SAM",
+                "SOM", "NAV", "ARR", "MRR", "GMV", "ARPU", "LTV", "CAC", "CAPEX", "OPEX", "USD", "EUR", "GBP", "EGP",
+                "SAR", "AED", "GDP", "CPI", "FY", "PP", "BP", "BPS", "TSA", "SPA", "LOI", "NDA", "CIM", "VDR", "IPO",
+                "PE", "VC", "HQ", "US", "UK", "EU", "ESG", "PMI", "SG", "NWC", "DSO", "DPO", "DIO", "COGS", "P", "L"}
 _NEUTRAL = re.compile(r"(?i)^(?:owner to confirm|to confirm|tbc|to be confirmed)$")
 _OWN_CUE = r"(?:owner|owns|owned by|responsible|accountable|leads?|led by|sponsor)"
 _ROLE_NOTE = re.compile(r"(?i)\b(?:owners?|dates?|timings?|deadlines?)\b[^.]{0,60}\b(?:proposed|confirm\w*|illustrative|"
@@ -56,7 +74,8 @@ def today() -> _dt.date:
 
 def sources(brief: str, facts: list | None = None) -> str:
     """Everything the deck may state: the request with its attached files, and the facts (research included)."""
-    return str(brief or "") + "\n" + "\n".join(str(f.get("text") or "") for f in facts or [] if isinstance(f, dict))
+    return str(brief or "") + "\n" + "\n".join(str(f.get("text") or "") for f in facts or [] if isinstance(f, dict)
+                                          and not f.get("agent_asserted"))
 
 
 def request_of(brief: str) -> str:
@@ -488,10 +507,12 @@ def check(path: str, corpus: str, request: str = "", provenance: dict | None = N
                 if not known.word_ok(m.group(0)):
                     bad.append(f"the occasion '{m.group(0)}'")
             if not goals:
-                m = GOALS.search(t)
+                m = _goal_with_figure(t)
                 if m:
                     bad.append(f"a '{m.group(0)}' the sources do not set")
             for m in ACRONYM.finditer(t):
+                if m.group(0).rstrip("s").upper() in COMMON_TERMS or m.group(0).upper() in COMMON_TERMS:
+                    continue
                 if not known.word_ok(m.group(0)) and not ROLES.fullmatch(m.group(0)):
                     bad.append(f"the name '{m.group(0)}'")
         bad = list(dict.fromkeys(bad))

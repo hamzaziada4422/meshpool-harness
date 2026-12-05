@@ -58,7 +58,7 @@ def _raw(port: int, request: bytes, timeout: float = 5.0) -> bytes:
 def test_windows_folder_picker_passes_the_start_path_outside_the_script(tmp_path, monkeypatch):
     """PA-uiserver-05: a Windows user named O'Connor clicks Add folder. The start path goes to PowerShell in an
     environment variable, so an apostrophe can neither break the script nor inject a command into it."""
-    start = tmp_path / "O'Connor'; Remove-Item -Recurse C:\\ ; '"
+    start = tmp_path / "O'Connor'; Remove-Item -Recurse $HOME ; '"      # no colon, backslash or star: Windows refuses them in a name
     start.mkdir()
     seen = {}
 

@@ -5,7 +5,7 @@ new profile: half a second of CPU on a fast Linux machine, several seconds on a 
 time. Here one LibreOffice is started with --accept and a small worker (lo_worker.py, in LibreOffice's own Python,
 which has the uno module) converts each file in it. A conversion then costs only the conversion itself.
 
-- Started on first use, closed after MH_LO_IDLE_S seconds unused (default 300) and when meshpool exits.
+- Started on first use, closed after MH_LO_IDLE_S seconds unused (default 120: an idle LibreOffice is 200 MB a small laptop needs) and when meshpool exits.
 - One job at a time (LibreOffice is single-threaded inside); callers wait their turn.
 - Its own throwaway profile, made once per start with the bundled fonts and the always-recalculate settings
   (engines.forge.common._profile_fonts). It never touches the user's own LibreOffice or its profile.
@@ -17,7 +17,10 @@ which has the uno module) converts each file in it. A conversion then costs only
   LibreOffice did not answer in time, tries once more before giving up. A session whose connection to LibreOffice
   broke (LibreOffice crashed or quit under its worker) is started afresh on the next call.
 - Documents are opened hidden, read-only, with macros never run and links never updated.
-- On by default on Linux only. On a Mac, LibreOffice's Python (LibreOfficePython) crashed when meshpool started it, and
+- On by default on Linux only (Windows: opt in with MH_LO_RESIDENT=1; a probe there showed a kept LibreOffice cuts a
+  conversion from about 1.2 s to 0.2 s. On Windows soffice.exe is only a launcher for soffice.bin, so the worker, not
+  the launcher, is what says the session is alive, a broken link is answered by one restart and retry, and a stop
+  lets the worker end LibreOffice before the process tree is killed.) On a Mac, LibreOffice's Python (LibreOfficePython) crashed when meshpool started it, and
   every crash put up macOS's "LibreOfficePython quit unexpectedly" window and took the focus (owner, Dec 2026: "15
   times in 10 mins"); each process doing office work tried it again. Windows is left off for the same reason: its
   crashes can show an error window too. There, every conversion is the one-off `soffice --convert-to` with a profile
@@ -57,9 +60,9 @@ def enabled() -> bool:
 
 def idle_s() -> float:
     try:
-        return max(5.0, float(os.environ.get("MH_LO_IDLE_S", "300")))
+        return max(5.0, float(os.environ.get("MH_LO_IDLE_S", "120")))
     except ValueError:
-        return 300.0
+        return 120.0
 
 
 def _group_kw() -> dict:
@@ -139,7 +142,12 @@ class Session:
 
     # ---------------------------------------------------------------- life
     def alive(self) -> bool:
-        return bool(self.office and self.worker and self.office.poll() is None and self.worker.poll() is None)
+        if not (self.office and self.worker and self.worker.poll() is None):
+            return False
+        # Windows: soffice.exe is a small launcher for soffice.bin; the worker (which is connected to the real
+        # LibreOffice) is the better witness there, and a LibreOffice that is gone shows up as a broken link on the
+        # next job, which _convert answers by starting afresh
+        return os.name == "nt" or self.office.poll() is None
 
     def _start(self) -> None:
         """Start LibreOffice and the worker. The first start in this process may be slow (macOS checks a newly
@@ -191,6 +199,13 @@ class Session:
                 w.stdin.close()
             except OSError:
                 pass
+            if os.name == "nt":
+                # closing stdin makes the worker end LibreOffice itself; on Windows that is the only way to also stop
+                # soffice.bin when soffice.exe (the launcher whose process tree taskkill follows) has already gone
+                try:
+                    w.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
             _kill_tree(w)
         if o is not None:
             _kill_tree(o)
@@ -258,6 +273,16 @@ class Session:
             except Exception:
                 self.broken_until = time.time() + LO_RETRY_S
                 raise
+        try:
+            self._send(src, out, ext, filt, options, infilter, recalc, timeout)
+        except ConvertError as e:
+            if not (_BROKEN_LINK.search(str(e)) or str(e).startswith("the LibreOffice session stopped:")):
+                raise
+            self._stop()                                 # LibreOffice went away under the worker: once more, afresh
+            self._start()
+            self._send(src, out, ext, filt, options, infilter, recalc, timeout)
+
+    def _send(self, src, out, ext, filt, options, infilter, recalc, timeout) -> None:
         self.next_id += 1
         req = {"id": self.next_id, "src": src, "out": out, "ext": ext, "filter": filt, "options": options,
                "infilter": infilter, "recalc": recalc}

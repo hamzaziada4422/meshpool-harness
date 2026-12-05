@@ -1,8 +1,8 @@
 """Icon library: every bundled icon set, indexed for keyword and synonym search.
 
 Sets (one family can have several styles; each style is its own set, so a deck can stay in one style)
-  lucide     1,539 icons, ISC; outline 2px (engines/slides/icons, loose SVGs); tags from lucide-static 0.460.0
-  tabler     4,855 outline icons, MIT (engines/icons/tabler, loose SVGs); @tabler/icons 3.51.0 without the Brand
+  lucide     1,539 icons, ISC; outline 2px (bundles/lucide.json.gz); tags from lucide-static 0.460.0
+  tabler     4,855 outline icons, MIT (bundles/tabler.json.gz); @tabler/icons 3.51.0 without the Brand
              category (company logos are trademarks, not icons we should put on slides)
   bundled (engines/icons/bundles/<family>.json.gz: name -> minified SVG per style, plus the package's own tags):
   tabler-filled                                      1,019 filled Tabler icons, MIT
@@ -36,6 +36,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -61,7 +62,11 @@ def private_dir(d: Path, prefix: str = "meshpool_icons_") -> Path:
     Such a folder (another owner, or a link) is never used; a fresh private temp folder is used instead."""
     d = Path(d)
     if os.name == "nt":                             # per-user %TEMP%: no other local user can write there
-        return d
+        try:                                        # made here as on other systems: the first deck on a new Windows
+            d.mkdir(parents=True, exist_ok=True)    # account failed saving its template into a folder never made
+            return d
+        except OSError:
+            pass
     try:
         d.mkdir(mode=0o700, parents=True, exist_ok=True)
         st = os.lstat(d)
@@ -85,10 +90,12 @@ def forge_cache() -> Path:
     """The forge's own cache folder (rendered icons, built templates and brand masters), private to this user."""
     return private_dir(Path(tempfile.gettempdir()) / f"meshpool_forge_{_user_tag()}", "meshpool_forge_")
 
-_LUCIDE = {"family": "lucide", "license": "ISC", "license_file": ENGINES / "slides" / "icons" / "LICENSE-lucide.txt",
-           "version": "0.460.0", "source": "https://lucide.dev (npm lucide-static)"}
-_TABLER = {"family": "tabler", "license": "MIT", "license_file": HERE / "tabler" / "LICENSE-tabler.txt",
-           "version": "3.51.0", "source": "https://tabler.io/icons (npm @tabler/icons)"}
+_LUCIDE = {"family": "lucide", "license": "ISC", "license_file": BUNDLES / "LICENSE-lucide.txt",
+           "version": "0.460.0", "source": "https://lucide.dev (npm lucide-static)",
+           "bundle": BUNDLES / "lucide.json.gz"}
+_TABLER = {"family": "tabler", "license": "MIT", "license_file": BUNDLES / "LICENSE-tabler.txt",
+           "version": "3.51.0", "source": "https://tabler.io/icons (npm @tabler/icons)",
+           "bundle": BUNDLES / "tabler.json.gz"}
 _PHOSPHOR = {"family": "phosphor", "license": "MIT", "license_file": BUNDLES / "LICENSE-phosphor.txt",
              "version": "2.1.1", "source": "https://phosphoricons.com (npm @phosphor-icons/core)",
              "bundle": BUNDLES / "phosphor.json.gz"}
@@ -109,9 +116,9 @@ _CARBON = {"family": "carbon", "license": "Apache-2.0", "license_file": BUNDLES 
 # kind: the style filter ("outline", "filled", "duotone"); style: what it looks like; primary: the family's main
 # style, searched when no set is named. Order matters: earlier sets win ties and are tried first by path().
 SETS = {
-    "lucide": {**_LUCIDE, "dir": ENGINES / "slides" / "icons", "tags": HERE / "tags-lucide.json",
+    "lucide": {**_LUCIDE, "variant": "regular", "tags": HERE / "tags-lucide.json",
                "style": "outline, 2px stroke, rounded", "kind": "outline", "primary": True},
-    "tabler": {**_TABLER, "dir": HERE / "tabler", "tags": HERE / "tags-tabler.json",
+    "tabler": {**_TABLER, "variant": "outline", "tags": HERE / "tags-tabler.json",
                "style": "outline, 2px stroke, rounded", "kind": "outline", "primary": True},
     "tabler-filled": {**_TABLER, "bundle": BUNDLES / "tabler-filled.json.gz", "variant": "filled",
                       "style": "filled, 24px grid", "kind": "filled"},
@@ -375,10 +382,8 @@ def _bundle(file: str) -> dict:
 
 
 def _icons(set: str) -> dict:
-    """name -> SVG text for a bundled set (empty for a folder set)."""
+    """name -> SVG text for a set, from its bundle (read once, kept in memory)."""
     info = SETS[set]
-    if "bundle" not in info:
-        return {}
     try:
         return _bundle(str(info["bundle"]))["variants"].get(info["variant"], {})
     except (OSError, ValueError):
@@ -424,11 +429,8 @@ def index(set: str | None = None) -> tuple[dict, ...]:
     info = SETS[set]
     tags = _tags(set)
     lend = _shared_tags() if not tags else {}
-    if "dir" in info:
-        items = [(p.stem, str(p)) for p in sorted(info["dir"].glob("*.svg"))]
-    else:
-        root = _cache_root()
-        items = [(n, str(_cache_path(set, n, root))) for n in sorted(_icons(set))]
+    root = _cache_root()
+    items = [(n, str(_cache_path(set, n, root))) for n in sorted(_icons(set))]
     rows = []
     for name, p in items:
         t = tags.get(name) or lend.get(name) or []
@@ -574,12 +576,19 @@ def _lookup(name: str, s: str) -> str | None:
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
         return None
     for n in dict.fromkeys((name, name.replace("_", "-"))):
-        if "dir" in SETS[s]:
-            if (SETS[s]["dir"] / f"{n}.svg").is_file():
-                return n
-        elif n in _icons(s):
+        if n in _icons(s):
             return n
     return None
+
+
+def names(set: str | None = None) -> tuple[str, ...]:
+    """Every icon name of a set (Lucide by default), sorted."""
+    return tuple(sorted(_icons(_check_set(set))))
+
+
+def has(name: str, set: str | None = None) -> bool:
+    """Whether the set (Lucide by default) holds an icon of exactly this name."""
+    return name in _icons(_check_set(set))
 
 
 def svg(name: str, set: str | None = None) -> str | None:
@@ -589,10 +598,22 @@ def svg(name: str, set: str | None = None) -> str | None:
     for s in ([_check_set(set)] if set else list(SETS)):
         n = _lookup(name, s)
         if n:
-            if "dir" in SETS[s]:
-                return (SETS[s]["dir"] / f"{n}.svg").read_text(encoding="utf-8")
             return _icons(s)[n]
     return None
+
+
+def _replace(tmp, out) -> None:
+    """os.replace that rides out Windows refusing it while another thread has the same file (same bytes either way)."""
+    for i in range(6):
+        try:
+            os.replace(tmp, out)
+            return
+        except PermissionError:
+            if i >= 1 and Path(out).exists():
+                Path(tmp).unlink(missing_ok=True)
+                return
+            time.sleep(0.05 * (i + 1))
+    os.replace(tmp, out)
 
 
 def path(name: str, set: str | None = None) -> Path | None:
@@ -603,14 +624,12 @@ def path(name: str, set: str | None = None) -> Path | None:
         n = _lookup(name, s)
         if not n:
             continue
-        if "dir" in SETS[s]:
-            return SETS[s]["dir"] / f"{n}.svg"
         out = _cache_path(s, n)
         if not out.is_file():
             out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             tmp = out.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")   # two threads: two names
             tmp.write_text(_icons(s)[n], encoding="utf-8")
-            os.replace(tmp, out)
+            _replace(tmp, out)
         return out
     return None
 

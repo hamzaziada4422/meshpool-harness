@@ -285,7 +285,7 @@ pptx:
   provenance:                   # P13
     gap_marker: "[GAP"          # visible marker the renderer writes when a number is blocked
     require_source_line: true
-    source_regex: "(?i)^\\s*(source|sources|note|notes)\\s*:"
+    source_regex: "(?i)^[\\s\u200e\u200f\u202b]*(source|sources|note|notes|المصدر|المصادر|ملاحظة|ملاحظات)\\s*[:：]"
     source_band_top_frac: 0.80  # the source line sits in the bottom 20% of the slide
     ignore_numbers: "^(19|20)\\d{2}$|^[0-9]{1,2}$"   # years and small ordinals (slide numbers, list numbers)
   agreement:                    # P14
@@ -407,3 +407,9 @@ review:
     facts_per_question: 3
     time_budget_s: 240          # wall clock per research step
     max_research_steps: 3       # research steps per build (storyboard and deck review together)
+
+quality:                        # Q1: the build gate on every slide (whitespace.quality, critics.gate_report)
+  gate:
+    enabled: true               # MH_QUALITY_GATE=0 turns it off for a build
+    max_rounds: 2               # rework rounds after the rule repairs (MH_QUALITY_ROUNDS); what still fails is reported
+                                # per slide and the deck is not marked ready. Other thresholds: whitespace.GATE_DEFAULTS

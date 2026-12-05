@@ -108,7 +108,10 @@ def test_a_read_after_cd_into_the_project_does_not_ask(tmp_path):
     (root / "src").mkdir(parents=True)
     out = tmp_path / "elsewhere"
     out.mkdir()
-    (root / "away").symlink_to(out, target_is_directory=True)
+    try:
+        (root / "away").symlink_to(out, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account may not make symlinks (Windows without developer mode)")
     for c in ("cd src && ls -la", f"cd {root} && git log --oneline -5", 'cd "src" && grep -rn foo .',
               "cd src && cd .. && cat README.md"):
         assert PR.safe_read(c, root), c
@@ -130,20 +133,28 @@ def test_a_cd_the_shell_reads_differently_is_never_followed(tmp_path, monkeypatc
     (home / ".ssh" / "id_rsa").write_text("SECRET-KEY\n")
     root = tmp_path / "proj"
     (root / "true").mkdir(parents=True)
-    (root / ("{" + str(home) + ",}")).mkdir(parents=True)        # a folder whose name brace-expands to the home folder
+    try:
+        (root / ("{" + str(home) + ",}")).mkdir(parents=True)    # a folder whose name brace-expands to the home folder
+    except OSError:
+        pass                                                      # Windows cannot name a folder like that: nothing to enter
     (root / "src").mkdir()
-    (root / "src" / "*").mkdir()
+    try:
+        (root / "src" / "*").mkdir()
+        star = True
+    except OSError:                                                   # Windows cannot name a folder "*"
+        star = False
     bash = shutil.which("bash")
     env = dict(os.environ, HOME=str(home))
     for c in ("cd\ntrue && cat .ssh/id_rsa", "cd {" + str(home) + ",} && cat .ssh/id_rsa", "cd true\n&& ls",
               "cd src/* && ls", "cd sr? && ls", "cd ~/x && ls", "cd =true && ls", "cd true\r&& ls"):
         assert not PR.safe_read(c, root), repr(c)
-    if bash:
+    if bash and os.name != "nt":
         for c in ("cd\ntrue && cat .ssh/id_rsa", "cd {" + str(home) + ",} && cat .ssh/id_rsa"):
             got = subprocess.run([bash, "-c", c], cwd=root, env=env, capture_output=True, text=True).stdout
             assert "SECRET-KEY" in got, (c, got)                      # the shell really reads the key: it must ask
     assert PR.safe_read("cd\ttrue\t&&\tls", root)                     # tabs are plain separators
-    assert PR.safe_read("cd 'src/*' && ls", root)                     # quoted, a glob is a plain name
+    if star:
+        assert PR.safe_read("cd 'src/*' && ls", root)                 # quoted, a glob is a plain name
 
 
 def test_with_cdpath_set_a_bare_folder_name_is_not_followed(tmp_path, monkeypatch):
@@ -364,3 +375,20 @@ def test_bad_tool_lists_in_the_settings_never_widen_what_is_offered():
     assert names({"enabled_tools": [1, None]}) == []                       # names that match nothing: nothing
     assert names({"disabled_tools": None, "enabled_tools": None}) == ["a", "b", "c"]
     assert names({"enabled_tools": ""}) == ["a", "b", "c"]                 # a blank text: not set
+
+
+def test_windows_and_git_bash_folders_in_a_cd(monkeypatch):
+    """A drive path and its Git Bash spelling (/c/...) name the same folder; off Windows neither is rewritten."""
+    from meshpool_harness.core import permrules as PR
+    monkeypatch.setattr(PR, "os", __import__("types").SimpleNamespace(name="nt"))
+    assert PR._msys_path("/c/Users/me/proj") == "C:\\Users\\me\\proj"
+    assert PR._msys_path("/cygdrive/d") == "D:\\" and PR._msys_path("/tmp/x") == "/tmp/x"
+    assert PR._msys_path("C:/x") == "C:/x"
+    for c in ("cd C:\\Users\\me\\proj && ls", "cd 'C:\\Users\\me\\proj' && ls", 'cd "C:\\Users\\me\\proj" && ls',
+              "cd /c/Users/me/proj && ls", "cd C:/Users/me/proj && ls"):
+        assert PR._CD_FIRST_NT.match(c), c
+    assert not PR._CD_FIRST_NT.match('cd "C:\\Users\\me\\" && ls')        # a backslash before the closing quote
+    assert not PR._CD_FIRST_NT.match("cd C:\\x\ny && ls") and not PR._CD_FIRST_NT.match("cd %USERPROFILE%\\x $y && ls")
+    monkeypatch.setattr(PR, "os", __import__("types").SimpleNamespace(name="posix"))
+    assert PR._msys_path("/c/Users/me") == "/c/Users/me"
+    assert not PR._CD_FIRST.match("cd C:\\Users\\me && ls")

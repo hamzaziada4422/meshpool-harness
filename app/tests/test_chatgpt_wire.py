@@ -1,6 +1,7 @@
 """The ChatGPT sign-in as a model provider (core/chatgpt.py), against a local mock of the ChatGPT Codex endpoint and
 the OpenAI token endpoint. No network, no real sign-in."""
 import base64
+import os
 import json
 import sys
 import threading
@@ -173,7 +174,8 @@ def test_expired_token_is_refreshed_first_and_written_back(mock, tmp_path):
     assert saved["tokens"]["refresh_token"] == "rt-2"          # the rotated pair, for the Codex CLI too
     assert saved["tokens"]["access_token"] in mock.valid
     assert saved["last_refresh"][:4].isdigit() and abs(int(saved["last_refresh"][:4]) - time.gmtime().tm_year) <= 1   # UTC vs local year at New Year
-    assert (p.stat().st_mode & 0o777) == 0o600
+    if os.name != "nt":                                          # Windows has no POSIX modes: the file is the user's own
+        assert (p.stat().st_mode & 0o777) == 0o600
 
 
 def test_401_refreshes_once_then_succeeds(mock, tmp_path):

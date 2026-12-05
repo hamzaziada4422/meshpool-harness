@@ -96,6 +96,20 @@ def engines_wanted(text: str) -> bool:
     return styled_deliverable(text) and not names_output(text)
 
 
+_STMT = re.compile(r"\b(?:financial\s+)?statements?\b|\bfinancials\b|\bbalance\s+sheet\b|\bincome\s+statement\b|"
+                   r"\bcash\s*flow\b|\bannual\s+report\b|\bscans?\b|\bscanned\b|\bp\s*&\s*l\b|القوائم|ميزانية", re.I)
+_STMT_TO = re.compile(r"\b(?:spread|excel|xlsx|spreadsheet|workbook|sheet|dcf|model|valuation)\b", re.I)
+
+
+def statements_job(text: str) -> bool:
+    """A request to put a report's statements into Excel, or to build a DCF from a report ("spread these statements
+    into Excel", "build a DCF from this report"). Those go through spread_from_scanned and dcf_from_scanned, which
+    read scans and check every total, so the chat must offer them (not Codex's one command tool, which read the pages
+    by shell OCR)."""
+    t = str(text or "").split(SEP)[0]
+    return bool(_STMT.search(t) and _STMT_TO.search(t))
+
+
 _REVISIONS = re.compile(r"\b(?:track(?:ed)?[\s-]+changes?|track changes|redline|redlin(?:e|ing)|revision marks?)\b", re.I)
 _COMMENTS = re.compile(r"\b(?:add|insert|leave|with)\s+(?:a\s+|the\s+)?comments?\b(?!\s+column)", re.I)
 _WORD = re.compile(r"\.docx?\b|\bword\b|\bdocument\b|\bcontract\b|\bmemo\b|\bletter\b", re.I)

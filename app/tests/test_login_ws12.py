@@ -119,6 +119,7 @@ def test_m15_03_second_instance_sees_running_login(fake_npx):
         other.wait()
 
 
+@posix
 def test_m15_03_stale_record_with_reused_pid_does_not_block(fake_npx):
     """A record left by a crashed app whose pid now belongs to an unrelated process must not block sign-in forever."""
     from meshpool_harness import fsio
@@ -145,6 +146,28 @@ def run_login(tmp_path):
         env.pop(k, None)
     return subprocess.run([sys.executable, "-m", "meshpool_harness", "login"], cwd=APP, env=env,
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+
+
+def test_f11_on_windows_nul_is_not_a_terminal(monkeypatch):
+    """Windows says isatty() for NUL (stdin=DEVNULL), so a prompt would wait on end-of-file forever; stdin is then
+    replaced by an empty stream that says it is not a terminal. A real console is left alone."""
+    import io
+    import types
+    from meshpool_harness import cli
+
+    class Nul(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.setattr(cli, "os", types.SimpleNamespace(name="nt"))
+    monkeypatch.setattr(cli, "_stdin_is_console", lambda: False)
+    monkeypatch.setattr(sys, "stdin", Nul(""))
+    cli._nul_is_not_a_terminal()
+    assert sys.stdin.isatty() is False
+    console = Nul("")
+    monkeypatch.setattr(cli, "_stdin_is_console", lambda: True)
+    monkeypatch.setattr(sys, "stdin", console)
+    cli._nul_is_not_a_terminal()
+    assert sys.stdin is console
 
 
 def test_f11_login_without_terminal_does_not_claim_no_key(tmp_path):

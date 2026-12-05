@@ -138,6 +138,11 @@ def test_non_http_port_reports_not_http(home):                                  
                 c, _ = ls.accept()
             except OSError:
                 return
+            c.settimeout(2)
+            try:
+                c.recv(65536)               # read the request first: closing with it unread makes Windows reset the
+            except OSError:                 # connection and the banner never arrives
+                pass
             c.sendall(b"SSH-2.0-OpenSSH_9\r\n")
             c.close()
     threading.Thread(target=run, daemon=True).start()

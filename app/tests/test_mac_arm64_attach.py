@@ -100,7 +100,8 @@ def test_the_updater_never_takes_the_file_while_it_uploads(monkeypatch):
     assert U._asset(v)["name"] == "Meshpool-Intel.dmg"
 
 
-@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
+@pytest.mark.skipif(not shutil.which("bash") or os.name == "nt",
+                    reason="needs bash; the release scripts run only on GitHub's Mac runners (on Windows bash is the WSL stub)")
 def test_attach_with_no_build_says_so(tmp_path):
     """Run 46475370863: nothing was downloaded and there was no built folder. `find built` then failed under pipefail
     and the step stopped before it said anything. Now it says why and gives its verdict, as a failure: with the build
@@ -125,7 +126,8 @@ def test_attach_with_no_build_says_so(tmp_path):
     assert "No Apple silicon app was built in this run" in r.stdout
 
 
-@pytest.mark.skipif(not (shutil.which("bash") and shutil.which("jq")), reason="needs bash and jq")
+@pytest.mark.skipif(not (shutil.which("bash") and shutil.which("jq")) or os.name == "nt",
+                    reason="needs bash and jq; the release scripts run only on GitHub's Mac runners")
 @pytest.mark.parametrize("legs, want", [
     ([([], "cancelled"), ([], "cancelled")], "not-run"),             # no Apple silicon machine at all
     ([(["s"], "success"), ([], "cancelled")], "passed"),

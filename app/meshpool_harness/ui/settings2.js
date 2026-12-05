@@ -157,6 +157,14 @@ function billingText(key) {
   }
   return key.set ? "A meshpool key is saved on this computer. Open your account to add credit, see invoices or create another key." : "No meshpool key is saved yet. Open your account to get one.";
 }
+// What the key can still spend, in plain words, from /api/spend's "key". {line, empty, unknown}: the account page is
+// the answer when the gateway does not say.
+function creditLeft(k) {
+  k = k || {};
+  if (k.available && k.budget != null && k.budget > 0) { const left = Math.max(0, k.budget - (k.spent || 0)); return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
+  if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
+  return {line: "meshpool.ai shows your credit.", unknown: true};
+}
 // Claude Code on this computer: its version, what `claude auth status` says it runs on, Sign in with Claude (Anthropic's
 // own page, through the CLI), Sign out, and making it the default Code agent. Never a provider: only that agent uses it.
 function claudeRow(l) {
@@ -194,17 +202,21 @@ async function providerPage(b, close) {
     } else if (l.kind === "claude_code" && l.found) found.push(claudeRow(l));
     else if (l.kind === "env_key" && l.found) found.push(row(`${esc(l.env)} found in your environment`, `${esc(l.key_hint || "")}${l.base_url ? " · " + esc(PV_host(l.base_url)) : ""}`, "Use", "lgEnv-" + l.env));
   }
+  const pvHost = String(cur.host || PV_host(cur.base_url) || "");
+  const advOpen = devOn() || !cur.key_set || !/(^|\.)meshpool\.ai(:\d+)?$/i.test(pvHost);       // the plain meshpool key needs none of the address fields
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
   b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
     ${found.length ? `<h4 class="sr-h first">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
     <h4 class="sr-h ${found.length ? "" : "first"}">Connection</h4>
-    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b> on ${esc(cur.host || PV_host(cur.base_url))}.` : "No default model chosen yet."}</div>
+    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b>${devOn() ? ` on ${esc(cur.host || PV_host(cur.base_url))}` : ""}.` : "No default model chosen yet."}</div>
     ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
+    <details class="pvadv2"${advOpen ? " open" : ""}><summary>Use another model service (advanced)</summary>
     <label class="field"><span>Provider</span><select id="pvKind"><option value="">Detect from the address</option>${cat.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select><small id="pvKindNote">Pick one to see what to paste, or paste an address and meshpool recognises it.</small></label>
     <label class="field"><span>Base URL</span><input id="pvBase" spellcheck="false" autocomplete="off" value="${esc(st.base)}" placeholder="https://api.example.com/v1"><small>The address of your model service. It usually ends in /v1.</small></label>
     <div id="pvAz" hidden><label class="field"><span id="pvDepLbl">Deployment name</span><input id="pvDep" spellcheck="false" autocomplete="off" placeholder="the name you gave the model in Azure" value="${esc(st.dep)}"><small>Azure runs your own named deployments. Type the deployment name exactly as it appears in Azure AI Foundry, Deployments (not the model's own name).</small></label>
       <label class="field" id="pvVerRow"><span>API version</span><input id="pvVer" spellcheck="false" autocomplete="off" placeholder="2024-10-21" value="${esc(st.version)}"><small>Leave it empty: meshpool then uses Azure's newer route, which needs no version. Fill it only if your resource uses the older deployment route. A version pasted inside the address is picked up too.</small></label></div>
+    </details>
     <div class="field"><span>API key</span><span class="keyrow" id="pvKeyRow">${st.changeKey ? `<input id="pvKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="pvShow" type="button">Show</button>` : `<input id="pvMask" value="${esc(keyHint)}" readonly aria-label="Saved key"><button class="btn" id="pvChange" type="button">Change</button>`}</span></div>
     <details class="pvadv"${st.header || st.scheme || st.ver ? " open" : ""}><summary>Key header and Azure options</summary>
       <label class="field"><span>Key header</span><input id="pvHeader" spellcheck="false" autocomplete="off" value="${esc(st.header)}" placeholder="automatic (api-key for Azure, otherwise Authorization)"><small>Only if your service wants the key in another header, for example api-key or x-api-key.</small></label>
@@ -394,10 +406,13 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       <div class="card" style="max-width:560px;margin-bottom:12px" id="libBuilt" hidden></div>
       <div class="card" style="max-width:560px" id="libCard"></div>
       <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.plus}</span><h3>Add files</h3></div>
-        <p class="muted">A folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
-        ${v.picker ? `<div class="row"><button class="btn primary" id="libPick">Choose a folder</button></div>` : ""}
-        <label class="field"><span>${v.picker ? "Or type the path of a folder or a .zip" : "The path of a folder or a .zip"}</span><input id="libPath" autocomplete="off" spellcheck="false" placeholder="For example: ~/Documents/Templates"></label>
-        <div class="row"><button class="btn" id="libAddGo">Add</button></div><div id="libJob" style="margin-top:8px"></div></div>
+        <p class="muted">Your PowerPoint templates (.pptx or .potx), a .zip of them, or icons and chart styles (.svg, .png). Only files that are not in the library yet are added. A large set takes a few minutes, and you can keep working.</p>
+        <div class="dropzone" id="libDrop" tabindex="0" role="button" aria-label="Choose files to add to the slide library">Drop files here, or choose them<input type="file" id="libFiles" accept=".pptx,.potx,.zip,.svg,.png,.emf,.json" multiple hidden></div>
+        <div class="row" style="margin-top:8px"><button class="btn primary" id="libChoose">Choose files</button>${v.picker ? `<button class="btn" id="libPick">Choose a folder</button>` : ""}</div>
+        <details class="libadv" style="margin-top:8px"><summary>Advanced</summary>
+          <label class="field"><span>Or type the path of a folder or a .zip</span><input id="libPath" autocomplete="off" spellcheck="false" placeholder="For example: ~/Documents/Templates"></label>
+          <div class="row"><button class="btn" id="libAddGo">Add</button></div></details>
+        <div id="libJob" style="margin-top:8px"></div></div>
       <div class="card" style="max-width:560px;margin-top:12px" id="libDel" hidden><div class="chd"><span class="ci">${ICON.trash}</span><h3>Remove what you added</h3></div><p class="muted">Deletes the templates you added from this computer. The built-in library stays. The files you added it from stay where they are.</p><div class="row"><button class="btn danger" id="libRemove">Remove what I added</button></div></div>
       <div class="res" id="libRes"></div>`;
     $(".mclose", b)?.addEventListener("click", closeSettings);
@@ -418,7 +433,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       jb.innerHTML = run ? `<div class="spbar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Adding files"><i style="transform:scaleX(${pct / 100})"></i></div><p class="muted">${esc(J.words || "Adding")}: ${pct}%</p><div class="row"><button class="btn" id="libStop">Stop</button></div>`
         : J.state === "done" || J.state === "cancelled" ? `<p class="muted">${J.state === "cancelled" ? "Stopped. " : ""}Added ${many(ad.slides || 0, "slide", "slides")}, ${many(ad.icons || 0, "icon", "icons")} and ${many(ad.charts || 0, "chart style", "chart styles")}.${J.result?.skipped ? ` ${many(J.result.skipped, "file was", "files were")} already in the library.` : ""}${(J.result?.not_used || []).map(x => ` ${many(x.files, "file was", "files were")} not used, because ${esc(x.why)}.`).join("")}</p>`
         : J.state === "failed" ? `<p class="muted" style="color:var(--del)">The files could not be added: ${esc(J.error || "unknown error")}</p>` : "";
-      $("#libAddGo", b).disabled = run; const pk = $("#libPick", b); if (pk) pk.disabled = run;
+      $("#libAddGo", b).disabled = run; const pk = $("#libPick", b); if (pk) pk.disabled = run; $("#libChoose", b).disabled = run;
       $("#libStop", b)?.addEventListener("click", () => post("/api/slide-library", {action: "cancel"}).then(paint).catch(e => res("bad", e.message)));
       clearTimeout(timer);
       if (run) timer = setTimeout(async () => { if (!$("#libJob", b)) return; try { paint(await api("/api/slide-library")); } catch (e) { /* the next look will tell */ } }, 1500);
@@ -427,6 +442,28 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     paint(v);
     const add = async body => { res("", ""); try { paint(await post("/api/slide-library", body)); } catch (e) { res("bad", e.message); } };
     $("#libPick", b)?.addEventListener("click", () => add({action: "pick"}));
+    // Files chosen or dropped in the page: each is kept in a staging folder in the data folder, then added like a typed folder.
+    const addFiles = async files => {
+      files = [...files]; if (!files.length) return;
+      const ok = files.filter(f => /\.(pptx|potx|zip|svg|png|emf|json)$/i.test(f.name));
+      if (!ok.length) return res("bad", "Choose PowerPoint templates (.pptx or .potx), a .zip of them, or .svg or .png files.");
+      const batch = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      res("", `Getting ${ok.length === 1 ? "the file" : ok.length + " files"} ready...`);
+      try {
+        let folder = "";
+        for (const f of ok) folder = (await api(`/api/slide-library/stage?batch=${batch}&name=${encodeURIComponent(f.name)}`, {method: "POST", body: f, headers: {"Content-Type": "application/octet-stream"}})).folder;
+        res("", ok.length < files.length ? `${files.length - ok.length} file${files.length - ok.length === 1 ? " was" : "s were"} left out (not a template or image).` : "");
+        await add({action: "add", path: folder});
+      } catch (e) { res("bad", e.message); }
+    };
+    const drop = $("#libDrop", b), fin = $("#libFiles", b);
+    $("#libChoose", b).onclick = () => fin.click();
+    drop.onclick = () => fin.click();
+    drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fin.click(); } };
+    fin.onchange = () => { addFiles(fin.files); fin.value = ""; };
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); addFiles(e.dataTransfer.files); };
     $("#libAddGo", b).onclick = () => { const p = $("#libPath", b).value.trim(); if (!p) return res("bad", "Type the path of a folder or a .zip first."); add({action: "add", path: p}); };
     $("#libPath", b).onkeydown = e => { if (e.key === "Enter") $("#libAddGo", b).click(); };
     $("#libRemove", b).onclick = async () => {
@@ -478,7 +515,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       const [feat, st] = await Promise.all([api("/api/capabilities"), loadSettings()]);
       const mode = normMode(get0("MH_AGENT_PERMISSIONS"));
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;
-      const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">Manage memory</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : "", !f.available);
+      const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">Manage memory</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : f.note ? `<small class="why">${esc(f.note)}</small>` : "", !f.available);
       b.innerHTML = `${close}<h3>Capabilities</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
         <ul class="rows2" id="capL">${feat.features.filter(f => !f.advanced).map(row).join("")}</ul>
         <h3 style="font-size:16px;margin:20px 0 4px">Always available</h3><p class="lead">Making Word documents, slides, spreadsheets and PDFs, reading your files, and running scripts are part of meshpool. meshpool asks first, unless you change that here.</p>
@@ -491,7 +528,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         <ul class="rows2">${feat.features.filter(f => f.advanced).map(row).join("")}</ul>
         <p class="lead" style="margin-top:12px">Which agent does the work, and how each one is set up: <button class="linkbtn" data-go="harnesses">Agents</button></p><div class="res" id="capRes"></div>`;
       $$("[data-t]", b).forEach(x => x.onchange = async () => {
-        try { const r = await post("/api/capabilities", {id: x.dataset.t, on: x.checked}); if (r?.features) S.caps = r.features; if (x.dataset.t === "plan_first") S.draft.plan = x.checked; res("capRes", "ok", "Saved. New chats use it."); void r; renderBar(); }
+        try { const r = await post("/api/capabilities", {id: x.dataset.t, on: x.checked}); if (r?.features) S.caps = r.features; if (x.dataset.t === "plan_first") S.draft.plan = x.checked; res("capRes", "ok", x.dataset.t === "internet" ? "Saved. This applies at once, also in chats that are open." : "Saved. New chats use it."); void r; renderBar(); }
         catch (e) { x.checked = !x.checked; res("capRes", "bad", e.message); }
       });
       $("#capHarness").onchange = () => { const v = $("#capHarness").value; store("harness_default", v === "meshpool-auto" ? null : v); if (!S.cur) { S.draft.harness = modeHarness(); renderBar(); renderHero(); } res("capRes", "ok", "Saved. New chats use it."); };
@@ -508,19 +545,26 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       b.innerHTML = `${close}<h3>Plan and billing</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
         <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>meshpool account</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
-          <div class="row"><button class="btn primary" id="bOpen">Open your account</button><button class="btn" id="bUsage">See usage</button></div></div>`;
+          ${key.set && (S.settings?.provider || "meshpool") === "meshpool" ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
+          <div class="row"><button class="btn primary" id="bOpen">Open my account</button><button class="btn" id="bUsage">See usage</button></div></div>`;
       $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       $("#bUsage").onclick = () => renderSection("usage");
     } else if (sec === "data") {
       const d = await api("/api/data");
-      b.innerHTML = `${close}<h3>Your data</h3><p class="lead">Chats, memory, projects and settings are stored on this computer. Only what you send to the model service leaves it.</p>
-        <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>Where it is</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">Browse the folder</button></div></div>
+      b.innerHTML = `${close}<h3>Your data</h3><p class="lead">Chats, memory, projects and settings are stored on this computer.</p>
+        <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>Where your messages go</h3></div>
+          <p class="muted">Your files and chats stay on this computer. When you send a message, the message and the parts of files meshpool reads for it go to meshpool.ai, which passes them to the company that makes the model you chose.</p>
+          ${d.model_line ? `<p><b>${esc(d.model_line)}</b></p>` : ""}
+          ${d.web_search_on ? `<p class="muted">Web search sends your search words to a search service. Turn the internet off under Capabilities to stop that.</p>` : ""}
+          <p class="muted"><button class="linkbtn" id="dHow" style="padding:0">How each company handles your data</button></p></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>Where it is</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">Browse the folder</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.clock}</span><h3>Keep chat files</h3></div>
           ${setRow("Keep chat files for", "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
           ${setRow("Undo history limit", "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
         <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Free up space</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">Show what takes space</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.upload}</span><h3>Export</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">Export my data</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Delete chats</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">Delete all chats</button></div></div><div class="res" id="dRes"></div>`;
+      $("#dHow").onclick = () => openExternal(ACCOUNT_URL);
       $("#dOpen").onclick = () => openHomeFolder("");
       // Keep chat files for N days and the Undo history limit: setting one deletes data from then on, so it asks first.
       const limitSel = (id, cur, msg, act, key) => { const sel = $("#" + id); let was = String(cur); sel.onchange = async () => {
@@ -574,12 +618,14 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
           d.key_cost != null ? `${money(d.key_cost)} on the key` : ""].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0);
+        const cl = creditLeft(k);
         const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spent on your meshpool key</h3></div>
+          <p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}${cl.unknown ? ` <button class="btn" id="spOpen" type="button">Open my account</button>` : ""}</p>
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
-            : `<p class="muted">Your model service doesn’t report spending, or no meshpool key is saved. Your account page has the full picture.</p>`}
+            : ""}
           ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
           ${saved > 0 ? `<p class="muted" id="spSaved">Saved ${money(saved)} vs provider list prices in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known.</p>` : ""}</div>`;
-        const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card);
+        const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card); $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
       } catch (e) { /* the page below still works */ }
     } else {
       return base(sec);

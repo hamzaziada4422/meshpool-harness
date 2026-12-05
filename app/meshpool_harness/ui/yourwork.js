@@ -115,7 +115,7 @@
       e.target.disabled = true;
       try {
         const p = await get(`/api/work/recap?range=${state.range}`);
-        prev.innerHTML = `<img alt="Recap preview" src="data:image/png;base64,${p.png_b64}"><div style="margin-top:8px"><button class="btn primary" id="mwSave">Save as image</button></div>`;
+        prev.innerHTML = `<img alt="Recap preview" src="data:image/png;base64,${esc(p.png_b64)}"><div style="margin-top:8px"><button class="btn primary" id="mwSave">Save as image</button></div>`;
         prev.querySelector("#mwSave").onclick = async () => {
           const r = await fetch(`/api/work/recap.png?range=${state.range}&download=1`, {headers: {"X-Meshpool-Token": (window.MP || {}).token || ""}});
           const url = URL.createObjectURL(await r.blob());

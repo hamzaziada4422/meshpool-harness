@@ -1,0 +1,866 @@
+"""Workbook truth: checks a financial model cannot talk its way past.
+
+A model's own Checks tab, and the colour of a cell, are things its author controls. This module looks at the model
+the way a second analyst would, with three kinds of evidence the author does not control:
+
+1. Recomputation. The headline figures (WACC, enterprise value, equity value, value per share for a DCF; purchase
+   price, equity cheque, exit equity, IRR and money multiple for an LBO; every multiple and statistic on a comps
+   table; the balance sheet and the cash tie) are worked out again in Python from the typed inputs and compared with
+   what the workbook shows after recalculation.
+2. Structure. A balance-sheet line whose formula reads a total (so it forces the sheet to balance, whatever it is
+   called), and check formulas that cannot fail (a tolerance larger than the figures, a figure compared with itself,
+   an IF that always says OK, a typed OK).
+3. Hardcodes. A typed number in a row that otherwise holds formulas, or in a figure the model is meant to calculate
+   (EV, IRR, WACC, value per share ...), however it is formatted. Blue input cells on an input tab stay allowed.
+
+findings() returns [{"check", "rule", "severity", "cell", "detail"}] with severity "error" or "warning". The rule is
+the forge workbook rule the finding belongs to (X1 hardcodes, X3 balance sheet, X7 recomputation, X12 checks).
+Everything here is deterministic Python; none of it needs a model call."""
+from __future__ import annotations
+
+import math
+import re
+from statistics import median
+
+from openpyxl.formula.tokenizer import Token, Tokenizer
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import coordinate_from_string, range_boundaries
+
+REL_TOL = 1e-6                     # a recomputed figure must match the workbook to about six significant digits
+ABS_TOL = 1e-9
+TOL_SHARE_OF_ASSETS = 0.005        # a check tolerance above 0.5% of total assets is too loose to mean anything
+ALWAYS_OK_ABS = 1e9               # a tolerance this large (in $m or $) cannot fail on any plausible model
+
+_CHECKISH = re.compile(r"(?i)\b(check|checks|differ\w*|variance|imbalance|out of balance|proof|tie[- ]?out|"
+                       r"balanced|reconcil\w*)\b")
+_INPUT_SHEET = re.compile(r"(?i)input|assumption|driver|source|raw|data|hist")
+_COVERISH = re.compile(r"(?i)cover|readme|notes?$|about|index|toc|contents")
+_CHECK_SHEET = re.compile(r"(?i)\bchecks?\b|control|integrity")
+# a figure the model is meant to calculate, never to be typed
+_OUTPUT_NAME = re.compile(r"(?i)(^|_)(ev|ev_exit|equity|per_share|per_share_exit|wacc|irr|moic|tv|pv_tv|npv|"
+                          r"tv_share|weighted_value_per_share|max_ev_at_hurdle_\w+|exit_ev|exit_equity|"
+                          r"implied_\w+|upside|downside)$|_(median|mean|p25|p75)$|^returns_irr")
+_OUTPUT_LABEL = re.compile(r"(?i)^(enterprise value|equity value|value per share|implied (share price|value|ev)|"
+                           r"terminal value|pv of terminal value|sum of pv|wacc|cost of equity|sponsor irr|irr|"
+                           r"money multiple|moic|total assets|total liabilities and equity|exit (enterprise|equity) "
+                           r"value|purchase enterprise value|unlevered free cash flow)")
+_MODEL_TABS = re.compile(r"(?i)input|assumption|driver|calc|model|forecast|scenario|valuation|dcf|lbo|p&l|pnl|"
+                         r"income|balance|cash ?flow|comps|precedent|statement|checks?$")
+_ACTUAL_HEADER = re.compile(r"(?i)actual|hist|reported|ltm|^\s*(fy)?\s*\d{2,4}\s*a\s*$|base year|prior")
+
+
+# ------------------------------------------------------------------------------------------------ plumbing
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and not (isinstance(v, float) and math.isnan(v))
+
+
+def _dims(ws) -> tuple[int, int]:
+    """(max_row, max_column), worked out once per sheet: openpyxl's own properties scan every cell on each call, and a
+    check that asked once per row took minutes on a 100,000-row sheet. Recomputed when the sheet gains cells."""
+    cells = getattr(ws, "_cells", None)
+    if cells is None:                                   # a read-only sheet keeps its own dimensions
+        return ws.max_row, ws.max_column
+    key = len(cells)
+    got = getattr(ws, "_mh_dims", None)
+    if got is None or got[0] != key:
+        got = (key, ws.max_row, ws.max_column)
+        try:
+            ws._mh_dims = got
+        except AttributeError:
+            pass
+    return got[1], got[2]
+
+
+def _mr(ws) -> int:
+    return _dims(ws)[0]
+
+
+def _mc(ws) -> int:
+    return _dims(ws)[1]
+
+
+def _label(ws, row: int) -> str:
+    for c in range(1, min(_mc(ws), 6) + 1):
+        v = ws.cell(row, c).value
+        if isinstance(v, str) and v.strip() and not v.startswith("="):
+            return v.strip()
+    return ""
+
+
+def _names(wb) -> dict[str, tuple[str, str]]:
+    """{lower-case name: (sheet, cell)} for every defined name that is one cell."""
+    out = {}
+    try:
+        items = list(wb.defined_names.items())
+    except AttributeError:
+        items = [(d.name, d) for d in wb.defined_names.definedName]
+    for n, dn in items:
+        try:
+            dests = list(dn.destinations)
+        except Exception:  # noqa: BLE001 - a name bound to a constant or an expression
+            continue
+        if len(dests) == 1 and re.fullmatch(r"\$?[A-Za-z]{1,3}\$?\d+", dests[0][1]):
+            out[n.lower()] = (dests[0][0], dests[0][1].replace("$", "").upper())
+    return out
+
+
+def _inline_names(wb) -> None:
+    """Replace every defined name used in a formula by the cell it points at (in memory, never saved)."""
+    names = _names(wb)
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if not (isinstance(v, str) and v.startswith("=")):
+                    continue
+                try:
+                    items = Tokenizer(v).items
+                except Exception:  # noqa: BLE001
+                    continue
+                if not any(t.type == Token.OPERAND and t.subtype == Token.RANGE and t.value.lower() in names
+                           for t in items):
+                    continue
+                parts = []
+                for t in items:
+                    if t.type == Token.OPERAND and t.subtype == Token.RANGE and t.value.lower() in names:
+                        sh, ce = names[t.value.lower()]
+                        parts.append(f"'{sh}'!{ce}")
+                    else:
+                        parts.append(t.value)
+                c.value = "=" + "".join(parts)
+
+
+class _Values:
+    """Recalculated values by (sheet, cell). Falls back to the in-Python evaluator when LibreOffice has not run."""
+
+    def __init__(self, wb_f, wb_v=None, path: str | None = None):
+        self.wf, self.wv = wb_f, wb_v
+        self._calc = None
+        self.live = wb_v is not None
+        if wb_v is None and path:
+            try:
+                from openpyxl import load_workbook
+
+                from meshpool_harness.xl_eval import Calc
+                inl = load_workbook(path)
+                _inline_names(inl)               # the evaluator reads cell references, not defined names
+                self._calc = Calc(inl, load_workbook(path, data_only=True))
+            except Exception:  # noqa: BLE001 - no evaluator: recomputation is simply not run
+                self._calc = None
+        self.live = self.live or self._calc is not None
+
+    def get(self, sheet: str, coord: str):
+        coord = coord.replace("$", "").upper()
+        if self.wv is not None:
+            try:
+                ws = self.wv[sheet] if sheet in self.wv.sheetnames else self.wv.worksheets[self.wf.sheetnames.index(sheet)]
+                return ws[coord].value
+            except Exception:  # noqa: BLE001
+                return None
+        if self._calc is not None:
+            try:
+                v = self._calc.cell(sheet, coord)
+                return v.code if hasattr(v, "code") else v
+            except Exception:  # noqa: BLE001 - a function the evaluator does not know: no value, no comparison
+                return None
+        raw = self.wf[sheet][coord].value if sheet in self.wf.sheetnames else None
+        return raw if not (isinstance(raw, str) and raw.startswith("=")) else None
+
+
+def _money(v: float, kind: str) -> str:
+    if kind == "pct":
+        return f"{v * 100:.2f}%"
+    if kind == "x":
+        return f"{v:.2f}x"
+    if kind == "ps":
+        return f"${v:,.2f}"
+    return f"${v:,.1f}m" if abs(v) < 1e6 else f"${v / 1e3:,.0f}bn"
+
+
+def _same(a, b) -> bool:
+    return _num(a) and _num(b) and abs(a - b) <= max(ABS_TOL, REL_TOL * max(abs(a), abs(b)))
+
+
+def _finding(check, rule, severity, cell, detail):
+    return {"check": check, "rule": rule, "severity": severity, "cell": cell, "detail": detail}
+
+
+# ------------------------------------------------------------------------------------------------ recomputation
+class _Cmp:
+    """Collects comparisons between a workbook figure and its recomputation."""
+
+    def __init__(self):
+        self.out: list[dict] = []
+        self.compared = 0
+
+    def add(self, where: str, what: str, sheet_label: str, got, want, kind: str):
+        if not _num(got) or not _num(want):
+            return
+        self.compared += 1
+        if not _same(got, want):
+            self.out.append(_finding(
+                "recompute_mismatch", "X7", "error", where,
+                f"The {what} on {sheet_label} is {_money(got, kind)}; recomputed from your inputs it is "
+                f"{_money(want, kind)}. Rebuild the cell as a formula that reads the inputs."))
+
+
+def _rows_by_label(ws) -> dict[str, list[int]]:
+    out: dict[str, list[int]] = {}
+    for r in range(1, min(_mr(ws), 400) + 1):
+        lab = _label(ws, r)
+        if lab:
+            out.setdefault(lab.lower(), []).append(r)
+    return out
+
+
+def _find_row(ws, pattern: str, after: int = 0) -> int | None:
+    rx = re.compile(pattern, re.I)
+    for r in range(after + 1, min(_mr(ws), 400) + 1):
+        if rx.search(_label(ws, r)):
+            return r
+    return None
+
+
+def _forecast_cols(ws, row: int, first: int = 2) -> list[int]:
+    cols = []
+    for c in range(first, _mc(ws) + 1):
+        v = ws.cell(row, c).value
+        if v is None:
+            break
+        cols.append(c)
+    return cols
+
+
+def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
+    from engines.sheets.builder import DCF_NAMES
+    for n in list(names):
+        if not n.endswith("wacc"):
+            continue
+        p = n[:-4]
+        if not (f"{p}per_share" in names and f"{p}ev" in names and f"{p}equity" in names):
+            continue
+        sh = names[n][0]
+        ws = wb[sh]
+
+        def inp(key):
+            nm = DCF_NAMES.get(key)
+            if not nm or nm.lower() not in names:
+                return None
+            v = vals.get(*names[nm.lower()])
+            return v if _num(v) else None
+        need = {k: inp(k) for k in ("rf", "beta_u", "erp", "kd", "tax", "debt_weight", "g", "debt", "cash", "shares")}
+        if any(v is None for v in need.values()):
+            continue
+        fr = _find_row(ws, r"^unlevered free cash flow")
+        if fr is None:
+            continue
+        cols = _forecast_cols(ws, fr)
+        fcf = [vals.get(sh, f"{get_column_letter(c)}{fr}") for c in cols]
+        if not cols or not all(_num(x) for x in fcf):
+            continue
+        mid = inp("mid_year")
+        dpr = _find_row(ws, r"^discount period")
+        if mid is not None:
+            dp = [t + 1 - mid / 2 for t in range(len(cols))]
+        elif dpr is not None:
+            dp = [vals.get(sh, f"{get_column_letter(c)}{dpr}") for c in cols]
+            if not all(_num(x) for x in dp):
+                continue
+        else:
+            continue
+        sp = inp("size_premium") if DCF_NAMES.get("size_premium") else 0.0
+        dw, tax = need["debt_weight"], need["tax"]
+        beta_l = need["beta_u"] * (1 + (1 - tax) * dw / (1 - dw))
+        ke = need["rf"] + beta_l * need["erp"] + (sp or 0.0)
+        wacc = (1 - dw) * ke + dw * need["kd"] * (1 - tax)
+        g = need["g"]
+        spv = sum(f / (1 + wacc) ** d for f, d in zip(fcf, dp))
+        label = f"the {sh} tab"
+        cmp.add(f"{names[n][0]}!{names[n][1]}", "WACC", label, vals.get(*names[n]), wacc, "pct")
+        if wacc <= g:
+            continue
+        tv = fcf[-1] * (1 + g) / (wacc - g)
+        ev = spv + tv / (1 + wacc) ** dp[-1]
+        extras = 0.0
+        for r in range(1, _mr(ws) + 1):
+            lab = _label(ws, r).lower()
+            if re.match(r"(less|plus):", lab) and "total debt" not in lab and not lab.startswith("plus: cash"):
+                x = vals.get(sh, f"B{r}")
+                extras += x if _num(x) else 0.0
+        eq = ev - need["debt"] + need["cash"] + extras
+        cmp.add("%s!%s" % names[f"{p}ev"], "enterprise value", label, vals.get(*names[f"{p}ev"]), ev, "$")
+        cmp.add("%s!%s" % names[f"{p}equity"], "equity value", label, vals.get(*names[f"{p}equity"]), eq, "$")
+        if need["shares"]:
+            cmp.add("%s!%s" % names[f"{p}per_share"], "value per share", label,
+                    vals.get(*names[f"{p}per_share"]), eq / need["shares"], "ps")
+        em, er = inp("exit_multiple"), _find_row(ws, r"^ebitda \(\$m\)")
+        if f"{p}ev_exit" in names and em is not None and er is not None:
+            eb = vals.get(sh, f"{get_column_letter(cols[-1])}{er}")
+            if _num(eb):
+                evx = spv + eb * em / (1 + wacc) ** len(cols)
+                cmp.add("%s!%s" % names[f"{p}ev_exit"], "enterprise value at the exit multiple", label,
+                        vals.get(*names[f"{p}ev_exit"]), evx, "$")
+
+
+def _irr(flows: list[float]) -> float | None:
+    f = lambda r: sum(x / (1 + r) ** t for t, x in enumerate(flows))  # noqa: E731
+    lo, hi = -0.99, 10.0
+    if f(lo) * f(hi) > 0:
+        return None
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if f(lo) * f(mid) > 0 else (lo, mid)
+    return (lo + hi) / 2
+
+
+def lbo_reference(i: dict, n: int) -> dict:
+    """The recipe's LBO worked out in plain Python from its inputs (the same deal as the LBO sheet, year by year)."""
+    ltm = i["revenue_ltm"] * i["margin_ltm"]
+    ev = i["lbo_entry_multiple"] * ltm
+    fees = ev * i["lbo_fees_pct"]
+    tlb0, notes0, pik0 = i["term_loan_b_x"] * ltm, i["senior_notes_x"] * ltm, i["pik_x"] * ltm
+    uses = ev + fees + i["min_cash"]
+    eq = uses - tlb0 - notes0 - pik0
+    tlb, notes, pik, rev_bal, cash, prev = tlb0, notes0, pik0, 0.0, i["min_cash"], i["revenue_ltm"]
+    divs = []
+    for t in range(1, n + 1):
+        fade = (t - 1) / (n - 1) if n > 1 else 0.0
+        rev = prev * (1 + i["growth_first"] + (i["growth_last"] - i["growth_first"]) * fade)
+        e = rev * (i["margin_ltm"] + (i["margin_last"] - i["margin_ltm"]) * t / n)
+        cash_int = tlb * i["term_loan_b_rate"] + notes * i["senior_notes_rate"] + rev_bal * i["revolver_rate"]
+        pik_int = pik * i["pik_rate"]
+        tax = max(0.0, e - rev * i["da_pct"] - cash_int - pik_int) * i["tax_rate"]
+        fcf = e - cash_int - tax - rev * i["capex_pct"] - (rev - prev) * i["nwc_pct"]
+        m1, m2 = min(tlb, tlb0 * i["term_loan_b_amort"]), min(notes, notes0 * i["senior_notes_amort"])
+        pre = cash + fcf - m1 - m2
+        draw = min(max(0.0, i["min_cash"] - pre), max(0.0, i["revolver_limit"] - rev_bal))
+        repay = min(rev_bal, max(0.0, pre - i["min_cash"]))
+        sweep = min(tlb - m1, max(0.0, pre - i["min_cash"] - repay))
+        recap = i["recap_amount"] if t == i["recap_year"] else 0.0
+        tlb += -m1 - sweep + recap
+        notes -= m2
+        pik += pik * i["pik_rate"]
+        rev_bal += draw - repay
+        cash = pre - sweep + draw - repay
+        divs.append(recap)
+        prev = rev
+    xev = i["lbo_exit_multiple"] * e
+    xeq = xev - (tlb + notes + pik + rev_bal) + cash
+    out = {"ev": ev, "equity": eq, "exit_ev": xev, "exit_equity": xeq, "irr": None, "moic": None}
+    if eq > 0:
+        out["moic"] = (xeq + sum(divs)) / eq
+        if xeq > 0:
+            out["irr"] = (xeq / eq) ** (1 / n) - 1 if not any(divs) else _irr([-eq] + divs[:-1] + [divs[-1] + xeq])
+    return out
+
+
+_LBO_INPUTS = ("revenue_ltm", "margin_ltm", "growth_first", "growth_last", "margin_last", "da_pct", "capex_pct",
+               "nwc_pct", "tax_rate", "lbo_entry_multiple", "lbo_fees_pct", "lbo_exit_multiple", "term_loan_b_x",
+               "term_loan_b_rate", "term_loan_b_amort", "senior_notes_x", "senior_notes_rate", "senior_notes_amort",
+               "min_cash", "revolver_limit", "revolver_rate", "pik_x", "pik_rate", "recap_year", "recap_amount")
+
+
+def recompute_lbo(wb, vals: _Values, names: dict, cmp: _Cmp):
+    if "lbo_irr" not in names or "LBO" not in wb.sheetnames:
+        return
+    got = {k: vals.get(*names[k]) if k in names else None for k in _LBO_INPUTS}
+    if not all(_num(v) for v in got.values()):
+        return
+    ws = wb["LBO"]
+    hdr = _find_row(ws, r"^line item")
+    if hdr is None:
+        return
+    n = len(_forecast_cols(ws, hdr, 3))
+    if n < 2:
+        return
+    ref = lbo_reference(got, n)
+    sh = "the LBO tab"
+    cmp.add("%s!%s" % names["lbo_irr"], "sponsor IRR", sh, vals.get(*names["lbo_irr"]), ref["irr"], "pct")
+    if "lbo_moic" in names:
+        cmp.add("%s!%s" % names["lbo_moic"], "money multiple", sh, vals.get(*names["lbo_moic"]), ref["moic"], "x")
+    for pat, what, key in ((r"^purchase enterprise value", "purchase enterprise value", "ev"),
+                           (r"^equity: sponsor and management", "equity cheque", "equity"),
+                           (r"^exit enterprise value", "exit enterprise value", "exit_ev"),
+                           (r"^exit equity value", "exit equity value", "exit_equity")):
+        r = _find_row(ws, pat)
+        if r:
+            cmp.add(f"LBO!B{r}", what, sh, vals.get("LBO", f"B{r}"), ref[key], "$")
+
+
+def _peer_blocks(ws):
+    """(header row, {key: column}, first, last) for every comps-style table on the sheet."""
+    keys = {"share price": "price", "diluted shares": "shares", "total debt": "debt", "cash": "cash",
+            "revenue ltm": "revenue", "ebitda ltm": "ebitda", "equity value": "equity", "enterprise value": "ev",
+            "ev / revenue ltm": "ev_rev", "ev / ebitda ltm": "ev_ebitda", "ebitda margin": "margin"}
+    for r in range(1, min(_mr(ws), 300) + 1):
+        col = {}
+        for c in range(1, _mc(ws) + 1):
+            v = ws.cell(r, c).value
+            if isinstance(v, str):
+                k = keys.get(re.sub(r"\s*\(.*?\)\s*$", "", v.strip().lower()))
+                if k:
+                    col[k] = c
+        if {"price", "shares", "debt", "cash", "ebitda", "ev", "ev_ebitda"} <= col.keys():
+            first = r + 1
+            last = first
+            while last <= _mr(ws) and ws.cell(last, 1).value not in (None, "") and \
+                    str(ws.cell(last, 1).value).strip().lower() not in ("mean", "median", "average"):
+                last += 1
+            yield r, col, first, last - 1
+
+
+def recompute_comps(wb, vals: _Values, names: dict, cmp: _Cmp):
+    for ws in wb.worksheets:
+        for hdr, col, first, last in _peer_blocks(ws):
+            L = {k: get_column_letter(c) for k, c in col.items()}
+            sh = ws.title
+            ev_ebitda, ev_rev, margins = [], [], []
+            for r in range(first, last + 1):
+                g = lambda k: vals.get(sh, f"{L[k]}{r}") if k in L else None  # noqa: E731
+                price, shares, debt, cash, rev, ebitda = (g(k) for k in ("price", "shares", "debt", "cash", "revenue", "ebitda"))
+                if not all(_num(x) for x in (shares, debt, cash, ebitda)) or not _num(price):
+                    continue
+                peer = str(ws.cell(r, 1).value)
+                eqv = price * shares if price > 0 and shares > 0 else None
+                evv = eqv + debt - cash if eqv is not None else None
+                where = lambda k: f"{sh}!{L[k]}{r}"  # noqa: E731
+                lab = f"{sh} for {peer}"
+                if eqv is not None and "equity" in L:
+                    cmp.add(where("equity"), "equity value", lab, g("equity"), eqv, "$")
+                if evv is not None:
+                    cmp.add(where("ev"), "enterprise value", lab, g("ev"), evv, "$")
+                for key, den, store in (("ev_ebitda", ebitda, ev_ebitda), ("ev_rev", rev, ev_rev)):
+                    if key not in L or evv is None or not _num(den):
+                        continue
+                    want = evv / den if den > 0 and evv > 0 else "NM"
+                    have = g(key)
+                    if want == "NM":
+                        if _num(have):
+                            cmp.compared += 1
+                            cmp.out.append(_finding(
+                                "recompute_mismatch", "X7", "error", where(key),
+                                f"The {'EV / EBITDA' if key == 'ev_ebitda' else 'EV / revenue'} multiple for {peer} "
+                                f"on {sh} shows {have:.2f}x; with these inputs it is not meaningful (NM). "
+                                "Restore the formula."))
+                    else:
+                        cmp.add(where(key), "EV / EBITDA multiple" if key == "ev_ebitda" else "EV / revenue multiple",
+                                lab, have, want, "x")
+                        store.append(want)
+                if "margin" in L and _num(rev) and rev > 0:
+                    cmp.add(where("margin"), "EBITDA margin", lab, g("margin"), ebitda / rev, "pct")
+                    margins.append(ebitda / rev)
+            lo, hi = vals.get(*names["pctl_low"]) if "pctl_low" in names else 0.25, \
+                vals.get(*names["pctl_high"]) if "pctl_high" in names else 0.75
+            for key, data in (("ev_ebitda", ev_ebitda), ("ev_rev", ev_rev), ("margin", margins)):
+                if key not in L or not data:
+                    continue
+                srt = sorted(data)
+
+                def pct(q):
+                    k = (len(srt) - 1) * q
+                    f, c = math.floor(k), math.ceil(k)
+                    return srt[f] + (srt[c] - srt[f]) * (k - f)
+                stats = {"mean": sum(data) / len(data), "median": median(data), "25th percentile": pct(lo),
+                         "75th percentile": pct(hi)}
+                for r in range(last + 1, min(last + 8, _mr(ws) + 1)):
+                    lab = str(ws.cell(r, 1).value or "").strip().lower()
+                    stat = stats.get(lab)
+                    if stat is None:
+                        continue
+                    f = ws.cell(r, col[key]).value
+                    m = re.search(r"\(\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)", f) if isinstance(f, str) else None
+                    if m and (int(m.group(2)) != first or int(m.group(4)) != last):
+                        continue                         # a statistic over a chosen subset of peers: left alone
+                    cmp.add(f"{sh}!{L[key]}{r}", f"{lab} {'EV / EBITDA' if key == 'ev_ebitda' else key}",
+                            f"the {sh} tab", vals.get(sh, f"{L[key]}{r}"), stat, "pct" if key == "margin" else "x")
+
+
+def _bs_rows(ws, B) -> dict[str, int]:
+    rows: dict[str, int] = {}
+    for r in range(1, min(_mr(ws), 600) + 1):
+        lab = _label(ws, r)
+        if not lab:
+            continue
+        for key in ("assets", "liab_equity", "liabilities", "equity"):
+            if re.search(B[f"{key}_regex"], lab) and key not in rows:
+                rows[key] = r
+    return rows
+
+
+def _period_cols(ws, row: int) -> list[int]:
+    return [c for c in range(2, _mc(ws) + 1) if ws.cell(row, c).value is not None]
+
+
+def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
+    """Balance sheet balances and the cash flow's closing cash equals the balance sheet's cash, every period, to the
+    cent (the forge rule allows half a unit; a recomputation does not)."""
+    for ws in wb.worksheets:
+        rows = _bs_rows(ws, B)
+        if "assets" not in rows or not ({"liab_equity"} <= rows.keys() or {"liabilities", "equity"} <= rows.keys()):
+            continue
+        for c in _period_cols(ws, rows["assets"]):
+            L = get_column_letter(c)
+            a = vals.get(ws.title, f"{L}{rows['assets']}")
+            if "liab_equity" in rows:
+                le = vals.get(ws.title, f"{L}{rows['liab_equity']}")
+            else:
+                l_, e_ = (vals.get(ws.title, f"{L}{rows[k]}") for k in ("liabilities", "equity"))
+                le = l_ + e_ if _num(l_) and _num(e_) else None
+            if _num(a) and _num(le):
+                cmp.compared += 1
+                if abs(a - le) > max(0.01, 1e-7 * abs(a)):
+                    cmp.out.append(_finding(
+                        "bs_imbalance", "X3", "error", f"{ws.title}!{L}{rows['assets']}",
+                        f"The balance sheet on {ws.title} does not balance: total assets are {_money(a, '$')} and "
+                        f"liabilities plus equity are {_money(le, '$')} (off by {_money(a - le, '$')})."))
+        cash_bs = _find_row(ws, r"^cash( and cash equivalents| & equivalents| and equivalents)?\s*(\(.*\))?\s*$")
+        cf = _find_row(ws, r"^((closing|ending) cash|cash (at )?(the )?(end|close)\b|closing cash balance)")
+        if cash_bs and cf and cf != cash_bs:
+            for c in _period_cols(ws, cf):
+                L = get_column_letter(c)
+                x, y = vals.get(ws.title, f"{L}{cf}"), vals.get(ws.title, f"{L}{cash_bs}")
+                if _num(x) and _num(y):
+                    cmp.compared += 1
+                    if abs(x - y) > max(0.01, 1e-7 * abs(x)):
+                        cmp.out.append(_finding(
+                            "cash_tie", "X7", "error", f"{ws.title}!{L}{cash_bs}",
+                            f"Cash on the balance sheet ({_money(y, '$')}) is not the closing cash on the cash "
+                            f"flow ({_money(x, '$')}) on {ws.title}."))
+
+
+# ------------------------------------------------------------------------------------------------ structure
+def _refs(wb, sheet: str, formula: str) -> list[tuple[str, int, int]]:
+    """(sheet, row, col) of every single cell or range corner a formula reads (ranges expanded when small)."""
+    from engines.sheets.qa import formula_refs
+    names = _names(wb)
+    out = []
+    try:
+        refs = formula_refs(formula)
+    except Exception:  # noqa: BLE001
+        return out
+    for sh, ref in refs:
+        sh = sh or sheet
+        ref = ref.replace("$", "")
+        if sh == sheet and not re.fullmatch(r"[A-Za-z]{1,3}\d+(:[A-Za-z]{1,3}\d+)?", ref):
+            tgt = names.get(ref.lower())
+            if not tgt:
+                continue
+            sh, ref = tgt
+        try:
+            c0, r0, c1, r1 = range_boundaries(ref)
+        except (ValueError, TypeError):
+            continue
+        if None in (c0, r0, c1, r1) or (c1 - c0 + 1) * (r1 - r0 + 1) > 400:
+            continue
+        out += [(sh, r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)]
+    return out
+
+
+def plug_findings(wb, B) -> list[dict]:
+    out = []
+    for ws in wb.worksheets:
+        rows = _bs_rows(ws, B)
+        if "assets" not in rows or not ("liab_equity" in rows or {"liabilities", "equity"} <= rows.keys()):
+            continue
+        total_rows = set(rows.values())
+        rev = {v: k for k, v in rows.items()}
+        title = ws.title
+
+        def reads(cell_formula, sheet=title):
+            return {rr for sh, rr, _ in _refs(wb, sheet, cell_formula) if sh == title and rr in total_rows}
+        # a cell whose formula subtracts one total from another is an imbalance in disguise
+        imbalance_cells = set()
+        for r in range(1, _mr(ws) + 1):
+            for c in range(2, _mc(ws) + 1):
+                v = ws.cell(r, c).value
+                if r not in total_rows and isinstance(v, str) and v.startswith("=") and len(reads(v)) >= 2:
+                    imbalance_cells.add((r, c))
+        for r in range(1, min(_mr(ws), 600) + 1):
+            lab = _label(ws, r)
+            if not lab or (_CHECKISH.search(lab) and r not in total_rows):
+                continue
+            for c in range(2, _mc(ws) + 1):
+                v = ws.cell(r, c).value
+                if not (isinstance(v, str) and v.startswith("=")):
+                    continue
+                hit = reads(v) - {r}
+                via = {(rr, cc) for sh, rr, cc in _refs(wb, title, v) if sh == title and (rr, cc) in imbalance_cells}
+                where = f"{title}!{get_column_letter(c)}{r}"
+                if r in total_rows:
+                    bad = {k for k in hit if rev[k] in ("assets", "liab_equity")} if rev[r] != "assets" else \
+                        {k for k in hit if rev[k] != "assets"}
+                    if rev[r] == "liab_equity":
+                        bad = {k for k in hit if rev[k] == "assets"}
+                    if bad:
+                        out.append(_finding(
+                            "plug_total", "X3", "error", where,
+                            f"'{lab}' on {title} is calculated from {', '.join(sorted(_label(ws, k) for k in bad))}, "
+                            "so the balance sheet balances by construction, not because the numbers agree. Build "
+                            "each total from its own lines."))
+                        break
+                elif hit or via:
+                    what = ", ".join(sorted(_label(ws, k) for k in hit)) or "the gap between assets and liabilities plus equity"
+                    out.append(_finding(
+                        "plug_line", "X3", "error", where,
+                        f"'{lab}' on {title} is calculated from {what}, so it absorbs whatever the balance sheet is "
+                        "off by, whatever its name. Link it to the cash flow or a schedule instead."))
+                    break
+    return out
+
+
+_CMP = {"<", "<=", ">", ">="}
+
+
+def _operand_value(wb, vals: _Values, names: dict, sheet: str, text: str):
+    t = text.replace("$", "")
+    if re.fullmatch(r"-?\d+(\.\d+)?([eE][+-]?\d+)?", t):
+        return float(t)
+    tgt = names.get(t.lower())
+    if tgt:
+        v = vals.get(*tgt) if vals is not None else None
+        if not _num(v):
+            raw = wb[tgt[0]][tgt[1]].value
+            v = raw if _num(raw) else None
+        return v
+    m = re.fullmatch(r"(?:'?([^'!]+)'?!)?([A-Za-z]{1,3}\d+)", t)
+    if m:
+        sh = m.group(1) or sheet
+        v = vals.get(sh, m.group(2)) if vals is not None and sh in wb.sheetnames else None
+        if not _num(v) and sh in wb.sheetnames:
+            raw = wb[sh][m.group(2)].value
+            v = raw if _num(raw) else None
+        return v
+    return None
+
+
+def _scale(wb, vals: _Values, B) -> tuple[float | None, float | None]:
+    """(largest total assets, largest figure anywhere outside the checks tabs)."""
+    assets, biggest = None, None
+    for ws in wb.worksheets:
+        if _CHECK_SHEET.search(ws.title):
+            continue
+        rows = _bs_rows(ws, B)
+        for r in ([rows["assets"]] if "assets" in rows else []):
+            for c in _period_cols(ws, r):
+                v = vals.get(ws.title, f"{get_column_letter(c)}{r}")
+                if _num(v):
+                    assets = max(assets or 0.0, abs(v))
+        for row in ws.iter_rows(max_row=min(_mr(ws), 600)):
+            for cell in row:
+                v = cell.value
+                v = vals.get(ws.title, cell.coordinate) if isinstance(v, str) and v.startswith("=") else v
+                if _num(v) and not (_INPUT_SHEET.search(ws.title) and abs(v) > 1e9):
+                    biggest = max(biggest or 0.0, abs(v))
+    return assets, biggest
+
+
+def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
+    out = []
+    names = _names(wb)
+    assets, biggest = _scale(wb, vals, B)
+    seen_tol: set = set()
+    for ws in wb.worksheets:
+        if not _CHECK_SHEET.search(ws.title):
+            continue
+        for row in ws.iter_rows(max_row=min(_mr(ws), 600)):
+            for c in row:
+                v = c.value
+                where = f"{ws.title}!{c.coordinate}"
+                if c.column > 1 and (isinstance(v, bool) or (isinstance(v, str) and v.strip().upper() in
+                                                              ("OK", "PASS", "TRUE"))):
+                    if c.row <= ws.min_row or _label(ws, c.row).lower() in ("check", "checks", "status", "test"):
+                        continue                                   # a column heading, not a result
+                    out.append(_finding("check_typed", "X12", "error", where,
+                                        f"The check '{_label(ws, c.row)}' on {ws.title} is typed in as "
+                                        f"{v!s}, not worked out from the model, so it can never fail."))
+                    continue
+                if not (isinstance(v, str) and v.startswith("=")):
+                    continue
+                try:
+                    toks = [t for t in Tokenizer(v).items]
+                except Exception:  # noqa: BLE001
+                    continue
+                label = _label(ws, c.row) or c.coordinate
+                # 1. tolerance looser than the figures it guards
+                for i, t in enumerate(toks):
+                    if t.type == Token.OP_IN and t.value in _CMP:
+                        for nb in (toks[i - 1] if i else None, toks[i + 1] if i + 1 < len(toks) else None):
+                            if nb is None or nb.type != Token.OPERAND:
+                                continue
+                            if nb.subtype == Token.NUMBER:
+                                tol = float(nb.value)
+                            elif nb.subtype == Token.RANGE:
+                                tol = _operand_value(wb, vals, names, ws.title, nb.value)
+                                if not _num(tol):
+                                    continue
+                                if not re.search(r"(?i)tol", nb.value) and not (nb.value.lower() in names and
+                                        re.search(r"(?i)tol", nb.value)):
+                                    continue
+                            else:
+                                continue
+                            key = (nb.value, round(tol, 12))
+                            limit = TOL_SHARE_OF_ASSETS * assets if assets else None
+                            hopeless = tol >= ALWAYS_OK_ABS or (biggest is not None and biggest > 0 and tol >= biggest
+                                                                and tol > 1)
+                            if hopeless and where not in seen_tol:
+                                seen_tol.add(where)
+                                out.append(_finding(
+                                    "check_cannot_fail", "X12", "error", where,
+                                    f"The check '{label}' on {ws.title} passes while the difference is under "
+                                    f"{tol:,.6g}, which is larger than every figure in the model, so it always says "
+                                    "OK. Use a tolerance of a cent or less."))
+                            elif limit is not None and tol > limit and key not in seen_tol:
+                                seen_tol.add(key)
+                                out.append(_finding(
+                                    "check_tolerance_loose", "X12", "warning", where,
+                                    f"The checks on {ws.title} allow a difference of {tol:,.6g}, more than 0.5% of "
+                                    f"total assets ({limit:,.6g}). A balance sheet that far out would still read OK."))
+                # 2. a figure checked against itself, or an IF that always answers OK
+                body = v[1:]
+                m = re.fullmatch(r"\s*(?:ABS\()?\s*([A-Za-z_'!$\d.:]+?)\s*[-=]\s*\1\s*\)?\s*", body)
+                same = bool(m)
+                if not same:
+                    ops = [t for t in toks if t.type in (Token.OPERAND, Token.OP_IN)]
+                    for j in range(len(ops) - 2):
+                        a, o, b = ops[j:j + 3]
+                        if a.type == b.type == Token.OPERAND and o.value in ("-", "=", "<=", ">=") and \
+                                a.subtype == b.subtype == Token.RANGE and a.value.replace("$", "") == b.value.replace("$", ""):
+                            same = True
+                if same:
+                    out.append(_finding("check_self", "X12", "error", where,
+                                        f"The check '{label}' on {ws.title} compares a figure with itself ({v[:60]}), "
+                                        "so it can never fail. Compare the two figures that should agree."))
+                    continue
+                if re.search(r'(?i)IF\(\s*(TRUE|1\s*=\s*1)\s*,', body) or \
+                        re.fullmatch(r'(?is)\s*IF\(.*,\s*"OK"\s*,\s*"OK"\s*\)\s*', body):
+                    out.append(_finding("check_always_ok", "X12", "error", where,
+                                        f"The check '{label}' on {ws.title} answers OK whatever the numbers are "
+                                        f"({v[:60]})."))
+                    continue
+                if re.search(r"(?i)IFERROR\(.*,\s*0\s*\)\s*$", body) and not re.search(r'(?i)"OK"', body):
+                    out.append(_finding("check_hides_errors", "X12", "warning", where,
+                                        f"The check '{label}' on {ws.title} turns an error into 0, so a broken "
+                                        "reference reads as a pass."))
+                # 3. a check that reads a balancing line
+                for sh, rr, cc in _refs(wb, ws.title, v):
+                    if (sh, rr) in plug_cells:
+                        out.append(_finding("check_reads_plug", "X12", "error", where,
+                                            f"The check '{label}' on {ws.title} compares a figure with a balancing "
+                                            "line that is itself forced to match, so it proves nothing."))
+                        break
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ hardcodes
+def _blue(c) -> bool:
+    col = c.font.color if c.font is not None else None
+    return bool(col is not None and col.type == "rgb" and str(col.rgb).upper().endswith("0000FF"))
+
+
+def _header_fill(c) -> bool:
+    return c.fill is not None and c.fill.fgColor is not None and str(c.fill.fgColor.rgb).endswith("1B2333")
+
+
+def _column_is_actual(ws, c) -> bool:
+    for r in range(1, min(c.row, 14)):
+        h = ws.cell(r, c.column).value
+        if isinstance(h, str) and not h.startswith("=") and _ACTUAL_HEADER.search(h):
+            return True
+    return False
+
+
+def _col_has_formula(ws, c) -> bool:
+    """Another row of this cell's column holds a formula: the column is a calculated series, not a column of data."""
+    return any(isinstance(ws.cell(r, c.column).value, str) and ws.cell(r, c.column).value.startswith("=")
+               for r in range(1, min(_mr(ws), 600) + 1) if r != c.row)
+
+
+def hardcode_findings(wb, names: dict) -> list[dict]:
+    """Typed numbers that should be formulas: in a cell a defined output name points at, on a row labelled as a
+    valuation result (enterprise value, IRR, WACC ...), or in a row that otherwise holds formulas. Input-styled (blue)
+    cells stay allowed unless they sit on one of the first two; so does a column of reported actuals."""
+    out = []
+    if not any(_MODEL_TABS.search(ws.title) for ws in wb.worksheets):
+        return out                                   # a list or table: its numbers are data, not a calculation
+    named_out = {v: k for k, v in names.items() if _OUTPUT_NAME.search(k)}
+    for ws in wb.worksheets:
+        if _CHECK_SHEET.search(ws.title) or _COVERISH.search(ws.title):
+            continue
+        is_input_tab = bool(_INPUT_SHEET.search(ws.title)) and not re.search(r"(?i)output|calc|model", ws.title)
+        n = 0
+        for r in range(1, min(_mr(ws), 600) + 1):
+            cells = [ws.cell(r, c) for c in range(2, _mc(ws) + 1)]
+            n_formulas = sum(1 for c in cells if isinstance(c.value, str) and c.value.startswith("="))
+            lab = _label(ws, r)
+            for c in cells:
+                v = c.value
+                if not _num(v) or _header_fill(c):
+                    continue
+                if isinstance(v, int) and 1900 <= v <= 2100 and (r <= 12 or (c.font and c.font.bold)):
+                    continue                                    # a year heading
+                by_name = (ws.title, c.coordinate) in named_out
+                by_label = bool(_OUTPUT_LABEL.fullmatch(re.sub(r"\s*\(.*?\)\s*$", "", lab))) and not is_input_tab
+                by_row = (n_formulas >= 2 and not is_input_tab and not _blue(c) and _col_has_formula(ws, c)
+                          and any(isinstance(ws.cell(r, cc).value, str) and ws.cell(r, cc).value.startswith("=")
+                                  for cc in (c.column - 1, c.column + 1) if cc >= 2))
+                if by_name:
+                    what = f"'{named_out[(ws.title, c.coordinate)]}'"
+                elif by_label or by_row:
+                    if _column_is_actual(ws, c) or (c.comment and not by_label):
+                        continue
+                    what = f"'{lab}'" if lab else "a calculated row"
+                else:
+                    continue
+                n += 1
+                if n <= 12:
+                    out.append(_finding(
+                        "hardcoded_output", "X1", "error", f"{ws.title}!{c.coordinate}",
+                        f"{what} on {ws.title} holds the typed number {v:,.6g}, not a formula. A figure the model "
+                        "calculates must read its inputs; type only assumptions, in blue on the inputs tab."))
+        if n > 12:
+            out.append(_finding("hardcoded_output", "X1", "error", f"{ws.title}!A1",
+                                f"{n - 12} more typed numbers on {ws.title} where formulas belong."))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ entry point
+def findings(wb_f, wb_v=None, path: str | None = None, hardcodes: bool = True) -> dict:
+    """{"findings": [...], "compared": n}. wb_f is the workbook with formulas, wb_v the recalculated copy (data_only);
+    without wb_v the in-Python evaluator reads the file at `path`."""
+    from engines.forge.common import load_rules
+    B = load_rules()["xlsx"]["balance"]
+    names = _names(wb_f)
+    vals = _Values(wb_f, wb_v, path)
+    cmp = _Cmp()
+    out: list[dict] = []
+    if vals.live:
+        for fn in (recompute_dcf, recompute_lbo, recompute_comps):
+            try:
+                fn(wb_f, vals, names, cmp)
+            except Exception as e:  # noqa: BLE001 - one recomputation failing must not hide the others
+                from meshpool_harness.core.swallowed import swallowed
+                swallowed(e, f"sheets.truth.{fn.__name__}")
+        try:
+            recompute_statements(wb_f, vals, B, cmp)
+        except Exception as e:  # noqa: BLE001
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "sheets.truth.recompute_statements")
+    out += cmp.out
+    plugs = plug_findings(wb_f, B)
+    out += plugs
+    plug_cells = {(p["cell"].split("!")[0], int(re.sub(r"\D", "", p["cell"].split("!")[1]))) for p in plugs}
+    try:
+        for f in check_findings(wb_f, vals, B, plug_cells):
+            out.append(f)
+    except Exception as e:  # noqa: BLE001
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.truth.check_findings")
+    if hardcodes:
+        out += hardcode_findings(wb_f, names)
+    seen, uniq = set(), []
+    for f in out:
+        k = (f["check"], f["cell"])
+        if k not in seen:
+            seen.add(k)
+            uniq.append(f)
+    return {"findings": uniq, "compared": cmp.compared}

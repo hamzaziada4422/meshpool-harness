@@ -157,7 +157,7 @@ def test_the_approval_view_shows_the_file_under_its_name_and_no_scratch_path():
     blob = json.dumps(v)
     assert "/tmp/" not in blob and "mkdir" not in blob and "<<" not in blob, blob
     w = approval_view("bash", "Run a Python step on price?", PYSTEP)
-    assert "/tmp/" not in json.dumps(w) and w["sum"].startswith("Run a Python step"), w
+    assert "/tmp/" not in json.dumps(w) and "Python" not in w["sum"] and w["sum"], w
     assert approval_view("edit", "Write a.py?", "diff") == {}
 
 
@@ -266,13 +266,18 @@ def test_the_composer_does_not_move_when_a_message_is_sent(app, page):
     page.wait_for_timeout(400)
     page.fill("#input", "stream long please. " + "A longer message that takes three lines in the box. " * 4)
     page.wait_for_timeout(400)
-    page.evaluate("""() => { window.__tops = []; const c = document.querySelector('#composer'), t0 = performance.now();
-        const f = () => { __tops.push(Math.round(c.getBoundingClientRect().top)); if (performance.now() - t0 < 900) requestAnimationFrame(f); }; requestAnimationFrame(f); }""")
-    before = page.evaluate("() => Math.round(document.querySelector('#composer').getBoundingClientRect().top)")
+    # The box goes back to its resting size once the message is sent (an empty box left three lines tall read as the
+    # box "randomly getting big"), so its top moves by design; its bottom edge must stay put, with no bounce.
+    page.evaluate("""() => { window.__bots = []; const c = document.querySelector('#composer'), t0 = performance.now();
+        const f = () => { __bots.push(Math.round(c.getBoundingClientRect().bottom)); if (performance.now() - t0 < 900) requestAnimationFrame(f); }; requestAnimationFrame(f); }""")
+    before = page.evaluate("() => Math.round(document.querySelector('#composer').getBoundingClientRect().bottom)")
+    tall = page.evaluate("() => document.querySelector('#input').getBoundingClientRect().height")
     page.click("#sendBtn")
     page.wait_for_timeout(1000)
-    tops = page.evaluate("() => __tops")
-    assert max(abs(t - before) for t in tops) <= 1, (before, sorted(set(tops)))     # it dropped 27 px before
+    bots = page.evaluate("() => __bots")
+    assert max(abs(b - before) for b in bots) <= 1, (before, sorted(set(bots)))
+    rest = page.evaluate("() => document.querySelector('#input').getBoundingClientRect().height")
+    assert rest < tall and rest <= 62, (tall, rest)                                      # back to one or two lines
 
 
 def test_the_footer_keeps_its_height_and_a_line_under_the_reply_does_not_push_the_card(app, page):

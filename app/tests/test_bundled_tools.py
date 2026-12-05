@@ -154,7 +154,7 @@ def test_hermes_copy_leaves_out_tests_website_and_apps(tmp_path):
         (src / f).write_text("x")
     dst = tmp_path / "out"
     shutil.copytree(src, dst, ignore=BT.hermes_ignore(src))
-    kept = sorted(str(p.relative_to(dst)) for p in dst.rglob("f.py")) + sorted(p.name for p in dst.iterdir() if p.is_file())
+    kept = sorted(p.relative_to(dst).as_posix() for p in dst.rglob("f.py")) + sorted(p.name for p in dst.iterdir() if p.is_file())
     assert kept == ["acp_adapter/f.py", "agent/f.py", "skills/x/f.py", "LICENSE", "SOUL.md", "pyproject.toml", "run_agent.py"]
 
 
@@ -301,9 +301,10 @@ def test_a_node_already_last_on_path_is_moved_to_the_front(app, monkeypatch):
     monkeypatch.setattr("os.name", "posix")
     nb = app.parent / "node" / "bin"
     nb.mkdir(parents=True)
-    monkeypatch.setenv("PATH", f"/usr/local/bin:{nb}")                 # the old desktop.py put it last
+    sep = __import__("os").pathsep                                     # ";" on Windows, where "C:" holds a colon
+    monkeypatch.setenv("PATH", f"/usr/local/bin{sep}{nb}")             # the old desktop.py put it last
     bundled.use_bundled_tools()
-    assert __import__("os").environ["PATH"].split(":")[0] == str(nb)
+    assert __import__("os").environ["PATH"].split(sep)[0] == str(nb)
 
 
 def test_libreoffice_folder_is_on_path_for_vendored_skills(app, monkeypatch):
@@ -313,7 +314,7 @@ def test_libreoffice_folder_is_on_path_for_vendored_skills(app, monkeypatch):
     mac.mkdir(parents=True)
     monkeypatch.setenv("PATH", "/usr/bin")
     bundled.use_bundled_tools()
-    assert str(mac) in __import__("os").environ["PATH"].split(":")
+    assert str(mac) in __import__("os").environ["PATH"].split(__import__("os").pathsep)
 
 
 def test_browser_use_says_it_needs_macos_13_on_a_mac_in_between(app, monkeypatch):

@@ -103,7 +103,7 @@ def _http_json(url: str, body: dict | None = None, key: str = "", timeout: float
     req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers=h,
                                  method="POST" if body is not None else "GET")
     from meshpool_harness.core import http as _mhttp   # keyed: no cross-host redirect, no proxy for loopback
-    with _mhttp.open(req, timeout or PROBE_TIMEOUT_S) as r:
+    with _mhttp.fast_refusal(), _mhttp.open(req, timeout or PROBE_TIMEOUT_S) as r:   # a stopped local server: at once
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
@@ -148,6 +148,15 @@ def _plain_404(e) -> bool:
         return True
 
 
+def _unreachable(e) -> bool:
+    """The endpoint did not answer at all (refused, timed out, no route), as opposed to answering with an error. Windows
+    takes about two seconds to give up on a closed local port, so one such failure must end the whole lookup."""
+    import urllib.error
+    if isinstance(e, urllib.error.HTTPError):
+        return False
+    return isinstance(e, (urllib.error.URLError, OSError, TimeoutError))
+
+
 def _meta_window(it: dict) -> int:
     """vLLM reports max_model_len and llama.cpp meta.n_ctx in /v1/models: the window the server really serves."""
     v = it.get("max_model_len")
@@ -177,6 +186,8 @@ def probe(base: str, model: str, key: str = "") -> int | None:
                     return _meta_window(it)
         return None
     root = re.sub(r"/v\d+/?$", "", base.rstrip("/"))
+    if _recently_failed(("down", base)):    # it did not answer a moment ago: do not wait for it again, one try per route
+        return None
     if not _route_absent(base, "no_show"):
         try:
             d = _http_json(root + "/api/show", {"model": model, "name": model}, key)
@@ -191,6 +202,9 @@ def probe(base: str, model: str, key: str = "") -> int | None:
             if full:
                 return min(full, 4096)     # no num_ctx set: Ollama serves its small default, not the model's maximum
         except Exception as e:  # noqa: BLE001 - not Ollama
+            if _unreachable(e):
+                _failed(("down", base))
+                return None
             if _plain_404(e):
                 _mark_absent(base, "no_show")
     if not _route_absent(base, "no_v0"):
@@ -202,6 +216,9 @@ def probe(base: str, model: str, key: str = "") -> int | None:
                 if isinstance(d.get(k), int) and d[k] > 0:
                     return d[k]
         except Exception as e:  # noqa: BLE001
+            if _unreachable(e):
+                _failed(("down", base))
+                return None
             if _plain_404(e):
                 _mark_absent(base, "no_v0")
     try:                                   # last: vLLM / llama.cpp list the served window in /v1/models
@@ -242,6 +259,16 @@ def _note_tools(base: str, it: dict) -> None:
         pass
 
 
+def models_known(base: str) -> bool:
+    """True when note_models(base) has nothing to fetch (read already, recently failed, or switched off)."""
+    if not base or os.environ.get("MH_PROBE_CONTEXT", "1") == "0":
+        return True
+    with _LOCK:
+        if base in _LISTS:
+            return True
+    return _recently_failed(("list", base))
+
+
 def note_models(base: str, key: str = "") -> None:
     """Read the endpoint's /models list once before the first request (what _listed learns is applied from then on)."""
     try:
@@ -278,8 +305,10 @@ def _listed(base: str, key: str) -> dict:
                     out[str(it.get("id") or it.get("name") or "")] = _meta_window(it)
         if not isinstance(items, list):
             raise ValueError("no model list")
-    except Exception:  # noqa: BLE001 - unreachable, slow or no list: try again later
+    except Exception as e:  # noqa: BLE001 - unreachable, slow or no list: try again later
         _failed(("list", base))
+        if _unreachable(e):
+            _failed(("down", base))
         return {}
     with _LOCK:
         _LISTS[base] = out

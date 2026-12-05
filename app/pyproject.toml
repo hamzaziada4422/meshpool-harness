@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "meshpool-harness"
-version = "0.0.26"
+version = "0.0.27"
 description = "Meshpool: a model-agnostic coding agent (terminal and local app, with MCP) plus one-shot engines for code, data, office and browser tasks."
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -21,7 +21,7 @@ dependencies = ["pandas>=2.0", "openpyxl>=3.1", "python-pptx>=0.6.23", "python-d
 browser = ["playwright>=1.40"]
 powerbi = ["pbixray>=0.3"]                       # optional: read the data model of .pbix files (the schema is read without it)
 analysis = ["pymupdf"]                          # optional (AGPL): measure_office_file on a .pdf
-ocr = ["rapidocr>=3.0", "onnxruntime>=1.17"]      # optional: read text in pictures (needs macOS 13 or later); without it the viewer gives the file's own text
+ocr = ["rapidocr>=3.0", "onnxruntime>=1.17", "opencv-python-headless", "python-bidi"]      # read text in pictures and scans; the Windows and Linux apps carry it, the Mac apps do not (macOS 11 floor); without it the viewer gives the file's own text
 office = ["cryptography>=41"]                     # meshpool office install: the localhost certificate (or the openssl command)
 dev = ["pytest>=8.0", "ruff", "jsonschema>=4.0"]
 
@@ -45,3 +45,12 @@ include = ["meshpool_harness*", "engines*", "defaults", "profiles"]
 
 [tool.setuptools.exclude-package-data]
 "defaults" = ["**/__pycache__/*", "**/*.pyc"]
+
+# Silent `except: pass` is checked (S110) only where a swallowed failure hides a broken slide, chart, save or model call.
+# Run `ruff check` from app/. A block that is meant to be silent says why on its except line: `# noqa: S110 - reason`.
+# No other rule and no other folder is checked by this configuration.
+[tool.ruff]
+include = ["engines/forge/**/*.py", "meshpool_harness/agent/core.py", "meshpool_harness/core/swallowed.py"]
+
+[tool.ruff.lint]
+select = ["S110"]

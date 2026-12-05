@@ -55,7 +55,7 @@ def app(tmp_path_factory):
     mock = subprocess.Popen([sys.executable, str(REPO / "testkit" / "mock_llm_long.py"), str(mport), str(tmp / "mock.jsonl")],
                             env={**env, "MOCK_WORD_DELAY": "0.003"}, stdout=mlog, stderr=subprocess.STDOUT)
     (mh / "meshpool.config").write_text(f"MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:{mport}/v1\n")
-    env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
+    env.update(HOME=str(home), USERPROFILE=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
                MH_SLOTS_DIR=str(tmp / "slots"), MH_UI_OPEN_PAGE="1")
     log = open(tmp / "ui.log", "w")
     p = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--no-browser", "--port", str(port)],

@@ -6,8 +6,10 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -64,12 +66,14 @@ def profile_note() -> str:
 # ---------- capabilities --------------------------------------------------------------------------------------------------
 # id, name, what it does, where the switch lives. "server" ones turn a built-in tool server on or off in mcp.json.
 CAPS = [
+    {"id": "internet", "name": "Use the internet", "desc": "Off: meshpool never searches the web, opens web pages or uses online apps. Your model still runs on meshpool.ai.", "kind": "env", "env": "MH_INTERNET"},
     {"id": "memory", "name": "Memory", "desc": "Remember lasting facts and preferences between chats.", "kind": "memory"},
     {"id": "web", "name": "Web search", "desc": "Search the web, read pages and research across sources.", "kind": "server", "server": "meshpool-web"},
     {"id": "browser", "name": "Browser use", "desc": "Open pages, click, type and fill in forms for you.", "kind": "server", "server": "browser"},
     {"id": "subtasks", "name": "Sub-tasks", "desc": "Split big jobs into parts that run at the same time.", "kind": "env", "env": "MH_SUBAGENTS"},
     {"id": "look", "name": "Look at web pages it makes", "desc": "Before it says a web page, document or chart is done, meshpool opens it, checks it against your request and fixes what is wrong.", "kind": "env", "env": "MH_LOOK_REVIEW"},
     {"id": "grader", "name": "Independent check on big tasks", "desc": "A separate reviewer checks big jobs before meshpool tells you they are done.", "kind": "env", "env": "MH_GRADER"},
+    {"id": "scan_vision", "name": "Double-check scanned pages with your model", "desc": "Scanned pages are sent to your model to be read. This uses more credit and gives better numbers.", "kind": "env", "env": "MH_SCAN_VISION"},
     {"id": "tips", "name": "Show tips", "desc": "Now and then meshpool suggests a feature you may not know. Off hides every tip, in the app and in the terminal.", "kind": "env", "env": "MH_TIPS"},
     {"id": "plan_first", "name": "Plan first", "desc": "New chats start with a plan and wait for your OK.", "kind": "profile", "advanced": True},
     {"id": "computer", "name": "Computer use", "desc": "Let meshpool see your screen and use the mouse and keyboard.", "kind": "server", "server": "computer-use", "advanced": True},
@@ -103,11 +107,27 @@ def capabilities() -> list[dict]:
             row["browser_use"] = browser_use()              # which browser: Meshpool's, the installed one, or attached
         if c["id"] == "computer":
             row["computer_status"] = computer_status()      # what is missing (macOS permissions, Windows lock, Linux)
+        if c["id"] == "scan_vision":
+            note = scan_note()
+            if note:
+                row["note"] = note
         why = unavailable_reason(c["id"], row)
         if why:                                             # not a switch that looks usable and then fails in a chat
             row.update(available=False, on=False, reason=why)
         out.append(row)
     return out
+
+
+def scan_note() -> str:
+    """One plain line under the scanned-pages switch about what this computer can do on its own."""
+    try:
+        from meshpool_harness import ocr
+        local = ocr.available()
+    except Exception:  # noqa: BLE001
+        local = False
+    if not local:
+        return "This copy of meshpool cannot read scanned pages on this computer by itself, so your model reads them. Turning this off means scanned pages are not read."
+    return ""
 
 
 def unavailable_reason(cid: str, row: dict | None = None) -> str:
@@ -188,10 +208,34 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 _SPEND = {"t": 0.0, "v": None}
 
 
+def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
+    """(spent, limit) in USD from the gateway's key-info page (LiteLLM: GET /key/info next to /v1), None where it does
+    not say. The page may not exist (404): then this raises and the caller asks another way."""
+    from urllib.parse import urlsplit, urlunsplit
+    from meshpool_harness.core import endpoint as EP
+    u = urlsplit(base)
+    root = urlunsplit((u.scheme, u.netloc, "", "", ""))
+    r = urllib.request.Request(root + "/key/info", headers={"Authorization": "Bearer " + key, "Accept": "application/json",
+                                                           "User-Agent": "Meshpool"})
+    with EP.urlopen(r, timeout=15) as resp:
+        data = json.loads(resp.read(200_000).decode("utf-8", "replace") or "{}")
+    info = data.get("info") if isinstance(data, dict) and isinstance(data.get("info"), dict) else data
+    if not isinstance(info, dict):
+        return None, None
+
+    def num(v):
+        try:
+            return None if v in (None, "", "None") or isinstance(v, bool) else float(v)
+        except (TypeError, ValueError):
+            return None
+    return num(info.get("spend")), num(info.get("max_budget"))
+
+
 def key_spend(force: bool = False) -> dict:
-    """What the Meshpool key has spent and its limit, from the headers the model service adds to any reply (a
-    one-token call, at most once a minute). {available: False} when the service does not say. The key is never
-    returned."""
+    """What the Meshpool key has spent and its limit: from the gateway's key-info page when it has one, else from the
+    headers the model service adds to any reply (a one-token call, at most once a minute). {available: False} when the
+    service does not say; "no_credit": True when the account has no credit left (a spent limit, or the one-token call
+    was refused for it). The key is never returned."""
     if not force and time.time() - _SPEND["t"] < 60 and _SPEND["v"] is not None:
         return _SPEND["v"]
     from meshpool_harness import providers as PV
@@ -199,21 +243,48 @@ def key_spend(force: bool = False) -> dict:
     try:
         key, base = PV.key(), PV.key_base()
         if key:
-            model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
-            from meshpool_harness.core import endpoint as EP
-            url, out, hdrs = EP.chat_request(base, key, {"model": PV.split(model)[1], "max_tokens": 1,
-                                                         "messages": [{"role": "user", "content": "1"}]})
-            r = urllib.request.Request(url, data=json.dumps(out).encode(), headers=hdrs)
-            with EP.urlopen(r, timeout=20) as resp:
-                sp, mx = resp.headers.get("x-litellm-key-spend"), resp.headers.get("x-litellm-key-max-budget")
-                if sp not in (None, ""):
-                    res.update(available=True, spent=round(float(sp), 4))
-                if mx not in (None, "", "None"):
-                    res["budget"] = round(float(mx), 2)
+            try:                                   # a gateway without the page (404, a redirect) is not an error
+                sp, mx = _key_info(base, key)
+                if sp is not None:
+                    res.update(available=True, spent=round(sp, 4))
+                    if mx is not None:
+                        res["budget"] = round(mx, 2)
+            except Exception:  # noqa: BLE001
+                pass
+            if not res["available"]:
+                _probe_spend(res, key, base)
     except Exception:  # noqa: BLE001 - the page says "not available"; never an error for this
         pass
+    if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
+        res["no_credit"] = True                    # nothing of the limit is left
     _SPEND.update(t=time.time(), v=res)
     return res
+
+
+def _probe_spend(res: dict, key: str, base: str) -> None:
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import endpoint as EP
+    model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    url, out, hdrs = EP.chat_request(base, key, {"model": PV.split(model)[1], "max_tokens": 1,
+                                                 "messages": [{"role": "user", "content": "1"}]})
+    r = urllib.request.Request(url, data=json.dumps(out).encode(), headers=hdrs)
+    try:
+        with EP.urlopen(r, timeout=20) as resp:
+            sp, mx = resp.headers.get("x-litellm-key-spend"), resp.headers.get("x-litellm-key-max-budget")
+            if sp not in (None, ""):
+                res.update(available=True, spent=round(float(sp), 4))
+            if mx not in (None, "", "None"):
+                res["budget"] = round(float(mx), 2)
+    except urllib.error.HTTPError as e:
+        try:
+            from meshpool_harness.core import errtext as ET
+            said = ET.said(e.read(50_000).decode("utf-8", "replace"))
+            if e.code == 402 or (e.code == 429 and re.search(
+                    r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)",
+                    said, re.I)):
+                res["no_credit"] = True
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def usage_by_day(days: int = 30) -> list[dict]:
@@ -292,7 +363,17 @@ def data_info() -> dict:
             pass
     rows = A.listing()
     code = sum(1 for r in rows if is_code_session(r))
-    return {"folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size,
+    from meshpool_harness import offline as OFF
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import modelcaps as MC
+    model = PV.configured_model()
+    web_on = False
+    try:
+        web_on = not OFF.global_off() and bool(_server_on("meshpool-web"))
+    except Exception:  # noqa: BLE001
+        pass
+    return {"model": model, "model_line": MC.maker_line(model), "web_search_on": web_on, "internet_off": OFF.global_off(),
+            "folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size,
             "keep_days": _int_setting("MH_KEEP_DAYS"), "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB")}
 
 

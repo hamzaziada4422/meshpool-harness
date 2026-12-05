@@ -231,6 +231,48 @@ def _page_set(spec: str | None, n: int) -> list[int]:
     return [i for i in out if 0 <= i < n]
 
 
+class _Scan:
+    """What the scanned-page pass did for one PDF: which pages it covers, its notes, its readings."""
+    def __init__(self, doc, read_idx, not_read, notes):
+        self.doc, self.read_idx, self.not_read, self.notes = doc, read_idx, not_read, notes
+
+
+def _scan_pass(p: Path, n: int, idx: list[int], pages, ocr_mode: str):
+    """Classify the pages and read the scanned, bad-layer and picture-table ones (scanread). None when the PDF is
+    ordinary text (the older reader carries on) or OCR is switched off."""
+    if ocr_mode == "never":
+        return None
+    try:
+        from meshpool_harness import pdfpages as PP
+        from meshpool_harness import scanread as SR
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        scope = idx
+        if not pages and n > PDF_PAGES:            # a long report: look at every page, not only the first part
+            scope = list(range(n))
+        infos = PP.classify(p, scope)
+    except Exception:  # noqa: BLE001
+        return None
+    scans = [i for i in infos if i.needs_reading]
+    pics = [i for i in infos if i.has_pictures]
+    if not scans and not pics:
+        return None
+    if scans and len(scans) < len(infos) / 2 and not pages and n > PDF_PAGES:
+        scope, infos = idx, [i for i in infos if i.index in set(idx)]    # mostly text: the usual first part
+    try:
+        doc = SR.read_pdf(p, infos=infos, explicit_pages=bool(pages))
+    except Exception as e:  # noqa: BLE001 - the older reader still has a go
+        return None if not scans else _Scan(SR.DocRead(str(p), infos), idx, set(), [f"Scanned pages could not be read ({e})."])
+    read_idx = sorted(scope)
+    not_read = set(doc.not_read)
+    notes = list(doc.notes)
+    if not_read:
+        notes.append(f"{len(not_read)} scanned pages were not read because they do not look like financial statements "
+                     f"(for example pages {', '.join(str(i + 1) for i in sorted(not_read)[:6])}). Ask for specific pages to read them.")
+    return _Scan(doc, read_idx, not_read, notes)
+
+
 def _pdf(p: Path, pages: str | None = None, lang: str = "auto", ocr_mode: str = "auto") -> str:
     from pypdf import PdfReader
     r = PdfReader(str(p))
@@ -245,7 +287,11 @@ def _pdf(p: Path, pages: str | None = None, lang: str = "auto", ocr_mode: str = 
     meta = r.metadata or {}
     head = f"# {p.name}\n{n} pages" + (f", title: {meta.get('/Title')}" if meta.get("/Title") else "") + "\n"
     idx = _page_set(pages, n)
-    if not pages and len(idx) > PDF_PAGES:        # a long PDF in one go is slow and floods the context: a first part
+    scan = _scan_pass(p, n, idx, pages, ocr_mode)         # scanned pages and pictures: read page by page (scanread)
+    if scan is not None:
+        idx = scan.read_idx
+        head += "\n".join("\n" + x for x in scan.notes if x) + ("\n" if scan.notes else "")
+    elif not pages and len(idx) > PDF_PAGES:      # a long PDF in one go is slow and floods the context: a first part
         head += (f"\nShowing pages 1 to {PDF_PAGES}; {len(idx) - PDF_PAGES} more pages are not read yet. "
                  f"Ask for them with pages=\"{PDF_PAGES + 1}-{min(n, 2 * PDF_PAGES)}\" and so on.\n")
         idx = idx[:PDF_PAGES]
@@ -269,11 +315,12 @@ def _pdf(p: Path, pages: str | None = None, lang: str = "auto", ocr_mode: str = 
         texts.append(t.strip())
     # The text layer is always kept. "auto" OCRs only pages with no or almost no text (scans, perhaps with a stamped
     # page number); "always" OCRs every page as well and adds what it reads next to the text layer.
-    blank = [i for i, t in zip(idx, texts) if not t]
+    done_scan = set(scan.doc.pages) | set(scan.doc.picture_pages) if scan is not None else set()
+    blank = [i for i, t in zip(idx, texts) if not t and i not in done_scan]
     if ocr_mode == "always":
-        want = blank + [i for i, t in zip(idx, texts) if t]
+        want = blank + [i for i, t in zip(idx, texts) if t and i not in done_scan]
     elif ocr_mode == "auto":
-        want = [i for i, t in zip(idx, texts) if len(t) < 50]
+        want = [i for i, t in zip(idx, texts) if len(t) < 50 and i not in done_scan]
     else:
         want = []
     has_text = {i: bool(t) for i, t in zip(idx, texts)}
@@ -300,6 +347,18 @@ def _pdf(p: Path, pages: str | None = None, lang: str = "auto", ocr_mode: str = 
                 head += f"\nOCR did not run ({e}); the text layer is shown.\n"
     parts = []
     for i, t in zip(idx, texts):
+        if scan is not None and i in scan.doc.pages:
+            md = scan.doc.markdown_for(i)
+            parts.append("\n" + md + (f"\n\n[text layer of the page, not trusted]\n{t}" if t and scan.doc.pages[i].reasons and
+                                      "text layer" in scan.doc.pages[i].reasons else ""))
+            continue
+        if scan is not None and i in scan.not_read:
+            parts.append(f"\n## Page {i + 1} (scanned, not read: it does not look like a financial statement)")
+            continue
+        if scan is not None and i in scan.doc.picture_pages:
+            parts.append(f"\n## Page {i + 1}\n{t}\n\n[a table or chart that is a picture in this page, read as follows]\n"
+                         + scan.doc.picture_pages[i])
+            continue
         o = ocr_text.get(i)
         found = o.split("\n", 1)[1] if o and o.startswith("Text in ") and "\n" in o else ""
         if o is not None and not t:

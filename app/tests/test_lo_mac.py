@@ -141,14 +141,16 @@ def test_a_slow_first_start_is_tried_once_more(mac_lo, tmp_path):
     assert LS._SESSIONS[mac_lo["exe"]].broken_until == 0.0
 
 
-def test_a_session_whose_link_broke_is_replaced_on_the_next_call(mac_lo, tmp_path):
-    """Both processes still ran but the worker had lost LibreOffice: every later job failed the same way."""
+def test_a_session_whose_link_broke_is_replaced_at_once(mac_lo, tmp_path):
+    """Both processes still ran but the worker had lost LibreOffice: every later job failed the same way. A broken
+    link is now answered by one restart and the same job again, so the caller gets its file without a one-off run."""
     mac_lo["plan"](broken=[1])
     src = tmp_path / "a.docx"
     src.write_bytes(b"doc")
-    assert LS.convert(mac_lo["exe"], str(src), "pdf", str(tmp_path / "o1")) is None     # the caller runs a one-off
-    made = LS.convert(mac_lo["exe"], str(src), "pdf", str(tmp_path / "o2"))
-    assert made is not None and made.read_bytes() == b"%PDF-fake 2" and mac_lo["starts"]() == 2
+    made = LS.convert(mac_lo["exe"], str(src), "pdf", str(tmp_path / "o1"))
+    assert made is not None and made.read_bytes().startswith(b"%PDF-fake") and mac_lo["starts"]() == 2
+    again = LS.convert(mac_lo["exe"], str(src), "pdf", str(tmp_path / "o2"))      # the new session goes on serving
+    assert again is not None and mac_lo["starts"]() == 2
 
 
 def test_a_check_that_ran_out_of_time_is_not_remembered_as_no_python(tmp_path, monkeypatch):

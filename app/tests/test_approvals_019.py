@@ -37,6 +37,7 @@ def proj(tmp_path, monkeypatch):
     p = home / "work"
     p.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))         # what ~ means on Windows
     return p
 
 
@@ -129,7 +130,7 @@ def test_1_other_office_tools_say_what_they_make_without_the_brief(proj, tool, a
 
 
 def test_1_the_web_card_folds_the_exact_call_under_details():
-    js = (UI / "app.js").read_text()
+    js = (UI / "app.js").read_text(encoding="utf-8")
     assert 'split("\\n\\nDetails:\\n")' in js and "<summary>Details</summary>" in js
     assert core.DETAILS_MARK == "\n\nDetails:\n"
 
@@ -172,15 +173,19 @@ def test_2_before_every_command_and_change_asks_for_all_of_them(proj, monkeypatc
     assert all("{" not in x["title"] for x in asked)
 
 
-def test_2_without_a_sandbox_the_one_yes_for_the_folder_covers_office_files(proj, monkeypatch):
+def test_2_without_a_sandbox_office_files_need_no_yes_and_one_yes_covers_shell_work(proj, monkeypatch):
+    """Windows (no sandbox): meshpool's own office tools write only inside the folder, so they never ask there; the
+    one yes for the folder is about shell commands, which nothing fences in."""
     _office_files(proj)
     a, asked = _agent(proj, monkeypatch, sandbox=False, answer=("always", ""))
-    assert a._permit(OFFICE + "make_spreadsheet", {"request": "x"})[0]
-    assert asked[0]["scope"].startswith("ordinary commands and edits in this folder")
     for tool, args in NEW_FILES:
         assert a._permit(OFFICE + tool, args)[0], tool
+    assert a._permit(OFFICE + "make_spreadsheet", {"request": "x"})[0]
+    assert asked == []
     assert a._permit("bash", {"command": "python3 x.py"})[0]
-    assert len(asked) == 1                                      # one rule for shell work and office files
+    assert len(asked) == 1 and asked[0]["scope"] == "ordinary steps in this folder"
+    assert a._permit("bash", {"command": "python3 y.py"})[0]
+    assert len(asked) == 1                                      # the one yes covers the rest of the chat
 
 
 def test_2_an_open_file_outside_or_unrestorable_still_asks(proj, tmp_path, monkeypatch):
@@ -342,9 +347,10 @@ def test_5_a_repo_with_hooks_asks(proj, monkeypatch):
 # ---------------------------------------------------------------------------------------- 6: $HOME in an edit path
 def test_6_home_and_variables_expand_like_a_shell(proj, tmp_path, monkeypatch):
     home = Path(os.environ["HOME"])
-    assert T.expand_path("$HOME/x.txt") == f"{home}/x.txt" and T.expand_path("~/x.txt") == f"{home}/x.txt"
+    n = os.path.normpath                                     # Windows shows the path with backslashes only
+    assert n(T.expand_path("$HOME/x.txt")) == n(f"{home}/x.txt") and n(T.expand_path("~/x.txt")) == n(f"{home}/x.txt")
     monkeypatch.setenv("SUB", str(proj / "sub"))
-    assert T.expand_path("${SUB}/y.txt") == f"{proj}/sub/y.txt"
+    assert n(T.expand_path("${SUB}/y.txt")) == n(f"{proj}/sub/y.txt")
     monkeypatch.delenv("NOPE_NOT_SET", raising=False)
     with pytest.raises(T.ToolError, match="not set"):
         T.expand_path("$NOPE_NOT_SET/z.txt")
@@ -369,18 +375,18 @@ def test_6_a_patch_to_home_asks_as_outside_and_never_makes_a_dollar_folder(proj,
 
 # ---------------------------------------------------------------------------------------- 7: wording
 def test_7_the_buttons_say_what_each_answer_covers():
-    js = (UI / "app.js").read_text()
+    js = (UI / "app.js").read_text(encoding="utf-8")
     for b in ('data-d="yes">Allow just this<', ">Allow for this whole chat<", ">Always allow in ${esc(fname)}<",
               'data-d="no">Deny<'):
         assert b in js, b
     assert '"Allow just this"' in js and '"Allow for this whole chat"' in js       # ACP options read the same
-    assert '"folder_name"' in (UI / "agent_api.py").read_text()
+    assert '"folder_name"' in (UI / "agent_api.py").read_text(encoding="utf-8")
 
 
 def test_7_deleting_the_users_own_file_asks_as_settings_say(proj, monkeypatch):
     """Omar: `rm sample.csv` ran without a card while Settings said "asks before deleting"."""
     (proj / "sample.csv").write_text("a,b\n")
-    js = (UI / "app.js").read_text()
+    js = (UI / "app.js").read_text(encoding="utf-8")
     assert "asks before deleting" in js                       # what Settings and the composer promise
     a, asked = _agent(proj, monkeypatch, sandbox=True)
     assert a._permit("exec_command", {"cmd": "sed -i '1i # x' a.py && rm sample.csv && ls"})[0] is False

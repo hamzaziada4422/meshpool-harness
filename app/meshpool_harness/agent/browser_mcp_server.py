@@ -107,7 +107,7 @@ class ProfileLock:
         try:
             if os.name == "nt":
                 import msvcrt
-                f.seek(0)
+                f.seek(1 << 30)          # a byte far past the text: Windows refuses even a read of a locked byte
                 msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
@@ -492,12 +492,13 @@ def _refuse_url(u: str) -> str:
     """Why the agent's browser may not open `u`, or "". A file outside the project (security review: browser_open
     file:///home/u/.ssh/id_rsa read it into a snapshot without any approval), or Meshpool's own window (its local
     server's port, MESHPOOL_UI_PORT), whose controls could change the chat's own permissions."""
-    from urllib.parse import urlparse, unquote
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
     pu = urlparse(u)
     if pu.scheme == "file":
         proj = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd()).resolve()
         try:
-            target = Path(unquote(pu.path)).resolve()
+            target = Path(url2pathname(pu.path)).resolve()     # file:///C:/x is C:\x on Windows
         except (OSError, ValueError):
             return "that file path cannot be read"
         if target != proj and proj not in target.parents:

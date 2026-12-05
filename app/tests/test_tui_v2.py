@@ -354,7 +354,7 @@ def test_word_movement_keys():
 def test_a_status_line_command_shows_in_the_footer(tmp_path, monkeypatch):
     import time as _t
     script = tmp_path / "sl.sh"
-    script.write_text("#!/bin/sh\npython3 -c \"import json,sys; d=json.load(sys.stdin); print('branch main | mode', d['mode'])\"\n")
+    script.write_text(f"#!/bin/sh\n'{Path(sys.executable).as_posix()}' -c \"import json,sys; d=json.load(sys.stdin); print('branch main | mode', d['mode'])\"\n", encoding="utf-8", newline="\n")
     script.chmod(0o755)
     monkeypatch.setenv("MH_STATUSLINE", str(script))
     t, out, clk = S.make_terminal()

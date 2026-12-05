@@ -1,0 +1,3438 @@
+{
+ "company": "Al Noor Industrial Company",
+ "unit": "SAR thousands",
+ "columns": [
+  2024,
+  2023
+ ],
+ "fixtures": {
+  "h00_ar_std_pl.jpg": {
+   "stmt": "pl",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "western",
+   "alt_wording": true,
+   "rows": [
+    {
+     "label": "المبيعات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة الإيرادات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "مجمل الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصاريف بيع وتسويق وإدارية وعمومية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "استهلاك وإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الدخل من العمليات الرئيسية",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "أعباء تمويلية",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الحصة في نتائج شركات زميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الدخل قبل الزكاة وضريبة الدخل",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "الزكاة وضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "صافي الدخل للسنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربح السهم الأساسي (ريال سعودي)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم العادية (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.71,
+    "angle": -3.4,
+    "noise": 9.1,
+    "blur": 1.29,
+    "contrast": 0.6,
+    "jpeg": 49,
+    "light": 0.81,
+    "persp": 0.048
+   },
+   "covered_row": null,
+   "dpi": 142
+  },
+  "h01_ar_std_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "western",
+   "alt_wording": true,
+   "rows": [
+    {
+     "label": "النقد في الصندوق ولدى البنوك",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "الذمم المدينة التجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "بضاعة",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "مجموع الموجودات المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "ممتلكات ومصانع ومعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "موجودات غير ملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "مجموع الموجودات غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "مجموع الموجودات",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "الذمم الدائنة التجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "الجزء المتداول من القروض",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "مجموع المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "مجموع المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "أرباح مبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "مجموع حقوق المساهمين",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "مجموع المطلوبات وحقوق المساهمين",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.67,
+    "angle": 0.8,
+    "noise": 8.5,
+    "blur": 1.47,
+    "contrast": 0.73,
+    "jpeg": 49,
+    "light": 0.76
+   },
+   "covered_row": "Retained earnings",
+   "dpi": 134
+  },
+  "h02_en_notes_cf.jpg": {
+   "stmt": "cf",
+   "lang": "en",
+   "layout": "notes",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "Profit for the year",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "Depreciation and amortisation",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "Finance costs",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "Increase in trade receivables",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "Increase in inventories",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "Increase in trade payables",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "Net cash from operating activities",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "Purchase of property, plant and equipment",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "Net cash used in investing activities",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "Repayment of borrowings",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "Interest paid",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "Dividends paid",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "Net cash used in financing activities",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "Net increase in cash",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "Cash at beginning of year",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "Cash at end of year",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.58,
+    "angle": 2.6,
+    "noise": 8.3,
+    "blur": 1.31,
+    "contrast": 0.49,
+    "jpeg": 30,
+    "light": 0.91
+   },
+   "covered_row": "Purchase of property, plant and equipment",
+   "dpi": 115
+  },
+  "h03_mix_bilingual_pl.jpg": {
+   "stmt": "pl",
+   "lang": "mix",
+   "layout": "bilingual",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "الإيرادات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة المبيعات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "إجمالي الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصروفات بيع وإدارية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الربح التشغيلي",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "حصة في نتائج الشركات الزميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الربح قبل الضريبة",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "مصروف ضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربحية السهم (ريال)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.66,
+    "angle": -1.0,
+    "noise": 14.8,
+    "blur": 1.15,
+    "contrast": 0.8,
+    "jpeg": 50,
+    "light": 0.69
+   },
+   "covered_row": "Earnings per share (SAR)",
+   "dpi": 132
+  },
+  "h04_ar_std_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "النقد وما في حكمه",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "ذمم مدينة تجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "المخزون",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "إجمالي الأصول المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "الممتلكات والآلات والمعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "الأصول غير الملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "إجمالي الأصول غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "إجمالي الأصول",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "ذمم دائنة تجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "قروض قصيرة الأجل",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "الأرباح المبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "إجمالي حقوق الملكية",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "إجمالي المطلوبات وحقوق الملكية",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.69,
+    "angle": 2.8,
+    "noise": 8.1,
+    "blur": 1.05,
+    "contrast": 0.64,
+    "jpeg": 33,
+    "light": 0.78
+   },
+   "covered_row": null,
+   "dpi": 138
+  },
+  "h05_ar_merged_cf.jpg": {
+   "stmt": "cf",
+   "lang": "ar",
+   "layout": "merged",
+   "digits": "eastern",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الزيادة في الذمم المدينة",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "الزيادة في المخزون",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "الزيادة في الذمم الدائنة",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "صافي النقد من الأنشطة التشغيلية",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "شراء ممتلكات وآلات ومعدات",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة الاستثمارية",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "سداد قروض",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "فوائد مدفوعة",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "توزيعات أرباح مدفوعة",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة التمويلية",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "صافي الزيادة في النقد",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "النقد في بداية السنة",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "النقد في نهاية السنة",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.5,
+    "angle": -1.7,
+    "noise": 14.7,
+    "blur": 1.22,
+    "contrast": 0.6,
+    "jpeg": 31,
+    "light": 0.79
+   },
+   "covered_row": null,
+   "dpi": 100
+  },
+  "h06_mix_bilingual_pl.jpg": {
+   "stmt": "pl",
+   "lang": "mix",
+   "layout": "bilingual",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "الإيرادات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة المبيعات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "إجمالي الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصروفات بيع وإدارية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الربح التشغيلي",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "حصة في نتائج الشركات الزميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الربح قبل الضريبة",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "مصروف ضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربحية السهم (ريال)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.72,
+    "angle": 2.9,
+    "noise": 13.1,
+    "blur": 1.25,
+    "contrast": 0.82,
+    "jpeg": 35,
+    "light": 0.87
+   },
+   "covered_row": null,
+   "dpi": 144
+  },
+  "h07_ar_std_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "النقد وما في حكمه",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "ذمم مدينة تجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "المخزون",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "إجمالي الأصول المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "الممتلكات والآلات والمعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "الأصول غير الملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "إجمالي الأصول غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "إجمالي الأصول",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "ذمم دائنة تجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "قروض قصيرة الأجل",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "الأرباح المبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "إجمالي حقوق الملكية",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "إجمالي المطلوبات وحقوق الملكية",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.74,
+    "angle": 3.9,
+    "noise": 14.6,
+    "blur": 1.47,
+    "contrast": 0.82,
+    "jpeg": 48,
+    "light": 0.94
+   },
+   "covered_row": null,
+   "dpi": 148
+  },
+  "h08_mix_bilingual_cf.jpg": {
+   "stmt": "cf",
+   "lang": "mix",
+   "layout": "bilingual",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الزيادة في الذمم المدينة",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "الزيادة في المخزون",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "الزيادة في الذمم الدائنة",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "صافي النقد من الأنشطة التشغيلية",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "شراء ممتلكات وآلات ومعدات",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة الاستثمارية",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "سداد قروض",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "فوائد مدفوعة",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "توزيعات أرباح مدفوعة",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة التمويلية",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "صافي الزيادة في النقد",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "النقد في بداية السنة",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "النقد في نهاية السنة",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.69,
+    "angle": 3.0,
+    "noise": 13.2,
+    "blur": 1.1,
+    "contrast": 0.62,
+    "jpeg": 43,
+    "light": 0.92,
+    "persp": 0.039
+   },
+   "covered_row": "Net cash used in investing activities",
+   "dpi": 138
+  },
+  "h09_ar_std_pl.jpg": {
+   "stmt": "pl",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "الإيرادات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة المبيعات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "إجمالي الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصروفات بيع وإدارية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الربح التشغيلي",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "حصة في نتائج الشركات الزميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الربح قبل الضريبة",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "مصروف ضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربحية السهم (ريال)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.57,
+    "angle": 0.1,
+    "noise": 14.7,
+    "blur": 1.23,
+    "contrast": 0.67,
+    "jpeg": 49,
+    "light": 0.84
+   },
+   "covered_row": null,
+   "dpi": 113
+  },
+  "h10_ar_std_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "eastern",
+   "alt_wording": true,
+   "rows": [
+    {
+     "label": "النقد في الصندوق ولدى البنوك",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "الذمم المدينة التجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "بضاعة",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "مجموع الموجودات المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "ممتلكات ومصانع ومعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "موجودات غير ملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "مجموع الموجودات غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "مجموع الموجودات",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "الذمم الدائنة التجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "الجزء المتداول من القروض",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "مجموع المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "مجموع المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "أرباح مبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "مجموع حقوق المساهمين",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "مجموع المطلوبات وحقوق المساهمين",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.57,
+    "angle": -1.4,
+    "noise": 14.0,
+    "blur": 1.05,
+    "contrast": 0.71,
+    "jpeg": 46,
+    "light": 0.9
+   },
+   "covered_row": "Total equity",
+   "dpi": 113
+  },
+  "h11_ar_notes_cf.jpg": {
+   "stmt": "cf",
+   "lang": "ar",
+   "layout": "notes",
+   "digits": "eastern",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الزيادة في الذمم المدينة",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "الزيادة في المخزون",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "الزيادة في الذمم الدائنة",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "صافي النقد من الأنشطة التشغيلية",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "شراء ممتلكات وآلات ومعدات",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة الاستثمارية",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "سداد قروض",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "فوائد مدفوعة",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "توزيعات أرباح مدفوعة",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة التمويلية",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "صافي الزيادة في النقد",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "النقد في بداية السنة",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "النقد في نهاية السنة",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.73,
+    "angle": 0.6,
+    "noise": 9.1,
+    "blur": 1.34,
+    "contrast": 0.47,
+    "jpeg": 36,
+    "light": 0.83
+   },
+   "covered_row": null,
+   "dpi": 146
+  },
+  "h12_ar_merged_pl.jpg": {
+   "stmt": "pl",
+   "lang": "ar",
+   "layout": "merged",
+   "digits": "eastern",
+   "alt_wording": true,
+   "rows": [
+    {
+     "label": "المبيعات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة الإيرادات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "مجمل الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصاريف بيع وتسويق وإدارية وعمومية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "استهلاك وإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الدخل من العمليات الرئيسية",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "أعباء تمويلية",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الحصة في نتائج شركات زميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الدخل قبل الزكاة وضريبة الدخل",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "الزكاة وضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "صافي الدخل للسنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربح السهم الأساسي (ريال سعودي)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم العادية (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.53,
+    "angle": -1.2,
+    "noise": 11.2,
+    "blur": 1.38,
+    "contrast": 0.59,
+    "jpeg": 34,
+    "light": 0.9
+   },
+   "covered_row": null,
+   "dpi": 106
+  },
+  "h13_ar_merged_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "layout": "merged",
+   "digits": "eastern",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "النقد وما في حكمه",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "ذمم مدينة تجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "المخزون",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "إجمالي الأصول المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "الممتلكات والآلات والمعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "الأصول غير الملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "إجمالي الأصول غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "إجمالي الأصول",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "ذمم دائنة تجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "قروض قصيرة الأجل",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "الأرباح المبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "إجمالي حقوق الملكية",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "إجمالي المطلوبات وحقوق الملكية",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.75,
+    "angle": 0.6,
+    "noise": 14.3,
+    "blur": 1.23,
+    "contrast": 0.68,
+    "jpeg": 31,
+    "light": 0.65,
+    "persp": 0.039
+   },
+   "covered_row": null,
+   "dpi": 150
+  },
+  "h14_en_notes_cf.jpg": {
+   "stmt": "cf",
+   "lang": "en",
+   "layout": "notes",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "Profit for the year",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "Depreciation and amortisation",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "Finance costs",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "Increase in trade receivables",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "Increase in inventories",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "Increase in trade payables",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "Net cash from operating activities",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "Purchase of property, plant and equipment",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "Net cash used in investing activities",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "Repayment of borrowings",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "Interest paid",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "Dividends paid",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "Net cash used in financing activities",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "Net increase in cash",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "Cash at beginning of year",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "Cash at end of year",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.74,
+    "angle": 3.1,
+    "noise": 15.5,
+    "blur": 1.38,
+    "contrast": 0.48,
+    "jpeg": 48,
+    "light": 0.71
+   },
+   "covered_row": "Purchase of property, plant and equipment",
+   "dpi": 148
+  },
+  "h15_mix_bilingual_pl.jpg": {
+   "stmt": "pl",
+   "lang": "mix",
+   "layout": "bilingual",
+   "digits": "western",
+   "alt_wording": true,
+   "rows": [
+    {
+     "label": "المبيعات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة الإيرادات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "مجمل الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصاريف بيع وتسويق وإدارية وعمومية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "استهلاك وإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الدخل من العمليات الرئيسية",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "أعباء تمويلية",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الحصة في نتائج شركات زميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الدخل قبل الزكاة وضريبة الدخل",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "الزكاة وضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "صافي الدخل للسنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربح السهم الأساسي (ريال سعودي)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم العادية (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.51,
+    "angle": -1.9,
+    "noise": 14.9,
+    "blur": 0.9,
+    "contrast": 0.75,
+    "jpeg": 47,
+    "light": 0.64
+   },
+   "covered_row": null,
+   "dpi": 102
+  },
+  "h16_ar_notes_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "layout": "notes",
+   "digits": "western",
+   "alt_wording": true,
+   "rows": [
+    {
+     "label": "النقد في الصندوق ولدى البنوك",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "الذمم المدينة التجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "بضاعة",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "مجموع الموجودات المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "ممتلكات ومصانع ومعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "موجودات غير ملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "مجموع الموجودات غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "مجموع الموجودات",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "الذمم الدائنة التجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "الجزء المتداول من القروض",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "مجموع المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "مجموع المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "أرباح مبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "مجموع حقوق المساهمين",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "مجموع المطلوبات وحقوق المساهمين",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.62,
+    "angle": 3.0,
+    "noise": 15.8,
+    "blur": 1.31,
+    "contrast": 0.58,
+    "jpeg": 31,
+    "light": 0.83
+   },
+   "covered_row": "Retained earnings",
+   "dpi": 124
+  },
+  "h17_ar_merged_cf.jpg": {
+   "stmt": "cf",
+   "lang": "ar",
+   "layout": "merged",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الزيادة في الذمم المدينة",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "الزيادة في المخزون",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "الزيادة في الذمم الدائنة",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "صافي النقد من الأنشطة التشغيلية",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "شراء ممتلكات وآلات ومعدات",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة الاستثمارية",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "سداد قروض",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "فوائد مدفوعة",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "توزيعات أرباح مدفوعة",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة التمويلية",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "صافي الزيادة في النقد",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "النقد في بداية السنة",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "النقد في نهاية السنة",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.51,
+    "angle": -2.8,
+    "noise": 14.1,
+    "blur": 1.31,
+    "contrast": 0.75,
+    "jpeg": 40,
+    "light": 0.87
+   },
+   "covered_row": "Dividends paid",
+   "dpi": 102
+  },
+  "h18_ar_std_pl.jpg": {
+   "stmt": "pl",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "الإيرادات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة المبيعات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "إجمالي الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصروفات بيع وإدارية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الربح التشغيلي",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "حصة في نتائج الشركات الزميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الربح قبل الضريبة",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "مصروف ضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربحية السهم (ريال)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.63,
+    "angle": -3.3,
+    "noise": 8.8,
+    "blur": 1.38,
+    "contrast": 0.75,
+    "jpeg": 31,
+    "light": 0.86,
+    "persp": 0.036
+   },
+   "covered_row": null,
+   "dpi": 126
+  },
+  "h19_mix_bilingual_bs.jpg": {
+   "stmt": "bs",
+   "lang": "mix",
+   "layout": "bilingual",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "النقد وما في حكمه",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "ذمم مدينة تجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "المخزون",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "إجمالي الأصول المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "الممتلكات والآلات والمعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "الأصول غير الملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "إجمالي الأصول غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "إجمالي الأصول",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "ذمم دائنة تجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "قروض قصيرة الأجل",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "الأرباح المبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "إجمالي حقوق الملكية",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "إجمالي المطلوبات وحقوق الملكية",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.58,
+    "angle": 1.1,
+    "noise": 9.6,
+    "blur": 1.37,
+    "contrast": 0.61,
+    "jpeg": 48,
+    "light": 0.77
+   },
+   "covered_row": "Trade receivables",
+   "dpi": 115
+  },
+  "h20_ar_std_cf.jpg": {
+   "stmt": "cf",
+   "lang": "ar",
+   "layout": "std",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الزيادة في الذمم المدينة",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "الزيادة في المخزون",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "الزيادة في الذمم الدائنة",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "صافي النقد من الأنشطة التشغيلية",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "شراء ممتلكات وآلات ومعدات",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة الاستثمارية",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "سداد قروض",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "فوائد مدفوعة",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "توزيعات أرباح مدفوعة",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة التمويلية",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "صافي الزيادة في النقد",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "النقد في بداية السنة",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "النقد في نهاية السنة",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.58,
+    "angle": 1.0,
+    "noise": 13.9,
+    "blur": 1.37,
+    "contrast": 0.62,
+    "jpeg": 41,
+    "light": 0.67
+   },
+   "covered_row": null,
+   "dpi": 115
+  },
+  "h21_ar_merged_pl.jpg": {
+   "stmt": "pl",
+   "lang": "ar",
+   "layout": "merged",
+   "digits": "eastern",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "الإيرادات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة المبيعات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "إجمالي الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصروفات بيع وإدارية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الربح التشغيلي",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "حصة في نتائج الشركات الزميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الربح قبل الضريبة",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "مصروف ضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربحية السهم (ريال)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "degradation": {
+    "scale": 0.66,
+    "angle": 2.8,
+    "noise": 10.8,
+    "blur": 1.31,
+    "contrast": 0.56,
+    "jpeg": 43,
+    "light": 0.86
+   },
+   "covered_row": "Revenue",
+   "dpi": 132
+  },
+  "h22_mix_bilingual_bs.jpg": {
+   "stmt": "bs",
+   "lang": "mix",
+   "layout": "bilingual",
+   "digits": "western",
+   "alt_wording": false,
+   "rows": [
+    {
+     "label": "النقد وما في حكمه",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "ذمم مدينة تجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "المخزون",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "إجمالي الأصول المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "الممتلكات والآلات والمعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "الأصول غير الملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "إجمالي الأصول غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "إجمالي الأصول",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "ذمم دائنة تجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "قروض قصيرة الأجل",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "الأرباح المبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "إجمالي حقوق الملكية",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "إجمالي المطلوبات وحقوق الملكية",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "degradation": {
+    "scale": 0.76,
+    "angle": -3.3,
+    "noise": 8.8,
+    "blur": 1.35,
+    "contrast": 0.54,
+    "jpeg": 35,
+    "light": 0.68
+   },
+   "covered_row": null,
+   "dpi": 152
+  },
+  "h23_ar_merged_cf.jpg": {
+   "stmt": "cf",
+   "lang": "ar",
+   "layout": "merged",
+   "digits": "eastern",
+   "alt_wording": true,
+   "rows": [
+    {
+     "label": "صافي الدخل للسنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "استهلاك وإطفاء",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "أعباء تمويلية",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الزيادة في الذمم المدينة التجارية",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "الزيادة في البضاعة",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "الزيادة في الذمم الدائنة التجارية",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "صافي النقد الناتج من الأنشطة التشغيلية",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "إضافات إلى ممتلكات ومصانع ومعدات",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة الاستثمارية",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "المسدد من القروض",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "أعباء تمويلية مدفوعة",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "أرباح موزعة مدفوعة",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة التمويلية",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "صافي التغير في النقد وما في حكمه",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "النقد وما في حكمه في بداية السنة",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "النقد وما في حكمه في نهاية السنة",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ],
+   "degradation": {
+    "scale": 0.65,
+    "angle": -3.4,
+    "noise": 12.3,
+    "blur": 1.26,
+    "contrast": 0.62,
+    "jpeg": 45,
+    "light": 0.95
+   },
+   "covered_row": "Net cash used in investing activities",
+   "dpi": 130
+  }
+ }
+}

@@ -175,10 +175,8 @@ def test_b1_requests_are_blocked_in_every_context_even_without_the_name_rule(pro
         f"catch (e) {{}}</script></main></body></html>")
 
     def plain(pw):                                                     # no --host-resolver-rules
-        try:
-            return pw.chromium.launch(headless=True)
-        except Exception:  # noqa: BLE001
-            return pw.chromium.launch(headless=True, executable_path=os.environ.get("MH_TEST_CHROMIUM"))
+        from meshpool_harness import browser_use as BU                  # the app's own Chromium, found the app's way
+        return BU.launch_chromium(pw, headless=True)
     hold = LR.Hold()
     try:
         r = L.render_web((proj / "index.html").as_uri(), tmp_path / "shots", "r1", "a shop with a partner link",

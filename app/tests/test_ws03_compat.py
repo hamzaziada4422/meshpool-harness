@@ -2,6 +2,7 @@
 mock servers that answer the way Ollama, vLLM, Gemini, Mistral and strict gateways answer. No model, no network."""
 import http.server
 import json
+import os
 import re
 import sys
 import threading
@@ -263,7 +264,9 @@ def test_w04_refused_field_is_dropped_once_without_backoff(env, tmp_path, monkey
     assert make_agent(tmp_path).send("hello") == "done"
     rs = srv.chats()
     assert len(rs) == 2 and "prompt_cache_key" in rs[0] and "prompt_cache_key" not in rs[1]
-    assert time.time() - t0 < 2 and not [x for x in env.sleeps if x >= 1]
+    # a backoff is 3 s or more (and is recorded in env.sleeps); a whole turn is slower on a Windows runner (cold
+    # imports, file writes that reach the disk), so the clock bound there is only a guard against a real backoff
+    assert time.time() - t0 < (5 if os.name == "nt" else 2) and not [x for x in env.sleeps if x >= 1]
     MC.reset()
     srv.reqs.clear()
     make_agent(tmp_path).send("again")

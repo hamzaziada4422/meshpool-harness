@@ -35,7 +35,7 @@ RUNS = C.runs_dir()
 UPLOADS = RUNS / "_uploads"
 EXTRA_PREFIXES = ("/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
-                  "/api/worktree", "/api/trust", "/api/office", "/api/rules")
+                  "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar")
 
 TOKEN = secrets.token_urlsafe(24)
 OF_DIR = HERE.parent / "office"
@@ -48,7 +48,36 @@ IDLE_TIMEOUT_S = 120
 # Only Office on the web may show the panel in a frame (its add-in frames live on these hosts; the desktop apps do not
 # frame it). No SharePoint or live.com: any tenant can put pages there.
 OFFICE_FRAMES = ("frame-ancestors 'self' https://*.officeapps.live.com https://*.office.com https://*.office365.com "
-                 "https://*.microsoft365.com https://*.cloud.microsoft")
+                 "https://*.microsoft365.com https://*.cloud.microsoft; object-src 'none'; base-uri 'none'")
+
+
+def app_csp(nonce: str) -> str:
+    """The Content-Security-Policy of the app's own page (security review: model output, file names and web content
+    all reach this page, so a missed escape must not become script). Scripts only from this server, plus the one
+    inline script that carries the session token, which has this response's nonce; no eval, no plug-ins, no <base>.
+    Styles may be inline (the page sets style attributes). Frames may show any web page (the Preview panel frames the
+    user's own dev server) but never take the page over: they cannot script it."""
+    return ("default-src 'self'; "
+            f"script-src 'self' 'nonce-{nonce}'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob: https:; "
+            "font-src 'self' data:; "
+            "media-src 'self' blob: data:; "
+            "connect-src 'self' http://localhost:* http://127.0.0.1:*; "
+            "worker-src 'self' blob:; "
+            "frame-src 'self' http: https: blob: data:; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
+# A page with no script of its own (the refusal page, the sign-in result): nothing may load, nothing may frame it.
+PLAIN_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+# HTML a preview shows in a frame (a page the agent made, or a code block from a reply). It runs in an opaque origin:
+# its scripts and forms work, but it cannot reach the app's page, token or cookies. A frame made from srcdoc would
+# inherit the app's policy and lose its scripts, so the page hands the HTML here and frames the address it gets back.
+PREVIEW_FRAME_CSP = "sandbox allow-scripts allow-forms; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
+PREVIEW_FRAMES: "dict[str, bytes]" = {}
+PREVIEW_FRAME_MAX = 24
+PREVIEW_FRAME_BYTES = 8_000_000
 OFFICE_HTTPD: list = []
 OFFICE_CHATS: set = set()      # the chats the Office panel started: the only ones its token reaches
 # The page that carries TOKEN is served only to the app's own window: it opens open_url(port), whose key sets an
@@ -109,7 +138,7 @@ def open_url(port: int) -> str:
 # What a reload with only the session cookie gets: no token. Its script sends the cookie with PAGE (kept by the full
 # page in this origin's localStorage) to POST /session and goes on to the one-time address it gets back.
 BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
-             b"sans-serif;color:#0B131F\"><p id=m>Opening meshpool...</p><script>(async () => {"
+             b"sans-serif;color:#0B131F\"><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
              b"let page = \"\"; try { page = localStorage.getItem(\"mp_page\") || \"\"; } catch (e) {}"
              b"try { if (page) { const r = await fetch(\"/session\", {method: \"POST\", cache: \"no-store\", "
              b"headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({page})});"
@@ -275,6 +304,12 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
                else PS.explain(st, data, base=base, model=model, version=ver))
         return {"ok": False, "detail": why[:400], "model": model, "seconds": secs, "endpoint": base,
                 "status": 0 if err else st, "missing_model": bool(not err and EP.missing_model(st, data, model))}
+    if st == 429:
+        from meshpool_harness.core import errtext as _ET
+        if _no_credit({"detail": _ET.said(data)}):       # the key works, the account has nothing left to spend
+            return {"ok": True, "no_credit": True, "detail": "Your key works, but your account has no credit left. Add credit at " + (
+                        "meshpool.ai." if PV.host(base).endswith("meshpool.ai") else PV.host(base) + "."),
+                    "model": model, "seconds": secs, "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
     txt = ""
     if isinstance(data, dict):
         try:
@@ -297,7 +332,7 @@ def _key_refused(which: str, base: str, key: str) -> str:
     if which == "meshpool":
         if label:
             return f"This looks like {art} {label} key. Choose Another API key for it, or paste your meshpool key."
-        return "meshpool did not accept this key. Check that you pasted all of it and that it has not expired."
+        return "That key was not recognised. Check you copied all of it."
     host = PV.host(base) or "This provider"
     if label and EP.detect(base) != owner:
         return f"This looks like {art} {label} key, so {host} refused it. Use {label}'s address, or that provider's key."
@@ -313,9 +348,12 @@ def onboard(body: dict) -> dict:
     if not key:
         return {"ok": False, "detail": "Paste your API key first."}
     model = str(body.get("model") or "").strip()
+    from urllib.parse import urlparse
+    local = os.environ.get("MESHPOOL_BASE_URL", "")      # a test gateway on this computer stands in for meshpool's
+    local = local if which == "meshpool" and (urlparse(local).hostname or "") in ("127.0.0.1", "localhost") else ""
     try:
         base = (PS.normalise_base(str(body.get("base_url") or "")) if which == "custom"
-                else "https://llm.meshpool.ai/v1")
+                else local or "https://llm.meshpool.ai/v1")
     except PS.SetupError as e:
         return {"ok": False, "detail": str(e)}
     if which == "custom" and not model:
@@ -332,9 +370,11 @@ def onboard(body: dict) -> dict:
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
+        if which == "meshpool" and r.get("status") == 0 and not detail:
+            detail = "meshpool could not be reached. Check your internet connection, then try again."
         return {"ok": False, "detail": detail or r.get("detail") or "The check failed.", "endpoint": used,
                 "status": r.get("status", 0), "no_credit": _no_credit(r)}
-    vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" else "",   # default: no saved address
+    vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used if which == "custom" or local else "",   # default: no saved address
             **HR.provider_values(which)}
     if which == "custom":
         vals["MH_MODEL"] = model
@@ -347,7 +387,7 @@ def onboard(body: dict) -> dict:
         vals["MH_SUBAGENT_MODEL"] = ""                   # named a model of the old endpoint
     C.write(vals)
     HR.apply_env(vals)
-    return {"ok": True, "base_url": used, **({"spend": spend} if spend else {})}
+    return {"ok": True, "base_url": used, **({"spend": spend} if spend else {}), **({"no_credit": True} if r.get("no_credit") else {})}
 
 
 _NO_CREDIT = re.compile(r"insufficient (?:credit|balance|funds|quota)|out of credit|no credit|wallet is empty|"
@@ -716,20 +756,23 @@ class Handler(BaseHTTPRequestHandler):
             key = parse_qs(u.query).get("k", [""])[0]
             keyed = _key_ok(key, self._session_ok())
             if not keyed and os.environ.get("MH_UI_OPEN_PAGE") != "1" and self._session_ok():
-                return self._send(200, BOOT_PAGE, "text/html; charset=utf-8",
-                                  {"Content-Security-Policy": "frame-ancestors 'none'"})
+                nonce = secrets.token_urlsafe(16)
+                return self._send(200, BOOT_PAGE.replace(b"__NONCE__", nonce.encode()), "text/html; charset=utf-8",
+                                  {"Content-Security-Policy": app_csp(nonce)})
             if not (keyed or os.environ.get("MH_UI_OPEN_PAGE") == "1"):
                 return self._send(403, b"<!doctype html><meta charset=utf-8><title>meshpool</title><p>Open meshpool "
                                        b"from its app icon, or with the link the app printed when it started.</p>",
-                                  "text/html; charset=utf-8", {"Content-Security-Policy": "frame-ancestors 'none'"})
-            html = (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_TOKEN__", TOKEN) \
+                                  "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
+            nonce = secrets.token_urlsafe(16)
+            html = (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_NONCE__", nonce) \
+                .replace("__MESHPOOL_TOKEN__", TOKEN) \
                 .replace("__MESHPOOL_DESKTOP__", "true" if DESKTOP else "false").replace("__MESHPOOL_VER__", UI_VER) \
                 .replace("__MESHPOOL_PAGE__", PAGE)
-            extra = {"Content-Security-Policy": "frame-ancestors 'none'", "Cache-Control": "no-store"}
+            extra = {"Content-Security-Policy": app_csp(nonce), "Cache-Control": "no-store"}
             if keyed:
                 extra["Set-Cookie"] = f"mp_s={SESSION}; HttpOnly; SameSite=Strict; Path=/"
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra)
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings2\.js|preview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat010\.js|goal\.js|home010\.js|worktree\.js)", u.path)
+        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings2\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat010\.js|goal\.js|home010\.js|worktree\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -755,7 +798,14 @@ class Handler(BaseHTTPRequestHandler):
                     "Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;color:#0B131F\"><div style=\"max-width:"
                     "460px\"><h2 style=\"margin:0 0 8px\">" + ("Connected" if ok else "Sign-in did not finish") +
                     "</h2><p>" + msg.replace("<", "&lt;") + "</p></div>")
-            return self._send(200 if ok else 400, page.encode("utf-8"), "text/html; charset=utf-8")
+            return self._send(200 if ok else 400, page.encode("utf-8"), "text/html; charset=utf-8",
+                              {"Content-Security-Policy": PLAIN_PAGE_CSP})
+        m = re.fullmatch(r"/preview-frame/([\w-]{20,64})", u.path)
+        if m:                                         # HTML for a preview frame: the address itself is the secret
+            page = PREVIEW_FRAMES.get(m.group(1))
+            if page is None:
+                return self._send(404, {"error": "not found"})
+            return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": PREVIEW_FRAME_CSP})
         if u.path == "/healthz":
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
         if u.path == "/favicon.svg":
@@ -849,6 +899,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, {"error": _preview_error(q, e)})
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
+        if u.path == "/api/deck-info":                # the deck viewer: slide signatures, other ways to show, sources
+            q = parse_qs(u.query)
+            from meshpool_harness.ui import deck_info as DI
+            try:
+                return self._send(200, DI.info(q.get("chat", [""])[0], q.get("root", [""])[0], q.get("path", [""])[0]))
+            except (ValueError, OSError, KeyError) as e:
+                return self._send(400, {"error": str(e).strip("'\"") or "Could not read this deck."})
         if u.path.startswith("/api/company"):        # Settings > Company, the company look for decks
             return self._company(u)
         if u.path.startswith(EXTRA_PREFIXES):        # 0.0.10: memory page, insights, summaries, receipts
@@ -1076,6 +1133,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"url": f"/?k={_once_key()}"})
         if self.headers.get("X-Meshpool-Token") != TOKEN:
             return self._send(403, {"error": "forbidden"})
+        if u.path == "/api/preview/frame":           # keep some HTML for a sandboxed preview frame (see PREVIEW_FRAME_CSP)
+            html = str((self._json() or {}).get("html") or "").encode("utf-8")
+            if len(html) > PREVIEW_FRAME_BYTES:
+                return self._send(413, {"error": "That page is too large to preview."})
+            fid = secrets.token_urlsafe(18)
+            PREVIEW_FRAMES[fid] = html
+            while len(PREVIEW_FRAMES) > PREVIEW_FRAME_MAX:
+                PREVIEW_FRAMES.pop(next(iter(PREVIEW_FRAMES)), None)
+            return self._send(200, {"url": f"/preview-frame/{fid}"})
         if u.path.startswith("/api/company"):        # Settings > Company, the company look for decks
             return self._company(u)
         if u.path.startswith(EXTRA_PREFIXES):        # 0.0.10: memory page, insights, summaries, receipts
@@ -1387,6 +1453,10 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/mcp-library":
                 from meshpool_harness import mcp_library as ML
                 return self._send(200, ML.api_action(self._json()))
+            if u.path == "/api/slide-library/stage":        # a file chosen or dropped in the page, kept until it is added
+                from meshpool_harness import slide_library as SLB
+                q = parse_qs(u.query)
+                return self._send(200, SLB.stage(q.get("batch", [""])[0], unquote(q.get("name", ["file"])[0]), self._body()))
             if u.path == "/api/slide-library":
                 from meshpool_harness import slide_library as SLB
                 return self._send(200, SLB.api_action(self._json()))
@@ -1614,7 +1684,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not hasattr(s_.agent, "side_question"):
                     raise ValueError("Side questions work with meshpool's own agents.")
                 return self._send(200, {"answer": s_.agent.side_question(str(self._json().get("question") or ""))})
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|revert|route|harness|style|effort)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|revert|route|harness|style|effort|internet)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
             m = re.fullmatch(r"/api/agent/([\w-]+)/(rewind|fork)", u.path)     # back to a message / a new chat from it

@@ -951,8 +951,17 @@ class Terminal:
         try:
             info = info or self._statusline_info()
             cwd = _json.loads(info).get("cwd") or ""
-            r = subprocess.run(cmd, shell=True, input=info, capture_output=True, text=True,
-                               timeout=2, cwd=cwd if os.path.isdir(cwd) else None)
+            # shell=True on purpose: cmd is the user's own status line command from their settings (pipes and git
+            # one-liners are normal there), not text from a model or a file. Not a fixed command, so it stays a shell line.
+            # On Windows the line is written for bash like the hooks are (a script with #!/bin/sh, git one-liners,
+            # pipes), so it runs in Git Bash when there is one; cmd cannot run such a script.
+            bash = C.find_bash() if os.name == "nt" else None
+            argv = cmd
+            if bash:             # a script's own path (a Windows path) would lose its backslashes in bash -c
+                argv = [bash, Path(cmd.strip('"')).as_posix()] if os.path.isfile(cmd.strip('"')) else [bash, "-c", cmd]
+            r = subprocess.run(argv, shell=not bash, input=info, capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=2 if not bash else 5,
+                               cwd=cwd if os.path.isdir(cwd) else None)
             line = (r.stdout or "").strip().splitlines()[:1]
             self._sl_text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]|[\x00-\x1f]", "", line[0])[:120] if line else ""
         except (OSError, subprocess.TimeoutExpired, ValueError):

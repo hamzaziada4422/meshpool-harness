@@ -303,7 +303,7 @@ MCP_TEST = ("import importlib.util, os, unittest\n"
 def test_uninstall_removes_the_folder_and_its_mcp_entry():
     prov = TS.save("echo-srv", "mcp", "Echo things", {"server.py": MCP_SERVER}, {"tests/test_srv.py": MCP_TEST})
     srv = M.load_config()[prov["server"]]
-    assert srv["description"].startswith(TS.MARK) and srv["args"][0].endswith("echo-srv/server.py")
+    assert srv["description"].startswith(TS.MARK) and Path(srv["args"][0]).parts[-2:] == ("echo-srv", "server.py")
     assert TS.server_tool(prov["server"]) == "echo-srv"
     TS.uninstall("echo-srv")
     assert not (TS.folder() / "echo-srv").exists() and prov["server"] not in M.load_config()

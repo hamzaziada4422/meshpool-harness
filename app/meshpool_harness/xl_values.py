@@ -148,7 +148,9 @@ def _recalculated(path, timeout: float):
         return None
 
 
-def _compute(path, timeout: float) -> dict | None:
+def _compute(path, timeout: float, quick: bool = False) -> dict | None:
+    """quick=True (the preview): the everyday formulas are worked out in Python first. A file written back (fill)
+    always gets LibreOffice's results, never this calculator's."""
     try:
         if Path(path).stat().st_size > MAX_BYTES:
             return None
@@ -160,12 +162,21 @@ def _compute(path, timeout: float) -> dict | None:
         if need == {}:
             _done(key)                                # nothing to fill in this version of the file
         return None
+    vals = {}
+    try:
+        if quick:
+            from meshpool_harness import xl_eval
+            vals = xl_eval.compute(path, need)
+    except Exception:  # noqa: BLE001
+        vals = {}
+    need = {k: f for k, f in need.items() if k not in vals}
+    if not need:
+        return vals or None
     got = _recalculated(path, timeout)
     if got is None:
-        return None
+        return vals or None
     wb, tmp = got
     try:
-        vals = {}
         for (sheet, cell) in need:
             if sheet in wb.sheetnames:
                 v = wb[sheet][cell].value
@@ -187,7 +198,7 @@ def values(path, timeout: float = 25) -> dict | None:
     with _LOCK:
         if key in _CACHE:
             return _CACHE[key]
-    res = _compute(path, timeout)
+    res = _compute(path, timeout, quick=True)
     with _LOCK:
         for k in [k for k in _CACHE if k[0] == key[0]]:
             _CACHE.pop(k, None)

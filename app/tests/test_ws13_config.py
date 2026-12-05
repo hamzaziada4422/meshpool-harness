@@ -86,7 +86,8 @@ def test_C_21_install_ps1_app_switch():
 # ---- C-23 (already fixed): every third-party import in app/ is declared ----------------------------------------------
 # Imports that may be missing on purpose: each must only ever be imported lazily (in a function or a try block).
 OPTIONAL = {"AppKit", "Foundation", "Quartz", "mss", "webview", "fastembed", "pbixray", "rapidocr", "pymupdf", "defusedxml",
-            "certifi", "eval", "ddgs", "pillow_heif", "onnxruntime"}
+            "certifi", "eval", "ddgs", "pillow_heif", "onnxruntime",
+            "cv2"}                                # cv2: OpenCV, Windows and Linux builds only (packaging/requirements-ocr.txt)
 DIST = {"PIL": "pillow", "docx": "python-docx", "pptx": "python-pptx", "yaml": "pyyaml", "pdfminer": "pdfminer.six",
         "cairosvg": "cairosvg", "lxml": "lxml", "openpyxl": "openpyxl", "pandas": "pandas", "playwright": "playwright",
         "psutil": "psutil", "pypdf": "pypdf", "pypdfium2": "pypdfium2", "reportlab": "reportlab", "tomli": "tomli",
@@ -188,17 +189,27 @@ def test_C_01_utf16_settings(cfg, enc):
 
 
 # ---- C-02, C-90: no settings or caches in the source tree ----------------------------------------------------------
-def test_C_02_home_is_the_user_data_folder(tmp_path, monkeypatch):
+def _own_folders(monkeypatch, tmp_path):
+    """HOME, USERPROFILE (Windows' home), XDG_DATA_HOME and APPDATA all inside tmp_path; the data folder this system
+    uses for a new install then is tmp_path/appdata/meshpool on Windows and tmp_path/xdg/meshpool elsewhere."""
     monkeypatch.delenv("MESHPOOL_HOME", raising=False)
     monkeypatch.delenv("MESHPOOL_CONFIG", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setattr(C.sys, "platform", "linux")
-    assert C.home() == tmp_path / "xdg" / "meshpool"
-    monkeypatch.setattr(C.sys, "platform", "darwin")
-    assert C.home() == tmp_path / "Library" / "Application Support" / "meshpool"     # a new install: lowercase
-    monkeypatch.setattr(C.sys, "platform", "linux")
+    if os.name != "nt":                                   # os.name decides on Windows: no other system to pretend to be
+        monkeypatch.setattr(C.sys, "platform", "linux")
+    return tmp_path / ("appdata" if os.name == "nt" else "xdg") / "meshpool"
+
+
+def test_C_02_home_is_the_user_data_folder(tmp_path, monkeypatch):
+    here = _own_folders(monkeypatch, tmp_path)
+    assert C.home() == here
+    if os.name != "nt":
+        monkeypatch.setattr(C.sys, "platform", "darwin")
+        assert C.home() == tmp_path / "Library" / "Application Support" / "meshpool"     # a new install: lowercase
+        monkeypatch.setattr(C.sys, "platform", "linux")
     h = C.ensure_home()
     assert (h / "meshpool.config").exists() and (h / "mcp.json").exists()
     assert C.APP.parent not in h.parents and h != C.APP.parent
@@ -215,11 +226,7 @@ def test_C_02_source_tree_home_is_migrated(tmp_path, monkeypatch):
     (old / "runs").mkdir()
     (old / "runs" / "r1").write_text("x")
     monkeypatch.setattr(C, "APP", old / "app")
-    monkeypatch.delenv("MESHPOOL_HOME", raising=False)
-    monkeypatch.delenv("MESHPOOL_CONFIG", raising=False)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
-    monkeypatch.setattr(C.sys, "platform", "linux")
+    _own_folders(monkeypatch, tmp_path)
     h = C.ensure_home()
     assert h != old and old not in h.parents
     assert C.read(h / "meshpool.config").get("MH_MODEL") == "kept"
@@ -278,7 +285,7 @@ def test_F_19_one_set_of_permission_names():
             body = re.sub(r"const MODE_ALIAS = .*", "", s)
             assert old not in body.replace('supervised', ''), f"{f}: {old}"
     app = (UI / "app.js").read_text(encoding="utf-8")
-    assert '["Ask",' in app and '["Accept edits",' in app and '["Full access",' in app
+    assert '["ask", "Ask"]' in app and '["edits", "Accept edits"]' in app and '["auto", "Full access"]' in app
     for f in (APP / "meshpool_harness" / "config.py", APP / "meshpool_harness" / "agent" / "tui_render.py",
               APP / "meshpool_harness" / "agent" / "onboard.py"):
         s = f.read_text(encoding="utf-8")

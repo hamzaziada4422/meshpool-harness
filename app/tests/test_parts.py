@@ -66,13 +66,13 @@ def gallery() -> list[dict]:
     return [
         {"archetype": "grid", "layout": "halves", "look": "editorial", "source": SRC,
          "title": "Pricing tools cut the cost of a quote and peers already show the gain",
-         "parts": [{"type": "shift", "heading": "While the cost of a quote falls...", "from_head": "Today",
+         "parts": [{"type": "shift", "heading": "The cost of a quote falls", "from_head": "Today",
                     "to_head": "With pricing tools", "rows": [
                         {"label": "Quote preparation", "from": {"text": "Analyst builds each quote", "value": "4 hrs"},
                          "to": {"text": "Tool drafts it from rules", "value": "20 mins"}},
                         {"label": "Discount approval", "from": {"text": "Manager signs every deal", "value": "2 days"},
                          "to": {"text": "Only deals outside corridors", "value": "Same day"}}]},
-                   {"type": "evidence", "heading": "... peers already capture the margin", "items": [
+                   {"type": "evidence", "heading": "Peers already capture the margin", "items": [
                        {"name": "North region", "text": "Margin up 3 points after corridors"},
                        {"name": "South region", "text": "Win rate held at 31% with fewer discounts"}]}]},
         {"archetype": "grid", "layout": "full", "look": "editorial", "source": SRC,
@@ -121,6 +121,10 @@ def gallery() -> list[dict]:
          "title": "The roll-out follows four steps across four regions",
          "parts": [{"type": "process", "heading": "Approach", "steps": STEPS},
                    {"type": "table", "heading": "Regions", "table": TABLE}]},
+        {"archetype": "grid", "layout": "main_side", "look": "panel", "source": SRC,
+         "title": "Margin rose four points in two years and discounts explain the rest",
+         "parts": [{"type": "chart", "heading": "Revenue, $M", "chart": REVENUE},
+                   {"type": "stats", "heading": "2025 in figures", "items": STATS3}]},
         {"archetype": "grid", "layout": "stack_main", "look": "boxed", "source": SRC,
          "title": "Discount control is the first fix",
          "parts": [dict(QUOTE, heading="Voice of sales"), dict(CALLOUT, heading="So what"), MATRIX]},
@@ -211,3 +215,26 @@ def test_harvey_scale_ignores_blanks_and_stats_show_zero(tmp_path):
     assert balls[3:] == ["Harvey ball 0%", "Harvey ball 25%", "Harvey ball 100%"]
     stats = [sh.text_frame.text for sh in sl.shapes if sh.name.startswith("ov_role_numeral_Stat")]
     assert stats and all(t.startswith("0") for t in stats), stats
+
+
+def test_a_chart_label_reads_on_the_decks_own_colour_and_a_trough_label_goes_below(tmp_path):
+    import zipfile
+    from pptx.enum.dml import MSO_THEME_COLOR as TC
+    from engines.forge import chartforms as CF
+    from engines.forge.render import render
+    stock = {"dk1": "000000", "lt1": "FFFFFF", "dk2": "75A39B", "lt2": "EEEEEE", "accent1": "00594F"}
+    tok = CF.THEME.set(stock)
+    try:
+        assert CF.ink(TC.TEXT_2) == TC.TEXT_1          # white on a mid teal is 2.7 to 1: the dark text instead
+        assert CF.ink(TC.ACCENT_1) == TC.BACKGROUND_1  # white on the dark accent stays
+    finally:
+        CF.THEME.reset(tok)
+    _register()
+    s = {"archetype": "grid", "layout": "full", "title": "Margin dipped in Q3 and then recovered", "source": SRC,
+         "parts": [{"type": "chart", "heading": "Gross margin", "chart": {"kind": "line", "unit": "%",
+                    "categories": ["Q1", "Q2", "Q3", "Q4"], "series": [{"name": "Margin", "values": [33, 31, 29, 34]}]}}]}
+    out = tmp_path / "t.pptx"
+    render([s], str(out), fix_labels=False)
+    z = zipfile.ZipFile(out)
+    x = z.read([n for n in z.namelist() if n.startswith("ppt/charts/chart") and n.endswith(".xml")][0]).decode()
+    assert 'dLblPos val="b"' in x

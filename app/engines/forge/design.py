@@ -483,6 +483,9 @@ def _post(url: str, body: dict, timeout: float) -> tuple[int, dict]:
 
 
 def _get_bytes(url: str, timeout: float) -> bytes | None:
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():                               # the internet is off: nothing is sent
+        return None
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
             return r.read()
@@ -564,7 +567,7 @@ class ImageClient:
             from meshpool_harness.core import usage
             usage.record(self.model, pl.get("usage") if isinstance(pl, dict) else None, base=self.base,
                          source="engine:forge-image", request_chars=len(self._prompt), reply_chars=0)
-        except Exception:  # noqa: BLE001 - accounting never breaks a design run
+        except Exception:  # noqa: BLE001, S110 - accounting never breaks a design run
             pass
 
     def generate(self, prompt: str) -> dict:

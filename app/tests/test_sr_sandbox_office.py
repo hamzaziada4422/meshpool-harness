@@ -18,11 +18,14 @@ def test_linux_wrap_gives_office_a_writable_profile(monkeypatch, tmp_path):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))                   # Path.home() reads this one on Windows
     out = SB.wrap(["bash", "-c", "ls"], tmp_path / "proj", platform="linux", which=lambda n: "/usr/bin/" + n)
     assert "--setenv" in out
     i = out.index("--setenv")
     assert out[i + 1] == "UserInstallation"
-    prof = Path(out[i + 2][len("file://"):])
+    from urllib.parse import unquote, urlparse
+    from urllib.request import url2pathname
+    prof = Path(url2pathname(unquote(urlparse(out[i + 2]).path)))   # file:///C:/x on Windows, file:///x elsewhere
     assert str(prof).startswith(str(home / ".cache"))
     binds = [out[j + 1] for j, x in enumerate(out) if x == "--bind"]
     assert str(prof.parent) in binds and prof.parent.is_dir()      # the command's own profile, in a writable folder

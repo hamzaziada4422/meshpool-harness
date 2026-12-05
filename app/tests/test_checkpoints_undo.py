@@ -150,7 +150,9 @@ def test_undo_restores_permissions_and_a_file_replaced_by_a_folder(tmp_path):
     (root / "x" / "a.txt").write_text("a\n")
     cp.end_turn()
     r = cp.revert_to_before(1)
-    assert (root / "run.sh").read_text() == "echo hi\n" and os.stat(root / "run.sh").st_mode & 0o777 == 0o755
+    assert (root / "run.sh").read_text() == "echo hi\n"
+    if os.name != "nt":                                   # Windows files have no executable bit to put back
+        assert os.stat(root / "run.sh").st_mode & 0o777 == 0o755
     assert (root / "x").read_text() == "file\n"
     assert sorted(r["restored"]) == ["run.sh", "x"] and r["deleted"] == ["x/a.txt"]
 
@@ -185,7 +187,8 @@ def test_undo_of_a_case_only_rename_on_a_case_insensitive_disk(tmp_path, monkeyp
     (root / "calc.py").rename(root / "Calc.py")
     cp.end_turn()
     r = cp.revert_to_before(1)            # removal first, then the write: the restored file is never deleted
-    assert (root / "calc.py").read_text() == "v1\n" and not (root / "Calc.py").exists()
+    names = os.listdir(root)              # by name: on a disk that ignores case, exists() answers yes for either spelling
+    assert (root / "calc.py").read_text() == "v1\n" and "calc.py" in names and "Calc.py" not in names
     assert r["restored"] == ["calc.py"] and r["deleted"] == ["Calc.py"]
 
 
@@ -208,3 +211,25 @@ def test_case_only_rename_undo_never_writes_over_an_unremovable_other_case_name(
     r = cp.revert_to_before(1)
     assert r["restored"] == [] and "Calc.py" in r["kept"] and "calc.py" in r["kept"]
     assert (root / "Calc.py").exists()
+
+
+def test_undo_of_a_case_only_rename_when_the_disk_ignores_case_for_real(tmp_path, monkeypatch):
+    """On Windows and macOS the old name "holds" the renamed file too, so it looks untouched: Undo must still put it back."""
+    root, cp = _cp(tmp_path)
+    monkeypatch.setattr(cp, "_case_insensitive", lambda: True)
+    orig = cp._value_of
+
+    def ci_value(rel, rules=None, store=True, durable=False):
+        folder, _, name = rel.rpartition("/")
+        try:
+            hit = [n for n in os.listdir(root / folder if folder else root) if n.lower() == name.lower()]
+        except OSError:
+            hit = []
+        return orig((folder + "/" if folder else "") + (hit[0] if hit else name), rules, store, durable)
+    cp.begin_turn("agent renames")
+    (root / "calc.py").rename(root / "Calc.py")
+    cp.end_turn()
+    monkeypatch.setattr(cp, "_value_of", ci_value)         # the scan above lists real names; a lookup by name ignores case
+    r = cp.revert_to_before(1)
+    assert sorted(os.listdir(root)) == ["calc.py", "keep.md"] and (root / "calc.py").read_text() == "v1\n"
+    assert r["restored"] == ["calc.py"] and r["deleted"] == ["Calc.py"]

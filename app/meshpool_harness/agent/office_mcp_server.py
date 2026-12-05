@@ -202,6 +202,10 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     qs = BR.questions(request, files, fields)
     if qs and not (brief_ok or BR.wants_defaults(request) or os.environ.get("MH_ASK_AUTO") == "1"):
         return BR.needed_text(qs, "make_deck"), False
+    if not (brief_ok or BR.wants_defaults(request)):
+        ask = _peers_gate(request, files, "make_deck")
+        if ask:
+            return ask, False
     return _engine("slides", BR.complete(request, files, fields), files, save_as)
 
 
@@ -227,7 +231,27 @@ def revise_slides(deck: str, request: str, slides: list | None = None, files: li
                    [deck] + [f for f in files or [] if f != deck])
 
 
+def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
+    """A comps or deal model is not built on peers the user has not seen: the first call returns PEERS NEEDED (the
+    proposed list, in ask_user's shape); the confirmed list comes back as a "Peers:" line on the request. None: build."""
+    if any(str(f).lower().endswith((".xls", ".xlsx", ".xlsm")) for f in files or []):
+        return None                                   # their own workbook: no model is built from peers
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.sheets import recipe_deal as RD
+        if not (RD.applies(request) or RD.applies_comps(request)):
+            return None
+        return RD.peers_needed(request, tool, propose=lambda t: RD.propose_peers(
+            t, model=getattr(_CALL, "model", None) or None))
+    except Exception:  # noqa: BLE001  the proposal is a courtesy: never the reason nothing is built
+        return None
+
+
 def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
+    ask = _peers_gate(request, files, "make_spreadsheet")
+    if ask:
+        return ask, False
     return _engine("sheets", request, files, save_as)
 
 
@@ -364,8 +388,25 @@ def _pdf_font(text: str) -> tuple[str, str]:
     return "Helvetica", "Helvetica-Bold"
 
 
-def _free(p: Path) -> Path:
+WIN_PATH_LIMIT = 240                 # Windows stops at 260 characters unless the company turned long paths on (admin only)
+
+
+def _fit(p: Path, limit: int | None = None) -> Path:
+    """On Windows a path past about 240 characters would fail to save (a deep OneDrive folder and a long Arabic title);
+    the file's name is shortened so the whole path fits, with room for " (99)". Other systems: unchanged."""
+    limit = (WIN_PATH_LIMIT if os.name == "nt" else 0) if limit is None else limit
+    full = str(p)
+    if not limit or len(full) <= limit:
+        return p
+    room = limit - (len(full) - len(p.stem)) - 5
+    if room < 12:
+        return p                          # the folder alone is too deep: shortening the name cannot help
+    return p.with_name(p.stem[:room].rstrip(" .") + p.suffix)
+
+
+def _free(p: Path, limit: int | None = None) -> Path:
     """p, or "name (2).ext" if p exists: a second document of the same name never replaces the first."""
+    p = _fit(p, limit)
     stem, suf, i = p.stem, p.suffix, 2
     while p.exists():
         p = p.with_name(f"{stem} ({i}){suf}")
@@ -619,6 +660,162 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
                 "project) and read it from there."), True
     return _with_pending((docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto"),
                           False), p)
+
+
+def _read_financials_now(path: str, pages: str | None = None):
+    """The financial statements in a scanned, picture or text PDF (or a picture of a page), by year."""
+    p = _resolve(path)
+    if not p.exists():
+        return f"File not found: {p}", True
+    if not _readable(p):
+        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    try:
+        from engines.sheets import scanned
+        fin = scanned.read_financials(p, pages=pages)
+    except Exception as e:  # noqa: BLE001
+        return f"Could not read the statements in {p.name}: {e}", True
+    notes = "\n".join(n for n in fin.notes if n)
+    return (fin.markdown() + ("\n\n" + notes if notes else "") +
+            "\n\nA number marked unsure was hard to read: tell the user, and never pick one of its readings yourself. "
+            "To put these statements into Excel call spread_from_scanned with the same path, to build a DCF call "
+            "dcf_from_scanned; never build the workbook yourself or retype these numbers."), False
+
+
+_PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two plain sentences and nothing more: where the file "
+                "is and how many numbers to check, for example: \"Your statements are in Excel (statements.xlsx). 3 numbers "
+                "were hard to read; they are highlighted in yellow, please check them against page 4.\" Do not list the tabs, "
+                "do not explain how the file is built, leave out reading methods, confidence, models, checks and steps, "
+                "do not open or re-check the file yourself, and never pick between two readings yourself.")
+
+
+def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+    """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
+    p = _resolve(path)
+    if not p.exists():
+        return f"File not found: {p}", True
+    if not _readable(p):
+        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    try:
+        from engines.sheets import scanned
+        fin = scanned.read_financials(p, pages=pages)
+        dest = _dest(filename, "spread.xlsx", ".xlsx")
+        res = scanned.build_spread(fin, dest, company=company or "")
+    except Exception as e:  # noqa: BLE001
+        return f"Could not build the spread from {p.name}: {e}", True
+    out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page in a cell note; "
+           "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
+           "with the printed one.")
+    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    return out, False
+
+
+_MARKET_ARGS = ("market_price", "price_date", "consensus_target", "consensus_date", "consensus_source", "ticker", "country",
+                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe")
+_DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Your whole reply is at most five short plain "
+              "sentences: where the file is, how many numbers to check, and the market check (the gap to the market and the "
+              "input behind it, said plainly when it is wide; the assumptions were not changed to match the market, and the "
+              "user decides), or the one line asking for the market price when none was given. Do not list the tabs, do not "
+              "explain how the file is built, leave out reading methods, confidence, models and steps, do not open or "
+              "re-check the file yourself, and never pick between two readings yourself.")
+
+
+def _dcf_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None,
+                          market_price: float | None = None, price_date: str | None = None,
+                          consensus_target: float | None = None, consensus_date: str | None = None,
+                          consensus_source: str | None = None, ticker: str | None = None, country: str | None = None,
+                          industry: str | None = None, shares_outstanding_m: float | None = None,
+                          consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
+                          market_file: str | None = None):
+    """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
+    and the analyst consensus when they are given (or the price looked up for a public ticker)."""
+    p = _resolve(path)
+    if not p.exists():
+        return f"File not found: {p}", True
+    if not _readable(p):
+        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    given = {k: v for k, v in locals().items() if k in _MARKET_ARGS and v not in (None, "")}
+    mf = None
+    if market_file:
+        mf = _resolve(market_file)
+        if not mf.exists():
+            return f"File not found: {mf}", True
+        if not _readable(mf):
+            return f"{mf} is outside the project. Ask the user to attach it and read it from there.", True
+    try:
+        from engines.sheets import scanned
+        fin = scanned.read_financials(p, pages=pages)
+        dest = _dest(filename, "dcf.xlsx", ".xlsx")
+        # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
+        # a bare DCF reads nothing from the internet. Every read goes through offline.require().
+        res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf, "lookup": bool(given or mf)})
+    except Exception as e:  # noqa: BLE001
+        return f"Could not build the DCF from {p.name}: {e}", True
+    out = (f"Saved the DCF workbook: {res['path']}. The historical numbers were read from the scanned statements and are "
+           "blue inputs on the Historicals tab, each with a note saying which page they came from. The cost of capital "
+           "and the forecast growth are placeholders to be replaced and sourced.")
+    out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
+    return out, False
+
+
+_SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked
+_SLOW_LOCK = threading.Lock()
+STILL_READING = "Still reading the pages"
+
+
+def _slow(tool: str, fn, path: str, **kw):
+    """A scanned report of dozens of pages takes minutes, longer than a client waits (meshpool's own: 330 s). The work runs
+    on in this server; a call waits up to OFFICE_WAIT_S for it and otherwise says it is still reading. The same call
+    again waits on the same work (never a second read), and returns the result once it is done. The pages already read
+    are kept on disk, so even a server that was restarted does not start over."""
+    try:
+        p = _resolve(path)
+        stamp = p.stat().st_mtime_ns if p.exists() else 0
+    except (OSError, ValueError):
+        return fn(path, **kw)
+    key = (tool, str(p), stamp, tuple(sorted((k, str(v)) for k, v in kw.items())), str(getattr(_CALL, "project", "") or ""))
+    with _SLOW_LOCK:
+        j = _SLOW.get(key)
+        if j is None:
+            j = {"event": threading.Event(), "result": None, "started": time.time(), "progress": ""}
+            _SLOW[key] = j
+            ctx = {k: getattr(_CALL, k, None) for k in ("project", "model", "chat", "asked")}
+
+            def work():
+                for k, v in ctx.items():
+                    setattr(_CALL, k, v)
+                try:
+                    from meshpool_harness import scanread as _SR
+                    _SR.PROGRESS["fn"] = lambda m: j.__setitem__("progress", m)
+                    from meshpool_harness.core import usage as _U
+                    with _U.bind_chat(ctx.get("chat")):
+                        j["result"] = fn(path, **kw)
+                except Exception as e:  # noqa: BLE001
+                    j["result"] = (f"Could not finish {tool}: {e}", True)
+                finally:
+                    j["event"].set()
+            threading.Thread(target=work, daemon=True).start()
+    if j["event"].wait(WAIT):
+        with _SLOW_LOCK:
+            _SLOW.pop(key, None)
+        return j["result"]
+    mins = int((time.time() - j["started"]) // 60)
+    return (f"{STILL_READING} ({mins} min so far; a report of dozens of pages takes ten to twenty). "
+            + (f"Progress: {j['progress']} " if j.get("progress") else "")
+            + f"Call {tool} again with exactly the same arguments to wait for it: nothing is lost and it does not start over. "
+            "Keep calling it until it returns the statements. Do not read the pages yourself meanwhile.", False)
+
+
+def read_financials(path: str, pages: str | None = None):
+    return _slow("read_financials", _read_financials_now, path, pages=pages)
+
+
+def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+    return _slow("spread_from_scanned", _spread_from_scanned_now, path, filename=filename, pages=pages, company=company)
+
+
+def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None, **market):
+    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file",) and v not in (None, "")}
+    return _slow("dcf_from_scanned", _dcf_from_scanned_now, path, filename=filename, pages=pages, company=company, **extra)
 
 
 XLSX_OPS = ("set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
@@ -1502,7 +1699,7 @@ TOOLS = {
                   ["request"]),
     "make_spreadsheet": (make_spreadsheet, "Build a new .xlsx with live formulas (model, budget, tracker). Not for "
                          "changing a file that exists: use edit_office_file. 2 to 6 minutes.",
-                         {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}}, ["request"]),
+                         {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. model.xlsx"}}, ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
     "make_document": (make_document, "Save Markdown as a .docx. Saved as `filename` in the project folder. `brand`: "
@@ -1514,6 +1711,22 @@ TOOLS = {
                       "email, HTML or image file as text (OCR for scans). `sheet`, `pages` (\"1-3,7\"), `language`, "
                       "`ocr` (auto, always, never) are optional.",
                       {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
+    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as "
+                        "numbers by year with checks; an unsure number shows both readings. pages (\"3-5\") is optional. "
+                        "To look only: for Excel call spread_from_scanned, for a DCF dcf_from_scanned.",
+                        {"path": S, "pages": S}, ["path"]),
+    "spread_from_scanned": (spread_from_scanned, "Spread a scanned or picture financial report (English or Arabic) into "
+                            "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
+                            "hard-to-read numbers flagged, never guessed.",
+                            {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
+    "dcf_from_scanned": (dcf_from_scanned, "DCF .xlsx from a scanned report's statements, with source pages and unsure "
+                         "numbers listed. Market check: pass market_price, consensus_target, ticker (ORWE.CA, or "
+                         "US) when the user gives them. Never invent a price or consensus.",
+                         {"path": S, "filename": S, "pages": S, "company": S, "market_price": {"type": "number"},
+                          "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
+                          "consensus_source": S, "ticker": S, "country": S, "industry": S,
+                          "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
+                          "consensus_pe": {"type": "number"}, "market_file": S}, ["path"]),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
                          "Word: replace_text, "
@@ -1611,7 +1824,7 @@ def _as_mcp(fn, props: dict):
     return call
 
 
-EDIT_TOOLS = ("edit_office_file", "read_document", "convert_document", "check_deck", "check_workbook", "check_document",
+EDIT_TOOLS = ("edit_office_file", "read_document", "read_financials", "convert_document", "check_deck", "check_workbook", "check_document",
               "revise_slides")
 
 
@@ -1659,6 +1872,11 @@ def handle(msg: dict, wait_s: float = 900) -> dict | None:
 
 def main():
     import signal
+    try:                                     # decks and workbooks are background work: the laptop stays quick for the user
+        from meshpool_harness import lowpri
+        lowpri.lower_process()
+    except Exception:  # noqa: BLE001
+        pass
     try:                                     # the app ends the server with SIGTERM: exit, so atexit ends the jobs
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     except (ValueError, OSError, AttributeError):

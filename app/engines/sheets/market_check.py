@@ -1,0 +1,1113 @@
+"""A market reality check for the DCF: what the market and analysts think, set beside what the model says, with the
+reason for any gap, and a plain critique of the assumptions. It never changes the user's assumptions: both views stay
+on the page and the user decides.
+
+    mi = resolve({"market_price": 41.2, "ticker": "ORWE.CA"}, currency="EGP")      # tool arguments, a file, or a lookup
+    p = params_from_scanned(fin, hist["names"], assumptions)                         # the DCF's numbers, in Python
+    ctx = {"params": p, "market": mi, "currency": "EGP", "dcf": out, "hist": hist, ...}
+    add_market_check(wb, ctx)         # tabs "Market check" and "Reverse DCF", advisory rows on Checks
+    summary(ctx)                      # the same numbers in Python, as plain sentences for the tool's reply
+
+On the workbook: every typed input is blue with its source and date; every comparison is a formula. The reverse DCF is
+a bisection written as formulas (a shadow of the DCF with the revenue growth, margin, WACC or terminal growth left
+free), so it moves when the user changes any input. The Checks tab gets one proof that the shadow DCF equals the model,
+one that each solved value reproduces the market price, and an advisory block (REVIEW, outside the master check, like
+the Alerts tab) for the gap to the market and each assumption critique.
+
+Data: a market price and a consensus target are given by the user (tool arguments), read from a file the user
+provides, or the price is looked up for a public ticker (Yahoo Finance chart endpoint, unofficial and delayed; only the
+ticker leaves the machine, through meshpool_harness.offline.require()). Analyst consensus has no free source reliable
+for these listings, so it is only ever given, never looked up and never invented. Yardsticks come from market_ref.py
+(IMF WEO, Damodaran), each cited with its date.
+"""
+from __future__ import annotations
+
+import csv
+import difflib
+import json
+import math
+import re
+import time
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from engines.sheets import market_ref as REF
+
+GAP_LIMIT = 0.25                 # a DCF value this far from the market price or the consensus target is flagged
+TV_MAX = 0.75                    # terminal value share of EV above this is flagged
+MIN_SPREAD = 0.03                # room wanted between WACC and terminal growth
+BETA_LOW, BETA_HIGH = 0.7, 1.3   # the beta range behind the sensible WACC band
+MULT_LOW, MULT_HIGH = 0.5, 1.5   # the band around the sector's average EV/EBITDA, as factors
+TAX_TOL = 0.03                   # tax rate may differ from the statutory rate by this much
+SWING = {"g": 0.03, "m": 0.03, "w": 0.02, "gt": 0.01}     # plausible swing of each input, for the attribution
+BRACKET = {"g": (-0.5, 1.0), "m": (-0.5, 0.95), "w_hi": 1.0, "gt_lo": -0.05, "w_gap": 0.005}
+ITER = 40                        # bisection steps: the bracket is cut by a factor of 2**40
+VARS = (("g", "Revenue growth"), ("m", "EBITDA margin"), ("w", "WACC"),
+        ("gt", "Terminal growth"))
+YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?range=5d&interval=1d"
+NO_SHARES = ("Share count not read from the statements: send shares_outstanding_m (millions of shares) so the value per "
+             "share and the market cap mean something, then the market check will run.")
+ASK = ("Market price not given: send market_price (the price per share in {cur}), and consensus_target if you have it, "
+       "and the market check will run.")
+
+
+# ---------------------------------------------------------------------------------------------- market inputs
+@dataclass
+class MarketInputs:
+    price: float | None = None
+    price_date: str = ""
+    price_source: str = ""
+    currency: str = ""
+    target: float | None = None
+    target_source: str = ""
+    target_date: str = ""
+    cons_ev_ebitda: float | None = None
+    cons_pe: float | None = None
+    cons_source: str = ""
+    shares_m: float | None = None
+    shares_source: str = ""
+    country: str = ""
+    industry: str = ""
+    ticker: str = ""
+    rf_usd: float | None = None
+    rf_source: str = ""
+    notes: list = field(default_factory=list)
+
+
+_KEYS = {"price": ("price", "market_price", "share_price", "last_price", "close"),
+         "price_date": ("price_date", "market_price_date", "as_of", "date"),
+         "price_source": ("price_source", "market_price_source", "source"),
+         "target": ("target", "consensus_target", "target_price", "consensus_target_price", "analyst_target"),
+         "target_source": ("target_source", "consensus_source", "consensus_target_source"),
+         "target_date": ("target_date", "consensus_date", "consensus_as_of"),
+         "cons_ev_ebitda": ("cons_ev_ebitda", "consensus_ev_ebitda", "consensus_ev_to_ebitda"),
+         "cons_pe": ("cons_pe", "consensus_pe", "consensus_p_e"),
+         "shares_m": ("shares_m", "shares_outstanding_m", "shares_outstanding", "shares"),
+         "country": ("country",), "industry": ("industry", "sector"), "ticker": ("ticker", "symbol"),
+         "currency": ("currency",), "rf_usd": ("rf_usd",)}
+
+
+def _num(x):
+    if x is None or x == "":
+        return None
+    try:
+        v = float(str(x).replace(",", "").strip())
+    except ValueError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _normalize(d: dict) -> dict:
+    """A dict with any of the accepted spellings of each key, as the MarketInputs field names."""
+    low = {re.sub(r"[^a-z0-9]+", "_", str(k).strip().lower()).strip("_"): v for k, v in (d or {}).items()}
+    out = {}
+    for field_, spellings in _KEYS.items():
+        for s in spellings:
+            if s in low and low[s] not in (None, ""):
+                out[field_] = low[s]
+                break
+    return out
+
+
+def read_file(path: str | Path) -> dict:
+    """A market file the user provides: JSON ({"price": 41.2, "consensus_target": 55, ...}), or CSV / text with one
+    'name,value' pair per line (a header line 'name,value' is fine). Returns the normalised keys that were found."""
+    p = Path(path)
+    text = p.read_text(encoding="utf-8-sig", errors="replace")
+    if p.suffix.lower() == ".json" or text.lstrip().startswith("{"):
+        data = json.loads(text)
+        if isinstance(data, dict) and isinstance(data.get("market"), dict):
+            data = data["market"]
+        return _normalize(data if isinstance(data, dict) else {})
+    pairs = {}
+    for row in csv.reader(text.splitlines()):
+        if len(row) >= 2 and row[0].strip() and not row[0].strip().startswith("#"):
+            pairs[row[0]] = row[1]
+    return _normalize(pairs)
+
+
+def _get(url: str, timeout: float = 20) -> str:
+    from meshpool_harness import offline as _OFF
+    _OFF.require()                                   # the internet is off: nothing is sent
+    from meshpool_harness.core import http as _mhttp   # the app's proxy and certificate handling (Windows store)
+    req = urllib.request.Request(url, headers={"User-Agent": "meshpool"})
+    with _mhttp.open(req, timeout, refuse_redirects=False) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def lookup_price(ticker: str, fetch=None) -> dict:
+    """The latest price of a public ticker (EGX such as ORWE.CA, or a US ticker such as AAPL) from Yahoo Finance's chart
+    endpoint: unofficial, delayed, free. Returns {price, currency, date, source}; raises when it cannot be read (no
+    network, the internet switched off, an unknown ticker, a rate limit). Only the ticker is sent."""
+    t = ticker.strip()
+    if not re.fullmatch(r"[A-Za-z0-9.^=\-]{1,20}", t):
+        raise ValueError(f"'{ticker}' does not look like a ticker")
+    url = YAHOO.format(ticker=urllib.parse.quote(t))
+    raw = (fetch or _get)(url)
+    try:
+        meta = json.loads(raw)["chart"]["result"][0]["meta"]
+        price = float(meta["regularMarketPrice"])
+        when = time.strftime("%Y-%m-%d", time.gmtime(int(meta["regularMarketTime"])))
+    except (KeyError, IndexError, TypeError, ValueError) as e:
+        raise ValueError(f"no price for {t} in the response") from e
+    if not (price > 0):
+        raise ValueError(f"no usable price for {t}")
+    return {"price": price, "currency": str(meta.get("currency") or ""), "date": when, "url": url,
+            "source": f"Yahoo Finance chart data for {t} (query1.finance.yahoo.com), last price on {when}; "
+                      "unofficial and delayed"}
+
+
+def resolve(args: dict | None = None, file: str | Path | None = None, currency: str = "", lookup: bool = True,
+            fetch=None, rf_fetch=None) -> MarketInputs:
+    """Market inputs from the tool arguments first, then a file the user gave, then (for the price only, when a ticker
+    is given and lookup is on) a public lookup. A price that cannot be had stays None and the check asks for it."""
+    a = _normalize(args or {})
+    notes = []
+    f = {}
+    if file:
+        try:
+            f = read_file(file)
+        except (OSError, ValueError) as e:
+            notes.append(f"The market file {Path(str(file)).name} could not be read ({e}).")
+    m = MarketInputs(currency=currency)
+
+    def pick(k):
+        return a.get(k) if a.get(k) not in (None, "") else f.get(k)
+    for k in ("price", "target", "cons_ev_ebitda", "cons_pe", "shares_m", "rf_usd"):
+        setattr(m, k, _num(pick(k)))
+    for k in ("price_date", "price_source", "target_source", "target_date", "country", "industry", "ticker"):
+        setattr(m, k, str(pick(k) or ""))
+    if pick("currency"):
+        m.currency = str(pick("currency")).upper()
+    given_by = "the user" if a.get("price") not in (None, "") else ("the market file" if m.price else "")
+    if m.price is not None:
+        m.price_source = m.price_source or f"Given by {given_by}"
+    elif m.ticker and lookup:
+        try:
+            got = lookup_price(m.ticker, fetch)
+            if currency and got["currency"] and got["currency"].upper() != currency.upper():
+                notes.append(f"The looked-up price for {m.ticker} is in {got['currency']} but the statements are in "
+                             f"{currency}, so it was not used.")
+            else:
+                m.price, m.price_date, m.price_source = got["price"], got["date"], got["source"]
+        except Exception as e:  # noqa: BLE001 - a lookup that fails must never stop the DCF
+            notes.append(f"The price of {m.ticker} could not be looked up ({str(e)[:120]}).")
+    if m.target is not None:
+        m.target_source = m.target_source or f"Given by {'the user' if a.get('target') not in (None, '') else 'the market file'}"
+    m.notes = notes
+    return m
+
+
+# ---------------------------------------------------------------------------------------------- reference lookups
+def country_ref(name: str = "", currency: str = "") -> dict | None:
+    """The yardstick row for a country given by name (or, failing that, its currency code), or None."""
+    key = re.sub(r"\s+", " ", (name or "").strip().lower())
+    key = REF.ALIASES.get(key, key)
+    if key not in REF.COUNTRIES and key:
+        close = difflib.get_close_matches(key, list(REF.COUNTRIES), n=1, cutoff=0.8)
+        key = close[0] if close else ""
+    if not key and currency:
+        key = next((k for k, v in REF.COUNTRIES.items() if v["currency"] == currency.upper() and k != "germany"
+                    and k != "france"), "")
+        if currency.upper() == "EUR":
+            key = "germany"
+        if currency.upper() == "AED":
+            key = "united arab emirates"
+    if key not in REF.COUNTRIES:
+        return None
+    row = dict(REF.COUNTRIES[key], name=key.title())
+    row["nominal_growth"] = nominal_growth(row["real_growth"], row["inflation"])
+    return row
+
+
+def industry_ref(name: str) -> dict | None:
+    """Damodaran's EV/EBITDA for the industry whose name matches (exact, then contained, then closest)."""
+    if not name or not name.strip():
+        return None
+    names = list(REF.INDUSTRIES)
+    low = name.strip().lower()
+    hit = next((n for n in names if n.lower() == low), None) or next((n for n in names if low in n.lower()), None)
+    if hit is None:
+        close = difflib.get_close_matches(name, names, n=1, cutoff=0.5)
+        hit = close[0] if close else None
+    return dict(REF.INDUSTRIES[hit], name=hit) if hit else None
+
+
+def nominal_growth(real: float, infl: float) -> float:
+    return (1 + real) * (1 + infl) - 1
+
+
+def local_rf(rf_usd: float, infl_country: float, infl_us: float) -> float:
+    """A risk-free rate in the country's currency: the dollar rate carried over with the inflation difference."""
+    return (1 + rf_usd) * (1 + infl_country) / (1 + infl_us) - 1
+
+
+def mature_erp() -> float:
+    us = REF.COUNTRIES["united states"]
+    return us["erp_total"] - us["crp"]
+
+
+def wacc_band(rf_local: float, erp: float, crp: float, dw: float, kd: float, tax: float,
+              b_lo: float = BETA_LOW, b_hi: float = BETA_HIGH) -> tuple:
+    f = lambda b: (1 - dw) * (rf_local + b * erp + crp) + dw * kd * (1 - tax)  # noqa: E731
+    return f(b_lo), f(b_hi)
+
+
+def country_defaults(ct: dict, rf_usd: float) -> dict:
+    """Cost of capital defaults for the country of the statements, built the same way as the WACC band the check uses,
+    so a model of an Egyptian company does not start from dollar placeholders (a 9% WACC against an EGP band near 19%
+    to 20%). {key: (value, source)} for risk_free (local rate plus country risk, so the country risk is not scaled by
+    beta), equity_risk_premium (mature market), cost_of_debt and terminal_growth (at most nominal GDP growth and the
+    local risk-free rate)."""
+    us = REF.COUNTRIES["united states"]
+    rfl = local_rf(rf_usd, ct["inflation"], us["inflation"])
+    src = f"{ct['name']} defaults (Damodaran January 2026, IMF WEO): replace with sourced inputs"
+    return {"risk_free": (rfl + ct["crp"], f"{src}; {_pc(rfl)} {ct['currency']} risk-free plus {_pc(ct['crp'])} "
+                                          "country risk"),
+            "equity_risk_premium": (mature_erp(), f"{src}; mature market premium"),
+            "cost_of_debt": (rfl + ct["crp"] + 0.015, f"{src}; local rate plus country risk plus 1.5% credit spread"),
+            "terminal_growth": (min(ct["nominal_growth"], rfl), f"{src}; at most nominal GDP growth "
+                                                                f"({_pc(ct['nominal_growth'])}) and the local rate")}
+
+
+# ---------------------------------------------------------------------------------------------- the DCF in Python
+@dataclass
+class Params:
+    """The DCF's inputs: flat revenue growth and margin over n years, mid-year discounting, Gordon terminal value."""
+    rb: float                # revenue of the last actual year, millions
+    g: float                 # revenue growth, each forecast year
+    m: float                 # EBITDA margin
+    da: float                # D&A / revenue
+    capex: float             # capex / revenue
+    nwc: float               # working capital / change in revenue
+    tax: float
+    gt: float                # terminal growth
+    debt: float
+    cash: float
+    shares: float            # millions
+    rf: float
+    bu: float
+    erp: float
+    kd: float
+    dw: float
+    mid: float = 1.0
+    n: int = 5
+    shares_read: bool = True
+    ebitda_ltm: float | None = None
+    revenue_ltm: float | None = None
+    net_income_ltm: float | None = None
+
+    @property
+    def wacc(self) -> float:
+        bl = self.bu * (1 + (1 - self.tax) * self.dw / (1 - self.dw))
+        ke = self.rf + bl * self.erp
+        return (1 - self.dw) * ke + self.dw * self.kd * (1 - self.tax)
+
+
+def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
+    """Enterprise value with any of growth, margin, WACC or terminal growth replaced (same formulas as the sheet)."""
+    g = p.g if g is None else g
+    m = p.m if m is None else m
+    w = p.wacc if w is None else w
+    gt = p.gt if gt is None else gt
+    if w <= gt:
+        return math.nan
+    k = m - p.tax * max(0.0, m - p.da) - p.capex
+    rev = lambda t: p.rb * (1 + g) ** t  # noqa: E731
+    fcf = lambda t: rev(t) * k - p.nwc * (rev(t) - rev(t - 1))  # noqa: E731
+    dp = lambda t: t - p.mid / 2  # noqa: E731
+    pv = sum(fcf(t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
+    return pv + fcf(p.n) * (1 + gt) / (w - gt) / (1 + w) ** dp(p.n)
+
+
+def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
+    return (ev_of(p, g, m, w, gt) - p.debt + p.cash) / p.shares if p.shares else 0.0
+
+
+def tv_share_of(p: Params) -> float:
+    ev = ev_of(p)
+    k = p.m - p.tax * max(0.0, p.m - p.da) - p.capex
+    rev = lambda t: p.rb * (1 + p.g) ** t  # noqa: E731
+    fcfn = rev(p.n) * k - p.nwc * (rev(p.n) - rev(p.n - 1))
+    w = p.wacc
+    tv = fcfn * (1 + p.gt) / (w - p.gt) / (1 + w) ** (p.n - p.mid / 2)
+    return tv / ev if ev else 0.0
+
+
+def implied_exit_multiple(p: Params) -> float | None:
+    k = p.m - p.tax * max(0.0, p.m - p.da) - p.capex
+    rev = lambda t: p.rb * (1 + p.g) ** t  # noqa: E731
+    fcfn = rev(p.n) * k - p.nwc * (rev(p.n) - rev(p.n - 1))
+    ebitda_n = rev(p.n) * p.m
+    return None if ebitda_n <= 0 else fcfn * (1 + p.gt) / (p.wacc - p.gt) / ebitda_n
+
+
+def brackets(p: Params, var: str) -> tuple:
+    w = p.wacc
+    return {"g": BRACKET["g"], "m": BRACKET["m"], "w": (p.gt + BRACKET["w_gap"], BRACKET["w_hi"]),
+            "gt": (BRACKET["gt_lo"], w - BRACKET["w_gap"])}[var]
+
+
+def solve(p: Params, target: float, var: str) -> float | None:
+    """The value of one input (g, m, w or gt) at which the DCF value per share equals target, others held; the same
+    bisection the sheet runs. None when the target is outside what the input can reach in its search range."""
+    lo, hi = brackets(p, var)
+    f = lambda x: price_of(p, **{var: x}) - target  # noqa: E731
+    flo, fhi = f(lo), f(hi)
+    if not (math.isfinite(flo) and math.isfinite(fhi)) or not (min(flo, fhi) <= 0 <= max(flo, fhi)):
+        return None
+    s = 1 if fhi > flo else -1
+    for _ in range(ITER):
+        mid = (lo + hi) / 2
+        if s * f(mid) < 0:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def attribution(p: Params, target: float) -> list:
+    """For each input: its model value, the value the market price needs (others held), a plausible swing, and the share
+    of the gap that moving the input by that swing toward the market closes."""
+    base = price_of(p)
+    cur = {"g": p.g, "m": p.m, "w": p.wacc, "gt": p.gt}
+    slope = {"g": 1, "m": 1, "w": -1, "gt": 1}
+    out = []
+    for v, label in VARS:
+        d = slope[v] * (1 if target > base else -1)
+        moved = price_of(p, **{v: cur[v] + d * SWING[v]})
+        closed = (moved - base) / (target - base) if target != base and math.isfinite(moved) else None
+        out.append({"var": v, "label": label, "model": cur[v], "implied": solve(p, target, v),
+                    "swing": SWING[v], "closed": closed})
+    return out
+
+
+def main_driver(rows: list) -> dict | None:
+    ok = [r for r in rows if isinstance(r["closed"], float)]
+    return max(ok, key=lambda r: r["closed"]) if ok else None
+
+
+# ---------------------------------------------------------------------------------------------- from the scanned DCF
+def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_growth: float = 0.05) -> Params:
+    """The numbers scanned.build_dcf links into its Inputs tab, computed in Python from the same statement lines (each
+    one only when the Historicals tab has the line, like build_dcf's own h()). The workbook proves them: the shadow DCF
+    on the Reverse DCF tab must equal the model's value per share."""
+    last = fin.years[-1]
+    prev = fin.years[-2] if len(fin.years) > 1 else None
+    sm = fin.scale / 1e6
+    has = lambda k, y=last: (k, y) in names  # noqa: E731
+    v = lambda k, y=last: fin.value(k, y)  # noqa: E731
+    rev = v("revenue")
+    da_abs = abs(v("da")) if v("da") is not None else None
+    ebitda = (v("operating_income") + da_abs) if has("ebitda") and v("operating_income") is not None and da_abs is not None else None
+    m = ebitda / rev if ebitda is not None else 0.2
+    da = abs(da_abs) / rev if has("da") and da_abs is not None else 0.04
+    cap = abs(v("capex")) / rev if has("capex") and v("capex") is not None else 0.05
+    nwc = 0.15
+    if prev and all(has(k) and has(k, prev) for k in ("receivables", "inventory", "payables")) and \
+            fin.value("revenue", prev) is not None and rev != fin.value("revenue", prev):
+        n1 = v("receivables") + v("inventory") - v("payables")
+        n0 = fin.value("receivables", prev) + fin.value("inventory", prev) - fin.value("payables", prev)
+        nwc = (n1 - n0) / (rev - fin.value("revenue", prev))
+    tax = 0.2
+    if has("pretax_income") and has("income_tax") and v("pretax_income"):
+        tax = max(0.0, min(0.4, abs(v("income_tax")) / v("pretax_income")))
+    debt = (v("short_debt") + v("long_debt")) * sm if has("total_debt") else 0.0
+    cash = v("cash") * sm if has("cash") else 0.0
+    shares_read = bool(has("shares") and v("shares"))
+    sh = v("shares") * fin.share_scale / 1e6 if shares_read else 1.0
+    ni = v("net_income") * sm if v("net_income") is not None else None
+    return Params(rb=rev * sm, g=rev_growth, m=m, da=da, capex=cap, nwc=nwc, tax=tax, gt=A["terminal_growth"],
+                  debt=debt, cash=cash, shares=sh, rf=A["risk_free"], bu=A["beta_unlevered"],
+                  erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
+                  shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm, net_income_ltm=ni)
+
+
+def history_series(fin) -> dict:
+    """Revenue growth and EBITDA margin of each historical year, from the statements."""
+    marg, grow = {}, {}
+    for i, y in enumerate(fin.years):
+        rev, oi, da = fin.value("revenue", y), fin.value("operating_income", y), fin.value("da", y)
+        if rev and oi is not None and da is not None:
+            marg[y] = (oi + abs(da)) / rev
+        if i and rev and fin.value("revenue", fin.years[i - 1]):
+            grow[y] = rev / fin.value("revenue", fin.years[i - 1]) - 1
+    return {"margin": marg, "growth": grow}
+
+
+# ---------------------------------------------------------------------------------------------- the critique, in Python
+def _pc(x, d=1):
+    return f"{x * 100:.{d}f}%"
+
+
+def _lc(label: str) -> str:
+    """A label in the middle of a sentence: 'Revenue growth' becomes 'revenue growth', 'WACC' and 'EBITDA margin' stay."""
+    return label if label[:2].isupper() else label[0].lower() + label[1:]
+
+
+def _span(n: int) -> str:
+    return "in the only reported year" if n == 1 else f"in the last {n} reported years"
+
+
+def _mx(x):
+    return f"{x:.1f}x"
+
+
+def critique(p: Params, ctx: dict) -> list:
+    """Each assumption check as {key, label, value, low, high, status, line}: a plain-words line with the number and the
+    yardstick. status: OK, REVIEW, or NOT GIVEN when the yardstick needs something that was not given."""
+    cur = ctx.get("currency") or "the reporting currency"
+    ct = ctx.get("country_ref")
+    ind = ctx.get("industry_ref")
+    hist = ctx.get("history") or {}
+    rf_usd = ctx.get("rf_usd")
+    out = []
+
+    def add(key, label, value, low, high, ok, line_ok, line_missing=None, missing=False):
+        status = "NOT GIVEN" if missing else ("OK" if ok else "REVIEW")
+        out.append({"key": key, "label": label, "value": value, "low": low, "high": high, "status": status,
+                    "line": (line_missing if missing else line_ok)})
+
+    w = p.wacc
+    if ct:
+        n = ct["nominal_growth"]
+        add("g_vs_gdp", "Terminal growth against long-run nominal GDP growth", p.gt, None, n, p.gt <= n + 1e-12,
+            f"Terminal growth is {_pc(p.gt)} against long-run nominal GDP growth of {_pc(n)} for {ct['name']} "
+            f"({_pc(ct['real_growth'])} real plus {_pc(ct['inflation'])} inflation, IMF WEO October 2026); "
+            f"it should not be higher.")
+    else:
+        add("g_vs_gdp", "Terminal growth against long-run nominal GDP growth", p.gt, None, None, True, "",
+            "Country not given, so terminal growth could not be set against its long-run GDP growth: send country.", True)
+    add("g_vs_wacc", "Terminal growth well below WACC", w - p.gt, MIN_SPREAD, None, w - p.gt >= MIN_SPREAD,
+        f"Terminal growth is {_pc(p.gt)} and WACC is {_pc(w)}, a gap of {_pc(w - p.gt)}; keep at least {_pc(MIN_SPREAD)} "
+        f"or the terminal value becomes very large and fragile.")
+    if ct and rf_usd is not None:
+        rfl = local_rf(rf_usd, ct["inflation"], REF.COUNTRIES["united states"]["inflation"])
+        lo, hi = wacc_band(rfl, mature_erp(), ct["crp"], p.dw, p.kd, p.tax)
+        add("wacc_band", f"WACC within a sensible band for {ct['currency']}", w, lo, hi, lo <= w <= hi,
+            f"WACC is {_pc(w)} against a sensible {ct['currency']} band of {_pc(lo)} to {_pc(hi)}: risk-free "
+            f"{_pc(rfl)} in {ct['currency']} plus beta {BETA_LOW} to {BETA_HIGH} times a {_pc(mature_erp())} equity "
+            f"risk premium plus {_pc(ct['crp'])} country risk, at {_pc(p.dw, 0)} debt (Damodaran, January 2026).")
+    else:
+        add("wacc_band", "WACC within a sensible band", w, None, None, True, "",
+            "Country not given, so WACC could not be set against a band for its currency: send country.", True)
+    add("tv_share", "Terminal value share of EV", tv_share_of(p), None, TV_MAX, tv_share_of(p) <= TV_MAX,
+        f"Terminal value is {_pc(tv_share_of(p))} of enterprise value; above {_pc(TV_MAX, 0)} most of the value sits "
+        f"beyond the forecast.")
+    im = implied_exit_multiple(p)
+    if ind and im is not None:
+        a = ind["ev_ebitda"]
+        lo, hi = a * MULT_LOW, a * MULT_HIGH
+        add("exit_mult", "Implied exit multiple against the sector", im, lo, hi, lo <= im <= hi,
+            f"The terminal value implies {_mx(im)} EV/EBITDA at exit against {_mx(a)} for {ind['name']} "
+            f"({_mx(lo)} to {_mx(hi)} band around the US sector average, Damodaran January 2026).")
+    else:
+        add("exit_mult", "Implied exit multiple against the sector", im, None, None, True, "",
+            "Industry not given, so the implied exit multiple could not be set against its sector: send industry.", True)
+    mg, gr = hist.get("margin") or {}, hist.get("growth") or {}
+    if mg:
+        lo, hi = min(mg.values()), max(mg.values())
+        add("margin_hist", "Forecast EBITDA margin against the company's history", p.m, lo, hi, lo - 1e-12 <= p.m <= hi + 1e-12,
+            f"The forecast EBITDA margin is {_pc(p.m)} against {_pc(lo) if lo == hi else _pc(lo) + ' to ' + _pc(hi)} "
+            f"{_span(len(mg))}.")
+    else:
+        add("margin_hist", "Forecast EBITDA margin against the company's history", p.m, None, None, True, "",
+            "No EBITDA margin history was read from the statements.", True)
+    if gr:
+        lo, hi = min(gr.values()), max(gr.values())
+        add("growth_hist", "Forecast revenue growth against the company's history", p.g, lo, hi, lo - 1e-12 <= p.g <= hi + 1e-12,
+            f"The forecast revenue growth is {_pc(p.g)} a year against {_pc(lo) if lo == hi else _pc(lo) + ' to ' + _pc(hi)} "
+            f"{_span(len(gr))} (in {cur}, inflation included).")
+    else:
+        add("growth_hist", "Forecast revenue growth against the company's history", p.g, None, None, True, "",
+            "Fewer than two years of revenue were read, so there is no growth history.", True)
+    if ct:
+        st = ct["tax"]
+        add("tax", "Tax rate against the statutory rate", p.tax, st - TAX_TOL, st + TAX_TOL, abs(p.tax - st) <= TAX_TOL + 1e-12,
+            f"The tax rate is {_pc(p.tax)} against a statutory rate of {_pc(st)} in {ct['name']} "
+            f"(Damodaran, January 2026), within {TAX_TOL * 100:g} points counts as in line.")
+    else:
+        add("tax", "Tax rate against the statutory rate", p.tax, None, None, True, "",
+            "Country not given, so the tax rate could not be set against the statutory rate: send country.", True)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------- the summary in Python
+def summary(ctx: dict) -> dict:
+    """Everything the tool's reply and the tests need, from the same numbers the workbook computes."""
+    p: Params = ctx["params"]
+    mi: MarketInputs = ctx["market"]
+    cur = ctx.get("currency") or "the reporting currency"
+    dcf = price_of(p)
+    ok = ctx.get("shares_known", True)
+    px, tp = (mi.price, mi.target) if ok else (None, None)
+    s = {"dcf_per_share": dcf, "currency": cur, "price": px, "target": tp, "wacc": p.wacc, "shares_known": ok,
+         "ev": ev_of(p), "tv_share": tv_share_of(p), "gap_price": None, "gap_target": None, "flag": "NOT GIVEN",
+         "implied": {}, "drivers": [], "driver": None, "market_ev": None, "market_cap": None, "multiples": {}}
+    shares = mi.shares_m or p.shares
+    if px:
+        s["gap_price"] = dcf / px - 1
+        s["market_cap"] = px * shares
+        s["market_ev"] = s["market_cap"] + p.debt - p.cash
+    if tp:
+        s["gap_target"] = dcf / tp - 1
+    gp, gt = s["gap_price"], s["gap_target"]
+    if gp is not None and gt is not None:
+        s["widest"], s["who"] = (gp, "market price") if abs(gp) >= abs(gt) else (gt, "consensus target")
+    elif gp is not None or gt is not None:
+        s["widest"], s["who"] = (gp, "market price") if gp is not None else (gt, "consensus target")
+    else:
+        s["widest"], s["who"] = None, None
+    if s["widest"] is not None:
+        s["flag"] = "REVIEW" if abs(s["widest"]) > GAP_LIMIT else "OK"
+    aim = px or tp
+    s["aim"] = aim
+    if aim:
+        rows = attribution(p, aim)
+        s["drivers"] = rows
+        s["implied"] = {r["var"]: r["implied"] for r in rows}
+        s["driver"] = main_driver(rows)
+    if p.ebitda_ltm and s["market_ev"] is not None:
+        s["multiples"]["ev_ebitda"] = {"dcf": s["ev"] / p.ebitda_ltm, "market": s["market_ev"] / p.ebitda_ltm,
+                                       "consensus": mi.cons_ev_ebitda}
+    if p.revenue_ltm and s["market_ev"] is not None:
+        s["multiples"]["ev_sales"] = {"dcf": s["ev"] / p.revenue_ltm, "market": s["market_ev"] / p.revenue_ltm}
+    if p.net_income_ltm and s["market_cap"] is not None and p.net_income_ltm > 0:
+        eps = p.net_income_ltm / shares
+        s["multiples"]["pe"] = {"dcf": dcf / eps, "market": px / eps, "consensus": mi.cons_pe}
+    s["critique"] = critique(p, ctx)
+    s["text"] = reply_text(s, mi)
+    return s
+
+
+def _fmt_input(var: str, x) -> str:
+    return "not reachable" if x is None else _pc(x)
+
+
+def reply_text(s: dict, mi: MarketInputs) -> str:
+    """The market check in plain sentences for the tool's reply: the gap and where it comes from (said plainly when it is
+    wide), what to give when nothing was given, and the assumptions that look off. The model is never changed."""
+    cur, parts = s["currency"], []
+    if not s["shares_known"] and (mi.price is not None or mi.target is not None):
+        parts.append(NO_SHARES)
+        parts += list(mi.notes)
+    elif mi.price is None and mi.target is None:
+        parts.append(ASK.format(cur=cur))
+        parts += list(mi.notes)
+    else:
+        sent = lambda x: f"{abs(x) * 100:.0f}% {'above' if x > 0 else 'below'}"  # noqa: E731
+        if mi.price is not None:
+            src = mi.price_source or "given"
+            when = "" if mi.price_date and mi.price_date in src else (f", {mi.price_date}" if mi.price_date else ", date not stated")
+            parts.append(f"The DCF gives {s['dcf_per_share']:,.2f} {cur} per share against a market price of "
+                         f"{mi.price:,.2f} ({src[0].lower() + src[1:] if src.startswith('Given') else src}{when}), "
+                         f"{sent(s['gap_price'])} the market.")
+        else:
+            parts.append(ASK.format(cur=cur))
+        if mi.target is not None:
+            parts.append(f"The consensus target price is {mi.target:,.2f}; the DCF is {sent(s['gap_target'])} it.")
+        if s["flag"] == "REVIEW":
+            d = s["driver"]
+            line = (f"This is a wide gap (more than {_pc(GAP_LIMIT, 0)} from the {s['who']}): the DCF and the market "
+                    "disagree, and the DCF's assumptions have not been changed to match.")
+            if d:
+                line += (f" The input that closes most of it is {_lc(d['label'])}: the model uses {_pc(d['model'])}, "
+                         f"the {s['who']} needs {_fmt_input(d['var'], d['implied'])}; moving it by {d['swing'] * 100:g} "
+                         f"points closes {d['closed'] * 100:.0f}% of the gap.")
+                others = [f"{_lc(r['label'])} {_fmt_input(r['var'], r['implied'])} (model {_pc(r['model'])})"
+                          for r in s["drivers"] if r is not d]
+                line += " Taken alone, it would need " + "; ".join(others) + "."
+            parts.append(line)
+        elif s["flag"] == "OK":
+            parts.append(f"That is within {_pc(GAP_LIMIT, 0)} of the market, so the model and the market broadly agree.")
+        parts += list(mi.notes)
+    bad = [c for c in s["critique"] if c["status"] == "REVIEW"]
+    if bad:
+        parts.append("Assumptions to look at: " + " ".join(c["line"] for c in bad[:4]))
+    miss = sorted({c["line"] for c in s["critique"] if c["status"] == "NOT GIVEN" and "send " in c["line"]})
+    if miss:
+        parts.append(" ".join(miss))
+    return " ".join(parts)
+
+
+# ---------------------------------------------------------------------------------------------- the workbook
+def _hist_range(wb, hist: dict, label: str):
+    ws = wb["Historicals"]
+    r = next((c.row for c in ws["A"] if c.value == label), None)
+    if r is None or not hist.get("cols"):
+        return None
+    cols = list(hist["cols"].values())
+    return f"Historicals!{cols[0]}{r}:{cols[-1]}{r}"
+
+
+def add_market_check(wb, ctx: dict) -> dict:
+    """Write the Market check and Reverse DCF tabs and the Checks rows (see the module doc). Needs the names the scanned
+    DCF defines (revenue_base, rev_growth, ebitda_margin, da_pct, capex_pct, nwc_pct, tax_rate, total_debt, cash,
+    diluted_shares, terminal_growth, mid_year, dcf_wacc, dcf_per_share, dcf_ev, dcf_tv_share). Returns the cells."""
+    from openpyxl.styles import Alignment, Font
+
+    from engines.sheets import builder as B
+    p: Params = ctx["params"]
+    mi: MarketInputs = ctx["market"]
+    cur = ctx.get("currency") or "the reporting currency"
+    ct, ind = ctx.get("country_ref"), ctx.get("industry_ref")
+    dcf, hist = ctx["dcf"], ctx["hist"]
+    ws = wb["Market check"]
+    rd = wb["Reverse DCF"]
+    q = B._q
+    for s_ in (ws, rd):
+        s_.sheet_view.showGridLines = False
+    note_font = Font(name=B.FONT, italic=True, color="5B6577")
+    wrap = Alignment(wrap_text=True, vertical="top")
+
+    def put(sh, ref, expr, fmt=None, name=None):
+        c = B._f(sh, ref, expr, fmt)
+        if name:
+            B.define_name(wb, name, f"{q(sh.title)}!${c.column_letter}${c.row}")
+        return c
+
+    def inp(sh, ref, value, fmt=None, name=None):
+        return B.input_cell(sh, ref, value, fmt, name=name)
+
+    # ---------------- Reverse DCF tab: the shadow DCF -------------------------------------------------------------
+    B.title(rd, "Reverse DCF: what the market price implies, other inputs held (formulas, so it moves with the model)", 1)
+    rd["A2"] = ("A shadow of the DCF with one input left free. Each solver below cuts its search range in half "
+                f"{ITER} times until the shadow's value per share equals the market price.")
+    rd["A2"].font = note_font
+    B.header(rd, 3, ["Shadow DCF input", "Value", "Source"])
+    r = 4
+    links = [("rd_rb", "Revenue, last actual year (m)", "revenue_base", "usd"), ("rd_g", "Revenue growth, each forecast year", "rev_growth", "pct"),
+             ("rd_m", "EBITDA margin", "ebitda_margin", "pct"), ("rd_da", "D&A / revenue", "da_pct", "pct"),
+             ("rd_cx", "Capex / revenue", "capex_pct", "pct"), ("rd_nw", "Working capital / change in revenue", "nwc_pct", "pct"),
+             ("rd_tax", "Tax rate", "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
+             ("rd_w", "WACC", "dcf_wacc", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
+             ("rd_debt", "Debt (m)", "total_debt", "usd"), ("rd_cash", "Cash (m)", "cash", "usd"),
+             ("rd_sh", "Diluted shares (m)", "diluted_shares", "num")]
+    for nm, lab, src, fmt in links:
+        rd.cell(row=r, column=1, value=lab)
+        put(rd, f"B{r}", f"={src}", fmt, nm)
+        rd.cell(row=r, column=3, value=f"Link to the model input {src}")
+        r += 1
+    rd.cell(row=r, column=1, value="Forecast year (period)")
+    ncols = p.n
+    cols = [B.get_column_letter(2 + i) for i in range(ncols)]
+    trow, dprow = r, r + 1
+    for c in cols:
+        put(rd, f"{c}{trow}", f"=COLUMNS($B${trow}:{c}{trow})", "int")
+    rd.cell(row=dprow, column=1, value="Discount period (years, mid-year convention)")
+    for c in cols:
+        put(rd, f"{c}{dprow}", f"={c}{trow}-rd_mid/2", "num")
+    T = f"{q(rd.title)}!$B${trow}:${cols[-1]}${trow}"          # sheet-qualified: the expression is also used on Market check
+    DP = f"{q(rd.title)}!$B${dprow}:${cols[-1]}${dprow}"
+    r = dprow + 1
+    rd.cell(row=r, column=1, value="Number of forecast years")
+    put(rd, f"B{r}", f"=MAX({T})", "int", "rd_n")
+    r += 1
+    rd.cell(row=r, column=1, value="Discount period of the final year")
+    put(rd, f"B{r}", f"=INDEX({DP},1,rd_n)", "num", "rd_dpn")
+    r += 1
+
+    def price_expr(g="rd_g", m="rd_m", w="rd_w", gt="rd_gt"):
+        g, m, w, gt = (f"({x})" for x in (g, m, w, gt))        # an expression such as rd_gt+0.01 must stay one term
+        k =f"({m}-rd_tax*MAX(0,{m}-rd_da)-rd_cx)"
+        rev, rev1 = f"rd_rb*(1+{g})^{T}", f"rd_rb*(1+{g})^({T}-1)"
+        revn, revn1 = f"rd_rb*(1+{g})^rd_n", f"rd_rb*(1+{g})^(rd_n-1)"
+        pv = f"SUMPRODUCT(({rev}*{k}-rd_nw*({rev}-{rev1}))/(1+{w})^{DP})"
+        tv = f"({revn}*{k}-rd_nw*({revn}-{revn1}))*(1+{gt})/({w}-{gt})/(1+{w})^rd_dpn"
+        return f"(({pv}+{tv})-rd_debt+rd_cash)/rd_sh"
+    rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
+    put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")
+    rd.cell(row=r, column=3, value="Must equal the DCF's value per share (a check on the Checks tab)")
+    r += 1
+    rd.cell(row=r, column=1, value="Price the solvers aim for: the market price, else the consensus target, else the DCF's own value")
+    put(rd, f"B{r}", "=IF(ISNUMBER(mc_px),mc_px,IF(ISNUMBER(mc_tp),mc_tp,dcf_per_share))", "usd2", "rd_target")
+    r += 1
+    rd.cell(row=r, column=1, value="A price to aim for was given (1 = yes)")
+    put(rd, f"B{r}", "=IF(OR(ISNUMBER(mc_px),ISNUMBER(mc_tp)),1,0)", "int", "rd_has")
+    r += 2
+    B.section(rd, r, "Search ranges for the solvers (inputs)", 6)
+    r += 1
+    br = {}
+    for key, lab, val in (("g_lo", "Revenue growth, lowest tried", BRACKET["g"][0]), ("g_hi", "Revenue growth, highest tried", BRACKET["g"][1]),
+                          ("m_lo", "EBITDA margin, lowest tried", BRACKET["m"][0]), ("m_hi", "EBITDA margin, highest tried", BRACKET["m"][1]),
+                          ("w_gap", "WACC, lowest tried is terminal growth plus", BRACKET["w_gap"]),
+                          ("w_hi", "WACC, highest tried", BRACKET["w_hi"]), ("gt_lo", "Terminal growth, lowest tried", BRACKET["gt_lo"])):
+        rd.cell(row=r, column=1, value=lab)
+        inp(rd, f"B{r}", val, "pct", f"rd_{key}")
+        rd.cell(row=r, column=3, value="Search range only: it does not change the model")
+        br[key] = f"rd_{key}"
+        r += 1
+    rd.cell(row=r, column=1, value="Terminal growth, highest tried is WACC minus")
+    put(rd, f"B{r}", "=rd_w_gap", "pct", "rd_gt_gap")
+    r += 2
+    solvers = {}
+    for var, label in VARS:
+        lo_e = {"g": "rd_g_lo", "m": "rd_m_lo", "w": "rd_gt+rd_w_gap", "gt": "rd_gt_lo"}[var]
+        hi_e = {"g": "rd_g_hi", "m": "rd_m_hi", "w": "rd_w_hi", "gt": "rd_w-rd_gt_gap"}[var]
+        B.section(rd, r, f"Solver: {label.lower()} that makes the DCF equal the market price", 6)
+        r += 1
+        rd.cell(row=r, column=1, value="Result")
+        res_r = r
+        rd.cell(row=r + 1, column=1, value="Status")
+        stat_r = r + 1
+        rd.cell(row=r + 2, column=1, value="Direction (+1: value rises with the input, -1: falls)")
+        dir_r = r + 2
+        rd.cell(row=r + 3, column=1, value="Value per share at the lowest and highest tried")
+        ends_r = r + 3
+        B.header(rd, r + 5, ["Step", "Lowest", "Highest", "Midpoint", "Value minus target"])
+        first = r + 6
+        last = first + ITER - 1
+        kw = lambda x: {var: x}  # noqa: E731
+        f_of = lambda x: price_expr(**kw(x))  # noqa: E731
+        put(rd, f"B{ends_r}", "=" + f_of(f"B{first}"), "usd2")
+        put(rd, f"C{ends_r}", "=" + f_of(f"C{first}"), "usd2")
+        put(rd, f"B{dir_r}", f"=SIGN(C{ends_r}-B{ends_r})", "int")
+        for i in range(ITER):
+            row = first + i
+            rd.cell(row=row, column=1, value=i + 1)
+            if i == 0:
+                put(rd, f"B{row}", f"={lo_e}", "pct")
+                put(rd, f"C{row}", f"={hi_e}", "pct")
+            else:
+                put(rd, f"B{row}", f"=IF($B${dir_r}*E{row - 1}<0,D{row - 1},B{row - 1})", "pct")
+                put(rd, f"C{row}", f"=IF($B${dir_r}*E{row - 1}<0,C{row - 1},D{row - 1})", "pct")
+            put(rd, f"D{row}", f"=AVERAGE(B{row},C{row})", "pct")
+            put(rd, f"E{row}", "=" + f_of(f"D{row}") + "-rd_target", "usd2")
+        reach = f"AND(rd_target>=MIN(B{ends_r},C{ends_r}),rd_target<=MAX(B{ends_r},C{ends_r}))"
+        put(rd, f"B{stat_r}", f'=IF(rd_has=0,"no market price",IF({reach},"solved","price outside the search range"))')
+        put(rd, f"B{res_r}", f'=IF(B{stat_r}="solved",AVERAGE(B{last},C{last}),"n/a")', "pct", f"rd_imp_{var}")
+        # the price at the solved value, for the proof on the Checks tab
+        rd.cell(row=res_r, column=3, value="Value per share at the solved input")
+        put(rd, f"D{res_r}", f'=IF(B{stat_r}="solved",{f_of(f"B{res_r}")},"n/a")', "usd2", f"rd_proof_{var}")
+        solvers[var] = {"result": f"rd_imp_{var}", "proof": f"rd_proof_{var}"}
+        r = last + 3
+    rd.column_dimensions["A"].width = 62
+    for c in "BCDEF":
+        rd.column_dimensions[c].width = 16
+    rd.column_dimensions["C"].width = 18
+
+    # ---------------- Market check tab ----------------------------------------------------------------------------
+    ws.column_dimensions["A"].width = 56
+    for c in "BCDEF":
+        ws.column_dimensions[c].width = 15
+    ws.column_dimensions["G"].width = 120
+    B.title(ws, f"Market check: the DCF against what the market and analysts think ({cur} per share)", 1)
+    ws["A2"] = ("The model's assumptions are never changed to match the market. Both views are shown and you decide. "
+                "REVIEW means look again; these rows do not fail the master check.")
+    ws["A2"].font = note_font
+    r = 4
+    B.section(ws, r, "Market inputs (blue: given or looked up, each with its source and date)", 7)
+    r += 1
+    B.header(ws, r, ["Input", "Value", "As of", "", "", "", "Source"])
+    r += 1
+
+    def minput(label, value, fmt, name, asof="", source=""):
+        nonlocal r
+        ws.cell(row=r, column=1, value=label)
+        inp(ws, f"B{r}", value, fmt, name)
+        ws.cell(row=r, column=3, value=(asof or "date not stated") if value is not None else None)
+        ws.cell(row=r, column=7, value=source or None)
+        r += 1
+    minput(f"Market price per share ({cur})", mi.price, "num2", "mc_price", mi.price_date,
+           mi.price_source or "Not given")
+    minput(f"Consensus target price per share ({cur})", mi.target, "num2", "mc_target", mi.target_date,
+           mi.target_source or "Not given. Analyst consensus is only ever given by the user, never looked up or guessed")
+    minput("Consensus EV / EBITDA (x)", mi.cons_ev_ebitda, "x", "mc_cons_ev_ebitda", mi.target_date,
+           mi.cons_source or mi.target_source or "Not given")
+    minput("Consensus P/E (x)", mi.cons_pe, "x", "mc_cons_pe", mi.target_date,
+           mi.cons_source or mi.target_source or "Not given")
+    ws.cell(row=r, column=1, value="Shares outstanding for the market cap (m)")
+    if mi.shares_m:
+        inp(ws, f"B{r}", mi.shares_m, "num", "mc_shares")
+        ws.cell(row=r, column=7, value=mi.shares_source or "Given by the user")
+    else:
+        put(ws, f"B{r}", "=diluted_shares", "num", "mc_shares")
+        ws.cell(row=r, column=7, value="The weighted average share count from the statements; send shares_outstanding_m for the current count")
+    r += 1
+    ws.cell(row=r, column=1, value="Status")
+    put(ws, f"B{r}", f'=IF(AND(mc_shares_ok=0,OR(ISNUMBER(mc_price),ISNUMBER(mc_target))),"{NO_SHARES}",'
+                     f'IF(ISNUMBER(mc_price),"Market price given","{ASK.format(cur=cur)}"))')
+    ws[f"B{r}"].font = Font(name=B.FONT, bold=True)
+    r += 1
+    ws.cell(row=r, column=1, value="A share count was read or given (1 = yes)")
+    inp(ws, f"B{r}", 1 if ctx.get("shares_known", True) else 0, "int", "mc_shares_ok")
+    ws.cell(row=r, column=7, value="Without one the value per share is not a per-share figure, so no price comparison is made")
+    r += 1
+    ws.cell(row=r, column=1, value="Price used in the comparison")
+    put(ws, f"B{r}", '=IF(AND(mc_shares_ok=1,ISNUMBER(mc_price)),mc_price,"n/a")', "num2", "mc_px")
+    r += 1
+    ws.cell(row=r, column=1, value="Consensus target used in the comparison")
+    put(ws, f"B{r}", '=IF(AND(mc_shares_ok=1,ISNUMBER(mc_target)),mc_target,"n/a")', "num2", "mc_tp")
+    r += 2
+
+    # ---- yardsticks
+    B.section(ws, r, "Yardsticks and thresholds (blue, each cited)", 7)
+    r += 1
+    B.header(ws, r, ["Yardstick", "Value", "", "", "", "", "Source"])
+    r += 1
+
+    def yard(label, value, fmt, name, source):
+        nonlocal r
+        ws.cell(row=r, column=1, value=label)
+        inp(ws, f"B{r}", value, fmt, name)
+        ws.cell(row=r, column=7, value=source)
+        r += 1
+    own = "meshpool default: a flag threshold, change it to suit the case"
+    yard("Gap flagged above (+/-)", GAP_LIMIT, "pct", "mc_gap_limit", own + " (about 25 to 30%)")
+    yard("Terminal value share of EV flagged above", TV_MAX, "pct", "mc_tv_max", own + " (the Alerts tab uses the same 75%)")
+    yard("Room wanted between WACC and terminal growth", MIN_SPREAD, "pct", "mc_min_spread", own)
+    yard("Tax rate may differ from statutory by", TAX_TOL, "pct", "mc_tax_tol", own)
+    yard("Beta for the low end of the WACC band (x)", BETA_LOW, "0.00", "mc_beta_low", own)
+    yard("Beta for the high end of the WACC band (x)", BETA_HIGH, "0.00", "mc_beta_high", own)
+    yard("Sector multiple band, low (x the average)", MULT_LOW, "0.00", "mc_mult_lo", own)
+    yard("Sector multiple band, high (x the average)", MULT_HIGH, "0.00", "mc_mult_hi", own)
+    for var, lab in (("g", "Revenue growth"), ("m", "EBITDA margin"), ("w", "WACC"), ("gt", "Terminal growth")):
+        yard(f"Plausible swing, {lab.lower()} (+/-)", SWING[var], "pct", f"mc_swing_{var}",
+             own + ": used to rank which input explains the gap")
+    ws.cell(row=r, column=1, value="Country")
+    ws.cell(row=r, column=2, value=ct["name"] if ct else None)
+    ws.cell(row=r, column=7, value=("Given by the user" if ctx["market"].country else f"Taken from the statements' currency ({cur})") if ct
+            else "Not given: the country yardsticks below stay empty")
+    r += 1
+    nan_ = None
+    yard("Long-run real GDP growth", ct["real_growth"] if ct else nan_, "pct", "mc_real", REF.IMF_SOURCE)
+    yard("Long-run CPI inflation, the country", ct["inflation"] if ct else nan_, "pct", "mc_infl", REF.IMF_SOURCE)
+    yard("Long-run CPI inflation, United States", REF.COUNTRIES["united states"]["inflation"], "pct", "mc_infl_us", REF.IMF_SOURCE)
+    ws.cell(row=r, column=1, value="Long-run nominal GDP growth")
+    put(ws, f"B{r}", '=IF(AND(ISNUMBER(mc_real),ISNUMBER(mc_infl)),(1+mc_real)*(1+mc_infl)-1,"n/a")', "pct", "mc_nominal")
+    ws.cell(row=r, column=7, value="(1 + real growth) x (1 + inflation) - 1")
+    r += 1
+    rf_usd = ctx.get("rf_usd")
+    yard("Risk-free rate in US dollars", rf_usd, "pct", "mc_rf_usd", ctx.get("rf_source") or "Not available")
+    ws.cell(row=r, column=1, value="Risk-free rate in the country's currency")
+    put(ws, f"B{r}", '=IF(AND(ISNUMBER(mc_rf_usd),ISNUMBER(mc_infl)),(1+mc_rf_usd)*(1+mc_infl)/(1+mc_infl_us)-1,"n/a")', "pct", "mc_rf_local")
+    ws.cell(row=r, column=7, value="The dollar rate carried over with the inflation difference (Damodaran's way to a local risk-free rate)")
+    r += 1
+    yard("Mature-market equity risk premium", mature_erp(), "pct", "mc_erp", REF.COUNTRY_SOURCE + " (United States total premium less its country premium)")
+    yard("Country risk premium", ct["crp"] if ct else nan_, "pct", "mc_crp", REF.COUNTRY_SOURCE)
+    yard("Statutory corporate tax rate", ct["tax"] if ct else nan_, "pct", "mc_tax_stat", REF.COUNTRY_SOURCE)
+    ws.cell(row=r, column=1, value="Sector")
+    ws.cell(row=r, column=2, value=ind["name"] if ind else None)
+    ws.cell(row=r, column=7, value="Matched to Damodaran's industry names" if ind else "Not given: the sector yardstick below stays empty")
+    r += 1
+    yard("Sector EV / EBITDA, average (x)", ind["ev_ebitda"] if ind else nan_, "x", "mc_sector_mult", REF.INDUSTRY_SOURCE)
+    r += 1
+
+    # ---- DCF against the market
+    B.section(ws, r, "The DCF against the market", 7)
+    r += 1
+    B.header(ws, r, ["Measure", "Value", "", "", "", "", "How it is worked out"])
+    r += 1
+
+    def line(label, expr, fmt, name=None, how=""):
+        nonlocal r
+        ws.cell(row=r, column=1, value=label)
+        put(ws, f"B{r}", expr, fmt, name)
+        ws.cell(row=r, column=7, value=how or None)
+        r += 1
+    line(f"DCF value per share ({cur})", "=dcf_per_share", "num2", "mc_dcf", "From the DCF tab")
+    line("Gap to the market price (DCF / price - 1)", '=IF(ISNUMBER(mc_px),mc_dcf/mc_px-1,"n/a")', "pct", "mc_gap_price")
+    line("Gap to the consensus target (DCF / target - 1)", '=IF(ISNUMBER(mc_tp),mc_dcf/mc_tp-1,"n/a")', "pct", "mc_gap_target")
+    line("Market price against the consensus target (target / price - 1)",
+         '=IF(AND(ISNUMBER(mc_px),ISNUMBER(mc_tp)),mc_tp/mc_px-1,"n/a")', "pct", "mc_target_upside")
+    line("Market cap (m)", '=IF(AND(ISNUMBER(mc_px),ISNUMBER(mc_shares)),mc_px*mc_shares,"n/a")', "usd", "mc_mcap", "Price x shares")
+    line("Net debt (m)", "=total_debt-cash", "usd", "mc_net_debt", "Debt less cash, from the model")
+    line("Market enterprise value (m)", '=IF(ISNUMBER(mc_mcap),mc_mcap+mc_net_debt,"n/a")', "usd", "mc_ev", "Market cap + net debt")
+    line("DCF enterprise value (m)", "=dcf_ev", "usd", "mc_dcf_ev", "From the DCF tab")
+    line("DCF enterprise value against the market's", '=IF(ISNUMBER(mc_ev),mc_dcf_ev/mc_ev-1,"n/a")', "pct", "mc_gap_ev")
+    line("Widest gap (to the price or the target), signed",
+         '=IF(AND(ISNUMBER(mc_gap_price),ISNUMBER(mc_gap_target)),IF(ABS(mc_gap_price)>=ABS(mc_gap_target),mc_gap_price,mc_gap_target),'
+         'IF(ISNUMBER(mc_gap_price),mc_gap_price,IF(ISNUMBER(mc_gap_target),mc_gap_target,"n/a")))', "pct", "mc_gap_signed")
+    line("Widest gap, absolute", '=IF(ISNUMBER(mc_gap_signed),ABS(mc_gap_signed),"n/a")', "pct", "mc_gap_worst")
+    line("The widest gap is to the", '=IF(ISNUMBER(mc_gap_signed),IF(AND(ISNUMBER(mc_gap_price),mc_gap_signed=mc_gap_price),"market price","consensus target"),"n/a")',
+         None, "mc_gap_who")
+    ws.cell(row=r, column=1, value="Status")
+    put(ws, f"B{r}", '=IF(NOT(ISNUMBER(mc_gap_worst)),"NOT GIVEN",IF(mc_gap_worst>mc_gap_limit,"REVIEW","OK"))', None, "mc_gap_flag")
+    mc_gap_row = r
+    r += 2
+
+    # ---- implied multiples
+    B.section(ws, r, "Implied multiples: the DCF's against the market's", 7)
+    r += 1
+    B.header(ws, r, ["Multiple", "DCF-implied", "Market", "Consensus", "DCF vs market", "", "Denominator"])
+    r += 1
+    names = hist["names"]
+    last = ctx["last"]
+    sm = "h_to_m"
+    ebitda_n = f"h_ebitda_{last}" if ("ebitda", last) in names else None
+    ni_n = f"h_net_income_{last}" if ("net_income", last) in names else None
+    ebitda_f1 = None
+    if dcf and "ebitda" in dcf.get("rows", {}):
+        ebitda_f1 = True
+        B.define_name(wb, "mc_ebitda_fy1", f"{q(dcf['sheet_name'])}!${dcf['cols'][0]}${dcf['rows']['ebitda']}")
+    eps_expr = f"({ni_n}*{sm}/mc_shares)" if ni_n else None
+    mult_rows = {}
+
+    def mrow(key, label, dcf_e, mkt_e, cons, den_label):
+        nonlocal r
+        ws.cell(row=r, column=1, value=label)
+        put(ws, f"B{r}", dcf_e if dcf_e else '="n/a"', "x", f"mc_{key}_dcf")
+        put(ws, f"C{r}", mkt_e if mkt_e else '="n/a"', "x", f"mc_{key}_mkt")
+        put(ws, f"D{r}", f"=IF(ISNUMBER({cons}),{cons},\"n/a\")" if cons else '="n/a"', "x")
+        put(ws, f"E{r}", f'=IF(AND(ISNUMBER(B{r}),ISNUMBER(C{r})),B{r}/C{r}-1,"n/a")', "pct", f"mc_{key}_gap")
+        ws.cell(row=r, column=7, value=den_label)
+        mult_rows[key] = r
+        r += 1
+    mrow("ev_ebitda", f"EV / EBITDA, FY{last}A", f'=IF({ebitda_n}*{sm}>0,mc_dcf_ev/({ebitda_n}*{sm}),"n/a")' if ebitda_n else None,
+         f'=IF(AND(ISNUMBER(mc_ev),{ebitda_n}*{sm}>0),mc_ev/({ebitda_n}*{sm}),"n/a")' if ebitda_n else None, "mc_cons_ev_ebitda",
+         f"EBITDA of the last reported year (operating profit plus D&A), in {cur} m" if ebitda_n else "EBITDA could not be built from the statements")
+    mrow("ev_ebitda1", "EV / EBITDA, first forecast year", f'=IF(mc_ebitda_fy1>0,mc_dcf_ev/mc_ebitda_fy1,"n/a")' if ebitda_f1 else None,
+         f'=IF(AND(ISNUMBER(mc_ev),mc_ebitda_fy1>0),mc_ev/mc_ebitda_fy1,"n/a")' if ebitda_f1 else None, None,
+         "The DCF's first forecast year EBITDA (a placeholder growth rate unless you replaced it)")
+    mrow("ev_sales", f"EV / Sales, FY{last}A", '=IF(revenue_base>0,mc_dcf_ev/revenue_base,"n/a")',
+         '=IF(AND(ISNUMBER(mc_ev),revenue_base>0),mc_ev/revenue_base,"n/a")', None, f"Revenue of the last reported year, in {cur} m")
+    mrow("pe", f"P/E, FY{last}A", f'=IF({eps_expr}>0,mc_dcf/{eps_expr},"n/a")' if eps_expr else None,
+         f'=IF(AND(ISNUMBER(mc_px),{eps_expr}>0),mc_px/{eps_expr},"n/a")' if eps_expr else None, "mc_cons_pe",
+         "Profit for the year / shares (the share count above)" if eps_expr else "Profit for the year was not read")
+    ws.cell(row=r, column=1, value="Consensus multiples are only shown when you give them; they are never looked up.").font = note_font
+    r += 2
+
+    # ---- reverse DCF summary
+    B.section(ws, r, "What the market price implies (reverse DCF: one input at a time, the others held)", 7)
+    r += 1
+    B.header(ws, r, ["Input", "Model", "Market needs", "Change", "Plausible swing (+/-)", "Gap closed by the swing", "Reading"])
+    r += 1
+    rev_first = r
+    slope = {"g": 1, "m": 1, "w": -1, "gt": 1}
+    price_at = lambda var, x: "(" + _sub_price(price_expr, var, x) + ")"  # noqa: E731
+    base_names = {"g": "rd_g", "m": "rd_m", "w": "rd_w", "gt": "rd_gt"}
+    for var, label in VARS:
+        ws.cell(row=r, column=1, value=label)
+        put(ws, f"B{r}", f"={base_names[var]}", "pct")
+        put(ws, f"C{r}", f"={solvers[var]['result']}", "pct", f"mc_need_{var}")
+        put(ws, f"D{r}", f'=IF(ISNUMBER(C{r}),C{r}-B{r},"n/a")', "pct")
+        put(ws, f"E{r}", f"=mc_swing_{var}", "pct")
+        d = f"{slope[var]}*SIGN(rd_target-mc_shadow_base)"
+        put(ws, f"F{r}", f'=IF(AND(rd_has=1,rd_target<>mc_shadow_base),({price_at(var, f"{base_names[var]}+{d}*E{r}")}-mc_shadow_base)/(rd_target-mc_shadow_base),"n/a")',
+            "pct", f"mc_closed_{var}")
+        put(ws, f"G{r}", f'=IF(NOT(ISNUMBER(C{r})),IF(rd_has=0,"No market price given","The market price cannot be reached by this input alone"),'
+                          f'"The market price needs "&TEXT(C{r},"0.0%")&" here against the model\'s "&TEXT(B{r},"0.0%")&"; a move of "&ROUND(E{r}*100,1)&" points closes "&IF(ISNUMBER(F{r}),TEXT(F{r},"0%"),"n/a")&" of the gap")')
+        r += 1
+    rev_last = r - 1
+    ws.cell(row=r, column=1, value="Input that closes most of the gap within its swing")
+    put(ws, f"B{r}", f'=IF(COUNT(F{rev_first}:F{rev_last})=0,"n/a",INDEX(A{rev_first}:A{rev_last},MATCH(MAX(F{rev_first}:F{rev_last}),F{rev_first}:F{rev_last},0)))',
+        None, "mc_driver")
+    r += 1
+    ws.cell(row=r, column=1, value="The reading")
+    put(ws, f"B{r}", f'=IF(mc_gap_flag="NOT GIVEN",IF(mc_shares_ok=0,"{NO_SHARES}","'
+                     f'{ASK.format(cur=cur)}"),IF(mc_gap_flag="OK","The DCF is within "&TEXT(mc_gap_limit,"0%")&" of the market, so the model and the market broadly agree.",'
+                     f'"The DCF is "&TEXT(mc_gap_worst,"0%")&IF(mc_gap_signed>0," above"," below")&" the "&mc_gap_who&" (limit "&TEXT(mc_gap_limit,"0%")&"), a wide gap. The DCF has not been changed to match."'
+                     f'&IF(mc_driver="n/a",""," The input that closes most of it within its plausible swing is "&mc_driver&".")))',
+        None, "mc_reading")
+    ws[f"B{r}"].alignment = Alignment(wrap_text=False)
+    r += 2
+
+    # ---- the critique
+    B.section(ws, r, "Assumption critique (a plain line with the number and the yardstick)", 7)
+    r += 1
+    B.header(ws, r, ["Check", "Model", "Yardstick low", "Yardstick high", "Status", "", "In plain words"])
+    r += 1
+    crit_rows = {}
+    pc = '"0.0%"'
+
+    def crow(key, label, val, lo, hi, test, ok_line, miss_line, miss_cond, fmt="pct"):
+        nonlocal r
+        ws.cell(row=r, column=1, value=label)
+        put(ws, f"B{r}", val, fmt)
+        put(ws, f"C{r}", lo if lo else '="n/a"', fmt)
+        put(ws, f"D{r}", hi if hi else '="n/a"', fmt)
+        put(ws, f"E{r}", f'=IF({miss_cond},"NOT GIVEN",IF({test},"OK","REVIEW"))')
+        put(ws, f"G{r}", f'=IF(E{r}="NOT GIVEN","{miss_line}",{ok_line})')
+        crit_rows[key] = r
+        r += 1
+    T_ = lambda ref: f"TEXT({ref},{pc})"  # noqa: E731
+    crow("g_vs_gdp", "Terminal growth against long-run nominal GDP growth", "=terminal_growth", None, "=mc_nominal",
+         f"terminal_growth<=mc_nominal",
+         f'"Terminal growth is "&{T_("terminal_growth")}&" against long-run nominal GDP growth of "&{T_("mc_nominal")}&" for {ct["name"] if ct else ""} ("&{T_("mc_real")}&" real plus "&{T_("mc_infl")}&" inflation, IMF WEO October 2026); it should not be higher."',
+         "Country not given, so terminal growth could not be set against its long-run GDP growth: send country.", "NOT(ISNUMBER(mc_nominal))")
+    crow("g_vs_wacc", "Terminal growth well below WACC", "=dcf_wacc-terminal_growth", "=mc_min_spread", None,
+         "dcf_wacc-terminal_growth>=mc_min_spread",
+         f'"Terminal growth is "&{T_("terminal_growth")}&" and WACC is "&{T_("dcf_wacc")}&", a gap of "&{T_("dcf_wacc-terminal_growth")}&"; keep at least "&{T_("mc_min_spread")}&" or the terminal value becomes very large and fragile."',
+         "", "FALSE")
+    dw_kd = "debt_weight*cost_of_debt*(1-tax_rate)"
+    band = lambda beta: f"((1-debt_weight)*(mc_rf_local+{beta}*mc_erp+mc_crp)+{dw_kd})"  # noqa: E731
+    crow("wacc_band", "WACC within a sensible band for the currency", "=dcf_wacc", f"={band('mc_beta_low')}", f"={band('mc_beta_high')}",
+         f"AND(dcf_wacc>={band('mc_beta_low')},dcf_wacc<={band('mc_beta_high')})",
+         f'"WACC is "&{T_("dcf_wacc")}&" against a sensible {ct["currency"] if ct else ""} band of "&{T_(band("mc_beta_low"))}&" to "&{T_(band("mc_beta_high"))}&": risk-free "&{T_("mc_rf_local")}&" in {ct["currency"] if ct else ""} plus beta "&TEXT(mc_beta_low,"0.0")&" to "&TEXT(mc_beta_high,"0.0")&" times a "&{T_("mc_erp")}&" equity risk premium plus "&{T_("mc_crp")}&" country risk, at "&TEXT(debt_weight,"0%")&" debt (Damodaran, January 2026)."',
+         "Country not given, so WACC could not be set against a band for its currency: send country.",
+         "NOT(AND(ISNUMBER(mc_rf_local),ISNUMBER(mc_crp)))")
+    crow("tv_share", "Terminal value share of EV", "=dcf_tv_share", None, "=mc_tv_max", "dcf_tv_share<=mc_tv_max",
+         f'"Terminal value is "&{T_("dcf_tv_share")}&" of enterprise value; above "&TEXT(mc_tv_max,"0%")&" most of the value sits beyond the forecast."',
+         "", "FALSE")
+    if dcf and "impl_mult" in dcf.get("rows", {}):
+        B.define_name(wb, "mc_impl_mult", f"{q(dcf['sheet_name'])}!$B${dcf['rows']['impl_mult']}")
+        impl = "mc_impl_mult"
+    else:
+        impl = '"n/a"'
+    sec = f'{ind["name"] if ind else ""}'
+    crow("exit_mult", "Implied exit multiple against the sector", f"={impl}", '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_lo,"n/a")',
+         '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_hi,"n/a")',
+         "AND(mc_impl_mult>=mc_sector_mult*mc_mult_lo,mc_impl_mult<=mc_sector_mult*mc_mult_hi)" if impl == "mc_impl_mult" else "FALSE",
+         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(mc_sector_mult*mc_mult_lo,"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around the US sector average, Damodaran January 2026)."',
+         "Industry not given, so the implied exit multiple could not be set against its sector: send industry.",
+         "OR(NOT(ISNUMBER(mc_sector_mult)),NOT(ISNUMBER(" + impl + ")))", "x")
+    mrange = _hist_range(wb, hist, "EBITDA margin")
+    grange = _hist_range(wb, hist, "Revenue growth")
+    crow("margin_hist", "Forecast EBITDA margin against the company's history", "=ebitda_margin",
+         f"=MIN({mrange})" if mrange else None, f"=MAX({mrange})" if mrange else None,
+         f"AND(ebitda_margin>=MIN({mrange}),ebitda_margin<=MAX({mrange}))" if mrange else "FALSE",
+         (f'"The forecast EBITDA margin is "&{T_("ebitda_margin")}&" against "&{T_(f"MIN({mrange})")}&IF(MIN({mrange})=MAX({mrange}),""," to "&{T_(f"MAX({mrange})")})&IF(COUNT({mrange})=1," in the only reported year"," in the last "&COUNT({mrange})&" reported years")&"."' if mrange else '""'),
+         "No EBITDA margin history was read from the statements.", f"COUNT({mrange})=0" if mrange else "TRUE")
+    crow("growth_hist", "Forecast revenue growth against the company's history", "=rev_growth",
+         f"=MIN({grange})" if grange else None, f"=MAX({grange})" if grange else None,
+         f"AND(rev_growth>=MIN({grange}),rev_growth<=MAX({grange}))" if grange else "FALSE",
+         (f'"The forecast revenue growth is "&{T_("rev_growth")}&" a year against "&{T_(f"MIN({grange})")}&IF(MIN({grange})=MAX({grange}),""," to "&{T_(f"MAX({grange})")})&IF(COUNT({grange})=1," in the only reported year"," in the last "&COUNT({grange})&" reported years")&" (in {cur}, inflation included)."' if grange else '""'),
+         "Fewer than two years of revenue were read, so there is no growth history.", f"COUNT({grange})=0" if grange else "TRUE")
+    crow("tax", "Tax rate against the statutory rate", "=tax_rate", "=IF(ISNUMBER(mc_tax_stat),mc_tax_stat-mc_tax_tol,\"n/a\")",
+         "=IF(ISNUMBER(mc_tax_stat),mc_tax_stat+mc_tax_tol,\"n/a\")", "ABS(tax_rate-mc_tax_stat)<=mc_tax_tol",
+         f'"The tax rate is "&{T_("tax_rate")}&" against a statutory rate of "&{T_("mc_tax_stat")}&" in {ct["name"] if ct else ""} (Damodaran, January 2026); within "&ROUND(mc_tax_tol*100,1)&" points counts as in line."',
+         "Country not given, so the tax rate could not be set against the statutory rate: send country.", "NOT(ISNUMBER(mc_tax_stat))")
+    ws.freeze_panes = "B4"
+
+    # ---------------- the Checks tab -----------------------------------------------------------------------------
+    B.add_check(wb, "Market check: the shadow DCF reproduces the model's value per share", "=mc_shadow_base-dcf_per_share", tol=0.01)
+    for var, label in VARS:
+        B.add_check(wb, f"Market check: the solved {label.lower()} reproduces the market price",
+                    f'=IF(ISNUMBER(rd_proof_{var}),rd_proof_{var}-rd_target,0)', tol=0.01)
+    ch = wb["Checks"]
+    r = max(c.row for c in ch["A"] if c.value is not None) + 2
+    B.section(ch, r, "Market check and assumption critique (advisory: REVIEW means look again; it does not fail the master check)", 6)
+    r += 1
+    B.header(ch, r, ["Check", "Measured", "", "Status", "In plain words"])
+    r += 1
+    adv = {}
+
+    def advisory(key, label, measured, status, words, fmt="pct"):
+        nonlocal r
+        ch.cell(row=r, column=1, value=label)
+        put(ch, f"B{r}", measured, fmt)
+        put(ch, f"D{r}", status)
+        put(ch, f"E{r}", words)
+        adv[key] = f"Checks!D{r}"
+        r += 1
+    advisory("gap_price", "DCF value per share against the market price (gap)", "=mc_gap_price",
+             '=IF(ISNUMBER(mc_gap_price),IF(ABS(mc_gap_price)>mc_gap_limit,"REVIEW","OK"),"NOT GIVEN")',
+             f'=IF(ISNUMBER(mc_gap_price),"The DCF is "&TEXT(ABS(mc_gap_price),"0%")&IF(mc_gap_price>0," above"," below")&" the market price of "&TEXT(mc_px,"0.00")&" (limit "&TEXT(mc_gap_limit,"0%")&")"&IF(ABS(mc_gap_price)>mc_gap_limit,": a wide gap, the assumptions were not changed to match. Input that closes most of it: "&mc_driver&". See the Market check tab.","."),IF(mc_shares_ok=0,"{NO_SHARES}","{ASK.format(cur=cur)}"))')
+    advisory("gap_target", "DCF value per share against the consensus target (gap)", "=mc_gap_target",
+             '=IF(ISNUMBER(mc_gap_target),IF(ABS(mc_gap_target)>mc_gap_limit,"REVIEW","OK"),"NOT GIVEN")',
+             '=IF(ISNUMBER(mc_gap_target),"The DCF is "&TEXT(ABS(mc_gap_target),"0%")&IF(mc_gap_target>0," above"," below")&" the consensus target of "&TEXT(mc_tp,"0.00")&" (limit "&TEXT(mc_gap_limit,"0%")&")"&IF(ABS(mc_gap_target)>mc_gap_limit,": a wide gap, the assumptions were not changed to match.","."),"Consensus target not given: send consensus_target if you have it; it is never looked up.")')
+    for key, row in crit_rows.items():
+        lab = ws.cell(row=row, column=1).value
+        advisory(key, lab, f"='Market check'!B{row}", f"='Market check'!E{row}", f"='Market check'!G{row}",
+                 "pct" if key not in ("exit_mult",) else "x")
+    ch.column_dimensions["E"].width = max(ch.column_dimensions["E"].width or 0, 14)
+    return {"market_sheet": "Market check", "reverse_sheet": "Reverse DCF", "advisory": adv, "critique_rows": crit_rows,
+            "gap_flag": "mc_gap_flag", "names": {"price": "mc_price", "gap_price": "mc_gap_price", "gap_target": "mc_gap_target",
+                                                  "ev": "mc_ev", "driver": "mc_driver",
+                                                  "implied": {v: f"mc_need_{v}" for v, _ in VARS}}}
+
+
+def _sub_price(price_expr, var: str, x: str) -> str:
+    return price_expr(**{var: x})

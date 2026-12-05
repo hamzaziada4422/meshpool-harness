@@ -36,7 +36,7 @@ def env(tmp_path, monkeypatch):
     (tmp_path / "mh").mkdir()
     monkeypatch.setenv("MH_SLOTS_DIR", str(tmp_path / "slots"))     # no endpoint-down marker from another test
     monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
-    monkeypatch.setenv("MH_AGENT_FIRST_BYTE_S", "2")
+    monkeypatch.setenv("MH_AGENT_FIRST_BYTE_S", "5" if os.name == "nt" else "2")   # Windows takes ~2 s to refuse a local connect
     monkeypatch.setenv("MH_AGENT_IDLE_S", "2")
     monkeypatch.setenv("MH_MODEL", "plain-model")
     monkeypatch.setenv("MESHPOOL_CONTEXT_WINDOW", "128000")
@@ -259,11 +259,19 @@ def test_er08_proxy_sign_in_is_named(env, srv, monkeypatch):
 
 # ---------- ER-09: a connection that never got an answer says why -------------------------------------------------
 
+_HELD: list = []
+
+
 def _free_port() -> int:
+    """A port nothing listens on. The socket stays bound (never listening, so a connection is still refused): once it
+    was closed, Windows handed the same port to a server of another test and the call timed out instead."""
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
-    s.close()
+    if os.name == "nt":                  # a connection to a port that is bound but not listening is not refused on
+        s.close()                        # Windows, it hangs until the timeout; only a port nobody holds is refused
+        return port
+    _HELD.append(s)
     return port
 
 
@@ -468,8 +476,7 @@ def test_er17_transient_200_error_is_still_retried(env, srv, monkeypatch):
 def test_er17_quota_200_detail_has_no_internal_prefix(env, srv, monkeypatch):
     s = srv(body(200, {"error": {"message": "Insufficient credits: budget exceeded"}}))
     text, _ = turn(env, s.base, monkeypatch)
-    assert text.endswith(f"({s.host}, model plain-model answered without a model reply; the service said: Insufficient "
-                         "credits: budget exceeded)"), text
+    assert text == "Your meshpool account is out of credit. Add credit at meshpool.ai, then press Try again.", text
     assert "QUOTA" not in text and "HTTP 200" not in text and "not a model reply:" not in text
 
 

@@ -1,0 +1,1487 @@
+{
+ "company": "Al Noor Industrial Company",
+ "unit": "SAR thousands",
+ "columns": [
+  2024,
+  2023
+ ],
+ "fixtures": {
+  "en_pl.jpg": {
+   "stmt": "pl",
+   "lang": "en",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "Revenue",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "Cost of sales",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "Gross profit",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "Selling and administrative expenses",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "Depreciation and amortisation",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "Operating profit",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "Finance costs",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "Share of results of associates",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "Profit before tax",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "Income tax expense",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "Profit for the year",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "Earnings per share (SAR)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "Weighted average number of shares ('000)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ]
+  },
+  "ar_east_pl.jpg": {
+   "stmt": "pl",
+   "lang": "ar",
+   "digits": "eastern",
+   "rows": [
+    {
+     "label": "الإيرادات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة المبيعات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "إجمالي الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصروفات بيع وإدارية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الربح التشغيلي",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "حصة في نتائج الشركات الزميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الربح قبل الضريبة",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "مصروف ضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربحية السهم (ريال)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ]
+  },
+  "ar_west_pl.jpg": {
+   "stmt": "pl",
+   "lang": "ar",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "الإيرادات",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "تكلفة المبيعات",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "إجمالي الربح",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "مصروفات بيع وإدارية",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "الربح التشغيلي",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "حصة في نتائج الشركات الزميلة",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "الربح قبل الضريبة",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "مصروف ضريبة الدخل",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "ربحية السهم (ريال)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "المتوسط المرجح لعدد الأسهم (بالآلاف)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ]
+  },
+  "en_bs.jpg": {
+   "stmt": "bs",
+   "lang": "en",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "Cash and cash equivalents",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "Trade receivables",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "Inventories",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "Total current assets",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "Property, plant and equipment",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "Intangible assets",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "Total non-current assets",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "Total assets",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "Trade payables",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "Short-term borrowings",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "Total current liabilities",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "Long-term borrowings",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "Total liabilities",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "Share capital",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "Retained earnings",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "Total equity",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "Total liabilities and equity",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ]
+  },
+  "ar_east_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "digits": "eastern",
+   "rows": [
+    {
+     "label": "النقد وما في حكمه",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "ذمم مدينة تجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "المخزون",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "إجمالي الأصول المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "الممتلكات والآلات والمعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "الأصول غير الملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "إجمالي الأصول غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "إجمالي الأصول",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "ذمم دائنة تجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "قروض قصيرة الأجل",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "الأرباح المبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "إجمالي حقوق الملكية",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "إجمالي المطلوبات وحقوق الملكية",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ]
+  },
+  "ar_west_bs.jpg": {
+   "stmt": "bs",
+   "lang": "ar",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "النقد وما في حكمه",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "ذمم مدينة تجارية",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "المخزون",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "إجمالي الأصول المتداولة",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "الممتلكات والآلات والمعدات",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "الأصول غير الملموسة",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "إجمالي الأصول غير المتداولة",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "إجمالي الأصول",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "ذمم دائنة تجارية",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "قروض قصيرة الأجل",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات المتداولة",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "قروض طويلة الأجل",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "إجمالي المطلوبات",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "رأس المال",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "الأرباح المبقاة",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "إجمالي حقوق الملكية",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "إجمالي المطلوبات وحقوق الملكية",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ]
+  },
+  "en_cf.jpg": {
+   "stmt": "cf",
+   "lang": "en",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "Profit for the year",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "Depreciation and amortisation",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "Finance costs",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "Increase in trade receivables",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "Increase in inventories",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "Increase in trade payables",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "Net cash from operating activities",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "Purchase of property, plant and equipment",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "Net cash used in investing activities",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "Repayment of borrowings",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "Interest paid",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "Dividends paid",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "Net cash used in financing activities",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "Net increase in cash",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "Cash at beginning of year",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "Cash at end of year",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ]
+  },
+  "ar_east_cf.jpg": {
+   "stmt": "cf",
+   "lang": "ar",
+   "digits": "eastern",
+   "rows": [
+    {
+     "label": "ربح السنة",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "الاستهلاك والإطفاء",
+     "values": [
+      61275,
+      58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "تكاليف التمويل",
+     "values": [
+      34820,
+      39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "الزيادة في الذمم المدينة",
+     "values": [
+      -16330,
+      -9100
+     ],
+     "key": "Increase in trade receivables"
+    },
+    {
+     "label": "الزيادة في المخزون",
+     "values": [
+      -11360,
+      -7200
+     ],
+     "key": "Increase in inventories"
+    },
+    {
+     "label": "الزيادة في الذمم الدائنة",
+     "values": [
+      8150,
+      5400
+     ],
+     "key": "Increase in trade payables"
+    },
+    {
+     "label": "صافي النقد من الأنشطة التشغيلية",
+     "values": [
+      265459,
+      227215
+     ],
+     "key": "Net cash from operating activities"
+    },
+    {
+     "label": "شراء ممتلكات وآلات ومعدات",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Purchase of property, plant and equipment"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة الاستثمارية",
+     "values": [
+      -88475,
+      -74300
+     ],
+     "key": "Net cash used in investing activities"
+    },
+    {
+     "label": "سداد قروض",
+     "values": [
+      -35000,
+      -30000
+     ],
+     "key": "Repayment of borrowings"
+    },
+    {
+     "label": "فوائد مدفوعة",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Interest paid"
+    },
+    {
+     "label": "توزيعات أرباح مدفوعة",
+     "values": [
+      -84064,
+      -65000
+     ],
+     "key": "Dividends paid"
+    },
+    {
+     "label": "صافي النقد المستخدم في الأنشطة التمويلية",
+     "values": [
+      -153884,
+      -134765
+     ],
+     "key": "Net cash used in financing activities"
+    },
+    {
+     "label": "صافي الزيادة في النقد",
+     "values": [
+      23100,
+      18150
+     ],
+     "key": "Net increase in cash"
+    },
+    {
+     "label": "النقد في بداية السنة",
+     "values": [
+      162300,
+      144150
+     ],
+     "key": "Cash at beginning of year"
+    },
+    {
+     "label": "النقد في نهاية السنة",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash at end of year"
+    }
+   ]
+  },
+  "rotated_en_bs.jpg": {
+   "stmt": "bs",
+   "lang": "en",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "Cash and cash equivalents",
+     "values": [
+      185400,
+      162300
+     ],
+     "key": "Cash and cash equivalents"
+    },
+    {
+     "label": "Trade receivables",
+     "values": [
+      214780,
+      198450
+     ],
+     "key": "Trade receivables"
+    },
+    {
+     "label": "Inventories",
+     "values": [
+      143260,
+      131900
+     ],
+     "key": "Inventories"
+    },
+    {
+     "label": "Total current assets",
+     "values": [
+      543440,
+      492650
+     ],
+     "key": "Total current assets"
+    },
+    {
+     "label": "Property, plant and equipment",
+     "values": [
+      618500,
+      585100
+     ],
+     "key": "Property, plant and equipment"
+    },
+    {
+     "label": "Intangible assets",
+     "values": [
+      98500,
+      104700
+     ],
+     "key": "Intangible assets"
+    },
+    {
+     "label": "Total non-current assets",
+     "values": [
+      717000,
+      689800
+     ],
+     "key": "Total non-current assets"
+    },
+    {
+     "label": "Total assets",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total assets"
+    },
+    {
+     "label": "Trade payables",
+     "values": [
+      126450,
+      118300
+     ],
+     "key": "Trade payables"
+    },
+    {
+     "label": "Short-term borrowings",
+     "values": [
+      80000,
+      95000
+     ],
+     "key": "Short-term borrowings"
+    },
+    {
+     "label": "Total current liabilities",
+     "values": [
+      206450,
+      213300
+     ],
+     "key": "Total current liabilities"
+    },
+    {
+     "label": "Long-term borrowings",
+     "values": [
+      340000,
+      360000
+     ],
+     "key": "Long-term borrowings"
+    },
+    {
+     "label": "Total liabilities",
+     "values": [
+      546450,
+      573300
+     ],
+     "key": "Total liabilities"
+    },
+    {
+     "label": "Share capital",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Share capital"
+    },
+    {
+     "label": "Retained earnings",
+     "values": [
+      413990,
+      309150
+     ],
+     "key": "Retained earnings"
+    },
+    {
+     "label": "Total equity",
+     "values": [
+      713990,
+      609150
+     ],
+     "key": "Total equity"
+    },
+    {
+     "label": "Total liabilities and equity",
+     "values": [
+      1260440,
+      1182450
+     ],
+     "key": "Total liabilities and equity"
+    }
+   ],
+   "turn": 90
+  },
+  "noisy120_en_pl.jpg": {
+   "stmt": "pl",
+   "lang": "en",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "Revenue",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "Cost of sales",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "Gross profit",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "Selling and administrative expenses",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "Depreciation and amortisation",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "Operating profit",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "Finance costs",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "Share of results of associates",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "Profit before tax",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "Income tax expense",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "Profit for the year",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "Earnings per share (SAR)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "Weighted average number of shares ('000)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ]
+  },
+  "stamp_en_pl.jpg": {
+   "stmt": "pl",
+   "lang": "en",
+   "digits": "western",
+   "rows": [
+    {
+     "label": "Revenue",
+     "values": [
+      1284560,
+      1176230
+     ],
+     "key": "Revenue"
+    },
+    {
+     "label": "Cost of sales",
+     "values": [
+      -742310,
+      -695880
+     ],
+     "key": "Cost of sales"
+    },
+    {
+     "label": "Gross profit",
+     "values": [
+      542250,
+      480350
+     ],
+     "key": "Gross profit"
+    },
+    {
+     "label": "Selling and administrative expenses",
+     "values": [
+      -218940,
+      -205115
+     ],
+     "key": "Selling and administrative expenses"
+    },
+    {
+     "label": "Depreciation and amortisation",
+     "values": [
+      -61275,
+      -58430
+     ],
+     "key": "Depreciation and amortisation"
+    },
+    {
+     "label": "Operating profit",
+     "values": [
+      262035,
+      216805
+     ],
+     "key": "Operating profit"
+    },
+    {
+     "label": "Finance costs",
+     "values": [
+      -34820,
+      -39765
+     ],
+     "key": "Finance costs"
+    },
+    {
+     "label": "Share of results of associates",
+     "values": [
+      8915,
+      -2140
+     ],
+     "key": "Share of results of associates"
+    },
+    {
+     "label": "Profit before tax",
+     "values": [
+      236130,
+      174900
+     ],
+     "key": "Profit before tax"
+    },
+    {
+     "label": "Income tax expense",
+     "values": [
+      -47226,
+      -34980
+     ],
+     "key": "Income tax expense"
+    },
+    {
+     "label": "Profit for the year",
+     "values": [
+      188904,
+      139920
+     ],
+     "key": "Profit for the year"
+    },
+    {
+     "label": "Earnings per share (SAR)",
+     "values": [
+      0.63,
+      0.47
+     ],
+     "key": "Earnings per share (SAR)"
+    },
+    {
+     "label": "Weighted average number of shares ('000)",
+     "values": [
+      300000,
+      300000
+     ],
+     "key": "Weighted average number of shares ('000)"
+    }
+   ],
+   "stamp": "over the revenue figures"
+  },
+  "report_en.pdf": {
+   "pages": [
+    "cover",
+    "pl",
+    "bs",
+    "cf",
+    "notes"
+   ],
+   "lang": "en"
+  },
+  "report_ar_east.pdf": {
+   "pages": [
+    "cover",
+    "pl",
+    "bs",
+    "cf",
+    "notes"
+   ],
+   "lang": "ar"
+  },
+  "mixed.pdf": {
+   "pages": [
+    "text",
+    "bs",
+    "text+picture(pl)"
+   ],
+   "lang": "en"
+  }
+ },
+ "dcf": {
+  "revenue": [
+   1284560,
+   1176230
+  ],
+  "operating_profit": [
+   262035,
+   216805
+  ],
+  "da": [
+   61275,
+   58430
+  ],
+  "ebitda": [
+   323310,
+   275235
+  ],
+  "capex": [
+   88475,
+   74300
+  ],
+  "cash": [
+   185400,
+   162300
+  ],
+  "debt": [
+   420000,
+   455000
+  ],
+  "net_income": [
+   188904,
+   139920
+  ],
+  "shares_000": [
+   300000,
+   300000
+  ],
+  "receivables": [
+   214780,
+   198450
+  ],
+  "inventories": [
+   143260,
+   131900
+  ],
+  "payables": [
+   126450,
+   118300
+  ]
+ }
+}

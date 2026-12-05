@@ -71,7 +71,9 @@ jobs:
         run: |
           set -euo pipefail
           T=installer-test-work
-          mkdir -p $T/payload/app $T/payload/runtime
+          # every folder the installer swaps in (installer.nsi MP_SWAP): a missing one makes it roll back, as it should
+          mkdir -p $T/payload/app $T/payload/runtime $T/payload/git $T/payload/node $T/payload/harness-docs $T/payload/bin $T/payload/uv
+          for d in git node harness-docs bin uv; do echo meshpool > $T/payload/$d/stand-in.txt; done
           cp packaging/icons/Meshpool.ico $T/payload/Meshpool.ico
           cp /c/Windows/System32/hostname.exe $T/payload/Meshpool.exe
           cp /c/Windows/System32/hostname.exe $T/payload/runtime/python.exe
@@ -143,7 +145,7 @@ jobs:
             local pid=$! i
             for i in $(seq 1 18); do
               sleep 5
-              kill -0 $pid 2>/dev/null || { wait $pid; echo "$n finished: exit code $?, $(( $(date +%s) - t0 )) s"; return 0; }
+              kill -0 $pid 2>/dev/null || { wait $pid; local rc=$?; echo "$n finished: exit code $rc, $(( $(date +%s) - t0 )) s"; return $rc; }
               if [ $i -eq 6 ]; then echo "$n still running after 30 s:"; MP_NAME="$n" powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w $T/diag.ps1)" 2>&1 | head -60; fi
             done
             echo "$n HUNG for 90 s"
@@ -157,7 +159,13 @@ jobs:
           ls "$PWD/inst-v1" 2>/dev/null | head -5
           run_one v2 "$PWD/inst-v2" || fail=1
           ls "$PWD/inst-v2" 2>/dev/null | head -5
-          [ -f "$PWD/inst-v2/Meshpool.exe" ] && echo "v2 installed Meshpool.exe" || echo "v2 did NOT install Meshpool.exe"
+          for v in v1 v2; do
+            for f in Meshpool.exe Meshpool.ico app runtime git node harness-docs bin uv; do
+              [ -e "$PWD/inst-$v/$f" ] || { echo "$v did NOT install $f"; fail=1; }
+            done
+            [ -e "$PWD/inst-$v.new" ] && { echo "$v left its staging folder behind"; fail=1; }
+          done
+          [ $fail = 0 ] && echo "v1 and v2 installed every file"
           exit $fail
 
   mac-probe:
@@ -374,7 +382,7 @@ jobs:
           retry clone_hermes
           (cd vendor-hermes && git checkout -q "$HERMES_COMMIT" && git apply --ignore-whitespace ../../packaging/hermes-acp-server.patch && rm -rf .git)
           rt-win/python/python.exe ../packaging/hermes_requirements.py vendor-hermes > hermes-req.txt
-          retry rt-win/python/python.exe -m pip install -q --retries 10 --timeout 60 -r ../packaging/requirements-cli.txt -r hermes-req.txt $RUNTIME_EXTRAS
+          retry rt-win/python/python.exe -m pip install -q --retries 10 --timeout 60 -r ../packaging/requirements-cli.txt -r ../packaging/requirements-ocr.txt -r hermes-req.txt $RUNTIME_EXTRAS
           CURL=(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30)
           sums=$(retry "${CURL[@]}" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)
           NODE=$(printf '%s\n' "$sums" | grep -oE 'node-v22\.[0-9.]+-win-x64\.zip' | head -1)
@@ -598,7 +606,7 @@ jobs:
           retry clone_hermes
           (cd vendor-hermes && git checkout -q "$HERMES_COMMIT" && git apply --ignore-whitespace ../../packaging/hermes-acp-server.patch && rm -rf .git)
           "$PY" ../packaging/hermes_requirements.py vendor-hermes > hermes-req.txt
-          retry "$PY" -m pip install -q --retries 10 --timeout 60 --prefer-binary -r ../packaging/requirements-cli.txt -r hermes-req.txt $RUNTIME_EXTRAS
+          retry "$PY" -m pip install -q --retries 10 --timeout 60 --prefer-binary -r ../packaging/requirements-cli.txt -r ../packaging/requirements-ocr.txt -r hermes-req.txt $RUNTIME_EXTRAS
           CURL=(curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30)
           sums=$(retry "${CURL[@]}" https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt)
           NODE=$(printf '%s\n' "$sums" | grep -oE 'node-v22\.[0-9.]+-linux-x64\.tar\.gz' | head -1)
@@ -794,7 +802,7 @@ jobs:
           python3 packaging/updater/make_manifest.py --version "$VER" \
             --runtime-file packaging/requirements-pinned.txt --runtime-file packaging/requirements-runtime.txt \
             --runtime-file packaging/bundled_tools.py --runtime-file packaging/lo_prune.py \
-            --runtime-file packaging/requirements-cli.txt --runtime-file packaging/mac/constraints.txt \
+            --runtime-file packaging/requirements-cli.txt --runtime-file packaging/requirements-ocr.txt --runtime-file packaging/mac/constraints.txt \
             --runtime-file packaging/hermes_requirements.py --runtime-file packaging/hermes-acp-server.patch \
             --previous prev/update-manifest.json -o dist/update-manifest.json
           LINUX=(); [ -s dist/Meshpool-Linux-x64.tar.gz ] && LINUX=(Meshpool-Linux-x64.tar.gz)

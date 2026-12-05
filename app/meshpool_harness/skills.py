@@ -413,7 +413,7 @@ def _skill_row(d: str, f: str) -> dict:
         if p.is_dir():
             subdirs.append(p)                        # a file added in there changes that folder's time
         elif p.is_file() and p.name != "SKILL.md":
-            files.append(str(p.relative_to(d)))
+            files.append(p.relative_to(d).as_posix())
     sid = d.name
     row = {"id": sid, "name": meta.get("name") or sid, "description": meta.get("description", ""),
            "when": meta.get("when_to_use") or meta.get("when-to-use") or "",
