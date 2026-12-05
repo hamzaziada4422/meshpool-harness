@@ -102,3 +102,38 @@ ORWE English 2025: 179 correct, 16 unsure, 0 wrong. ORWE 2011 Arabic at 150 dpi:
   16.5 million, which the ceiling of 50 allows. A line the sums chose (status check) in a total that adds up only within the rounding allowance
   (a gap over 3), is now unsure. Prediction: that cell becomes unsure; the Beltone balance sheet is unchanged (its cells are agreed, not chosen by sums);
   clean and dev: no change except cells already chosen in loose totals.
+
+## Change R to X (VERSION 21 to 28): thousands marks, real files end to end, the live run
+Baseline is the tree at the C6b merge. Mean of 2 runs, label / value / sign_scale / ties, then cells confidently wrong:
+dev 96.5 / 90.1 / 99.6 / 96.5, 1.4 percent (3 and 12 of 546); old held-out 95.5 / 80.5 / 95.9 / 92.8, 6.5 percent (57 and 38 of 736);
+new held-out (30 pages, seed 7703, made before the fix and not looked at until the code was final on dev) 95.4 / 88.4 / 99.7 / 96.0, 2.3 percent (16 and 26 of 920).
+After: dev 96.5 / 87.7 / 99.6 / 96.0, 1.2 percent (2 and 11); old held-out 95.5 / 83.3 / 98.8 / 91.9, 2.7 percent (20 and 20); new held-out
+95.4 / 87.1 / 99.7 / 96.1, 2.2 percent (18 and 23). What got worse: value on dev (90.1 to 87.7) and on the new set (88.4 to 87.1), ties on the old held-out
+(92.8 to 91.9): more cells are yellow, and no confident count is higher. The fix is neutral on the new set (no page there has whole-page looks that lost the marks);
+it did what it was made for on the old held-out (h10_ar_std_bs: 0 correct and 19 confidently wrong, now 30 correct and 0 wrong). One new-set page lost its correct cells:
+k14_ar_std_cf went from 10 to 12 correct to 1 or 2 (all yellow), because its columns print marks inconsistently and a disputed column is yellow by design.
+Note: after the new-set results were read, k14 was looked at to check that the loss was the disputed-column rule and not a bug; no rule was changed because of it.
+- R. Thousands marks. The whole-page looks drop the small thousands mark and then invent or lose a digit (618,500 read as 6185000), the same way in every whole-page
+  look, so three of them outvoted the two fine reads. Per column, when two kinds of look give the column with its marks, a reading of 4 or more digits without them is
+  dropped from the vote unless a marked reading gives the same number (scanread._live_reads), and a column where such a reading exists is "disputed": a cell in it is
+  confident only when readings that kept the marks agree from two kinds of look (_hold_disputed). Prediction: h10 becomes correct or yellow; dev not worse in wrong cells.
+- S. A split vote between slips of one digit (3 against 2) is unsure, not agreed; a total that adds up exactly with one side settles it (the vote alone did not:
+  Beltone closing cash 8,255,164 against the printed 8,257,164 was confident and wrong in the real cash flow). The cash roll also accepts the exchange line between
+  the change in cash and the closing cash, and the Arabic labels "at the start of the year" and "at the end of the year" are known.
+- T. Real file ORWE 2011 (Arabic, poor text layer): the income statement page was not found (no title in the text layer, and numbers grouped by spaces were not
+  counted), so 45 printed numbers were missing. Statements are now found by their lines when the title is missing (kind_of_text), spaces group digits, a cost
+  printed without brackets is held as a deduction when a total proves it (Stmt.conventions), a subtotal with no label is a total when it adds up from the lines above it,
+  and a total over a line and its parts (tax for the year over current and deferred) adds up without counting the parts twice. Result: 104 correct, 16 yellow (15 right),
+  0 wrong, 0 missing (before: balance sheet 61 / 14 / 0 and the income statement not found). A scanned page cache keyed by VERSION hid this for a while: a change to a check
+  without a VERSION bump replays the old result, so every change to a check bumps VERSION.
+- U. Real file Beltone: the cash flow year headings were read (note, 2024, 2023) over values in (2025, 2024), which left 70 cells without a year. Headings that carry a year
+  are moved onto the columns that hold numbers (_align_headings). Result on pages 4, 5 and 8: 149 correct, 94 yellow (82 right), 0 wrong, 13 missing (before: 143 / 102 / 0 / 11;
+  the cash flow alone 8 correct before, 20 now). The cash flow is still mostly yellow: the whole-page reads of that page disagree digit by digit, 3 of 6 at best.
+- V. The DCF read "profit before income tax" as the tax line and, once that was fixed, the comprehensive income page's "total other comprehensive income after tax" as profit
+  (net margin 22.7 percent). Roles now separate before-tax, after-tax and tax lines, the statement page wins over a later page that repeats a line, and the tax rate comes from
+  the total tax line. Result on ORWE 2025: all 12 income statement inputs equal the printed numbers, tax rate 14.2 percent (375,071,030 over 2,638,470,903).
+- W. pdfium is not safe to call from several threads: a lock around rendering (pdfpages). Without it pages failed with "Failed to load page" in the four-worker read.
+- X. In the live run the agent's read_financials call on the whole 67-page Beltone file did not answer within 330 seconds twice, and the agent fell back to reading the pages
+  with tesseract in the shell. The three scanned-report tools now run the work in the server and answer "Still reading the pages" after the usual wait; the same call again
+  waits on the same work, never a second read (office_mcp_server._slow).
+- Local reader note: the Arabic recognition model must be present (MH_OCR_MODELS); without it the local reader turns Arabic pages upside down and the baselines are garbage.

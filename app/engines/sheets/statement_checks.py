@@ -33,6 +33,8 @@ class Row:
     raw: list                                  # printed strings (None for blank), one per column
     kind: str = ""                             # line | total | head ("" lets total_row() decide)
     vals: list = field(default_factory=list)   # parsed numbers, None where not a number
+    flipped: bool = False                      # a cost printed without brackets: vals holds it as a deduction (see Stmt.conventions)
+    members: list = field(default_factory=list)  # for a subtotal printed without a label: the rows above it that it adds up
 
     def __post_init__(self):
         if not self.vals:
@@ -50,6 +52,56 @@ class Stmt:
 
     def __post_init__(self):
         self.reparse()
+        self.conventions()
+
+    def conventions(self) -> None:
+        """Two habits of printed statements that a plain sum cannot follow. A subtotal can have no label at all (the total
+        of the expense lines above it); it is a total when its numbers add up from the lines above. Costs can be printed
+        without brackets (cost of sales 4,252,986,620 under sales 4,608,942,531): the cost lines that a total proves are
+        deductions are held as negative numbers here, in every column, and marked `flipped`. Nothing is changed unless a
+        total adds up exactly (a rounding difference) that did not add up as printed."""
+        rows = self.rows
+        ncol = max((len(r.vals) for r in rows), default=0)
+        if len(rows) < 3 or ncol == 0:
+            return
+        for i, r in enumerate(rows):
+            if r.kind or r.label.strip(" :-.\u200f\u200e") or all(v is None for v in r.vals):
+                continue
+            block = []
+            for j in range(i - 1, max(-1, i - 16), -1):
+                if all(v is None for v in rows[j].vals):
+                    if block:
+                        break
+                    continue
+                if rows[j].kind == "total" or is_total(rows[j].label):
+                    break
+                block.append(j)
+                if len(block) >= 2 and all(abs(sum(rows[k].vals[c] for k in block if c < len(rows[k].vals) and rows[k].vals[c] is not None) - r.vals[c])
+                                           <= _tight(r.vals[c]) for c in range(ncol) if c < len(r.vals) and r.vals[c] is not None):
+                    r.kind, r.members = "total", sorted(block)
+                    break
+        flipped: set = set()
+        for i, r in enumerate(rows):
+            if row_kind(r) != "total":
+                continue
+            for c in range(ncol):
+                if c >= len(r.vals) or r.vals[c] is None or abs(r.vals[c]) < 1000:
+                    continue
+                if not any(rr.vals[c] is not None for rr in rows[:i] if c < len(rr.vals)):
+                    continue
+                if foots(rows, i, c)[0]:
+                    continue
+                hit = _signed_hit(rows, i, c, flipped)
+                if hit:
+                    flipped |= hit
+                    break
+        for j in sorted(flipped):
+            rows[j].flipped = True
+            rows[j].vals = [(-v if v is not None and v > 0 else v) for v in rows[j].vals]
+        for r in rows:
+            if r.members and r.members and all(rows[j].flipped for j in r.members if any(v is not None for v in rows[j].vals)) and not r.flipped:
+                r.flipped = True
+                r.vals = [(-v if v is not None and v > 0 else v) for v in r.vals]
 
     def reparse(self) -> None:
         """Read every printed string with the separator style of its own column."""
@@ -107,8 +159,8 @@ ROLES: list[tuple[str, str]] = [
             r"صافي (النقد|التدفقات? النقديه) (المستخدم|المستخدمه|من|الناتج من|المتوفر من)? ?(في|من)? ?(الانشطه |انشطه )?التمويل)"),
     ("net_change_cash", r"(net (increase|decrease|change|\(decrease\) ?/? ?increase|increase ?/? ?\(decrease\)).{0,30}cash|"
                         r"صافي (الزياده|النقص|التغير|الزياده ?/ ?\(النقص\)|\(النقص\) ?/ ?الزياده).{0,30}النقد)"),
-    ("cash_begin", r"(cash.{0,40}(at )?(the )?beginning|opening cash|النقد.{0,30}(في )?بدايه)"),
-    ("cash_end", r"(cash.{0,40}(at )?(the )?end of|closing cash|النقد.{0,30}(في )?نهايه)"),
+    ("cash_begin", r"(cash.{0,40}(at )?(the )?beginning|opening cash|النقد.{0,40}(في )?(بدايه|اول) ?(العام|السنه|الفتره)?)"),
+    ("cash_end", r"(cash.{0,40}(at )?(the )?end of|closing cash|النقد.{0,40}(في )?(نهايه|اخر) ?(العام|السنه|الفتره)?)"),
     ("capex", r"((purchase|acquisition|additions?)( of| to)? (property|plant|fixed assets|equipment|pp&e|tangible)|capital expenditure|"
              r"(شراء|اقتناء|اضافات|اضافه|المدفوع لشراء|المدفوع لاقتناء)( الى| علي| الي)? ?(ممتلكات|عقارات|اصول ثابته|الاصول الثابته|موجودات ثابته|معدات|الممتلكات)|"
              r"مصروفات رأسماليه|نفقات رأسماليه|مصروفات راسماليه|نفقات راسماليه)"),
@@ -126,7 +178,9 @@ ROLES: list[tuple[str, str]] = [
     ("interest_expense", r"(finance (costs?|expenses?|charges?)|interest expense|تكاليف التمويل|تكلفه التمويل|مصروفات? (الفوائد|التمويل)|"
                          r"اعباء تمويليه|اعباء ماليه|اعباء التمويل|مصاريف تمويل|مصاريف الفوائد|تكاليف تمويل)"),
     ("pretax_income", r"((profit|income|loss|earnings) before (income )?(zakat|tax)|الربح قبل (الزكاه|الضريبه)|ربح السنه قبل|الدخل قبل|"
-                      r"(الربح|الدخل|الخساره) قبل (الزكاه|الضريبه|احتساب)|الربح قبل)"),
+                      r"(الربح|الدخل|الخساره) قبل (الزكاه|الضريبه|احتساب)|الربح قبل|"
+                      r"(profit|income|loss|earnings).{0,40} before (income )?(zakat|tax)|(ربح|ارباح|الربح|الدخل|دخل).{0,30} قبل (ال)?(ضر|زك))"),
+    ("net_income", r"^(?!.*(comprehensive|شامل|other|اخر)).*((profit|income|earnings|loss).{0,40} after (income )?(zakat|tax)|(ربح|ارباح|الربح|دخل).{0,30} بعد (ال)?(ضر|زك))"),
     ("income_tax", r"(income tax|zakat|tax expense|مصروف (ضريبه|الزكاه)|ضريبه الدخل|الزكاه|الضريبه)"),
     ("net_income", r"(^(net )?(profit|income|earnings|loss)( \(loss\))? (for|of) the (year|period)|^net (profit|income)|^profit for|ربح السنه|"
                    r"^صافي (الربح|الدخل|ربح|دخل|خساره)|خساره السنه|صافي (ربح|خساره|دخل) (السنه|الفتره)|الدخل للسنه|^الربح للسنه|^ربح الفتره)"),
@@ -207,6 +261,59 @@ def _num_rows(rows: list, col: int):
     return [(i, r.vals[col]) for i, r in enumerate(rows) if col < len(r.vals) and r.vals[col] is not None]
 
 
+_DEDUCT = re.compile(r"(cost|expense|expenditure|\btax|depreciation|amorti[sz]ation|impairment|provision|\bloss|finance charge|\bless\b|"
+                     r"deduct|\bcharges?\b|تكلف|مصروف|مصاريف|ضريب|مخصص|اهلاك|استهلاك|اضمحلال|خسار|يخصم|اعباء)")
+
+
+def _tight(x: float) -> float:
+    return max(3.0, min(0.000002 * abs(x), 33.0))
+
+
+def _signed_hit(rows: list, i: int, col: int, flipped: set):
+    """The cost lines (printed positive, named like a cost, or a subtotal without a label) whose being deducted makes the
+    total in row i add up exactly: a set of row indices, or None. Looks at the same blocks of rows foots does."""
+    tot = rows[i].vals[col]
+    kinds = [row_kind(r) for r in rows]
+    above = [(j, rows[j].vals[col]) for j in range(i) if col < len(rows[j].vals) and rows[j].vals[col] is not None and kinds[j] != "head"]
+    seq = above[-30:]
+    for start in range(len(seq)):
+        win = seq[start:]
+        for variant in ("all", "lines", "totals"):
+            js = [j for j, v in win if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
+            if len(js) < 2:
+                continue
+            cands = [j for j in js if j not in flipped and rows[j].vals[col] > 0
+                     and (_DEDUCT.search(fold(rows[j].label)) or (rows[j].members and not rows[j].label.strip(" :-.")))]
+            if not cands or len(cands) > 8:
+                continue
+            base = sum(rows[j].vals[col] for j in js)
+            for mask in range(1, 1 << len(cands)):
+                pick = {cands[k] for k in range(len(cands)) if mask >> k & 1}
+                if abs(base - 2 * sum(rows[j].vals[col] for j in pick) - tot) <= _tight(tot):
+                    full = set(pick)
+                    for j in pick:                                              # the lines under a flipped unlabeled subtotal go with it
+                        full |= {m for m in rows[j].members if rows[m].vals and any(v is not None and v > 0 for v in rows[m].vals)}
+                    return full
+    return None
+
+
+def _nested(rows: list, js: list, col: int) -> list:
+    """The rows of `js` with the lines left out that a later line among them already adds up (a tax line printed as its
+    parts and then as their sum): counting both would count the parts twice."""
+    out, p = [], len(js) - 1
+    while p >= 0:
+        j = js[p]
+        hit = None
+        for k in range(min(p, 6), 1, -1):
+            part = js[p - k:p]
+            if abs(sum(rows[x].vals[col] for x in part) - rows[j].vals[col]) <= _tol(rows[j].vals[col]) and rows[j].vals[col] != 0:
+                hit = k
+                break
+        out.append(j)
+        p -= (hit + 1) if hit else 1
+    return out[::-1]
+
+
 def foots(rows: list, i: int, col: int) -> tuple[bool, list]:
     """Whether the total in row i adds up in column `col` from rows above it. Tries a block of rows directly above
     in three ways: all rows, only the plain lines, only the earlier totals (a total of totals). Returns (ok, the
@@ -224,14 +331,17 @@ def foots(rows: list, i: int, col: int) -> tuple[bool, list]:
     seq = above[-30:]
     for start in range(len(seq)):
         win = seq[start:]
-        for variant in ("all", "lines", "totals"):
-            vs = [v for j, v in win if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
+        for variant in ("all", "lines", "totals", "nested"):
+            if variant == "nested":
+                vs = [rows[j].vals[col] for j in _nested(rows, [j for j, _ in win], col)]
+            else:
+                vs = [v for j, v in win if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
             if len(vs) >= 1 and abs(sum(vs) - tot) <= _tol(tot):
                 return True, block
     return ok, block
 
 
-def foot_members(rows: list, i: int, col: int, tight: bool = False):
+def foot_members(rows: list, i: int, col: int, tight: bool = False, also: tuple = ()):
     """The rows whose values in `col` add up to the total in row i (the same search as foots), as a list of row indices in
     order, or None when no block of rows above adds up to it. `tight` allows only a rounding difference (a couple of
     units, or two millionths), so a slipped digit in a long list cannot hide inside the tolerance."""
@@ -243,9 +353,19 @@ def foot_members(rows: list, i: int, col: int, tight: bool = False):
     seq = above[-30:]
     for start in range(len(seq)):
         win = seq[start:]
-        for variant in ("all", "lines", "totals"):
-            js = [j for j, v in win if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
-            if js and abs(sum(rows[j].vals[col] for j in js) - tot) <= (max(3.0, min(0.000002 * abs(tot), 33.0)) if tight else _tol(tot)):
+        for variant in ("all", "lines", "totals", "nested"):
+            js = _nested(rows, [j for j, v in win], col) if variant == "nested" else [j for j, v in win if variant == "all" or (variant == "lines") == (kinds[j] != "total")]
+            if not js:
+                continue
+            ok = True
+            for cc in (col,) + tuple(also):                  # the same lines must add up in every column asked for
+                t = rows[i].vals[cc] if cc < len(rows[i].vals) else None
+                if t is None:
+                    continue
+                if any(cc >= len(rows[j].vals) for j in js) or abs(sum((rows[j].vals[cc] or 0) for j in js) - t) > (max(3.0, min(0.000002 * abs(t), 33.0)) if tight else _tol(t)):
+                    ok = False
+                    break
+            if ok:
                 return js
     return None
 
@@ -355,8 +475,10 @@ def _stmt_of(stmts: dict, kind: str):
     return [s for s in stmts.values() if s.kind == kind]
 
 
-def check_ties(stmts: dict) -> list[Finding]:
+def check_ties(stmts: dict, stats: dict | None = None) -> list[Finding]:
+    """stats, when given, counts the cross-statement comparisons that held (\"hit\") and that did not (\"miss\")."""
     out = []
+    stats = stats if stats is not None else {}
     for bs in _stmt_of(stmts, "bs"):
         a, le = _find(bs, "total_assets"), _find(bs, "total_liab_equity")
         tl, te = _find(bs, "total_liabilities"), _find(bs, "total_equity")
@@ -375,7 +497,9 @@ def check_ties(stmts: dict) -> list[Finding]:
         for c in range(len(cf.columns)):
             def v(i, st=cf):
                 return st.rows[i].vals[c] if i is not None and c < len(st.rows[i].vals) else None
-            if None not in (n, e, b) and None not in (v(n), v(e), v(b)) and abs(v(b) + v(n) - v(e)) > _tol(v(e)):
+            between = sum((v(j) or 0) for j in range(n + 1, e) if row_kind(cf.rows[j]) != "head") if None not in (n, e) and e > n else 0
+            if None not in (n, e, b) and None not in (v(n), v(e), v(b)) and abs(v(b) + v(n) - v(e)) > _tol(v(e)) \
+                    and abs(v(b) + v(n) + between - v(e)) > _tol(v(e)):          # the effect of exchange rates is often a line between the two
                 out.append(Finding("cash_roll", "fail", f"opening cash plus the change does not give closing cash ({cf.columns[c]})",
                                    [(cf.key, b, c), (cf.key, n, c), (cf.key, e, c)]))
         # same company: net income and closing cash tie across statements, matched by the year in the header
@@ -391,6 +515,8 @@ def check_ties(stmts: dict) -> list[Finding]:
                     yp, yc = N.year_of(hp), N.year_of(hc)
                     if yp and yp == yc and cp < len(pl.rows[ni_p].vals) and cc < len(cf.rows[ni_c].vals):
                         x, y = pl.rows[ni_p].vals[cp], cf.rows[ni_c].vals[cc]
+                        if x is not None and y is not None:
+                            stats["hit" if abs(x - y) <= _tol(x) else "miss"] = stats.get("hit" if abs(x - y) <= _tol(x) else "miss", 0) + 1
                         if x is not None and y is not None and abs(x - y) > _tol(x):
                             out.append(Finding("net_income", "fail", f"profit for {yp} differs between the income statement and the cash flow",
                                                [(pl.key, ni_p, cp), (cf.key, ni_c, cc)]))
@@ -403,6 +529,8 @@ def check_ties(stmts: dict) -> list[Finding]:
                     yb, yc = N.year_of(hb), N.year_of(hc)
                     if yb and yb == yc and cb < len(bs.rows[ca].vals) and cc < len(cf.rows[ce].vals):
                         x, y = bs.rows[ca].vals[cb], cf.rows[ce].vals[cc]
+                        if x is not None and y is not None:
+                            stats["hit" if abs(x - y) <= _tol(x) else "miss"] = stats.get("hit" if abs(x - y) <= _tol(x) else "miss", 0) + 1
                         if x is not None and y is not None and abs(x - y) > _tol(x):
                             out.append(Finding("cash_tie", "fail", f"cash at the end of {yb} differs between the balance sheet and the cash flow",
                                                [(bs.key, ca, cb), (cf.key, ce, cc)]))

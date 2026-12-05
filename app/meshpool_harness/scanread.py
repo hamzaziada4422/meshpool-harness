@@ -28,7 +28,7 @@ from meshpool_harness import numnorm as N
 from meshpool_harness import pdfpages as PP
 from meshpool_harness import visionread as VR
 
-VERSION = 20
+VERSION = 28
 PROGRESS = {"fn": None}                 # set by a caller that wants plain-words progress lines
 
 
@@ -63,6 +63,23 @@ def kind_of_title(title: str) -> str:
     return ""
 
 
+def kind_of_text(text: str) -> str:
+    """The kind of a statement page from its text layer: by its title, else (a title that is a picture, or missing from
+    the layer) by the lines in it: the label before the first number of each line."""
+    k = kind_of_title((text or "")[:600])
+    if k in ("pl", "bs", "cf"):
+        return k
+    rows = []
+    for ln in (text or "").splitlines():
+        m = re.search(r"[\d٠-٩]", ln)
+        lab = (ln[:m.start()] if m else ln).strip()
+        if lab and m:
+            rows.append({"label": lab})
+    if len(rows) < 5 or len({SC.role_of(r["label"]) for r in rows} - {""}) < 3:
+        return k                                       # a page of notes mentions a line or two; a statement has many
+    return kind_of_rows(rows)
+
+
 def kind_of_rows(rows: list) -> str:
     roles = {SC.role_of(r["label"]) for r in rows}
     if {"total_assets", "total_liab_equity", "total_equity"} & roles:
@@ -91,6 +108,8 @@ class Cell:
     pick: str = ""                                  # the printed string kept ("" for a blank cell)
     status: str = "blank"                           # agree | check | single | unsure | blank
     why: str = ""
+    marked_col: bool = False                        # the column prints thousands marks (set by _grouping); bare readings of 4+ digits are suspect
+    disputed: bool = False                          # ... and some look lost them: nothing here is settled without two kinds of look agreeing
 
     def alts(self) -> list:
         seen, out = set(), []
@@ -99,6 +118,15 @@ class Cell:
                 seen.add(_norm(s))
                 out.append(s)
         return out
+
+    def live_alts(self) -> list:
+        """The distinct readings that count (see _live_reads); all of them when none does."""
+        seen, out = set(), []
+        for s in _live_reads(self).values():
+            if _norm(s) not in seen:
+                seen.add(_norm(s))
+                out.append(s)
+        return out or self.alts()
 
 
 @dataclass
@@ -252,6 +280,54 @@ def _close_reading(a: str, b: str) -> bool:
     return bool(da) and bool(db) and abs(len(da) - len(db)) <= 1
 
 
+_MARKED = re.compile(r"\d{1,3}(?:,\d{3})+")
+
+
+def _grouping(s: str) -> str:
+    """"marked" when a number of four or more digits is printed with its thousands marks in the usual places (185,400),
+    "bare" when it has none (185400 or 1854,00), "" for short numbers, decimals and anything else."""
+    t = re.sub(r"[()\s\-+−‎‏]", "", N.digits(str(s or "")))
+    if not t or re.search(r"[.%]", t) or not re.fullmatch(r"[\d,]+", t):
+        return ""
+    if len(re.sub(r"\D", "", t)) < 4:
+        return ""
+    return "marked" if _MARKED.fullmatch(t) else "bare"
+
+
+def _live_reads(cell: Cell) -> dict:
+    """The readings that count in a vote. In a column that prints thousands marks, a reading that lost them is dropped
+    unless a reading that kept them gives the same number: the models drop the small mark and then invent or lose a digit
+    (618,500 came back as 6185000), and they do it the same way in every whole-page look."""
+    reads = {k: v for k, v in cell.reads.items() if v}
+    if not cell.marked_col:
+        return reads
+    kept = {_norm(v) for v in reads.values() if _grouping(v) == "marked"}
+    return {k: v for k, v in reads.items() if _grouping(v) != "bare" or _norm(v) in kept}
+
+
+def _grouping_pass(pages: list) -> None:
+    """Per column: when at least two kinds of look (or one look and the local reader) give the column with its thousands
+    marks (most of their numbers of 4+ digits are marked), the column prints marks. Any reading of 4+ digits without them
+    is then suspect, and the whole column is "disputed" if such a reading exists: its cells are settled only by readings
+    that kept the marks, from two kinds of look, otherwise they are unsure."""
+    for p in pages:
+        ncol = max((len(r.cells) for r in p.rows), default=0)
+        for c in range(ncol):
+            per: dict = {}
+            for r in p.rows:
+                if c < len(r.cells):
+                    for src, v in r.cells[c].reads.items():
+                        g = _grouping(v) if v and src != "arith" else ""
+                        if g:
+                            per.setdefault(src, [0, 0])[0 if g == "marked" else 1] += 1
+            marked_src = [s for s, (m, b) in per.items() if m + b >= 3 and m >= 0.6 * (m + b)]
+            style = len({_FAMILY.get(s, s) for s in marked_src}) >= 2
+            bare = style and any(b for (_, b) in per.values())
+            for r in p.rows:
+                if c < len(r.cells):
+                    r.cells[c].marked_col, r.cells[c].disputed = style, bare
+
+
 def _set_status(cell: Cell) -> None:
     """From the readings alone: blank, single (one reading), agree (two or more readings give one number, or two of
     three do), or conflict."""
@@ -260,11 +336,22 @@ def _set_status(cell: Cell) -> None:
         cell.status, cell.pick, cell.why = "blank", "", ""
         return
     groups: dict[str, list] = {}
-    for src, s in cell.reads.items():
-        if s:
-            groups.setdefault(_norm(s), []).append((src, s))
+    live = _live_reads(cell)
+    for src, s in live.items():
+        groups.setdefault(_norm(s), []).append((src, s))
     order = ["vision", "local", "vision2", "vision3", "vision4", "vision5", "vision6", "arith"]
     cell.why = ""
+    if not groups:                                    # every reading lost the column's thousands marks
+        cell.pick = next(iter(cell.alts()))
+        cell.status, cell.why = "unsure", "the readings lost the thousands marks the page prints"
+        return
+    _set_status_groups(cell, groups, live, order)
+    if cell.disputed and cell.status in ("single", "conflict"):
+        cell.status, cell.why = "unsure", "the readings disagree on the thousands marks and only one kind of look kept them"
+
+
+def _set_status_groups(cell: Cell, groups: dict, live: dict, order: list) -> None:
+    alts = cell.alts()
     if len(groups) == 1:
         srcs = next(iter(groups.values()))
         cell.pick = sorted(srcs, key=lambda x: order.index(x[0]) if x[0] in order else 9)[0][1]
@@ -274,12 +361,13 @@ def _set_status(cell: Cell) -> None:
     close = sum(len(g) for g in ranked if _close_reading(g[0][1], ranked[0][0][1]))
     if len(ranked[0]) >= 2 and len(ranked[0]) > len(ranked[1]) and len({_FAMILY.get(x[0], x[0]) for x in ranked[0]}) >= 2:
         cell.pick = sorted(ranked[0], key=lambda x: order.index(x[0]) if x[0] in order else 9)[0][1]
-        if len(ranked[0]) * 2 <= close:
-            cell.status, cell.why = "unsure", f"only {len(ranked[0])} of {close} close readings agree"      # a digit differs between looks; the sums are not asked to choose
+        rival = max((len(g) for g in ranked[1:] if _close_reading(g[0][1], ranked[0][0][1])), default=0)
+        if len(ranked[0]) * 2 <= close or (rival >= 2 and len(ranked[0]) < 2 * rival):
+            cell.status, cell.why = "unsure", f"only {len(ranked[0])} of {close} close readings agree"      # a digit differs between looks (a 3 to 2 split is not agreement); the sums are not asked to choose
         else:
-            cell.status, cell.why = "agree", f"{len(ranked[0])} of {len(cell.reads)} readings agree"
+            cell.status, cell.why = "agree", f"{len(ranked[0])} of {len(live)} readings agree"
         return
-    first = cell.reads.get("vision") or cell.reads.get("local") or alts[0]
+    first = live.get("vision") or live.get("local") or next(iter(live.values()))
     cell.pick, cell.status = first, "conflict"
 
 
@@ -296,8 +384,8 @@ def _failing(pages: list) -> tuple[list, set]:
 def _read_values(cell: Cell) -> list:
     """Each distinct number the readings of a cell give: [value, printed string, how many readings gave it]."""
     out: dict = {}
-    for src, s in cell.reads.items():
-        if s and src != "arith":
+    for src, s in _live_reads(cell).items():
+        if src != "arith":
             v = SC.Row("", [s]).vals[0]
             if v is not None:
                 out.setdefault(round(v, 4), [v, s, 0])[2] += 1
@@ -382,13 +470,13 @@ def _decide_by_checks(pages: list) -> bool:
             cells = []
             for key, i, c in dict.fromkeys(f.cells):
                 cell = by_key[key].rows[i].cells[c] if key in by_key else None
-                if cell is not None and len(cell.alts()) > 1 and cell not in cells:
+                if cell is not None and len(cell.live_alts()) > 1 and cell not in cells:
                     cells.append(cell)
             if not cells or len(cells) > 8:
                 continue
             keep = [c.pick for c in cells]
             results = []
-            for combo in itertools.product(*[c.alts() for c in cells]):
+            for combo in itertools.product(*[c.live_alts() for c in cells]):
                 if len(results) > 700:
                     break
                 for cell, v in zip(cells, combo):
@@ -416,7 +504,7 @@ def _decide_by_checks(pages: list) -> bool:
                     if cell.status != "conflict":
                         continue
                     keep, scores = cell.pick, {}
-                    for alt in cell.alts():
+                    for alt in cell.live_alts():
                         cell.pick = alt
                         scores[alt] = SC.score(_failing(pages)[0])
                     best = min(scores.values())
@@ -516,12 +604,28 @@ def _unanimous(cell: Cell) -> bool:
     return len(vals) >= 2 and len({_norm(v) for v in vals}) == 1
 
 
+def _hold_disputed(pages: list) -> None:
+    """In a column whose readings disagree on the thousands marks, a cell is settled only when readings that kept the marks
+    agree from two kinds of look. A number the sums chose, or one read once, is unsure."""
+    for p in pages:
+        for r in p.rows:
+            for c in r.cells:
+                if not c.disputed or c.status in ("blank", "unsure"):
+                    continue
+                live = _live_reads(c)
+                kinds = {_FAMILY.get(k, k) for k, v in live.items() if _norm(v) == _norm(c.pick)}
+                if c.status != "agree" or len(kinds) < 2:
+                    c.status, c.why = "unsure", "the readings disagree on the thousands marks and this number is not confirmed by two kinds of look"
+
+
 def _refresh(pages: list) -> None:
+    _grouping_pass(pages)
     for p in pages:
         for r in p.rows:
             for c in r.cells:
                 _set_status(c)
     _decide_by_checks(pages)
+    _hold_disputed(pages)
 
 
 def _is_statement(p: PageData) -> bool:
@@ -563,6 +667,7 @@ def resolve(pages: list, looks=()) -> None:
                     cell.status, cell.why = "unsure", "the readings differ and the numbers do not settle it"
                 elif cell.status == "single" and (p.key, i, c) in bad:
                     cell.status, cell.why = "unsure", "read once and the numbers around it do not add up"
+    _hold_disputed(pages)
     ver = _verified(pages)
     for f in fs:
         if f.level == "fail" and f.check in ("balance", "cash_roll", "net_income", "cash_tie"):
@@ -581,6 +686,12 @@ def resolve(pages: list, looks=()) -> None:
             if f.check in ("foot", "balance", "cash_roll", "net_income", "cash_tie") and cell.status in ("agree", "check", "single") \
                     and not any(x.rows[j].cells[k].status == "unsure" for (kk, j, k) in f.cells for x in pages if x.key == kk):
                 cell.status, cell.why = "unsure", f.message
+    ver = _verified(pages)                                # a split vote is settled by a total that adds up exactly with one side
+    for p in pages:
+        for i, r in enumerate(p.rows):
+            for c, cell in enumerate(r.cells):
+                if cell.status == "unsure" and cell.why.startswith("only ") and not cell.disputed and (p.key, i, c) in ver:
+                    cell.status, cell.why = "check", "the printed total adds up exactly with this reading"
     for p in pages:
         for r in p.rows:
             for cell in r.cells:
@@ -963,13 +1074,15 @@ def _reconcile_years(ps: list) -> None:
     stm = [p for p in ps if p.kind in ("pl", "bs", "cf") and len(_years_of(p)) >= 1]
     if not stm:
         return
+    def newest_first(p):                                   # a page that prints the older year first has the same years
+        return tuple(sorted(_years_of(p), reverse=True))
     common = ()
     if len(stm) >= 3:
-        top, n = Counter(_years_of(p) for p in stm if len(_years_of(p)) >= 2).most_common(1)[0] if any(
+        top, n = Counter(newest_first(p) for p in stm if len(_years_of(p)) >= 2).most_common(1)[0] if any(
             len(_years_of(p)) >= 2 for p in stm) else ((), 0)
         common = top if n >= 2 else ()
     for p in stm:
-        mine = _years_of(p)
+        mine = newest_first(p)
         if len(mine) < 1:
             continue
         ty = _title_year(p)
@@ -984,10 +1097,72 @@ def _reconcile_years(ps: list) -> None:
                 _shift_years(p, mine, common, "to match the other statements")
 
 
+def _align_headings(p: PageData) -> None:
+    """The model lists the column headings in one order and the values of a row in another when a note-number column sits
+    among them (headings: note, 2024, 2023; values: 2025, 2024, blank). The headings that carry a year are moved onto the
+    columns that hold numbers, in the same order, when there are as many of them as columns of numbers."""
+    if p.kind not in ("pl", "bs", "cf") or not p.rows:
+        return
+    ncol = len(p.columns)
+    counts = []
+    for c in range(ncol):
+        vals = [N.digits(r.cells[c].pick) for r in p.rows if c < len(r.cells) and r.cells[c].pick]
+        counts.append(sum(1 for v in vals if len(re.sub(r"\D", "", v)) >= 4))
+    top = max(counts, default=0)
+    big = [c for c in range(ncol) if top >= 3 and counts[c] >= 0.4 * top]     # a column that only a few looks filled is not a year column
+    ycols = [c for c, h in enumerate(p.columns) if N.year_of(h)]
+    if not ycols or len(ycols) != len(big) or ycols == big:
+        return
+    heads = [p.columns[c] for c in ycols]
+    new = [""] * ncol
+    for c, h in zip(big, heads):
+        new[c] = h
+    p.columns[:] = new
+    p.how.append("the year headings were moved onto the columns that hold the numbers")
+
+
+def _tie_counts(ps: list) -> dict:
+    stats: dict = {}
+    SC.check_ties({p.key: stmt_of(p) for p in ps}, stats)
+    return stats
+
+
+def _years_by_ties(ps: list) -> None:
+    """A statement whose year headings were read a year or two off, with nothing in its title to say so: shift its headings
+    by the one amount that makes its closing cash and profit equal the other statements' figures for the same year.
+    Taken only when the shifted headings tie more often than the ones as read, with no more misses, and only one shift does."""
+    stm = [p for p in ps if p.kind in ("pl", "bs", "cf") and _years_of(p)]
+    if len(stm) < 2:
+        return
+    for p in stm:
+        if p.kind != "cf" or any("match" in x for x in p.how if "years" in x):
+            continue
+        base = _tie_counts(stm)
+        if base.get("hit", 0) and not base.get("miss", 0):
+            continue
+        mine = _years_of(p)
+        saved = list(p.columns)
+        good = []
+        for d in (-2, -1, 1, 2):
+            p.columns[:] = [N.digits(str(h)).replace(str(N.year_of(h)), str(N.year_of(h) + d), 1) if N.year_of(h) else h for h in saved]
+            st = _tie_counts(stm)
+            if st.get("hit", 0) >= 1 and st.get("hit", 0) > base.get("hit", 0) and st.get("miss", 0) <= base.get("miss", 0):
+                good.append((d, st["hit"], list(p.columns)))
+        p.columns[:] = saved
+        if len(good) == 1:
+            d, _h, cols = good[0]
+            p.columns[:] = cols
+            p.how.append("the years above the columns were read as " + " and ".join(map(str, mine)) + " and set to "
+                         + " and ".join(map(str, _years_of(p))) + " because the cash and profit then match the other statements")
+
+
 def settle_document(pages: dict) -> None:
     """After all pages are read: the checks that need more than one page (balance sheet against cash flow)."""
     ps = [p for p in pages.values() if p.rows]
+    for p in ps:
+        _align_headings(p)
     _reconcile_years(ps)
+    _years_by_ties(ps)
     if len(ps) >= 2:
         fs, bad = _failing(ps)
         for p in ps:
@@ -1059,8 +1234,10 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
         except Exception:  # noqa: BLE001
             return info.index, "other", True
     with ThreadPoolExecutor(max_workers=6) as ex:
-        for i, k, _t in ex.map(one, todo):
+        for n, (i, k, _t) in enumerate(ex.map(one, todo), 1):
             out[i] = k
+            if n % 5 == 0 or n == len(todo):
+                say(f"Looked at the titles of {n} of {len(todo)} pages.")
     return out
 
 
@@ -1109,7 +1286,8 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
             o["crop"] = list(crop)
         return info, crop, read_one(path, info.index, info, o, fh, crop=crop)
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        for info, crop, p in ex.map(run, jobs):
+        for n, (info, crop, p) in enumerate(ex.map(run, jobs), 1):
+            say(f"Read {n} of {len(jobs)} statement pages.")
             if crop:
                 p.reasons = "a table or chart that is a picture inside a text page"
                 doc.picture_pages[info.index] = markdown(p).replace(f"## Page {info.index + 1} (scanned,", f"### Picture on page {info.index + 1} (", 1) if p.rows else None
