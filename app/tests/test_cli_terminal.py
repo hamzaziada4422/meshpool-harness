@@ -13,7 +13,10 @@ the install folder exactly as stored (winpath.py, packaging/nsis/winsetup.ps1).
 Also: the message for a masked key named Settings when the bad key was one the user's shell exported (it wins over
 the saved key, and the desktop app has no shell environment)."""
 import os
-import pty
+try:
+    import pty                  # Unix only: the zsh checks below need it (they are skipped where zsh is missing)
+except ImportError:
+    pty = None
 import select
 import shutil
 import subprocess

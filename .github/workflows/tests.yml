@@ -148,6 +148,6 @@ jobs:
         shell: bash
         run: |
           files=$(python -c "import glob; f=sorted(glob.glob('tests/test_*.py')); print(' '.join(f[${{ matrix.part }}-1::6]))")
-          python -m pytest -q -p no:cacheprovider -W ignore -rfE $files 2>&1 | tee "$RUNNER_TEMP/out.txt" || true
+          python -m pytest -q -p no:cacheprovider -W ignore -rfE --continue-on-collection-errors $files 2>&1 | tee "$RUNNER_TEMP/out.txt" || true
           grep -E "^(FAILED|ERROR) |passed|failed" "$RUNNER_TEMP/out.txt" | tail -80
           ! grep -qE "^(FAILED|ERROR) " "$RUNNER_TEMP/out.txt"
