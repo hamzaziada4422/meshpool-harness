@@ -1517,6 +1517,8 @@ class Workspace:
             hits: list[int] = []                                   # 1-based line numbers that start a match
             need = head - len(out) + 1                             # enough to know the list is full; no more
             if multiline:
+                if "\r\n" in text:                              # a Windows file: \n in the pattern means a line break
+                    text = text.replace("\r\n", "\n")
                 for m in rx.finditer(text):
                     hits.append(text.count("\n", 0, m.start()) + 1)
                     if output_mode != "count" and len(hits) >= need:

@@ -506,3 +506,12 @@ def test_resumed_chat_takes_permission_mode_plan(monkeypatch, proj, capfd):
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     run_main(proj, capfd, prompt="go on", json_out="json", session=sid)
     assert chats.read_meta(sid).get("plan") is True
+
+
+def test_a_windows_program_name_is_granted_as_the_program_the_user_approved():
+    from meshpool_harness.core import permrules as PR
+    assert PR.grant_patterns("C:/Python312/python.exe -m pytest -q") == ["python -m pytest"]
+    assert PR.grant_patterns("git.exe status") == ["git status"]
+    assert PR.granted("python.exe -m pytest -q", ["python -m pytest"])
+    assert not PR.granted("python.exe -m http.server", ["python -m pytest"])
+    assert not PR.granted("C:/tmp/python.exe -m pytest", ["python -m pytest"])      # another folder's program is not it
