@@ -97,14 +97,18 @@ def bundled_programs():
     if not cli:
         raise SystemExit("smoke: FAILED, Pi is not in the app (vendor/pi/.../dist/bundle/cli.js)")
     step(f"Pi {run_version('Pi', [node, str(cli), '--version'], '.')[:40]}")
-    from engines.forge.common import font_file
+    from engines.forge.common import font_file, _windows_office_face
     lo = office_runtime.bundled_dir().resolve()
     for face, metric in (("Calibri", "Carlito"), ("Arial", "Liberation Sans")):
         path = font_file(face, False, False, ((face, metric),))[0]
+        system = _windows_office_face(face, False, False)       # Windows draws an installed Office face as itself:
+        if path and system and Path(path).resolve() == Path(system).resolve():   # it is measured with that file
+            step(f"{face} is measured with the Windows font LibreOffice draws it with ({path})")
+            continue
         if not path or lo not in Path(path).resolve().parents:
             raise SystemExit(f"smoke: FAILED, {face} is not measured with the {metric} inside the app's LibreOffice "
                              f"(found {path!r})")
-    step("Calibri and Arial are measured with the fonts in the app's LibreOffice")
+        step(f"{face} is measured with the {metric} in the app's LibreOffice")
     if os.name == "nt":                         # skills and models type python3: it must be Meshpool's Python
         sh = bundled.bundled_bash()
         env = dict(os.environ, PATH=os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")]))
