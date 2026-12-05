@@ -633,16 +633,21 @@ def test_forge_caches_are_private_and_skip_a_planted_folder(tmp_path, monkeypatc
     monkeypatch.setattr(_tf, "tempdir", str(tmp_path))
     monkeypatch.setattr(IC, "_PRIVATE", {})
     mine = IC.forge_cache()
-    assert mine.parent == tmp_path and (mine.stat().st_mode & 0o777) == 0o700
-    target = tmp_path / "elsewhere"
-    target.mkdir()
-    mine.rmdir()
-    mine.symlink_to(target)                                               # a planted link at the predictable name
-    got = IC.forge_cache()
-    assert got != mine and target not in got.parents and got != target and (got.stat().st_mode & 0o777) == 0o700
     from engines.forge import render as R, template as TP
-    monkeypatch.setattr(R, "ICON_CACHE", None)
-    assert got in R._icon_cache().parents
+    if os.name == "nt":          # %TEMP% is already per user on Windows: the folder is made there, with no POSIX modes or
+        assert mine.parent == tmp_path and mine.is_dir()           # owner check to make (and no link to plant without rights)
+        monkeypatch.setattr(R, "ICON_CACHE", None)
+        assert mine in R._icon_cache().parents
+    else:
+        assert mine.parent == tmp_path and (mine.stat().st_mode & 0o777) == 0o700
+        target = tmp_path / "elsewhere"
+        target.mkdir()
+        mine.rmdir()
+        mine.symlink_to(target)                                           # a planted link at the predictable name
+        got = IC.forge_cache()
+        assert got != mine and target not in got.parents and got != target and (got.stat().st_mode & 0o777) == 0o700
+        monkeypatch.setattr(R, "ICON_CACHE", None)
+        assert got in R._icon_cache().parents
     assert TP.CACHE.parent == Path(".")                                   # a name only: built inside forge_cache()
 
 

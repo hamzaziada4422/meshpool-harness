@@ -7219,7 +7219,13 @@ class Agent:
         model = self.current_model()
         prov = PV.split(model)[0]
         base, key = PV.endpoint(prov) if prov != "chatgpt" else ("", "")
-        win = CTX.window(model, base, key)
+        probe = True
+        if prov != "chatgpt" and not CTX.models_known(base):   # the first read of /models can take seconds (Windows
+            try:                                               # needs two to learn a local port is closed): Stop must
+                self._wait(CTX.note_models, base, key)         # not wait for it
+            except Interrupted:
+                probe = False                                  # stopped: ask the endpoint no more from this thread
+        win = CTX.window(model, base, key, probe_endpoint=probe or "cache")
         try:                                       # a window an earlier chat learned from this endpoint's replies
             from meshpool_harness.core import modelcaps as MC
             c = MC.resolve(base, PV.split(model)[1])

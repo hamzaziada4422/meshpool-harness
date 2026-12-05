@@ -91,12 +91,49 @@ def find_soffice() -> str | None:
 
 FONT_SUBSTITUTES = {"Segoe UI": "Selawik", "Segoe UI Semibold": "Selawik"}
 
-# Windows ships the real Segoe UI. PowerPoint draws with it, and so can LibreOffice, which makes the render check show
-# what PowerPoint shows. (LibreOffice on Windows did not pick up the profile's own fonts folder: told to draw Segoe UI
-# with Selawik it found no Selawik and fell back to DejaVu Sans, a much wider face, so every deck "overflowed".)
+# Measuring and drawing use one face on every computer: Selawik, which has Segoe UI's metrics. A deck then fits (or
+# does not) the same way on Windows, macOS and Linux. LibreOffice on Windows does not pick up the profile's own fonts
+# folder (told to draw Segoe UI with Selawik it found no Selawik and fell back to DejaVu Sans, a much wider face), so the
+# app installs the bundled Selawik for the Windows session first (AddFontResourceExW, no admin rights needed; removed
+# again at exit), and LibreOffice, a separate process, finds it by name. Only when that fails does Windows use its own
+# Segoe UI for both measuring and drawing, so the two still agree.
 # family -> files for (regular, bold, italic, bold italic)
 WINDOWS_FACES = {"segoe ui": ("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"),
                  "segoe ui semibold": ("seguisb.ttf", "seguisb.ttf", "seguisbi.ttf", "seguisbi.ttf")}
+
+_SELAWIK_SESSION: list = []      # the Selawik files installed for this Windows session (empty: none, or not Windows)
+_SELAWIK_TRIED: list = []
+
+
+def _remove_session_fonts() -> None:
+    try:
+        import ctypes
+        for f in _SELAWIK_SESSION:
+            ctypes.windll.gdi32.RemoveFontResourceExW(f, 0, 0)
+    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
+        pass
+    _SELAWIK_SESSION.clear()
+
+
+def _install_selawik_for_session() -> bool:
+    """Install the bundled Selawik for this Windows session so a LibreOffice started afterwards finds it. True when
+    installed; False when not Windows or Windows refused (the caller then falls back to Segoe UI itself)."""
+    if _SELAWIK_TRIED:
+        return bool(_SELAWIK_SESSION)
+    _SELAWIK_TRIED.append(True)
+    try:
+        import ctypes
+        add = ctypes.windll.gdi32.AddFontResourceExW
+        add.argtypes = [ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+        for f in sorted((Path(__file__).resolve().parent / "fonts").glob("Selawik-*.ttf")):
+            if add(str(f), 0, None) > 0:
+                _SELAWIK_SESSION.append(str(f))
+    except Exception:  # noqa: BLE001 - no Windows API here: nothing installed
+        _SELAWIK_SESSION.clear()
+    if _SELAWIK_SESSION:
+        import atexit
+        atexit.register(_remove_session_fonts)
+    return bool(_SELAWIK_SESSION)
 
 
 def _windows_font_dirs() -> list:
@@ -111,8 +148,9 @@ def _on_windows() -> bool:
 
 
 def windows_font_file(family: str, bold: bool = False, italic: bool = False) -> str | None:
-    """The file of a font Windows itself carries (Segoe UI, Segoe UI Semibold), or None: not Windows, or not installed."""
-    if not _on_windows():
+    """The file of a font Windows itself carries (Segoe UI, Segoe UI Semibold), or None: not Windows, not installed, or
+    the bundled Selawik is in use (the normal case, so measuring matches the other computers)."""
+    if not _on_windows() or _install_selawik_for_session():
         return None
     files = WINDOWS_FACES.get((family or "").lower())
     if not files:
@@ -125,7 +163,7 @@ def windows_font_file(family: str, bold: bool = False, italic: bool = False) -> 
 
 
 def font_substitutes() -> dict:
-    """FONT_SUBSTITUTES, less the faces this computer has itself (Segoe UI on Windows)."""
+    """FONT_SUBSTITUTES, less the faces drawn as themselves (Segoe UI on Windows when Selawik could not be installed)."""
     return {a: b for a, b in FONT_SUBSTITUTES.items() if not windows_font_file(a)}
 
 
@@ -406,7 +444,7 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
     # ...and a face LibreOffice is told to draw with a bundled one (FONT_SUBSTITUTES: Segoe UI as Selawik) is measured
     # as that face whatever map the caller passed: measure_pptx's rules map has no Segoe UI, so since the substitute
     # rule below it was measured as whatever fc-match names (Inter on one machine), and fitted text "overflowed"
-    real = windows_font_file(family, bold, italic)       # Windows: Segoe UI itself, as PowerPoint and LibreOffice draw it
+    real = windows_font_file(family, bold, italic)       # Windows only when Selawik could not be installed for LibreOffice
     if real:
         return real, True
     for name in (family, mapping.get(family), FONT_SUBSTITUTES.get(family)):

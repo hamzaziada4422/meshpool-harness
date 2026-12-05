@@ -52,6 +52,44 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+# Windows does not give up on a closed local port at once: after the refusal it sends the connection request twice more,
+# so "connection refused" takes about two seconds (a model server that is not running, a stopped Ollama), which a short
+# first-byte limit mistakes for "did not answer in time" and a Stop has to sit through. SIO_TCP_INITIAL_RTO with no SYN
+# retransmissions makes a connect to this computer fail on the first refusal. Only loopback is touched; a remote server
+# keeps Windows' normal retries. Nothing here can fail a connection: any error just leaves the socket as it was.
+def _no_syn_retries(sock) -> None:
+    import ctypes
+
+    class _Rto(ctypes.Structure):
+        _fields_ = [("Rtt", ctypes.c_ushort), ("MaxSynRetransmissions", ctypes.c_ubyte)]
+    params = _Rto(0xFFFF, 0xFE)          # TCP_INITIAL_RTO_UNSPECIFIED_RTT, TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS
+    got = ctypes.c_uint32(0)
+    ctypes.windll.ws2_32.WSAIoctl(ctypes.c_size_t(sock.fileno()), 0x98000011, ctypes.byref(params),
+                                  ctypes.sizeof(params), None, 0, ctypes.byref(got), None, None)
+
+
+def _install_fast_refusal(cls=None, name: str | None = None) -> bool:
+    import socket
+    cls = cls or socket.socket
+    if (name or os.name) != "nt" or getattr(cls.connect, "_mh_fast_refusal", False):
+        return False
+    orig = cls.connect
+
+    def connect(self, address):
+        try:
+            if self.type == socket.SOCK_STREAM and isinstance(address, tuple) and _is_loopback(str(address[0])):
+                _no_syn_retries(self)
+        except Exception:  # noqa: BLE001, S110 - the connect goes ahead as it was
+            pass
+        return orig(self, address)
+    connect._mh_fast_refusal = True
+    cls.connect = connect
+    return True
+
+
+_install_fast_refusal()
+
+
 def _port(u) -> int:
     return u.port or (443 if u.scheme == "https" else 80)
 
