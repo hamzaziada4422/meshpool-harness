@@ -17,6 +17,9 @@ cite a figure appearing neither on the slide text (from the JSON) nor in the mod
 from __future__ import annotations
 
 import base64
+import collections
+import hashlib
+import io
 import json
 import os
 import re
@@ -91,6 +94,29 @@ def _page_list(pages, n: int) -> list[int]:
     return [int(p) - 1 for p in pages if 0 < int(p) <= n]
 
 
+_PNG_KEEP = 48
+_PNGS = collections.OrderedDict()
+PNG_ENCODES = [0]                   # how many pictures were really encoded in this process (the tests count it)
+
+
+def _png_bytes(img) -> bytes:
+    """The optimized PNG of a picture. Encoding it is the slow part of drawing a slide (about 60 ms each), and in a
+    repair round nine slides of ten look exactly as before, so a picture with the same pixels is not encoded again;
+    the bytes are the same as a fresh encode."""
+    key = hashlib.sha256(img.tobytes() + repr((img.size, img.mode)).encode()).hexdigest()
+    hit = _PNGS.get(key)
+    if hit is not None:
+        _PNGS.move_to_end(key)
+        return hit
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    PNG_ENCODES[0] += 1
+    _PNGS[key] = data = buf.getvalue()
+    while len(_PNGS) > _PNG_KEEP:
+        _PNGS.popitem(last=False)
+    return data
+
+
 def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500, pages=None,
                 pdf_path: str | None = None) -> list[tuple[int, Path]]:
     """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given."""
@@ -106,7 +132,7 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
             page = doc[i]
             scale = width_px / page.get_width()
             p = out / f"slide_{i + 1:02d}.png"
-            page.render(scale=scale).to_pil().convert("RGB").save(p, optimize=True)
+            p.write_bytes(_png_bytes(page.render(scale=scale).to_pil().convert("RGB")))
             res.append((i + 1, p))
         return res
     finally:

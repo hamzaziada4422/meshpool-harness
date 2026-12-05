@@ -32,9 +32,27 @@ def _merge(base, over):
     return copy.deepcopy(over)
 
 
+_RULES_CACHE: dict = {}
+RULES_PARSES = [0]                  # how many times rules.yaml was parsed in this process (the tests count it)
+
+
+def _base_rules() -> dict:
+    """rules.yaml parsed once per process and again only when the file changes. Every check, measure and density step
+    asked for it, and parsing it takes about 60 ms, so one check parsed it a dozen times."""
+    f = HERE / "rules.yaml"
+    st = f.stat()
+    key = (st.st_mtime_ns, st.st_size)
+    if _RULES_CACHE.get("key") != key:
+        _RULES_CACHE["rules"] = yaml.safe_load(f.read_text())
+        _RULES_CACHE["key"] = key
+        RULES_PARSES[0] += 1
+    return _RULES_CACHE["rules"]
+
+
 def load_rules(override: str | dict | None = None) -> dict:
-    """rules.yaml, deep-merged with an optional client override (path or dict)."""
-    rules = yaml.safe_load((HERE / "rules.yaml").read_text())
+    """rules.yaml, deep-merged with an optional client override (path or dict). A fresh copy every time: callers
+    change what they get."""
+    rules = copy.deepcopy(_base_rules())
     if override:
         over = yaml.safe_load(Path(override).read_text()) if isinstance(override, (str, Path)) else override
         rules = _merge(rules, over or {})
