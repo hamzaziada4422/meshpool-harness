@@ -55,7 +55,8 @@ def test_mac_the_apps_own_comes_before_the_users_cache_then_the_cache_is_used(tm
     assert BU.find_playwright_chromium("darwin", env, str(home)) == str(in_app)
     # an app whose browsers folder is empty: the user's cache, with the Chrome for Testing name
     (own / "chromium-1255").rename(own / "gone")
-    assert BU.find_playwright_chromium("darwin", env, str(home)) == str(in_cache)
+    got = BU.find_playwright_chromium("darwin", env, str(home))
+    assert os.path.normcase(os.path.normpath(got)) == os.path.normcase(str(in_cache))     # a Mac path read on Windows
 
 
 def test_the_packaged_apps_folder_is_searched_first_even_with_no_variable_set(tmp_path, monkeypatch):
@@ -103,7 +104,7 @@ def test_the_revision_playwright_wants_wins_over_a_newer_one_in_the_same_folder(
     _stub(tmp_path, "chromium-1300/chrome-linux64/chrome")
     assert BU.find_chromium_in(str(tmp_path), "linux") == str(want)
     monkeypatch.setattr(BU, "_REVISION", "1400")             # not there: the newest
-    assert BU.find_chromium_in(str(tmp_path), "linux").endswith("chromium-1300/chrome-linux64/chrome")
+    assert BU.find_chromium_in(str(tmp_path), "linux").replace("\\", "/").endswith("chromium-1300/chrome-linux64/chrome")
 
 
 def _playwright_chromium_paths() -> dict:

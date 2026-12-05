@@ -58,13 +58,13 @@ def test_linux_uses_the_path():
 
 
 def test_fake_executables_on_disk(tmp_path, monkeypatch):
-    fake = tmp_path / "bin" / "microsoft-edge"
+    fake = tmp_path / "bin" / ("microsoft-edge.exe" if os.name == "nt" else "microsoft-edge")   # Windows finds by extension
     fake.parent.mkdir()
     fake.write_text("#!/bin/sh\n")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", str(fake.parent))
     got = BU.find_installed("linux")
-    assert [g["key"] for g in got] == ["edge"] and got[0]["path"] == str(fake)
+    assert [g["key"] for g in got] == ["edge"] and os.path.normcase(got[0]["path"]) == os.path.normcase(str(fake))
 
 
 def test_pick_installed_follows_the_settings(monkeypatch, tmp_path):
