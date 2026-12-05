@@ -143,11 +143,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r packaging/requirements-cli.txt -r packaging/requirements-ocr.txt playwright pytest jsonschema pymupdf
           python -m playwright install chromium
-      - name: Tests, part ${{ matrix.part }} of 6
+      - name: Tests, part ${{ matrix.part }} of 6 (each file in its own process, so a crash names its file)
         working-directory: app
         shell: bash
         run: |
+          set +e
           files=$(python -c "import glob; f=sorted(glob.glob('tests/test_*.py')); print(' '.join(f[${{ matrix.part }}-1::6]))")
-          python -m pytest -q -p no:cacheprovider -W ignore -rfE --continue-on-collection-errors $files 2>&1 | tee "$RUNNER_TEMP/out.txt" || true
-          grep -E "^(FAILED|ERROR) |passed|failed" "$RUNNER_TEMP/out.txt" | tail -80
-          ! grep -qE "^(FAILED|ERROR) " "$RUNNER_TEMP/out.txt"
+          bad=0
+          for f in $files; do
+            timeout 900 python -m pytest -q -p no:cacheprovider -W ignore -rfE "$f" > "$RUNNER_TEMP/one.txt" 2>&1
+            rc=$?
+            if [ $rc -ne 0 ] && [ $rc -ne 5 ]; then
+              bad=1
+              echo "::group::$f (exit $rc)"; tail -60 "$RUNNER_TEMP/one.txt"; echo "::endgroup::"
+              grep -E "^(FAILED|ERROR) " "$RUNNER_TEMP/one.txt" || echo "CRASHED_OR_TIMEOUT $f exit $rc"
+            fi
+          done
+          exit $bad
