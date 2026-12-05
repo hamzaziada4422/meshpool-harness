@@ -281,7 +281,7 @@ def test_build_holds_the_slide_count_and_sends_thin_slides_the_unused_facts(tmp_
     B.MODEL = B.STORY_MODEL = "main"
     try:
         res = build("Northwind revenue was $420m in the North, $310m in the South and $220m in the East in 2025; "
-                    "North grew 18%. Capex was $90m in 2025.", str(tmp_path), 10, client=_Stub(model), task_id="t")
+                    "North grew 18%.\n\nCapex was $90m in 2025.", str(tmp_path), 10, client=_Stub(model), task_id="t")
     finally:
         B.MODEL, B.STORY_MODEL = old
     assert len(Presentation(res["pptx"]).slides) == 10                   # agenda and summary inside the count
@@ -289,6 +289,9 @@ def test_build_holds_the_slide_count_and_sends_thin_slides_the_unused_facts(tmp_
     assert len(story["cut_to_fit_count"]) == 4                           # 13 planned -> 9, + agenda = 10
     thin = [u for u in seen["fix"] if "[fill]" in u]
     assert thin and all("Unused facts:" in u for u in thin)
+    hint = [re.split(r"\n(?!  )", u.split("Unused facts:", 1)[1].lstrip("\n"), maxsplit=1)[0] for u in thin]
+    assert all("Capex was $90m" in h for h in hint)              # the fact no slide shows
+    assert not any("Northwind" in h for h in hint)               # never one a slide already cites
 
 
 # ------------------------------------------------------------------ the thin check itself

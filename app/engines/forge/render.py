@@ -2351,6 +2351,24 @@ _TYPED_ARROW = re.compile(r"\s*(?:[→➜➔➝➞⟶⇒]|\s->\s|\s=>\s)\s*")
 _TYPED_UPDOWN = re.compile(r"([↑↓▲▼])\s*")
 
 
+_DUP_CUR = re.compile(r"([$€£])\1+")
+_MM_UNIT = re.compile(r"([$€£]\s?\d[\d,]*(?:\.\d+)?)\s?MM\b")
+
+
+def uncurrency(v):
+    """Currency written twice by a writer, deep: "$$88MM" reads "$88M". A doubled sign and the banker's "MM"
+    (millions) are model habits that no reader expects on a client page."""
+    if isinstance(v, str):
+        if "$$" not in v and "€€" not in v and "££" not in v and "MM" not in v:
+            return v
+        return _MM_UNIT.sub(r"\1M", _DUP_CUR.sub(r"\1", v))
+    if isinstance(v, list):
+        return [uncurrency(x) for x in v]
+    if isinstance(v, dict):
+        return {k: (x if k in ("prov", "notes", "calcs") else uncurrency(x)) for k, x in v.items()}
+    return v
+
+
 def unarrow(v):
     """Typed arrows out of slide text, deep: "A → B" becomes "A to B", "↑ 5%" becomes "up 5%". Arrows on a slide
     are drawn as shapes (difference arrows, pointers, chevrons); a typed one reads as a generated deck. Right-to-left
@@ -2880,6 +2898,7 @@ def normalize(s: dict) -> dict:
     for k in list(s):                                      # an arrow is a shape the renderer draws, never a typed
         if k not in ("notes", "prov", "calcs", "title_prov"):   # character (user review): "84% → 76%" reads
             s[k] = unarrow(s[k])                                # "84% to 76%"
+            s[k] = uncurrency(s[k])                             # "$$88MM" reads "$88M"
     gaps = []
     gap_re = re.compile(r"\s*[\(\[]?\[GAP:?\s*([^\]]*)\][\)\]]?")
 

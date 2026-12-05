@@ -473,3 +473,29 @@ def test_selawik_install_is_a_quiet_no_op_without_the_windows_api(monkeypatch):
     import ctypes
     monkeypatch.delattr(ctypes, "windll", raising=False)            # on Windows too: as if the API were missing
     assert C._install_selawik_for_session() is False
+
+
+def test_a_doubled_currency_sign_and_mm_are_cleaned_on_the_page():
+    s = normalize({"archetype": "argument_only", "title": "Guide of $$88MM to $$97MM",
+                   "bullets": [{"text": "EBITDA of $$1,200MM; MMR stays", "prov": ["$$F1"]}]})
+    assert s["title"] == "Guide of $88M to $97M"
+    assert s["bullets"][0]["text"] == "EBITDA of $1,200M; MMR stays"
+    assert s["bullets"][0]["prov"] == ["$$F1"]                # provenance is never rewritten
+
+
+def test_a_figure_held_by_exactly_one_fact_is_cited_to_it():
+    from engines.forge.build import auto_prov, number_checks
+    rules = load_rules()
+    facts = [{"id": "F1", "text": "Revenue was $4.2B in 2025."},
+             {"id": "F2", "text": "Gross margin was 31% in 2025."},
+             {"id": "F3", "text": "Net margin was 12%."}, {"id": "F4", "text": "Opex fell 12%."}]
+    s = {"archetype": "argument_only", "title": "Margin of 31% leads peers",
+         "bullets": [{"text": "Revenue reached $4.2B", "prov": ["F2"]},
+                     {"text": "Net margin was 12% and 3 plants run"}]}
+    log = auto_prov([s], facts, rules)
+    assert s["title_prov"] == ["F2"]
+    assert s["bullets"][0]["prov"] == ["F2", "F1"]
+    assert "prov" not in s["bullets"][1]                     # 12% is in two facts: the writer chooses
+    assert len(log) == 2
+    left = number_checks([s], facts, rules)
+    assert left and all("12%" in m or "3" in m for m in left[1])

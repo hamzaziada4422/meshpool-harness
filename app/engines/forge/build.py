@@ -643,6 +643,68 @@ def number_checks(slides, facts, rules) -> dict[int, list[str]]:
     return out
 
 
+def auto_prov(slides, facts, rules) -> list[str]:
+    """Pre-render, deterministic: a number in a text element whose prov does not cover it, held by exactly one fact
+    (and only figures with a unit or a decimal, never a bare count), gets that fact's id added to the element's prov.
+    The writer was told "31% is in F2: add F2" and rewrote the line instead (live bank build); citing the one fact
+    that states the figure is mechanical, so code does it. Two facts holding the figure stay for the writer."""
+    ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
+    usable = [f for f in facts if not f.get("agent_asserted") and isinstance(f.get("text"), str)]
+    fnums = [(f["id"], _numbers(f["text"], None)) for f in usable]
+    done: list[str] = []
+
+    def holders(raw, v, u):
+        return sorted({fid for fid, ns in fnums if any(_same_number(raw, v, u, fv, fu) for _, fv, fu in ns)})
+
+    def fix(n, where, text, prov) -> list[str]:
+        if not isinstance(text, str) or "[GAP" in text:
+            return []
+        nums = _numbers(text, ignore)
+        if not nums:
+            return []
+        vals = _fact_values(facts, set(prov or []), ignore)
+        add = []
+        for raw, v, u in nums:
+            if any(_same_number(raw, v, u, fv, fu) for fv, fu in vals):
+                continue
+            if not (u or "." in raw):                    # "3 plants" could be anything; "31%" or "$4.2B" is a figure
+                continue
+            ids = holders(raw, v, u)
+            if len(ids) == 1 and ids[0] not in add and ids[0] not in (prov or []):
+                add.append(ids[0])
+                done.append(f"slide {n} {where}: {raw} cited to {ids[0]}")
+        return add
+
+    def walk(n, node, where, prov=None):
+        if isinstance(node, dict):
+            own = node.get("prov") if isinstance(node.get("prov"), list) else None
+            p = own or prov
+            add = []
+            for k in ("text", "lead", "label"):
+                add += [x for x in fix(n, where, node.get(k), p) if x not in add]
+            if add:
+                node["prov"] = list(p or []) + add
+                p = node["prov"]
+            for k, v in node.items():
+                if k in ("chart", "charts", "table", "prov", "text", "lead", "label", "source", "footnotes", "notes",
+                         "title", "title_prov", "exhibit", "heat"):
+                    continue
+                walk(n, v, where + "." + k, p)
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                if not isinstance(v, str):               # a bare string has nowhere to hold a prov
+                    walk(n, v, f"{where}[{i}]", prov)
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict):
+            continue
+        tp = s.get("title_prov") if isinstance(s.get("title_prov"), list) else []
+        add = fix(n, "title", s.get("title"), tp)
+        if add:
+            s["title_prov"] = tp + add
+        walk(n, s, "slide")
+    return done
+
+
 UNIT_HINT = re.compile(r"\(([^)]*)\)|%|\bLQ\b|thousand|million|billion|\$", re.I)
 
 
@@ -2900,6 +2962,11 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         except Exception as _swx:  # noqa: BLE001 - a checker that cannot run changes nothing
             swallowed(_swx, "forge.build.draw")
         tidy()
+        try:                                  # a figure held by exactly one fact is cited to it in code
+            for m_ in auto_prov(slides, facts, rules):
+                grounded_log.append(f"Source added: {m_}")
+        except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
+            swallowed(_swx, "forge.build.auto_prov")
         qbrief = {"slide_count": len(slides) if fixed else slides_wanted, **ends, "stamps": stamps_ok,
                   **({"brand": asked} if asked else {}), "corpus": GR.sources(brief, facts),
                   "request": GR.request_of(brief), "today": _today().isoformat()}
