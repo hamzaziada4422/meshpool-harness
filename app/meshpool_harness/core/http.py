@@ -55,8 +55,26 @@ def _is_loopback(host: str) -> bool:
 # Windows does not give up on a closed local port at once: after the refusal it sends the connection request twice more,
 # so "connection refused" takes about two seconds (a model server that is not running, a stopped Ollama), which a short
 # first-byte limit mistakes for "did not answer in time" and a Stop has to sit through. SIO_TCP_INITIAL_RTO with no SYN
-# retransmissions makes a connect to this computer fail on the first refusal. Only loopback is touched; a remote server
-# keeps Windows' normal retries. Nothing here can fail a connection: any error just leaves the socket as it was.
+# retransmissions makes a connect to this computer fail on the first refusal. Only loopback is touched, and only inside
+# `fast_refusal()` (the "is a server there" probes): a remote server keeps Windows' normal retries, and so does every
+# other local connection (the browser daemon, local MCP servers), where a retry rides out a full listen queue. Nothing
+# here can fail a connection: any error just leaves the socket as it was.
+import contextlib as _contextlib
+import threading as _threading
+
+_FAST = _threading.local()
+
+
+@_contextlib.contextmanager
+def fast_refusal():
+    """Loopback connects made by this thread inside the block give up on the first refusal (Windows)."""
+    was = getattr(_FAST, "on", False)
+    _FAST.on = True
+    try:
+        yield
+    finally:
+        _FAST.on = was
+
 def _no_syn_retries(sock) -> None:
     import ctypes
 
@@ -77,7 +95,8 @@ def _install_fast_refusal(cls=None, name: str | None = None) -> bool:
 
     def connect(self, address):
         try:
-            if self.type == socket.SOCK_STREAM and isinstance(address, tuple) and _is_loopback(str(address[0])):
+            if (getattr(_FAST, "on", False) and self.type == socket.SOCK_STREAM and isinstance(address, tuple)
+                    and _is_loopback(str(address[0]))):
                 _no_syn_retries(self)
         except Exception:  # noqa: BLE001, S110 - the connect goes ahead as it was
             pass

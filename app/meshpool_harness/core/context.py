@@ -103,7 +103,7 @@ def _http_json(url: str, body: dict | None = None, key: str = "", timeout: float
     req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None, headers=h,
                                  method="POST" if body is not None else "GET")
     from meshpool_harness.core import http as _mhttp   # keyed: no cross-host redirect, no proxy for loopback
-    with _mhttp.open(req, timeout or PROBE_TIMEOUT_S) as r:
+    with _mhttp.fast_refusal(), _mhttp.open(req, timeout or PROBE_TIMEOUT_S) as r:   # a stopped local server: at once
         return json.loads(r.read().decode("utf-8", "replace"))
 
 

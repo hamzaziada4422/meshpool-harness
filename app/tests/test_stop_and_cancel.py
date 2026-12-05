@@ -389,15 +389,20 @@ def test_windows_connects_to_this_computer_without_syn_retries(monkeypatch):
     assert H._install_fast_refusal(Fake, name="posix") is False and not hasattr(Fake.connect, "_mh_fast_refusal")
     monkeypatch.setattr(H, "_no_syn_retries", lambda s: seen.append(s.fileno()))
     assert H._install_fast_refusal(Fake, name="nt") is True and H._install_fast_refusal(Fake, name="nt") is False
-    Fake().connect(("127.0.0.1", 9))
+    Fake().connect(("127.0.0.1", 9))                       # outside a probe: Windows' normal retries
+    assert seen == []
+    with H.fast_refusal():
+        Fake().connect(("127.0.0.1", 9))
+        Fake().connect(("localhost", 9))
+        Fake().connect(("example.com", 443))
     Fake().connect(("localhost", 9))
-    Fake().connect(("example.com", 443))
-    assert connects == [("127.0.0.1", 9), ("localhost", 9), ("example.com", 443)] and seen == [7, 7]
+    assert connects[1:4] == [("127.0.0.1", 9), ("localhost", 9), ("example.com", 443)] and seen == [7, 7]
 
     def boom(s):
         raise OSError("no such ioctl")
     monkeypatch.setattr(H, "_no_syn_retries", boom)
-    Fake().connect(("127.0.0.1", 9))                       # a refused ioctl never fails the connect
+    with H.fast_refusal():
+        Fake().connect(("127.0.0.1", 9))                   # a refused ioctl never fails the connect
     assert connects[-1] == ("127.0.0.1", 9)
 
 

@@ -36,7 +36,7 @@ def env(tmp_path, monkeypatch):
     (tmp_path / "mh").mkdir()
     monkeypatch.setenv("MH_SLOTS_DIR", str(tmp_path / "slots"))     # no endpoint-down marker from another test
     monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
-    monkeypatch.setenv("MH_AGENT_FIRST_BYTE_S", "2")
+    monkeypatch.setenv("MH_AGENT_FIRST_BYTE_S", "5" if os.name == "nt" else "2")   # Windows takes ~2 s to refuse a local connect
     monkeypatch.setenv("MH_AGENT_IDLE_S", "2")
     monkeypatch.setenv("MH_MODEL", "plain-model")
     monkeypatch.setenv("MESHPOOL_CONTEXT_WINDOW", "128000")
