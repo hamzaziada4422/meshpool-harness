@@ -5594,7 +5594,7 @@ class Agent:
                     own = False
                 msg = _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
-                msg = "The endpoint rejected the API key. Check it in Settings, then send your message again."
+                msg = "The endpoint rejected the API key. Change it in Settings, Models and providers, or run meshpool login in a terminal, then send your message again."
             elif isinstance(e, _ModelFailing):       # every retry got a server error: waiting a moment will not help
                 msg = ("The model keeps failing: it returned a server error on every try. Everything done so far is "
                        "kept. Switch to another model and send \"continue\", or try this one again later.")

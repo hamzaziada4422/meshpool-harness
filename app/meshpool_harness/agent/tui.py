@@ -35,7 +35,7 @@ from meshpool_harness.agent.tui_render import Style
 COMMANDS = [
     ("help", "", "show the commands"),
     ("model", "[id]", "pick the model"),
-    ("login", "", "sign in: meshpool key or another provider"),
+    ("login", "", "change your meshpool key (/login other: another model service)"),
     ("clear", "", "start a new conversation in this folder"),
     ("compact", "[what to keep]", "summarize earlier steps to free context; say what to keep in full"),
     ("grade", "", "have an independent reviewer check the last piece of work"),
@@ -2024,12 +2024,22 @@ class Session(SharedCommands):
         from meshpool_harness import provider_setup as PS
         from meshpool_harness import providers as PV
         t, st = self.term, self.term.st
-        kinds = ["meshpool API key", "Another provider (OpenAI-compatible URL and key)"]
-        if PV.signins_on():                   # the ChatGPT sign-in is offered only when switched on (MESHPOOL_SIGNINS=1)
-            kinds.append("ChatGPT subscription")
-        i = t.choose("Sign in", [], kinds)
-        if i is None:
+        a = (arg or "").strip().lower()
+        if a not in ("other", "custom", "provider", "chatgpt"):
+            # /login: paste the meshpool key, checked and saved in one step (the same request as the app's Settings);
+            # /login other for another model service, /login chatgpt for the ChatGPT sign-in
+            from meshpool_harness.agent import onboard
+            if a:                                      # a key typed after /login would stay in the history
+                return t.p(st.dim("  Type /login on its own: the key is asked for where it is not shown."))
+            if onboard.login_key(st, interactive=True, out=t.p):
+                if not self.sub:
+                    self.agent.model = None                   # meshpool's default model now applies
+                t.refresh_facts(self.agent)
+                t.p(st.dim(f"  Using {t.model} on {t.provider}. For another model service: /login other"))
             return
+        if a == "chatgpt" and not PV.signins_on():
+            return t.p(st.dim("  The ChatGPT sign-in is not switched on here."))
+        i = 2 if a == "chatgpt" else 1
         if i == 2:
             from meshpool_harness.agent import onboard
             ok = onboard.sub_step(st, "chatgpt")

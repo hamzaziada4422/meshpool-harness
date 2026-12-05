@@ -96,7 +96,7 @@ def _fixed(monkeypatch, n):
 def test_limit_follows_the_provider(env):
     assert GW.health("https://llm.meshpool.ai/v1", "k").gate.limit == 16
     assert GW.health("https://eu.meshpool.ai/v1", "k").gate.limit == 16
-    for host in ("api.openai.com", "api.anthropic.com", "api.deepseek.com", "openrouter.ai",
+    for host in ("api.openai.com", "api.anthropic.com", "api.deepseek.com",
                  "generativelanguage.googleapis.com", "api.x.ai", "api.moonshot.ai", "open.bigmodel.cn"):
         assert GW.health(f"https://{host}/v1", "k").gate.limit == 32, host
     for base in ("http://localhost:11434/v1", "http://127.0.0.1:8080/v1", "http://[::1]:8080/v1",

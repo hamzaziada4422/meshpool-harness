@@ -42,7 +42,7 @@ HELP = {
                "Your slide library: add a folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Every "
                "deck meshpool builds uses it.",
     "help": "Usage: meshpool help [COMMAND | telemetry]",
-    "login": "Usage: meshpool login\nAsk for your API key and save it.",
+    "login": "Usage: meshpool login\nPaste your meshpool API key: it is checked and saved, replacing the key in use.",
     "setup": "Usage: meshpool setup\nFirst-run setup: key, folder and preferences.",
     "run-due": "Usage: meshpool run-due\nRun every scheduled task that is due, then exit. Exits 1 when a task "
                "could not be started.",
