@@ -1453,6 +1453,39 @@ def arith_checks(slides) -> dict[int, list[str]]:
     return out
 
 
+_MONEY = r"\$\s?\d[\d,]*(?:\.\d+)?\s?(?:B|bn|billion|M|m|million|K|k)?\b"
+_TIMES = re.compile(rf"({_MONEY})(?:\s+[\w-]+){{0,6}}?\s+(?:times|multiplied by|x)\s+(?:the\s+|a\s+)?(?:[\w-]+\s+){{0,3}}?"
+                    rf"(\d+(?:\.\d+)?)\s?x\b(?:\s+[\w-]+){{0,5}}?\s+(?:is|gives|equals|=|implies|comes to|makes)\s+"
+                    rf"(?:about\s+|roughly\s+|around\s+|c\.\s?|some\s+)?({_MONEY})", re.I)
+_WORTH = re.compile(rf"({_MONEY})[^.;:$]{{0,40}}?,?\s+(?:worth|valued at|a value of)\s+(?:about\s+|roughly\s+)?({_MONEY})\s+"
+                    rf"at\s+(?:the\s+|a\s+)?(?:[\w-]+\s+){{0,3}}?(\d+(?:\.\d+)?)\s?x\b", re.I)
+
+
+def multiple_checks(slides) -> dict[int, list[str]]:
+    """A multiple applied in prose must hold: "$97M of EBITDA times the 11.4x median is about $97M" (the Meridian deck)
+    and "worth $97M at the 11.4x median" are wrong ($1,106M). Checked to 5%; the slide fails with the right figure."""
+    from engines.forge.render import normalize
+    out: dict[int, list[str]] = {}
+    for n, sl in enumerate(slides, 1):
+        if sl.get("fixed"):
+            continue
+        for _, t in _strings(normalize(sl)):
+            t = re.sub(r"\*\*|\^\d+", "", t)
+            hits = [(m.group(1), m.group(2), m.group(3), m.group(0)) for m in _TIMES.finditer(t)]
+            hits += [(m.group(1), m.group(3), m.group(2), m.group(0)) for m in _WORTH.finditer(t)]
+            for base, mult, res, said in hits:
+                a, c = _qty(base), _qty(res)
+                if not (a and c) or a[0] <= 0:
+                    continue
+                want = a[0] * float(mult)
+                if abs(want - c[0]) > 0.05 * want:
+                    shown = f"${want / 1e9:,.2f}B" if want >= 1e9 else f"${want / 1e6:,.0f}M"
+                    out.setdefault(n, []).append(
+                        f"a multiple in the text does not hold: '{said.strip()[:120]}' - {base.strip()} x {mult}x is "
+                        f"about {shown}, not {res.strip()}. Fix the figure so the multiple and the value agree")
+    return out
+
+
 def _qty(cell) -> tuple[float, str] | None:
     """A table cell as (value, kind): '$3.0B' -> (3e9, '$'), '2.7M' or '2.7M shares' -> (2.7e6, 'n')."""
     if isinstance(cell, dict):                          # {"text"} or {"lead", "bullets"}: the lead is the value
@@ -2578,6 +2611,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         for n, msgs in arith_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        for n, msgs in multiple_checks(slides).items():
+            fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         sized = SZ.slide_checks(slides, sizing_on, bands_on)    # bands that nest, sums that hold (P34 on the file)
         for n, msgs in sized.items():
             fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P34]")] + [f"[sizing] {m}" for m in msgs]
@@ -3207,6 +3242,8 @@ slide JSON.
     left = {n: list(v) for n, v in fails.items()}
     for n, msgs in layout_left.items():                     # what the re-layout and the look could not clear
         left.setdefault(n, []).extend(m for m in msgs if m not in left.get(n, []))
+    if quality is not None:                                 # a deck with a figure that is wrong is not ready either
+        quality = critics.gate_add_content(quality, left)
     open_review = critics.review_notes(panel_final, len(slides)) if panel_final else {}
     if left or open_review:
         from engines.forge.notes import QA_KEY

@@ -286,3 +286,26 @@ def test_a_clarity_rewrite_may_not_add_a_placeholder():
     from engines.forge.clarity import acceptable
     assert acceptable("Shared technology cost a year", "Shared technology costs $X a year") == "a placeholder was added"
     assert acceptable("Shared technology cost a year", "Shared technology costs a year") is None
+
+
+def test_a_multiple_applied_in_prose_must_hold():
+    """Meridian slide 9: "$97M of 2026 plan EBITDA times the 11.4x precedent median is about $97M"."""
+    from engines.forge import build as B
+    bad = [{"archetype": "grid", "title": "The 2026 plan lifts EBITDA from $82M to $97M, worth $97M at the 11.4x median",
+            "takeaway": {"text": "$97M of 2026 plan EBITDA times the 11.4x precedent median is about $97M"}}]
+    got = B.multiple_checks(bad)[1]
+    assert len(got) == 2 and all("$1.11B" in m for m in got), got
+    ok = [{"archetype": "grid", "title": "The plan lifts EBITDA to $97M, worth $1,106M at the 11.4x median",
+           "takeaway": {"text": "$97M times 11.4x is about $1.1B"}}]
+    assert B.multiple_checks(ok) == {}
+
+
+def test_a_wrong_figure_keeps_the_deck_from_being_ready():
+    from engines.forge import critics
+    q = critics.gate_report([{"n": 1, "ok": True, "problems": []}, {"n": 2, "ok": True, "problems": []}],
+                            [{"title": "a"}, {"title": "b"}])
+    assert q["ready"]
+    q2 = critics.gate_add_content(q, {2: ["[calc] a multiple in the text does not hold", "[repeat] x"]})
+    assert not q2["ready"] and q2["slides"][1]["problems"] == ["a calculation on the page does not hold"]
+    assert "slide 2" in q2["summary"]
+    assert critics.gate_add_content(q, {1: ["[repeat] says it twice"]})["ready"]

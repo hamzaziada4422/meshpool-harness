@@ -458,3 +458,39 @@ def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
                f"{len(bad)} slide{'s' if len(bad) != 1 else ''} below the quality bar: " + "; ".join(
                    f"slide {o['n']} ({o['problems'][0]})" for o in bad[:6]) + (" ..." if len(bad) > 6 else "") + ".")
     return {"ready": not bad, "slides": out, "summary": summary}
+
+
+# open content failures that keep a deck from being ready: a number with no source, text that disagrees with its chart,
+# the same figure given differently on two slides, a calculation that does not hold, a target nobody set
+CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the text and the chart give different figures",
+                    "[tie]": "a figure is given differently on another slide", "[calc]": "a calculation on the page does not hold",
+                    "[P29]": "the page states a target the sources do not set"}
+
+
+def gate_add_content(quality: dict, left: dict) -> dict:
+    """quality (gate_report) with the slides that still carry a content blocker marked not ok and the summary redone."""
+    q = {**quality, "slides": [dict(x) for x in quality.get("slides") or []]}
+    by_n = {x["n"]: x for x in q["slides"]}
+    for n, msgs in (left or {}).items():
+        why = []
+        for m in msgs:
+            for tag, words in CONTENT_BLOCKERS.items():
+                if str(m).startswith(tag) and words not in why:
+                    why.append(words)
+        if not why:
+            continue
+        rec = by_n.get(int(n))
+        if rec is None:
+            rec = {"n": int(n), "ok": True, "title": "", "problems": [], "codes": []}
+            q["slides"].append(rec)
+            by_n[int(n)] = rec
+        rec["ok"] = False
+        rec["problems"] = list(rec.get("problems") or []) + [w for w in why if w not in (rec.get("problems") or [])]
+        rec["codes"] = list(rec.get("codes") or []) + ["content"]
+    q["slides"].sort(key=lambda x: x["n"])
+    bad = [o for o in q["slides"] if not o["ok"]]
+    q["ready"] = not bad
+    q["summary"] = ("Every slide meets the quality bar." if not bad else
+                    f"{len(bad)} slide{'s' if len(bad) != 1 else ''} not ready: " + "; ".join(
+                        f"slide {o['n']} ({o['problems'][0]})" for o in bad[:6]) + (" ..." if len(bad) > 6 else "") + ".")
+    return q
