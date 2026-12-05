@@ -1457,11 +1457,21 @@ def _conflict_msgs(got: dict, n_slides: int) -> dict[int, list[str]]:
         if not isinstance(c, dict):
             continue
         ns = sorted({int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= n_slides})
-        raw = [re.sub(r"[\s*]", "", str(v)).lower() for v in c.get("values") or []]
+        q = str(c.get("quantity") or "")
+        yrs = set(re.findall(r"\b(?:19|20)\d\d\b", q))
+        vs = [str(v) for v in c.get("values") or [] if re.search(r"\d", str(v))]   # "trails peers (no figure)": none
+        if yrs:                                            # "$97M (2026 EBITDA plan)" is not a 2025 EBITDA figure
+            vs = [v for v in vs if not (set(re.findall(r"\b(?:19|20)\d\d\b", v)) - yrs)
+                  or set(re.findall(r"\b(?:19|20)\d\d\b", v)) & yrs]
+        num = {re.sub(r"[^\d.]", "", re.split(r"\s\(", v)[0]).rstrip(".") for v in vs}
+        bare = any(re.fullmatch(r"\s*\d[\d,.]*\s*", re.split(r"\s\(", v)[0]) for v in vs)
+        if len(num) < 2 and bare:                          # "64%" and the chart's 64: one figure, a chart plots
+            continue                                       # the number without its unit
+        raw = [re.sub(r"[\s*]", "", v).lower() for v in vs]
         if len(set(raw)) < 2 or re.search(r"\bno (?:conflict|disagreement|change needed)\b|\bconsistent\b",
                                           str(c.get("fix", "")), re.I):
             continue                                       # the model listed a figure that agrees with itself
-        vals = ", ".join(map(str, c.get("values") or []))
+        vals = ", ".join(vs)
         msg = (f"{c.get('quantity', 'a figure')} is given as {vals} across slides {', '.join(map(str, ns))}; use one "
                f"value and one precision everywhere: {c.get('fix', '')}")[:400]
         for n in (ns[1:] or ns):

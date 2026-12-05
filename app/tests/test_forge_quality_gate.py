@@ -405,3 +405,13 @@ def test_a_table_column_at_a_stated_multiple_must_hold_on_every_row():
     assert "10% market fall" in out[1][0] and "$1,003M" in out[1][0]
     s["table"]["rows"][1][2] = "$1,003M"
     assert table_multiple_checks([s]) == {}
+
+
+def test_a_conflict_across_years_or_against_a_chart_value_is_not_a_tie_failure():
+    from engines.forge.build import _conflict_msgs
+    c = lambda q, v: {"conflicts": [{"quantity": q, "values": v, "slides": [2, 4], "fix": "Use one"}]}  # noqa: E731
+    assert _conflict_msgs(c("2025 EBITDA", ["$97M (2026 EBITDA plan)", "$82M"]), 12) == {}
+    assert _conflict_msgs(c("Cost-to-income ratio", ["64%", "64"]), 12) == {}
+    assert _conflict_msgs(c("Fee gap", ["trails peers (no figure)", "3bp below"]), 12) == {}
+    assert _conflict_msgs(c("Price guide", ["$1.2B to $1.4B", "$1.1B to $1.3B"]), 12)
+    assert _conflict_msgs(c("2025 revenue", ["$228M", "$230M (2025)"]), 12)
