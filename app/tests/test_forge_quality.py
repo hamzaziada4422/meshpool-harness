@@ -536,3 +536,10 @@ def test_a_figure_is_cited_only_to_a_fact_about_the_same_thing():
     assert "prov" not in s["metrics"][0]                      # the same number about something else is no source
     assert s["metrics"][1]["prov"] == ["F2"]
     assert s["table"]["prov"] == ["F2"]                        # a table's cells are tracked under the table's prov
+
+
+def test_descriptors_that_only_restate_their_bars_are_not_drawn():
+    from engines.forge.render import _echoes
+    assert _echoes("2021: $41B", "2021", 41) and _echoes("$64B", "2025", 64)
+    assert not _echoes("10.2x listed-peer median", "Trading comparables", 1050)
+    assert not _echoes("+12%", "2025", 64) and not _echoes("2025: $70B", "2025", 64)

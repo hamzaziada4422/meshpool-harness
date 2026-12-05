@@ -189,18 +189,26 @@ DATA_BLOCK = re.compile(r"(?m)^--- .+\.(?:csv|xlsx|xlsm|xls) ---$")    # engine.
 _LISTING = re.compile(r"\((?:Nasdaq|NYSE|NYSE American|LSE|TSX|ASX|EGX|Tadawul|ADX|DFM)\s*:\s*[A-Z0-9.]{1,6}\)", re.I)
 
 
+_TRADED = re.compile(r"(?i)\bper (?:common )?share\b.{0,40}\bdividend|\bdividend\b.{0,60}\bper (?:common )?share\b|"
+                     r"\bquarterly dividend\b|\bearnings per share\b|\bshare price\b|\bmarket cap(?:italisation|italization)?\b")
+
+
 def listed_namesake(text: str, ident: dict) -> bool:
     """A found page that gives a stock listing for a company the brief names but the identifier found private (no
     ticker) is about another firm with the same name: the real Meridian Bank (Nasdaq: MRBK) of Pennsylvania for the
     Meridian Bank of a sale brief. The fact is dropped rather than put in the deck as the client's."""
     text = text or ""
     listed = _LISTING.search(text)
+    traded = _TRADED.search(text)
     for c in ident.get("companies") or []:
         name = (c.get("name") or c.get("short") or "").strip()
         if not name or c.get("ticker") or c.get("market_symbol"):
             continue
         if listed and re.search(r"(?i)\b" + re.escape(name), text):
             return True
+        first = (re.findall(r"\w+", name) or [""])[0]      # an Arabic name has no Latin word
+        if traded and first and str(c.get("exchange") or "").lower() == "private" and re.search(rf"\b{re.escape(first)}\b", text):
+            return True                                   # a dividend per common share is a listed firm's news
         initials = "".join(w[0] for w in re.findall(r"[A-Za-z]+", name)).upper()
         for m in re.finditer(r"(?i)\b" + re.escape(name) + r"\s*\((?-i:([A-Z]{2,5}))\)", text):
             if m.group(1) not in (initials, initials[:len(m.group(1))]):   # "(MRBK)" is a ticker, "(MAM)" its initials

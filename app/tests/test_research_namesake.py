@@ -32,3 +32,14 @@ def test_a_ticker_after_the_name_or_in_the_source_title_marks_a_namesake():
     assert not listed_namesake("Meridian Asset Management (MAM) grew AUM to $64B", ident)   # initials, not a ticker
     assert not listed_namesake("Meridian Bank (MB) owns MAM", ident)
     assert not listed_namesake("Meridian Bank (the seller) runs a sale process", ident)
+
+
+def test_a_listed_parent_of_a_private_namesake_is_dropped():
+    t = "Meridian Corporation Reports Third Quarter 2026 Results and Announces a Quarterly Dividend of $0.14 per Common Share"
+    assert _namesake(t, ["Meridian Bank", "Meridian Asset Management"]) == "Meridian Corporation"
+    assert _namesake("Acme Corporation reported record sales", ["Acme Corporation"]) is None
+    ident = {"companies": [{"name": "Meridian Bank", "ticker": "", "exchange": "private"}]}
+    assert listed_namesake(t, ident)
+    assert not listed_namesake("Meridian Bank wants to sell its asset manager", ident)
+    ident["companies"][0]["exchange"] = ""                     # not known to be private: nothing to judge
+    assert not listed_namesake("Meridian pays a quarterly dividend", ident)

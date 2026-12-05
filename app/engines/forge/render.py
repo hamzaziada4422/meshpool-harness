@@ -2103,6 +2103,9 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         target = None                                     # line through the labels
     delta = _delta_pair(c.get("delta"), cats, vals)
     desc = [_txt(d) for d in (c.get("descriptors") or [])][:k] if isinstance(c.get("descriptors"), list) else []
+    if desc and all(_echoes(d, cats[j] if j < len(cats) else "", vals[j] if j < len(vals) else None)
+                    for j, d in enumerate(desc) if d):
+        desc = []                                         # "2021: $41B" under the 2021 bar says the axis twice
     if delta and periods:
         periods = False                                   # one arrow per chart: the asked-for difference wins
     marks = {} if stack else {j: m for j, m in (getattr(ctx, "chart_marks", None) or {}).items()
@@ -2367,6 +2370,19 @@ def uncurrency(v):
     if isinstance(v, dict):
         return {k: (x if k in ("prov", "notes", "calcs") else uncurrency(x)) for k, x in v.items()}
     return v
+
+
+def _echoes(desc: str, cat: str, val) -> bool:
+    """A descriptor that only restates its bar: its category and/or its plotted value, nothing else ("2021: $41B")."""
+    t = re.sub(r"\*\*", "", str(desc or "")).strip()
+    if cat:
+        t = re.sub(re.escape(str(cat)), "", t, flags=re.I)
+    nums = re.findall(r"\d[\d,]*(?:\.\d+)?", t)
+    if val is not None and any(abs(float(x.replace(",", "")) - float(val)) > 0.051 * max(abs(float(val)), 1e-9)
+                               for x in nums):
+        return False
+    t = re.sub(r"(?<=\d)\s?(?:bn|[mbkx]|million|billion|bp)\b", "", t, flags=re.I)
+    return not re.sub(r"[\d,.$€£%:;\-–—()\s]", "", t)
 
 
 def unarrow(v):

@@ -595,6 +595,7 @@ def _namesake(text: str, names: list[str]) -> str | None:
     page found for "Meridian Asset Management". None when the page names the subject itself (in full or by its
     initials) or names no such firm."""
     full = [n.strip() for n in names or [] if len(re.findall(r"[A-Za-z]+", n or "")) >= 2]
+    own = {w.lower() for n in names or [] for w in re.findall(r"[A-Za-z]+", n or "")}
     for n in full:
         words = [w for w in re.findall(r"[A-Za-z][\w&'-]*", n) if w.lower() not in _FIRM_WORDS]
         if len(words) < 2:
@@ -605,6 +606,8 @@ def _namesake(text: str, names: list[str]) -> str | None:
             continue                                    # the page names the subject: a namesake beside it is context
         for m in re.finditer(rf"\b{re.escape(words[0])}\s+([A-Z][\w&'-]+)", text):
             w = m.group(1)
+            if w.lower() in _FIRM_WORDS and w.lower() not in own and w.istitle():
+                return f"{words[0]} {w}"                # "Meridian Corporation": a firm word none of the brief's names has
             if w.lower() != words[1].lower() and w.isalpha() and not w.isupper() and w.lower() not in _FIRM_WORDS \
                     and w.lower() not in _ASK:
                 return f"{words[0]} {m.group(1)}"
