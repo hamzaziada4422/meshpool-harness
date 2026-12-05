@@ -1131,6 +1131,12 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         answer += f" ({rv['note']}.)" if rv.get("score") is not None else f" {rv['note'][0].upper()}{rv['note'][1:]}."
     if res.get("content_failed"):                              # said in the chat; never written into the file
         answer += " Not written: " + "; ".join(res["content_failed"]) + "."
+    qual = res.get("quality")                                  # the quality gate (critics.gate_report), said plainly
+    if qual and not qual.get("ready"):
+        answer += " Not ready to send: " + qual.get("summary", "some slides are below the quality bar.")
     return {"ok": Path(pptx).exists(), "answer": answer,
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
-            "turns": res.get("calls"), "reason": None}
+            "turns": res.get("calls"), "reason": None,
+            # {"ready": bool, "slides": [{"n", "ok", "title", "problems": [plain English], "codes"}], "summary": str};
+            # ready is False while any slide is below the bar. None when the gate did not run (MH_QUALITY_GATE=0).
+            "quality": qual}
