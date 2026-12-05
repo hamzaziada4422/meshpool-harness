@@ -886,3 +886,23 @@ def test_the_reader_reads_the_finished_file_and_sends_back_what_a_client_would_n
     assert _slide_score([f"[read] {got[1][0]}"])[0] == 1           # it keeps the slide from being ready
     monkeypatch.setenv("MH_READER", "0")
     assert RD.read(out, slides, object(), ["m"], call=call) == {}
+
+
+def test_a_target_label_never_prints_over_the_tallest_bar_value(tmp_path):
+    """The hurdle label was pushed up against the top of the plot onto the 25% value label (live IC deck); with the
+    line's start free (the first bar sits below the line) the label goes there."""
+    from pptx import Presentation
+    from engines.forge.render import render
+    s = {"archetype": "grid", "layout": "main_side", "title": "The base case clears the 15% hurdle at 19% IRR",
+         "parts": [{"type": "chart", "heading": "IRR by case", "chart": {
+             "kind": "bar", "categories": ["Downside", "Base, 7.5x exit", "Base, 8.5x exit", "Base, 9.5x exit"],
+             "series": [{"name": "IRR", "values": [6, 13, 19, 25]}], "unit": "%", "decimals": 0,
+             "target": 15, "target_label": "Hurdle 15%", "prov": ["F7"]}},
+             {"type": "stats", "items": [{"value": "$540M", "label": "2030 EBITDA"}, {"value": "28%", "label": "Headroom"},
+                                         {"value": "2.3x", "label": "Interest cover"}, {"value": "5.4x", "label": "Leverage"}]}],
+         "bullets": [{"text": "Downside gives 6% IRR"}], "source": {"text": "IC paper"}}
+    render([s], str(tmp_path / "t.pptx"))
+    shapes = {sh.name: sh for sh in Presentation(str(tmp_path / "t.pptx")).slides[0].shapes}
+    lab, line = shapes["ov_TargetLabel"], shapes["ov_TargetLine"]
+    assert abs(lab.left - line.left) < 0.1 * 914400              # at the line's start, not over the last bar
+    assert lab.top + lab.height <= line.top + 0.02 * 914400       # over the line it names

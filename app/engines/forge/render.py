@@ -2314,28 +2314,30 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         lw_ = _need_w(lab, T["label"], True) + 0.1
         bw_half = band / (1 + (c.get("_gap") if c.get("_gap") is not None else 1.5)) / 2
 
-        def clash(xa, xb):                                # a bar's value label under the target label's span,
-            return any(abs(yt - (yv(v) - 0.2)) < 0.4 and xa - band / 2 < cx(j) < xb + band / 2   # or a difference
-                       for j, v in enumerate(vals)) or (delta is not None and any(   # arrow's end there
-                           abs(yt - 0.15 - (yv(vals[j_]) - 0.34)) < 0.45 and xa - 0.1 < cx(j_) < xb + 0.1
-                           for j_ in delta[:2])) or any(    # or the bar itself: "Target 47%" was drawn on the
-                           yv(v) < yt - 0.04 and xa < cx(j) + bw_half and cx(j) - bw_half < xb   # Germany bar
-                           for j, v in enumerate(vals))     # (Daniel, 0.0.19)
+        def clash(xa, xb, ya=None):                       # the label's box [xa, xb] x [ya, ya + 0.28] against a
+            ya = yt - 0.3 if ya is None else ya           # bar's value label (just above its bar), a difference
+            yb = ya + 0.28                                # arrow's end, or a bar itself ("Target 47%" was drawn on
+            return any(yv(v) - 0.3 < yb and yv(v) > ya and cx(j) - lab_w / 2 < xb and xa < cx(j) + lab_w / 2
+                       for j, v in enumerate(vals)) or (delta is not None and any(   # the Germany bar, Daniel,
+                           abs(ya + 0.15 - (yv(vals[j_]) - 0.34)) < 0.45 and xa - 0.1 < cx(j_) < xb + 0.1   # 0.0.19)
+                           for j_ in delta[:2])) or any(
+                           yv(v) < yb and xa < cx(j) + bw_half and cx(j) - bw_half < xb
+                           for j, v in enumerate(vals))
         if any(abs(v - target) <= 1e-9 + 0.002 * abs(target) for v in vals):
             return                                        # a bar (a peer, a plan) stands at the line: its value label
                                                           # and the footnote name it; a "Target" label overprinted
                                                           # the bar labels beside it (blind review, real-path deck)
-        lx_ = px                                          # at the line's start; at its end when a value label sits
-        if clash(px, px + lw_):                           # there; then in a free run of the line; above all of them
-            lx_ = px + pw - lw_                           # when every place is taken
-            if clash(lx_, lx_ + lw_):
-                free = [(a_, b_) for a_, b_ in runs if b_ - a_ >= lw_ and not clash(a_, a_ + lw_)]
-                if free:
-                    lx_ = max(free, key=lambda r_: r_[1] - r_[0])[0]
-                else:                                     # above every bar: the line's label rides over the plot
-                    lx_ = px + pw - lw_
-                    yt = min(yt, min(yv(v) for v in vals) - 0.36)
-                    yt = max(yt, py + 0.3)
+        # where the label goes: over the line at its start, at its end, in a free run of it; then under the line at
+        # the same places (the 25% value label and "Hurdle 15%" printed over each other when every place above was
+        # taken and the label was pushed up against the top of the plot); last, over every bar
+        spots = [(px, yt - 0.3), (px + pw - lw_, yt - 0.3)] + \
+            [(a_, yt - 0.3) for a_, b_ in runs if b_ - a_ >= lw_] + \
+            [(px, yt + 0.03), (px + pw - lw_, yt + 0.03)] + [(a_, yt + 0.03) for a_, b_ in runs if b_ - a_ >= lw_]
+        spot = next(((x_, y_) for x_, y_ in spots if y_ >= py - 0.05 and not clash(x_, x_ + lw_, y_)), None)
+        if spot is None:                                  # above every bar: the line's label rides over the plot
+            spot = (px + pw - lw_, max(min(yt, min(yv(v) for v in vals) - 0.36), py + 0.3) - 0.3)
+        lx_, ly_ = spot
+        yt = ly_ + 0.3
         _write(_box(sl, lx_, yt - 0.3, lw_, 0.26, "ov_TargetLabel", MSO_ANCHOR.BOTTOM),
                [{"text": lab, "size": T["label"], "bold": True, "numbers": False, "color": TC.ACCENT_1}], ctx, n)
         ctx.track(n, lab, prov)
