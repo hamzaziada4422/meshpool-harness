@@ -7421,7 +7421,13 @@ class Agent:
         base, key = PV.endpoint(prov)
         if prov != "chatgpt":
             from meshpool_harness.core import context as CTX
-            CTX.note_models(base, key)               # /models says "no tools": known before the first request
+            if CTX.models_known(base):
+                CTX.note_models(base, key)
+            else:                                    # /models says "no tools": known before the first request. The
+                try:                                 # read can take seconds on a slow network: Stop must not wait for it
+                    self._wait(CTX.note_models, base, key)
+                except Interrupted:
+                    pass                             # abandoned; the caller sees the Stop at its next check
         return MC.resolve(base, bare, prof)
 
     def _chat(self, turn: dict) -> tuple[dict, bool]:

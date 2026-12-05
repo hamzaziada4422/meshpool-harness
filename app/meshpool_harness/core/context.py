@@ -259,6 +259,16 @@ def _note_tools(base: str, it: dict) -> None:
         pass
 
 
+def models_known(base: str) -> bool:
+    """True when note_models(base) has nothing to fetch (read already, recently failed, or switched off)."""
+    if not base or os.environ.get("MH_PROBE_CONTEXT", "1") == "0":
+        return True
+    with _LOCK:
+        if base in _LISTS:
+            return True
+    return _recently_failed(("list", base))
+
+
 def note_models(base: str, key: str = "") -> None:
     """Read the endpoint's /models list once before the first request (what _listed learns is applied from then on)."""
     try:
