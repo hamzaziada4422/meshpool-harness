@@ -8,6 +8,7 @@ Adversarial cases, each written to FAIL on the code before this change:
   - the receipt reports the agent's last command, not the real check
   - slides or rows deleted right after a failed check, without being asked
 """
+import os
 import json
 import subprocess
 import sys
@@ -141,7 +142,9 @@ def test_the_signing_key_lives_outside_the_workspace_and_is_private(tmp_path):
     s.write_text("{}")
     INT.sign(s, f)
     key = Path(C.home()) / INT.KEY_NAME
-    assert key.is_file() and (key.stat().st_mode & 0o077) == 0
+    assert key.is_file()
+    if os.name != "nt":                                   # Windows has no group/other permission bits; the profile is private
+        assert (key.stat().st_mode & 0o077) == 0
     assert tmp_path not in key.parents
 
 

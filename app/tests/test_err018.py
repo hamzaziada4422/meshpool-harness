@@ -259,12 +259,16 @@ def test_er08_proxy_sign_in_is_named(env, srv, monkeypatch):
 
 # ---------- ER-09: a connection that never got an answer says why -------------------------------------------------
 
+_HELD: list = []
+
+
 def _free_port() -> int:
+    """A port nothing listens on. The socket stays bound (never listening, so a connection is still refused): once it
+    was closed, Windows handed the same port to a server of another test and the call timed out instead."""
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+    _HELD.append(s)
+    return s.getsockname()[1]
 
 
 def test_er09_connection_refused_is_plain(env, monkeypatch):

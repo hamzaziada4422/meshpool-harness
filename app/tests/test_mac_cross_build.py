@@ -1,6 +1,7 @@
 """The Apple silicon app is built on an Intel Mac (GitHub's Apple silicon machines are often unavailable). These cover the
 helpers that make that safe: cross_install.py, check_arch.py, old_macos_wheels.py --target, and the scripts that must
 not run an Apple silicon program on an Intel Mac."""
+import os
 import importlib.util
 import struct
 import sys
@@ -57,6 +58,7 @@ def test_check_arch_finds_a_program_without_the_apps_cpu(tmp_path):
     assert ca.ALLOWED["x86_64"] == set()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the Mac build runs on a Mac or Linux build machine, where files carry execute permission bits")
 def test_cross_install_moves_the_commands_to_the_runtime_and_starts_its_python(tmp_path):
     ci = _load("cross_install")
     rt = tmp_path / "rt" / "python"
@@ -138,6 +140,7 @@ def test_nothing_runs_an_apple_silicon_program_on_an_intel_mac():
     assert '"$R/git/bin/git" --version' in smoke                  # the Git build could not start it, so the smoke test does
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the Mac build runs on a Mac or Linux build machine, where files carry execute permission bits")
 @pytest.mark.parametrize("plat, machine, host_runs_target", [
     ("mac-arm64", "x86_64", False), ("mac-arm64", "arm64", True), ("mac-x64", "arm64", True), ("mac-x64", "x86_64", True)])
 def test_the_chromium_download_uses_a_python_this_mac_can_run(monkeypatch, tmp_path, plat, machine, host_runs_target):

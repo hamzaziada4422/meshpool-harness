@@ -358,9 +358,13 @@ def test_a_reply_that_already_says_it_was_not_checked_gets_no_note(tmp_path, mon
 # ---------- the goal's render gate: LibreOffice failing is "not checked", not "the file did not render" ----------------
 def test_the_goal_render_gate_does_not_blame_the_file_for_libreoffice(tmp_path, monkeypatch):
     from meshpool_harness.agent import goal as GL
-    exe = tmp_path / "soffice"
-    exe.write_text("#!/bin/sh\necho 'Fatal: the application cannot be started' >&2\nexit 1\n")
-    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    if os.name == "nt":                                        # a batch file stands in for soffice.exe
+        exe = tmp_path / "soffice.cmd"
+        exe.write_bytes(b"@echo off\r\necho Fatal: the application cannot be started 1>&2\r\nexit /b 1\r\n")
+    else:
+        exe = tmp_path / "soffice"
+        exe.write_text("#!/bin/sh\necho 'Fatal: the application cannot be started' >&2\nexit 1\n")
+        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setattr(GL, "_soffice", lambda: str(exe))
     deck = _deck(tmp_path / "deck.pptx")
     ok, why = GL._renders(deck, 30)

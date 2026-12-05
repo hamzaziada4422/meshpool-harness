@@ -500,7 +500,7 @@ def quick_check(ws, path: str) -> str:
         return ""
     try:
         p = ws._path(path)
-        rel = os.path.relpath(p, ws.root)
+        rel = os.path.relpath(p, ws.root).replace(os.sep, "/")   # the path the model gave, with / on Windows too
     except Exception:  # noqa: BLE001
         return ""
     if not p.is_file() or p.stat().st_size > 1_000_000:

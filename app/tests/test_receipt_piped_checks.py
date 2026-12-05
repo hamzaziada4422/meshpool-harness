@@ -22,7 +22,8 @@ def _receipt(tmp_path, cmd: str, code: int) -> str:
 
 def test_a_failing_pytest_piped_into_tail_exits_0_without_pipefail(tmp_path):
     """The premise: the shell Meshpool uses (bash -c, no pipefail) reports tail's status."""
-    r = subprocess.run(["bash", "-c", "false | tail -5"], capture_output=True)
+    from meshpool_harness import config as C
+    r = subprocess.run([C.find_bash() or "bash", "-c", "false | tail -5"], capture_output=True)   # Git Bash, not WSL's bash
     assert r.returncode == 0
 
 
