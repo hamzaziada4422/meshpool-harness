@@ -805,3 +805,46 @@ def test_an_empty_slide_never_scores_as_the_best_version_of_itself():
              "[P20] Slide 7: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it"]
     full = ["[P13] Slide 7: numbers without a source: $41B", "[restated] $1.1B is stated 3 times", "[P5] cut 2 words"]
     assert _slide_score(empty) > _slide_score(full)
+
+
+def test_a_slide_that_is_only_a_chart_is_sent_back_for_its_argument():
+    from engines.forge.build import lone_exhibits
+    ch = {"kind": "column", "categories": ["2021", "2022", "2023"], "series": [{"name": "Revenue", "values": [1, 2, 3]}]}
+    assert 1 in lone_exhibits([{"archetype": "chart", "title": "Revenue grew 8% a year", "chart": ch}])
+    assert lone_exhibits([{"archetype": "grid", "title": "Revenue grew 8% a year",
+                           "parts": [{"type": "chart", "chart": ch},
+                                     {"type": "text", "takeaway": "Growth came from contract wins"}]}]) == {}
+    assert lone_exhibits([{"archetype": "cover", "title": "x", "chart": ch}]) == {}
+
+
+def test_unifying_a_figure_never_wraps_it_again_on_each_render(monkeypatch):
+    import engines.forge.build as B
+    sl = [{"archetype": "grid", "title": "drove $3.4B of 2025 net flows; 3.4 in flows",
+           "bullets": ["52 of staff, 52% fixed"]}]
+    monkeypatch.setattr(B, "consistency_checks", lambda *a, **k: None)
+    for _ in range(3):                                     # once per render: the live brand deck showed "$$$3.4BBB"
+        B._CONSISTENCY_CACHE[B._consistency_key(sl)] = {"conflicts": [
+            {"use": "$3.4B", "values": ["3.4"], "slides": [1]}, {"use": "52%", "values": ["52"], "slides": [1]}]}
+        B.unify_figures(sl, None, [])
+    assert sl[0]["title"] == "drove $3.4B of 2025 net flows; $3.4B in flows"
+    assert sl[0]["bullets"] == ["52% of staff, 52% fixed"]
+
+
+def test_a_heat_grid_shades_one_colour_so_it_reads_as_more_and_less(tmp_path):
+    from pptx import Presentation
+    from engines.forge.render import render
+    t = {"columns": ["Option", "Value", "Certainty", "Speed"],
+         "rows": [["Trade sale", "4", "4", "4"], ["IPO", "3", "2", "2"], ["Sponsor", "3", "3", "3"], ["Retain", "2", "2", "1"]],
+         "heat": {"1": [4, 3, 3, 2], "2": [4, 2, 3, 2], "3": [4, 2, 3, 1]}}
+    out = tmp_path / "h.pptx"
+    render([{"archetype": "table_focus", "title": "A trade sale leads on value, certainty and speed", "table": t,
+             "source": {"text": "Strategic options review"}}], str(out))
+    tbl = next(sh.table for sh in Presentation(str(out)).slides[0].shapes if sh.has_table)
+    slots = set()
+    for row in list(tbl.rows)[1:]:
+        for c in list(row.cells)[1:]:
+            a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+            fill = c._tc.find(f"{a}tcPr/{a}solidFill/{a}schemeClr")
+            if fill is not None:
+                slots.add(fill.get("val"))
+    assert slots and slots <= {"accent1"}, slots

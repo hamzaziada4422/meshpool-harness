@@ -1340,6 +1340,28 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
     return out
 
 
+def lone_exhibits(slides) -> dict[int, list[str]]:
+    """A content slide whose body is one chart and nothing else: the reference decks pair every exhibit with its
+    argument (what to read off it, why it matters), so the reader is never left to work out the point alone."""
+    out: dict[int, list[str]] = {}
+    talk = ("bullets", "takeaway", "callout", "text", "items", "stats", "metrics", "points", "body", "insight", "rows")
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict) or s.get("archetype") in ("cover", "agenda", "section_divider", "appendix") \
+                or s.get("fixed"):
+            continue
+        parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+        charts = ([s["chart"]] if isinstance(s.get("chart"), dict) else []) + \
+                 [p for p in parts if p.get("type") == "chart" or isinstance(p.get("chart"), dict)]
+        others = [p for p in parts if not (p.get("type") == "chart" or isinstance(p.get("chart"), dict))]
+        said = any(s.get(k) for k in talk) or any(any(p.get(k) for k in talk) or p.get("type") not in (None, "chart")
+                                                  for p in others)
+        if len(charts) == 1 and not said:
+            out[n] = ["the body is one chart and nothing else: pair the exhibit with its argument (a takeaway box or "
+                      "two or three short points beside it saying what to read off the chart and why it matters), "
+                      "without restating the chart's figures more than once"]
+    return out
+
+
 def chart_checks(slides) -> dict[int, list[str]]:
     """Pre-render chart sanity: one measure in one unit per chart, enough points for the chart kind."""
     out: dict[int, list[str]] = {}
@@ -1613,12 +1635,20 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
         olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use]
         ns = {int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= len(slides)}
         for v in olds:
-            tail = use[len(v):] if use.startswith(v) else ""      # "52" -> "52%": not again where it already reads 52%
-            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])" + (f"(?!{re.escape(tail)})" if tail else ""))
+            at = use.find(v)                                       # "52" -> "52%", "3.4" -> "$3.4B": never again
+            head, tail = (use[:at], use[at + len(v):]) if at >= 0 else ("", "")   # where it already reads $3.4B
+            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])")
+
+            def one(m, head=head, tail=tail):
+                t_ = m.string
+                if at >= 0 and t_[max(0, m.start() - len(head)):m.start()] == head and \
+                        t_[m.end():m.end() + len(tail)] == tail:
+                    return m.group(0)
+                return use
 
             def sub(node):
                 if isinstance(node, str):
-                    return pat.sub(use, node)
+                    return pat.sub(one, node)
                 if isinstance(node, list):
                     return [sub(x) for x in node]
                 if isinstance(node, dict):
@@ -2290,8 +2320,9 @@ def _slide_score(msgs) -> tuple[int, int]:
     """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
     from engines.forge.critics import CONTENT_BLOCKERS
     tags = tuple(CONTENT_BLOCKERS)
-    blank = any(re.match(r"\[schema\] '(?:parts|items|rows|bullets|chart)' is missing or empty", str(m))
-                or re.match(r"\[P20\] Slide \d+: (?:9\d|100)% of the body is one empty block", str(m)) for m in msgs)
+    blank = any(re.match(r"\[schema\] (?:'(?:parts|items|rows|bullets|chart)' is missing or empty|a table needs at "
+                         r"least \d+ rows)", str(m))
+                or re.match(r"\[P20\] Slide \d+: (?:[6-9]\d|100)% of the body is one empty block", str(m)) for m in msgs)
     # a slide with no body has no figure that can fail, so it would score as the cleanest version of itself: an
     # empty slide is never kept over one that says something
     return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
@@ -3157,6 +3188,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
         for n, msgs in restated_figures(slides).items():
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
+        for n, msgs in lone_exhibits(slides).items():
+            fails.setdefault(n, []).extend(f"[exhibit] {m}" for m in msgs)
         for n, msgs in chart_fact_checks(slides, known, rules).items():
             fails.setdefault(n, []).extend(f"[P13] {m}" for m in msgs)
         for n, msgs in prose_checks(slides).items():
@@ -3857,6 +3890,10 @@ slide JSON.
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
     left = {n: list(v) for n, v in fails.items()}
+    for tag_, check_ in (("[restated]", restated_figures), ("[exhibit]", lone_exhibits)):   # the slides as shipped:
+        for n, msgs in check_(slides).items():              # a late step (tracing, a kept version) can change them
+            if not is_fixed(n - 1):                         # after the last full check
+                left.setdefault(n, []).extend(f"{tag_} {m}" for m in msgs if f"{tag_} {m}" not in left.get(n, []))
     for n, msgs in layout_left.items():                     # what the re-layout and the look could not clear
         left.setdefault(n, []).extend(m for m in msgs if m not in left.get(n, []))
     if quality is not None:                                 # a deck with a figure that is wrong is not ready either

@@ -2846,7 +2846,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                     fv = _cellnum(v)
                     q = sum(1 for z in vals if z <= fv) / len(vals)
                     band = min(3, int(q * 4 - 1e-9))
-                    shade = [(TC.ACCENT_3, 0.65), (TC.ACCENT_3, 0.0), (TC.ACCENT_4, 0.0), (TC.TEXT_2, 0.0)][band]
+                    # one hue, light to dark: on a client's theme accent 3 and 4 can be unrelated colours (a mint,
+                    # a green and a blue in one grid read as categories, not as more and less)
+                    shade = [(TC.ACCENT_1, 0.85), (TC.ACCENT_1, 0.6), (TC.ACCENT_1, 0.0), (TC.ACCENT_1, -0.4)][band]
                     cell.fill.solid()
                     cell.fill.fore_color.theme_color = shade[0]
                     if shade[1]:
