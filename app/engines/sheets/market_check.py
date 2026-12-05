@@ -131,8 +131,9 @@ def read_file(path: str | Path) -> dict:
 def _get(url: str, timeout: float = 20) -> str:
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
+    from meshpool_harness.core import http as _mhttp   # the app's proxy and certificate handling (Windows store)
     req = urllib.request.Request(url, headers={"User-Agent": "meshpool"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with _mhttp.open(req, timeout, refuse_redirects=False) as r:
         return r.read().decode("utf-8", "replace")
 
 
