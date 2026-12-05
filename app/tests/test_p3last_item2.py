@@ -32,3 +32,20 @@ def test_p14_accepts_the_year_cagr(tmp_path):
     bad = [f for f in res["failures"] if f["rule"] == "P14" and f.get("status", "fail") == "fail"
            and "17" in f.get("message", "")]
     assert not bad, bad
+
+
+def test_p14_counts_a_figure_that_names_a_category(tmp_path):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.util import Inches
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[5])
+    sl.shapes.title.text = "Returns stay above 13% at exit multiples of 7.5x to 9.5x"
+    cd = CategoryChartData()
+    cd.categories = ["7.5x", "8.4x (entry)", "9.5x"]
+    cd.add_series("IRR", [13, 19, 25])
+    sl.shapes.add_chart(51, Inches(1), Inches(1.5), Inches(8), Inches(5), cd)
+    prs.save(str(tmp_path / "d.pptx"))
+    res = V.validate(str(tmp_path / "d.pptx"), render=False)
+    bad = [f for f in res["failures"] if f["rule"] == "P14" and f.get("status", "fail") == "fail"]
+    assert not bad, bad

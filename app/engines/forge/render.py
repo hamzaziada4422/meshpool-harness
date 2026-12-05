@@ -1480,6 +1480,8 @@ def fmt_value(v: float, unit: str = "", decimals: int | None = None) -> str:
     body = f"{abs(v):,.{d}f}"
     if u in ("$", "$/sh", "$m", "$mm", "$bn"):
         body = "$" + body + {"$m": "m", "$mm": "mm", "$bn": "bn"}.get(u, "")
+    elif re.fullmatch(r"[$€£]\s?(?:M|B|K|bn|k)", u):          # "$M" reads "$1,180M", never "1,180 $M"
+        body = u[0] + body + u[1:].strip()
     elif u in ("x", "%"):
         body += u
     elif u:
@@ -1587,7 +1589,8 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         val = fmt_value(mk["value"], unit, dec)
         shown = re.sub(r"[^\d.]", "", val).rstrip(".")
         name_ = mk["label"] or "Reference"
-        lab = name_ if shown and shown in re.sub(r"[^\d.]", "", name_) else f"{name_}: {val}"   # never "$48: $48"
+        lab = name_ if (shown and shown in re.sub(r"[^\d.]", "", name_)) or re.search(r"[$€£]\s?\d|\d\s?(?:x|%|bp|[MBK])\b", name_) \
+            else f"{name_}: {val}"     # never "$48: $48", nor "Guide $1.1B to $1.3B: $1,200M" (the label has its figure)
         tw = _need_w(lab, T["label"], True) + 0.12
         row = 0 if not placed or all(abs(mx - p_) > (tw + w_) / 2 + 0.05 for p_, w_, r_ in placed if r_ == 0) else 1
         placed.append((mx, tw, row))
@@ -2446,6 +2449,9 @@ def _thin_charts(s: dict) -> None:
             p.update({"type": "stats", "heading": head, "items": items})
 
 
+_FACT_IDS = re.compile(r"\s*[\(\[](?:facts?\s+)?F\d+[a-z]?(?:\s*(?:,|and|&|-|–)\s*F\d+[a-z]?)*[\)\]]")   # "(F16)": a working id
+
+
 _LABEL_KEYS = ("label", "action", "lead", "name", "option", "step", "risk", "heading")
 
 
@@ -3082,8 +3088,10 @@ def normalize(s: dict) -> dict:
         if k not in ("table", "chart", "prov", "notes", "footnotes"):   # sources too: a footer showed it
             s[k] = scrub(s[k])
     if isinstance(s.get("footnotes"), list):               # footnotes keep their numbering: the gap is named
-        s["footnotes"] = [tidy_prose(gap_re.sub(" not available in the sources", f)) if isinstance(f, str) else f
-                          for f in s["footnotes"]]
+        s["footnotes"] = [tidy_prose(_FACT_IDS.sub("", gap_re.sub(" not available in the sources", f)))
+                          if isinstance(f, str) else f for f in s["footnotes"]]
+    if isinstance(s.get("source"), dict) and isinstance(s["source"].get("text"), str):
+        s["source"] = dict(s["source"], text=_FACT_IDS.sub("", s["source"]["text"]).strip())
     if gaps:
         NT.qa(s, "Not available in the sources, left out of the text: " + "; ".join(g for g in gaps if g))
     if s.get("archetype") == "grid" and isinstance(s.get("parts"), list):
@@ -4775,7 +4783,8 @@ def a_executive_summary(ctx, s, sl, n):
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
-            out.append((a, d, max(_need(a, lw), _need(d, dw) if d else 0) + 0.2))
+            out.append((a, d, max(_need(a, lw, 0.94), _need(d, dw, 0.94) if d else 0) + 0.2))   # ruled rows: a
+            # line set 5% wider than measured wraps into the next row (live deck: "certainty" over row 04)
         return out
     laid = rows(size)
     while sum(h for *_, h in laid) < 0.62 * (bottom - top) and size < T["body"] + 5:   # thin rows step up the

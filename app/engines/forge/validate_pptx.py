@@ -966,6 +966,9 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                             cagr = (se["values"][-1] / se["values"][0]) ** (1 / k) - 1
                             derived.update({cagr, cagr * 100})
                     derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
+            for c in s["charts"]:                      # a figure that names a category ("7.5x" exit multiple) is on
+                for cat in c.get("categories") or []:  # the chart: its axis says it
+                    derived.update(v for _, v, _u in _numbers(str(cat), ignore))
             tol = R["agreement"]["rel_tolerance"]
             quoted = []
             for sh in s["shapes"]:

@@ -1240,6 +1240,7 @@ def _fill_targets(s, a, density) -> list[str]:
 def chart_checks(slides) -> dict[int, list[str]]:
     """Pre-render chart sanity: one measure in one unit per chart, enough points for the chart kind."""
     out: dict[int, list[str]] = {}
+    seen: dict = {}                                      # chart data -> the slide that drew it first
     for n, s in enumerate(slides, 1):
         charts = [c for c in ([s.get("chart")] + list(s.get("charts") or [])
                               + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)])
@@ -1248,7 +1249,7 @@ def chart_checks(slides) -> dict[int, list[str]]:
                  for it in p.get("items") or []] + list(s.get("metrics") or [])
         for it in tiles:
             v = str(it.get("value") if isinstance(it, dict) else it or "").strip()
-            if re.fullmatch(r"(?:FY|Q[1-4]\s*)?(?:19|20)\d\d", v):
+            if re.fullmatch(r"(?:FY|[QH][1-4]\s*)?(?:19|20)\d\d|(?:Month|Week|Day|Year)\s+\d{1,2}|[QH][1-4]", v, re.I):
                 out.setdefault(n, []).append(
                     f"big number '{v}' is a date, not a figure: a year in a stat tile reads as a quantity. Put the "
                     "amount it refers to in the tile (and the year in its label), or move the date to the text")
@@ -1256,6 +1257,13 @@ def chart_checks(slides) -> dict[int, list[str]]:
             cats = [str(x) for x in c.get("categories") or []]
             series = [se for se in c.get("series") or [] if isinstance(se, dict)]
             kind = c.get("kind", "column")
+            sig = (tuple(cats), tuple(tuple(se.get("values") or []) for se in series))
+            if len(cats) >= 3 and series:
+                if sig in seen and seen[sig] != n:
+                    out.setdefault(n, []).append(
+                        f"chart repeats the chart on slide {seen[sig]} (same categories and values): the reader sees "
+                        "the same exhibit twice. Show different evidence here, or refer to that slide in the text")
+                seen.setdefault(sig, n)
             vals = [abs(float(v)) for se in series for v in se.get("values") or [] if isinstance(v, (int, float)) and v]
             hints = {m.group(0).lower() for cat in cats for m in UNIT_HINT.finditer(cat)}
             if len(hints) > 1 or (len(series) == 1 and vals and max(vals) / max(min(vals), 1e-9) > 40 and kind != "waterfall"

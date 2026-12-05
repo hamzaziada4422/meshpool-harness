@@ -415,3 +415,15 @@ def test_a_conflict_across_years_or_against_a_chart_value_is_not_a_tie_failure()
     assert _conflict_msgs(c("Fee gap", ["trails peers (no figure)", "3bp below"]), 12) == {}
     assert _conflict_msgs(c("Price guide", ["$1.2B to $1.4B", "$1.1B to $1.3B"]), 12)
     assert _conflict_msgs(c("2025 revenue", ["$228M", "$230M (2025)"]), 12)
+
+
+def test_clarity_leaves_labels_alone():
+    from engines.forge import clarity as C
+    s = {"archetype": "benchmark", "title": "At 8.4x we pay below the 8.6x peer median",
+         "subtitle": "Revenue, $M, 2021 to 2025", "benchmark": {"panels": [{"title": "EV / EBITDA (x)"}]},
+         "_viz": {"label": "benchmark"}, "alternatives": [{"label": "Line chart"}],
+         "bullets": [{"text": "The entry multiple is below the peer median"}]}
+    texts = [t for _, _, t in C.lines([s])]
+    assert texts == ["At 8.4x we pay below the 8.6x peer median", "The entry multiple is below the peer median"]
+    assert C.acceptable("Revenue, $M, 2021 to 2025", "Revenue, $M, 2021 to 2025 is shown") == \
+        "a label was turned into a sentence"

@@ -624,9 +624,20 @@ def test_a_range_in_two_units_is_written_in_one():
 
 def test_a_year_as_a_big_number_is_sent_back():
     s = {"archetype": "grid", "title": "t", "parts": [{"type": "stats", "items": [
-        {"value": "$41M", "label": "EBITDA cut"}, {"value": "2027", "label": "Two renewals fall due"}]}]}
+        {"value": "$41M", "label": "EBITDA cut"}, {"value": "2027", "label": "Two renewals fall due"},
+        {"value": "Month 6", "label": "Signing"}]}]}
     msgs = chart_checks([s])[1]
     assert any("'2027' is a date" in m for m in msgs) and not any("$41M" in m for m in msgs)
+    assert any("'Month 6' is a date" in m for m in msgs)
+
+
+def test_working_fact_ids_never_reach_a_footnote_or_source():
+    from engines.forge.render import normalize
+    s = normalize({"archetype": "grid", "title": "t", "parts": [],
+                   "footnotes": ["Five largest institutional clients are 38% of MAM revenue (F16)."],
+                   "source": {"text": "Board pack [F3, F7]"}})
+    assert s["footnotes"] == ["Five largest institutional clients are 38% of MAM revenue."]
+    assert s["source"]["text"] == "Board pack"
 
 
 def test_a_short_label_loses_its_full_stop_and_a_heat_grid_stays_a_table():
@@ -637,3 +648,11 @@ def test_a_short_label_loses_its_full_stop_and_a_heat_grid_stays_a_table():
     t = {"columns": ["Exit", "IRR at 5.0x", "IRR at 6.0x"], "rows": [["7.5x", "15%", "11%"], ["9.5x", "25%", "21%"]]}
     assert _table_as_chart(t) is not None
     assert _table_as_chart(dict(t, heat_grid={"center": "19%"})) is None
+
+
+def test_the_same_chart_twice_in_a_deck_is_sent_back():
+    rev = {"kind": "column", "categories": ["2021", "2022", "2023"], "series": [{"name": "Revenue", "values": [1, 2, 3]}]}
+    a = {"archetype": "chart_takeaway", "title": "t", "chart": rev}
+    b = {"archetype": "grid", "title": "u", "parts": [{"type": "chart", "chart": dict(rev)}]}
+    out = chart_checks([a, b])
+    assert 1 not in out and any("repeats the chart on slide 1" in m for m in out[2])
