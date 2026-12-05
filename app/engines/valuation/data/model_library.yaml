@@ -24,7 +24,7 @@ types:
   bank:
     name: Bank (dividend discount and residual income)
     keywords: [bank, "financial svcs", microfinance, "consumer finance"]
-    builds: false
+    builds: true
     cash_flow: dividends allowed by capital rules
     rate: cost of equity, often stepping down over phases
     terminal: P/TBV on terminal ROTCE, or Gordon growth
@@ -35,7 +35,7 @@ types:
   insurance:
     name: Insurance (excess return, dividend discount)
     keywords: [insurance, insurer, reinsurance, takaful]
-    builds: false
+    builds: true
     cash_flow: dividends, or excess returns on equity
     rate: cost of equity
     terminal: book value plus the present value of excess returns

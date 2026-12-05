@@ -16,7 +16,8 @@ from .records import Confidence, Figure, SourceRef
 
 LINE_KEYS = ("revenue", "cogs", "gross_profit", "operating_income", "interest_expense", "pretax_income", "income_tax",
              "net_income", "shares", "cash", "receivables", "inventory", "payables", "ppe", "total_assets",
-             "short_debt", "long_debt", "lease_liab", "total_equity", "da", "capex", "cfo")
+             "short_debt", "long_debt", "lease_liab", "total_equity", "da", "capex", "cfo", "dividends", "nci",
+             "total_liabilities")
 
 
 @dataclass

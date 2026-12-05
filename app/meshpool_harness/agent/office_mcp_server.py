@@ -799,7 +799,9 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     review = [f["message"] for v in (a.get("assumptions") or {}).values() for f in v.get("flags") or []
               if f.get("severity") in ("review", "block")] + [f["message"] for f in a.get("flags") or []
                                                               if f.get("severity") in ("review", "block")]
-    out = (f"Saved the DCF workbook: {res['path']}."
+    out = ((f"Saved the valuation workbook: {res['path']}. As a bank or insurer it is valued on equity (book value plus "
+            "returns above the cost of equity), not on free cash flow." if res.get("model") == "excess_return" else
+            f"Saved the DCF workbook: {res['path']}.")
            + (f" The statements were downloaded from {statements_url.split(' ')[0]} (saved as {p.name})."
               + (" " + statements_url.split(" ", 1)[1] if " " in statements_url else "") if statements_url else "")
            + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "

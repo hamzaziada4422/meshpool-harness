@@ -185,8 +185,8 @@ class DamodaranSnapshot:
         em = d["em_industries"]
         name, row = industry_row(p.get("industry") or req.company.industry)
         page = f"Emerging Markets, {name}"
-        field = {"beta_unlevered": "bu_cash", "debt_weight": "dv", "industry_margin": "ebitda_margin",
-                 "exit_multiple": "ev_ebitda"}.get(key, p.get("field"))
+        field = p.get("field") or {"beta_unlevered": "bu_cash", "debt_weight": "dv", "industry_margin": "ebitda_margin",
+                                   "exit_multiple": "ev_ebitda"}.get(key)
         want = {"damodaran_betas": ("bu_cash", "bu", "beta", "de", "firms"), "damodaran_wacc": ("dv", "kd"),
                 "damodaran_margins": ("ebitda_margin", "op_margin"),
                 "damodaran_capex": ("capex_da", "net_capex_sales", "sales_to_capital"), "damodaran_wc": ("nwc_sales",),

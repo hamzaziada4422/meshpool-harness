@@ -39,6 +39,11 @@ def _wacc(a: AssumptionSet) -> float | None:
     if any(a.get(k) is None or a[k].status == Status.MISSING for k in need):
         if a.get("wacc") is not None and a["wacc"].status != Status.MISSING:
             return a["wacc"].at(0)
+        eq = ("risk_free", "equity_risk_premium", "beta_levered")     # a bank or insurer: the cost of equity
+        if all(a.get(k) is not None and a[k].status != Status.MISSING for k in eq):
+            crp = a.get("country_risk_premium")
+            return (a["risk_free"].at(0) + a["beta_levered"].at(0) * a["equity_risk_premium"].at(0)
+                    + (crp.at(0) if crp is not None and crp.status != Status.MISSING else 0.0))
         return None
     rf, erp, bu, kd, dw, t = (a[k].at(0) for k in need)
     if dw >= 1:

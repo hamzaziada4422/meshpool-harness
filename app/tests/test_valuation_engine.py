@@ -164,14 +164,19 @@ def test_inputs_tab_has_no_placeholder_where_research_found_a_value(tmp_path):
     ws = load_workbook(res["path"])["Inputs"]
     text = " ".join(str(c.value) for r in ws.iter_rows() for c in r if c.value)
     found = [k for k, v in res["assumptions"]["assumptions"].items() if v["status"] != "missing"]
-    assert len(found) == len(V.ASSUMPTION_KEYS)
+    assert len(found) == len(V.engine.PATH_KEYS["fcff"])
     assert "Placeholder" not in text
 
 
 # ---------------------------------------------------------------------------------------------- test 5, routing
-def test_a_bank_is_refused_not_valued_as_a_company(tmp_path):
-    with pytest.raises(ValueError, match="excess equity return"):
-        SN.build_dcf(_egp(), tmp_path / "bank.xlsx", market={"country": "Egypt", "industry": "Banks (Regional)"})
+def test_a_bank_is_valued_on_excess_returns_not_as_a_company(tmp_path):
+    res = SN.build_dcf(_egp(), tmp_path / "bank.xlsx", market={"country": "Egypt", "industry": "Banks (Regional)"})
+    assert res["model"] == "excess_return"
+    keys = set(res["assumptions"]["assumptions"])
+    assert {"return_on_equity", "payout_ratio", "beta_levered"} <= keys
+    assert not keys & {"ebitda_margin", "capex_pct_revenue", "debt_weight", "cost_of_debt", "beta_unlevered"}
+    chk = res["assumptions"]["checks"]["excess_return_vs_ddm"]
+    assert chk["gap"] < 1e-6 * abs(chk["ddm"])
 
 
 class _Fin:

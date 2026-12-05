@@ -668,15 +668,26 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             if k not in (assumptions or {}):
                 A[k], srcs[k] = round(v, 4), why
     # researched assumptions (engines/valuation): every value with its source, date and reason; the user's own inputs
-    # still win. Banks and insurers are refused here: an FCFF DCF would be a confident wrong number for them.
+    # still win. Banks and insurers go to the excess return model (financial.py): an FCFF DCF would be wrong for them.
     from engines.valuation import research_assumptions, to_dcf_inputs
     from engines.valuation.workbook import write_research_tab
     aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
                                 ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
                                 statements_url=statements_url,
                                 given={k: v for k, v in (assumptions or {}).items() if k != "risk_free"})
-    if aset.route.get("path") == "financial":
-        raise ValueError(aset.route["why"])
+    if aset.route.get("path") == "financial":            # banks and insurers: equity valued by excess returns
+        from engines.sheets import financial as FN
+        aset._brief = brief or ""
+        if _review_on():
+            from engines.valuation import review as RV
+            bv0 = ((fin.value("total_equity", fin.years[-1]) or 0) - (fin.value("nci", fin.years[-1]) or 0)) * fin.scale / 1e6
+
+            def _pv(a):
+                pp = FN.params_from(a, bv0)
+                v = FN.value(pp) if pp is not None and pp.ke > pp.g else None
+                return {k: x for k, x in (v or {}).items() if k != "rows"}
+            RV.review_loop(aset, _pv, _review_client(), yardsticks=getattr(aset, "_yardsticks", None))
+        return FN.build(fin, out_path, aset, company=company, market=mkt[0], assumptions=assumptions)
     if "placeholder" in (mkt[2] or ""):                    # the market check's yardsticks: the real US rate, dated
         from engines.valuation.engine import reference_us_rate
         us = reference_us_rate()

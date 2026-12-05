@@ -150,3 +150,48 @@ def test_a_floating_currency_still_falls_back_to_the_inflation_differential():
     a = V.research_assumptions(_fin("NGN"), company="X", country="Nigeria", industry="Retail (General)",
                                fetchers=F.default_fetchers(live=False), today=TODAY)
     assert a["risk_free"].method == "inflation_differential"
+
+
+# ---------------------------------------------------------------------------------------------- banks and insurers
+def test_excess_return_and_dividend_discount_agree_by_clean_surplus():
+    from engines.sheets import financial as FN
+    p = FN.Params(bv0=1000.0, ke=0.2, roe=[0.25, 0.24, 0.23, 0.22, 0.21], payout=[0.4, 0.45, 0.5, 0.55, 0.6], g=0.08)
+    v = FN.value(p)
+    assert v["equity_value_m"] == pytest.approx(v["ddm_value_m"], rel=1e-12)
+    assert v["equity_value_m"] > 1000.0                                # ROE above ke: worth more than book
+    q = FN.value(FN.Params(bv0=1000.0, ke=0.2, roe=[0.15] * 5, payout=[0.5] * 5, g=0.08))
+    assert q["equity_value_m"] < 1000.0                                # ROE below ke: worth less than book
+    flat = FN.value(FN.Params(bv0=1000.0, ke=0.2, roe=[0.2] * 5, payout=[0.6] * 5, g=0.08))
+    assert flat["equity_value_m"] == pytest.approx(1000.0)              # ROE equal to ke: worth exactly book
+
+
+def test_bank_research_fades_roe_toward_the_cost_of_equity_and_sets_a_sustainable_payout():
+    a = V.research_assumptions(_fin("EGP"), company="B", country="Egypt", industry="Banks (Regional)",
+                               fetchers=F.default_fetchers(live=False), today=TODAY)
+    assert a.route["path"] == "financial"
+    roe, po, g = a["return_on_equity"], a["payout_ratio"], a["terminal_growth"].value
+    ke = roe._cost_of_equity
+    r0, rs = roe.value[0], roe.value[-1]
+    assert abs(rs - ke) <= abs(r0 - ke) + 1e-12 and abs(rs - ke) <= 0.03 + 1e-12
+    assert po.value[-1] == pytest.approx(1 - g / rs, abs=1e-6)
+    assert a["beta_levered"].method == "industry_levered"
+    assert "ebitda_margin" not in a.assumptions
+
+
+def test_bank_workbook_recalculates_to_the_python_value(tmp_path):
+    from engines.sheets import qa, scanned as SN
+    res = SN.build_dcf(_fin("EGP"), tmp_path / "bank.xlsx",
+                       market={"country": "Egypt", "industry": "Banks (Regional)", "market_price": 30.0})
+    try:
+        wb = qa.recalc_values(res["path"])
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ == "Unavailable":
+            pytest.skip("LibreOffice is not installed")
+        raise
+
+    def nv(n):
+        sh, ref = wb.defined_names[n].attr_text.split("!")
+        return wb[sh.strip("'")][ref.replace("$", "")].value
+    assert nv("equity_value") == pytest.approx(res["value"]["equity_value_m"], rel=1e-9)
+    assert nv("ddm_value") == pytest.approx(nv("equity_value"), rel=1e-9)
+    assert wb["Checks"]["F3"].value == "OK"

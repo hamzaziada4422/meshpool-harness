@@ -150,7 +150,7 @@ class _Fetch:
 
 def test_engine_offline_returns_missing_never_placeholders():
     s = ResearchEngine(today=TODAY, derivers={}).research(CO)
-    assert set(s.assumptions) == set(E.ASSUMPTION_KEYS)
+    assert set(s.assumptions) == set(E.PATH_KEYS["fcff"])          # a company valued on its operating cash flow
     assert all(a.status == Status.MISSING for a in s.assumptions.values())
     assert s.values() == {} and to_dcf_inputs(s) == {}
     assert {f.code for f in s.all_flags()} == {"not_researched"}

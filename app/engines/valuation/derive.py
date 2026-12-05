@@ -120,8 +120,9 @@ def _route(ctx: Context) -> dict:
     if any(w in ind for w in FINANCIAL_WORDS):
         return {"path": "financial", "flags": [],
                 "why": (f"{ctx.company.industry} is a financial firm: debt is raw material, not financing, so free cash "
-                        "flow to the firm is not meaningful. It needs an excess equity return or dividend model "
-                        "(Damodaran), which meshpool does not build yet.")}
+                        "flow to the firm is not meaningful. It is valued on equity: book value plus the present value "
+                        "of returns on equity above the cost of equity (Damodaran's excess return model), with the "
+                        "dividend discount value as the cross-check.")}
     st = ctx.statements
     if st is None or not st.years:
         return out
@@ -543,3 +544,124 @@ def exit_multiple(ctx: Context):
     return _A("exit_multiple", round(v, 4), "x", "industry_ev_ebitda",
               f"EV / EBITDA of Emerging Markets firms in the industry ({figs[0].note}): a cross-check on the Gordon "
               "terminal value, not the valuation itself.", figs[:1], low=round(v * 0.75, 2), high=round(v * 1.25, 2))
+
+
+# ---------------------------------------------------------------------------------------------- banks and insurers
+ROE_PERSISTENCE = 0.5     # share of today's gap between ROE and the cost of equity still there in the stable state:
+                          # competition and regulation erode excess returns, a franchise keeps some (Damodaran)
+ROE_BAND = 0.03           # the stable ROE stays within this of the cost of equity
+
+
+@register("beta_levered")
+def beta_levered(ctx: Context):
+    figs = ctx.fetch("beta_unlevered", industry=ctx.company.industry, field="beta")
+    if not figs:
+        return None
+    name, row = industry_row(ctx.company.industry)
+    b = figs[0].value
+    reason = (f"Damodaran's Emerging Markets levered beta for {name} ({b:.2f}, {int(row.get('firms') or 0)} firms), "
+              "used as is: a bank's or insurer's leverage is set by regulators and is part of its operations, so the "
+              "industry's levered beta already carries it.")
+    ev = list(figs[:1])
+    if (row.get("firms") or 0) < THIN_INDUSTRY:
+        b2 = 0.67 * b + 0.33
+        ev.append(_derived(b2, "ratio", f"0.67 x {b:.2f} + 0.33 (shrunk toward 1: few firms)", figs[:1]))
+        reason += f" The industry has few firms, so the beta is shrunk toward 1 ({b2:.2f})."
+        b = b2
+    a = _A("beta_levered", round(b, 4), "ratio", "industry_levered", reason, ev)
+    if not name.lower().startswith((ctx.company.industry or "").lower()[:4]):
+        a.flag("industry_match", Severity.INFO, f"The industry was matched to Damodaran's '{name}'; check the match.")
+    return a
+
+
+def cost_of_equity(ctx: Context):
+    """(cost of equity, the figure that shows how) from the rate assumptions already set, or (None, None)."""
+    rf, erp, crp, b = (_done(ctx, k) for k in ("risk_free", "equity_risk_premium", "country_risk_premium",
+                                                "beta_levered"))
+    if rf is None or erp is None or b is None:
+        return None, None
+    c = crp.at(0) if crp is not None else 0.0
+    ke = rf.at(0) + b.at(0) * erp.at(0) + c
+    ev = [x.evidence[0] for x in (rf, erp, b) + ((crp,) if crp is not None else ()) if x.evidence]
+    return ke, _derived(ke, "pct", f"{_pc(rf.at(0))} + {b.at(0):.2f} x {_pc(erp.at(0))} + {_pc(c)} country premium",
+                        ev)
+
+
+def _book_equity(ctx: Context, y):
+    e = _v(ctx, "total_equity", y)
+    return None if e is None else e - (_v(ctx, "nci", y) or 0.0)
+
+
+@register("return_on_equity")
+def return_on_equity(ctx: Context):
+    st = ctx.statements
+    if st is None or len(st.years) < 1:
+        return None
+    hist = []
+    for i, y in enumerate(st.years):
+        ni, e1 = _v(ctx, "net_income", y), _book_equity(ctx, y)
+        e0 = _book_equity(ctx, st.years[i - 1]) if i else None
+        base = (e0 + e1) / 2 if e0 and e1 else e1
+        if ni is None or not base or base <= 0:
+            continue
+        hist.append(Figure(value=round(ni / base, 6), unit="pct",
+                           source=SourceRef("statements", title=st.source, url=st.url, as_of=f"{y}-12-31", tier=1),
+                           confidence=Confidence.LOW if (("net_income", y) in st.unsure or ("total_equity", y) in st.unsure)
+                           else Confidence.HIGH,
+                           note=f"FY{y} net income / {'average ' if e0 else ''}book equity excluding minorities"))
+    ke, kef = cost_of_equity(ctx)
+    if not hist or ke is None:
+        return None
+    rec = _recent(hist)
+    r0 = rec[-1].value if len(rec) == 1 else statistics.median([f.value for f in rec])
+    rs = min(max(ke + ROE_PERSISTENCE * (r0 - ke), ke - ROE_BAND), ke + ROE_BAND)
+    n = ctx.years
+    stable = _derived(rs, "pct", f"{_pc(ke)} cost of equity + {ROE_PERSISTENCE:g} x ({_pc(r0)} - {_pc(ke)}), "
+                                 f"within {_pc(ROE_BAND)} of the cost of equity", [kef] + rec)
+    a = _A("return_on_equity", _ramp(r0, rs, n), "pct", "fade_to_cost_of_equity",
+           f"Return on equity starts at the recent level ({_pc(r0)}, the median of the last {len(rec)} years) and "
+           f"moves to {_pc(rs)} by year {n}: half of today's gap to the cost of equity ({_pc(ke)}) persists, because "
+           "competition and capital rules erode excess returns while a deposit franchise or underwriting edge keeps "
+           "some. A stable ROE far from the cost of equity would need an argued moat.", rec + [kef, stable],
+           low=min(r0, ke), high=max(r0, ke))
+    a._cost_of_equity = ke
+    a._stable = rs
+    if r0 < ke:
+        a.flag("roe_below_ke", Severity.INFO, f"The bank earns {_pc(r0)} against a {_pc(ke)} cost of equity today, so it "
+                                              "is worth less than book until returns improve.")
+    return a
+
+
+@register("payout_ratio")
+def payout_ratio(ctx: Context):
+    roe, g = _done(ctx, "return_on_equity"), _done(ctx, "terminal_growth")
+    if roe is None or g is None:
+        return None
+    rs, gt = roe.path[-1], g.at(0)
+    if rs <= gt:
+        return None
+    stable = 1 - gt / rs
+    st = ctx.statements
+    hist = []
+    for y in st.years:
+        ni, dv = _v(ctx, "net_income", y), _v(ctx, "dividends", y)
+        if ni and ni > 0 and dv is not None:
+            hist.append(Figure(value=round(min(1.0, abs(dv) / ni), 6), unit="pct",
+                               source=SourceRef("statements", title=st.source, url=st.url, as_of=f"{y}-12-31", tier=1),
+                               confidence=Confidence.HIGH, note=f"FY{y} dividends paid / net income"))
+    sf = _derived(stable, "pct", f"1 - {_pc(gt)} terminal growth / {_pc(rs)} stable ROE", [g.evidence[0], roe.evidence[-1]]
+                  if g.evidence and roe.evidence else [])
+    n = ctx.years
+    if hist:
+        p0 = statistics.median([f.value for f in _recent(hist)])
+        a = _A("payout_ratio", _ramp(p0, stable, n), "pct", "history_to_sustainable",
+               f"The payout starts at the recent level ({_pc(p0)}) and moves to {_pc(stable)} by year {n}: in the "
+               f"stable state a bank must retain enough to grow its book at terminal growth ({_pc(gt)}) on its stable "
+               f"ROE ({_pc(rs)}), and pays out the rest.", _recent(hist) + [sf])
+    else:
+        a = _A("payout_ratio", [round(stable, 6)] * n, "pct", "sustainable",
+               f"No dividends were read, so the payout is the sustainable level throughout ({_pc(stable)}: what is "
+               f"left after retaining enough to grow at {_pc(gt)} on a {_pc(rs)} ROE).", [sf])
+        a.flag("payout_not_read", Severity.REVIEW, "Dividends paid were not read from the cash flow statement; check the "
+                                                   "payout against the bank's policy and capital plan.")
+    return a

@@ -33,12 +33,17 @@ ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate 
     "equity_risk_premium": ("pct", ("equity_risk_premium",), "mature market equity risk premium"),
     "country_risk_premium": ("pct", ("country_risk_premium", "sovereign_rating"), "added to the cost of equity"),
     "beta_unlevered": ("ratio", ("beta_unlevered",), "industry unlevered beta, relevered in the DCF"),
+    "beta_levered": ("ratio", ("beta_unlevered",), "industry levered beta, used as is for banks and insurers"),
     "cost_of_debt": ("pct", ("cost_of_debt", "risk_free_local", "historical_financials"), "pre-tax marginal cost of debt"),
     "debt_weight": ("pct", ("debt_weight",), "target D / (D + E) at market values"),
     "tax_rate": ("pct", ("tax_rate_statutory", "historical_financials"),
                  "tax on operating profit; the statutory (marginal) rate"),
     "terminal_growth": ("pct", ("real_gdp_growth", "inflation", "risk_free_local"),
                         "perpetual growth; at most nominal GDP growth and the risk-free rate"),
+    "return_on_equity": ("pct", ("historical_financials",),
+                         "return on book equity by forecast year, moving toward a sustainable level"),
+    "payout_ratio": ("pct", ("historical_financials",),
+                     "dividends / net income by forecast year; the stable payout funds terminal growth"),
     "revenue_growth": ("pct", ("historical_financials", "guidance", "consensus", "real_gdp_growth", "inflation"),
                        "revenue growth by forecast year, fading to terminal growth"),
     "ebitda_margin": ("pct", ("historical_financials", "industry_margin", "consensus"),
@@ -50,6 +55,13 @@ ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate 
                         "trade working capital as a level % of revenue; the cash flow is the change in the level"),
     "exit_multiple": ("x", ("exit_multiple",), "EV / EBITDA cross-check on the terminal value"),
 }
+
+# Which keys each valuation path needs. A bank or insurer is valued on equity (excess return): no capital structure,
+# margins or reinvestment rates; a company valued on its operating cash flow needs no ROE or payout path.
+FINANCIAL_KEYS = ("risk_free", "equity_risk_premium", "country_risk_premium", "beta_levered", "tax_rate",
+                  "terminal_growth", "return_on_equity", "payout_ratio")
+PATH_KEYS = {"financial": FINANCIAL_KEYS,
+             "fcff": tuple(k for k in ASSUMPTION_KEYS if k not in ("beta_levered", "return_on_equity", "payout_ratio"))}
 
 # The names scanned.build_dcf (INPUT_ASSUMPTIONS) and builder.dcf_block use for the scalar inputs.
 DCF_NAMES = {"equity_risk_premium": "equity_risk_premium", "beta_unlevered": "beta_unlevered",
@@ -176,7 +188,10 @@ class ResearchEngine:
             aset.route = ctx.route = self.router(ctx) or {}
             for code, msg in aset.route.get("flags") or []:
                 aset.flags.append(Flag(code, Severity.REVIEW, msg))
+        needed = PATH_KEYS.get((aset.route or {}).get("path", "fcff"), PATH_KEYS["fcff"])
         for key, (unit, _, meaning) in ASSUMPTION_KEYS.items():
+            if key not in needed and key not in overrides:
+                continue                            # not part of this valuation path
             if key in overrides:
                 ctx.done[key] = aset.add(Assumption(key, overrides[key], unit=unit, method="user",
                                                     reason="Given by the user.", status=Status.USER))
