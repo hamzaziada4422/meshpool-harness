@@ -231,7 +231,8 @@ def test_exec_command_runs_in_workdir_with_scratch_tmpdir_and_the_users_python(t
     # Git Bash mounts the Windows temp folder as /tmp, so it may print the same folder as /tmp/meshpool-scratch-x
     shown = {f"T={_sh(scratch)}", "T=/tmp/" + Path(scratch).name} if os.name == "nt" else {f"T={_sh(scratch)}"}
     assert lines[1] in shown and "meshpool-scratch-" in scratch
-    assert lines[2] == "P=" + _sh(tmp_path / "mine")                        # Meshpool's app folder is not on it
+    # Meshpool's app folder is not on it. Windows: the value stays a Windows path, which is what the Windows Python reads
+    assert lines[2] == "P=" + (str(tmp_path / "mine") if os.name == "nt" else _sh(tmp_path / "mine"))
     with pytest.raises(T.ToolError, match="workdir not found"):
         a.ws.exec_command("true", workdir="nope")
     done = a.ws.exec_command("sleep 2; echo finished", yield_time_ms=1000)   # a short yield is not a time limit

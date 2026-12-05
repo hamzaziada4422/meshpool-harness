@@ -233,6 +233,8 @@ def _same(x, y) -> bool:
     if not (_hashed(x) and _hashed(y)):
         return False
     mx, my = _mode(x), _mode(y)
+    if os.name == "nt" and mx is not None and my is not None:
+        mx, my = mx & 0o200, my & 0o200              # Windows keeps only "read-only": 644 and 666 are the same file
     return _hashed(x) == _hashed(y) and (mx is None or my is None or mx == my)
 
 

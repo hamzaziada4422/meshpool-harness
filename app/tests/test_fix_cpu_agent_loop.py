@@ -309,7 +309,7 @@ def test_skills_list_is_kept_and_sees_changes(tmp_path, monkeypatch):
     assert next(s for s in SK.load_all() if s["id"] == "my-skill")["description"] == "second, longer words"
     (root / "my-skill" / "scripts").mkdir()
     (root / "my-skill" / "scripts" / "run.py").write_text("print(1)\n", encoding="utf-8")
-    assert next(s for s in SK.load_all() if s["id"] == "my-skill")["files"] == [os.path.join("scripts", "run.py")]
+    assert next(s for s in SK.load_all() if s["id"] == "my-skill")["files"] == ["scripts/run.py"]     # always with /, as the model reads it
     _age(tmp_path / "home", tmp_path / "home")
     SK.load_all()
     (root / "my-skill" / "scripts" / "more.py").write_text("print(2)\n", encoding="utf-8")   # deeper folder
