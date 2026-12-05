@@ -184,7 +184,7 @@ def test_plain_merge_that_fails_part_way_changes_nothing(plain, monkeypatch):
     n = {"k": 0}
 
     def full(*a, **kw):
-        if WT._norm(kw.get("dir") or "").startswith(WT._norm(plain)):
+        if WT._norm(str(kw.get("dir") or "").removeprefix("\\\\?\\")).startswith(WT._norm(plain)):  # the app's long-path spelling
             n["k"] += 1
             if n["k"] == 2:
                 raise OSError(28, "No space left on device")
