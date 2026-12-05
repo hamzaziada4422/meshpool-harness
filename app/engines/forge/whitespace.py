@@ -105,3 +105,356 @@ def strip_ends(page, width_in: float, height_in: float, top_in: float, bottom_in
         rows = np.where((img[y0:y1, a:b] < light).any(axis=1))[0]
         out.append(1.0 if not len(rows) else max(0.0, (y1 - y0 - 1 - rows.max()) / max(1, y1 - y0)))
     return out
+
+
+# ====================================================================== quality gate (Q1)
+# Deterministic detectors on the built slide, read from the pptx geometry (no render needed, so they are fast and run on
+# every draw). They catch what P20 (largest empty block on the render) does not: the bank deck's slide 4 ("38 bp 2021",
+# "36 bp 2025" on a blank page) and slide 7 (three bullet columns under small icons). Each detector returns a problem
+# {"code", "message", "fix"}; quality() returns one record per slide: {"n", "ok", "problems": [...], "metrics": {...}}.
+#
+#   dead_space       share of the body that is empty, or an empty band wider than a third of the body
+#   thin_evidence    the whole content is one or two numbers, one comparison of two values, or a sham chart
+#   words_only       blocks of bullets with no container, chart, table, tiles or diagram
+#   unframed         three or more text blocks floating with no panel or header band
+#
+# Thresholds live in rules.yaml under quality.gate (defaults below).
+import math
+import re
+
+GATE_DEFAULTS = {
+    "body_top_in": 1.45, "foot_in": 7.02, "side_in": 0.6, "cell_in": 0.1, "pad_in": 0.12,
+    "max_empty_share": 0.5,          # all empty cells of the body (text and exhibits dilated by pad_in)
+    "max_empty_block": 0.32,         # largest empty rectangle, as a share of the body
+    "max_band": 1 / 3,               # an empty band (full height or full width of the body) wider than this
+    "thin_numbers": 2, "thin_words": 60, "thin_numbers_short": 3, "thin_words_short": 25,
+    "sham_points": 2,                # a chart with this many data points or fewer
+    "words_only_blocks": 2, "words_only_min_words": 12, "words_only_framed": 0.25,
+    "unframed_blocks": 3, "unframed_min_words": 6, "unframed_framed": 0.4,
+    "exempt": ["cover", "section_divider", "appendix_divider", "agenda", "end", "closing", "next_steps"],
+}
+_CHROME = re.compile(r"^(Title|TitleRule|Source|SourceRule|Firm|Footnotes|ov_SectionNo|ov_Section|Footer|Logo|"
+                     r"role_subtitle_Subtitle|Subtitle|Tracker|ov_Tracker|Stamp|ov_Stamp|SlideNo|Date)", re.I)
+_YEAR = re.compile(r"^(19|20)\d\d$")
+_NUM = re.compile(r"(?<![\w.])[-+]?[$£€]?\d[\d,]*(?:\.\d+)?")
+_FLOW = ("chevron", "rightarrow", "homeplate", "pentagon", "leftarrow", "uparrow", "downarrow", "curvedright")
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def gate_settings(rules: dict | None = None) -> dict:
+    cfg = dict(GATE_DEFAULTS)
+    q = ((rules or {}).get("quality") or {}).get("gate") if isinstance(rules, dict) else None
+    if isinstance(q, dict):
+        cfg.update(q)
+    return cfg
+
+
+def _emu(v) -> float:
+    return (v or 0) / 914400.0
+
+
+def _flatten(shapes):
+    for sh in shapes:
+        if sh.shape_type == 6:                       # group
+            yield from _flatten(sh.shapes)
+        else:
+            yield sh
+
+
+def _sppr(sh):
+    return getattr(sh._element, "spPr", None)
+
+
+def _visible_fill(sh) -> bool:
+    sp = _sppr(sh)
+    return sp is not None and any(sp.find(_A + k) is not None for k in ("solidFill", "gradFill", "pattFill"))
+
+
+def _visible_line(sh) -> bool:
+    sp = _sppr(sh)
+    ln = sp.find(_A + "ln") if sp is not None else None
+    return ln is not None and ln.find(_A + "noFill") is None and ln.find(_A + "solidFill") is not None
+
+
+def _prst(sh) -> str:
+    sp = _sppr(sh)
+    g = sp.find(_A + "prstGeom") if sp is not None else None
+    return (g.get("prst") or "").lower() if g is not None else ""
+
+
+_FONT: dict = {}
+
+
+def _font():
+    if "f" not in _FONT:
+        try:
+            from engines.forge.common import font_file
+            _FONT["f"] = font_file("Arial", False, False, (("Arial", "Liberation Sans"),))[0]
+        except Exception:  # noqa: BLE001
+            _FONT["f"] = None
+    return _FONT["f"]
+
+
+def _width(text: str, pt: float) -> float:
+    try:
+        from engines.forge.common import text_width_in
+        return text_width_in(text, pt, _font())
+    except Exception:  # noqa: BLE001
+        return len(text) * pt * 0.52 / 72
+
+
+def _text_ink(sh):
+    """(x, y, w, h) in inches of the text of a shape as it is drawn: wrapped lines at the run size, aligned in the box."""
+    tf = sh.text_frame
+    if not tf.text.strip():
+        return None
+    bx, by, bw, bh = _emu(sh.left), _emu(sh.top), _emu(sh.width), _emu(sh.height)
+    ml = _emu(tf.margin_left if tf.margin_left is not None else 91440)
+    mr = _emu(tf.margin_right if tf.margin_right is not None else 91440)
+    mt = _emu(tf.margin_top if tf.margin_top is not None else 45720)
+    mb = _emu(tf.margin_bottom if tf.margin_bottom is not None else 45720)
+    inner = max(0.2, bw - ml - mr)
+    wrap = tf.word_wrap is not False
+    h = 0.0
+    wmax = 0.0
+    for p in tf.paragraphs:
+        txt = "".join(r.text for r in p.runs) or p.text
+        sizes = [r.font.size.pt for r in p.runs if r.font.size] or ([p.font.size.pt] if p.font.size else [])
+        pt = max(sizes) if sizes else 14.0
+        if not txt.strip():
+            h += pt * 1.2 / 72
+            continue
+        lines, cur, wline = 1, "", 0.0
+        for word in txt.split():
+            trial = f"{cur} {word}".strip()
+            w = _width(trial, pt)
+            if wrap and cur and w > inner * 0.97:
+                lines += 1
+                wmax = max(wmax, wline)
+                cur, wline = word, _width(word, pt)
+            else:
+                cur, wline = trial, w
+        wmax = max(wmax, wline)
+        h += lines * pt * 1.2 / 72
+    w = min(inner, wmax) if wrap else wmax
+    h = h + mt + mb
+    if bh:
+        h = min(h, bh)
+    anchor = tf._txBody.bodyPr.get("anchor") or "t"
+    y = by if anchor == "t" else (by + (bh - h) / 2 if anchor == "ctr" else by + bh - h)
+    algn = next((p.alignment for p in tf.paragraphs if p.text.strip()), None)
+    a = str(algn or "")
+    x = bx + ml
+    if "CENTER" in a:
+        x = bx + (bw - w) / 2
+    elif "RIGHT" in a:
+        x = bx + bw - mr - w
+    return (x, y, w, h)
+
+
+def _inside(inner, outer, tol=0.05) -> bool:
+    cx, cy = inner[0] + inner[2] / 2, inner[1] + inner[3] / 2
+    return outer[0] - tol <= cx <= outer[0] + outer[2] + tol and outer[1] - tol <= cy <= outer[1] + outer[3] + tol
+
+
+def slide_items(slide, cfg: dict, slide_w: float = 13.333) -> dict:
+    """The body of one slide, sorted into what it holds: text blocks, containers (panels, tiles, header bands), charts,
+    tables, pictures, flow shapes (chevrons, arrows) and decoration (icons). Chrome (title, source, footnotes, page
+    number, section tag) and anything outside the body band are left out."""
+    top, foot = cfg["body_top_in"], cfg["foot_in"]
+    names = {sh.name: _emu(sh.top) for sh in slide.shapes}
+    for k in ("Footnotes", "SourceRule", "Source"):
+        if k in names and 5.0 < names[k] < foot:
+            foot = min(foot, names[k] - 0.02)
+    body = (cfg["side_in"], top, slide_w - 2 * cfg["side_in"], max(0.5, foot - top))
+    out = {"text": [], "containers": [], "charts": [], "tables": [], "pictures": [], "flow": [], "icons": [],
+           "body": body, "foot": foot}
+    for sh in _flatten(slide.shapes):
+        if _CHROME.match(sh.name or "") or sh.is_placeholder:
+            continue
+        x, y, w, h = _emu(sh.left), _emu(sh.top), _emu(sh.width), _emu(sh.height)
+        if y < top - 0.05 or y >= foot or (w <= 0.02 and h <= 0.02):
+            continue
+        rect = (x, y, w, h)
+        if getattr(sh, "has_chart", False) and sh.has_chart:
+            out["charts"].append((sh, rect))
+            continue
+        if getattr(sh, "has_table", False) and sh.has_table:
+            out["tables"].append((sh, rect))
+            continue
+        if sh.shape_type == 13:
+            out["pictures"].append((sh, rect))
+            continue
+        if sh.shape_type == 9 or (h < 0.03 and w > 0.3) or (w < 0.03 and h > 0.3):      # a rule
+            continue
+        has_text = bool(sh.has_text_frame and sh.text_frame.text.strip())
+        prst = _prst(sh)
+        if sh.shape_type == 5 or (sh.name or "").startswith(("ov_Icon", "Icon")) or (w < 0.8 and h < 0.8 and not has_text):
+            out["icons"].append((sh, rect))
+            continue
+        if any(k in prst for k in _FLOW) and (not has_text or (w < 2.5 and h < 1.2)):
+            out["flow"].append((sh, rect))
+        framed = sh.shape_type == 1 and (_visible_fill(sh) or _visible_line(sh)) and w >= 1.0 and h >= 0.3 \
+            and not (w * h > 0.7 * body[2] * body[3])
+        if framed:
+            out["containers"].append((sh, rect, has_text))
+        if has_text:
+            ink = _text_ink(sh)
+            if ink:
+                out["text"].append({"sh": sh, "rect": rect, "ink": ink, "text": sh.text_frame.text,
+                                    "self_framed": bool(framed)})
+    for t in out["text"]:      # a text block is framed when it is itself a panel or sits inside one
+        t["framed"] = t["self_framed"] or any(c[0] is not t["sh"] and _inside(t["ink"], c[1]) for c in out["containers"])
+    return out
+
+
+def _words(text: str) -> int:
+    return len(re.findall(r"\w[\w'%$£€.,-]*", text))
+
+
+def _numbers(text: str) -> set[str]:
+    got = set()
+    for m in _NUM.findall(text):
+        t = m.strip("$£€+-").replace(",", "").rstrip(".")
+        if t and not _YEAR.match(t):
+            got.add(t)
+    return got
+
+
+def _chart_points(ch) -> tuple[int, int]:
+    """(categories, data points) of a native chart."""
+    try:
+        plot = ch.plots[0]
+        return len(list(plot.categories)), sum(len(list(s.values)) for s in plot.series)
+    except Exception:  # noqa: BLE001
+        return 0, 0
+
+
+def dead_space(items: dict, cfg: dict) -> tuple[dict, list[dict]]:
+    """Share of the body that is empty (text and exhibits dilated by a small pad), the largest empty block and the
+    widest empty band running the full height or width of the body."""
+    bx, by, bw, bh = items["body"]
+    c = cfg["cell_in"]
+    nx, ny = max(1, int(round(bw / c))), max(1, int(round(bh / c)))
+    ink = np.zeros((ny, nx), bool)
+    pad = cfg["pad_in"]
+
+    def mark(x, y, w, h):
+        x0, x1 = int((x - pad - bx) / c), int(math.ceil((x + w + pad - bx) / c))
+        y0, y1 = int((y - pad - by) / c), int(math.ceil((y + h + pad - by) / c))
+        ink[max(0, y0):max(0, min(ny, y1)), max(0, x0):max(0, min(nx, x1))] = True
+
+    for k in ("charts", "tables", "pictures", "icons", "flow"):
+        for _sh, rect in items[k]:
+            mark(*rect)
+    if len(items["icons"]) >= 6:          # a matrix of balls, marks or badges: the grid is the exhibit
+        xs = [r[0] for _s, r in items["icons"]]
+        ys = [r[1] for _s, r in items["icons"]]
+        mark(min(xs), min(ys), max(r[0] + r[2] for _s, r in items["icons"]) - min(xs),
+             max(r[1] + r[3] for _s, r in items["icons"]) - min(ys))
+    for t in items["text"]:
+        mark(*t["ink"])
+    empty = ~ink
+    share = float(empty.mean())
+    area = largest_empty(empty)[0]
+    block = area / empty.size
+
+    def longest(v):
+        best = cur = 0
+        for x in v:
+            cur = cur + 1 if x else 0
+            best = max(best, cur)
+        return best
+    vband = longest(empty.all(axis=0)) / nx
+    hband = longest(empty.all(axis=1)) / ny
+    m = {"empty_share": round(share, 2), "largest_empty": round(block, 2), "empty_band_v": round(vband, 2),
+         "empty_band_h": round(hband, 2)}
+    probs = []
+    if share > cfg["max_empty_share"] or block > cfg["max_empty_block"] or max(vband, hband) > cfg["max_band"]:
+        why = (f"{share:.0%} of the body is empty" if share > cfg["max_empty_share"] else
+               f"one empty block fills {block:.0%} of the body" if block > cfg["max_empty_block"] else
+               f"an empty band covers {max(vband, hband):.0%} of the body")
+        probs.append({"code": "dead_space", "message": f"much of the page is blank ({why})",
+                      "fix": "fill the page with real evidence (a chart, table or breakdown from facts not yet used) "
+                             "or merge this slide into a neighbour"})
+    return m, probs
+
+
+def quality_slide(slide, cfg: dict | None = None, slide_w: float = 13.333) -> dict:
+    """Run the four detectors on one python-pptx slide."""
+    cfg = cfg or GATE_DEFAULTS
+    it = slide_items(slide, cfg, slide_w)
+    text_all = " ".join(t["text"] for t in it["text"])
+    words = _words(text_all)
+    nums = _numbers(text_all)
+    charts = [_chart_points(sh.chart) for sh, _r in it["charts"]]
+    real_charts = [c for c in charts if c[1] > cfg["sham_points"]]
+    sham = [c for c in charts if c[1] <= cfg["sham_points"]]
+    real_tables = []
+    for sh, _r in it["tables"]:
+        try:
+            cells = sum(1 for r_ in sh.table.rows for c_ in r_.cells if c_.text_frame.text.strip())
+        except Exception:  # noqa: BLE001
+            cells = 6
+        if cells >= 6:
+            real_tables.append(sh)
+    tiles = [c for c in it["containers"] if c[2]]
+    exhibit = bool(real_charts or real_tables or it["pictures"] or len(it["flow"]) >= 2 or len(tiles) >= 3
+                   or len(it["icons"]) >= 6)
+    m, probs = dead_space(it, cfg)
+    m.update({"words": words, "numbers": len(nums), "charts": len(charts), "tables": len(it["tables"]),
+              "containers": len(it["containers"]), "text_blocks": len(it["text"])})
+    if not (it["text"] or charts or it["tables"] or it["pictures"]):
+        return {"ok": True, "problems": [], "metrics": m, "empty": True}
+    thin = False                           # the whole content is one or two numbers, or a sham chart
+    if not exhibit and not it["tables"]:
+        thin = (len(nums) <= cfg["thin_numbers"] and words <= cfg["thin_words"]) or \
+               (len(nums) <= cfg["thin_numbers_short"] and words <= cfg["thin_words_short"])
+    if sham and not real_tables and not it["pictures"] and not real_charts and \
+            (words <= cfg["thin_words"] or len(nums) <= cfg["thin_numbers"] + 2):
+        thin = True
+    if thin:
+        probs.append({"code": "thin_evidence", "message": "the whole slide is " + (
+            "a chart of one or two values" if sham else f"{len(nums)} number{'s' if len(nums) != 1 else ''}"
+            + " and a label") + ", which is not enough to carry a page",
+            "fix": "rebuild it as a richer exhibit (a trend or comparison over several periods or peers with the "
+                   "driver figures beside it, from facts not yet used) or fold it into the neighbouring slide"})
+    blocks = [t for t in it["text"] if _words(t["text"]) >= cfg["unframed_min_words"]]
+    framed_words = sum(_words(t["text"]) for t in blocks if t["framed"])
+    share_framed = framed_words / (sum(_words(t["text"]) for t in blocks) or 1)
+    heavy = [t for t in it["text"] if _words(t["text"]) >= cfg["words_only_min_words"]]
+    if not exhibit and not thin and len(heavy) >= cfg["words_only_blocks"] and share_framed < cfg["words_only_framed"]:
+        probs.append({"code": "words_only", "message": "it is columns of text with no container, chart, table, tiles or "
+                      "diagram", "fix": "turn the points into a visual: a table or matrix, tiles with a figure each, a "
+                      "process or comparison diagram, or a chart of the numbers in them"})
+    elif not thin and not exhibit and len(blocks) >= cfg["unframed_blocks"] and share_framed < cfg["unframed_framed"]:
+        probs.append({"code": "unframed", "message": f"{len(blocks)} text blocks float on the page with no panel or "
+                      "header band", "fix": "put each block in a framed panel with a header band (or a tile with its "
+                      "figure), so the page has visible structure"})
+    m["framed_share"] = round(share_framed, 2)
+    return {"ok": not probs, "problems": probs, "metrics": m}
+
+
+def quality(path: str, archetypes: list | None = None, rules: dict | None = None) -> list[dict]:
+    """The gate: one record per slide of the deck at `path`, {"n", "ok", "problems": [{"code", "message", "fix"}],
+    "metrics"}. `archetypes` (the build's slide specs' archetypes, same order) exempts cover, agenda and divider pages;
+    without it they are recognised by their shapes."""
+    from pptx import Presentation
+    cfg = gate_settings(rules)
+    prs = Presentation(path)
+    sw = prs.slide_width / 914400.0
+    out = []
+    for n, sl in enumerate(prs.slides, 1):
+        arch = archetypes[n - 1] if archetypes and n - 1 < len(archetypes) else None
+        names = " ".join(sh.name or "" for sh in sl.shapes)
+        if arch in cfg["exempt"] or (not arch and re.search(r"CoverField|AgendaName|Divider|SectionTitle|ClosingField",
+                                                              names)):
+            out.append({"n": n, "ok": True, "problems": [], "metrics": {}, "exempt": True})
+            continue
+        try:
+            rec = quality_slide(sl, cfg, sw)
+        except Exception as e:  # noqa: BLE001 - a detector that cannot run must not block or crash the build
+            rec = {"ok": True, "problems": [], "metrics": {"error": f"{type(e).__name__}: {e}"[:120]}}
+        rec["n"] = n
+        out.append(rec)
+    return out

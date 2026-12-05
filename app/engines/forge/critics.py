@@ -395,3 +395,63 @@ def compact(panel: dict | None) -> dict | None:
 
 def dump(path: Path, obj) -> None:
     path.write_text(json.dumps(obj, indent=1, default=str))
+
+
+# ------------------------------------------------------------------ the quality gate (whitespace.quality)
+# result["quality"] = {"ready": bool, "slides": [{"n", "ok", "title", "problems": [plain-English strings], "codes"}],
+# "summary": str}. One record per slide of the final deck (cover, agenda and divider pages are ok by construction);
+# "ready" is False while any slide is not ok. The desktop app shows `summary` and the failing slides' `problems`.
+GATE_WORDS = {
+    "dead_space": "large parts of the page are blank",
+    "thin_evidence": "the page shows only a couple of figures, which is too little evidence to stand on its own",
+    "words_only": "the page is only text: no chart, table, figures in boxes or diagram",
+    "unframed": "the text sits loose on the page, with no boxes or header bands to give it structure",
+}
+
+
+def gate_plain(problem: dict) -> str:
+    return GATE_WORDS.get(problem.get("code"), problem.get("message") or "the page is below the quality bar")
+
+
+def gate_instruction(slide: dict, problems: list[dict], prev_title: str | None = None, next_title: str | None = None,
+                     attempt: int = 1) -> str:
+    """The specific rework instruction for a slide the gate failed: what is wrong in plain words, then the ways out.
+    Attempt 2 and later say the last rebuild did not clear the bar and push toward a different exhibit."""
+    codes = {p.get("code") for p in problems}
+    why = "; ".join(gate_plain(p) for p in problems)
+    ways = []
+    if codes & {"thin_evidence", "dead_space"}:
+        ways.append("rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, "
+                    "each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has "
+                    "not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end "
+                    "points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and "
+                    "revenue)")
+        nb = [t for t in (prev_title, next_title) if t]
+        ways.append("or fold its figures into the neighbouring slide" + (f" ({' / '.join(repr(t) for t in nb)})" if nb
+                    else "") + " and make this slide a different exhibit that adds new evidence")
+    if codes & {"words_only", "unframed"}:
+        ways.append("move the content into framed panels: use a grid archetype whose parts are panels with a header "
+                    "band (a short bold label each) or tiles with one figure and a label, a table or matrix for "
+                    "points that compare the same things, or a process or chevron band for steps; keep at most two "
+                    "short lines of text per panel")
+    msg = (f"[quality] The quality gate failed this slide: {why}. Rework it, do not just reword it: "
+           + "; ".join(ways) + ". Keep the title's point and every sourced number; never invent figures.")
+    if attempt > 1:
+        msg += (f" This is rework attempt {attempt}: the last version still failed the gate, so change the archetype "
+                "(a chart, table, grid of panels or diagram archetype) instead of editing the same layout.")
+    return msg
+
+
+def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
+    """The build's quality field, from whitespace.quality() records."""
+    out = []
+    for r in records:
+        s = slides[r["n"] - 1] if slides and r["n"] - 1 < len(slides) else {}
+        out.append({"n": r["n"], "ok": bool(r.get("ok")), "title": str(s.get("title") or "")[:120],
+                    "problems": [gate_plain(p) for p in r.get("problems") or []],
+                    "codes": [p.get("code") for p in r.get("problems") or []]})
+    bad = [o for o in out if not o["ok"]]
+    summary = ("Every slide meets the quality bar." if not bad else
+               f"{len(bad)} slide{'s' if len(bad) != 1 else ''} below the quality bar: " + "; ".join(
+                   f"slide {o['n']} ({o['problems'][0]})" for o in bad[:6]) + (" ..." if len(bad) > 6 else "") + ".")
+    return {"ready": not bad, "slides": out, "summary": summary}

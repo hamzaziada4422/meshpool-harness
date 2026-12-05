@@ -52,6 +52,15 @@ comparison into a chart or table, or lift the two or three key figures into stat
 chart that only repeats a number written next to it. Fix: replace it with a stat tile or a table, or add the
 comparison that makes the chart worth having (peers, prior periods, the target).
 
+**V2b. Thin or unframed slide (a hard gate, whitespace.quality).** Spot: the whole content is one or two numbers or one
+comparison of two values on a mostly blank page ("38 bp 2021 / 36 bp 2025"); an empty band wider than a third of the
+body; columns of bullets under small icons with no panel, table, chart, tiles or diagram; three or more text blocks
+floating with no panel or header band. Fix: merge it into a neighbour, or rebuild it as a richer exhibit (the pair of
+values becomes a trend with the related series beside it, e.g. fee rate with AUM and revenue), or move the content into
+framed panels (header band, tiles with a figure each, a table or matrix). The build runs these checks on every
+slide, sends a failing slide back for rework a bounded number of times and does not mark the deck ready while one
+still fails.
+
 **V3. Dishonest scale.** Spot: a bar or column chart whose value axis does not start at zero; bars whose heights
 are visibly not proportional to their labels. Fix: start bars at zero (use a line or dot chart if a zoomed axis is
 needed).

@@ -1793,7 +1793,34 @@ def used_fact_ids(slides) -> set:
     return used
 
 
-THIN_TAGS = ("[P20]", "[fill]", "[thin]")
+THIN_TAGS = ("[P20]", "[fill]", "[thin]", "[quality]")
+
+
+def gate_on(rules: dict | None = None) -> bool:
+    """The quality gate (whitespace.quality) is on unless MH_QUALITY_GATE=0 or rules quality.gate.enabled is false."""
+    if os.environ.get("MH_QUALITY_GATE") == "0":
+        return False
+    g = ((rules or {}).get("quality") or {}).get("gate") or {}
+    return bool(g.get("enabled", True))
+
+
+def gate_checks(slides, pptx_path, rules=None, attempts: dict | None = None) -> dict[int, list[str]]:
+    """Q1, after a render: the slides the quality gate fails (dead space, thin evidence, words only, unframed), each
+    with a specific rework instruction (critics.gate_instruction): {slide number: ["[quality] ..."]}."""
+    from engines.forge import critics, whitespace
+    try:
+        recs = whitespace.quality(str(pptx_path), [s_.get("archetype") for s_ in slides], rules)
+    except Exception:  # noqa: BLE001 - a gate that cannot read the file blocks nothing, and says so nowhere else
+        return {}
+    out: dict[int, list[str]] = {}
+    for r in recs:
+        if r.get("ok") or not 0 < r["n"] <= len(slides):
+            continue
+        n = r["n"]
+        prev_t = slides[n - 2].get("title") if n >= 2 else None
+        next_t = slides[n].get("title") if n < len(slides) else None
+        out[n] = [critics.gate_instruction(slides[n - 1], r["problems"], prev_t, next_t, (attempts or {}).get(n, 0) + 1)]
+    return out
 
 
 def substance_hint(slides, facts, limit: int = 14) -> str:
@@ -2517,6 +2544,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
     _stage("checking that every line reads clearly")
     clear = [clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity")]
     calls += 1
+    gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
+
     def collect(r, res):                                   # every content check, after a render
         fails = _content_failures(res, facts)
         calcs_ok, calcs_bad = verify_calcs(slides, facts, rules)
@@ -2562,6 +2591,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         for n, msgs in consistency_checks(slides, client, critics.text_models(critics.settings(rules)),
                                           f"{task_id}-consistency").items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
+        if gate_on(rules) and not insert:
+            for n, msgs in gate_checks(slides, pptx, rules, gate_tries).items():
+                if not is_fixed(n - 1):                        # computed pages are not rewritten; the result says so
+                    fails.setdefault(n, []).extend(msgs)
         for e in r["errors"]:
             m = re.match(r"slide (\d+): rows carried", e)
             if m and int(m.group(1)) - 1 < len(slides):
@@ -2696,7 +2729,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             s = slides[n - 1]
             ev = set(next((x.get("evidence", []) for x in story.get("slides", []) if x.get("node") == s.get("node")), []))
             rel = [f for f in facts if f["id"] in ev] or facts
-            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]"))
+            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]", "[quality]"))
                    for m in msgs):
                 rel = facts                                  # a thin slide needs the whole evidence base to fill
             if any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
@@ -2715,6 +2748,9 @@ choice or the number of items; never layout. Keep node and keep the point of the
         todo = [(n, m) for n, m in sorted(fails.items()) if n - 1 < len(slides) and not is_fixed(n - 1)]
         if not todo:
             return repaired
+        for n, m in todo:                                       # the gate's rework attempts per slide
+            if any(x.startswith("[quality]") for x in m):
+                gate_tries[n] = gate_tries.get(n, 0) + 1
         with ThreadPoolExecutor(min(8, max(1, len(todo)))) as ex:
             for n, fixed_ in ex.map(fix_one, todo):
                 calls += 1
@@ -3102,6 +3138,42 @@ slide JSON.
         for n, msgs in RV.as_failures(rv, severities=("high", "medium"), scopes=("layout",)).items():
             layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))   # kept, not dropped
         (out / "review.json").write_text(json.dumps(reviews, indent=1, default=str))
+    # Q1, the quality gate: a slide that is mostly blank, carries one or two figures, is only text or has loose text
+    # blocks goes back for rework with a specific instruction (merge it into a neighbour, rebuild it as a richer
+    # exhibit, move it into framed panels), a bounded number of times; what still fails is reported per slide in
+    # result["quality"] and the deck is not marked ready (critics.gate_report)
+    quality = None
+    if gate_on(rules) and not insert:
+        import copy as _cp
+        g_max = max(0, _cap(int(os.environ.get("MH_QUALITY_ROUNDS") or (((rules.get("quality") or {}).get("gate") or {})
+                                                                         .get("max_rounds", 2)))))
+        n_bad = lambda f: sum(1 for v in f.values() if any(m.startswith("[quality]") for m in v))  # noqa: E731
+        g_best = None                                        # (failing slides, slides): a rework can make it worse
+        for k in range(g_max + 1):
+            qf = {n: [m for m in v if m.startswith("[quality]")] for n, v in fails.items()
+                  if any(m.startswith("[quality]") for m in v) and not is_fixed(n - 1)}
+            if g_best is None or len(qf) < g_best[0]:
+                g_best = (len(qf), _cp.deepcopy(slides))
+            if not qf or k == g_max:
+                break
+            for n in qf:                                     # the slide's other open failures are fixed together
+                qf[n] += [m for m in fails.get(n, []) if m not in qf[n]]
+            repair(qf, f"gate{k}")
+            r, res = draw()
+            fails = collect(r, res)
+            rounds.append({"round": f"gate{k}", "rules": res["rules"],
+                           "content_failures": sum(len(v) for v in fails.values())})
+        if g_best is not None and n_bad(fails) > g_best[0]:
+            slides[:] = _cp.deepcopy(g_best[1])              # the reworks left it worse: keep the best version
+            r, res = draw()
+            fails = collect(r, res)
+        try:
+            from engines.forge import critics as _CQ, whitespace as _WS
+            quality = _CQ.gate_report(_WS.quality(str(pptx), [s_.get("archetype") for s_ in slides], rules), slides)
+            quality["rework_rounds"] = {str(n): t for n, t in sorted(gate_tries.items())}
+        except Exception as e:  # noqa: BLE001 - the gate could not read the file: never mark it ready
+            quality = {"ready": False, "slides": [], "summary": f"The quality check could not run ({type(e).__name__}).",
+                       "rework_rounds": {}}
     from engines.forge import trace as TR                    # every figure traces to a source, or the deck is not done
 
     def trace_research(qs_):
@@ -3160,6 +3232,8 @@ slide JSON.
     if verdict is not None:                                  # the verdict travels with the QA record too
         qa["review"] = verdict
     qa["panel"] = panel                                      # the reviewers' history, scores and open issues
+    if quality is not None:
+        qa["quality"] = quality                              # per-slide gate result (critics.gate_report)
     dz = None
     if designer:                                             # which path drew each slide, and why
         dz = designer.report()
@@ -3170,6 +3244,7 @@ slide JSON.
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
+            "quality": quality,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),
