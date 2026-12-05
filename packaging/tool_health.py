@@ -385,6 +385,8 @@ def core_tools(h: Health):
     for n in ("finish", "need_context"):
         h.checked.add(n)
         line(n, "skip", "a signal to the one-shot engine loop (engines/code), not a call that does work")
+    h.checked.add("report_blocker")
+    line("report_blocker", "skip", "a signal that ends the agent's turn with a note to the user, not a call that does work")
 
 
 def model_calls(h: Health) -> int:
@@ -471,6 +473,15 @@ def office(h: Health):
         m(S, "convert_document", {"path": "health.docx", "to": "pdf", "output": "doc.pdf"})
         return made(P / "doc.pdf", b"%PDF") + "; pptx to pdf and png, pdf to docx, docx to pdf"
     h.mcp(S, "convert_document", converts)
+    # scanned statements (English or Arabic): health.pdf has text and no statement pages, so both readers must answer
+    # (no statements found, or what they read), never crash on a missing OCR runtime, module or file
+    h.mcp(S, "read_financials", lambda: expect_no_crash(m(S, "read_financials", {"path": "health.pdf"}, want_ok=False)))
+    h.mcp(S, "spread_from_scanned", lambda: expect_no_crash(m(S, "spread_from_scanned", {"path": "health.pdf",
+                                                                                        "filename": "health_spread.xlsx"},
+                                                            want_ok=False)))
+    h.mcp(S, "dcf_from_scanned", lambda: expect_no_crash(m(S, "dcf_from_scanned", {"path": "health.pdf",
+                                                                                  "filename": "health_dcf.xlsx"},
+                                                         want_ok=False)))
     h.mcp(S, "find_icon", lambda: expect(m(S, "find_icon", {"query": "chart", "limit": 3}), ":"))
     h.mcp(S, "check_deck", lambda: expect_no_crash(m(S, "check_deck", {"path": "health.pptx"}, want_ok=False)))
     h.mcp(S, "check_workbook", lambda: expect_no_crash(m(S, "check_workbook", {"path": "health.xlsx"}, want_ok=False)))

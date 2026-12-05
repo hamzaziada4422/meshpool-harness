@@ -856,3 +856,33 @@ def test_a_slide_with_only_a_title_keeps_the_deck_from_being_ready():
          "summary": "Every slide meets the quality bar."}
     got = gate_add_content(q, {7: ["[P20] Slide 7: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it"]})
     assert not got["ready"] and "empty under its title" in got["summary"]
+
+
+def test_the_reader_reads_the_finished_file_and_sends_back_what_a_client_would_not_follow(tmp_path, monkeypatch):
+    from engines.forge import reader as RD
+    from engines.forge.render import render
+    out = tmp_path / "d.pptx"
+    slides = [{"archetype": "grid", "node": "4", "title": "MAM's TSA bridges the separation",
+               "parts": [{"type": "text", "takeaway": "The TSA runs 12 to 18 months",
+                          "bullets": ["$21M a year of shared technology"]}],
+               "source": {"text": "Board pack"}}]
+    render(slides, str(out))
+    seen = {}
+    assert "TITLE: MAM's TSA bridges the separation" in RD.deck_text(out)[1]
+
+    def call(client, model, system, user, task_id, max_tokens):
+        seen["user"] = user
+        return {"slides": [{"n": 1, "tells": "Something called a TSA lasts 12 to 18 months.", "proves_title": False,
+                            "unclear": ["'TSA' is never explained"], "verdict": "unclear"}]}
+    RD._CACHE.clear()
+    got = RD.read(out, slides, object(), ["m"], intents={"4": "The separation is covered by a services agreement"},
+                  call=call)
+    assert "SLIDE 1" in seen["user"] and "$21M a year of shared technology" in seen["user"]
+    assert 1 in got and "'TSA' is never explained" in got[1][0] and "planned to say" in got[1][0]
+    RD._CACHE.clear()
+    clear = lambda *a: {"slides": [{"n": 1, "tells": "x", "proves_title": True, "unclear": [], "verdict": "clear"}]}  # noqa: E731
+    assert RD.read(out, slides, object(), ["m"], call=clear) == {}
+    from engines.forge.build import _slide_score
+    assert _slide_score([f"[read] {got[1][0]}"])[0] == 1           # it keeps the slide from being ready
+    monkeypatch.setenv("MH_READER", "0")
+    assert RD.read(out, slides, object(), ["m"], call=call) == {}
