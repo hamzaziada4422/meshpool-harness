@@ -1921,7 +1921,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         va.visible = False
         ca = ch.category_axis
         ca.tick_labels.font.size = Pt(T["label"])
-        if kind in ("column", "stacked_column", "line") and not _cats_fit(cats, w):
+        if kind in ("column", "stacked_column", "line", "waterfall") and not _cats_fit(cats, w):
             _flat_labels(ca)                                    # long names on an annotated chart wrap, never tilt
         ca.format.line.color.theme_color = TC.TEXT_1
         if kind in ("bar", "stacked_bar"):

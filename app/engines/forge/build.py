@@ -1273,8 +1273,8 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
     reader is told 8% four times. Once in the title or the exhibit and once in the commentary is enough."""
     out: dict[int, list[str]] = {}
     for n, s in enumerate(slides, 1):
-        if not isinstance(s, dict) or s.get("archetype") in ("cover", "agenda", "section_divider"):
-            continue
+        if not isinstance(s, dict) or s.get("archetype") in ("agenda", "section_divider"):
+            continue                                       # the cover counts: title and subtitle say a figure twice at most
         texts: list[tuple[str, str]] = []
 
         def walk(node, where):
@@ -1285,7 +1285,7 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                     walk(x, where)
             elif isinstance(node, dict):
                 for k, v in node.items():
-                    if k in _RS_SKIP or k.startswith("_"):
+                    if (k in _RS_SKIP and not (k == "subtitle" and s.get("archetype") == "cover")) or k.startswith("_"):
                         continue
                     if k == "chart" and isinstance(v, dict):
                         co = v.get("callout")
@@ -1358,6 +1358,12 @@ def chart_checks(slides) -> dict[int, list[str]]:
                 figs.append(v_ * (1000 if str(u_).lower() in ("b", "bn", "billion") else 1))
         if len(tiles) >= 3 and len(figs) == len(tiles):
             tile_sets.append((n, figs))
+        labels = [str(it.get("label") or "").strip() if isinstance(it, dict) else "" for it in tiles]
+        if len(tiles) >= 4 and all(re.fullmatch(r"(?:FY|CY)?\s?(?:19|20)\d\d[AEFP]?", lb) for lb in labels):
+            out.setdefault(n, []).append(
+                f"{len(tiles)} big numbers labelled only by year ({labels[0]} to {labels[-1]}) are a time series "
+                "shown as tiles: the reader has to compare them one by one. Plot them as a line or column chart, "
+                "or keep only the first and last figure and say what changed")
         for it in tiles:
             v = str(it.get("value") if isinstance(it, dict) else it or "").strip()
             if re.fullmatch(r"(?:FY|[QH][1-4]\s*)?(?:19|20)\d\d|(?:Month|Week|Day|Year)\s+\d{1,2}|[QH][1-4]", v, re.I):
@@ -2084,6 +2090,9 @@ def tie_checks(slides) -> dict[int, list[str]]:
                 hits += [(m, m.group(1).replace(",", ""), " per share") for m in
                          re.finditer(r"\$(\d[\d,]*(?:\.\d+)?)\s*(?:per|a)\s+share\b", clause)]
                 for m, num, unit in hits:
+                    if unit == "%" and (re.match(r"\s*(?:to|-|–)\s*-?\d+(?:\.\d+)?%", clause[m.end():])
+                                        or re.search(r"\d%\s*(?:to|-|–)\s*$", clause[:m.start()])):
+                        continue                           # "margin 14.1% to 16.8%": a change over time, not one value
                     yr = " ".join(re.findall(r"\b(?:19|20)\d\d\b", clause))
                     def words(txt):
                         return [w for w in re.findall(r"[a-z][a-z'-]*", txt.lower()) if w not in _TIE_STOP]
@@ -2281,7 +2290,11 @@ def _slide_score(msgs) -> tuple[int, int]:
     """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
     from engines.forge.critics import CONTENT_BLOCKERS
     tags = tuple(CONTENT_BLOCKERS)
-    return sum(1 for m in msgs if str(m).startswith(tags)), len(msgs)
+    blank = any(re.match(r"\[schema\] '(?:parts|items|rows|bullets|chart)' is missing or empty", str(m))
+                or re.match(r"\[P20\] Slide \d+: (?:9\d|100)% of the body is one empty block", str(m)) for m in msgs)
+    # a slide with no body has no figure that can fail, so it would score as the cleanest version of itself: an
+    # empty slide is never kept over one that says something
+    return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
 
 
 def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
@@ -3450,46 +3463,45 @@ slide JSON.
         repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
-    per_best: dict = {}                                      # (index, node) -> (score, slide)
-    best = None                                              # (score, round, slides): a repair round can make the deck
-    for rnd in range(max_repair + 1):                        # worse (live build: P10 and P11 passed in rounds 2-3 and
-        r, res = draw()                                      # failed again in round 4); the best round is kept
+    # One deck, improved in place. The storyline and the visual plan fix what each slide says and shows before
+    # anything is written; each round then fixes what the checks flag on that same deck. A rewrite that leaves a slide
+    # worse than it was (more blockers, or its exhibit gone) is undone at once and the writer is told why, so the
+    # deck only ever moves forward: no pile of versions to choose from at the end.
+    undone: dict[int, list[str]] = {}                        # slide -> what its undone rewrite had broken
+    prev_slides, prev_score, edited = None, {}, []
+    for rnd in range(max_repair + 1):
+        r, res = draw()
         fails = collect(r, res)
-        rounds.append({"round": rnd, "rules": res["rules"], "content_failures": sum(len(v) for v in fails.values())})
-        score = (sum(1 for v in res["rules"].values() if v == "fail"), rounds[-1]["content_failures"])
-        if best is None or score < best[0]:
-            best = (score, rnd, _copy.deepcopy(slides))
-        for i_, s_ in enumerate(slides):                     # each slide's own best version, by its blockers then
-            sc_ = _slide_score(fails.get(i_ + 1, []))        # its failures: a round fixes slide 3 and breaks slide 7
-            key_ = (i_, s_.get("node"))
-            if key_ not in per_best or sc_ < per_best[key_][0]:
-                per_best[key_] = (sc_, _copy.deepcopy(s_))
+        if edited and prev_slides is not None and len(prev_slides) == len(slides):
+            back = [i_ for i_ in edited if _slide_score(fails.get(i_ + 1, []))[0] > prev_score.get(i_, (0, 0))[0]]
+            for i_ in back:
+                old_ = set(prev_msgs.get(i_ + 1, []))
+                undone[i_ + 1] = [m for m in fails.get(i_ + 1, []) if m not in old_][:4]
+                slides[i_] = prev_slides[i_]
+            if back:
+                r, res = draw()
+                fails = collect(r, res)
+        cf_ = sum(len(v) for v in fails.values())
+        for n_, why in undone.items():                       # the writer sees what its last attempt broke
+            if n_ in fails and why:
+                fails[n_].append("[undone] your last rewrite of this slide was undone because it introduced: "
+                                 + " | ".join(w[:160] for w in why)
+                                 + ". Fix the issues above on this version and keep its exhibit and argument")
+        undone = {}
+        rounds.append({"round": rnd, "rules": res["rules"], "content_failures": cf_,
+                       "undone": [i_ + 1 for i_ in (back if edited and prev_slides is not None
+                                                     and len(prev_slides) == len(slides) else [])]})
         if not fails or rnd == max_repair:
             break
         if len(rounds) >= 3 and rounds[-1]["content_failures"] >= rounds[-3]["content_failures"]:
             break                                            # two rounds without progress: stop paying for repairs
+        prev_slides = _copy.deepcopy(slides)
+        prev_msgs = {k: list(v) for k, v in fails.items()}
+        prev_score = {i_: _slide_score(fails.get(i_ + 1, [])) for i_ in range(len(slides))}
         repair(fails, f"r{rnd}")
-    if best is not None and best[1] != rounds[-1]["round"]:
-        slides[:] = best[2]                                  # back to the best round, drawn again
-        r, res = draw()
-        fails = collect(r, res)
-        rounds.append({"round": f"best={best[1]}", "rules": res["rules"],
-                       "content_failures": sum(len(v) for v in fails.values())})
-    mixed = [_copy.deepcopy(per_best[(i_, s_.get("node"))][1]) if (i_, s_.get("node")) in per_best else s_
-             for i_, s_ in enumerate(slides)]
-    if any(json.dumps(a, sort_keys=True, default=str) != json.dumps(b, sort_keys=True, default=str)
-           for a, b in zip(mixed, slides)):
-        keep_ = (_copy.deepcopy(slides), r, res, fails)
-        before_ = (sum(1 for v in res["rules"].values() if v == "fail"), sum(len(v) for v in fails.values()))
-        slides[:] = mixed
-        r, res = draw()
-        fails = collect(r, res)
-        after_ = (sum(1 for v in res["rules"].values() if v == "fail"), sum(len(v) for v in fails.values()))
-        rounds.append({"round": "per-slide", "rules": res["rules"], "content_failures": after_[1]})
-        if after_ >= before_:                                # each slide at its best did not make a better deck
-            slides[:] = keep_[0]
-            r, res = draw()
-            fails = collect(r, res)
+        edited = [i_ for i_ in range(min(len(slides), len(prev_slides)))
+                  if json.dumps(slides[i_], sort_keys=True, default=str)
+                  != json.dumps(prev_slides[i_], sort_keys=True, default=str)]
     if any("[repeat]" in m for v in fails.values() for m in v):
         keep_d = (_copy.deepcopy(slides), r, res, fails)
         cut = drop_repeats(slides)                           # what the writer left repeated is cut, not shipped

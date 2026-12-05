@@ -497,10 +497,12 @@ def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
 
 
 # open content failures that keep a deck from being ready: a number with no source, text that disagrees with its chart,
-# the same figure given differently on two slides, a calculation that does not hold, a target nobody set
+# the same figure given differently on two slides, a calculation that does not hold, a target nobody set, and a figure
+# said three or more times on one slide (the reader is told it once in the exhibit and once in the commentary)
 CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the text and the chart give different figures",
                     "[tie]": "a figure is given differently on another slide", "[calc]": "a calculation on the page does not hold",
-                    "[P29]": "the page states a target the sources do not set"}
+                    "[P29]": "the page states a target the sources do not set",
+                    "[restated]": "a figure is stated more than twice on the slide"}
 
 
 def gate_add_content(quality: dict, left: dict) -> dict:

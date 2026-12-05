@@ -735,6 +735,8 @@ def test_a_figure_said_four_times_on_one_slide_is_flagged_and_the_callout_droppe
     assert restated_figures([s2]) == {}
     assert _restates_rate("Revenue up 8% a year, every year", [8.4])
     assert not _restates_rate("Scale is real; pricing power is not", [11.8])
+    from engines.forge.build import _slide_score              # it keeps the slide from being ready until it is fixed
+    assert _slide_score([f"[restated] {got[1][0]}"]) == (1, 1)
 
 
 def test_the_reviewers_see_the_users_reference_pages_as_the_standard(tmp_path, monkeypatch):
@@ -772,3 +774,34 @@ def test_a_table_column_that_says_the_same_in_every_row_is_flagged():
                   ["C", "Capital", "$38M carve-out plus $21M a year"]]}
     got = restated_figures([{"archetype": "grid", "title": "Four bidders", "parts": [{"type": "table", "table": t}]}])
     assert any("Cost absorbed" in m for m in got.get(1, []))
+
+
+def test_a_margin_range_over_time_is_not_a_second_value_for_the_margin():
+    from engines.forge.build import tie_checks
+    a = {"archetype": "grid", "title": "Where we stand",
+         "bullets": ["Revenue up 8% a year; EBITDA margin 14.1% to 16.8%, $329M in 2025"]}
+    b = {"archetype": "grid", "title": "Aster lifted EBITDA margin to 16.8%"}
+    assert tie_checks([a, b]) == {}
+    c = {"archetype": "grid", "title": "Aster lifted EBITDA margin to 17.2%"}
+    assert 2 in tie_checks([b, c])
+
+
+def test_a_time_series_shown_as_big_number_tiles_is_sent_back_as_a_chart():
+    from engines.forge.build import chart_checks
+    s = {"archetype": "grid", "title": "The fee rate fell from 38bp to 36bp",
+         "parts": [{"type": "stats", "items": [{"value": f"{v} bp", "label": str(y)}
+                                               for v, y in zip([38, 37, 37, 36, 36], range(2021, 2026))]}]}
+    got = chart_checks([s])
+    assert got and "time series shown as tiles" in got[1][0]
+    s2 = {"archetype": "grid", "title": "x", "parts": [{"type": "stats", "items": [
+        {"value": "64%", "label": "MAM cost-to-income, 2025"}, {"value": "70%", "label": "Fixed staff costs"},
+        {"value": "$3.4B", "label": "Institutional flows"}, {"value": "$1.6B", "label": "Retail flows"}]}]}
+    assert chart_checks([s2]) == {}
+
+
+def test_an_empty_slide_never_scores_as_the_best_version_of_itself():
+    from engines.forge.build import _slide_score
+    empty = ["[schema] 'parts' is missing or empty (required for grid)",
+             "[P20] Slide 7: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it"]
+    full = ["[P13] Slide 7: numbers without a source: $41B", "[restated] $1.1B is stated 3 times", "[P5] cut 2 words"]
+    assert _slide_score(empty) > _slide_score(full)
