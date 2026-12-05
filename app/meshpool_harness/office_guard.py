@@ -217,8 +217,10 @@ def plain_command_title(cmd: str) -> str:
 
 
 # ---------------------------------------------------------------- links to files nobody can open here
-_TEMP = re.compile(r"(?:/private)?/(?:tmp|var/tmp|var/folders)/")      # the page's TEMP_PATH_RX (app.js)
-_ABS = re.compile(r"(`?)((?:/[^\s`'\"<>()\[\]]+)+/([^\s`'\"<>()\[\]/]+\.\w{1,6}))\1(?![\w/])")
+_TEMP = re.compile(r"(?:(?:/private)?/(?:tmp|var/tmp|var/folders)/|[A-Za-z]:\\(?:[^\\]+\\)*?Temp\\)")  # the page's TEMP_PATH_RX (app.js)
+# a file path in a reply: /unix/style/name.ext (group 3) or C:\windows\style\name.ext (group 4); group 2 is the whole path
+_ABS = re.compile(r"(`?)((?:(?:/[^\s`'\"<>()\[\]]+)+/([^\s`'\"<>()\[\]/]+\.\w{1,6})"
+                  r"|[A-Za-z]:\\(?:[^\s`'\"<>()\[\]\\]+\\)+([^\s`'\"<>()\[\]\\]+\.\w{1,6})))\1(?![\w/\\])")
 
 
 def dead_paths(text: str, workdir: str, can_open=None) -> list[str]:
@@ -234,6 +236,9 @@ def dead_paths(text: str, workdir: str, can_open=None) -> list[str]:
         path = m.group(2)
         if not _TEMP.match(path):
             continue                       # the page links only paths in the chat's folder and temporary folders
+        if os.name != "nt" and re.match(r"[A-Za-z]:\\", path):
+            out.append(path)               # a Windows path on another system is nowhere in this chat's folder
+            continue
         try:
             p = Path(path).resolve()
         except (OSError, ValueError):
@@ -261,5 +266,5 @@ def unlink_dead_paths(text: str, workdir: str, can_open=None) -> str:
     def sub(m):
         if m.group(2) not in dead:
             return m.group(0)
-        return f"{m.group(3)} (a temporary copy outside this project, which cannot be opened here; Undo takes a change back)"
+        return f"{m.group(3) or m.group(4)} (a temporary copy outside this project, which cannot be opened here; Undo takes a change back)"
     return _ABS.sub(sub, text)

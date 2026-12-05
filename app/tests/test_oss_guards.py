@@ -352,7 +352,12 @@ def test_oss27_windows_bash_prefers_bundled_or_git_and_rejects_the_wsl_stub(monk
     monkeypatch.setenv("ProgramW6432", str(tmp_path / "pf"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "lad"))
     monkeypatch.setattr(C.shutil, "which", lambda n, *a, **k: r"C:\Windows\System32\bash.exe")
-    assert C.find_bash() is None                                     # only the WSL stub: refuse it
+
+    class _OnlyHere(type(Path())):           # a real Windows runner has C:\Program Files\Git: only tmp_path counts here
+        def exists(self, *a, **k):
+            return str(self).startswith(str(tmp_path)) and super().exists(*a, **k)
+    monkeypatch.setattr(C, "Path", _OnlyHere)
+    assert C.find_bash() is None                                    # only the WSL stub: refuse it
     git = tmp_path / "pf" / "Git" / "bin" / "bash.exe"
     git.parent.mkdir(parents=True)
     git.write_text("")
