@@ -96,7 +96,20 @@ def test_f24_formula_cells_without_cached_values_show_the_computed_value_when_li
 def test_f05_a_picker_that_cannot_open_is_reported_not_treated_as_a_cancel(monkeypatch):
     monkeypatch.setattr(D, "WINDOW", [None])
     monkeypatch.setattr(D.sys, "platform", "linux")
-    monkeypatch.setattr(D.os, "name", "posix")
+    monkeypatch.setattr(D.os, "name", "posix")           # (pathlib picks its class by os.name: a stand-in for Path below)
+
+    class _Path:
+        def __init__(self, *a):
+            pass
+
+        def is_dir(self):
+            return False
+
+        @classmethod
+        def home(cls):
+            return "/home/analyst"
+
+    monkeypatch.setattr(D, "Path", _Path)
     monkeypatch.setattr(D.shutil, "which", lambda n: "/usr/bin/zenity")
     monkeypatch.setattr(D.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "cannot open display"))
     with pytest.raises(D.PickerUnavailable):

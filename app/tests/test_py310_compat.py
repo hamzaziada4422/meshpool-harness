@@ -55,8 +55,21 @@ _COMPILE = ("import sys\nbad = 0\n"
 
 def _compile_with(py: str):
     files = [str(p) for p in _pyfiles(DIRS)]
-    r = subprocess.run([py, "-c", _COMPILE, *files], capture_output=True, text=True, timeout=300)
-    return r.returncode, r.stdout + r.stderr
+    batches, cur, size = [], [], 0
+    for f in files:                       # a command line holds about 32,000 characters on Windows: send the files in groups
+        if cur and size + len(f) + 3 > 20000:
+            batches.append(cur)
+            cur, size = [], 0
+        cur.append(f)
+        size += len(f) + 3
+    if cur or not batches:
+        batches.append(cur)
+    code, out = 0, ""
+    for b in batches:
+        r = subprocess.run([py, "-c", _COMPILE, *b], capture_output=True, text=True, timeout=300)
+        code = code or r.returncode
+        out += r.stdout + r.stderr
+    return code, out
 
 
 def test_every_file_compiles_on_python_310():

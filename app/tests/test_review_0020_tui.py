@@ -63,8 +63,8 @@ def test_scripted_keys_read_a_pipe_that_has_no_file_descriptor(monkeypatch):
         def fileno(self):
             raise NotImplementedError
 
-        def send_bytes(self, data):
-            self.buf += parse_keys_raw(data.decode())
+        def send_text(self, text):
+            self.buf += parse_keys_raw(text)
 
         def read_keys(self):
             out, self.buf = self.buf, []
