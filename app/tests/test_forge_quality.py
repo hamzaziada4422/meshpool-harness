@@ -152,7 +152,11 @@ def test_libreoffice_draws_segoe_ui_with_the_bundled_selawik(tmp_path):
     p.save(tmp_path / "t.pptx")
     pdf = soffice_convert(str(tmp_path / "t.pptx"), "pdf", str(tmp_path))
     fonts = set(_re.findall(rb"/BaseFont\s*/([A-Za-z+\-]+)", pdf.read_bytes()))
-    assert any(b"Selawik" in f for f in fonts), fonts
+    from engines.forge.common import windows_font_file
+    if windows_font_file("Segoe UI"):                  # Windows carries Segoe UI: it is drawn as PowerPoint draws it
+        assert any(b"SegoeUI" in f for f in fonts), fonts
+    else:
+        assert any(b"Selawik" in f for f in fonts), fonts
 
 
 def test_options_let_a_recommendation_be_sized_without_inventing_facts():
@@ -412,3 +416,33 @@ def test_cover_shows_its_headline_figures(tmp_path):
     render([s], str(tmp_path / "c.pptx"), carry=False)
     names = [sh.name for sh in Presentation(str(tmp_path / "c.pptx")).slides[0].shapes]
     assert "role_numeral_CoverMetric2" in names
+
+
+def test_windows_uses_its_own_segoe_ui_for_drawing_and_measuring(tmp_path, monkeypatch):
+    """On Windows LibreOffice did not load the profile's Selawik and drew Segoe UI as DejaVu Sans, so every deck
+    "overflowed" in the render check. Windows has Segoe UI: LibreOffice draws it, and the engine measures with it."""
+    from engines import forge
+    from engines.forge import common as C
+    fonts = tmp_path / "Windows" / "Fonts"
+    fonts.mkdir(parents=True)
+    for n in ("segoeui.ttf", "segoeuib.ttf"):
+        (fonts / n).write_bytes(b"x")
+    monkeypatch.setenv("WINDIR", str(tmp_path / "Windows"))
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.setattr(C, "_on_windows", lambda: True)
+    assert C.windows_font_file("Segoe UI") == str(fonts / "segoeui.ttf")
+    assert C.windows_font_file("Segoe UI", bold=True) == str(fonts / "segoeuib.ttf")
+    assert C.windows_font_file("Segoe UI Semibold") is None and C.windows_font_file("Arial") is None
+    assert C.font_substitutes() == {"Segoe UI Semibold": "Selawik"}   # only what the computer lacks is replaced
+    C.font_file.cache_clear()
+    assert C.font_file("Segoe UI")[0] == str(fonts / "segoeui.ttf") and C.font_file("Segoe UI")[1]
+    prof = tmp_path / "prof"
+    monkeypatch.setattr(C.shutil, "copy2", lambda a, b: None)
+    C._profile_fonts(prof)
+    xcu = (prof / "user" / "registrymodifications.xcu").read_text(encoding="utf-8")
+    assert "Segoe UI Semibold" in xcu and "<value>Segoe UI</value>" not in xcu
+    monkeypatch.setattr(C, "_on_windows", lambda: False)
+    C.font_file.cache_clear()
+    assert C.windows_font_file("Segoe UI") is None and set(C.font_substitutes()) == set(C.FONT_SUBSTITUTES)
+    assert "selawik" in C.font_file("Segoe UI")[0].lower()
+    C.font_file.cache_clear()
