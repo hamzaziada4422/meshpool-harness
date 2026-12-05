@@ -41,7 +41,7 @@ renderer applies a strict consulting design; you only fill fields.
 - cover: title, subtitle, "date" (today's month and year; an occasion only when the brief names one).
 - grid: a slide assembled from PARTS on a grid when one exhibit is not enough (or too much). "layout": full, halves,
   halves_v, thirds, quarters, main_side (2/3 + 1/3), side_main, main_stack (left half + two stacked quarters right),
-  stack_main; "look": editorial | boxed | minimal | bold; "parts": one per region, each {"type", "heading", ...}:
+  stack_main; "look": panel (the default; leave it out) | editorial | boxed | minimal | bold; "parts": one per region, each {"type", "heading", ...}:
   chart {"chart": as above}; table {"table": as above}; stats {"items": [{"value": "34%", "label", "delta"}]};
   text {"lead", "bullets"}; callout {"text" or "bullets"}; process {"steps": [{"title", "text"}]};
   timeline {"milestones": [{"date", "label", "text": 1-2 lines on what happens or is decided then}]}; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
@@ -51,7 +51,7 @@ renderer applies a strict consulting design; you only fill fields.
   something is done, shown as from -> to with the size of the shift (cost, time, rate) on both sides;
   evidence {"items": 3-5 x {"name": a real company or unit, "text": what it achieved, one line with its figure,
   "prov"}} - named proof points (their logos are drawn).
-  Panel headings read as ONE argument left to right (the BCG panel story): e.g. "While cost drivers are falling..."
+__PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel story): e.g. "While cost drivers are falling..."
   | "... revenue potential is rising for AI-first firms" | "Firms set up early capture the most value". A callout
   part adds the so-what the panels lead to; it never restates them.
   Parts are ideas, not rules: use one only where it proves the title; a part can fill a quarter, a half or the slide.
@@ -161,6 +161,9 @@ to look up exact values across many columns.
 {fill}
 Text markup: **bold phrase**; a bold phrase containing a number is shown in the emphasis colour; ^1 is a
 superscript footnote marker. Numbers in bullets are emphasised automatically. Footnotes go in "footnotes"."""
+from .panels import PROMPT_DOC as _PANEL_DOC  # noqa: E402 - the panel parts, documented beside their code
+
+_ARCH = _ARCH.replace("__PANEL_DOC__", _PANEL_DOC + "\n")
 
 
 def arch_help(density: str = "read") -> str:
@@ -846,7 +849,8 @@ def _words(v) -> int:
     return len(str(v).split()) if isinstance(v, str) else 0
 
 
-EXHIBIT_PARTS = ("chart", "table", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence")
+EXHIBIT_PARTS = ("chart", "table", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence",
+                 "label_rows", "kpi_tiles", "chevrons", "badge_list", "benchmark_cards", "impact_flow", "insights")
 
 
 def _lists(s) -> list[list]:
