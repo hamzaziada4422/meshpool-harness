@@ -470,4 +470,6 @@ def test_selawik_install_is_a_quiet_no_op_without_the_windows_api(monkeypatch):
     from engines.forge import common as C
     monkeypatch.setattr(C, "_SELAWIK_TRIED", [])
     monkeypatch.setattr(C, "_SELAWIK_SESSION", [])
+    import ctypes
+    monkeypatch.delattr(ctypes, "windll", raising=False)            # on Windows too: as if the API were missing
     assert C._install_selawik_for_session() is False

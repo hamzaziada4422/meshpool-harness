@@ -606,7 +606,17 @@ def page_png(root: str, rel: str, page: int, width: int = MAX_WIDTH) -> bytes:
     # move found nothing there and failed the page
     tmp = f.with_name(f"{f.stem}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_bytes(data)
-    tmp.replace(f)
+    for i in range(5):
+        try:
+            tmp.replace(f)
+            break
+        except PermissionError:      # Windows: the other request is moving its copy of this page there right now
+            if f.exists():           # the same page either way: keep the one in place
+                tmp.unlink(missing_ok=True)
+                break
+            time.sleep(0.05 * (i + 1))
+    else:
+        tmp.replace(f)
     if k == "pdf":
         _prune()
     return data
