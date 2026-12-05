@@ -36,7 +36,7 @@ SEVERITIES = ("high", "medium", "low")
 SCOPES = ("content", "layout")
 CATEGORIES = ("story", "visual", "layout", "typography", "data", "finish")
 DROP_KEYS = {"prov", "title_prov", "node", "id", "notes", "icon", "tags", "fixed"}
-NON_CONTENT = {"cover", "section_divider", "appendix_divider", "end"}
+NON_CONTENT = {"cover", "section_divider", "appendix_divider", "end", "toc", "contents", "agenda"}
 
 OUTPUT = """
 ---
@@ -588,6 +588,137 @@ def layout_notes(lr: dict) -> dict[int, list[str]]:
         for it in issues:
             out.setdefault(int(n), []).append(f"[look] {it['kind']}: {it['where']}" + (f" -> {it['fix']}" if it["fix"] else ""))
     return out
+
+
+# ------------------------------------------------------------------ the quality bar (engines/forge/refbar.py)
+BAR_SYSTEM = (
+    "You are a managing director at an investment bank or consulting firm holding a junior's slide against the firm's "
+    "bar. You get the SLIDE first, then two or three REFERENCE pages that meet the bar (study material: never copy "
+    "their words or numbers). Judge the slide against them for: a body that fills the page edge to edge, content in "
+    "framed panels with header bands, figures in tiles rather than floating, a real exhibit (annotated chart, matrix, "
+    "process band) instead of bullets under icons, and evidence on the page. A slide that only shows two numbers on an "
+    "empty page is useless. Name the one biggest gap in plain banker words, one sentence, concrete (name the element "
+    "and what it should be). Never invent figures. Return ONLY JSON: {\"score\": <1-10, 7 or more means it meets "
+    "the bar>, \"gap\": \"<one sentence, empty when it meets the bar>\"}")
+
+
+def model_allowed(rules: dict | None = None) -> bool:
+    """Whether rendered pages may go to the configured model for the bar: the same switch as the partner review
+    (MH_REVIEW=0 or rules review.enabled false turns it off; MH_REVIEW=1 turns it on) and MH_REFBAR_MODEL=0."""
+    if os.environ.get("MH_REFBAR_MODEL", "").strip() == "0":
+        return False
+    env = os.environ.get("MH_REVIEW", "").strip()
+    if env == "0":
+        return False
+    if env != "1" and not ((rules or {}).get("review") or {}).get("enabled", True):
+        return False
+    return True
+
+
+def _judge(client, models: list[str], png, refs: list[Path], slide: dict | None, timeout: float,
+           task_id: str) -> dict | None:
+    """One slide against its nearest reference pages: {"score", "gap", "model"} or None when no model answered."""
+    parts: list[dict] = [{"type": "text", "text": f"SLIDE (writer's JSON: {_slide_context(slide, 1200)}):"},
+                         image_part(png), {"type": "text", "text": "REFERENCE pages that meet the bar:"}]
+    parts += [image_part(r) for r in refs]
+    parts.append({"type": "text", "text": "Return the JSON."})
+    msgs = [{"role": "system", "content": BAR_SYSTEM}, {"role": "user", "content": parts}]
+    for m in models:
+        try:
+            r = _with_timeout(lambda: client.chat(model=m, messages=msgs, max_tokens=400, temperature=0.0,
+                                                  task_id=task_id, role="verifier"), timeout)
+            txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content")
+            if isinstance(txt, list):
+                txt = "".join(p.get("text", "") for p in txt if isinstance(p, dict))
+            txt = txt or ""
+            k = txt.find("{")
+            blob = _loads(_balanced(txt, k) or "") if k >= 0 else None
+            if isinstance(blob, dict) and "score" in blob:
+                gap = re.sub(r"\s+", " ", str(blob.get("gap") or "")).strip()
+                if len(gap) > 220:                       # one line for the page: cut at a word, not mid-word
+                    gap = gap[:220].rsplit(" ", 1)[0].rstrip(",;:-\u2014 ") + "..."
+                return {"score": _num(blob.get("score"), 1, 10, 6), "gap": gap, "model": m}
+        except Exception:  # noqa: BLE001 - next model; no answer means the deterministic grade stands alone
+            continue
+    return None
+
+
+def grade_deck(pptx_path: str, slides: list[dict] | None = None, client=None, model: str | None = None,
+               pngs: list[tuple[int, Path]] | None = None, out_dir: str | None = None, rules: dict | None = None,
+               use_model: bool = True, near: int = 3, workers: int = 4, timeout: float = 120.0,
+               task_id: str = "forge-bar") -> dict:
+    """Every rendered slide graded against the quality bar (the user's reference decks, else the built-in bar).
+    Deterministic: the slide's profile (fill, share in containers, visual elements, text density) against the band
+    of the reference pages. With a model that reads images (chain(): none left means nothing is sent) the slide and
+    its `near` nearest reference pages are shown to it for a score and the concrete gap in banker words. A slide below
+    the bar is not ready. Returns {"ready", "source", "refs", "vision", "model", "sent": images, "slides": [{"n", "ok",
+    "score", "profile_score", "model_score", "problems", "fixes", "skipped"}]}; never raises (status "not_run")."""
+    from . import refbar as RB
+    try:
+        bar = RB.active_bar()
+        if not bar["pages"]:
+            return {"status": "not_run", "ready": None, "slides": [], "error": "no reference pages"}
+        if pngs is None:
+            pngs = render_pngs(pptx_path, out_dir)
+        profs = {n: RB.profile_page(p) for n, p in pngs}
+    except Exception as e:  # noqa: BLE001
+        return {"status": "not_run", "ready": None, "slides": [], "error": f"{type(e).__name__}: {str(e)[:160]}"}
+    total = max([n for n, _ in pngs] + [len(slides or [])])
+    models: list[str] = []
+    if use_model and model_allowed(rules):
+        try:
+            models = chain(model)
+        except Exception:  # noqa: BLE001
+            models = []
+    if models and client is None:
+        try:
+            from meshpool_harness.core.client import LiveClient
+            client = LiveClient("forge_bar")
+        except Exception:  # noqa: BLE001
+            models = []
+
+    def skipped(n: int) -> bool:
+        sl = slides[n - 1] if slides and n - 1 < len(slides) else None
+        if sl is not None:
+            return str(sl.get("archetype") or "") in NON_CONTENT
+        return total > 2 and n in (1, total)
+
+    grades = {}
+    for n, png in pngs:
+        if skipped(n):
+            grades[n] = {"n": n, "ok": True, "score": None, "profile_score": None, "model_score": None,
+                         "problems": [], "fixes": [], "skipped": True}
+            continue
+        g = RB.grade_page(profs[n], bar["bar"])
+        grades[n] = {"n": n, "ok": g["ok"], "score": g["score"], "profile_score": g["score"], "model_score": None,
+                     "problems": list(g["problems"]), "fixes": list(g["fixes"]), "skipped": False,
+                     "profile": {k: profs[n][k] for k in RB.METRICS}}
+    sent = 0
+    used: set[str] = set()
+    if models:
+        def one(item):
+            n, png = item
+            refs = [Path(r["png"]) for r in RB.nearest(profs[n], bar["pages"], near)]
+            sl = slides[n - 1] if slides and n - 1 < len(slides) else None
+            return n, len(refs) + 1, _judge(client, models, png, refs, sl, timeout, f"{task_id}-{n}")
+        todo = [(n, p) for n, p in pngs if not grades[n]["skipped"]]
+        with ThreadPoolExecutor(max(1, min(workers, len(todo) or 1))) as ex:
+            for n, k, j in ex.map(one, todo):
+                if not j:
+                    continue
+                sent += k
+                used.add(j["model"])
+                g = grades[n]
+                g["model_score"] = j["score"]
+                if j["score"] < RB.MODEL_OK:
+                    g["ok"] = False
+                    if j["gap"]:
+                        g["problems"].append(j["gap"])
+                    if not g["problems"]:
+                        g["problems"].append("The slide does not match the quality of the reference pages.")
+    out = [grades[n] for n in sorted(grades)]
+    return {"status": "ok", "ready": all(g["ok"] for g in out), "source": bar["source"], "refs": bar["refs"],
+            "vision": bool(models), "model": sorted(used)[0] if used else None, "sent": sent, "slides": out}
 
 
 # ------------------------------------------------------------------ for the build loop

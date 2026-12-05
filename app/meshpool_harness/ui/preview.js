@@ -47,6 +47,7 @@ function pvEnsure() {
     <div class="pv-tabs" id="pvTabs" role="tablist" hidden></div>
     <div class="pv-stage" id="pvStage"></div>
     <div class="pv-alts" id="pvAlts" hidden></div>
+    <div class="pv-q" id="pvQ" hidden aria-live="polite"></div>
     <div class="pv-strip" id="pvStrip" hidden><button class="iconbtn" id="pvPrev" aria-label="Previous page">${ICON.chev}</button><div class="pv-thumbs" id="pvThumbs"></div><button class="iconbtn" id="pvNext" aria-label="Next page">${ICON.chev}</button><span class="pv-count" id="pvCount" aria-live="polite"></span></div>`;
   $("#app").appendChild(el);
   $("#pvClose").onclick = () => closePreview();
@@ -96,7 +97,7 @@ function pvShell(name, type, altLabel) {
   $("#pvName").textContent = name; $("#pvName").title = PVX.path || name; $("#pvType").textContent = type;
   $("#pvDl").hidden = !PVX.root || !PVX.path || type === "Folder";
   const ob = $("#pvAlt"); ob.hidden = !altLabel; ob.textContent = altLabel || "";
-  $("#pvSeg").hidden = true; $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
+  $("#pvSeg").hidden = true; $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true; $("#pvQ").hidden = true; PVX.q = null;
   if (typeof renderTop === "function") renderTop();
   if (!PVX.quiet) el.focus({preventScroll: true});         // a deck that opens by itself leaves the cursor in the message box
   return PVX.id;
@@ -107,6 +108,7 @@ function pvNote(text, busy) {
 }
 function closePreview(quiet) {
   if (!PVX.open) return;
+  clearTimeout(PVX.qT);
   if (typeof EDX !== "undefined" && EDX.dirty) { edGuard().then(ok => ok && closePreview(quiet)); return; }
   if (typeof edStop === "function") edStop();
   PVX.open = false; PVX.id++; pvFree(); if (typeof dvFree === "function") dvFree();
@@ -267,6 +269,44 @@ function pvPages(m) {
     b.onclick = () => pvGo(i); th.appendChild(b);
   }
   pvGo(0);
+  if (deck && m.ext === "pptx") pvQuality(PVX.id, 0);
+}
+// ---- the quality bar: every slide of a deck the engine built is ready or needs work, with the reason in one line
+// (server: ui/deckbar_api.py). The deck is not offered for download as finished while a slide is below the bar.
+async function pvQuality(id, tries) {
+  clearTimeout(PVX.qT);
+  let q;
+  try { q = await api(`/api/deckbar/grade?${pvQuery(PVX.root, PVX.path)}`); } catch (e) { return; }
+  if (id !== PVX.id) return;
+  PVX.q = q;
+  if (q.state === "working" && tries < 120) { PVX.qT = setTimeout(() => pvQuality(id, tries + 1), 1500); }
+  pvQPaint();
+}
+function pvQPaint() {
+  const q = PVX.q, box = $("#pvQ"), dl = $("#pvDl");
+  if (!box) return;
+  const m = PVX.m;
+  if (!q || q.state === "none" || !m || m.kind !== "pages") { box.hidden = true; if (dl && PVX.path) dl.hidden = false; return; }
+  const by = {}; (q.slides || []).forEach(x => { by[x.n] = x; });
+  $$("#pvThumbs .pv-th").forEach((b, i) => { const x = by[i + 1]; b.classList.toggle("bad", !!x && !x.ok); b.classList.toggle("good", !!x && x.ok); });
+  const bad = (q.slides || []).filter(x => !x.ok);
+  const cur = by[PVX.page + 1];
+  box.hidden = false;
+  if (q.state === "working") { box.className = "pv-q"; box.innerHTML = `<span class="pv-spin" aria-hidden="true"></span><span>Checking each slide against the quality bar...</span>`; return; }
+  const head = q.ready ? `<b class="ok">Ready.</b> Every slide meets the bar.` : `<b class="bad">Not finished.</b> ${bad.length} of ${(q.slides || []).length} slide${bad.length === 1 ? " is" : "s are"} below the bar (slide${bad.length === 1 ? "" : "s"} ${bad.map(x => x.n).join(", ")}).`;
+  const line = cur ? (cur.ok ? `<span class="pv-ql ok">Slide ${cur.n}: ready</span>` : `<span class="pv-ql bad">Slide ${cur.n}: needs work. ${esc(cur.reason)}</span> <button class="btn" id="pvRework">Rework this slide</button>`) : "";
+  box.className = "pv-q" + (q.ready ? "" : " bad");
+  box.innerHTML = `<div>${head}${q.ready ? "" : ` <button class="linkbtn" id="pvAnyway">Download anyway</button>`}</div>${line ? `<div>${line}</div>` : ""}`;
+  if (dl && PVX.path) dl.hidden = !q.ready;
+  const rw = $("#pvRework"); if (rw) rw.onclick = () => pvRework(cur.n);
+  const an = $("#pvAnyway"); if (an) an.onclick = () => pvDownload(PVX.root, PVX.path);
+}
+async function pvRework(n) {
+  try {
+    const r = await post("/api/deckbar/rework", {root: PVX.root, path: PVX.path, slide: n});
+    if (typeof sendCmd !== "function" || typeof S === "undefined" || !S.cur) { toast("Open the chat that made this deck to rework a slide."); return; }
+    sendCmd(r.prompt); toast(`Reworking slide ${n}. The deck is checked again when it is done.`, 4000);
+  } catch (e) { toast(e.message); }
 }
 function pvGo(i) {
   const m = PVX.m; if (!m || m.kind !== "pages") return;
@@ -280,6 +320,7 @@ function pvGo(i) {
   $("#pvPrev").disabled = i === 0; $("#pvNext").disabled = i === n - 1;
   $("#pvCount").textContent = `${i + 1} / ${n}`;
   pvAlts(i);
+  if (PVX.q) pvQPaint();
 }
 // "Other ways to show this": up to two ranked alternatives the slides engine kept for this slide (the deck_preview event
 // carries them from slides.json). Choosing one asks the agent to redo that slide. A deck with none shows no control.

@@ -100,6 +100,11 @@
       <p class="co-note">No company decks to learn from? Pick a ready-made look for new decks. It is used when no company look below is set to be used.</p>
       <div class="co-styles" id="coStyles">${[{name: "", label: "meshpool default", description: "Navy and blue on white, Segoe UI.", palette: {dk2: "0A2540", accent1: "1E5BD8", accent2: "D6E3F8", accent3: "29B6E8", accent4: "1A73B8"}}, ...(D.styles || [])].map(s => `<button type="button" class="co-style" data-style="${esc(s.name)}" aria-pressed="${(D.style || "") === s.name}"><span class="sw">${["dk2", "accent1", "accent2", "accent3", "accent4"].map(k => `<i style="background:${hex(s.palette[k])}"></i>`).join("")}</span><b>${esc(s.label)}</b><small>${esc(s.description)}</small></button>`).join("")}</div>
       <div class="res" id="coStyleRes"></div>
+      <div class="co-h">Quality bar</div>
+      <p class="co-note">Every slide of a deck is held against a bar. ${CO.bar?.source === "user" ? "Your own reference decks set it." : "Until you add reference decks, the bar is meshpool's built-in one."} Add decks you consider the standard (.pptx or .pdf); they stay on this computer, and only small page pictures go to your model when a deck is checked, if it can read images.</p>
+      ${(CO.bar?.refs || []).map(r => `<div class="co-top"><span><b>${esc(r.name)}</b> <small>${r.pages} pages, added ${esc(r.added || "")}</small></span><span style="flex:1"></span><button class="btn" data-bar-del="${esc(r.id)}">Remove</button></div>`).join("")}
+      <div class="co-drop" id="coBarDrop" role="button" tabindex="0"><b>Add a reference deck</b><br>Drop PowerPoint or PDF files here, or click to choose them.<input type="file" id="coBarFiles" accept=".pptx,.pdf" multiple hidden></div>
+      <div class="res" id="coBarRes"></div>
       ${ps.length ? `<div class="co-top"><select id="coSel" aria-label="Company">${ps.map(x => `<option value="${esc(x.id)}" ${x.id === CO.sel ? "selected" : ""}>${esc(x.name || "Unnamed company")}${x.id === D.active ? " (used for new decks)" : ""}</option>`).join("")}</select>
         <label class="switchrow" style="margin:0"><input type="checkbox" id="coActive" ${p && p.id === D.active ? "checked" : ""}> Use for new decks</label>
         <span style="flex:1"></span><button class="btn danger" id="coDel">Delete</button></div>` : ""}
@@ -152,6 +157,27 @@
         RES("coLearnRes").className = "res ok"; RES("coLearnRes").textContent = "Learned. Check the colours, logo and name below, then save.";
       } catch (e) { RES("coLearnRes").className = "res bad"; RES("coLearnRes").innerHTML = errHtml(e); }
     };
+    const bdrop = $("#coBarDrop", b), binp = $("#coBarFiles", b);
+    const addBar = async files => {
+      files = [...files].filter(f => /\.(pptx|pdf)$/i.test(f.name)).slice(0, 5);
+      if (!files.length) { RES("coBarRes").className = "res bad"; RES("coBarRes").textContent = "Choose PowerPoint or PDF files."; return; }
+      RES("coBarRes").className = "res"; RES("coBarRes").textContent = `Reading ${files.length} deck${files.length > 1 ? "s" : ""}…`;
+      try {
+        const paths = await uploadAll(files);
+        CO.bar = await post("/api/deckbar/add", {paths}); redraw();
+        RES("coBarRes").className = "res ok"; RES("coBarRes").textContent = "Added. New and reworked decks are held against it.";
+      } catch (e) { RES("coBarRes").className = "res bad"; RES("coBarRes").innerHTML = errHtml(e); }
+    };
+    bdrop.onclick = () => binp.click();
+    bdrop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); binp.click(); } };
+    binp.onchange = () => addBar(binp.files);
+    bdrop.ondragover = e => { e.preventDefault(); bdrop.classList.add("over"); };
+    bdrop.ondragleave = () => bdrop.classList.remove("over");
+    bdrop.ondrop = e => { e.preventDefault(); bdrop.classList.remove("over"); addBar(e.dataTransfer.files); };
+    $$("[data-bar-del]", b).forEach(btn => btn.onclick = async () => {
+      if (!await ask({title: "Remove this reference deck?", text: "Its pages are deleted from this computer.", ok: "Remove", danger: true})) return;
+      try { CO.bar = await post("/api/deckbar/remove", {id: btn.dataset.barDel}); redraw(); } catch (e) { toast(e.message); }
+    });
     drop.onclick = () => inp.click();
     drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } };
     inp.onchange = () => learn(inp.files);
@@ -215,7 +241,7 @@
     if (typeof markSettings === "function") markSettings(sec);
     const b = $("#mbody");
     const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
-    try { CO.data = await api("/api/company"); }
+    try { CO.data = await api("/api/company"); CO.bar = await api("/api/deckbar").catch(() => null); }
     catch (e) { b.innerHTML = `${close}<h3>Company and brand</h3><div class="res bad">${errHtml(e)}</div>`; }
     if (CO.data) draw(b, close);
     b.scrollTop = 0;
