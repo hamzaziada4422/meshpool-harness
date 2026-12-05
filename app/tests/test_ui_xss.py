@@ -38,6 +38,9 @@ FLAG = "<img src=x onerror=window.__pwn=1>"
 HOSTILE = [IMG, SCRIPT, SVG, JSLINK, ANCHOR, ATTR, FLAG]
 FILE_NAMES = ['<img src=x onerror=alert("xss-file")>.txt', "<script>alert('xss-md')<!--script>.md",
               "a'><svg onload=alert('xss-csv')>.csv", 'x"onmouseover="alert(1)".json']
+if os.name == "nt":      # Windows cannot have < > " | ? * in a file name: the same attacks with the characters it allows
+    FILE_NAMES = ["&lt;img src=x onerror=alert('xss-file')&gt;.txt", "&lt;script&gt;alert('xss-md')&lt;!--script&gt;.md",
+                  "a'&#62;&lt;svg onload=alert('xss-csv')&#62;.csv", "x'onmouseover='alert(1)'.json"]
 
 
 def _free_port() -> int:

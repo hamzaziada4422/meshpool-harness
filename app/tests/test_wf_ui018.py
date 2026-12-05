@@ -50,8 +50,10 @@ def app(tmp_path_factory):
     port = _port()
     (mh / "meshpool.config").write_text("MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:9/v1\n")
     env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_)", k)}
-    env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
-               MH_SLOTS_DIR=str(tmp / "slots"), MH_UI_OPEN_PAGE="1", PATH="/usr/bin:/bin")   # no zenity: the in-app picker
+    env.update(HOME=str(home), USERPROFILE=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
+               MH_SLOTS_DIR=str(tmp / "slots"), MH_UI_OPEN_PAGE="1")
+    if os.name != "nt":      # no zenity: the in-app picker (Windows has no zenity to hide; Path.home() there is USERPROFILE)
+        env["PATH"] = "/usr/bin:/bin"
     env.pop("MESHPOOL_CONFIG", None)
     log = open(tmp / "ui.log", "w")
     p = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--no-browser", "--port", str(port)],
