@@ -37,6 +37,7 @@ def proj(tmp_path, monkeypatch):
     p = home / "work"
     p.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))         # what ~ means on Windows
     return p
 
 
@@ -129,7 +130,7 @@ def test_1_other_office_tools_say_what_they_make_without_the_brief(proj, tool, a
 
 
 def test_1_the_web_card_folds_the_exact_call_under_details():
-    js = (UI / "app.js").read_text()
+    js = (UI / "app.js").read_text(encoding="utf-8")
     assert 'split("\\n\\nDetails:\\n")' in js and "<summary>Details</summary>" in js
     assert core.DETAILS_MARK == "\n\nDetails:\n"
 
@@ -346,9 +347,10 @@ def test_5_a_repo_with_hooks_asks(proj, monkeypatch):
 # ---------------------------------------------------------------------------------------- 6: $HOME in an edit path
 def test_6_home_and_variables_expand_like_a_shell(proj, tmp_path, monkeypatch):
     home = Path(os.environ["HOME"])
-    assert T.expand_path("$HOME/x.txt") == f"{home}/x.txt" and T.expand_path("~/x.txt") == f"{home}/x.txt"
+    n = os.path.normpath                                     # Windows shows the path with backslashes only
+    assert n(T.expand_path("$HOME/x.txt")) == n(f"{home}/x.txt") and n(T.expand_path("~/x.txt")) == n(f"{home}/x.txt")
     monkeypatch.setenv("SUB", str(proj / "sub"))
-    assert T.expand_path("${SUB}/y.txt") == f"{proj}/sub/y.txt"
+    assert n(T.expand_path("${SUB}/y.txt")) == n(f"{proj}/sub/y.txt")
     monkeypatch.delenv("NOPE_NOT_SET", raising=False)
     with pytest.raises(T.ToolError, match="not set"):
         T.expand_path("$NOPE_NOT_SET/z.txt")
@@ -373,18 +375,18 @@ def test_6_a_patch_to_home_asks_as_outside_and_never_makes_a_dollar_folder(proj,
 
 # ---------------------------------------------------------------------------------------- 7: wording
 def test_7_the_buttons_say_what_each_answer_covers():
-    js = (UI / "app.js").read_text()
+    js = (UI / "app.js").read_text(encoding="utf-8")
     for b in ('data-d="yes">Allow just this<', ">Allow for this whole chat<", ">Always allow in ${esc(fname)}<",
               'data-d="no">Deny<'):
         assert b in js, b
     assert '"Allow just this"' in js and '"Allow for this whole chat"' in js       # ACP options read the same
-    assert '"folder_name"' in (UI / "agent_api.py").read_text()
+    assert '"folder_name"' in (UI / "agent_api.py").read_text(encoding="utf-8")
 
 
 def test_7_deleting_the_users_own_file_asks_as_settings_say(proj, monkeypatch):
     """Omar: `rm sample.csv` ran without a card while Settings said "asks before deleting"."""
     (proj / "sample.csv").write_text("a,b\n")
-    js = (UI / "app.js").read_text()
+    js = (UI / "app.js").read_text(encoding="utf-8")
     assert "asks before deleting" in js                       # what Settings and the composer promise
     a, asked = _agent(proj, monkeypatch, sandbox=True)
     assert a._permit("exec_command", {"cmd": "sed -i '1i # x' a.py && rm sample.csv && ls"})[0] is False

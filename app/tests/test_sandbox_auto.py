@@ -195,9 +195,9 @@ def test_office_tool_cards_name_the_action_and_the_file(tmp_path, monkeypatch):
 
 
 def test_always_in_this_folder_is_not_offered_in_a_chat_with_no_folder():
-    js = (Path(core.__file__).resolve().parents[1] / "ui" / "app.js").read_text()
+    js = (Path(core.__file__).resolve().parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
     assert 'ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind)' in js
-    api = (Path(core.__file__).resolve().parents[1] / "ui" / "agent_api.py").read_text()
+    api = (Path(core.__file__).resolve().parents[1] / "ui" / "agent_api.py").read_text(encoding="utf-8")
     assert '"folder": folder' in api and "is_scratch(self.workdir)" in api
 
 

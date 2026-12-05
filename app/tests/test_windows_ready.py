@@ -230,13 +230,14 @@ def test_a_new_file_name_is_shortened_so_the_whole_path_fits_on_windows(tmp_path
     from meshpool_harness.agent import office_mcp_server as O
     folder = tmp_path / ("x" * 100)
     name = "تقرير الأرباح الفصلي للبنك " * 8 + ".xlsx"
-    fit = O._fit(folder / name, limit=200)
-    assert len(str(fit)) <= 200 and fit.suffix == ".xlsx" and fit.parent == folder and fit.stem.startswith("تقرير")
-    assert O._fit(folder / "short.xlsx", limit=200) == folder / "short.xlsx"
+    lim = len(str(folder)) + 60                                            # the temp folder's depth differs by system
+    fit = O._fit(folder / name, limit=lim)
+    assert len(str(fit)) <= lim and fit.suffix == ".xlsx" and fit.parent == folder and fit.stem.startswith("تقرير")
+    assert O._fit(folder / "short.xlsx", limit=lim) == folder / "short.xlsx"
     assert O._fit(folder / name, limit=0) == folder / name                 # not Windows: unchanged
-    assert O._free(folder / name, limit=200) == fit                        # a free name is the shortened one
-    deep = Path("C:/" + "d" * 230) / "a.xlsx" if False else tmp_path / ("d" * 235) / ("n" * 40 + ".xlsx")
-    assert O._fit(deep, limit=240) == deep                                 # the folder alone is too deep: left as is
+    assert O._free(folder / name, limit=lim) == fit                        # a free name is the shortened one
+    deep = tmp_path / ("d" * 235) / ("n" * 40 + ".xlsx")
+    assert O._fit(deep, limit=len(str(deep.parent)) + 5) == deep                                 # the folder alone is too deep: left as is
 
 
 def test_arabic_file_names_stay_whole_and_within_the_byte_limit():

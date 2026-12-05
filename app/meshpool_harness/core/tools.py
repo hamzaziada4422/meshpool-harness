@@ -660,7 +660,7 @@ def expand_path(p: str) -> str:
     """A path as a shell would read it: ~ and ~user, $HOME, ${VAR} and $VAR expanded. Omar, 0.0.19: an apply_patch to
     `$HOME/omar_notes.txt` made a folder named "$HOME" in the project. A variable that is not set is an error, never
     an empty string or a literal "$NAME" folder."""
-    s = str(p or "")
+    s = given = str(p or "")
     if "$" in s:
         def var(m):
             name = m.group(1) or m.group(2)
@@ -671,7 +671,9 @@ def expand_path(p: str) -> str:
                 raise ToolError(f"the path {s} names ${name}, which is not set here. Give the full path instead.")
             return v
         s = _VAR.sub(var, s)
-    return os.path.expanduser(s) if s.startswith("~") else s
+    s = os.path.expanduser(s) if s.startswith("~") else s
+    # Windows: "C:\\Users\\omar" + "/notes.txt" would show as a mixed path on the approval card; one kind of slash
+    return os.path.normpath(s) if os.name == "nt" and s != given else s
 
 
 _BG_ALL: set = set()
