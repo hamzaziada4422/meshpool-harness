@@ -346,6 +346,7 @@ def test_ca_bundle_env_wins(tmp_path, monkeypatch):
     assert fake2.loaded == [str(theirs)]                                   # SSL_CERT_FILE, a file that exists
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the macOS keychain export runs a shell program; it exists on Mac only")
 def test_macos_keychain_export(tmp_path, monkeypatch):
     bin_ = tmp_path / "bin"
     bin_.mkdir()
