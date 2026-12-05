@@ -203,6 +203,10 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                     mask[other] = ratio >= 1.3
                     frac = float(mask.sum()) / other.size
                     h_, w_ = mask.shape                         # a rule or a dashed line runs the whole way across
+                    if mask.any() and not mask[int(0.25 * h_):max(int(0.25 * h_) + 1, int(0.75 * h_)),
+                                               int(0.15 * w_):max(int(0.15 * w_) + 1, int(0.85 * w_))].any():
+                        frac = 0.0       # ink only along the box's edges: a table border grazing a tall span (Windows
+                                         # fonts give text a taller box), not drawing through the letters
                     side = max(2, int(0.15 * w_))
                     inner = mask[int(0.2 * h_):max(int(0.2 * h_) + 1, int(0.75 * h_)), side:max(side + 1, w_ - side)]
                     if inner.size and (inner.sum(axis=0).max() >= 0.7 * inner.shape[0] or
