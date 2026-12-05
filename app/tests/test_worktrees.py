@@ -15,6 +15,8 @@ import pytest
 from meshpool_harness import worktrees as WT
 
 ID = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+if os.name == "nt":                       # the test's own git calls need what the app's have: paths past MAX_PATH
+    ID += ["-c", "core.longpaths=true"]
 
 
 def git(cwd, *args) -> str:
