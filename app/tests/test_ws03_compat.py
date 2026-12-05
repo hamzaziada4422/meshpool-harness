@@ -2,6 +2,7 @@
 mock servers that answer the way Ollama, vLLM, Gemini, Mistral and strict gateways answer. No model, no network."""
 import http.server
 import json
+import os
 import re
 import sys
 import threading
