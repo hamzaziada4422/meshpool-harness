@@ -307,7 +307,7 @@ def test_glob_never_enters_skipped_folders_and_finds_the_same_files(tmp_path, mo
             "**/*.md", "sp ace/*.py", "sp ace/[[]x].py", "src/pkg/b.py", "src", "missing/*", "**/deep", "?op.txt",
             "./src/*.py", "src/**/*.md", "*/*/", "**/pkg/**/*.py"]
     for pat in pats:
-        want = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.glob(pat)
+        want = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.glob(pat)
                       if T.SKIP_DIRS.isdisjoint(p.relative_to(tmp_path).parts) and ".run" not in str(p)
                       and (not pat.endswith("/") or p.is_dir()))   # a trailing / means folders (3.10 pathlib: all)
         got = [x for x in ws.glob(pat).split("\n") if x and x != "no files" and ".run" not in x]
@@ -392,3 +392,8 @@ def test_container_writes_pass_the_path_as_data_not_as_shell_code(tmp_path):
     assert (tmp_path / evil).read_text() == "hi"
     assert not (tmp_path / "PWNED").exists()
     assert evil not in seen[0][2]                           # the script never contains the name
+
+
+def test_multiline_grep_matches_across_windows_line_endings(tmp_path):
+    (tmp_path / "w.py").write_bytes(b"def f():\r\n    return 1\r\n\r\ndef g():\r\n    return 2\r\n")
+    assert _ws(tmp_path).grep(r"def g\(\):\n\s+return 2", "w.py", multiline=True) == "w.py:4:def g():"

@@ -42,7 +42,7 @@ def test_local_files_rules_and_other_agents(tmp_path, monkeypatch):
 def test_new_hook_events_fire_and_the_switch_turns_hooks_off(tmp_path, monkeypatch):
     _home(monkeypatch, tmp_path)
     log = tmp_path / "events.txt"
-    (tmp_path / "home" / "hooks.json").write_text(json.dumps({e: [{"command": f"echo {e} >> {log}"}] for e in (
+    (tmp_path / "home" / "hooks.json").write_text(json.dumps({e: [{"command": f"echo {e} >> {log.as_posix()}"}] for e in (
         "PostToolUseFailure", "PostCompact", "SubagentStart", "SubagentStop", "Notification", "SessionEnd")}),
         encoding="utf-8")
     for e in ("PostToolUseFailure", "PostCompact", "SubagentStart", "SubagentStop", "Notification", "SessionEnd"):
@@ -57,7 +57,7 @@ def test_a_waiting_approval_runs_the_notification_hook(tmp_path, monkeypatch):
     _home(monkeypatch, tmp_path)
     from meshpool_harness.agent import core
     log = tmp_path / "n.txt"
-    (tmp_path / "home" / "hooks.json").write_text(json.dumps({"Notification": [{"command": f"cat > {log}"}]}),
+    (tmp_path / "home" / "hooks.json").write_text(json.dumps({"Notification": [{"command": f"cat > {log.as_posix()}"}]}),
                                                   encoding="utf-8")
     a = core.Agent(str(tmp_path), approve=lambda *x: ("no", ""), mode="ask")
     a._permit("bash", {"command": "make build"})

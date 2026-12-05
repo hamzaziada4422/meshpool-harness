@@ -427,7 +427,7 @@ def test_a_dropped_file_is_kept_with_the_chat_and_one_in_the_folder_is_used_wher
     assert kept.read_bytes() == csv
     assert s._attached == [{"name": "sales_2025.csv", "path": str(kept), "attached": True},
                            {"name": "rooms.xlsx", "path": "rooms.xlsx", "reused": True}], s._attached
-    sent = json.dumps(seen[-1]["messages"][-1])
+    sent = str(seen[-1]["messages"][-1]["content"])           # the text itself: json.dumps doubles a Windows backslash
     assert str(kept) in sent and "Attached files (in the project folder): rooms.xlsx" in sent, sent
     user = next(e for e in s.events if e.get("type") == "user")
     assert "meshpool keeps them" not in user["text"]                         # the note is for the model only

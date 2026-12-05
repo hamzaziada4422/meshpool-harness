@@ -133,3 +133,10 @@ def test_review_chain_rule_needs_the_same_operators():
     assert M("make && make test", "make && make test*")
     assert not M("make; make test", "make && make test*")
     assert not M("make | make test", "make && make test*")
+
+
+def test_scratch_rm_reads_a_drive_letter_and_other_colons_inside_one_word(tmp_path):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    assert PR.scratch_rm(f"cd {proj.as_posix()} && rm -f dbg:1.py", proj)            # a Windows path has a ":" in it
+    assert PR.scratch_rm(f"rm -f {proj.as_posix()}/a@b,c.py", proj)

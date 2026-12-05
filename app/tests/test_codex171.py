@@ -228,7 +228,9 @@ def test_exec_command_runs_in_workdir_with_scratch_tmpdir_and_the_users_python(t
     lines = out.split("Output:\n", 1)[1].splitlines()
     assert lines[0] == _sh((root / "sub").resolve())
     scratch = a.ws.__dict__["_scratch_dir"]
-    assert lines[1] == f"T={_sh(scratch)}" and "meshpool-scratch-" in scratch
+    # Git Bash mounts the Windows temp folder as /tmp, so it may print the same folder as /tmp/meshpool-scratch-x
+    shown = {f"T={_sh(scratch)}", "T=/tmp/" + Path(scratch).name} if os.name == "nt" else {f"T={_sh(scratch)}"}
+    assert lines[1] in shown and "meshpool-scratch-" in scratch
     assert lines[2] == "P=" + _sh(tmp_path / "mine")                        # Meshpool's app folder is not on it
     with pytest.raises(T.ToolError, match="workdir not found"):
         a.ws.exec_command("true", workdir="nope")
@@ -277,7 +279,9 @@ def test_deny_rule_and_hook_block_exec_command(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     (home / "hooks.json").write_text(json.dumps({"PreToolUse": [
-        {"matcher": "Bash", "command": f"{sys.executable} -c \"import sys; print('no shells', file=sys.stderr); sys.exit(2)\""}]}))
+        # "args" runs the program directly: a Windows python path with backslashes is not safe in a bash command line
+        {"matcher": "Bash", "command": sys.executable,
+         "args": ["-c", "import sys; print('no shells', file=sys.stderr); sys.exit(2)"]}]}))
     b = _agent(root)
     _script(b, [_call({"cmd": "touch hooked.txt"}), {"role": "assistant", "content": "ok"}])
     b.send("go")

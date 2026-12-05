@@ -51,6 +51,8 @@ def count_opens(monkeypatch, match):
 def _age(*paths):
     for p in paths:
         os.utime(p, (OLD, OLD))
+    time.sleep(0.06)        # Windows: setting the time is itself a change, and its clock ticks every 16 ms; the cache
+                            # keeps only a file whose change time is before the read
 
 
 @pytest.fixture

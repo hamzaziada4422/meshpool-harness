@@ -70,7 +70,7 @@ def test_kill_during_save_never_loses_the_chat(tmp_path):
         d.mkdir()
         p = _run_child(d, "new")
         time.sleep(rnd.uniform(0.15, 0.5))
-        p.send_signal(signal.SIGKILL)
+        p.kill()                       # SIGKILL on POSIX, TerminateProcess on Windows
         p.wait()
         done = int((d / "done").read_text() or 0) if (d / "done").exists() else 0
         if done == 0:

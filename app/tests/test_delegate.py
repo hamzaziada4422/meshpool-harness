@@ -545,7 +545,11 @@ def test_ctrl_c_ends_the_turn_but_keeps_the_reports_that_finished(monkeypatch, _
     def ctrl_c():                                  # a real Ctrl+C once the fast child has reported, while the slow one
         if fast_done.wait(30):                     # still works (a fixed delay raced a slow child that got faster)
             time.sleep(1.0)
-            os.kill(os.getpid(), signal.SIGINT)
+            if os.name == "nt":                    # os.kill(SIGINT) there ends the whole process (exit code 2)
+                import _thread
+                _thread.interrupt_main()
+            else:
+                os.kill(os.getpid(), signal.SIGINT)
 
     def parent(b):
         if b["messages"][-1]["role"] == "tool":

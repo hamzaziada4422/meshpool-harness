@@ -93,19 +93,19 @@ def test_b2_a_broken_skill_is_skipped_and_named(home):
     from meshpool_harness import skills as SK
     _skill(home, "good", "---\nname: good\ndescription: A good skill.\n---\nDo it.\n")
     _skill(home, "broken", "---\nname: [broken\n  : : bad\n---\nbody\n")   # no YAML, no description line either
-    _skill(home, "nul", b"---\nname: nul\x00\ndescription: Has a NUL byte.\n---\nbody\n")
+    _skill(home, "nulbyte", b"---\nname: nulbyte\x00\ndescription: Has a NUL byte.\n---\nbody\n")
     rows = {s["id"]: s for s in SK.load_all()}
-    assert set(rows) == {"good", "nul"}                          # the NUL is stripped, the skill reads fine
-    assert rows["nul"]["description"] == "Has a NUL byte."
+    assert set(rows) == {"good", "nulbyte"}                          # the NUL is stripped, the skill reads fine
+    assert rows["nulbyte"]["description"] == "Has a NUL byte."
     pb = SK.problems()
     assert [p["name"] for p in pb] == ["broken"]
     assert "front matter is not valid" in pb[0]["reason"]
     assert not any(w in pb[0]["reason"] for w in PY_WORDS)        # the parser's words go to detail only
     assert pb[0]["detail"]
     v = SK.view()
-    assert [p["name"] for p in v["problems"]] == ["broken"] and {s["id"] for s in v["skills"]} == {"good", "nul"}
+    assert [p["name"] for p in v["problems"]] == ["broken"] and {s["id"] for s in v["skills"]} == {"good", "nulbyte"}
     (home / "skills" / "broken" / "SKILL.md").write_text("---\nname: broken\ndescription: Fixed.\n---\nbody\n")
-    assert {s["id"] for s in SK.load_all()} == {"good", "nul", "broken"} and SK.problems() == []
+    assert {s["id"] for s in SK.load_all()} == {"good", "nulbyte", "broken"} and SK.problems() == []
 
 
 def test_b2_parse_never_raises_on_nul_or_bad_yaml():

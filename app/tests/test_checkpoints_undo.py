@@ -187,7 +187,8 @@ def test_undo_of_a_case_only_rename_on_a_case_insensitive_disk(tmp_path, monkeyp
     (root / "calc.py").rename(root / "Calc.py")
     cp.end_turn()
     r = cp.revert_to_before(1)            # removal first, then the write: the restored file is never deleted
-    assert (root / "calc.py").read_text() == "v1\n" and not (root / "Calc.py").exists()
+    names = os.listdir(root)              # by name: on a disk that ignores case, exists() answers yes for either spelling
+    assert (root / "calc.py").read_text() == "v1\n" and "calc.py" in names and "Calc.py" not in names
     assert r["restored"] == ["calc.py"] and r["deleted"] == ["Calc.py"]
 
 

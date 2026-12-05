@@ -1,6 +1,7 @@
 """Key endpoint setup: test (wire auto-detect, model list), save (no stale lists), logins found on this computer."""
 import base64
 import json
+import os
 import stat
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -298,12 +299,18 @@ def _fake_claude(home, status='{"loggedIn": true, "authMethod": "claude.ai", "em
                                 '"subscriptionType": "max"}', version="2.3.4"):
     b = home / "bin"
     b.mkdir(exist_ok=True)
-    exe = b / "claude"
-    exe.write_text("#!/bin/sh\n"
-                   f"if [ \"$1\" = --version ]; then echo '{version} (Claude Code)'; exit 0; fi\n"
-                   f"if [ \"$1\" = auth ] && [ \"$2\" = status ]; then echo '{status}'; exit 0; fi\n"
-                   "exit 2\n")
-    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+    if os.name == "nt":                          # on Windows Claude Code is claude.cmd (npm) or claude.exe: a batch file
+        exe = b / "claude.cmd"
+        exe.write_bytes(("@echo off\r\nif \"%1\"==\"--version\" goto v\r\nif \"%1\"==\"auth\" if \"%2\"==\"status\" goto s\r\n"
+                         f"exit /b 2\r\n:v\r\necho {version} (Claude Code)\r\nexit /b 0\r\n:s\r\necho {status}\r\n"
+                         "exit /b 0\r\n").encode("utf-8"))
+    else:
+        exe = b / "claude"
+        exe.write_text("#!/bin/sh\n"
+                       f"if [ \"$1\" = --version ]; then echo '{version} (Claude Code)'; exit 0; fi\n"
+                       f"if [ \"$1\" = auth ] && [ \"$2\" = status ]; then echo '{status}'; exit 0; fi\n"
+                       "exit 2\n")
+        exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
     from meshpool_harness.core import claude_signin as CS
     CS.clear_cache()
     return exe

@@ -102,6 +102,7 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace = " \t\r"
+        lex.whitespace_split = True        # a ":" or "@" in a path (C:/x, a@b) stays inside its word
         toks = list(lex)
     except ValueError:
         return False
@@ -400,6 +401,15 @@ def _tokens(cmd: str):
         return None
 
 
+_WIN_EXT = re.compile(r"\.(exe|cmd|bat|com)$", re.I)
+
+
+def _prog_name(tok: str) -> str:
+    """The program a command word names: its file name without a folder (either slash) and, for Windows programs,
+    without .exe/.cmd/.bat, so python.exe is python and a grant reads the way the user thinks of it."""
+    return _WIN_EXT.sub("", tok.replace("\\", "/").rsplit("/", 1)[-1])
+
+
 def grant_patterns(cmd: str) -> list[str]:
     """What "Allow in this chat" remembers for one plain command: the program, plus its subcommand where the program
     has them ("git status", "npm run build", "python -m pytest"). [] for a compound command or a risky program."""
@@ -410,7 +420,7 @@ def grant_patterns(cmd: str) -> list[str]:
         w = w[1:]
     if not w:
         return []
-    prog, rest = os.path.basename(w[0]), w[1:]
+    prog, rest = _prog_name(w[0]), w[1:]
     if prog in _NO_GRANT:
         return []
     pos = [a for a in rest if not a.startswith("-")]
@@ -457,9 +467,15 @@ def granted(cmd: str, patterns) -> bool:
     w = _tokens(c)
     while w and re.match(r"^[A-Za-z_]\w*=", w[0]):
         w = w[1:]
-    if not w or os.path.basename(w[0]) in _NO_GRANT:
+    if not w or _prog_name(w[0]) in _NO_GRANT:
         return False                    # a wrapper runs whatever follows it: never covered by a grant
-    return any(c == p or c.startswith(p + " ") for p in patterns)
+    if any(c == p or c.startswith(p + " ") for p in patterns):
+        return True
+    first = c.split(None, 1)[0]
+    if os.name == "nt" and _WIN_EXT.search(first) and "/" not in first and "\\" not in first and c.startswith(first):
+        c2 = _WIN_EXT.sub("", first) + c[len(first):]       # python.exe -m pytest is the grant "python -m pytest"
+        return any(c2 == p or c2.startswith(p + " ") for p in patterns)
+    return False
 
 
 def _inside(arg: str, root, cwd=None) -> bool:
@@ -704,6 +720,7 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace = " \t\r"
+        lex.whitespace_split = True        # a ":" or "@" in a path (C:/x, a@b) stays inside its word
         toks = list(lex)
     except ValueError:
         return []
