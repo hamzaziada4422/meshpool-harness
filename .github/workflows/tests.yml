@@ -9,10 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "Which tests: all (Linux and Windows), linux, or windows"
+        description: "Which tests: all (Linux and Windows), linux, windows, or windows-full (the whole suite on Windows, in 6 parts)"
         type: choice
         default: all
-        options: [all, linux, windows]
+        options: [all, linux, windows, windows-full]
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -20,7 +20,7 @@ permissions:
   contents: read
 jobs:
   pytest:
-    if: github.event_name != 'workflow_dispatch' || inputs.jobs != 'windows'
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'linux'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -78,7 +78,7 @@ jobs:
   windows:
     # Windows code paths on a real Windows kernel: Job Objects, the cp1252 console, long paths, script policy. A
     # runner is a standard user with admin available, so it cannot prove "works without admin".
-    if: github.event_name != 'workflow_dispatch' || inputs.jobs != 'linux'
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'windows'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -114,3 +114,40 @@ jobs:
         working-directory: app
         run: |
           python -c "import os,tempfile,pathlib; d=pathlib.Path(tempfile.mkdtemp()); from meshpool_harness.agent import office_mcp_server as O; p=O._free(d/('x'*120)/('تقرير'*30+'.xlsx')); p.parent.mkdir(parents=True); p.write_bytes(b'x'); print(len(str(p)), p.exists())"
+
+  windows-full:
+    # The whole suite on Windows, started by hand: what breaks only on Windows (paths, encodings, processes, file locks).
+    # It runs the way the app runs there: UTF-8 mode on (the launcher sets it), the real LibreOffice and Chromium.
+    if: github.event_name == 'workflow_dispatch' && inputs.jobs == 'windows-full'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    env:
+      MH_ALLOW_SYSTEM_SOFFICE: "1"
+      MH_SOFFICE: C:\Program Files\LibreOffice\program\soffice.exe
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packaging/requirements-cli.txt
+      - name: LibreOffice
+        run: choco install libreoffice-fresh -y --no-progress
+      - name: Python packages and Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r packaging/requirements-cli.txt -r packaging/requirements-ocr.txt playwright pytest jsonschema pymupdf
+          python -m playwright install chromium
+      - name: Tests, part ${{ matrix.part }} of 6
+        working-directory: app
+        shell: bash
+        run: |
+          files=$(python -c "import glob; f=sorted(glob.glob('tests/test_*.py')); print(' '.join(f[${{ matrix.part }}-1::6]))")
+          python -m pytest -q -p no:cacheprovider -W ignore -rfE $files 2>&1 | tee "$RUNNER_TEMP/out.txt" || true
+          grep -E "^(FAILED|ERROR) |passed|failed" "$RUNNER_TEMP/out.txt" | tail -80
+          ! grep -qE "^(FAILED|ERROR) " "$RUNNER_TEMP/out.txt"
