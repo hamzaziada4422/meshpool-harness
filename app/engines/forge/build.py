@@ -3296,12 +3296,21 @@ slide JSON.
             r, res = draw()
             fails = collect(r, res)
     if any("[repeat]" in m for v in fails.values() for m in v):
+        keep_d = (_copy.deepcopy(slides), r, res, fails)
         cut = drop_repeats(slides)                           # what the writer left repeated is cut, not shipped
         if cut:
             r, res = draw()
             fails = collect(r, res)
             rounds.append({"round": f"dedupe={cut}", "rules": res["rules"],
                            "content_failures": sum(len(v) for v in fails.values())})
+            blk = lambda f: sum(_slide_score(v)[0] for v in f.values())   # noqa: E731
+            if (blk(fails), sum(len(v) for v in fails.values())) > (blk(keep_d[3]),
+                                                                       sum(len(v) for v in keep_d[3].values())):
+                slides[:] = keep_d[0]                        # the cuts left thin pages and new failures: the
+                r, res = draw()                              # repeat is the smaller fault (live bank: 20 -> 28)
+                fails = collect(r, res)
+                rounds.append({"round": "dedupe-undone", "rules": res["rules"],
+                               "content_failures": sum(len(v) for v in fails.values())})
 
     # layout repair (V3): the rule checks above send only content failures back to the writer. What the drawn page
     # shows wrong (a line through a label, text that hardly stands out, a label cut off) is the renderer's to fix:

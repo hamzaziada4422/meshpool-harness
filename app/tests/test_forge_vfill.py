@@ -374,3 +374,51 @@ def test_a_gate_rework_that_costs_a_slide_its_sources_is_undone(tmp_path, monkey
     assert "$999m" not in json.dumps(slides)                 # the rework's unsourced figure did not ship
     rounds = json.loads((tmp_path / "qa.json").read_text())["rounds"]
     assert any(str(x["round"]).startswith("gate-kept=") for x in rounds), (seen_g[:1], rounds)
+
+
+def test_a_repeat_cut_that_makes_the_deck_worse_is_undone(tmp_path, monkeypatch):
+    from engines.forge.build import build
+    import engines.forge.build as B
+
+    def model(messages):
+        sys_, user = messages[0]["content"], messages[1]["content"]
+        if "engagement manager" in sys_:
+            return {"slides": [{"node": "0", "title": "Plan", "archetype": "cover"},
+                               {"node": "1", "title": "North revenue grew 18% to $420m", "archetype": "bar_takeaway",
+                                "evidence": ["F1"]},
+                               {"node": "2", "title": "Next steps to grow the North", "archetype": "closing"}]}
+        if "ONE consulting slide" in sys_:
+            x = json.loads(user.split("This slide: ", 1)[1].split("\n\nFacts", 1)[0])
+            if x["archetype"] == "cover":
+                return dict(x, subtitle="Board")
+            if x["archetype"] == "closing":
+                return dict(x, steps=[{"action": "Open stores", "detail": "Ten stores in the North"}])
+            return dict(x, title_prov=["F1"], chart={"kind": "bar", "categories": ["North", "South"],
+                                                     "series": [{"name": "Revenue", "values": [420, 310]}],
+                                                     "unit": "$m", "prov": ["F1"]},
+                        bullets=[{"text": "North grew 18%", "prov": ["F1"]}], source={"text": "Company accounts"})
+        if "Fix this one consulting slide" in sys_:
+            return json.loads(user.split("Slide:\n", 1)[1].split("\n\nFacts", 1)[0])
+        return {"edits": []}
+
+    def repeats(slides):
+        n = next((i for i, s in enumerate(slides, 1) if "North revenue" in str(s.get("title"))), None)
+        return {n: ['"North grew 18%" repeats slide 1']} if n else {}
+
+    def cut(slides):                                         # a cut that leaves an unsourced figure behind
+        s = next(s for s in slides if "North revenue" in str(s.get("title")))
+        s["bullets"] = [{"text": "A rival spent $999m on stores in 2025"}]
+        return 1
+    monkeypatch.setattr(B, "repeat_checks", repeats)
+    monkeypatch.setattr(B, "drop_repeats", cut)
+    monkeypatch.setenv("MH_QUALITY_ROUNDS", "0")
+    old = (B.MODEL, B.STORY_MODEL)
+    B.MODEL = B.STORY_MODEL = "main"
+    try:
+        build("Northwind revenue was $420m in the North and $310m in the South in 2025; North grew 18%.",
+              str(tmp_path), 3, client=_Stub(model), task_id="t")
+    finally:
+        B.MODEL, B.STORY_MODEL = old
+    assert "$999m" not in (tmp_path / "slides.json").read_text()
+    rounds = json.loads((tmp_path / "qa.json").read_text())["rounds"]
+    assert any(x["round"] == "dedupe-undone" for x in rounds), rounds
