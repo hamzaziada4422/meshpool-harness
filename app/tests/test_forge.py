@@ -345,7 +345,7 @@ def test_p20_flags_dead_space_and_renderer_fills_short_slides(tmp_path):
     r = VP.validate(str(out), render=True)
     assert r["rules"]["P20"] == "pass", (r["stats"].get("empty_share_by_slide"),
                                          [f["message"] for f in r["failures"] if f["rule"] == "P20"])
-    assert r["rules"]["P1"] == "pass"
+    assert r["rules"]["P1"] == "pass", [f["message"] for f in r["failures"] if f["rule"] == "P1"]
     thin = tmp_path / "thin.pptx"                         # thin content is flagged, never stretched to look full
     render([_THIN_CHART], str(thin))
     r = VP.validate(str(thin), render=True)

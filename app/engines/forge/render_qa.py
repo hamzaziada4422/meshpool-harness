@@ -212,17 +212,22 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                 if frac >= INK_MIN and share >= 0.4:            # a busy background (a photo) is not a clash
                     ink.append(f"'{text[:24]}' ({frac * 100:.0f}% of it crossed by other drawing)")
                     boxes_in.append(box)
-                d_f = np.abs(reg_f.astype(np.int16) - reg_b.astype(np.int16)).sum(axis=2)
+                # the text's colour is read with a margin: the span the PDF gives a narrow glyph ("1") can be 2 or 3 px
+                # wide and off by one, and then only its anti-aliased edge was read (1.3 to 1 on Windows)
+                ex0, ey0 = max(0, int(x0 * SCALE) - 2), max(0, int(y0 * SCALE) - 1)
+                ex1, ey1 = min(W, int(x1 * SCALE) + 3), min(H, int(y1 * SCALE) + 2)
+                reg_fx, reg_bx = full[ey0:ey1, ex0:ex1], bare[ey0:ey1, ex0:ex1]
+                d_f = np.abs(reg_fx.astype(np.int16) - reg_bx.astype(np.int16)).sum(axis=2)
                 glyph = d_f > INK_DIST
                 if glyph.sum() >= 8:
-                    g = reg_f[glyph]
+                    g = reg_fx[glyph]
                     far = np.abs(g.astype(np.int16) - np.array(bg, dtype=np.int16)).sum(axis=1)
                     top = g[far >= np.percentile(far, 60)]
                     tc = tuple(int(v) for v in np.median(top, axis=0))
                     if contrast(tc, bg) < CONTRAST_MIN and any(ch.isalnum() for ch in text):
                         faint.append(f"'{text[:24]}' ({contrast(tc, bg):.1f} to 1)")
                         boxes_in.append(box)
-                        _dump(reg_f, reg_b, text, tc, bg, int(glyph.sum()), (x0, y0, x1, y1))
+                        _dump(reg_fx, reg_bx, text, tc, bg, int(glyph.sum()), (x0, y0, x1, y1))
                     gy, gx = np.nonzero(glyph)
                     gx0, gy0, gx1, gy1 = gx.min() + px0, gy.min() + py0, gx.max() + px0, gy.max() + py0
                     if gx0 <= EDGE_PX or gy0 <= EDGE_PX or gx1 >= W - 1 - EDGE_PX or gy1 >= H - 1 - EDGE_PX:
