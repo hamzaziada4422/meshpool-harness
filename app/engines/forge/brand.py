@@ -247,6 +247,19 @@ def _texts_near_bottom(zf, part: str, h_in: float):
             yield re.sub(r"\s+", " ", t)
 
 
+_SOURCE = re.compile(r"(?i)^\s*(?:sources?|notes?|figures? in)\b")
+
+
+def _footer_texts(texts: set[str]) -> set[str]:
+    """Bottom texts that can be a footer: not source lines, and not the short labels of a tracker bar
+    (three or more short labels side by side, such as Overview, Thesis, Risks)."""
+    texts = {t for t in texts if not _SOURCE.match(t)}
+    short = {t for t in texts if len(t.split()) <= 3 and not re.search(r"\d|©|\(c\)", t)}
+    if len(short) >= 3:
+        texts -= short
+    return texts
+
+
 def _slide_parts(zf) -> list[str]:
     return sorted([n for n in zf.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)],
                   key=lambda n: int(re.findall(r"\d+", n)[-1]))
@@ -297,7 +310,7 @@ def read_deck(path: str) -> dict:
                 pics_slides[p].append((x, y, w, h))
         foot = Counter()
         for part in slides + layouts:
-            for t in set(_texts_near_bottom(zf, part, h_in)):
+            for t in _footer_texts(set(_texts_near_bottom(zf, part, h_in))):
                 foot[t] += 1
         company = None
         if "docProps/app.xml" in zf.namelist():
@@ -351,6 +364,11 @@ def map_roles(theme: dict, usage: Counter) -> dict:
     panel = next((h for h, _ in usage.most_common() if 1.03 <= contrast(h, white) <= 1.25), None)
     panel = panel or (theme.get("lt2") if not stock and theme.get("lt2") and 1.03 <= contrast(theme["lt2"], white) <= 1.3
                       else mix(a1, white, 0.92))
+    # the emphasis colour is also set as ordinary-size text (panel headings, figures in a sentence) on white and on
+    # the panel: 4.5:1 on both, darkened in its own hue when the brand colour is lighter (a live deck learned a tan
+    # #B18E64 and set it on #F2F2F2 at 2.7:1). The secondary tone carries white value labels inside bars: 3:1.
+    a1 = _until(a1, "000000", lambda c: contrast(c, white) >= 4.5 and contrast(c, panel) >= 4.5)
+    a4 = _until(mix(a1, white, 0.45), "000000", lambda c: contrast(c, white) >= 3.0)
     return {"dk1": dk1, "lt1": "FFFFFF", "dk2": dk2, "lt2": panel, "accent1": a1, "accent2": a2, "accent3": a3,
             "accent4": a4, "accent5": rules, "accent6": muted, "hlink": a1, "folHlink": muted}
 
@@ -360,8 +378,10 @@ def check_roles(colors: dict) -> list[str]:
     w, out = "FFFFFF", []
     if contrast(colors["dk1"], w) < 7:
         out.append("Text colour is too light to read on white (needs 7:1).")
-    if contrast(colors["accent1"], w) < 3:
-        out.append("Emphasis colour is too light for numbers on white (needs 3:1).")
+    if contrast(colors["accent1"], w) < 4.5 or contrast(colors["accent1"], colors.get("lt2") or w) < 4.5:
+        out.append("Emphasis colour is too light for text on white or on the panel (needs 4.5:1).")
+    if contrast(colors.get("accent4") or "000000", w) < 3:
+        out.append("Secondary colour is too light for white labels on it (needs 3:1).")
     if contrast(colors["dk2"], w) < 4.5:
         out.append("Brand dark is too light for white text on it (needs 4.5:1).")
     if contrast(colors["accent2"], colors["dk1"]) < 4.5:

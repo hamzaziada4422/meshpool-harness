@@ -1477,6 +1477,11 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         colors = {j: c["_colors"][j] for j in range(len(cats))}
     centre = R._txt(c.get("center") or "").strip() if kind == "doughnut" else ""
     said = next((j for j in range(len(cats)) if centre and centre == f"{vals[j] / tot * 100:.0f}%"), None)
+    named = None                                          # "46% institutional": the share and what it is of
+    if said is None and centre:
+        m = re.match(r"\s*(\d+(?:\.\d+)?)\s*%", centre)
+        if m:
+            named = next((j for j in range(len(cats)) if abs(float(m.group(1)) - vals[j] / tot * 100) < 0.6), None)
     for j in range(len(cats)):
         pt = ser.points[j]
         pt.format.fill.solid()
@@ -1485,7 +1490,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         pt.format.line.width = Pt(1.5)
         share = vals[j] / tot
         text = f"{share * 100:.0f}%"
-        if share < 0.035 or j == said:                    # the centre already names this slice's share
+        if share < 0.035 or j in (said, named):          # the centre already names this slice's share
             _delete_label(pt)
             continue
         inside = TC.BACKGROUND_1 if colors[j] in DARK else TC.TEXT_1

@@ -331,3 +331,19 @@ def test_a_doughnut_centre_that_repeats_a_slice_names_it_once(tmp_path):
     labels = [p.data_label.text_frame.text if p.data_label.has_text_frame else ""
               for p in g.chart.plots[0].series[0].points]
     assert "52%" not in labels and "28%" in labels
+
+
+def test_a_doughnut_centre_with_its_share_and_name_drops_that_slice_label(tmp_path):
+    s = {"archetype": "grid", "id": "s", "node": "1", "title": "Institutions hold 46% of the register",
+         "layout": "full", "parts": [{"type": "chart", "heading": "Shareholders 2025", "chart": {
+             "kind": "doughnut", "categories": ["Institutional", "Founders", "Retail"],
+             "series": [{"name": "Share", "values": [46, 34, 20]}], "unit": "%", "center": "46% institutional",
+             "prov": ["F1"]}}], "source": "Source: register"}
+    r, prs, _ = _render([s], tmp_path)
+    sl = prs.slides[0]
+    centre = next(sh for sh in sl.shapes if sh.name == "ov_DonutCentre")
+    assert centre.text_frame.text == "46% institutional"
+    g = next(sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart)
+    labels = [p.data_label.text_frame.text if p.data_label.has_text_frame else ""
+              for p in g.chart.plots[0].series[0].points]
+    assert "46%" not in labels and "34%" in labels and "20%" in labels
