@@ -718,3 +718,13 @@ def test_kb_thumbnails_profile_uri_is_escaped_for_spaces_and_non_ascii(tmp_path,
         assert "Jos%C3%A9%20Smith%20tmp/kbthumb_" in prof
         local = Path(unquote(prof[len("file://"):]))
         assert local.parent.parent == odd and prof == local.as_uri()
+
+
+def test_forge_cache_folder_is_made_on_windows_too(tmp_path, monkeypatch):
+    """The first deck on a new Windows account failed: private_dir returned the per-user temp folder without making
+    it, and the template build could not save into it (found by packaging/win_perf_probe.py on a Windows runner)."""
+    import types
+    from engines import icons as IC
+    monkeypatch.setattr(IC, "os", types.SimpleNamespace(name="nt"))   # only this module sees Windows
+    d = tmp_path / "meshpool_forge_someone"
+    assert IC.private_dir(d, "meshpool_forge_") == d and d.is_dir()

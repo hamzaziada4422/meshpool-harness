@@ -61,7 +61,11 @@ def private_dir(d: Path, prefix: str = "meshpool_icons_") -> Path:
     Such a folder (another owner, or a link) is never used; a fresh private temp folder is used instead."""
     d = Path(d)
     if os.name == "nt":                             # per-user %TEMP%: no other local user can write there
-        return d
+        try:                                        # made here as on other systems: the first deck on a new Windows
+            d.mkdir(parents=True, exist_ok=True)    # account failed saving its template into a folder never made
+            return d
+        except OSError:
+            pass
     try:
         d.mkdir(mode=0o700, parents=True, exist_ok=True)
         st = os.lstat(d)
