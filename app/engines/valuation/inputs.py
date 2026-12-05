@@ -63,6 +63,22 @@ def _fig(st: HistoricalStatements, value: float, unit: str, note: str, keys: lis
                   note=note + (" (a cell was hard to read; check it)" if unsure else ""))
 
 
+def ebit(st: HistoricalStatements, y: int) -> tuple:
+    """(EBIT, the cells it uses, how) for year y. The operating profit line when the statements have one; many Egyptian
+    income statements do not, so then pre-tax profit plus finance costs (approximate: it keeps other income and
+    investment returns in), said so in the note."""
+    oi = st.value("operating_income", y)
+    if oi is not None:
+        return oi, [("operating_income", y)], ""
+    pt, ie = st.value("pretax_income", y), st.value("interest_expense", y)
+    if pt is None:
+        return None, [], ""
+    if ie is not None:
+        return pt + abs(ie), [("pretax_income", y), ("interest_expense", y)], \
+            " (no operating profit line: pre-tax profit plus finance costs)"
+    return pt, [("pretax_income", y)], " (no operating profit or finance cost line: pre-tax profit, understates EBIT)"
+
+
 def history_evidence(st: HistoricalStatements) -> dict:
     """Ratios from the statements, one Figure per year, keyed by the evidence name the derivers use:
     revenue_growth, ebitda_margin, da_pct_revenue, capex_pct_revenue, capex_to_da, nwc_pct_revenue (the level of
@@ -79,10 +95,13 @@ def history_evidence(st: HistoricalStatements) -> dict:
         if prev is not None and v("revenue", prev):
             out["revenue_growth"].append(_fig(st, rev / v("revenue", prev) - 1, "pct", f"revenue growth FY{y}",
                                               [("revenue", y), ("revenue", prev)], y))
-        da, oi, cap = v("da", y), v("operating_income", y), v("capex", y)
+        da, cap = v("da", y), v("capex", y)
+        oi, oi_keys, oi_how = ebit(st, y)
         if oi is not None and da is not None:
-            out["ebitda_margin"].append(_fig(st, (oi + abs(da)) / rev, "pct", f"EBITDA margin FY{y}",
-                                             [("operating_income", y), ("da", y), ("revenue", y)], y))
+            f = _fig(st, (oi + abs(da)) / rev, "pct", f"EBITDA margin FY{y}{oi_how}", oi_keys + [("da", y), ("revenue", y)], y)
+            if oi_how:
+                f.confidence = min(f.confidence, Confidence.MEDIUM, key=lambda c: c.rank)
+            out["ebitda_margin"].append(f)
         if da is not None:
             out["da_pct_revenue"].append(_fig(st, abs(da) / rev, "pct", f"D&A / revenue FY{y}", [("da", y), ("revenue", y)], y))
         if cap is not None:

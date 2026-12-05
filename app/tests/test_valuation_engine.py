@@ -57,7 +57,10 @@ def test_egyptian_risk_free_is_the_cbe_yield_less_the_default_spread():
     assert {"cbe", "damodaran_ctryprem", "derived"} <= srcs
     cbe = next(e for e in rf.evidence if e.source.source_id == "cbe")
     assert cbe.source.url.startswith("https://www.cbe.org.eg/") and cbe.source.as_of == "2026-11-30"
-    assert [f.code for f in rf.flags] == ["short_tenor"]          # the longest fixed bond in the auction is 3 years
+    # today's EGP rate less default risk (18.4%) sits far above long-run inflation (5.4%): flagged for review;
+    # and the longest fixed bond in the auction is 3 years
+    assert [f.code for f in rf.flags] == ["rate_inflation_gap", "short_tenor"]
+    assert "imf_weo" in srcs or any(e.source.source_id == "imf_weo" for e in rf.evidence)
 
 
 def test_a_blocked_cbe_page_is_recorded_and_the_fallback_is_flagged():
@@ -314,3 +317,17 @@ def test_the_dcf_tool_finds_the_statements_when_only_a_company_is_named(tmp_path
     assert "Assumption research" in text and (proj / "t.xlsx").exists()
     text2, failed2 = O._dcf_from_scanned_now(None)
     assert failed2 and "company" in text2
+
+
+def test_statements_without_an_operating_profit_line_still_give_margins_and_a_cost_of_debt():
+    """Many Egyptian income statements show no operating profit: EBIT comes from pre-tax profit plus finance costs,
+    and missing finance costs with borrowings on the balance sheet are flagged, never read as no interest."""
+    fin = _Fin({"revenue": [800, 900, 1000], "pretax_income": [80, 90, 100], "interest_expense": [-20, -20, -20],
+                "da": [-30, -32, -35], "capex": [-40, -45, -50], "ppe": [400, 420, 440], "short_debt": [100, 100, 100]})
+    a = V.research_assumptions(fin, company="X", country="Egypt", industry="Apparel", fetchers=_offline(), today=TODAY)
+    assert a["ebitda_margin"].path[0] == pytest.approx((100 + 20 + 35) / 1000, abs=0.02)
+    assert "ebit_approximate" in [f.code for f in a["ebitda_margin"].flags]
+    assert a["cost_of_debt"].method == "synthetic_rating"
+    fin.data.pop("interest_expense")
+    b = V.research_assumptions(fin, company="X", country="Egypt", industry="Apparel", fetchers=_offline(), today=TODAY)
+    assert b["cost_of_debt"].method == "convention" and "coverage_unknown" in [f.code for f in b["cost_of_debt"].flags]

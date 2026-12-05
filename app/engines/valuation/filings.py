@@ -235,9 +235,15 @@ def download(url: str, dest_dir: str | Path, name: str | None = None) -> Path:
     from meshpool_harness import web as W
     _OFF.require()
     W.check_domain(url)
-    st, hdr, body, final = W._get(url, timeout=60, public_only=True)
+    limit = 80_000_000                                 # annual reports with photographs run to tens of megabytes
+    st, hdr, body, final = W._get(url, timeout=120, limit=limit, public_only=True)
     if st >= 400:
         raise RuntimeError(f"HTTP {st} from {url}")
+    if len(body) >= limit:
+        raise RuntimeError(f"{url} is larger than {limit // 1_000_000} MB; not saved, a cut file cannot be read")
+    want = int(hdr.get("content-length") or 0)
+    if want and len(body) < want:
+        raise RuntimeError(f"{url} arrived incomplete ({len(body)} of {want} bytes)")
     if body[:5] != b"%PDF-":
         raise RuntimeError(f"{url} is not a PDF")
     d = Path(dest_dir)

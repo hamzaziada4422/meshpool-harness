@@ -734,7 +734,12 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
         try:
             p = FL.download(f.url, _project(), name=_safe_name(f"{company} statements {f.year or ''}".strip(),
                                                                 "statements", ".pdf"))
-            return p, f.url, None
+            note = ""
+            if tried:
+                note = f" A better match could not be downloaded ({tried[0]}), so the next one was used."
+            if year and f.year and f.year < year:
+                note += f" The newest statements found cover {f.year}, not {year}."
+            return p, f.url + note, None
         except Exception as e:  # noqa: BLE001 - try the next candidate
             tried.append(f"{f.url} ({str(e)[:80]})")
         if len(tried) >= 4:
@@ -756,7 +761,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
     and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
-    statements_url = ""
+    statements_url = src_url = ""
     if not (path or "").strip():
         if not (company or "").strip():
             return "Give the report's path, or the company's name so its financial statements can be found.", True
@@ -764,6 +769,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         if found is None:
             return why, True
         path = str(found)
+        src_url = statements_url.split(" ")[0]
     p = _resolve(path)
     if not p.exists():
         return f"File not found: {p}", True
@@ -784,7 +790,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
         res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf, "lookup": bool(given or mf)},
-                                statements_url=statements_url)
+                                statements_url=src_url if statements_url else "")
     except Exception as e:  # noqa: BLE001
         return f"Could not build the DCF from {p.name}: {e}", True
     a = res.get("assumptions") or {}
@@ -793,7 +799,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
               if f.get("severity") in ("review", "block")] + [f["message"] for f in a.get("flags") or []
                                                               if f.get("severity") in ("review", "block")]
     out = (f"Saved the DCF workbook: {res['path']}."
-           + (f" The statements were downloaded from {statements_url} (saved as {p.name})." if statements_url else "")
+           + (f" The statements were downloaded from {statements_url.split(' ')[0]} (saved as {p.name})."
+              + (" " + statements_url.split(" ", 1)[1] if " " in statements_url else "") if statements_url else "")
            + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "
            "tab." + (f" Not found, so left as placeholders: {', '.join(missing)}." if missing else "")
            + (f" Worth a look: {' '.join(review[:3])}" if review else ""))

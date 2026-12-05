@@ -66,6 +66,34 @@ def get(url: str, timeout: float = 30, tries: int = 3) -> str:
     raise Unavailable(f"{url}: {last}")
 
 
+def rendered(url: str, timeout_ms: int = 60000) -> str:
+    """A page's text after its scripts run, with the bundled headless browser (meshpool ships Playwright for its
+    browser engine). Through the offline guard; Unavailable when there is no browser or the site refuses."""
+    from meshpool_harness import offline as _OFF
+    try:
+        _OFF.require()
+    except Exception as e:  # noqa: BLE001
+        raise Unavailable(f"the internet is off ({e})") from e
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception as e:  # noqa: BLE001
+        raise Unavailable(f"no headless browser to render {url}: {e}") from e
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            try:
+                pg = b.new_page(user_agent=UA)
+                pg.goto(url, wait_until="networkidle", timeout=timeout_ms)
+                text = pg.evaluate("document.body.innerText")
+            finally:
+                b.close()
+    except Exception as e:  # noqa: BLE001
+        raise Unavailable(f"{url} could not be rendered: {str(e)[:200]}") from e
+    if re.search(r"(?i)request (was )?rejected|access denied", text[:2000]):
+        raise Unavailable(f"{url} refused the automated request")
+    return text
+
+
 @lru_cache(maxsize=None)
 def _json(name: str) -> dict:
     return json.loads((DATA / name).read_text(encoding="utf-8"))
@@ -259,7 +287,7 @@ def parse_cbe_fixed(text: str) -> list:
     """Accepted results of CBE fixed-coupon bond auctions: [{tenor, yield, date}] from the page (HTML or its text).
     The accepted block is the last 'Weighted Avg. Yield' row; 'Weighted Avg. Rate' rows are submitted bids."""
     t = html.unescape(re.sub(r"(?is)<script.*?</script>|<style.*?</style>", "", text))
-    t = re.sub(r"(?i)</t[dh]>", "|", t)
+    t = re.sub(r"(?i)</t[dh]>", "|", t).replace("\t", "|")       # HTML cells, or a rendered page's tab-separated text
     t = re.sub(r"(?i)</tr>", "\n", t)
     t = re.sub(r"<[^>]+>", "", t)
 
@@ -299,6 +327,8 @@ class CBELive:
         if country_code(req.company.country) != "EG":
             return []
         res = parse_cbe_fixed(self.text if self.text is not None else get(CBE_FIXED))
+        if not res and self.text is None:              # the tables are filled in by the page's script: render it
+            res = parse_cbe_fixed(rendered(CBE_FIXED))
         if not res:
             raise Unavailable("no accepted fixed-coupon yields on the CBE auction page")
         best = max(res, key=lambda x: (x["tenor"], x["date"]))

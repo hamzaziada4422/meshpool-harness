@@ -11,6 +11,7 @@ import statistics
 
 from .engine import ROUTER, Context, register
 from .fetchers import COUNTRY_NAMES, imf, industry_row
+from .inputs import ebit
 from .records import Assumption, Confidence, Figure, Severity, SourceRef, Status
 from .registry import country_code
 from .rules import Yardsticks
@@ -108,7 +109,8 @@ def route(ctx: Context) -> dict:
     if st is None or not st.years:
         return out
     hist = ctx.history
-    oi, ie = _v(ctx, "operating_income"), _v(ctx, "interest_expense")
+    oi, _, _ = ebit(st, st.years[-1])
+    ie = _v(ctx, "interest_expense")
     margins = [f.value for f in hist.get("ebitda_margin") or []]
     if oi is not None and oi < 0 or (margins and margins[-1] < 0):
         out["flags"].append(("loss_making", "Operating profit is negative in the last year: the margin path moves to "
@@ -168,6 +170,14 @@ def risk_free(ctx: Context):
                    f"({_pc(y.value)}, {y.note.split(',')[1].strip() if ',' in y.note else 'CBE'}) less Egypt's "
                    f"sovereign default spread ({_pc(spread.value)}, Damodaran), so default risk is not counted twice "
                    "when the country risk premium is added to the cost of equity.", [fig, y, spread])
+            infl = ctx.fetch("inflation", country="EG")
+            if infl and v - infl[0].value > 0.06:
+                a.flag("rate_inflation_gap", Severity.REVIEW,
+                       f"Today's EGP rate less default risk ({_pc(v)}) is {_pc(v - infl[0].value)} above Egypt's long-run "
+                       f"inflation ({_pc(infl[0].value)}, IMF): it prices today's high inflation, while the forecast "
+                       "grows with long-run inflation. That pairing understates value; a rate converging to the long-run "
+                       "level, or near-term growth with today's inflation, is consistent.")
+                a.evidence.append(infl[0])
             if "10-year" not in y.note and "-year" in y.note:
                 a.flag("short_tenor", Severity.INFO, f"The longest fixed-coupon bond in the latest auction is "
                                                      f"{y.source.page}; a 10-year yield would match long cash flows "
@@ -252,12 +262,31 @@ def cost_of_debt(ctx: Context):
     rf = _done(ctx, "risk_free")
     if rf is None:
         return None
-    oi, ie = _v(ctx, "operating_income"), _v(ctx, "interest_expense")
+    if ctx.statements is None:
+        return None
+    y = ctx.statements.years[-1]
+    oi, keys, how = ebit(ctx.statements, y)
+    ie = _v(ctx, "interest_expense")
     if oi is None:
         return None
+    debt = sum(abs(_v(ctx, k) or 0) for k in ("short_debt", "long_debt"))
+    if ie is None and debt > 0:
+        # borrowings were read but finance costs were not: coverage cannot be measured, so no rating is implied
+        rating = ctx.fetch("sovereign_rating")
+        cds = next((f for f in rating if f.unit == "pct"), None)
+        add = cds.value if cds and money_country(ctx) != "US" else 0.0
+        v = rf.at(0) + add + 0.015
+        a = _A("cost_of_debt", round(v, 6), "pct", "convention",
+               f"Finance costs were not read, so interest coverage cannot be measured: risk-free {_pc(rf.at(0))} plus "
+               f"the country default spread {_pc(add)} plus a 1.5% company spread (the market check's default).",
+               [e for e in rf.evidence[:1]] + ([cds] if cds else []))
+        a.flag("coverage_unknown", Severity.REVIEW, "Finance costs were not read from the statements although the "
+                                                    "company has borrowings; check the cost of debt against its "
+                                                    "loan notes.")
+        return a
     cov = 100.0 if not ie else oi / abs(ie)
-    cov_fig = _stmt_fig(ctx, cov, f"x interest coverage FY{ctx.statements.years[-1]}: EBIT / finance costs",
-                        ["operating_income", "interest_expense"])
+    cov_fig = _stmt_fig(ctx, cov, f"x interest coverage FY{y}: EBIT / finance costs{how}",
+                        [k for k, _ in keys] + ["interest_expense"])
     spread = ctx.fetch("cost_of_debt", coverage=cov)
     spread = [f for f in spread if f.source.source_id == "damodaran_ratings"]
     rating = ctx.fetch("sovereign_rating")
@@ -386,10 +415,13 @@ def ebitda_margin(ctx: Context):
     else:
         end, how = start, "flat (no industry margin was found)"
     path = _ramp(start, end, n)
+    approx = next((h.note[h.note.index("(no operating"):] for h in hist if "(no operating" in h.note), "")
     a = _A("ebitda_margin", path, "pct", "history_toward_industry",
            f"Starts at the median EBITDA margin of the last {min(RECENT, len(hist))} year(s) ({_pc(start)}; last year "
-           f"{_pc(last)}) and moves {how}.", hist + ind[:1], low=min(path + [h.value for h in hist]),
-           high=max(path + [h.value for h in hist]))
+           f"{_pc(last)}) and moves {how}." + (f" EBIT is approximate {approx}." if approx else ""),
+           hist + ind[:1], low=min(path + [h.value for h in hist]), high=max(path + [h.value for h in hist]))
+    if approx:
+        a.flag("ebit_approximate", Severity.INFO, f"The statements have no operating profit line; EBIT is {approx[1:-1]}.")
     a._industry = im
     return a
 
