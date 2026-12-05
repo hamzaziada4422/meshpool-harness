@@ -111,9 +111,23 @@ def test_worktree_hooks_fire_on_create_and_discard(tmp_path, monkeypatch):
     (tmp_path / "home").mkdir()
     log = tmp_path / "hooks.log"
     (tmp_path / "home" / "hooks.json").write_text(json.dumps({
-        "WorktreeCreate": [{"command": f"cat >> {log}; echo >> {log}"}],
-        "WorktreeRemove": [{"command": f"cat >> {log}; echo >> {log}"}]}), encoding="utf-8")
+        "WorktreeCreate": [{"command": f"cat >> {log.as_posix()}; echo >> {log.as_posix()}"}],
+        "WorktreeRemove": [{"command": f"cat >> {log.as_posix()}; echo >> {log.as_posix()}"}]}), encoding="utf-8")
     rec = WT.create(proj, owner_kind="cli", owner_id="t")
     WT.discard(rec["id"])
     events = [json.loads(x)["event"] for x in log.read_text().splitlines() if x.strip()]
     assert events == ["WorktreeCreate", "WorktreeRemove"]
+
+
+def test_on_windows_a_hook_runs_in_git_bash_unless_it_names_another_shell(monkeypatch):
+    from meshpool_harness.agent import extras as EX
+    monkeypatch.setattr(EX.C, "find_bash", lambda: r"C:\Git\bin\bash.exe")
+    monkeypatch.setattr(EX.os, "name", "nt")
+    try:
+        assert EX._hook_cmd({"command": "cat > a.json"}) == ([r"C:\Git\bin\bash.exe", "-c", "cat > a.json"], False)
+        assert EX._hook_cmd({"command": "x", "windows": "type a.json"}) == ("type a.json", True)
+        assert EX._hook_cmd({"command": "x", "shell": "powershell"})[0][-1] == "x"
+        monkeypatch.setattr(EX.C, "find_bash", lambda: None)
+        assert EX._hook_cmd({"command": "dir"}) == ("dir", True)              # no bash: the old cmd behaviour
+    finally:
+        monkeypatch.undo()

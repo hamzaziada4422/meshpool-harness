@@ -462,7 +462,7 @@ def _git_safe_paths(root: str, hooks: Path) -> list | None:
             common = c if c.is_absolute() else gitdir / c
     except OSError:
         return None
-    home = Path(os.path.expanduser("~"))
+    home = Path(os.environ.get("HOME") or os.path.expanduser("~"))     # git reads HOME first, also on Windows
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     files = [gitdir / "config", gitdir / "config.worktree", gitdir / "commondir", common / "config",
              common / "config.worktree", here / ".gitmodules", home / ".gitconfig", xdg / "git" / "config",
@@ -1494,7 +1494,7 @@ class Workspace:
             files = [f for f in files if f not in skip]
         out, matched, truncated = [], 0, False
         for f in files:
-            rel = f.relative_to(self.root) if self.root in f.parents else f
+            rel = (f.relative_to(self.root) if self.root in f.parents else f).as_posix()   # a / path on Windows too: bash eats \
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
             if glob and not glob_match(str(rel), glob):
@@ -1569,9 +1569,9 @@ class Workspace:
             res = []
             for p in self._glob_paths(pattern):
                 if not inside_only or self._inside(p):
-                    res.append(str(p.relative_to(self.root)))
+                    res.append(p.relative_to(self.root).as_posix())
             if not any(ch in pattern for ch in ("node_modules", "dist/", "build/")):   # unless asked for by name
-                skip = {str(x.relative_to(self.root)) for x in self._ignored([self.root / r for r in res])}
+                skip = {x.relative_to(self.root).as_posix() for x in self._ignored([self.root / r for r in res])}
                 res = [r for r in res if r not in skip]
             res.sort()
         except (NotImplementedError, ValueError) as e:

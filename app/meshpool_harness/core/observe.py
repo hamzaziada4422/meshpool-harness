@@ -34,7 +34,7 @@ def prof(frame, event, arg):
     f = co.co_filename
     if not f.startswith(root) or any(s in f for s in skip) or co.co_name == "<module>":
         return
-    k = (os.path.relpath(f, root), co.co_firstlineno, getattr(co, "co_qualname", co.co_name))
+    k = (os.path.relpath(f, root).replace(os.sep, "/"), co.co_firstlineno, getattr(co, "co_qualname", co.co_name))
     calls[k] += 1
     order.setdefault(k, None)
 mode, target, argv = sys.argv[1], sys.argv[2], sys.argv[3:]
