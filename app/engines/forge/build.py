@@ -1552,6 +1552,71 @@ def multiple_checks(slides) -> dict[int, list[str]]:
     return out
 
 
+_AT_MULT = re.compile(r"\b(?:at|x|times)\s+(?:the\s+)?(\d+(?:\.\d+)?)\s?x\b", re.I)
+_BASE_METRIC = re.compile(r"\b(ebitda|ebit|ebita|revenue|sales|earnings|net income|profit|cash flow|fcf|nav|book value)\b",
+                          re.I)
+_HEAD_SCALE = re.compile(r"\(\s*\$?\s?(B|bn|M|m|mm|K|k)\s*\)|\$\s?(bn|m|mm|k)\b", re.I)
+
+
+def _head_scale(h: str) -> float:
+    m = _HEAD_SCALE.search(h or "")
+    u = (m.group(1) or m.group(2) or "").lower() if m else ""
+    return {"b": 1e9, "bn": 1e9, "m": 1e6, "mm": 1e6, "k": 1e3}.get(u, 1.0)
+
+
+def _cell_amount(cell, head: str) -> float | None:
+    q = _qty(cell)
+    if not q or "[GAP" in str(cell):
+        return None
+    txt = str(cell.get("text") if isinstance(cell, dict) else cell)
+    scaled = re.search(r"\d\s?(B|bn|billion|M|m|million|MM|K|k)\b", txt)
+    return q[0] if scaled else q[0] * _head_scale(head)
+
+
+def table_multiple_checks(slides) -> dict[int, list[str]]:
+    """A table column headed "Equity value at 11.4x ($M)" must be its base column times 11.4 on every row: the
+    Meridian downside row showed $88M of EBITDA and the plan's $1,106M beside it (88 x 11.4 is $1,003M). The base
+    is the nearest column to the left named for a metric (EBITDA, revenue, earnings ...). Checked to 3%."""
+    from engines.forge.render import normalize
+    out: dict[int, list[str]] = {}
+    for n, sl in enumerate(slides, 1):
+        if not isinstance(sl, dict) or sl.get("fixed"):
+            continue
+        ns = normalize(sl)
+        tables = [ns["table"]] if isinstance(ns.get("table"), dict) else []
+        for prt in ns.get("parts") or []:
+            if isinstance(prt, dict) and prt.get("type") == "table":
+                tables.append(prt["table"] if isinstance(prt.get("table"), dict) else prt)
+        for t in tables:
+            heads = [str(c.get("text") if isinstance(c, dict) else c or "") for c in t.get("columns") or []]
+            for j, h in enumerate(heads):
+                m = _AT_MULT.search(h)
+                if not m:
+                    continue
+                base = next((i for i in range(j - 1, -1, -1) if _BASE_METRIC.search(heads[i]) and not
+                             _AT_MULT.search(heads[i])), None)
+                if base is None:
+                    continue
+                mult = float(m.group(1))
+                for r in t.get("rows") or []:
+                    if not isinstance(r, list) or len(r) <= max(j, base):
+                        continue
+                    a, c = _cell_amount(r[base], heads[base]), _cell_amount(r[j], h)
+                    if a is None or c is None or a <= 0:
+                        continue
+                    want = a * mult
+                    if abs(want - c) > 0.03 * want:
+                        lab = re.sub(r"\*\*", "", str(r[0].get("text") if isinstance(r[0], dict) else r[0]))[:40]
+                        sc = _head_scale(h)
+                        shown = (f"{want / sc:,.0f}" if sc > 1 and not re.search(r"\d\s?[MBK]", str(r[j]))
+                                 else (f"${want / 1e9:,.2f}B" if "B" in str(r[j]) else f"${want / 1e6:,.0f}M"))
+                        out.setdefault(n, []).append(
+                            f"table row '{lab}': '{heads[j]}' must be '{heads[base]}' x {m.group(1)}x, so "
+                            f"{str(r[base]).strip()} gives about {shown}, not {str(r[j]).strip()}. Fix the cell, or "
+                            "the base figure, so every row holds the multiple its header states")
+    return out
+
+
 _RNUM = r"(\d[\d,]*(?:\.\d+)?)\s?(B|bn|billion|M|m|million|K|k)?"
 _FACT_RANGE = re.compile(rf"([A-Za-z][A-Za-z /&'-]{{2,60}}?)\s+\$?\s?{_RNUM}\s*(?:to|-|\u2013|\u2014)\s*\$?\s?{_RNUM}"
                          r"(?![\d.]*\s?(?:x|%|bp|times)\b)", re.I)
@@ -2835,6 +2900,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         for n, msgs in arith_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         for n, msgs in multiple_checks(slides).items():
+            fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        for n, msgs in table_multiple_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         for n, msgs in range_checks(slides, facts).items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)

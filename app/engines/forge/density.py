@@ -102,6 +102,12 @@ _LEAD_IN = re.compile(r"^\W*(on|in|at|for|with|by|from|to|after|before|despite|u
                       re.I)
 
 
+_NEEDS_NEXT = re.compile(r"\b(?:sits?|sitting|lies|lie|rests?|deals?|dealt|comes?|came|goes|went|stays?|remains?|ends?|"
+                         r"ended|starts?|started|begins?|began|agrees?|agreed|competes?|fits?|complies|aligns?|"
+                         r"partners?|merges?|merged|combines?|combined|works?|worked|serves?|served|acts?|acted|"
+                         r"counts?|counted|qualif(?:y|ies|ied)|ranks?|ranked|trades?|traded|and|or|but)\s*$", re.I)
+
+
 def _is_clause(head: str) -> bool:
     """A cut must leave a sentence that stands alone: not a lead-in phrase ('On EV per live GW') and with a verb."""
     from engines.forge.validate_pptx import _has_verb
@@ -124,6 +130,10 @@ def headline(text: str, max_words: int) -> str:
             if re.search(r"[.!?]\s+\S", head):           # a cut after a full sentence keeps that sentence, never
                 break                                     # a fragment of the next ("... £5.4M. Franchise": c4)
             k = len(_plain(head).split())
+            if _NEEDS_NEXT.search(head) and re.match(r"\s(?:with|as)\s", m.group(0)):
+                continue                                  # "one-off and sits | with the buyer": the verb needs it
+            if re.search(r"\d", _plain(t)) and not re.search(r"\d", _plain(head)) and k < max_words:
+                continue                                  # a cut keeps a figure: "the real risk: 35% of AUM"
             if 4 <= k <= max_words and _is_clause(head):
                 return _balance(head)
             if k > max_words:

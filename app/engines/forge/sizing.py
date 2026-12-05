@@ -230,6 +230,18 @@ def _ref_before(sentence: str, pos: int, tiers: dict) -> Amount | None:
     return None
 
 
+def _scaled(raw: str, k: float) -> str | None:
+    """'$1.42B' scaled by k in the form it is written: ('$1.42B', 0.55) -> '$0.78B'."""
+    m = re.search(r"(\d[\d,]*(?:\.\d+)?)", raw or "")
+    if not m:
+        return None
+    v = float(m.group(1).replace(",", "")) * k
+    d = len(m.group(1).split(".")[1]) if "." in m.group(1) else 0
+    d = d or (1 if v < 10 else 0)
+    num = f"{v:,.{d}f}" if "," in m.group(1) or v >= 1000 else f"{v:.{d}f}"
+    return raw[:m.start()] + num + raw[m.end():]
+
+
 def share_issues(sentence: str, fx: dict, tiers: dict | None = None) -> list[str]:
     """'B, P% of C' and 'B is N times C': P is B / C (within the rounding shown; 'about' and 'over' read as such)."""
     tiers = tiers or {}
@@ -259,8 +271,12 @@ def share_issues(sentence: str, fx: dict, tiers: dict | None = None) -> list[str
                 bad = abs(got - p) > tol
             if bad:
                 shown = f"{got:.1f}% of" if kind == "%" else f"{got:.1f}x"
-                out.append(f"'{sentence[:160]}': {b.raw} is {shown} {c.raw}, not {m.group('p')}{kind}. Fix the "
-                           "share or the figures so they agree")
+                what = "share" if kind == "%" else "multiple"
+                said = f"{m.group('p')}{kind}" + (" of" if kind == "%" else "")
+                alt = _scaled(b.raw, p / got) if got > 0 else None
+                out.append(f"'{sentence[:160]}': {b.raw} is {shown} {c.raw}, not {m.group('p')}{kind}"
+                           + (f"; {said} {c.raw} would be {alt}" if alt else "")
+                           + f". Fix the {what} or the figures so they agree")
     return out
 
 

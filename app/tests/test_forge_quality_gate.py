@@ -392,3 +392,16 @@ def test_dead_space_catches_a_gap_between_two_parts_with_a_chevron_in_it(tmp_pat
     prs.save(tmp_path / "g.pptx")
     r = whitespace.quality(str(tmp_path / "g.pptx"))[0]
     assert "dead_space" in {p["code"] for p in r["problems"]}, r["metrics"]
+
+
+def test_a_table_column_at_a_stated_multiple_must_hold_on_every_row():
+    from engines.forge.build import table_multiple_checks
+    s = {"archetype": "table_focus", "title": "The downside is manageable",
+         "table": {"columns": ["Case", "2026 EBITDA ($M)", "Equity value at 11.4x ($M)"],
+                   "rows": [["Plan", "$97M", "$1,106M"], ["10% market fall", "$88M", "$1,106M"],
+                            ["Bare cells", "50", "570"], ["Managers leave", "[GAP: impact]", "[GAP: value]"]]}}
+    out = table_multiple_checks([s])
+    assert list(out) == [1] and len(out[1]) == 1
+    assert "10% market fall" in out[1][0] and "$1,003M" in out[1][0]
+    s["table"]["rows"][1][2] = "$1,003M"
+    assert table_multiple_checks([s]) == {}
