@@ -348,3 +348,24 @@ def test_body_pairs_orphans():
     assert out[3]["tool_call_id"] == "c1" and out[3]["content"].startswith("Not run")
     assert out[4]["content"] == "two"
     assert len(msgs) == 7                              # the input is not changed
+
+
+def test_windows_stop_ends_the_commands_whole_job_not_only_its_shell():
+    from meshpool_harness import winjob
+
+    class K32:
+        def __init__(self):
+            self.ended = []
+
+        def TerminateJobObject(self, job, code):
+            self.ended.append(job)
+            return 1
+    proc, other = object(), object()
+    winjob._KEEP[:] = [(11, other), (12, proc)]
+    try:
+        k = K32()
+        assert winjob.terminate(proc, "nt", k) is True and k.ended == [12]      # only this command's job
+        assert winjob.terminate(object(), "nt", K32()) is False                  # a command that never got a job
+        assert winjob.terminate(proc, "posix", K32()) is False                   # nothing off Windows
+    finally:
+        winjob._KEEP[:] = []

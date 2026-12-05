@@ -55,6 +55,7 @@ def _kernel32():
     k.AssignProcessToJobObject.argtypes, k.AssignProcessToJobObject.restype = [ctypes.c_void_p, ctypes.c_void_p], ctypes.c_int
     k.GetCurrentProcess.argtypes, k.GetCurrentProcess.restype = [], ctypes.c_void_p
     k.CloseHandle.argtypes, k.CloseHandle.restype = [ctypes.c_void_p], ctypes.c_int
+    k.TerminateJobObject.argtypes, k.TerminateJobObject.restype = [ctypes.c_void_p, ctypes.c_uint32], ctypes.c_int
     return k
 
 
@@ -145,5 +146,23 @@ def confine(proc, name: str | None = None, k=None, cap: int | None = None) -> bo
                         _KEEP.remove((j, p))
                         k.CloseHandle(j)
         return True
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
+def terminate(proc, name: str | None = None, k=None) -> bool:
+    """End a command and everything it started through the job confine() gave it: at once, and also what a Git Bash
+    command left behind after its shell had gone (taskkill /T follows parent ids, which a dead shell no longer has).
+    True when a job was found and ended. Never raises."""
+    if (name or os.name) != "nt" or _off():
+        return False
+    try:
+        k = k or _kernel32()
+        with _LOCK:
+            jobs = [j for j, p in _KEEP if p is proc]
+        done = False
+        for j in jobs:
+            done = bool(k.TerminateJobObject(j, 1)) or done
+        return done
     except (OSError, AttributeError, ValueError):
         return False

@@ -194,6 +194,7 @@ def test_file_on_the_first_message_lands_in_the_new_chats_own_folder(page, app):
     assert page.errors == []
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a folder is made read-only here with Linux/macOS permission bits, which Windows does not have")
 def test_unwritable_folder_gives_one_toast_no_empty_chat_and_keeps_the_text(page, app):
     os.chmod(app["ro"], 0o555)
     immutable = False

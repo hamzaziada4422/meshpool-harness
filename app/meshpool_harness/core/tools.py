@@ -689,6 +689,9 @@ def _confine(p) -> None:
 def _kill_tree(p) -> None:
     """End a process and everything it started."""
     import signal
+    if os.name == "nt":
+        from meshpool_harness import winjob
+        winjob.terminate(p)                  # the command's job: everything it started, even after its shell is gone
     if p.poll() is not None:
         return
     try:
@@ -2114,6 +2117,8 @@ class Workspace:
             if why:
                 try:
                     if os.name == "nt":
+                        from meshpool_harness import winjob
+                        winjob.terminate(p)      # first the command's own job: nothing it started can stay behind
                         subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True,
                                        creationflags=0x08000000)
                     else:
