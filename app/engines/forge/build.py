@@ -2461,6 +2461,19 @@ def _has_standard() -> bool:
         return False
 
 
+def _reader_on(client) -> bool:
+    """The reader check runs on every live build (one text call per deck state, cached): MH_READER=0 turns it off,
+    MH_READER=1 turns it on for any client (tests)."""
+    env = os.environ.get("MH_READER", "").strip()
+    if env in ("0", "1"):
+        return env == "1"
+    try:
+        from meshpool_harness.core.client import LiveClient
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(client, LiveClient)
+
+
 def _review_on(client, rules) -> bool:
     """The partner review runs on live builds (it needs a vision model): off with MH_REVIEW=0 or rules review.enabled
     false, and for stub clients in tests."""
@@ -3189,6 +3202,17 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in lone_exhibits(slides).items():
             fails.setdefault(n, []).extend(f"[exhibit] {m}" for m in msgs)
+        if _reader_on(client):                             # the finished file read the way a client reads it, cold
+            try:
+                from engines.forge import reader as RD
+                intents_ = {str(x.get("node")): x.get("title") for x in (story.get("slides") or [])
+                            if isinstance(x, dict)} if isinstance(story, dict) else {}
+                for n, msgs in RD.read(pptx, slides, client, critics.text_models(critics.settings(rules)) or [MODEL],
+                                       intents=intents_, call=_call, task_id=f"{task_id}-reader").items():
+                    if not is_fixed(n - 1):
+                        fails.setdefault(n, []).extend(f"[read] {m}" for m in msgs)
+            except Exception as _swx:  # noqa: BLE001 - a reader that cannot run adds nothing
+                swallowed(_swx, "forge.build.reader")
         for n, msgs in chart_fact_checks(slides, known, rules).items():
             fails.setdefault(n, []).extend(f"[P13] {m}" for m in msgs)
         for n, msgs in prose_checks(slides).items():
