@@ -110,8 +110,23 @@ def palette(c: dict) -> list:
     return FOCUS if style_of(c) == "focus" else CLASSIC
 
 
+THEME = contextvars.ContextVar("chart_theme", default=None)    # the deck's slot -> hex, set per slide by the renderer
+
+
 def ink(fill) -> object:
-    """Label colour on a fill: white on the dark slots, the text colour on the pale ones."""
+    """Label colour on a fill: white or the text colour, whichever stands out more on the deck's own colour for that
+    slot (a company's mid-tone slot is dark in the stock palette and not in theirs); the stock slots when the theme
+    is not known."""
+    th = THEME.get()
+    if th:
+        try:
+            slot = {TC.TEXT_1: "dk1", TC.TEXT_2: "dk2", TC.BACKGROUND_1: "lt1", TC.BACKGROUND_2: "lt2"}.get(fill) \
+                or f"accent{fill.name.rsplit('_', 1)[1]}"
+            from .component import _ratio
+            f = th[slot]
+            return TC.BACKGROUND_1 if _ratio(th["lt1"], f) >= _ratio(th["dk1"], f) else TC.TEXT_1
+        except (KeyError, AttributeError, ValueError, IndexError):
+            pass
     return TC.BACKGROUND_1 if fill in DARK else TC.TEXT_1
 
 
