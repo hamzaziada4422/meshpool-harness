@@ -88,7 +88,7 @@ def _stmt_fig(ctx: Context, value, note, keys: list) -> Figure:
     st = ctx.statements
     y = st.years[-1]
     return Figure(value=round(value, 6), unit="ratio" if "x" in note[:3] else "pct",
-                  source=SourceRef("statements", title=st.source, as_of=f"{y}-12-31", tier=1),
+                  source=SourceRef("statements", title=st.source, url=st.url, as_of=f"{y}-12-31", tier=1),
                   confidence=Confidence.LOW if any((k, y) in st.unsure for k in keys) else Confidence.HIGH, note=note)
 
 

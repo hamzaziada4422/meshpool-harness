@@ -208,3 +208,109 @@ def test_damodaran_snapshot_is_dated_and_complete():
     assert d["countries"]["as_of"] == "2026-01-05" and d["countries"]["rows"]["Egypt"]["crp"] == 0.0971
     assert len(d["ratings"]["large_nonfinancial"]) == 15
     assert all(math.isfinite(r["bu_cash"]) for r in d["em_industries"]["rows"].values() if r.get("bu_cash") is not None)
+
+
+# ---------------------------------------------------------------------------------------------- finding the filings
+from engines.valuation import filings as FL  # noqa: E402
+
+OW_S3 = "https://ow-ecommerce-media-prod-945253721254.s3.us-east-1.amazonaws.com"
+EGX_OW = ("https://www.egx.com.eg/downloads/News/%D8%A7%D9%84%D9%86%D8%B3%D8%A7%D8%AC%D9%88%D9%86%20%D9%85%D8%AC"
+          "%D9%85%D8%B9%20%D8%A7%D9%86%D8%AC%D9%84%D9%8A%D8%B2%D9%89%2027-02-2026.pdf")     # "النساجون مجمع انجليزى"
+
+
+def _search(results):
+    def s(q, n=8):
+        for key, rows in results.items():
+            if key in q:
+                return rows
+        return []
+    return s
+
+
+def _ow_world():
+    """The pages and search results seen for Oriental Weavers on 2026-12-05, cut down."""
+    results = {
+        '"Oriental Weavers" investor relations': [
+            {"url": "https://orientalweavers.com/en/investors", "title": "Investor Relations"},
+            {"url": "https://en.wikipedia.org/wiki/Oriental_Weavers", "title": "Oriental Weavers - Wikipedia"},
+            {"url": "https://www.marketscreener.com/quote/stock/ORIENTAL-WEAVERS/", "title": "Oriental Weavers"}],
+        "site:egx.com.eg/downloads": [
+            {"url": EGX_OW, "title": "Oriental Weavers Carpets consolidated financial statements 31 December 2025",
+             "description": "Consolidated financial statements for the year ended December 31, 2025"},
+            {"url": "https://www.egx.com.eg/downloads/News/111_222.pdf", "title": "Emaar Misr financial statements"}],
+    }
+    pages = {"https://orientalweavers.com/en/investors": {"links": [
+        ("FY-2025-Investor-Presentation.pdf", f"{OW_S3}/FY_2025_Investor_Presentation_4841445f5f.pdf"),
+        ("Annual Report 2023", f"{OW_S3}/OW_report_2023_029f52db15.pdf"),
+        ("Disclosure book", "https://www.egx.com.eg/pdf/disclosure_book.pdf"),
+        ("Careers", "https://orientalweavers.com/en/careers")]}}
+
+    def fetch(u):
+        if u not in pages:
+            raise RuntimeError("HTTP 404")
+        return pages[u]
+    return _search(results), fetch
+
+
+def test_locate_tries_the_company_site_then_the_exchange_and_ranks_the_filed_annual_first():
+    search, fetch = _ow_world()
+    res = FL.locate("Oriental Weavers", ticker="ORWE", country="EG", year=2025, search=search, fetch=fetch)
+    assert res.ir_pages == ["https://orientalweavers.com/en/investors"]
+    best = res.best()
+    assert best.url == EGX_OW and best.kind == "annual" and best.year == 2025
+    assert best.source_id == "egx_disclosures" and best.language == "en" and best.scope == "consolidated"
+    urls = [f.url for f in res.filings]
+    assert f"{OW_S3}/OW_report_2023_029f52db15.pdf" in urls              # the company's own storage counts as the issuer
+    assert not any("wikipedia" in u for u in urls) and not any("Emaar" in f.title for f in res.filings)
+    assert any("marketscreener" in u for u in res.cross_check)
+    assert not any("disclosure_book" in u for u in urls)
+    pres = next(f for f in res.filings if "Presentation" in f.url)
+    assert pres.kind == "presentation" and pres.source_id == "issuer_ir"
+    steps = [t[0] for t in res.tried]
+    assert steps.index("read") < max(i for i, s in enumerate(steps) if s == "search")   # the IR page is read before EGX
+
+
+def test_elsewedy_results_center_links_are_found():
+    base = "https://ir.elsewedyelectric.com/api/documents/file/"
+    search = _search({'"Elsewedy Electric" investor relations': [
+        {"url": "https://ir.elsewedyelectric.com/en/results-center", "title": "Results Center"}]})
+    page = {"links": [("Financial Statements, consolidated",
+                       base + "record_lists-15310-EE-Consolidation-FS-EN-30-9-2026.pdf?prefix=documents%2Fswdy2"),
+                      ("Financial Statements, standalone",
+                       base + "record_lists-15309-EE-Separate-FS-30-September-2026-English.pdf?prefix=documents%2Fswdy2"),
+                      ("Earnings Presentation", base + "record_lists-15307-EE-Earnings-Presentation-Q3-2026.pdf")]}
+    res = FL.locate("Elsewedy Electric", ticker="SWDY", country="EG", search=search, fetch=lambda u: page)
+    top = res.filings[0]
+    assert "Consolidation-FS-EN" in top.url and top.kind == "interim" and top.scope == "consolidated"
+    assert top.source_id == "issuer_ir" and top.year == 2026
+
+
+def test_the_dcf_tool_finds_the_statements_when_only_a_company_is_named(tmp_path, monkeypatch):
+    import shutil
+    import test_scanread as TS
+    from meshpool_harness import visionread as VR
+    from meshpool_harness.agent import office_mcp_server as O
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    fix = Path(TS.FIX) / "report_en.pdf"
+
+    class Found:
+        filings = [FL.Filing(url="https://www.egx.com.eg/downloads/News/x.pdf", kind="annual", year=2024,
+                             source_id="egx_disclosures", tier=1)]
+        ir_pages = []
+
+    def fake_download(url, d, name=None):
+        out = Path(d) / (name or "x.pdf")
+        shutil.copy(fix, out)
+        return out
+    monkeypatch.setattr(FL, "locate", lambda *a, **k: Found())
+    monkeypatch.setattr(FL, "download", fake_download)
+    VR.set_transport(TS._page_router())
+    text, failed = O._dcf_from_scanned_now(None, company="Test Co", country="Egypt", industry="Apparel",
+                                           filename="t.xlsx")
+    assert not failed, text
+    assert "downloaded from https://www.egx.com.eg/downloads/News/x.pdf" in text
+    assert "Assumption research" in text and (proj / "t.xlsx").exists()
+    text2, failed2 = O._dcf_from_scanned_now(None)
+    assert failed2 and "company" in text2

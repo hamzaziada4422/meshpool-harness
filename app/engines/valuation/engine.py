@@ -212,7 +212,8 @@ def _with_flags(fig: Figure, flags: list) -> Figure:
 
 def research_assumptions(fin=None, company: str = "", country: str = "", currency: str = "", ticker: str = "",
                          exchange: str = "", industry: str = "", given: dict | None = None, fetchers: list | None = None,
-                         today: _dt.date | None = None, years: int = 5, live: bool | None = None) -> AssumptionSet:
+                         today: _dt.date | None = None, years: int = 5, live: bool | None = None,
+                         statements_url: str = "") -> AssumptionSet:
     """The one call a model builder makes. fin: the statements as read (scanned.Financials or anything with the same
     years/value/cell attributes), or None. given: values the user stated, by assumption key; they win and are still
     checked. live: read live sources (Treasury, CBE, Damodaran's monthly ERP) through the offline guard; default on,
@@ -220,6 +221,8 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
     import os
     from . import fetchers as _F
     st = HistoricalStatements.from_financials(fin) if fin is not None and getattr(fin, "years", None) else None
+    if st is not None and statements_url:
+        st.url = statements_url
     if not country and (currency or (st.currency if st else "")):     # the country of the reporting currency
         cur = (currency or st.currency).upper()
         country = next((n for n, r in _F.imf()["rows"].items() if r["currency"] == cur and n not in ("germany", "france")),

@@ -27,6 +27,7 @@ class HistoricalStatements:
     currency: str = ""
     scale: float = 1.0
     source: str = ""                                 # the file or filing the lines were read from
+    url: str = ""                                    # where the filing was downloaded from, when it was
     unsure: set = field(default_factory=set)         # {(key, year)} cells the reader was not sure of
     pages: dict = field(default_factory=dict)        # (key, year) -> page number
 
@@ -56,7 +57,7 @@ def _fig(st: HistoricalStatements, value: float, unit: str, note: str, keys: lis
     unsure = any((k, y) in st.unsure for k, y in keys)
     pg = sorted({st.pages[(k, y)] for k, y in keys if (k, y) in st.pages})
     return Figure(value=round(value, 6), unit=unit,
-                  source=SourceRef("statements", title=st.source, as_of=f"{year}-12-31",
+                  source=SourceRef("statements", title=st.source, url=st.url, as_of=f"{year}-12-31",
                                    page=",".join(f"p.{p}" for p in pg), tier=1),
                   confidence=Confidence.LOW if unsure else Confidence.HIGH,
                   note=note + (" (a cell was hard to read; check it)" if unsure else ""))

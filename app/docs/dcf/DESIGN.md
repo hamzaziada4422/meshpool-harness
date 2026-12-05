@@ -1,48 +1,49 @@
 # DCF assumptions and the research behind them: design
 
-Status: phase 1 (research, design, skeleton). Branch `claude/dcf-research-engine`. Written 2026-12-05.
+Status: built (research, assumptions, model, filing locator, tests). Branch `claude/dcf-research-engine`. Updated 2026-12-05.
 
 ## 1. What this is for
 
-When a user asks meshpool for a DCF, the agent should build the whole model with assumptions a reviewer would accept,
-and hand over the research so every number can be traced to where it came from. Today the model is built well but its
-forecast inputs are placeholders (section 3). This work makes the assumptions researched, sourced and checked.
+When a user asks meshpool for a DCF, the agent builds the whole model with assumptions a reviewer would accept, and the
+research behind every number is in the workbook so it can be traced. All of it runs on the backend inside the tool the
+agent already calls; the user sees the finished model and a short reply.
 
-It is not a new tool, panel or entry point. The desktop agent keeps calling the tools it already has:
+| User asks for | Agent calls (unchanged tool) | What happens |
+|---|---|---|
+| A DCF of a company, no file | `dcf_from_scanned` with `company` (and `ticker`, `country`, `industry`, `year`) | `engines/valuation/filings.py` finds the statements: the company's investor relations site first, then the exchange's filed copy (EGX downloads), then reliable alternates; the best annual statements PDF is downloaded into the project and read |
+| A DCF from a report the user gave | `dcf_from_scanned` with `path` | the statements are read (OCR or digital) |
+| either | `scanned.build_dcf` | `research_assumptions()` sets every input from sourced evidence; banks and insurers are refused (an FCFF DCF would be a confident wrong number); the workbook is built with fading growth, margin and capex paths and an **Assumption research** tab |
 
-| User asks for | Agent calls (unchanged) | Which calls | New behaviour |
-|---|---|---|---|
-| A DCF from a scanned or digital report | `dcf_from_scanned` (`meshpool_harness/agent/office_mcp_server.py`) | `engines/sheets/scanned.build_dcf` | `build_dcf` calls `engines.valuation.research_assumptions()` and uses what it finds, under the user's own inputs |
-| A full model with a DCF (three statements) | `make_spreadsheet` / the sheets builders | `builder.dcf_block`, `dcf_from_statements` | phase 2: same call, same merge |
-| Research the assumptions of a model the user already has | `edit_office_file` on their workbook | `engines.valuation.workbook.write_research_tab` | phase 2: a sourced "Assumption research" tab added to their file, their formulas untouched |
+What the user gets: the model (Inputs with source and reasoning in each comment), the Assumption research tab (one row
+per assumption with value, method, reason, confidence and flags, then one row per piece of evidence with publisher,
+URL, as-of date, retrieval date and page; sources that could not be read; the FCFF against excess return cross-check),
+the market check and reverse DCF as before, and a reply of a few sentences.
 
-What the user gets back, in every case:
+The research lives in `app/engines/valuation/`. It imports nothing from `engines/forge` or `engines/sheets` (a test
+enforces it); the sheets engine imports it.
 
-1. The model, with each input cell carrying its source and date in its comment (the workbook already does this for the
-   historicals; the researched inputs follow the same pattern).
-2. An **Assumption research** tab: one row per assumption (value, method, why, confidence, flags) and one row per piece
-   of evidence under it (source, publisher, URL as a link, as-of date, retrieval date, page or series). Missing values
-   are shaded grey, values that need a look orange. Built by `write_research_tab`, tested.
-3. The tool's reply: a few plain sentences on what was researched, what is missing and what was flagged.
-
-The research lives in its own package, `app/engines/valuation/`, so it can be edited on its own. It depends on nothing
-in `engines/forge` or `engines/sheets`; the sheets engine imports it, never the reverse (a test enforces this).
-
-## 2. Package layout (phase 1, in the repo now)
+## 2. Package layout
 
 | File | What it holds |
 |---|---|
 | `sources.yaml` | The source registry, plain data a non-engineer can edit (section 5) |
-| `registry.py` | Loads and validates the registry; classifies URLs (trusted, cross-check only, blocked, unlisted); grades every fetched figure for tier, freshness and corroboration |
-| `records.py` | Typed records: `SourceRef`, `Figure`, `Flag`, `Assumption`, `AssumptionSet`, `CompanyProfile`. An assumption cannot exist without a reason, and an engine assumption cannot exist without evidence. JSON round trip |
-| `inputs.py` | `HistoricalStatements.from_financials(fin)` (duck-typed adapter over `scanned.Financials`) and `history_evidence()`: growth, EBITDA margin, D&A, capex, capex/D&A, trade working capital as a level % of revenue, effective tax, one sourced figure per year |
-| `rules.py` | Sanity rules that flag, never change, a value (section 6). Thresholds equal `market_check`'s (tested) |
-| `engine.py` | `research_assumptions()` (the one call), `ResearchEngine` (fetch loop over the registry, user values, derivers, rules), `Fetcher` protocol, `DERIVERS` registry, `to_dcf_inputs()` adapter |
-| `workbook.py` | The research tab writer |
-| `tests/test_valuation_registry.py`, `tests/test_valuation_records.py` | 50+ tests, no network |
+| `registry.py` | Loads and validates the registry; classifies URLs; grades every figure for tier, freshness, corroboration |
+| `records.py` | `SourceRef`, `Figure`, `Flag`, `Assumption`, `AssumptionSet` (with route, unavailable sources, checks) |
+| `inputs.py` | Statements adapter over `scanned.Financials` and the per-year history evidence |
+| `fetchers.py` | Live: US Treasury curve, CBE fixed-coupon auctions, Damodaran's monthly implied ERP (all through the offline guard, with back-off). Snapshots: Damodaran January 2026, IMF WEO October 2026, the last Treasury yield |
+| `data/` | `damodaran.json` (178 countries, the synthetic rating table, 96 Emerging Markets industries; rebuilt by `refresh_damodaran.py`), `imf_weo.json`, `rates.json` |
+| `derive.py` | One rule per assumption (section 4), the edge-case router, the yardsticks for the rules |
+| `rules.py` | Sanity rules that flag and never change a value |
+| `engine.py` | `research_assumptions()`, `ResearchEngine` (fetch loop: a failed source is recorded and the next one tried), `to_dcf_inputs()`, `reference_us_rate()` |
+| `filings.py` | The filing locator and downloader |
+| `workbook.py` | The Assumption research tab |
+| tests | `test_valuation_registry.py`, `test_valuation_records.py`, `test_valuation_engine.py` (the five Build Brief tests, Egypt, the locator, the tool) |
 
-Phase 1 ships no fetchers and no derivers, so every assumption comes back MISSING with a reason and `build_dcf` keeps
-its current inputs (a test proves the workbook is unchanged). Nothing is ever filled with a placeholder by this layer.
+Changes outside the package: `scanned.build_dcf` (researched inputs, growth driver row, ramps, research tab, bank
+refusal), `builder.dcf_block` (optional capex ramp), `market_check` (`Params` and the reverse DCF shadow follow the
+fading growth and the ramps in closed form; `ev_excess_return` for the reconciliation), and `office_mcp_server`
+(`dcf_from_scanned` finds the filing when given only a company).
+
 
 ## 3. What is wrong today (from `scanned.build_dcf`)
 
@@ -185,28 +186,44 @@ Registry flags: `blocked_source`, `disabled_source`, `cross_check_only`, `stale`
 `wacc_below_tg`, `growth_not_faded`, `capex_below_da`, `tax_vs_statutory`, `beta_range`, `*_vs_history`. Flags show on
 the research tab and in the tool's reply.
 
-## 7. Phase 2 plan (after the owner's resources)
+## 7. Built, and what is still open
 
-1. Fetchers, each through `offline.require()`: Treasury and Damodaran (reuse `engines/sheets/market.py`), the
-   `market_ref.py` snapshots as the offline fallback, IMF DataMapper, CBE auctions, Tadawul and EGX disclosures, SEC
-   XBRL (reuse `spreading.py`), and web pages through `engines/research/library.py` (its tiers and passages), with the
-   registry deciding what counts.
-2. Derivers for each key in section 4, registered with `@register`.
-3. Guidance, capex plans and "what changed" from `engines/research/dossier.py`; unstructured text read with the
-   approved model (deepseek v4.1 flash via llm.meshpool.ai), every number required to appear in its passage
-   (`engines/research/verify.py` rule R2).
-4. Workbook: fading growth and margin rows in `build_dcf` and `dcf_block`, working capital as a level, capex split, and
-   `market_check.Params` updated to match; the research tab added to every DCF; input comments carry source and date.
-5. The `edit_office_file` path for a user's own model: research the inputs it names and add the research tab.
+Decisions taken (owner can change them):
+- Egypt: valued in EGP. Risk-free = the latest accepted yield on the longest fixed-coupon EGP government bond (CBE)
+  less Egypt's sovereign default spread (Damodaran), so the country premium added to the cost of equity does not count
+  default risk twice. When CBE cannot be read, the inflation-differential rate is used and flagged REVIEW, because it
+  is far below today's EGP yields.
+- Explicit forecast: 5 years; growth fades log-linearly to terminal growth by year 5 (log-linear keeps revenue in
+  closed form, so the reverse DCF stays an exact formula).
+- Margin: from the 3-year median, one third of the way to the industry margin (all the way when the company is
+  loss-making; the median replaces a trough year).
+- Flags are shown, never blocking, except BLOCK (WACC at or below growth) and banks and insurers, which are refused.
+
+The Build Brief's five tests, all in `test_valuation_engine.py`:
+1. Reconciliation: FCFF equals the excess return (EVA) value for flat and ramped paths and any opening capital.
+2. Terminal value share: computed and judged (above 75% REVIEW, as the market check does).
+3. Spread discipline: WACC at least 3 points above terminal growth; terminal growth never above nominal GDP or the
+   risk-free rate in the cash-flow currency (Egypt, Saudi Arabia, United States).
+4. No invented inputs: every assumption has a reason and dated evidence from a registry source, the statements, or a
+   derived figure whose inputs are themselves sourced; no blocked URL; no placeholder left where research found a value.
+5. Routing: a bank is refused with the reason; a loss-making company moves to the industry margin; a distressed
+   company (interest coverage under 1.25x) is flagged.
+
+Still open:
+- Banks and insurers: an excess equity return or dividend model (the brief's financial-firm path).
+- Distress: an explicit survival probability in the value, beyond the flag.
+- Country risk by where revenue is earned (needs the revenue split from the notes).
+- Guidance and capex plans from investor presentations (the locator finds them; reading them with the approved model
+  is next).
+- Consensus: still only from the user; no reliable free source for EGX names.
+- The second upload ("DCF Engine Source Spec") arrived as an error file; send it again if it adds sources.
 
 ## 8. Open questions for the owner
 
-1. Which paid data, if any, may be licensed (consensus especially: there is no reliable free consensus for EGX and
-   Tadawul names, so today it is only ever given by the user).
-2. High-inflation currencies: value in local currency with a converging rate path, or in dollars? (section 4.7)
-3. Default explicit period: 5 years, with 10 for high growers?
-4. Should a REVIEW flag stop the DCF from being delivered, or only be shown?
-5. Any sources to add to or remove from the trusted lists and the blocklist.
+1. Licensing paid data (consensus above all).
+2. EGP valuation with today's CBE yield, or a rate path converging to the long-run rate (section 4.7).
+3. Whether a REVIEW flag should stop delivery.
+
 
 ## 9. References (verified 2026-12-05)
 

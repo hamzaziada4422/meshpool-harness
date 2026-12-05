@@ -634,7 +634,7 @@ def _balance_checks(wb, fin: Financials, hist: dict) -> None:
 
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
-              company: str = "", market: dict | None = None) -> dict:
+              company: str = "", market: dict | None = None, statements_url: str = "") -> dict:
     """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
     from the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
     capital inputs are placeholders (source: assumption) to be replaced. No model call.
@@ -671,6 +671,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     from engines.valuation.workbook import write_research_tab
     aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
                                 ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
+                                statements_url=statements_url,
                                 given={k: v for k, v in (assumptions or {}).items() if k != "risk_free"})
     if aset.route.get("path") == "financial":
         raise ValueError(aset.route["why"])
