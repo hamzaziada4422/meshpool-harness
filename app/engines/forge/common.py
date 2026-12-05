@@ -91,6 +91,43 @@ def find_soffice() -> str | None:
 
 FONT_SUBSTITUTES = {"Segoe UI": "Selawik", "Segoe UI Semibold": "Selawik"}
 
+# Windows ships the real Segoe UI. PowerPoint draws with it, and so can LibreOffice, which makes the render check show
+# what PowerPoint shows. (LibreOffice on Windows did not pick up the profile's own fonts folder: told to draw Segoe UI
+# with Selawik it found no Selawik and fell back to DejaVu Sans, a much wider face, so every deck "overflowed".)
+# family -> files for (regular, bold, italic, bold italic)
+WINDOWS_FACES = {"segoe ui": ("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"),
+                 "segoe ui semibold": ("seguisb.ttf", "seguisb.ttf", "seguisbi.ttf", "seguisbi.ttf")}
+
+
+def _windows_font_dirs() -> list:
+    dirs = [Path(os.environ.get("WINDIR") or os.environ.get("SystemRoot") or "C:\\Windows") / "Fonts"]
+    if os.environ.get("LOCALAPPDATA"):
+        dirs.append(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "Windows" / "Fonts")   # fonts installed per user
+    return dirs
+
+
+def _on_windows() -> bool:
+    return os.name == "nt"
+
+
+def windows_font_file(family: str, bold: bool = False, italic: bool = False) -> str | None:
+    """The file of a font Windows itself carries (Segoe UI, Segoe UI Semibold), or None: not Windows, or not installed."""
+    if not _on_windows():
+        return None
+    files = WINDOWS_FACES.get((family or "").lower())
+    if not files:
+        return None
+    for d in _windows_font_dirs():
+        p = d / files[(1 if bold else 0) + (2 if italic else 0)]
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def font_substitutes() -> dict:
+    """FONT_SUBSTITUTES, less the faces this computer has itself (Segoe UI on Windows)."""
+    return {a: b for a, b in FONT_SUBSTITUTES.items() if not windows_font_file(a)}
+
 
 def _profile_fonts(profile: Path) -> None:
     """The throwaway profile carries the bundled fonts and a substitution table, so LibreOffice draws Segoe UI with
@@ -108,7 +145,7 @@ def _profile_fonts(profile: Path) -> None:
             f'<prop oor:name="OnScreenOnly" oor:op="fuse"><value>false</value></prop>'
             f'<prop oor:name="ReplaceFont" oor:op="fuse"><value>{a}</value></prop>'
             f'<prop oor:name="SubstituteFont" oor:op="fuse"><value>{b}</value></prop></node></item>'
-            for i, (a, b) in enumerate(FONT_SUBSTITUTES.items()))
+            for i, (a, b) in enumerate(font_substitutes().items()))
         (profile / "user" / "registrymodifications.xcu").write_text(
             '<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" '
             'xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
@@ -369,6 +406,9 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
     # ...and a face LibreOffice is told to draw with a bundled one (FONT_SUBSTITUTES: Segoe UI as Selawik) is measured
     # as that face whatever map the caller passed: measure_pptx's rules map has no Segoe UI, so since the substitute
     # rule below it was measured as whatever fc-match names (Inter on one machine), and fitted text "overflowed"
+    real = windows_font_file(family, bold, italic)       # Windows: Segoe UI itself, as PowerPoint and LibreOffice draw it
+    if real:
+        return real, True
     for name in (family, mapping.get(family), FONT_SUBSTITUTES.get(family)):
         own = BUNDLED.get((name or "").lower())
         if own and not italic:

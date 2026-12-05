@@ -13,14 +13,12 @@ from meshpool_harness.agent import office_jobs as OJ  # noqa: E402
 
 
 def _alive(pid: int) -> bool:
+    """Running, not a zombie. psutil, not os.kill(pid, 0): on Windows that call ends the process instead of asking."""
+    import psutil
     try:
-        os.kill(pid, 0)
-    except OSError:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
         return False
-    try:
-        return Path(f"/proc/{pid}/stat").read_text().split(") ")[1][0] != "Z"
-    except OSError:
-        return True
 
 
 def _job(tmp_path, code):

@@ -22,6 +22,7 @@ def lo(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MH_CONVERT_CACHE", "0")            # every call converts: the session does the work
+    monkeypatch.setenv("MH_LO_RESIDENT", "1")              # on by default on Linux only; the tests opt in everywhere
     exe = office_runtime.find_soffice()
     if not exe or not LS.real_office(exe) or not LS.lo_python(exe):
         pytest.skip("LibreOffice with its Python (uno) is not installed here (CI installs python3-uno)")
@@ -244,3 +245,27 @@ def test_libreoffices_python_never_starts_on_a_mac_or_windows_by_default(monkeyp
     assert (started == []) is (not on)                       # LibreOffice's Python is not even looked for
     monkeypatch.setenv("MH_LO_RESIDENT", "1")
     assert L.enabled() is True
+
+
+def test_a_broken_link_is_answered_by_one_restart_and_retry(monkeypatch):
+    """Windows: a LibreOffice killed under the worker leaves the worker running (soffice.exe is a launcher), so the
+    failure shows up as a broken link on the next job: the session starts afresh and does that job again."""
+    s = LS.Session("x", "py")
+    calls, stops, starts = [], [], []
+    monkeypatch.setattr(s, "alive", lambda: True)
+    monkeypatch.setattr(s, "_stop", lambda: stops.append(1))
+    monkeypatch.setattr(s, "_start", lambda: starts.append(1))
+
+    def send(*a):
+        calls.append(1)
+        if len(calls) == 1:
+            raise LS.ConvertError("com.sun.star.lang.DisposedException: Binary URP bridge disposed")
+    monkeypatch.setattr(s, "_send", send)
+    s._convert("a", "b", "pdf", "", "", "", False, 5)
+    assert len(calls) == 2 and starts and stops
+
+    def fail(*a):
+        raise LS.ConvertError("could not open the file")
+    monkeypatch.setattr(s, "_send", fail)
+    with pytest.raises(LS.ConvertError):
+        s._convert("a", "b", "pdf", "", "", "", False, 5)
