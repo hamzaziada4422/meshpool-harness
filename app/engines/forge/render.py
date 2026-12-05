@@ -42,7 +42,7 @@ def ink_for(fill):
     from .chartforms import ink
     return ink(fill)
 
-ICON_CACHE = None          # None: a private per-user folder (engines.icons.forge_cache); tests may point it elsewhere
+ICON_CACHE = None        # None: a private per-user folder (engines.icons.forge_cache); tests may point it elsewhere
 
 
 def _icon_cache() -> Path:
@@ -1954,6 +1954,12 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                                                    XL_LABEL_POSITION.RIGHT, XL_LABEL_POSITION.LEFT) else XL_LABEL_POSITION.ABOVE
             s.data_labels.font.color.theme_color = TC.TEXT_1
             vals = [v for v in series[k]["values"]]
+            if lp is None and len(vals) <= 12 and not multi:     # a trough: the lines meet above it, so the label
+                for j, v in enumerate(vals):                      # goes under the point, clear of both of them
+                    nb = [vals[q] for q in (j - 1, j + 1) if 0 <= q < len(vals)]
+                    if (len(nb) == 2 and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
+                            and all(q > v for q in nb)):
+                        _point_label(s, j, XL_LABEL_POSITION.BELOW, fmt, T["label"])
             if len(vals) > 12:                            # long series: label the points the story needs, not all
                 nums = [(j, v) for j, v in enumerate(vals) if isinstance(v, (int, float))]
                 keep = {nums[0][0], nums[-1][0], max(nums, key=lambda t: t[1])[0], min(nums, key=lambda t: t[1])[0]}
@@ -1967,7 +1973,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.font.bold = j == nums[-1][0]
         else:                                             # inside a stacked segment: the colour that reads on its fill
             from .chartforms import ink as _ink
-            s.data_labels.font.color.theme_color = _ink(palette[k % 4])
+            s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
         if style_chart(sl, gf, kind, len(series)):        # format and labels stay the deck's own
@@ -1988,6 +1994,29 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
             swallowed(_swx, "forge.render._chart")
     _alt(gf, c.get("alt") or f"{kind} chart of {', '.join(se['name'] for se in series)} ({c.get('unit', '')})")
     return gf
+
+
+def _point_label(series, j, pos, fmt, size):
+    """One point's own label (position moved), written as the series labels are: value, number format, size, colour."""
+    dl = series.points[j].data_label
+    dl.position = pos
+    dl.font.size = Pt(size)
+    dl.font.color.theme_color = TC.TEXT_1
+    d = dl._dLbl
+    from lxml import etree
+    ns = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+    for tag in ("showLegendKey", "showVal", "showCatName", "showSerName", "showPercent", "showBubbleSize"):
+        for e in d.findall(f"{{{ns}}}{tag}"):
+            e.set("val", "1" if tag == "showVal" else "0")
+    if d.find(f"{{{ns}}}numFmt") is None:
+        nf = etree.SubElement(d, f"{{{ns}}}numFmt")
+        nf.set("formatCode", fmt)
+        nf.set("sourceLinked", "0")
+        anchor = d.find(f"{{{ns}}}spPr") if d.find(f"{{{ns}}}spPr") is not None else d.find(f"{{{ns}}}txPr")
+        if anchor is not None:
+            anchor.addprevious(nf)
+        else:
+            d.find(f"{{{ns}}}dLblPos").addprevious(nf)
 
 
 _PERIOD = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}[aefpb]?|fy\s?\d{2,4}[aefpb]?|q[1-4]|h[12])\b")
@@ -5366,6 +5395,11 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         if arch == "section_divider" and s.get("sections"):    # a divider in a deck with an agenda: the tracker
             arch, fn = "agenda", a_agenda
         sl = prs.slides.add_slide(layout(prs, "Title Slide" if arch in DIVIDERS else "Title Only"))
+        try:                                               # chart labels read on the deck's own colours
+            from . import chartforms as _CF, component as _CO
+            _CF.THEME.set(_CO.target_theme(sl))
+        except Exception as _swx:                      # noqa: BLE001 - the stock slots decide
+            swallowed(_swx, "forge.render.render")
         sl._element.find(qn("p:cSld")).set("name", f"arch:{arch} node:{s.get('node', '')} density:{mode}"
                                            + (" computed:1" if s.get("fixed") else ""))
         src_ = s.get("source") if isinstance(s.get("source"), dict) else {}
