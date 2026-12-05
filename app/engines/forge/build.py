@@ -572,6 +572,20 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
             f["agent_asserted"] = True
             f["text"] = line + UNSOURCED_TAG
         facts.append(f)
+    if len(part) > 1:                                    # the ask above the Facts heading states figures too: "set the
+        for line in part[0].splitlines():                # price guide at $1.1B to $1.3B" failed P13 on every slide
+            line = line.strip().lstrip("-*• ").strip()   # that quoted it, and the writer drifted to other ranges
+            if (not line or line.startswith("#") or not re.search(r"\d", line)
+                    or re.match(r"(?i)(format|length|audience|density|deadline|date)\b", line)
+                    or re.search(r"(?i)\b\d+[\s-]+(?:slides?|pages?)\b", line)):
+                continue
+            if any(line == x["text"] for x in facts):
+                continue
+            f = {"id": f"F{len(facts) + 1}", "text": line, "kind": "request"}
+            if known and not _in_sources(line, pool):
+                f["agent_asserted"] = True
+                f["text"] = line + UNSOURCED_TAG
+            facts.append(f)
     return facts
 
 
@@ -1743,8 +1757,9 @@ def range_checks(slides, facts) -> dict[int, list[str]]:
                     continue
                 seen.add(key)
                 fmt = (lambda v: f"${v / 1e9:,.2f}B" if v >= 1e9 else f"${v / 1e6:,.0f}M")
+                said = re.sub(r"(?<=\d)([bmk])\b", lambda z: z.group(1).upper(), m.group(0).strip())
                 out.setdefault(n, []).append(
-                    f"the range '{re.sub(r'(?<=\d)([bmk])\b', lambda z: z.group(1).upper(), m.group(0).strip())}' "
+                    f"the range '{said}' "
                     f"is shown for {label.lower()}, but the facts give {label.lower()} "
                     f"{fmt(lo)} to {fmt(hi)}{f' ({fid})' if fid else ''}. Show each method's own range; do not copy "
                     "one method's figures onto another")

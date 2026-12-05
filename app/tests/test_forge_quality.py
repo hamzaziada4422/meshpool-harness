@@ -499,3 +499,15 @@ def test_a_figure_held_by_exactly_one_fact_is_cited_to_it():
     assert len(log) == 2
     left = number_checks([s], facts, rules)
     assert left and all("12%" in m or "3" in m for m in left[1])
+
+
+def test_the_ask_above_the_facts_heading_is_a_fact_the_slides_can_cite():
+    from engines.forge.build import facts_from_brief, number_checks
+    brief = ("# Banking pitch\n\nAudience: the board.\nDecision: set the price guide at $1.1B to $1.3B.\n"
+             "Format: 12 slides, density balanced.\n\n## Facts\n\nF1: Revenue was $228M in 2025.\n")
+    facts = facts_from_brief(brief, user_words=None)
+    assert [f["id"] for f in facts] == ["F1", "F2"]          # the listed facts keep their numbers
+    assert facts[1]["text"].startswith("Decision:") and facts[1]["kind"] == "request"
+    s = {"archetype": "argument_only", "title": "Set the guide at $1.1B to $1.3B", "title_prov": ["F2"]}
+    assert number_checks([s], facts, load_rules()) == {}
+    assert facts_from_brief(brief, user_words="make a deck")[1].get("agent_asserted")   # not the user's words

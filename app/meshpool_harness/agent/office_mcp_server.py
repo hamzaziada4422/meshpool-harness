@@ -1719,10 +1719,9 @@ TOOLS = {
                             "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Build a DCF .xlsx from a scanned annual report's statements, with source "
-                         "pages; unsure numbers are listed. Adds a market check: pass market_price (per share), "
-                         "consensus_target, ticker (EGX such as ORWE.CA, or US) when the user gives them; without a "
-                         "price it asks for one. Never invent a price or consensus.",
+    "dcf_from_scanned": (dcf_from_scanned, "DCF .xlsx from a scanned report's statements, with source pages and unsure "
+                         "numbers listed. Market check: pass market_price, consensus_target, ticker (ORWE.CA, or "
+                         "US) when the user gives them. Never invent a price or consensus.",
                          {"path": S, "filename": S, "pages": S, "company": S, "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
                           "consensus_source": S, "ticker": S, "country": S, "industry": S,
