@@ -30,7 +30,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, positive_axis_ids
+from .common import numbers as number_tokens, positive_axis_ids, replace_file
 from .density import condense
 from . import notes as NT
 from .template import default_template, layout
@@ -447,7 +447,7 @@ def _icon_png(name: str, hexcolor: str) -> str | None:
     import threading
     tmp = out.with_name(f"{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp")        # unique per writer
     tmp.write_bytes(png_bytes(svg.decode("utf-8"), hexcolor, 192))
-    os.replace(tmp, out)
+    replace_file(tmp, out)
     return str(out)
 
 
@@ -512,7 +512,7 @@ def _set_png(name: str, hexcolor: str, icon_set: str) -> str | None:
         try:
             with os.fdopen(fd, "wb") as f:
                 f.write(png_bytes(svg.decode("utf-8"), hexcolor, 192))
-            os.replace(tmp, out)
+            replace_file(tmp, out)
         finally:
             tmp.unlink(missing_ok=True)
     return str(out)

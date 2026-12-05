@@ -252,3 +252,43 @@ def test_make_spreadsheet_example_file_is_a_spreadsheet():
     src = (ROOT / "meshpool_harness" / "agent" / "office_mcp_server.py").read_text()
     row = src[src.index('"make_spreadsheet": ('):src.index('"analyze_data": (')]
     assert "model.xlsx" in row and "deck.pptx" not in row
+
+
+# ---------------------------------------------------------------- Windows: files held open, files replaced at once
+def test_replace_file_waits_out_windows_access_denied(tmp_path, monkeypatch):
+    """Windows refuses os.replace while another build has the same file: the call is retried, and when the other copy
+    is in place by then it is taken and the spare is removed."""
+    import os
+    from engines.forge import common
+    real = os.replace
+    calls = []
+
+    def flaky(a, b):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError(13, "Access is denied")
+        return real(a, b)
+    monkeypatch.setattr(os, "replace", flaky)
+    monkeypatch.setattr(common.time, "sleep", lambda s: None)
+    tmp, out = tmp_path / "a.tmp", tmp_path / "a.png"
+    tmp.write_bytes(b"x")
+    common.replace_file(tmp, out)
+    assert out.read_bytes() == b"x" and len(calls) == 3
+    tmp2 = tmp_path / "b.tmp"
+    tmp2.write_bytes(b"x")
+    monkeypatch.setattr(os, "replace", lambda a, b: (_ for _ in ()).throw(PermissionError(13, "Access is denied")))
+    common.replace_file(tmp2, out)                      # the finished copy is there: nothing to raise, spare removed
+    assert not tmp2.exists()
+    tmp3 = tmp_path / "c.tmp"
+    tmp3.write_bytes(b"x")
+    with pytest.raises(PermissionError):                # nothing there and never allowed: say so
+        common.replace_file(tmp3, tmp_path / "never.png")
+
+
+def test_the_library_database_is_closed_after_with_so_windows_can_delete_it(tmp_path):
+    with LIB._db(tmp_path) as con:
+        con.execute("INSERT INTO sources VALUES ('s','n','deck',0,0)")
+    with pytest.raises(sqlite3.ProgrammingError):       # closed: no file handle left to block a delete on Windows
+        con.execute("SELECT 1")
+    with LIB._db(tmp_path) as con:
+        assert con.execute("SELECT count(*) FROM sources").fetchone()[0] == 1   # and the write was committed

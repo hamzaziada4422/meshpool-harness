@@ -36,6 +36,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -601,6 +602,20 @@ def svg(name: str, set: str | None = None) -> str | None:
     return None
 
 
+def _replace(tmp, out) -> None:
+    """os.replace that rides out Windows refusing it while another thread has the same file (same bytes either way)."""
+    for i in range(6):
+        try:
+            os.replace(tmp, out)
+            return
+        except PermissionError:
+            if i >= 1 and Path(out).exists():
+                Path(tmp).unlink(missing_ok=True)
+                return
+            time.sleep(0.05 * (i + 1))
+    os.replace(tmp, out)
+
+
 def path(name: str, set: str | None = None) -> Path | None:
     """The SVG file of an icon. `name` may carry its set ("tabler:coin"); without a set, Lucide is tried first.
     Icons of a bundled set are written once to the cache folder (MESHPOOL_ICON_CACHE, default <temp>/meshpool_icons)."""
@@ -614,7 +629,7 @@ def path(name: str, set: str | None = None) -> Path | None:
             out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             tmp = out.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")   # two threads: two names
             tmp.write_text(_icons(s)[n], encoding="utf-8")
-            os.replace(tmp, out)
+            _replace(tmp, out)
         return out
     return None
 

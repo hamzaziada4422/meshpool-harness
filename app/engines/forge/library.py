@@ -99,11 +99,22 @@ def ensure() -> Path:
     return r
 
 
+class _ClosingCon(sqlite3.Connection):
+    """`with _db() as con:` commits (or rolls back) and then closes. sqlite3's own `with` leaves the file open, and on
+    Windows an open file cannot be deleted, so removing the library afterwards failed."""
+
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 def _db(r: Path | None = None) -> sqlite3.Connection:
     """labels.sqlite of the library with this module's tables."""
     r = r or root()
     (r / "library").mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(r / "library" / "labels.sqlite", timeout=30)
+    con = sqlite3.connect(r / "library" / "labels.sqlite", timeout=30, factory=_ClosingCon)
     con.row_factory = sqlite3.Row
     con.executescript("""
         CREATE TABLE IF NOT EXISTS sources(sha TEXT PRIMARY KEY, name TEXT, kind TEXT, added REAL, items INT);
@@ -219,9 +230,14 @@ def remove(target: str | None = None) -> dict:
                 if kb.builtin_root() is not None else "There is no slide library."}
     if not (r / MARKER).is_file():
         return {"removed": False, "why": "This folder was not made by meshpool, so it is left as it is."}
-    shutil.rmtree(r, ignore_errors=True)
     _forget()
-    return {"removed": not r.exists(), "why": ""}
+    for wait in (0, 0.2, 0.5, 1.0):                    # Windows can hold a file for a moment after it is closed
+        shutil.rmtree(r, ignore_errors=True)
+        if not r.exists():
+            break
+        time.sleep(wait)
+    return {"removed": not r.exists(), "why": "" if not r.exists() else
+            "Some files are still in use. Close anything that has the library open and try again."}
 
 
 def remove_item(target: str) -> dict:

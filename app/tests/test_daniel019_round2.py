@@ -297,9 +297,11 @@ def grounded_deck(tmp_path_factory):
     work = tmp_path_factory.mktemp("round2")
     rep = work / "Northfield_PdM_Benchmark_2025.txt"
     shutil.copy(REPORT, rep)
-    res = solve(BRIEF + FACTS, workdir=str(work), task_id="r2", client=Scripted(_plan_with_inventions()),
-                files=[str(rep)])
-    mp.undo()
+    try:
+        res = solve(BRIEF + FACTS, workdir=str(work), task_id="r2", client=Scripted(_plan_with_inventions()),
+                    files=[str(rep)])
+    finally:                                          # a failed build must not leave the patches in place
+        mp.undo()
     out = Path(res["artifacts"][0])
     return {"pptx": str(out), "qa": json.loads((out.parent / "qa.json").read_text())}
 

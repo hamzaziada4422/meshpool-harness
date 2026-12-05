@@ -208,6 +208,22 @@ def convert_key(src: str, to: str, exe: str, kind: str) -> str | None:
     return hashlib.sha256(sig.encode("utf-8")).hexdigest()[:40]
 
 
+def replace_file(tmp, out) -> None:
+    """os.replace(tmp, out) for a file several builds may write at once. Windows refuses ("access denied") while
+    another build is replacing or reading the same file; the bytes are the same either way, so wait a moment and, once
+    the other copy is in place, take that."""
+    for i in range(6):
+        try:
+            os.replace(tmp, out)
+            return
+        except PermissionError:
+            if i >= 1 and Path(out).exists():
+                Path(tmp).unlink(missing_ok=True)
+                return
+            time.sleep(0.05 * (i + 1))
+    os.replace(tmp, out)
+
+
 def convert_cached(key: str | None, dest: Path) -> bool:
     """Copy a kept conversion to dest. False when there is none (or it is older than CONVERT_TTL_S)."""
     if not key:
@@ -219,7 +235,7 @@ def convert_cached(key: str | None, dest: Path) -> bool:
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + f".{os.getpid()}.part")
         shutil.copyfile(f, tmp)
-        os.replace(tmp, dest)
+        replace_file(tmp, dest)
     except OSError:
         return False
     return True
@@ -234,7 +250,7 @@ def convert_keep(key: str | None, made: Path) -> None:
         d.mkdir(parents=True, exist_ok=True)
         tmp = d / f"{key}.{os.getpid()}.part"
         shutil.copyfile(made, tmp)
-        os.replace(tmp, d / key)
+        replace_file(tmp, d / key)
         kept = sorted((f for f in d.iterdir() if not f.name.endswith(".part")), key=lambda f: f.stat().st_mtime)
         old = time.time() - CONVERT_TTL_S
         for f in kept[:-CONVERT_KEEP] + [f for f in kept[-CONVERT_KEEP:] if f.stat().st_mtime < old]:
