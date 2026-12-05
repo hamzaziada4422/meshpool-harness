@@ -488,14 +488,14 @@ def test_a_figure_held_by_exactly_one_fact_is_cited_to_it():
     rules = load_rules()
     facts = [{"id": "F1", "text": "Revenue was $4.2B in 2025."},
              {"id": "F2", "text": "Gross margin was 31% in 2025."},
-             {"id": "F3", "text": "Net margin was 12%."}, {"id": "F4", "text": "Opex fell 12%."}]
+             {"id": "F3", "text": "Net margin was 12%."}, {"id": "F4", "text": "The net margin target is 12%."}]
     s = {"archetype": "argument_only", "title": "Margin of 31% leads peers",
          "bullets": [{"text": "Revenue reached $4.2B", "prov": ["F2"]},
                      {"text": "Net margin was 12% and 3 plants run"}]}
     log = auto_prov([s], facts, rules)
     assert s["title_prov"] == ["F2"]
     assert s["bullets"][0]["prov"] == ["F2", "F1"]
-    assert "prov" not in s["bullets"][1]                     # 12% is in two facts: the writer chooses
+    assert "prov" not in s["bullets"][1]                     # 12% is in two net-margin facts: the writer chooses
     assert len(log) == 2
     left = number_checks([s], facts, rules)
     assert left and all("12%" in m or "3" in m for m in left[1])
@@ -511,3 +511,28 @@ def test_the_ask_above_the_facts_heading_is_a_fact_the_slides_can_cite():
     s = {"archetype": "argument_only", "title": "Set the guide at $1.1B to $1.3B", "title_prov": ["F2"]}
     assert number_checks([s], facts, load_rules()) == {}
     assert facts_from_brief(brief, user_words="make a deck")[1].get("agent_asserted")   # not the user's words
+
+
+def test_an_executive_summary_lead_keeps_its_points_sources(tmp_path):
+    import json as _j
+    from engines.forge.render import render
+    s = {"archetype": "executive_summary", "title": "MAM is worth selling now",
+         "points": [{"lead": "MAM is a $64B manager with $82M of EBITDA", "prov": ["F1", "F9"],
+                     "bullets": [{"text": "AUM grew every year", "prov": ["F1"]}]},
+                    {"lead": "Four bidders are interested", "bullets": ["Two are global managers"]}]}
+    r = render([s], str(tmp_path / "x.pptx"))
+    tracked = {e["text"] for e in _j.loads(open(r["provenance"]).read())["slides"]["1"]}
+    assert {"$64B", "$82M"} <= tracked
+
+
+def test_a_figure_is_cited_only_to_a_fact_about_the_same_thing():
+    from engines.forge.build import auto_prov
+    facts = [{"id": "F1", "text": "Net flows 2025: wealth platform +$1.1B."},
+             {"id": "F2", "text": "AUM reached $64B in 2025."}]
+    s = {"archetype": "argument_only", "title": "T",
+         "metrics": [{"value": "$1.1B", "label": "Price guide, low end"}, {"value": "$64B", "label": "AUM 2025"}],
+         "table": {"columns": ["Case", "AUM ($B)"], "rows": [["Plan", "$64B"]]}}
+    auto_prov([s], facts, load_rules())
+    assert "prov" not in s["metrics"][0]                      # the same number about something else is no source
+    assert s["metrics"][1]["prov"] == ["F2"]
+    assert s["table"]["prov"] == ["F2"]                        # a table's cells are tracked under the table's prov

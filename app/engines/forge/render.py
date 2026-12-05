@@ -3306,7 +3306,8 @@ def fallback(s: dict) -> dict:
         return s
     if s.get("archetype") == "challenge_matrix" and s.get("rows"):
         s["blocks"] = [{"text": f"**{_txt(r.get('label'))}**", "bullets": [
-            b for cell in r.get("cells") or [] for b in ([{"text": cell.get("lead", "")}] if cell.get("lead") else [])
+            b for cell in r.get("cells") or []
+            for b in ([{"text": cell.get("lead", ""), "prov": cell.get("prov") or r.get("prov")}] if cell.get("lead") else [])
             + list(cell.get("bullets") or [])]} for r in s["rows"]]
         s["archetype"] = "argument_only"
         return s
@@ -4465,7 +4466,8 @@ def _summary_panel(ctx, s, sl, n) -> bool:
     def rows(z):
         out = []
         for p in pts:
-            a = [{"text": p.get("lead", ""), "size": z + 2, "bold": True, "numbers": False}]
+            a = [{"text": p.get("lead", ""), "size": z + 2, "bold": True, "numbers": False,
+                  "prov": p.get("prov")}]                     # the lead's figures keep the point's sources (P13)
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]
@@ -4594,7 +4596,8 @@ def a_executive_summary(ctx, s, sl, n):
     def rows(z):
         out = []
         for p in pts:
-            a = [{"text": p.get("lead", ""), "size": z + 3, "bold": True, "numbers": False}]
+            a = [{"text": p.get("lead", ""), "size": z + 3, "bold": True, "numbers": False,
+                  "prov": p.get("prov")}]                     # the lead's figures keep the point's sources (P13)
             d = [{"text": b["text"] if isinstance(b, dict) else str(b), "size": z, "bullet": True, "space_before": 3,
                   "prov": (b.get("prov") if isinstance(b, dict) else None) or p.get("prov")}
                  for b in (p.get("bullets") or [])[:3]]

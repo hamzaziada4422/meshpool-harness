@@ -657,6 +657,18 @@ def number_checks(slides, facts, rules) -> dict[int, list[str]]:
     return out
 
 
+_AP_SKIP = {"notes", "source", "footnotes", "prov", "title_prov", "id", "node", "archetype", "section", "section_icon",
+            "tags", "layout", "look", "icon", "kind", "type", "unit", "date", "owner", "timing", "calcs", "calc", "_qa",
+            "_viz", "alternatives", "style", "color", "colour", "align", "form", "options", "emphasis", "values",
+            "highlight_rows", "italic_rows", "size", "title", "subtitle", "evidence", "fixed", "tracker", "section_no"}
+
+
+_AP_STOP = {"the", "and", "for", "with", "from", "that", "this", "was", "were", "are", "its", "into", "over", "than",
+            "per", "year", "yea", "has", "had", "have", "will", "can", "not", "but", "all", "one", "two", "three", "who",
+            "which", "what", "when", "our", "their", "they", "them", "about", "after", "before", "more", "less", "most",
+            "each", "only", "also", "out", "now", "new", "total", "between", "against", "while", "since", "end"}
+
+
 def auto_prov(slides, facts, rules) -> list[str]:
     """Pre-render, deterministic: a number in a text element whose prov does not cover it, held by exactly one fact
     (and only figures with a unit or a decimal, never a bare count), gets that fact's id added to the element's prov.
@@ -667,10 +679,18 @@ def auto_prov(slides, facts, rules) -> list[str]:
     fnums = [(f["id"], _numbers(f["text"], None)) for f in usable]
     done: list[str] = []
 
-    def holders(raw, v, u):
-        return sorted({fid for fid, ns in fnums if any(_same_number(raw, v, u, fv, fu) for _, fv, fu in ns)})
+    ftext = {f["id"]: f["text"] for f in usable}
 
-    def fix(n, where, text, prov) -> list[str]:
+    def words(t: str) -> set[str]:
+        return {w.rstrip("s") for w in re.findall(r"[a-z][a-z-]{2,}", str(t).lower())} - _AP_STOP
+
+    def holders(raw, v, u, ctx_words):
+        # the same number in a fact about something else is no source: "$1.1B" (the price guide) is also the wealth
+        # platform's net flows; a fact is a holder only when it shares a word with what the page says around it
+        return sorted({fid for fid, ns in fnums if any(_same_number(raw, v, u, fv, fu) for _, fv, fu in ns)
+                       and words(ftext[fid]) & ctx_words})
+
+    def fix(n, where, text, prov, ctx="") -> list[str]:
         if not isinstance(text, str) or "[GAP" in text:
             return []
         nums = _numbers(text, ignore)
@@ -683,39 +703,57 @@ def auto_prov(slides, facts, rules) -> list[str]:
                 continue
             if not (u or "." in raw):                    # "3 plants" could be anything; "31%" or "$4.2B" is a figure
                 continue
-            ids = holders(raw, v, u)
+            ids = holders(raw, v, u, words(f"{text} {ctx}"))
             if len(ids) == 1 and ids[0] not in add and ids[0] not in (prov or []):
                 add.append(ids[0])
                 done.append(f"slide {n} {where}: {raw} cited to {ids[0]}")
         return add
 
-    def walk(n, node, where, prov=None):
+    def texts_of(node) -> list[tuple[str, str]]:        # (text, what names it) the renderer tracks under this prov
+        own = " ".join(str(node.get(k)) for k in ("label", "heading", "name", "lead") if isinstance(node.get(k), str))
+        out_ = []
+        for k, v in node.items():
+            if k in _AP_SKIP:
+                continue
+            if isinstance(v, str):
+                out_.append((v, own))
+            elif isinstance(v, list) and k == "rows" and any(isinstance(r, list) for r in v):   # a table's cells,
+                heads = [str(c.get("text") if isinstance(c, dict) else c) for c in node.get("columns") or []]
+                for r in v:                                                    # named by their row and column
+                    cells = [str(c.get("lead") or c.get("text") or "") if isinstance(c, dict) else str(c)
+                             for c in (r if isinstance(r, list) else [r])]
+                    for ci, c in enumerate(cells):
+                        out_.append((c, " ".join(cells[:1] + heads[ci:ci + 1])))
+            elif isinstance(v, list):
+                out_ += [(x, own) for x in v if isinstance(x, str)]
+        return out_
+
+    def walk(n, node, where, prov=None, top=False):
         if isinstance(node, dict):
             own = node.get("prov") if isinstance(node.get("prov"), list) else None
             p = own or prov
-            add = []
-            for k in ("text", "lead", "label"):
-                add += [x for x in fix(n, where, node.get(k), p) if x not in add]
+            add: list[str] = []
+            for t_, ctx_ in ([] if top else texts_of(node)):
+                add += [x for x in fix(n, where, t_, list(p or []) + add, ctx_) if x not in add]
             if add:
                 node["prov"] = list(p or []) + add
                 p = node["prov"]
             for k, v in node.items():
-                if k in ("chart", "charts", "table", "prov", "text", "lead", "label", "source", "footnotes", "notes",
-                         "title", "title_prov", "exhibit", "heat"):
+                if k in _AP_SKIP or k == "rows" and any(isinstance(r, list) for r in v or []):
                     continue
                 walk(n, v, where + "." + k, p)
         elif isinstance(node, list):
             for i, v in enumerate(node):
-                if not isinstance(v, str):               # a bare string has nowhere to hold a prov
+                if not isinstance(v, str):               # a bare string is read with the dict that holds the list
                     walk(n, v, f"{where}[{i}]", prov)
     for n, s in enumerate(slides, 1):
         if not isinstance(s, dict):
             continue
         tp = s.get("title_prov") if isinstance(s.get("title_prov"), list) else []
-        add = fix(n, "title", s.get("title"), tp)
+        add = fix(n, "title", s.get("title"), tp, str(s.get("subtitle") or ""))
         if add:
             s["title_prov"] = tp + add
-        walk(n, s, "slide")
+        walk(n, s, "slide", top=True)
     return done
 
 
