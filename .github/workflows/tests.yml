@@ -185,7 +185,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r packaging/requirements-cli.txt -r packaging/requirements-ocr.txt
       - name: Probe
-        run: python packaging/win_perf_probe.py --out win_perf_results.json | Tee-Object -FilePath win_perf_table.txt
+        run: python packaging/win_perf_probe.py --profile deck --out win_perf_results.json | Tee-Object -FilePath win_perf_table.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
