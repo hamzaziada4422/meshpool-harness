@@ -505,12 +505,21 @@ CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the
                     "[restated]": "a figure is stated more than twice on the slide"}
 
 
+_BLANK = re.compile(r"\[schema\] (?:'(?:parts|items|rows|bullets|chart)' is missing or empty|a table needs at least \d+ rows)"
+                    r"|\[P20\] Slide \d+: (?:[6-9]\d|100)% of the body is one empty block")
+
+
+def is_blank(msg) -> bool:
+    """A failure that means the slide has no real body: a title over an empty page is never handed over as done."""
+    return bool(_BLANK.match(str(msg)))
+
+
 def gate_add_content(quality: dict, left: dict) -> dict:
     """quality (gate_report) with the slides that still carry a content blocker marked not ok and the summary redone."""
     q = {**quality, "slides": [dict(x) for x in quality.get("slides") or []]}
     by_n = {x["n"]: x for x in q["slides"]}
     for n, msgs in (left or {}).items():
-        why = []
+        why = ["the slide is empty under its title"] if any(is_blank(m) for m in msgs) else []
         for m in msgs:
             for tag, words in CONTENT_BLOCKERS.items():
                 if str(m).startswith(tag) and words not in why:

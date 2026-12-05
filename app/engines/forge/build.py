@@ -2320,9 +2320,8 @@ def _slide_score(msgs) -> tuple[int, int]:
     """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
     from engines.forge.critics import CONTENT_BLOCKERS
     tags = tuple(CONTENT_BLOCKERS)
-    blank = any(re.match(r"\[schema\] (?:'(?:parts|items|rows|bullets|chart)' is missing or empty|a table needs at "
-                         r"least \d+ rows)", str(m))
-                or re.match(r"\[P20\] Slide \d+: (?:[6-9]\d|100)% of the body is one empty block", str(m)) for m in msgs)
+    from engines.forge.critics import is_blank
+    blank = any(is_blank(m) for m in msgs)
     # a slide with no body has no figure that can fail, so it would score as the cleanest version of itself: an
     # empty slide is never kept over one that says something
     return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)

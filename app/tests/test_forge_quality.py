@@ -848,3 +848,11 @@ def test_a_heat_grid_shades_one_colour_so_it_reads_as_more_and_less(tmp_path):
             if fill is not None:
                 slots.add(fill.get("val"))
     assert slots and slots <= {"accent1"}, slots
+
+
+def test_a_slide_with_only_a_title_keeps_the_deck_from_being_ready():
+    from engines.forge.critics import gate_add_content
+    q = {"ready": True, "slides": [{"n": 7, "ok": True, "title": "A trade sale leads", "problems": [], "codes": []}],
+         "summary": "Every slide meets the quality bar."}
+    got = gate_add_content(q, {7: ["[P20] Slide 7: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it"]})
+    assert not got["ready"] and "empty under its title" in got["summary"]
