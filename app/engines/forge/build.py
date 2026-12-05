@@ -2344,12 +2344,16 @@ supports it. Choose varied archetypes that prove each title.
         for x in plan:                           # writer-planned football field drew $900m-$900m bars and a hurdle
             if x.get("archetype") in VALUATION_ARCHETYPES:   # claim the model contradicts)
                 x["archetype"] = "argument_only"
-    plan, cut = fit_count(plan, narrative_n)
+    from engines.forge import chrome as CH            # section dividers (chrome.py): inside the asked slide count
+    div_k = CH.divider_count(plan) if not insert and CH.want_dividers(brief, slides_wanted, brand) else 0
+    plan, cut = fit_count(plan, narrative_n - div_k)
     if cut:
         story["cut_to_fit_count"] = cut
         (out / "storyline.json").write_text(json.dumps(story, indent=1))
     if agenda:
         plan = add_agenda(plan)
+    if div_k:
+        plan = CH.add_dividers(plan, div_k)
     nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
 
     sizing_txt = ""

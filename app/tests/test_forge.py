@@ -540,7 +540,7 @@ def test_clarity_pass_leaves_document_headings_alone(monkeypatch):
 
 def test_long_decks_get_an_agenda_and_section_tracker_built_from_the_storyline(tmp_path):
     """Consulting default: a deck of 10+ slides opens with an agenda made from the storyline's sections (page numbers
-    and icons included), within the asked slide count; a section divider becomes the tracker with its section lit."""
+    and icons included), within the asked slide count; a section divider is a numbered divider page; the agenda carries page ranges."""
     from engines.forge.build import build
     sections = ["Where we stand", "Where the market is going", "How rivals respond", "What we recommend"]
     seen = {}
@@ -582,11 +582,14 @@ def test_long_decks_get_an_agenda_and_section_tracker_built_from_the_storyline(t
     assert len(prs.slides) == 10                                         # the agenda counts within the asked length
     names = lambda sl: {sh.name: sh for sh in sl.shapes}                 # noqa: E731
     ag = names(prs.slides[1])
-    assert ag["AgendaName1"].text_frame.text == "Where we stand" and ag["AgendaPage1"].text_frame.text == "p. 3"
+    assert ag["AgendaName1"].text_frame.text == "Where we stand" and ag["AgendaPage1"].text_frame.text == "03 - 04"
     assert len([k for k in ag if k.startswith("AgendaName")]) == 4
     assert any(k.startswith("ov_Icon_") and k != "ov_Icon_circle-dot" for k in ag)
-    tracker = names(prs.slides[4])
-    assert "ov_Current2" in tracker and "ov_Current1" not in tracker      # the divider lights its own section
+    divider = names(prs.slides[4])                                        # the divider: numeral and section name
+    assert "ov_DividerRule" in divider and divider["ov_DividerWatermark"].text_frame.text == "02"
+    assert prs.slides[4].shapes.title.text_frame.text == "02. Where the market is going"
+    assert names(prs.slides[5])["ov_ChromeConfidential"]                  # running chrome on a content slide
+    assert ag["AgendaPage2"].text_frame.text.startswith("05 - ")          # section 2 starts at its divider
     assert all("TitleRule" in names(sl) for sl in list(prs.slides)[1:2])  # the white frame: a rule under every title
 
 

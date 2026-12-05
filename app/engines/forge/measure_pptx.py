@@ -393,7 +393,8 @@ def measure(path: str, rules: dict | None = None) -> dict:
                 rec["icons"].append({"shape": sh.name, "set": iset, "svg": True, "vector": True})
                 srec["role"] = "icon"
             elif kind == "pic":
-                rec["pictures"] += 1
+                if sh.name != "ov_CoverPicture":                 # the cover picture the user supplied (chrome.py)
+                    rec["pictures"] += 1
                 svg = SVG_EXT in etree.tostring(el).decode()
                 small = w is not None and w <= R["icons"]["max_icon_size_in"] and h <= R["icons"]["max_icon_size_in"]
                 tagged = descr.startswith(R["icons"]["tag_prefix"])
