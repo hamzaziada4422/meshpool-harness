@@ -735,3 +735,40 @@ def test_a_figure_said_four_times_on_one_slide_is_flagged_and_the_callout_droppe
     assert restated_figures([s2]) == {}
     assert _restates_rate("Revenue up 8% a year, every year", [8.4])
     assert not _restates_rate("Scale is real; pricing power is not", [11.8])
+
+
+def test_the_reviewers_see_the_users_reference_pages_as_the_standard(tmp_path, monkeypatch):
+    from PIL import Image
+    from engines.forge import critics, refbar as RB
+    slide = tmp_path / "s.png"
+    Image.new("RGB", (480, 270), "white").save(slide)
+    ref = tmp_path / "r.png"
+    Image.new("RGB", (480, 270), "navy").save(ref)
+    monkeypatch.setattr(RB, "references", lambda: [{"id": "x", "name": "house"}])
+    monkeypatch.setattr(RB, "active_bar", lambda: {"source": "user", "pages": [
+        {"png": str(ref), "profile": {"fill": 0.8, "containers": 0.5, "elements": 6, "text": 0.2}}]})
+    mats = critics.deck_material([(1, slide)], [{"archetype": "grid", "title": "t"}], 6)
+    texts = [p.get("text", "") for p in mats[0] if p.get("type") == "text"]
+    assert any(t.strip().startswith("THE STANDARD") for t in texts)
+    assert sum(1 for p in mats[0] if p.get("type") != "text") == 2
+    monkeypatch.setenv("MH_REVIEW_STANDARD", "0")
+    mats = critics.deck_material([(1, slide)], [{"archetype": "grid", "title": "t"}], 6)
+    assert sum(1 for p in mats[0] if p.get("type") != "text") == 1
+
+
+def test_clarity_leaves_labels_alone_and_rejects_dangling_endings():
+    from engines.forge import clarity
+    assert clarity.acceptable("2026 plan EBITDA", "2026 plan EBITDA is") == "the rewrite ends on a dangling word"
+    assert clarity.acceptable("Institutional is the core", "Institutional is the core channel") is None
+    items = clarity.lines([{"title": "Sell MAM now", "parts": [{"type": "stats", "items": [
+        {"value": "$97M", "label": "2026 plan EBITDA"}]}]}])
+    assert all("2026 plan EBITDA" != t for _, _p, t in items)
+
+
+def test_a_table_column_that_says_the_same_in_every_row_is_flagged():
+    from engines.forge.build import restated_figures
+    t = {"columns": ["Bidder", "Brings", "Cost absorbed"],
+         "rows": [["A", "Distribution", "$38M carve-out plus $21M a year"], ["B", "Scale", "$38M carve-out plus $21M a year"],
+                  ["C", "Capital", "$38M carve-out plus $21M a year"]]}
+    got = restated_figures([{"archetype": "grid", "title": "Four bidders", "parts": [{"type": "table", "table": t}]}])
+    assert any("Cost absorbed" in m for m in got.get(1, []))

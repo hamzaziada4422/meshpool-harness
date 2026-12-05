@@ -36,7 +36,11 @@ _COVER_LINE = """"date" (today's month and year; an occasion only when the brief
 _COVER_METRICS = """
   "metrics": 2-3 of {"value", "label" (<= 6 words), "prov"}: the figures that size the decision, shown on the cover."""
 
-_ARCH = """A figure is stated at most twice on a slide: once in the title or the exhibit, once in the commentary. A chart that
+_ARCH = """The standard is the reference decks a top bank or consulting firm sends: every content slide pairs an exhibit with
+its argument. A slide that is only a chart rarely meets it: put the chart beside two or three numbered points or a framed
+takeaway that say what it shows, why, and what it means for the decision (exhibit_argument, or grid main_side with a
+chart part and a callout or label_rows part). A chart alone is right only when its annotations make the point.
+A figure is stated at most twice on a slide: once in the title or the exhibit, once in the commentary. A chart that
 shows a CAGR arrow needs no callout or bullet repeating that growth rate; use the space for a point the chart cannot make.
 Archetypes (pick the one that best PROVES the title; never more than 3 of the same in a row). The
 renderer applies a strict consulting design; you only fill fields.
@@ -1311,6 +1315,20 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                     continue
                 seen_here.add(id(g))
                 g["where"].append(where)
+        for t in [s.get("table")] + [p_.get("table") if isinstance(p_.get("table"), dict) else p_
+                                     for p_ in s.get("parts") or [] if isinstance(p_, dict) and
+                                     (p_.get("type") == "table" or isinstance(p_.get("table"), dict))]:
+            rows = [r for r in (t or {}).get("rows") or [] if isinstance(r, list)] if isinstance(t, dict) else []
+            cols = (t or {}).get("columns") or [] if isinstance(t, dict) else []
+            for ci in range(1, max([len(r) for r in rows] or [0])):
+                cells = [re.sub(r"\*\*", "", str((r[ci].get("text") or r[ci].get("lead") or "") if isinstance(r[ci], dict)
+                                                 else r[ci])).strip() for r in rows if ci < len(r)]
+                if len(cells) >= 3 and len(set(cells)) == 1 and len(cells[0].split()) >= 2:
+                    head = cols[ci] if ci < len(cols) else f"column {ci + 1}"
+                    head = head.get("text") if isinstance(head, dict) else head
+                    out.setdefault(n, []).append(
+                        f"the table column '{head}' says the same thing in every row ('{cells[0][:60]}'): state it "
+                        "once (in a note or the column heading) and use the column for what differs between the rows")
         cap = most + 1 if s.get("archetype") in ("executive_summary", "exec_summary") else most
         for g in groups:
             if len(g["where"]) > cap:
@@ -2391,12 +2409,22 @@ def substance_hint(slides, facts, limit: int = 14) -> str:
             + (f"\n  (+{len(left) - len(pick)} more unused)" if len(left) > len(pick) else ""))
 
 
+def _has_standard() -> bool:
+    """The user has added reference decks (Settings, quality bar): the reviewers hold every slide to them."""
+    try:
+        from engines.forge import refbar as RB
+        return bool(RB.references())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _review_on(client, rules) -> bool:
     """The partner review runs on live builds (it needs a vision model): off with MH_REVIEW=0 or rules review.enabled
     false, and for stub clients in tests."""
     env = os.environ.get("MH_REVIEW", "").strip()
-    if env == "0" or (env != "1" and not (rules.get("review") or {}).get("enabled", True)):
-        return False                  # MH_REVIEW=1 turns it on for a build even while rules have it off
+    if env == "0" or (env != "1" and not (rules.get("review") or {}).get("enabled", True) and not _has_standard()):
+        return False                  # MH_REVIEW=1 turns it on for a build even while rules have it off, and so does
+                                      # a reference deck the user added: decks are then held to it by the reviewers
     try:
         from meshpool_harness.core.client import LiveClient
     except Exception:  # noqa: BLE001

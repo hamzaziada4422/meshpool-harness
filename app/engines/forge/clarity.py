@@ -13,7 +13,9 @@ import os
 import re
 import uuid
 
-TEXT_KEYS = {"title", "title_right", "text", "lead", "label", "action", "detail", "intro"}
+TEXT_KEYS = {"title", "title_right", "text", "lead", "action", "detail", "intro"}
+# "label" is not sent: a tile's or a row's label ("2026 plan EBITDA", "Initial public offering") is a fragment by
+# design, and the editor "fixed" it into "2026 plan EBITDA is" (live brand deck)
 # a slide's subtitle ("Revenue, $M, 2021 to 2025") and a panel's title ("EV / EBITDA (x)") are labels, not sentences:
 # the rubric's "subject and verb" turned them into "Revenue, $M, 2021 to 2025 is shown" (live IC deck)
 LIST_KEYS = {"bullets", "milestones"}            # lists whose plain strings are reader-facing lines
@@ -128,6 +130,10 @@ def acceptable(old: str, new: str) -> str | None:
         return "bold markup changed"
     if len(new.split()) > max(len(old.split()) * 1.1, len(old.split()) + 2):
         return "longer than the original"
+    if re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|which)\W*$", new.strip(),
+                 re.I) and not re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|"
+                                         r"which)\W*$", old.strip(), re.I):
+        return "the rewrite ends on a dangling word"
     if re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", new, re.I) and not \
             re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", old, re.I):
         return "a label was turned into a sentence"

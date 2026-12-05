@@ -1670,7 +1670,8 @@ def _flow_pointer(sl, placed) -> None:
                  and gy - 3 < (sh.top + sh.height) / E <= y - 0.02
                  and sh.top / E >= ex[1] - 0.01 and not (sh.name or "").startswith("Heading")]
         gy = max(drawn) if drawn else gy
-        if y - gy - 2 * air >= 0.12:                     # BCG's flat chevron in the gap, pointing down at the so-what
+        if 0.12 <= y - gy - 2 * air and y - gy <= 0.75:  # BCG's flat chevron in the gap, pointing down at the so-what;
+            # in a gap taller than that it sat alone in empty space and marked the hole, not the flow (live bank deck)
             R.chevron_arrow(sl, cx_, gy + (y - gy) / 2, length, min(0.2, y - gy - 2 * air), "down", "ov_FlowPointer")
 
 

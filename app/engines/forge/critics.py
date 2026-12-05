@@ -206,8 +206,44 @@ def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int) 
             s = slides[i - 1] if i - 1 < len(slides) else {}
             parts.append({"type": "text", "text": f"\nSlide {i} [{s.get('archetype', '?')}]: {s.get('title', '')}"})
             parts.append(image_part(png))
+        refs = standard_pages([png for _, png in b])
+        if refs:
+            parts.append({"type": "text", "text": "\n" + STANDARD_ASK})
+            parts += [image_part(r) for r in refs]
         out.append(parts)
     return out
+
+
+STANDARD_ASK = ("THE STANDARD: the pages below are from the user's own reference decks, the quality every slide must "
+                "reach (study material: never copy their words or numbers). Hold each slide above to them, the way the "
+                "user would: where a slide is visibly weaker (an exhibit with no argument beside it, a thin or empty "
+                "body, a figure said three times, loose text where they use framed panels, a chart that adds nothing), "
+                "raise it as an issue on that slide with the concrete fix.")
+
+
+def standard_pages(pngs: list, per_batch: int = 3) -> list:
+    """The user's reference pages nearest to these slides (one per slide, at most per_batch), when the user has added
+    reference decks (engines/forge/refbar.py); [] otherwise or with MH_REVIEW_STANDARD=0."""
+    if os.environ.get("MH_REVIEW_STANDARD", "1") == "0":
+        return []
+    try:
+        from engines.forge import refbar as RB
+        if not RB.references():
+            return []
+        bar = RB.active_bar()
+        if bar.get("source") != "user" or not bar.get("pages"):
+            return []
+        out: list = []
+        for png in pngs:
+            for r in RB.nearest(RB.profile_page(png), bar["pages"], 2):
+                if r.get("png") and r["png"] not in out:
+                    out.append(r["png"])
+                    break
+            if len(out) >= per_batch:
+                break
+        return [Path(x) for x in out]
+    except Exception:  # noqa: BLE001 - no standard pages: the review runs as before
+        return []
 
 
 def merge_batches(target: str, per_batch: list[dict], bar: dict | None = None) -> dict:
