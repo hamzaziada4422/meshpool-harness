@@ -17,9 +17,9 @@ from dataclasses import dataclass
 _EASTERN = {ord(c): str(i) for i, c in enumerate("٠١٢٣٤٥٦٧٨٩")}
 _PERSIAN = {ord(c): str(i) for i, c in enumerate("۰۱۲۳۴۵۶۷۸۹")}
 _DIGITS = {**_EASTERN, **_PERSIAN}
-_DASHES = "-‐‑‒–—―−֊﹘﹣－➖"
-_MINUS = "-−‒–—﹣－"            # a leading one of these is a minus sign
-_NIL = re.compile(r"^[" + re.escape(_DASHES) + r"_~]+$|^nil$|^n/?a$|^لا\s*شيء$|^—$", re.I)
+_DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u058a\ufe58\ufe63\uff0d\u2796"   # written as escapes: no dash glyphs in the source
+_MINUS = "-\u2212\u2012\u2013\u2014\ufe63\uff0d"            # a leading one of these is a minus sign
+_NIL = re.compile(r"^[" + re.escape(_DASHES) + r"_~]+$|^nil$|^n/?a$|^لا\s*شيء$|^\u2014$", re.I)
 _CUR = re.compile(r"(?i)(sar|aed|usd|eur|gbp|egp|kwd|qar|omr|bhd|jod|ر\.?\s?س\.?|ريال|درهم|دينار|\$|£|€|ج\.م)")
 THOUSANDS_MARKS = "٬"                                  # ٬ ARABIC THOUSANDS SEPARATOR
 DECIMAL_MARKS = "٫"                                    # ٫ ARABIC DECIMAL SEPARATOR

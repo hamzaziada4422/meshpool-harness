@@ -489,15 +489,15 @@ when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 Research budget: when the request or its files already hold sourced research, use it and only look up what they \
 mark as a gap; otherwise prefer a few authoritative sources (filings, the company's releases) over many pages, and \
-stop researching once each number you need has a source. A scanned, photographed or picture financial report, English or Arabic: to put its statements into Excel call spread_from_scanned, to build a DCF from it call dcf_from_scanned (give the file's path). They read the pages and check every total, so never read such pages with the shell, OCR or by eye; never retype a number. Tell the user in one or two plain sentences where the file is and what the tool says to check. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting; never rewrite the file's XML by hand). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
+stop researching once each number you need has a source. A scanned or photographed financial report (English or Arabic) goes to spread_from_scanned for Excel or dcf_from_scanned for a DCF; never read its pages with the shell, OCR or by eye, or retype a number. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
 office_task can make it: the engines carry the design system and the checks. To add or change slides in a deck the \
-user already has, use add_slides (it builds them in that deck's look and saves them into it; Undo keeps the earlier version); to change \
+user already has, use add_slides (it keeps that deck's look); to change \
 slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
 with python-pptx code. If an engine call returns a job id, \
-wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request \
-(e.g. "exactly 10 slides; merge the two risk slides"). Run check_deck on every .pptx, check_workbook on every .xlsx \
-and check_document on every .docx you deliver; fix each failure it lists (content \
-failures by changing the words or numbers, then rebuild) and tell the user about any that remain. Rebuild at most \
+wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request. \
+Run check_deck on every .pptx, check_workbook on every .xlsx \
+and check_document on every .docx you deliver; fix each failure it lists \
+and tell the user about any that remain. Rebuild at most \
 twice to clear check results; failures marked /renderer are the engine's own and a rebuild does not fix them.
 6. Finish with a short reply: what you made, where the files are, and anything the user should check. Do not call \
 a tool in that reply.

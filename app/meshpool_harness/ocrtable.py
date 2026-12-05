@@ -14,8 +14,8 @@ import statistics
 
 from meshpool_harness import numnorm as N
 
-_NUM = re.compile(r"^[\(\[\-–—−]?\s*[\d][\d.,٬٫ ]*\s*[\)\]]?%?$")
-_DASH = re.compile(r"^[\-–—−]+$")
+_NUM = re.compile(r"^[\(\[\-\u2013\u2014\u2212]?\s*[\d][\d.,٬٫ ]*\s*[\)\]]?%?$")
+_DASH = re.compile(r"^[\-\u2013\u2014\u2212]+$")
 _YEAR = re.compile(r"^(19|20)\d\d$")
 _AR = re.compile(r"[؀-ۿ]")
 _EAST = re.compile("[\u0660-\u0669\u06F0-\u06F9]")

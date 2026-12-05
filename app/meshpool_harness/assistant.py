@@ -90,8 +90,8 @@ CHAT_MODE = ("This is a chat with someone who is not a developer. Tell them outc
              "not code, CSS, settings, environment variables, ports or program names (LibreOffice), even when a tool "
              "message names them, unless they ask. When a file, setting or service needs a change, offer to do it and "
              "ask only for what you need (\"Tell me your email and I'll connect the form\"); never ask them to edit "
-             "code or files. A chart or graph is a PNG saved in their folder; never draw it in text. A finished deck or "
-             "workbook gets two to four short sentences, no headings or paths: what you made, what you checked, what "
+             "code or files. A chart or graph is a PNG saved in their folder; never draw it in text. A deck or workbook "
+             "that is ready gets two to four short sentences, no headings or paths: what you made, what you checked, what "
              "they must decide. Revise a deck in its same file unless they ask for a copy.")
 # Chat mode with the office tools (Maya, round 4: an .xlsx was read with "cat; cp; unzip", which asked for approval).
 CHAT_MODE_OFFICE = ("Read a Word, Excel, PowerPoint or PDF file with read_document. It needs no approval. Do not "

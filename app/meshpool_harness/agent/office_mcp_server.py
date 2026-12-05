@@ -684,7 +684,7 @@ def read_financials(path: str, pages: str | None = None):
 _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two plain sentences and nothing more: where the file "
                 "is and how many numbers to check, for example: \"Your statements are in Excel (statements.xlsx). 3 numbers "
                 "were hard to read; they are highlighted in yellow, please check them against page 4.\" Do not list the tabs, "
-                "do not explain how the file is built, do not mention reading methods, confidence, models, checks or steps, "
+                "do not explain how the file is built, leave out reading methods, confidence, models, checks and steps, "
                 "do not open or re-check the file yourself, and never pick between two readings yourself.")
 
 
@@ -1623,17 +1623,16 @@ TOOLS = {
                       "email, HTML or image file as text (OCR for scans). `sheet`, `pages` (\"1-3,7\"), `language`, "
                       "`ocr` (auto, always, never) are optional.",
                       {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
-    "read_financials": (read_financials, "Read the financial statements (income statement, balance sheet, cash flow) in a "
-                        "scanned or picture PDF, English or Arabic, as numbers by year with checks. A number marked unsure "
-                        "is shown with both readings. `pages` (\"3-5\") is optional. Only for looking at the numbers: to make an Excel "
-                        "file call spread_from_scanned, for a DCF dcf_from_scanned.",
+    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as "
+                        "numbers by year with checks; an unsure number shows both readings. pages (\"3-5\") is optional. "
+                        "To look only: for Excel call spread_from_scanned, for a DCF dcf_from_scanned.",
                         {"path": S, "pages": S}, ["path"]),
-    "spread_from_scanned": (spread_from_scanned, "Spread the statements of a scanned or picture financial report (English or "
-                            "Arabic) into an .xlsx: numbers read are blue inputs with their page, totals, margins, growth and "
-                            "the balance check are formulas. Hard-to-read numbers are flagged, never guessed.",
+    "spread_from_scanned": (spread_from_scanned, "Spread a scanned or picture financial report (English or Arabic) into "
+                            "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
+                            "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Build a DCF workbook (.xlsx) from the statements in a scanned annual report. "
-                         "Historicals come from the scan with their source pages; unsure numbers are listed.",
+    "dcf_from_scanned": (dcf_from_scanned, "Build a DCF .xlsx from a scanned annual report's statements, with source "
+                         "pages; unsure numbers are listed.",
                          {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "

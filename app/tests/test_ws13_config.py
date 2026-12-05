@@ -86,7 +86,8 @@ def test_C_21_install_ps1_app_switch():
 # ---- C-23 (already fixed): every third-party import in app/ is declared ----------------------------------------------
 # Imports that may be missing on purpose: each must only ever be imported lazily (in a function or a try block).
 OPTIONAL = {"AppKit", "Foundation", "Quartz", "mss", "webview", "fastembed", "pbixray", "rapidocr", "pymupdf", "defusedxml",
-            "certifi", "eval", "ddgs", "pillow_heif", "onnxruntime"}
+            "certifi", "eval", "ddgs", "pillow_heif", "onnxruntime",
+            "cv2"}                                # cv2: OpenCV, Windows and Linux builds only (packaging/requirements-ocr.txt)
 DIST = {"PIL": "pillow", "docx": "python-docx", "pptx": "python-pptx", "yaml": "pyyaml", "pdfminer": "pdfminer.six",
         "cairosvg": "cairosvg", "lxml": "lxml", "openpyxl": "openpyxl", "pandas": "pandas", "playwright": "playwright",
         "psutil": "psutil", "pypdf": "pypdf", "pypdfium2": "pypdfium2", "reportlab": "reportlab", "tomli": "tomli",
