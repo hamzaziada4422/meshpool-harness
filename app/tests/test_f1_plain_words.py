@@ -52,4 +52,5 @@ def test_a_python_approval_says_what_it_will_do():
 
 
 def test_the_model_is_told_not_to_mention_internals():
-    assert "environment variables" in AS.PLAIN and "LibreOffice" in AS.PLAIN
+    # in the chat-mode paragraph (people who are not developers), not in the house style every lane carries
+    assert "environment variables" in AS.CHAT_MODE and "LibreOffice" in AS.CHAT_MODE
