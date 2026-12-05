@@ -121,6 +121,7 @@ def headline(text: str, max_words: int) -> str:
     t = str(text or "").strip()
     if len(_plain(t).split()) <= max_words:
         return t
+    spare = None
     for sep in (r"(?<=[.!?])\s+(?=[A-Z£$€\d])", r";\s", r"\s[–—]\s", r"\s-\s", r":\s", r",\s",
                 r"\s(?:because|as|while|which|after|since|with)\s"):
         for m in re.finditer(sep, t):
@@ -133,6 +134,8 @@ def headline(text: str, max_words: int) -> str:
             if _NEEDS_NEXT.search(head) and re.match(r"\s(?:with|as)\s", m.group(0)):
                 continue                                  # "one-off and sits | with the buyer": the verb needs it
             if re.search(r"\d", _plain(t)) and not re.search(r"\d", _plain(head)) and k < max_words:
+                if 4 <= k and _is_clause(head) and spare is None:
+                    spare = head                          # a whole clause without the figure beats a cut-off line
                 continue                                  # a cut keeps a figure: "the real risk: 35% of AUM"
             if 4 <= k <= max_words and _is_clause(head):
                 return _balance(head)
@@ -141,6 +144,8 @@ def headline(text: str, max_words: int) -> str:
     words = t.split()
     if len(words) <= max_words + 5:                     # one sentence with no clean break: keep it whole
         return t
+    if spare:                                           # "... the only one the plan controls" over "... 35% of AUM…"
+        return _balance(spare)
     return _balance(" ".join(words[:max_words])) + "…"
 
 

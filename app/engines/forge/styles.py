@@ -34,7 +34,7 @@ STYLES = {
     "teal-modern": {
         "label": "Teal modern",
         "description": "Clear teal with a sand highlight and a deep teal dark tone, in a modern sans.",
-        "palette": _p("10242A", "0F4C57", "EEF5F6", "1B7F8E", "E8DCC6", "35ABB9", "4F9CA8", "C7D5D8", "55666A"),
+        "palette": _p("10242A", "0F4C57", "EEF5F6", "17737F", "E8DCC6", "35ABB9", "4F9CA8", "C7D5D8", "55666A"),
         "fonts": "segoe",
         "evidence": {"decks": 29, "kinds": {"consulting": 21, "financial_services": 8}, "background": "light",
                      "median_accent": "35ABB9"}},

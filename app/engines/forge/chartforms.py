@@ -671,6 +671,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
     if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:
         cg = True                                          # stacked periods: the CAGR of the totals, the consulting grammar
     specs = [] if cg is False else ([{}] if cg is True else _as_list(cg))
+    shown_rates: list[float] = []                          # growth rates an arrow already shows
     for sp in specs if vert else []:
         if not isinstance(sp, dict):
             continue
@@ -691,6 +692,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         dec = int(dec) if isinstance(dec, int) else (0 if st == "arrow" else 1)
         lab = sp.get("label") or cagr_label(g, st, dec)
         _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov)
+        shown_rates.append(g * 100)
     lv = c.get("level_delta")
     if isinstance(lv, dict) and vert:
         j0 = _cat_index(cats, lv.get("from", lv.get("at", G.k - 1)))
@@ -713,9 +715,25 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_value_line(P, G, obs, float(vl["value"]), R._txt(vl.get("label") or "") or
                          fmt_num(float(vl["value"]), G.dec, G.usfx), size, prov)
     co = c.get("callout")
+    if isinstance(co, dict) and shown_rates and _restates_rate(R._txt(co.get("text") or ""), shown_rates):
+        P.notes.append("the callout repeated the growth rate the CAGR arrow shows and was left out")
+        co = None                                          # "Revenue up 8% a year" under "CAGR +8.4%": said twice
     if isinstance(co, dict) and R._txt(co.get("text") or "").strip() and G.kind not in AREAS:
         _plan_callout(P, G, obs, co, vl if isinstance(vl, dict) else None, size, prov, c)
     return P
+
+
+def _restates_rate(text: str, rates: list[float]) -> bool:
+    """A callout whose point is a growth rate an arrow on the same chart already shows (8% against +8.4%)."""
+    t = re.sub(r"\*\*", "", text or "")
+    if not re.search(r"(?i)\b(?:a year|per year|annual(?:ly)?|cagr|compound|p\.a\.|a yr|yoy)\b", t):
+        return False
+    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*%", t):
+        v = float(m.group(1))
+        dec = len(m.group(1).split(".")[1]) if "." in m.group(1) else 0
+        if any(abs(v - r) <= 0.5 * 10 ** -dec + 0.05 for r in rates):
+            return True
+    return False
 
 
 def _wrap_words(text: str, width: float, size: float) -> list[str]:

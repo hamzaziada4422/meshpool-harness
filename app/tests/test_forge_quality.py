@@ -656,3 +656,82 @@ def test_the_same_chart_twice_in_a_deck_is_sent_back():
     b = {"archetype": "grid", "title": "u", "parts": [{"type": "chart", "chart": dict(rev)}]}
     out = chart_checks([a, b])
     assert 1 not in out and any("repeats the chart on slide 1" in m for m in out[2])
+
+
+def test_a_share_price_beside_an_ebitda_multiple_is_not_a_multiple_check():
+    from engines.forge import sizing as S
+    assert S.share_issues("Shares trade at $14.20, or 9.5x EBITDA of $329M.", {}) == []
+    assert S.share_issues("The price of $14.20 per share is 0.0x the $329M EBITDA.", {}) == []
+    assert S.share_issues("The SAM of $2.0B is 10x the SOM of $100M.", {})
+
+
+def test_football_field_and_descriptor_figures_carry_their_sources(tmp_path):
+    import json
+    from engines.forge.render import render
+    ff = {"id": "s1", "node": "1", "archetype": "football_field", "title": "Precedents pay 11.4x EBITDA",
+          "title_prov": ["F7"],
+          "chart": {"kind": "range", "categories": ["Trading comparables", "Precedent transactions", "DCF"],
+                    "series": [{"name": "Low", "values": [1050, 1180, 1120]},
+                               {"name": "High", "values": [1240, 1420, 1350]}], "unit": "$M", "decimals": 0,
+                    "marker": {"label": "Price guide", "value": 1200, "prov": ["F17"]}},
+          "takeaway": {"text": "The guide sits inside all three methods", "prov": ["F7"]},
+          "source": {"text": "Valuation materials", "prov": ["F6", "F8"]}}
+    col = {"id": "s2", "node": "2", "archetype": "grid", "layout": "full", "title": "Institutional is 46% of revenue",
+           "title_prov": ["F3"], "parts": [{"type": "chart", "heading": "Revenue mix 2025", "chart": {
+               "kind": "column", "categories": ["Institutional", "Retail", "Wealth"],
+               "series": [{"name": "Share", "values": [46, 31, 23]}], "unit": "%",
+               "descriptors": ["+$3.4B net flows", "+$1.6B net flows", "+$1.1B net flows"], "prov": ["F3", "F4"]}}],
+           "source": {"text": "Company data", "prov": ["F3", "F4"]}}
+    r = render([ff, col], str(tmp_path / "d.pptx"))
+    p = json.loads(open(r["provenance"]).read())["slides"]
+    got1 = {(e["text"], e["prov"]) for e in p["1"]}
+    assert ("$1,180M", "F8") in got1 and ("$1,420M", "F8") in got1
+    got2 = {(e["text"], e["prov"]) for e in p["2"]}
+    assert ("+$1.6B", "F4") in got2
+
+
+def test_target_as_a_verb_without_a_figure_is_not_an_invented_goal():
+    from engines.forge.grounded import _goal_with_figure as g
+    assert g("Contract logistics at 52% is the platform the margin programme targets") is None
+    assert g("Management targets a 15% margin") and g("a 15% margin target") and g("The goal is $2B by 2027")
+
+
+def test_tiles_or_a_bridge_that_repeat_another_slides_chart_are_flagged():
+    from engines.forge.build import chart_checks
+    ff = {"chart": {"kind": "range", "categories": ["A", "B", "C"], "unit": "$M",
+                    "series": [{"name": "Low", "values": [1050, 1180, 1120]},
+                               {"name": "High", "values": [1240, 1420, 1350]}]}}
+    tiles = {"parts": [{"type": "stats", "items": [{"value": "$1,050M", "label": "a"}, {"value": "$1,180M", "label": "b"},
+                                                    {"value": "$1.42B", "label": "c"}]}]}
+    own = {"parts": [{"type": "stats", "items": [{"value": "$97M", "label": "a"}, {"value": "$6M", "label": "b"},
+                                                  {"value": "$38M", "label": "c"}]}]}
+    wf = {"chart": {"kind": "waterfall", "categories": ["2025 EBITDA", "New", "Fee", "Op", "2026 plan"],
+                    "series": [{"name": "x", "values": [82, 14, -6, 7, 97]}]}}
+    wf2 = {"chart": {"kind": "waterfall", "categories": ["2025", "New mandates", "Fee-rate", "Operating", "2026"],
+                     "series": [{"name": "x", "values": [82, 14, -6, 7, 97]}]}}
+    got = chart_checks([ff, tiles, own, wf, wf2])
+    assert 2 in got and 3 not in got and any("slide 4" in m for m in got.get(5, []))
+
+
+def test_a_long_callout_is_cut_at_a_clause_not_with_an_ellipsis():
+    from engines.forge.density import headline
+    t = ("Fee-rate repair is the smallest swing but the only one the plan controls; the $9M market fall and the loss "
+         "of managers holding 35% of AUM are outside its reach entirely this year")
+    got = headline(t, 20)
+    assert not got.endswith("…") and got.startswith("Fee-rate repair is the smallest swing")
+
+
+def test_a_figure_said_four_times_on_one_slide_is_flagged_and_the_callout_dropped():
+    from engines.forge.build import restated_figures
+    from engines.forge.chartforms import _restates_rate
+    s = {"archetype": "grid", "title": "Aster grew revenue 8% a year to $1,960M",
+         "parts": [{"type": "chart", "chart": {"kind": "column", "categories": ["2021", "2022", "2023", "2024", "2025"],
+                                               "series": [{"name": "Revenue", "values": [1420, 1530, 1690, 1810, 1960]}],
+                                               "callout": {"text": "Revenue up 8% a year, every year"}}},
+                   {"type": "text", "takeaway": "Revenue compounded at 8% a year"}]}
+    got = restated_figures([s])
+    assert got and "8% is stated 4 times" in got[1][0] and "the CAGR arrow" in got[1][0]
+    s2 = dict(s, parts=[{"type": "text", "takeaway": "Revenue compounded at 8% a year"}])
+    assert restated_figures([s2]) == {}
+    assert _restates_rate("Revenue up 8% a year, every year", [8.4])
+    assert not _restates_rate("Scale is real; pricing power is not", [11.8])

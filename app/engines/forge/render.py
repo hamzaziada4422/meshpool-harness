@@ -762,7 +762,8 @@ class Ctx:
         if not text or not ids:
             return
         for raw, _, _ in number_tokens(re.sub(r"\*\*|\^\w+", "", text)):     # the extractor P13 reads with
-            self.prov.setdefault(str(n), []).append({"text": raw, "prov": ids[0]})
+            for i in dict.fromkeys(ids):                    # every cited id: the trace looks for the figure in each
+                self.prov.setdefault(str(n), []).append({"text": raw, "prov": i})
 
 
 def CH_logo_reserve() -> float:
@@ -1600,6 +1601,7 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         _write(_box(sl, lx, ly + 0.2 - lab_h, tw, lab_h, f"{pre}MarkerLabel{k + 1}", MSO_ANCHOR.BOTTOM),
                [{"text": lab, "size": T["label"], "bold": True, "align": PP_ALIGN.CENTER, "numbers": False,
                  "color": TC.ACCENT_1 if k == len(marks) - 1 else TC.TEXT_1}], ctx, n)
+        ctx.track(n, lab, mk.get("prov") or c.get("prov"))
         ln = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(mx), Inches(ly + 0.21), Inches(mx),
                                      Inches(top + ph + 0.02))
         ln.name = f"{pre}Marker{k + 1}"
@@ -1620,6 +1622,7 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         bx.fill.fore_color.theme_color = TC.BACKGROUND_1
         _write(bx, [{"text": txt, "size": T["label"], "align": PP_ALIGN.RIGHT if right else PP_ALIGN.LEFT,
                      "numbers": False}], ctx, n)
+        ctx.track(n, txt, c.get("prov"))                       # the bar ends keep the chart's sources (P13)
     for j, (lo, hi) in enumerate(zip(lows, highs)):
         cy = top + band * (j + 0.5)
         if abs(hi - lo) < 1e-12:                               # one figure, once, beside the bar
@@ -2142,14 +2145,16 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         pw -= names_w
         ml.find(qn("c:w")).set("val", str(round(pw / w, 4)))
     dh = 0.0
+    cat_h = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
         dz = max(9, T["label"] - 2)
         dh = max(_need([{"text": d_, "size": dz}], w / k - 0.12) for d_ in desc if d_) + 0.06
-        cat_extra = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) - \
-            _need([{"text": "A", "size": T["label"]}], 1.0)       # measured narrower than the band: the chart
-        # engine wraps a category name sooner, and "Germany, downside case" ran into its caption (blind review)
-        dh += max(0.0, cat_extra) + 0.04                 # a category name that wraps never runs into its descriptor
-        dh = min(dh, h * 0.28)
+        cat_h = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) + 0.06
+        # measured narrower than the band: the chart engine wraps a category name sooner, and "Germany, downside
+        # case" ran into its caption (blind review); the descriptor starts under the name, however many lines it takes
+        dh += cat_h + 0.04
+        dh = min(dh, h * 0.34)
+        cat_h = min(cat_h, dh * 0.5)
         ph -= dh
         ml.find(qn("c:h")).set("val", str(round(ph / h, 4)))
     lift = T["label"] * 1.2 / 72 + 0.03 + 0.15            # an arrow ends this far above a bar: over its value label
@@ -2272,11 +2277,12 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         dz = max(9, T["label"] - 2)
         for j, d_ in enumerate(desc):
             if d_:
-                _write(_box(sl, px + band * j + 0.04, y + h - dh, band - 0.08, dh, f"ov_CatNote{j + 1}",
+                _write(_box(sl, px + band * j + 0.04, y + h - dh + cat_h, band - 0.08, dh - cat_h, f"ov_CatNote{j + 1}",
                             MSO_ANCHOR.TOP),              # right under its category name, not at the frame's foot
                                                           # (a caption row stranded below the axis: blind review)
                        [{"text": d_, "size": dz, "numbers": False, "color": TC.TEXT_2, "align": PP_ALIGN.CENTER}],
                        ctx, n)
+                ctx.track(n, d_, c.get("prov"))           # a descriptor's figures keep the chart's sources (P13)
     if target is not None and any(abs(v - target) <= 1e-9 + 0.002 * abs(target) and _TARGET_CAT.search(str(cv))
                                   for v, cv in zip(vals, cats)):
         target = None                                     # a target bar already stands at the target: a line at
@@ -3187,7 +3193,8 @@ def range_markers(c: dict) -> list[dict]:
     out = []
     for m in ms:
         if isinstance(m, dict) and isinstance(m.get("value"), (int, float)):
-            out.append({"label": str(m.get("label") or "").strip(), "value": float(m["value"])})
+            out.append({"label": str(m.get("label") or "").strip(), "value": float(m["value"]),
+                        "prov": m.get("prov") if isinstance(m.get("prov"), list) else None})
     return out
 
 
@@ -5028,6 +5035,12 @@ def a_benchmark(ctx, s, sl, n):
     ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
 
 
+def _source_prov(s: dict) -> list:
+    """The ids the slide's source line cites: the sources of a chart drawn without its own."""
+    src = s.get("source")
+    return [p for p in (src.get("prov") or []) if p] if isinstance(src, dict) and isinstance(src.get("prov"), list) else []
+
+
 def a_football_field(ctx, s, sl, n):
     """Valuation summary: the football field across the full width (methods sorted, reference prices as labelled
     lines), the takeaway band directly under it. Only reached with >= 3 methods in one unit (else football_fallback)."""
@@ -5041,7 +5054,8 @@ def a_football_field(ctx, s, sl, n):
     notes_h = _notes_h(notes) if notes else 0
     bottom = FOOT_RULE_Y - 0.04 - notes_h
     need = _panel(ctx, s, sl, n, LEFT, 0, RIGHT - LEFT, 0.5 * (bottom - BODY_Y), lead, bl, dry=True, grow=False)
-    gf = _range_chart(ctx, sl, n, dict(s["chart"], kind="range"), LEFT, BODY_Y, RIGHT - LEFT,
+    gf = _range_chart(ctx, sl, n, dict(s["chart"], kind="range", prov=s["chart"].get("prov") or _source_prov(s)),
+                      LEFT, BODY_Y, RIGHT - LEFT,
                       bottom - BODY_Y - need - 0.25)
     top = BODY_Y + gf.drawn_h + 0.25
     _panel(ctx, s, sl, n, LEFT, top, RIGHT - LEFT, bottom - top, lead, bl, shrink=True)

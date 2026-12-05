@@ -258,6 +258,12 @@ def share_issues(sentence: str, fx: dict, tiers: dict | None = None) -> list[str
             bv, bh, cv, ch = u
             p, d = _num(m.group("p"))
             got = bv / cv * (100 if kind == "%" else 1)
+            per = [re.match(r"\s*(?:/\s*(?:share|sh)\b|per\s+(?:share|unit|tonne|ton|unit))", sentence[a.end:a.end + 14], re.I)
+                   for a in (b, c) if hasattr(a, "end")]
+            if any(per):
+                continue                             # a per-share price beside a total: not the two terms of the ratio
+            if kind == "x" and not (0.05 <= got <= 500) and p >= 0.1:
+                continue                             # "12x EBITDA of $329M" after a share price: the multiple's terms are not both on the page
             spread = got * (bh / max(bv, 1e-9) + ch / max(cv, 1e-9))
             tol = 0.5 * 10 ** -d + spread + (0.02 if kind == "%" else 0.05) * max(p, got)
             cmp_ = (m.group("cmp") or "").lower()

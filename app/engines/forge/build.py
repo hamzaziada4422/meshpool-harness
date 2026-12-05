@@ -36,7 +36,9 @@ _COVER_LINE = """"date" (today's month and year; an occasion only when the brief
 _COVER_METRICS = """
   "metrics": 2-3 of {"value", "label" (<= 6 words), "prov"}: the figures that size the decision, shown on the cover."""
 
-_ARCH = """Archetypes (pick the one that best PROVES the title; never more than 3 of the same in a row). The
+_ARCH = """A figure is stated at most twice on a slide: once in the title or the exhibit, once in the commentary. A chart that
+shows a CAGR arrow needs no callout or bullet repeating that growth rate; use the space for a point the chart cannot make.
+Archetypes (pick the one that best PROVES the title; never more than 3 of the same in a row). The
 renderer applies a strict consulting design; you only fill fields.
 - cover: title, subtitle, "date" (today's month and year; an occasion only when the brief names one).
 - grid: a slide assembled from PARTS on a grid when one exhibit is not enough (or too much). "layout": full, halves,
@@ -1237,16 +1239,107 @@ def _fill_targets(s, a, density) -> list[str]:
     return msgs
 
 
+_FIG = re.compile(r"(?<![\w.])([$€£]\s?)?(\d+(?:,\d{3})*(?:\.\d+)?)\s?(%|pp|bp|x\b|[MBK]\b|bn\b|m\b)?", re.I)
+_RS_SKIP = {"source", "footnotes", "notes", "prov", "title_prov", "id", "node", "archetype", "section", "section_icon",
+            "tags", "layout", "look", "icon", "kind", "type", "unit", "date", "calcs", "calc", "_qa", "_viz",
+            "alternatives", "style", "form", "options", "values", "series", "categories", "rows", "columns", "table",
+            "descriptors", "heading", "tracker", "section_no", "subtitle", "evidence", "highlight_categories"}
+
+
+_RS_NAMES = {"parts": "the panels", "bullets": "the bullets", "points": "the summary points", "metrics": "the big numbers",
+             "blocks": "the blocks", "steps": "the steps", "decision": "the decision box", "callout": "the callout",
+             "takeaway": "the takeaway", "lead": "the lead", "text": "the text", "items": "the items"}
+
+
+def _figs(text: str) -> list[tuple[str, float, int, str]]:
+    """(kind, value, decimals, as written) for each figure with a unit: 8%, $1,960M, 8.4x, 150bp."""
+    out = []
+    for m in _FIG.finditer(re.sub(r"\*\*", "", str(text or ""))):
+        cur, num, unit = m.group(1), m.group(2), (m.group(3) or "").lower()
+        if not (cur or unit):
+            continue
+        kind = ("$" if cur else "") + {"bn": "b", "m": "m"}.get(unit, unit)
+        v = float(num.replace(",", ""))
+        out.append((kind, v, len(num.split(".")[1]) if "." in num else 0, m.group(0).strip()))
+    return out
+
+
+def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
+    """A figure stated more than `most` times on one slide (title, takeaway, callout, CAGR arrow, bullets, tiles): the
+    reader is told 8% four times. Once in the title or the exhibit and once in the commentary is enough."""
+    out: dict[int, list[str]] = {}
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict) or s.get("archetype") in ("cover", "agenda", "section_divider"):
+            continue
+        texts: list[tuple[str, str]] = []
+
+        def walk(node, where):
+            if isinstance(node, str):
+                texts.append((where, node))
+            elif isinstance(node, list):
+                for x in node:
+                    walk(x, where)
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    if k in _RS_SKIP or k.startswith("_"):
+                        continue
+                    if k == "chart" and isinstance(v, dict):
+                        co = v.get("callout")
+                        if isinstance(co, dict):
+                            walk(co.get("text"), "the chart callout")
+                        cats = [str(x) for x in v.get("categories") or []]
+                        ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
+                        vals = (ser[0].get("values") or []) if ser else []
+                        periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
+                        if v.get("cagr") is not False and periods and len(ser) == 1 and v.get("kind", "column") in (
+                                "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
+                            g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
+                            texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
+                        continue
+                    walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)
+        walk(s, "slide")
+        groups: list[dict] = []
+        for where, t in texts:
+            seen_here = set()
+            for kind, v, dec, raw in _figs(t):
+                g = next((g_ for g_ in groups if g_["kind"] == kind
+                          and abs(g_["v"] - v) <= 0.5 * 10 ** -min(g_["dec"], dec) + 1e-9), None)
+                if g is None:
+                    g = {"kind": kind, "v": v, "dec": dec, "raw": raw, "where": []}
+                    groups.append(g)
+                if id(g) in seen_here:
+                    continue
+                seen_here.add(id(g))
+                g["where"].append(where)
+        cap = most + 1 if s.get("archetype") in ("executive_summary", "exec_summary") else most
+        for g in groups:
+            if len(g["where"]) > cap:
+                places = ", ".join(dict.fromkeys(_RS_NAMES.get(w, w) for w in g["where"]))
+                out.setdefault(n, []).append(
+                    f"{g['raw']} is stated {len(g['where'])} times on this slide ({places}): say a figure at most "
+                    f"{cap} times, once in the title or the exhibit and once in the commentary. Cut the other "
+                    "mentions, or use that space for a different point")
+    return out
+
+
 def chart_checks(slides) -> dict[int, list[str]]:
     """Pre-render chart sanity: one measure in one unit per chart, enough points for the chart kind."""
     out: dict[int, list[str]] = {}
     seen: dict = {}                                      # chart data -> the slide that drew it first
+    plotted: list = []                                   # (slide, the values a chart there plots)
+    tile_sets: list = []                                 # (slide, the figures of a row of three or more tiles)
     for n, s in enumerate(slides, 1):
         charts = [c for c in ([s.get("chart")] + list(s.get("charts") or [])
                               + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)])
                   if isinstance(c, dict)]
         tiles = [it for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") == "stats"
                  for it in p.get("items") or []] + list(s.get("metrics") or [])
+        figs = []
+        for it in tiles:
+            for raw_, v_, u_ in _numbers(str(it.get("value") if isinstance(it, dict) else it or ""), None):
+                figs.append(v_ * (1000 if str(u_).lower() in ("b", "bn", "billion") else 1))
+        if len(tiles) >= 3 and len(figs) == len(tiles):
+            tile_sets.append((n, figs))
         for it in tiles:
             v = str(it.get("value") if isinstance(it, dict) else it or "").strip()
             if re.fullmatch(r"(?:FY|[QH][1-4]\s*)?(?:19|20)\d\d|(?:Month|Week|Day|Year)\s+\d{1,2}|[QH][1-4]", v, re.I):
@@ -1258,12 +1351,18 @@ def chart_checks(slides) -> dict[int, list[str]]:
             series = [se for se in c.get("series") or [] if isinstance(se, dict)]
             kind = c.get("kind", "column")
             sig = (tuple(cats), tuple(tuple(se.get("values") or []) for se in series))
+            flat = tuple(v for se in series for v in se.get("values") or [])
+            if len(flat) >= 4 and (kind, flat) in seen and seen[(kind, flat)] != n:
+                sig = (kind, flat)                       # the same values under reworded categories ("2025 EBITDA")
             if len(cats) >= 3 and series:
                 if sig in seen and seen[sig] != n:
                     out.setdefault(n, []).append(
                         f"chart repeats the chart on slide {seen[sig]} (same categories and values): the reader sees "
                         "the same exhibit twice. Show different evidence here, or refer to that slide in the text")
                 seen.setdefault(sig, n)
+                if len(flat) >= 4:
+                    seen.setdefault((kind, flat), n)
+                    plotted.append((n, {round(float(v), 6) for v in flat if isinstance(v, (int, float))}))
             vals = [abs(float(v)) for se in series for v in se.get("values") or [] if isinstance(v, (int, float)) and v]
             hints = {m.group(0).lower() for cat in cats for m in UNIT_HINT.finditer(cat)}
             if len(hints) > 1 or (len(series) == 1 and vals and max(vals) / max(min(vals), 1e-9) > 40 and kind != "waterfall"
@@ -1320,6 +1419,13 @@ def chart_checks(slides) -> dict[int, list[str]]:
                     f"chart has no value for {', '.join(map(str, missing[:4]))}; never draw an empty bar: chart only "
                     "categories the facts give a number for (>= 3), or switch to an archetype that fits what is known "
                     "(kpi tiles, argument) and fill the slide with the evidence that exists")
+    for n, figs in tile_sets:                            # big numbers that are another slide's chart, re-read
+        for m, vals in plotted:
+            if m != n and all(round(f, 6) in vals for f in figs):
+                out.setdefault(n, []).append(
+                    f"the big numbers repeat the values the chart on slide {m} plots: the reader sees that exhibit "
+                    "twice. Give this slide its own evidence, or make the point in words that refer to that slide")
+                break
     return out
 
 
@@ -3008,6 +3114,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[fill] {m}" for m in msgs)
         for n, msgs in chart_checks(slides).items():
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
+        for n, msgs in restated_figures(slides).items():
+            fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
         for n, msgs in chart_fact_checks(slides, known, rules).items():
             fails.setdefault(n, []).extend(f"[P13] {m}" for m in msgs)
         for n, msgs in prose_checks(slides).items():
@@ -3059,6 +3167,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                 fails.setdefault(int(m.group(1)), []).append(
                     "[P5] the content is longer than one slide (rows spilled onto a continuation slide); cut every "
                     "bullet to <= 16 words and keep at most 2 bullets per cell")
+            m = re.match(r"slide (\d+): (.+?) does not fit at the minimum size; cut about (\d+) words", e)
+            if m and int(m.group(1)) - 1 < len(slides):  # text the renderer had to cut ("...") is the writer's to
+                fails.setdefault(int(m.group(1)), []).append(   # shorten, never shipped with its end missing
+                    f"[P5] {m.group(2)} does not fit and its end was cut off: shorten it by about {m.group(3)} words")
         from engines.forge.render import normalize, schema_errors
         for i, sl_ in enumerate(slides, 1):
             for e in schema_errors(normalize(sl_)) if sl_.get("archetype") not in ("cover", "section_divider") else []:

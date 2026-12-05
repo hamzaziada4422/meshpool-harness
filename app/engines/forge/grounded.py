@@ -41,6 +41,17 @@ EVENTS = re.compile(r"(?i)\b(?:board meeting|board review|board session|steering
                     r"(?:management|leadership|executive) (?:meeting|committee|offsite)|ExCo)\b")
 GOALS = re.compile(r"(?i)\b(?:targets?|goals?)\b")
 ACRONYM = re.compile(r"\b[A-Z]{2,5}s?\b")
+_GOAL_FIG = re.compile(r"\d|\b(?:by|in|for)\s+(?:FY)?20\d\d\b")
+
+
+def _goal_with_figure(t: str):
+    """A target or goal the page sets: the word with a figure or a year beside it ("a 15% margin target", "targets
+    $2B by 2027"). "The platform the margin programme targets" sets nothing and is not flagged."""
+    for m in GOALS.finditer(t or ""):
+        near = t[max(0, m.start() - 15):m.end() + 35]      # "a 15% margin target", "targets $2B by 2027"
+        if _GOAL_FIG.search(near):
+            return m
+    return None
 # measures, units and deal vocabulary every finance reader knows: a CAGR worked out from the facts' own years is a
 # measure, not a name the sources must contain (live bank deck: "the name 'CAGR' is in neither the sources ...")
 COMMON_TERMS = {"CAGR", "EBITDA", "EBIT", "EBITA", "EV", "IRR", "MOIC", "LTM", "NTM", "YOY", "YTD", "QOQ", "EPS",
@@ -496,7 +507,7 @@ def check(path: str, corpus: str, request: str = "", provenance: dict | None = N
                 if not known.word_ok(m.group(0)):
                     bad.append(f"the occasion '{m.group(0)}'")
             if not goals:
-                m = GOALS.search(t)
+                m = _goal_with_figure(t)
                 if m:
                     bad.append(f"a '{m.group(0)}' the sources do not set")
             for m in ACRONYM.finditer(t):

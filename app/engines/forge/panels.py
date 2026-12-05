@@ -142,12 +142,20 @@ def p_label_rows(ctx, sl, n, part, box, look, i, s, card):
     heights, _ = _spread(_lr_need(part, w, z), h)
     dashed = bool(part.get("dashed"))
     hl = part.get("highlight")
+    lz = R.bump(12) + z                                      # one size for every label cell: the one that fits all
+    for r, rh in zip(rows, heights):                         # ("Customer concentration" at 13 pt beside "Workforce"
+        b_ = P._words_fit([{"text": P._txt(r.get("label") or r.get("title")), "size": lz, "bold": True}],
+                          lw - 0.22, P.FLOOR)                # at 16 read as two different rules)
+        lz = min([lz] + [int(x.get("size") or lz) for x in b_])
+        while lz > P.FLOOR and R._need([{"text": P._txt(r.get("label") or r.get("title")), "size": lz, "bold": True}],
+                                       lw - 0.22) > rh - 0.16:
+            lz -= 1
     ry = y
     for j, (r, rh) in enumerate(zip(rows, heights)):
         vg = 0.04
         cell = P._shape(sl, MSO_SHAPE.RECTANGLE, x, ry + vg, lw, rh - 2 * vg, f"ov_LabelCell{i}_{j + 1}",
                         fill=TC.ACCENT_1 if hl == j else DARK)
-        lab = [{"text": P._txt(r.get("label") or r.get("title")), "size": R.bump(12) + z, "bold": True,
+        lab = [{"text": P._txt(r.get("label") or r.get("title")), "size": lz, "bold": True,
                 "numbers": False, "color": WHITE, "align": PP_ALIGN.LEFT}]
         _put(ctx, n, s, cell, lab, lw, rh - 2 * vg, f"the label of row {j + 1} of part {i}", margins=(0.12, 0.04, 0.1, 0.04))
         body = _tbox(sl, x + lw + GUT, ry, cw, rh, f"ov_RowText{i}_{j + 1}")
