@@ -147,6 +147,9 @@ class FakeKeys:
         data = text.encode("utf-8")
         for at in range(0, len(data), 8192):          # small writes (a pipe holds 64 KB); a character may be split
             self._pipe.send_bytes(data[at:at + 8192])
+            if os.name == "nt":                       # the Windows pipe has no file descriptor to poll; send_bytes already
+                got += self._pipe.read_keys()         # parsed the bytes, so what it holds is everything sent so far
+                continue
             while select.select([self._pipe.fileno()], [], [], 0)[0]:
                 got += self._pipe.read_keys()
         got += self._pipe.flush_keys()                # the chunk is complete: a trailing Esc is the Esc key

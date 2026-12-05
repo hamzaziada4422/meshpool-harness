@@ -258,7 +258,8 @@ def _data_folder() -> str | None:
 
 
 def _under(p: str, base: str) -> bool:
-    """p is base or inside it."""
+    """p is base or inside it (Windows paths are not case sensitive: C:\\Users and c:\\users are one folder)."""
+    p, base = os.path.normcase(p), os.path.normcase(base)
     return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
 
 
