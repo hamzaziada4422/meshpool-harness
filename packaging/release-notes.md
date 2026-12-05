@@ -9,6 +9,13 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Pi, Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
+**New in 0.0.28**
+- **Change your API key in one step.** In Settings, Models and providers, press Change, paste your meshpool key and press Save: the key is checked and saved together, with no test button, model list or key scheme to fill in. In a terminal, run `meshpool login` (or type `/login` in a session) and paste the key. A model, key header or scheme left by another model service no longer makes the right key look refused, and it is cleared when you switch back to meshpool.
+- **Save works for other model services again.** Saving a custom endpoint failed with "The key scheme must be bearer, basic, token or raw" after a test that had connected. Fixed.
+- **OpenRouter removed** from the providers meshpool offers.
+- **Clearer errors.** A refused key says where to change it: Settings, Models and providers, or `meshpool login` in a terminal.
+- **Chart labels.** A chart's target or hurdle label no longer prints over a bar's value.
+
 **New in 0.0.27**
 - **Decks held to a reference standard.** Every deck goes through a hard quality gate before you get it. Each figure has to trace to a fact you gave or a cited source, a figure that disagrees with its chart is sent back, and nothing the writer put on a slide disappears without a note. The rules also catch:
   - a chart that adds nothing, such as two near-equal bars, a line that never changes or the same chart twice in a deck;

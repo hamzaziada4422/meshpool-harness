@@ -3816,7 +3816,7 @@ async function renderSection(sec) {
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
 const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
-  ["custom", "Another API key", "A key from OpenAI, OpenRouter or another model service."],
+  ["custom", "Another API key", "A key from OpenAI or another model service."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
 // Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the

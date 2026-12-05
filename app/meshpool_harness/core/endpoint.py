@@ -54,8 +54,6 @@ CAPS: dict[str, dict] = {
     "anthropic": {**_B, "label": "Anthropic", "auth": "x-api-key", "wire": "anthropic",
                   "hosts": (r"(^|\.)anthropic\.com$",), "path": "/v1", "key_hint": "sk-ant-... from console.anthropic.com.",
                   "env": ("ANTHROPIC_API_KEY",)},
-    "openrouter": {**_B, "label": "OpenRouter", "hosts": (r"(^|\.)openrouter\.ai$",), "path": "/api/v1",
-                   "key_hint": "sk-or-... from openrouter.ai, Keys.", "env": ("OPENROUTER_API_KEY",)},
     "groq": {**_B, "label": "Groq", "hosts": (r"(^|\.)api\.groq\.com$",), "path": "/openai/v1",
              "key_hint": "gsk_... from console.groq.com.", "env": ("GROQ_API_KEY",)},
     "together": {**_B, "label": "Together AI", "hosts": (r"(^|\.)api\.together\.(xyz|ai)$",), "path": "/v1",
@@ -433,7 +431,7 @@ OPENER = _Opener()
 
 # ---------- plain-words errors ---------------------------------------------------------------------------------------
 
-_KEY_PREFIXES = (("sk-ant-", "anthropic"), ("sk-or-", "openrouter"), ("gsk_", "groq"), ("AIza", "gemini"),
+_KEY_PREFIXES = (("sk-ant-", "anthropic"), ("gsk_", "groq"), ("AIza", "gemini"),
                  ("xai-", "xai"), ("pplx-", "perplexity"), ("nvapi-", "nvidia"), ("csk-", "cerebras"),
                  ("fw_", "fireworks"), ("ghp_", "github"), ("github_pat_", "github"), ("hf_", "huggingface"))
 
@@ -616,7 +614,6 @@ ENV_SOURCES = (
     ("openai", ("OPENAI_API_KEY",), ("OPENAI_BASE_URL",), "https://api.openai.com/v1"),
     ("azure-classic", ("AZURE_OPENAI_API_KEY",), ("AZURE_OPENAI_ENDPOINT",), ""),
     ("anthropic", ("ANTHROPIC_API_KEY",), ("ANTHROPIC_BASE_URL",), "https://api.anthropic.com/v1"),
-    ("openrouter", ("OPENROUTER_API_KEY",), (), "https://openrouter.ai/api/v1"),
     ("groq", ("GROQ_API_KEY",), (), "https://api.groq.com/openai/v1"),
     ("gemini", ("GEMINI_API_KEY", "GOOGLE_API_KEY"), (), "https://generativelanguage.googleapis.com/v1beta/openai"),
     ("mistral", ("MISTRAL_API_KEY",), (), "https://api.mistral.ai/v1"),
@@ -668,7 +665,7 @@ def env_sources(environ) -> list[dict]:
 def catalog() -> list[dict]:
     """The providers the setup page offers: id, label, an example address, what to paste as the key."""
     ex = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com/v1",
-          "openrouter": "https://openrouter.ai/api/v1", "groq": "https://api.groq.com/openai/v1",
+          "groq": "https://api.groq.com/openai/v1",
           "together": "https://api.together.xyz/v1", "fireworks": "https://api.fireworks.ai/inference/v1",
           "mistral": "https://api.mistral.ai/v1", "xai": "https://api.x.ai/v1", "deepseek": "https://api.deepseek.com",
           "perplexity": "https://api.perplexity.ai",

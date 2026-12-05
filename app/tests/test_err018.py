@@ -148,7 +148,8 @@ def test_er01_200_auth_error_points_at_the_key(env, srv, monkeypatch):
     s = srv(body(200, {"detail": "Authentication failed: bad token"}))
     text, _ = turn(env, s.base, monkeypatch)
     assert text == (f'{s.host} (model plain-model) answered without a model reply. The service said: "Authentication '
-                    f'failed: bad token." Check the API key for {s.host} in Settings, then send your message again.')
+                    f'failed: bad token." Check the API key for {s.host}: change it in Settings, Models and providers, or run meshpool login in a '
+                    'terminal, then send your message again.')
 
 
 # ---------- ER-02: a 200 web page (a proxy sign-in, a router) -----------------------------------------------------
@@ -231,7 +232,7 @@ def test_er06_server_errors_carry_service_words(env, srv, monkeypatch, handler, 
 def test_er06_rejected_key_names_the_host(env, srv, monkeypatch):
     s = srv(body(401, {"error": {"message": f"Incorrect API key provided: {KEY}", "type": "invalid_request_error"}}))
     text, _ = turn(env, s.base, monkeypatch)
-    assert text == ("The endpoint rejected the API key. Check it in Settings, then send your message again. "
+    assert text == ("The endpoint rejected the API key. Change it in Settings, Models and providers, or run meshpool login in a terminal, then send your message again. "
                     f"(HTTP 401 unauthorized from {s.host}, model plain-model; the service said: Incorrect API key "
                     "provided: ***)")
 

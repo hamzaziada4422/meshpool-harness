@@ -21,7 +21,7 @@ meshpool is a cheaper way to run the models you already use. On the same model i
 It gets there by combining the strongest layer of each open-source agent into one agent: the memory layer of Hermes Agent, the long-task layer of OpenHands, the coding and debugging engine of Codex CLI, and Hermes' sub-agents, with Pi, Hermes, Codex and OpenCode in the app as well ([what it takes from each project](docs/OPEN_SOURCE.md)). The one agent codes, researches with sources, and writes real Word, Excel (with live formulas), PowerPoint and PDF files that are checked before you get them. It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your files stay on your computer, and it asks before anything risky.
 
 > [!NOTE]
-> **meshpool is a beta (currently 0.0.27).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
+> **meshpool is a beta (currently 0.0.28).** When something breaks, **Report this** opens a GitHub issue with your version and system filled in. Your chats and files are never included.
 
 ## Start here
 

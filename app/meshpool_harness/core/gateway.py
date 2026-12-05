@@ -59,7 +59,7 @@ def _max_inflight() -> int:
     return 4 if f is None else f
 
 
-_CLOUD_HOSTS = {"api.openai.com", "api.anthropic.com", "api.deepseek.com", "openrouter.ai",
+_CLOUD_HOSTS = {"api.openai.com", "api.anthropic.com", "api.deepseek.com",
                 "generativelanguage.googleapis.com", "api.x.ai", "api.moonshot.ai", "open.bigmodel.cn"}
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 

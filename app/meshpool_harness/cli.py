@@ -748,10 +748,15 @@ def _main(argv=None):
         return 0 if onboard.context_step(Style(_enable_ansi())) else 1
     if argv[0] == "login":
         if any(x in ("-h", "--help") for x in argv[1:]):
-            print("usage: meshpool login\n\nAsk for your meshpool API key and save it in the settings file.")
+            print("usage: meshpool login\n\nPaste your meshpool API key: it is checked and saved, replacing the key in use.\n"
+                  "Without a terminal the key is read from standard input: meshpool login < key.txt\n"
+                  "For another model service, use the app's Settings or /login other in a session.")
             return 0
-        from meshpool_harness.agent.tui import ask_key
-        return 0 if ask_key(force=True) else 1
+        _config.ensure_home() if os.environ.get("MESHPOOL_HOME") else None
+        _config.load_into_env()
+        from meshpool_harness.agent import onboard
+        from meshpool_harness.agent.tui import Style, _enable_ansi
+        return 0 if onboard.login_key(Style(_enable_ansi())) else 1
     if argv[0] == "mcp" and len(argv) > 1:
         from meshpool_harness import cli_app
         return cli_app.main(argv)

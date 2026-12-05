@@ -186,7 +186,8 @@ async function providerPage(b, close) {
   try { [cur, lg] = await Promise.all([api("/api/provider"), api("/api/provider/logins").catch(() => ({logins: []})), loadSettings()]); }
   catch (e) { b.innerHTML = `${close}<h3>Models and providers</h3><div class="res bad">${esc(e.message)}</div>`; return; }
   const cat = cur.catalog || [];
-  const st = {base: cur.base_url || "", wire: cur.wire || "auto", env: "", changeKey: !cur.key_set, models: null, picked: "", typed: "", q: "", ok: false,
+  const isMesh = /(^|\.)meshpool\.ai(:\d+)?$/i.test(String(cur.host || PV_host(cur.base_url) || "")) && cur.provider !== "chatgpt" && cur.provider !== "custom";
+  const st = {base: isMesh ? "" : cur.base_url || "", wire: isMesh ? "auto" : cur.wire || "auto", env: "", changeKey: !cur.key_set || isMesh, models: null, picked: "", typed: "", q: "", ok: false,
               kind: "", header: cur.auth_header || "", scheme: cur.auth_scheme || "", version: cur.api_version || "", dep: cur.deployment ? (cur.default_model || "") : "", seen: cur.kind || ""};
   const AZ = /\.(openai|cognitiveservices|services\.ai)\.azure\.(com|us|cn)(\/|$|:)/i;
   const isAz = () => (st.kind || st.seen || "").startsWith("azure") || AZ.test(st.base);
@@ -203,20 +204,23 @@ async function providerPage(b, close) {
     else if (l.kind === "env_key" && l.found) found.push(row(`${esc(l.env)} found in your environment`, `${esc(l.key_hint || "")}${l.base_url ? " · " + esc(PV_host(l.base_url)) : ""}`, "Use", "lgEnv-" + l.env));
   }
   const pvHost = String(cur.host || PV_host(cur.base_url) || "");
-  const advOpen = devOn() || !cur.key_set || !/(^|\.)meshpool\.ai(:\d+)?$/i.test(pvHost);       // the plain meshpool key needs none of the address fields
+  const advOpen = cur.provider === "custom" || (cur.key_set && !isMesh && cur.provider !== "chatgpt");   // a meshpool key needs none of it
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
   b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
-    ${found.length ? `<h4 class="sr-h first">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
-    <h4 class="sr-h ${found.length ? "" : "first"}">Connection</h4>
-    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b>${devOn() ? ` on ${esc(cur.host || PV_host(cur.base_url))}` : ""}.` : "No default model chosen yet."}</div>
+    <h4 class="sr-h first">meshpool API key</h4>
+    <div class="field"><span>Your key</span><span class="keyrow" id="mpKeyRow">${isMesh && cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="Saved key"><button class="btn" id="mpChange" type="button">Change</button>` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your meshpool key"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
+    <div class="pvact"><button class="btn primary" id="mpSave"${isMesh && cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${isMesh && cur.key_set ? "Your key is saved." : ""}</span></div>
+    <p class="pnote">No key yet? <a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">Sign up at meshpool.ai</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">Add credit</a></p>
     ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
-    <details class="pvadv2"${advOpen ? " open" : ""}><summary>Use another model service (advanced)</summary>
+    ${found.length ? `<h4 class="sr-h">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
+    <h4 class="sr-h">Connection</h4>
+    <div class="provnow">${cur.provider === "chatgpt" ? "Using your ChatGPT sign-in." : dm ? `Using <b>${esc(modelName(dm))}</b>${devOn() ? ` on ${esc(cur.host || PV_host(cur.base_url))}` : ""}.` : "No default model chosen yet."}</div>
+    <details class="pvadv2"${advOpen ? " open" : ""}><summary>Use another model service instead (advanced)</summary>
     <label class="field"><span>Provider</span><select id="pvKind"><option value="">Detect from the address</option>${cat.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("")}</select><small id="pvKindNote">Pick one to see what to paste, or paste an address and meshpool recognises it.</small></label>
     <label class="field"><span>Base URL</span><input id="pvBase" spellcheck="false" autocomplete="off" value="${esc(st.base)}" placeholder="https://api.example.com/v1"><small>The address of your model service. It usually ends in /v1.</small></label>
     <div id="pvAz" hidden><label class="field"><span id="pvDepLbl">Deployment name</span><input id="pvDep" spellcheck="false" autocomplete="off" placeholder="the name you gave the model in Azure" value="${esc(st.dep)}"><small>Azure runs your own named deployments. Type the deployment name exactly as it appears in Azure AI Foundry, Deployments (not the model's own name).</small></label>
       <label class="field" id="pvVerRow"><span>API version</span><input id="pvVer" spellcheck="false" autocomplete="off" placeholder="2024-10-21" value="${esc(st.version)}"><small>Leave it empty: meshpool then uses Azure's newer route, which needs no version. Fill it only if your resource uses the older deployment route. A version pasted inside the address is picked up too.</small></label></div>
-    </details>
     <div class="field"><span>API key</span><span class="keyrow" id="pvKeyRow">${st.changeKey ? `<input id="pvKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="pvShow" type="button">Show</button>` : `<input id="pvMask" value="${esc(keyHint)}" readonly aria-label="Saved key"><button class="btn" id="pvChange" type="button">Change</button>`}</span></div>
     <details class="pvadv"${st.header || st.scheme || st.ver ? " open" : ""}><summary>Key header and Azure options</summary>
       <label class="field"><span>Key header</span><input id="pvHeader" spellcheck="false" autocomplete="off" value="${esc(st.header)}" placeholder="automatic (api-key for Azure, otherwise Authorization)"><small>Only if your service wants the key in another header, for example api-key or x-api-key.</small></label>
@@ -225,7 +229,8 @@ async function providerPage(b, close) {
     <div class="pvact"><button class="btn primary" id="pvTest">Test connection</button><span class="pvres" id="pvRes" role="status"></span></div>
     <div id="pvModels" hidden></div>
     <div class="pnote" id="pvAgentNote" hidden></div>
-    <div class="pvact"><button class="btn primary" id="pvSave" disabled>Save</button><span class="pvres" id="pvSaveRes" role="status"></span></div>`;
+    <div class="pvact"><button class="btn primary" id="pvSave" disabled>Save</button><span class="pvres" id="pvSaveRes" role="status"></span></div>
+    </details>`;
   const say = (id, cls, t) => { const el = $("#" + id, b); el.className = "pvres " + cls; el.textContent = t; };
   const syncKind = () => {
     const c = catKind(), az = isAz() || !!(c && (c.deployment || c.lists === false));
@@ -291,6 +296,26 @@ async function providerPage(b, close) {
       toast("Saved. New chats use " + modelName(model) + "."); providerPage(b, close);
     } catch (err) { say("pvSaveRes", "bad", err.message); btn.disabled = false; }
   };
+  // The meshpool key: paste it and press Save. One request checks it and, only when it works, saves it with meshpool's
+  // address and clears anything a custom endpoint left (key header, scheme, a model meshpool does not serve).
+  const mpSave = async () => {
+    const k = ($("#mpKey", b)?.value || "").trim();
+    if (!k) { $("#mpKey", b)?.focus(); return say("mpRes", "bad", "Paste your meshpool key first."); }
+    const btn = $("#mpSave", b); btn.disabled = true; say("mpRes", "", "Checking your key…");
+    try {
+      const r = await post("/api/onboard", {provider: "meshpool", key: k});
+      if (!r.ok) { say("mpRes", "bad", connMsg(r.detail)); btn.disabled = false; return; }
+      await loadSettings(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
+      toast(r.no_credit ? "Key saved. It works, but your account has no credit left: add credit at meshpool.ai." : "Key saved. meshpool is connected.", 6000);
+      providerPage(b, close);
+    } catch (err) { say("mpRes", "bad", err.message); btn.disabled = false; }
+  };
+  $("#mpSave", b).onclick = mpSave;
+  b.addEventListener("click", e => {
+    if (e.target.closest("#mpChange")) { $("#mpKeyRow", b).innerHTML = `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the new key"><button class="btn" id="mpShow" type="button">Show</button>`; $("#mpSave", b).hidden = false; say("mpRes", "", ""); $("#mpKey", b).focus(); }
+    if (e.target.closest("#mpShow")) { const i = $("#mpKey", b); i.type = i.type === "password" ? "text" : "password"; $("#mpShow", b).textContent = i.type === "password" ? "Show" : "Hide"; }
+  });
+  b.addEventListener("keydown", e => { if (e.target.id === "mpKey" && e.key === "Enter") mpSave(); });
   const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
   $("#lgChatgpt", b)?.addEventListener("click", () => useLogin("chatgpt"));
   $("#lgCode", b)?.addEventListener("click", () => useLogin("claude_code"));

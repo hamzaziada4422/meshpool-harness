@@ -51,7 +51,7 @@ def test_u_ob1_links_go_to_sign_up_and_pricing_and_never_to_chat_meshpool_ai():
     ("meshpool", "", "sk-mp-1234", "That key was not recognised", "llm.meshpool.ai"),
     ("meshpool", "", "sk-ant-1234", "This looks like an Anthropic key. Choose Another API key", "llm.meshpool.ai"),
     ("custom", "https://api.openai.com/v1", "sk-1234", "api.openai.com did not accept this key", "meshpool"),
-    ("custom", "https://api.openai.com/v1", "sk-or-1234", "This looks like an OpenRouter key, so api.openai.com", "meshpool"),
+    ("custom", "https://api.openai.com/v1", "gsk_1234", "This looks like a Groq key, so api.openai.com", "meshpool"),
 ])
 def test_u_ob4_a_refused_key_gets_a_short_message_for_the_chosen_provider(home, monkeypatch, which, base, key, want,  # noqa: F811
                                                                          never):
