@@ -89,15 +89,20 @@ def test_meshpool_login_changes_the_key_in_one_step(home, gateway, monkeypatch, 
     import io
 
     from meshpool_harness import cli
-    url, _ = gateway
+    url, seen = gateway
     C.write({"MH_PROVIDER": "custom", "MESHPOOL_BASE_URL": "https://api.example.com/v1", "MH_MODEL": "gpt-4.1-mini",
              "MH_AUTH_SCHEME": "raw", "MESHPOOL_API_KEY": "old-key-1234567"})
     monkeypatch.setenv("MESHPOOL_BASE_URL", url + "/v1")
     monkeypatch.setattr("sys.stdin", io.StringIO("sk-wrong-key-99999\n"))
     assert cli.main(["login"]) == 1
     assert "not recognised" in capsys.readouterr().out and C.read()["MESHPOOL_API_KEY"] == "old-key-1234567"
+    assert seen == [("Bearer sk-wrong-key-99999", "deepseek-v4.1-flash")]
+    # each `meshpool login` is its own process; in one process the first loaded the saved settings into the environment,
+    # replacing the stub's address with the saved custom one, and the second then asked the real meshpool
+    monkeypatch.setenv("MESHPOOL_BASE_URL", url + "/v1")
     monkeypatch.setattr("sys.stdin", io.StringIO("sk-new-key-123456\n"))
     assert cli.main(["login"]) == 0
+    assert seen[1:] == [("Bearer sk-new-key-123456", "deepseek-v4.1-flash")]         # checked by the stub, nowhere else
     assert "Saved. meshpool is connected." in capsys.readouterr().out
     saved = C.read()
     assert saved["MESHPOOL_API_KEY"] == "sk-new-key-123456" and saved["MH_PROVIDER"] == "meshpool"
