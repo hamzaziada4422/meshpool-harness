@@ -297,6 +297,11 @@ def _weighted_crp(ctx: Context, home: Figure, mix: dict):
     if unknown:
         a.flag("crp_unplaced", Severity.REVIEW, f"No country premium for {', '.join(unknown)}; the home premium was used "
                                                 "for that share. Name the countries to weight them properly.")
+    glob = [n for n, _, f in parts if "destination is not stated" in (f.note or "")]
+    if glob:
+        a.flag("crp_export_unspecified", Severity.INFO,
+               f"{', '.join(glob)} does not say where it is sold, so the GDP-weighted global average premium is used for "
+               "that share; the export markets in the notes or the presentation would narrow it.")
     return a
 
 

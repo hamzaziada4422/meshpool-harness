@@ -115,6 +115,27 @@ COUNTRY_NAMES = {"EG": "Egypt", "SA": "Saudi Arabia", "AE": "United Arab Emirate
                  "GB": "United Kingdom", "NG": "Nigeria", "IN": "India", "DE": "Germany", "FR": "France"}
 
 
+REGIONS = (  # how annual reports name regions -> Damodaran's regional averages (ctryprem.xlsx)
+    (r"western europe|\beurope\b|european union|\beu\b|euro ?zone|أوروبا|اوروبا", "Western Europe"),
+    (r"eastern europe|\bcis\b|russia|أوروبا الشرقية", "Eastern Europe"),
+    (r"north america|usa (and|&) canada|americas|أمريكا الشمالية", "North America"),
+    (r"latin america|south america|central america|أمريكا اللاتينية|أمريكا الجنوبية", "Central and South America"),
+    (r"middle east|\bgcc\b|gulf|\bmena\b|arab (countries|world)|الخليج|الشرق الأوسط|الدول العربية", "Middle East"),
+    (r"\bafrica\b|أفريقيا|افريقيا", "Africa"),
+    (r"\basia\b|far east|آسيا|اسيا", "Asia"),
+    (r"australia|oceania", "Australia & New Zealand"),
+    (r"caribbean", "Caribbean"),
+    (r"export|international|abroad|overseas|foreign|rest of (the )?world|other countries|outside|تصدير|صادرات|الخارج",
+     "Global"),
+)
+
+
+def region_of(name: str) -> str:
+    """Damodaran's region for a name an annual report uses ('Europe', 'GCC', 'Exports'); '' when it is none."""
+    low = (name or "").strip().lower()
+    return next((reg for pat, reg in REGIONS if re.search(pat, low)), "")
+
+
 def country_name(country: str) -> str:
     from .registry import country_code
     c = country_code(country)
@@ -165,6 +186,14 @@ class DamodaranSnapshot:
             name = country_name(p.get("country") or req.company.country) if key != "equity_risk_premium" \
                 else "United States"
             row = ct["rows"].get(name)
+            if not row and key == "country_risk_premium":      # a region from a segment note: GDP-weighted average
+                reg = region_of(p.get("country") or "")
+                rr = (d.get("regions") or {}).get("rows", {}).get(reg) if reg else None
+                if rr:
+                    what = ("all regions weighted by GDP (the destination is not stated)" if reg == "Global"
+                            else f"{reg}, the countries weighted by GDP")
+                    return [_fig(rr["crp"], "pct", sid, d["regions"]["url"], d["regions"]["retrieved"],
+                                 f"country risk premium for {what}", page=d["regions"]["sheet"])]
             if not row:
                 return []
             page = f"row {name}"

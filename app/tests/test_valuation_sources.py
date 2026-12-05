@@ -369,3 +369,101 @@ def test_a_revenue_target_becomes_implied_growth_and_a_refused_sentence_is_retri
     assert g["value"] == pytest.approx(29 / 24.29 - 1, abs=1e-6) and "implied growth" in g["note"]
     # without a base revenue the level stays out of the growth evidence
     assert next(r for r in GD.attach(_Set(), figs) if r["unit"] == "num")["key"] == ""
+
+
+# ---------------------------------------------------------------------------------------------- revenue by geography
+from engines.valuation import segments as SG  # noqa: E402
+
+NOTE = ("Notes to the consolidated financial statements\n"
+        "34. Segment information\n"
+        "Geographical information. Revenue by geographical market for the year ended 31 December 2025 (EGP 000):\n"
+        "Egypt 7,250,400 6,100,200\n"
+        "Europe 9,811,000 8,002,300\n"
+        "North America 4,903,300 4,450,100\n"
+        "Gulf countries 1,210,000 990,000\n"
+        "Other export markets 1,115,300 870,400\n"
+        "Total revenue 24,290,000 20,413,000\n"
+        "35. Related parties\nThe company paid 1,234 to a related party.")
+
+
+def _seg_client(items, total=None, year=2025):
+    return MockClient([{"role": "assistant", "content": _json.dumps({"year": year, "items": items, "total": total})}])
+
+
+def test_segment_passages_keep_the_geographic_note_and_drop_the_rest():
+    p = SG.passages(NOTE)
+    assert "Europe 9,811,000" in p and "Gulf countries" in p
+
+
+def test_revenue_split_is_verified_and_feeds_the_country_premium():
+    items = [{"region": "Egypt", "amount": 7250400, "quote": "Egypt 7,250,400 6,100,200"},
+             {"region": "Europe", "amount": 9811000, "quote": "Europe 9,811,000 8,002,300"},
+             {"region": "North America", "amount": 4903300, "quote": "North America 4,903,300 4,450,100"},
+             {"region": "Gulf countries", "amount": 1210000, "quote": "Gulf countries 1,210,000 990,000"},
+             {"region": "Other export markets", "amount": 1115300, "quote": "Other export markets 1,115,300 870,400"},
+             {"region": "Japan", "amount": 500000, "quote": "Japan 500,000"},                 # not in the note: dropped
+             {"region": "Total", "amount": 24290000, "quote": "Total revenue 24,290,000"}]    # a total: dropped
+    got = SG.from_text(NOTE, _seg_client(items, {"amount": 24290000, "quote": "Total revenue 24,290,000 20,413,000"}),
+                       _SR("issuer_ir", url="https://ir.example.com/ar.pdf"), revenue=24290000, models=["m"])
+    assert set(got["mix"]) == {"Egypt", "Europe", "North America", "Gulf countries", "Other export markets"}
+    assert got["mix"]["Europe"] == pytest.approx(9811000 / 24290000, abs=1e-6)
+    assert got["checks"]["gap_to_revenue"] == pytest.approx(0.0, abs=1e-9) and got["year"] == 2025
+    assert all("segment note" in f.note for f in got["figures"])
+    import test_valuation_engine as TE
+    a = V.research_assumptions(TE._egp(), company="X", country="Egypt", industry="Apparel",
+                               fetchers=F.default_fetchers(live=False), today=TODAY, revenue_mix=got["mix"])
+    c = a["country_risk_premium"]
+    rg = F.damodaran()["regions"]["rows"]
+    eg = F.damodaran()["countries"]["rows"]["Egypt"]["crp"]
+    want = sum(got["mix"][k] * v for k, v in (("Egypt", eg), ("Europe", rg["Western Europe"]["crp"]),
+                                              ("North America", rg["North America"]["crp"]),
+                                              ("Gulf countries", rg["Middle East"]["crp"]),
+                                              ("Other export markets", rg["Global"]["crp"])))
+    assert c.value == pytest.approx(want, abs=1e-6) and c.value < eg
+    assert any(f.code == "crp_export_unspecified" for f in c.flags)
+
+
+def test_parts_that_overshoot_the_stated_total_are_not_trusted_and_a_shortfall_is_unallocated():
+    rows = [{"region": "Egypt", "amount": 7250400, "quote": "Egypt 7,250,400 6,100,200"},
+            {"region": "Europe", "amount": 9811000, "quote": "Europe 9,811,000 8,002,300"}]
+    tot = {"amount": 24290000, "quote": "Total revenue 24,290,000 20,413,000"}
+    got = SG.from_text(NOTE, _seg_client(rows, tot), _SR("issuer_ir"), models=["m"])
+    assert got["mix"]["Unallocated"] == pytest.approx(1 - (7250400 + 9811000) / 24290000, abs=1e-6)
+    over = rows + [{"region": "Egypt prior", "amount": 6100200, "quote": "Egypt 7,250,400 6,100,200"},
+                   {"region": "Europe prior", "amount": 8002300, "quote": "Europe 9,811,000 8,002,300"},
+                   {"region": "NA", "amount": 4903300, "quote": "North America 4,903,300 4,450,100"}]
+    assert SG.from_text(NOTE, _seg_client(over, tot), _SR("issuer_ir"), models=["m"]) is None
+
+
+def test_no_split_in_the_document_gives_none():
+    assert SG.from_text("Revenue rose. The board met four times.", _seg_client([]), _SR("issuer_ir"),
+                        models=["m"]) is None
+
+
+def test_regions_and_exports_map_to_damodarans_regional_averages():
+    assert F.region_of("Europe") == "Western Europe" and F.region_of("GCC countries") == "Middle East"
+    assert F.region_of("صادرات") == "Global" and F.region_of("Export sales") == "Global"
+    assert F.region_of("Egypt") == ""
+
+
+def test_a_scanned_segment_note_is_read_from_the_pages_already_read():
+    from meshpool_harness import scanread as SR
+    c = lambda v: SR.Cell(reads={"vision": v}, pick=v, status="agree")  # noqa: E731
+    pg = SR.PageData(index=33, kind="notes", title="34. Segment information - revenue by geographical market",
+                     rows=[SR.RowData("Local sales", [c("7,250,400"), c("6,100,200")]),
+                           SR.RowData("Export sales", [c("17,039,600"), c("14,312,800")])])
+    t = SG.pages_text([pg])
+    assert "Local sales 7,250,400 6,100,200" in t and "[page 34]" in t
+    items = [{"region": "Local", "amount": 7250400, "quote": "Local sales 7,250,400 6,100,200"},
+             {"region": "Export", "amount": 17039600, "quote": "Export sales 17,039,600 14,312,800"}]
+    got = SG.from_file("/nonexistent.pdf", _seg_client(items), _SR("issuer_ir"), pages=[pg], models=["m"])
+    assert got["mix"] == pytest.approx({"Local": 7250400 / 24290000, "Export": 17039600 / 24290000})
+
+
+def test_shares_in_the_management_discussion_count_and_the_rest_of_an_export_share_is_local():
+    text = ("Management discussion. The company continues to expand abroad, exporting 64% of its revenues in 2025 "
+            "to over 130 countries. Europe accounted for 20% of international revenues.")
+    items = [{"region": "International", "amount": None, "share": 0.64, "quote": "exporting 64% of its revenues"},
+             {"region": "Europe", "amount": None, "share": 0.5, "quote": "Europe accounted for 20%"}]  # 50% not quoted
+    got = SG.from_text(text, _seg_client(items), _SR("issuer_ir"), models=["m"])
+    assert got["mix"] == pytest.approx({"International": 0.64, "Local": 0.36})

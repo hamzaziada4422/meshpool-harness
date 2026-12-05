@@ -6,6 +6,8 @@ edition (January each year, country risk also mid-year):
 
 What it keeps, each with the page it came from and the date he stamps on it:
   countries     Moody's rating, adjusted default spread, country risk premium, total ERP, corporate tax rate (ctryprem)
+  regions       GDP-weighted regional averages of the same (ctryprem.xlsx, Regional Weighted Averages), and a global
+                average weighted by the regions' GDP: the premium for revenue a segment note gives only by region
   ratings       interest coverage to synthetic rating to default spread, large non-financial firms and financial firms
   em_industries Emerging Markets industry averages: beta, D/E, unlevered beta (and cash-corrected), D/(D+E), cost of
                 debt, EBITDA and operating margins, capex/D&A, net capex/sales, sales/invested capital, non-cash WC/sales,
@@ -28,7 +30,8 @@ FILES = {"ctryprem.html": f"{BASE}/New_Home_Page/datafile/ctryprem.html",
          "ratings.html": f"{BASE}/New_Home_Page/datafile/ratings.html",
          "betaemerg.xls": f"{BASE}/pc/datasets/betaemerg.xls", "vebitdaemerg.xls": f"{BASE}/pc/datasets/vebitdaemerg.xls",
          "marginemerg.xls": f"{BASE}/pc/datasets/marginemerg.xls", "capexemerg.xls": f"{BASE}/pc/datasets/capexemerg.xls",
-         "wcdataemerg.xls": f"{BASE}/pc/datasets/wcdataemerg.xls", "waccemerg.xls": f"{BASE}/pc/datasets/waccemerg.xls"}
+         "wcdataemerg.xls": f"{BASE}/pc/datasets/wcdataemerg.xls", "waccemerg.xls": f"{BASE}/pc/datasets/waccemerg.xls",
+         "ctryprem.xlsx": f"{BASE}/pc/datasets/ctryprem.xlsx"}
 OUT = Path(__file__).with_name("damodaran.json")
 
 
@@ -117,6 +120,25 @@ def parse_em(d: Path) -> tuple:
     return out, max(dates)
 
 
+def parse_regions(path: Path) -> dict:
+    """{region: {gdp_m, default_spread, erp, crp, tax}} from the GDP-weighted totals, plus 'Global'."""
+    import openpyxl
+    ws = openpyxl.load_workbook(str(path), read_only=True, data_only=True)["Regional Weighted Averages"]
+    out = {}
+    for r in ws.iter_rows(values_only=True):
+        if not r or not isinstance(r[0], str) or len(r) < 7:
+            continue
+        vals = [c for c in r[:7] if c is not None]
+        if len(vals) == 6 and all(isinstance(v, (int, float)) for v in vals[1:]) and r[2] is None:
+            out[r[0].strip()] = {"gdp_m": round(float(r[1]), 1), "default_spread": round(float(r[3]), 6),
+                                 "erp": round(float(r[4]), 6), "crp": round(float(r[5]), 6), "tax": round(float(r[6]), 6)}
+    if out:
+        g = sum(v["gdp_m"] for v in out.values())
+        out["Global"] = {"gdp_m": round(g, 1), **{k: round(sum(v[k] * v["gdp_m"] for v in out.values()) / g, 6)
+                                                   for k in ("default_spread", "erp", "crp", "tax")}}
+    return out
+
+
 def build(d: Path) -> dict:
     countries, c_date = parse_countries((d / "ctryprem.html").read_text(encoding="utf-8", errors="replace"))
     em, em_date = parse_em(d)
@@ -126,7 +148,9 @@ def build(d: Path) -> dict:
             "ratings": {"as_of": em_date, "url": FILES["ratings.html"],
                         **parse_ratings((d / "ratings.html").read_text(encoding="utf-8", errors="replace"))},
             "em_industries": {"as_of": em_date, "url": f"{BASE}/New_Home_Page/datacurrent.html",
-                              "files": {k: v for k, v in FILES.items() if k.endswith(".xls")}, "rows": em}}
+                              "files": {k: v for k, v in FILES.items() if k.endswith(".xls")}, "rows": em},
+            "regions": {"retrieved": dt.date.today().isoformat(), "url": FILES["ctryprem.xlsx"],
+                        "sheet": "Regional Weighted Averages", "rows": parse_regions(d / "ctryprem.xlsx")}}
 
 
 def main(argv: list) -> None:

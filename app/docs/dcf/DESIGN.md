@@ -263,8 +263,14 @@ Decisions taken (owner can change them):
 - Distress: with a synthetic rating of BB or worse (interest coverage), the value per share is also shown weighted by
   Altman's ten-year default rate for that rating (Damodaran, Applied Corporate Finance, table 8.19) against a distress
   sale of assets other than cash at 60% of book, never above the going concern.
-- Country risk by where revenue is earned: when the revenue split is given (`revenue_mix`), the premium is the
-  revenue-weighted average of the countries' premiums; a market the data cannot place keeps the home premium, flagged.
+- Country risk by where revenue is earned: the premium is the revenue-weighted average of the markets' premiums. The
+  split is given (`revenue_mix`) or read from the segment note (`segments.py`): the passages around geographic and
+  segment words in the document's text layer and in the pages the statement reader already read (scanned notes
+  included) go to the model, and an amount is kept only when its row or sentence is in the document word for word
+  with the amount in it; a stated total must also be found, parts above it are rejected (two years mixed) and a
+  shortfall is unallocated. Regions ("Europe", "GCC", "North America") take Damodaran's GDP-weighted regional averages
+  (ctryprem.xlsx); exports with no destination take the GDP-weighted global average, flagged; a market the data cannot
+  place keeps the home premium, flagged.
 - Guidance (`guidance.py`): forward-looking sentences with numbers from the statements document and the investor
   presentation the locator finds are read by the model; a figure is kept only when its quote is in the document word
   for word and the number is in the quote. It becomes evidence on the assumption it concerns, never a value by itself.
@@ -286,7 +292,7 @@ The Build Brief's five tests, in `test_valuation_engine.py` and `test_valuation_
 Still open:
 - Consensus from a licensed source (paid: the owner's decision).
 - Saudi riyal government yields, if a readable source appears (the peg route stands in).
-- Revenue split read from the segment notes automatically (today it is given).
+- A segment note on a scanned page the statement reader skipped (it reads up to twenty notes pages) is not found.
 - The second upload ("DCF Engine Source Spec") arrived as an error file; send it again if it adds sources.
 
 ## 8. Open questions for the owner

@@ -96,10 +96,10 @@ def verified(item: dict, text: str, pct: bool = True) -> bool:
     return any(abs(n - w) <= max(0.05, abs(w) * 0.005) for n in _numbers(item["quote"]) for w in want)
 
 
-def _ask(client, system: str, user: str, task: str, models=None):
-    """The model's items, [] when it found none, None when every model refused or failed (so the caller can split)."""
+def _ask_json(client, system: str, user: str, task: str, models=None):
+    """The model's JSON reply as a dict, or None when every model refused or failed."""
     if client is None or not user.strip():
-        return []
+        return {}
     from .review import _models
     for m in models or _models():
         try:
@@ -108,10 +108,18 @@ def _ask(client, system: str, user: str, task: str, models=None):
                             extra={"response_format": {"type": "json_object"}})
             txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
             d = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-            return [i for i in d.get("items") or [] if isinstance(i, dict)]
+            return d if isinstance(d, dict) else {}
         except Exception:  # noqa: BLE001 - the next model, then None
             continue
     return None
+
+
+def _ask(client, system: str, user: str, task: str, models=None):
+    """The model's items, [] when it found none, None when every model refused or failed (so the caller can split)."""
+    d = _ask_json(client, system, user, task, models)
+    if d is None:
+        return None
+    return [i for i in d.get("items") or [] if isinstance(i, dict)]
 
 
 MAX_CALLS = 12

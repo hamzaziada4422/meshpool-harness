@@ -2989,6 +2989,83 @@
   ],
   "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ratings.html"
  },
+ "regions": {
+  "retrieved": "2026-12-05",
+  "rows": {
+   "Africa": {
+    "crp": 0.077193,
+    "default_spread": 0.050672,
+    "erp": 0.119493,
+    "gdp_m": 2340875.2,
+    "tax": 0.273902
+   },
+   "Asia": {
+    "crp": 0.014923,
+    "default_spread": 0.009796,
+    "erp": 0.057223,
+    "gdp_m": 34731689.4,
+    "tax": 0.256545
+   },
+   "Australia & New Zealand": {
+    "crp": 4.1e-05,
+    "default_spread": 2.7e-05,
+    "erp": 0.042341,
+    "gdp_m": 2018608.8,
+    "tax": 0.297352
+   },
+   "Caribbean": {
+    "crp": 0.074877,
+    "default_spread": 0.049152,
+    "erp": 0.117177,
+    "gdp_m": 347814.1,
+    "tax": 0.265265
+   },
+   "Central and South America": {
+    "crp": 0.042328,
+    "default_spread": 0.027786,
+    "erp": 0.084628,
+    "gdp_m": 6538486.9,
+    "tax": 0.315467
+   },
+   "Eastern Europe": {
+    "crp": 0.033477,
+    "default_spread": 0.021976,
+    "erp": 0.075777,
+    "gdp_m": 3491477.2,
+    "tax": 0.176375
+   },
+   "Global": {
+    "crp": 0.013957,
+    "default_spread": 0.009376,
+    "erp": 0.056257,
+    "gdp_m": 107590288.5,
+    "tax": 0.253676
+   },
+   "Middle East": {
+    "crp": 0.020067,
+    "default_spread": 0.013173,
+    "erp": 0.062367,
+    "gdp_m": 3565018.3,
+    "tax": 0.161202
+   },
+   "North America": {
+    "crp": 0.002165,
+    "default_spread": 0.002165,
+    "erp": 0.044465,
+    "gdp_m": 30994593.0,
+    "tax": 0.250825
+   },
+   "Western Europe": {
+    "crp": 0.010365,
+    "default_spread": 0.006804,
+    "erp": 0.052665,
+    "gdp_m": 23561725.6,
+    "tax": 0.255572
+   }
+  },
+  "sheet": "Regional Weighted Averages",
+  "url": "https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx"
+ },
  "retrieved": "2026-12-05",
  "source": "A. Damodaran, NYU Stern, pages.stern.nyu.edu/~adamodar (free with attribution)"
 }

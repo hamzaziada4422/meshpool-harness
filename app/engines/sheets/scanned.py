@@ -674,10 +674,28 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     # still win. Banks and insurers go to the excess return model (financial.py): an FCFF DCF would be wrong for them.
     from engines.valuation import research_assumptions, to_dcf_inputs
     from engines.valuation.workbook import write_research_tab
+    client = _review_client() if (_analyst_on() or _review_on() or _segments_on()) else None
+    seg = None
+    if not isinstance(mix, dict) and client is not None and _segments_on():   # where revenue is earned, from the notes
+        seg = _segment_mix(fin, client, statements_url, company, guidance_docs)
+        if seg:
+            mix = seg["mix"]
     aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
                                 ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
                                 statements_url=statements_url, revenue_mix=mix if isinstance(mix, dict) else None,
                                 given={k: v for k, v in (assumptions or {}).items() if k != "risk_free"})
+    if seg and aset.get("country_risk_premium") is not None:
+        from engines.valuation.records import Severity as _Sev
+        c = aset["country_risk_premium"]
+        c.evidence += [f for f in seg["figures"] if f not in c.evidence]
+        c.reason += (" The split is read from the segment note of the statements"
+                     + (f" (FY{seg['year']})" if seg.get("year") else "") + "; each share is quoted in the evidence.")
+        aset.checks["revenue_by_geography"] = {"mix": seg["mix"], **seg["checks"]}
+        gap = seg["checks"].get("gap_to_revenue")
+        if gap is not None and gap > 0.05:
+            c.flag("segments_vs_revenue", _Sev.INFO,
+                   f"The segment amounts add to {seg['checks']['parts_sum']:,.0f}, {gap:.0%} away from the revenue read "
+                   "from the income statement: the note may be for another year or basis; only the shares are used.")
     if aset.route.get("path") == "financial":            # banks and insurers: equity valued by excess returns
         from engines.sheets import financial as FN
         aset._brief = brief or ""
@@ -689,7 +707,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                 pp = FN.params_from(a, bv0)
                 v = FN.value(pp) if pp is not None and pp.ke > pp.g else None
                 return {k: x for k, x in (v or {}).items() if k != "rows"}
-            RV.review_loop(aset, _pv, _review_client(), yardsticks=getattr(aset, "_yardsticks", None))
+            RV.review_loop(aset, _pv, client or _review_client(), yardsticks=getattr(aset, "_yardsticks", None))
         return FN.build(fin, out_path, aset, company=company, market=mkt[0], assumptions=assumptions)
     if "placeholder" in (mkt[2] or ""):                    # the market check's yardsticks: the real US rate, dated
         from engines.valuation.engine import reference_us_rate
@@ -697,7 +715,6 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if us is not None:
             mkt = (mkt[0], us.value, f"{us.note} ({us.source.url})")
     aset._brief = brief or ""
-    client = _review_client() if (_analyst_on() or _review_on()) else None
     targets = []
     if client is not None:
         targets = _guidance_and_targets(aset, fin, client, statements_url, guidance_docs, company, mkt)
@@ -936,6 +953,32 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
             "broker_targets": targets}
+
+
+def _segments_on() -> bool:
+    import os
+    return os.environ.get("MH_VALUATION_SEGMENTS", "1") != "0"
+
+
+def _segment_mix(fin, client, statements_url, company, docs=()) -> dict | None:
+    """The revenue split by geography from the statements document's segment note (engines/valuation/segments.py),
+    then from the presentation found with it, verified word for word; None when neither has one to trust."""
+    from engines.valuation import segments as SG
+    from engines.valuation.records import SourceRef
+    url = statements_url.split(" ")[0] if statements_url else ""
+    src = SourceRef("issuer_ir", title=Path(str(fin.path)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
+                    publisher=company or "the company")
+    rev = fin.value("revenue", fin.years[-1])
+    for i, d in enumerate([fin.path] + list(docs or [])):
+        try:
+            got = SG.from_file(str(d), client, src if not i else SourceRef("issuer_ir", title=Path(str(d)).name,
+                                                                         as_of=src.as_of, tier=1, publisher=src.publisher),
+                               revenue=abs(rev) if rev and not i else None, pages=fin.pages if not i else None)
+        except Exception:  # noqa: BLE001 - without a split the home premium stands, flagged as before
+            got = None
+        if got:
+            return got
+    return None
 
 
 def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt) -> list:

@@ -828,6 +828,11 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
            + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "
            "tab." + (f" Not found, so left as placeholders: {', '.join(missing)}." if missing else "")
            + (f" Worth a look: {' '.join(review[:3])}" if review else ""))
+    geo = ((a.get("checks") or {}).get("revenue_by_geography") or {}).get("mix")
+    if geo:
+        top = sorted(geo.items(), key=lambda kv: -kv[1])[:3]
+        out += (" The country risk premium is weighted by where revenue is earned, read from the segment note ("
+                + ", ".join(f"{k} {v:.0%}" for k, v in top) + ").")
     bt = res.get("broker_targets")
     if bt:
         from engines.valuation import guidance as GD
