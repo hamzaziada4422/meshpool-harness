@@ -262,3 +262,27 @@ def test_build_does_not_mark_the_deck_ready_while_a_slide_still_fails(tmp_path):
     assert bad["problems"] and all(isinstance(x, str) for x in bad["problems"])
     assert any("[quality]" in u for u in seen["fix"])                      # it went back for rework
     assert json.loads((tmp_path / "qa.json").read_text())["quality"]["ready"] is False
+
+
+def test_an_unfilled_figure_fails_the_gate_on_any_page(tmp_path):
+    """The Meridian deck shipped "Shared technology costs $X a year": a rewrite pass had filled a missing verb with $X."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import whitespace as WS
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    sl.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1)).text_frame.text = "Shared technology costs $X a year"
+    ok = prs.slides.add_slide(prs.slide_layouts[6])
+    ok.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1)).text_frame.text = "Series X funding closed at 12x"
+    p = tmp_path / "ph.pptx"
+    prs.save(p)
+    recs = WS.quality(str(p), ["cover", "cover"])
+    assert not recs[0]["ok"] and recs[0]["problems"][0]["code"] == "placeholder"
+    assert recs[1]["ok"]
+
+
+def test_a_clarity_rewrite_may_not_add_a_placeholder():
+    from engines.forge.clarity import acceptable
+    assert acceptable("Shared technology cost a year", "Shared technology costs $X a year") == "a placeholder was added"
+    assert acceptable("Shared technology cost a year", "Shared technology costs a year") is None

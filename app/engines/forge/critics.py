@@ -406,6 +406,7 @@ GATE_WORDS = {
     "thin_evidence": "the page shows only a couple of figures, which is too little evidence to stand on its own",
     "words_only": "the page is only text: no chart, table, figures in boxes or diagram",
     "unframed": "the text sits loose on the page, with no boxes or header bands to give it structure",
+    "placeholder": "a figure on the page was never filled in (it reads like $X or TBD)",
 }
 
 
@@ -429,6 +430,8 @@ def gate_instruction(slide: dict, problems: list[dict], prev_title: str | None =
         nb = [t for t in (prev_title, next_title) if t]
         ways.append("or fold its figures into the neighbouring slide" + (f" ({' / '.join(repr(t) for t in nb)})" if nb
                     else "") + " and make this slide a different exhibit that adds new evidence")
+    if "placeholder" in codes:
+        ways.append("replace every unfilled figure ($X, X%, TBD) with the real figure from the facts, or remove the line")
     if codes & {"words_only", "unframed"}:
         ways.append("move the content into framed panels: use a grid archetype whose parts are panels with a header "
                     "band (a short bold label each) or tiles with one figure and a label, a table or matrix for "

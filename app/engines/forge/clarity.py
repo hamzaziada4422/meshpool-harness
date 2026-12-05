@@ -115,6 +115,9 @@ def acceptable(old: str, new: str) -> str | None:
         return "empty"
     if _numbers(old) != _numbers(new):
         return "numbers changed"
+    from .whitespace import PLACEHOLDER
+    if len(PLACEHOLDER.findall(new)) > len(PLACEHOLDER.findall(old)):
+        return "a placeholder was added"
     if _markers(old) != _markers(new):
         return "footnote markers changed"
     if ("**" in old) != ("**" in new):

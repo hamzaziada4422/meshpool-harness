@@ -435,6 +435,25 @@ def quality_slide(slide, cfg: dict | None = None, slide_w: float = 13.333) -> di
     return {"ok": not probs, "problems": probs, "metrics": m}
 
 
+# a figure the writer (or a rewrite pass) left unfilled: "$X", "X%", "XX bp", "TBD", "[GAP ...]", "lorem ipsum"
+PLACEHOLDER = re.compile(r"(?:[$\u20ac\u00a3]\s?X{1,3}\b|\bX{1,3}\s?(?:%|bp|bps|x)(?!\w)|\bX{2,3}\b|\b(?:TBD|TBC)\b|"
+                         r"\[\s*(?:TBD|TBC|insert|placeholder)\b[^\]]*\]|\blorem ipsum\b|\?\?\?)", re.I)
+
+
+def placeholders(slide) -> list[str]:
+    """The unfilled figures on one python-pptx slide (text frames and table cells), as written."""
+    found = []
+    for sh in slide.shapes:
+        texts = []
+        if sh.has_text_frame:
+            texts.append(sh.text_frame.text)
+        if getattr(sh, "has_table", False) and sh.has_table:
+            texts += [c.text_frame.text for r in sh.table.rows for c in r.cells]
+        for t in texts:
+            found += [m.group(0) for m in PLACEHOLDER.finditer(t or "")]
+    return found
+
+
 def quality(path: str, archetypes: list | None = None, rules: dict | None = None) -> list[dict]:
     """The gate: one record per slide of the deck at `path`, {"n", "ok", "problems": [{"code", "message", "fix"}],
     "metrics"}. `archetypes` (the build's slide specs' archetypes, same order) exempts cover, agenda and divider pages;
@@ -457,4 +476,11 @@ def quality(path: str, archetypes: list | None = None, rules: dict | None = None
             rec = {"ok": True, "problems": [], "metrics": {"error": f"{type(e).__name__}: {e}"[:120]}}
         rec["n"] = n
         out.append(rec)
+    for rec, sl in zip(out, prs.slides):                    # every page, cover included: an unfilled figure never ships
+        ph = placeholders(sl)
+        if ph:
+            rec["ok"] = False
+            rec.setdefault("problems", []).append({
+                "code": "placeholder", "message": "an unfilled figure is on the page: " + ", ".join(repr(x) for x in ph[:3]),
+                "fix": "write the real figure from the facts, or drop the line; never leave a placeholder"})
     return out
