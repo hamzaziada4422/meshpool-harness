@@ -7,6 +7,12 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md", "testkit/**", ".github/workflows/harness-loop.yml"]
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Which tests: all (Linux and Windows), linux, or windows"
+        type: choice
+        default: all
+        options: [all, linux, windows]
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
@@ -14,6 +20,7 @@ permissions:
   contents: read
 jobs:
   pytest:
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs != 'windows'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -67,3 +74,43 @@ jobs:
         run: |
           python -m pytest -q -p no:cacheprovider -rs --junitxml="$RUNNER_TEMP/pytest-report.xml" tests
           python ../packaging/ci_skips.py "$RUNNER_TEMP/pytest-report.xml"
+
+  windows:
+    # Windows code paths on a real Windows kernel: Job Objects, the cp1252 console, long paths, script policy. A
+    # runner is a standard user with admin available, so it cannot prove "works without admin".
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs != 'linux'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      MH_ALLOW_SYSTEM_SOFFICE: "1"
+      PYTHONUTF8: "0"            # test the default cp1252 console the way a bank laptop runs it
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packaging/requirements-cli.txt
+      - name: Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r packaging/requirements-cli.txt pytest
+      - name: Restricted script policy, as on a bank laptop (per process only, no admin)
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Restricted -Force
+          Get-ExecutionPolicy -List
+      - name: Windows tests (Job Objects, proxy, messages, long paths, Arabic names, loopback sockets, questions)
+        working-directory: app
+        run: >
+          python -m pytest -q -p no:cacheprovider
+          tests/test_windows_ready.py tests/test_ws23_console_encoding.py tests/test_sandbox_auto.py
+          tests/test_approvals_019.py tests/test_system_trust.py tests/test_no_internet.py
+      - name: A real Job Object on this runner (kernel32 is real here)
+        working-directory: app
+        run: |
+          python -c "import subprocess,sys,time; from meshpool_harness import winjob; assert winjob.adopt_app(); p=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']); assert winjob.confine(p, cap=512*1024*1024); p.kill(); p.wait(); print('job ok')"
+      - name: Long path and Arabic file name round trip
+        working-directory: app
+        run: |
+          python -c "import os,tempfile,pathlib; d=pathlib.Path(tempfile.mkdtemp()); from meshpool_harness.agent import office_mcp_server as O; p=O._free(d/('x'*120)/('تقرير'*30+'.xlsx')); p.parent.mkdir(parents=True); p.write_bytes(b'x'); print(len(str(p)), p.exists())"
