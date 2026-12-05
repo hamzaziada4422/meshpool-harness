@@ -358,3 +358,37 @@ def test_a_consistency_item_that_agrees_with_itself_is_not_a_failure():
          "fix": "Use $1,180M to $1,420M."}]}
     out = _conflict_msgs(got, 12)
     assert list(out) == [7] and "Price guide" in out[7][0]
+
+
+def test_a_harvey_grid_is_never_placed_where_its_heads_break_mid_word():
+    from engines.forge import parts as PT, render as R
+    hv = {"type": "harvey", "heading": "Four options scored 0 to 4",
+          "criteria": ["Value", "Certainty", "Speed", "Retention"],
+          "rows": [{"label": "A trade sale to a global manager", "scores": [4, 4, 4, 3]},
+                   {"label": "A sale to a private-equity sponsor", "scores": [3, 3, 3, 3]},
+                   {"label": "An initial public offering", "scores": [3, 2, 3, 3]},
+                   {"label": "The company retains and invests", "scores": [2, 3, 1, 4]}]}
+    stats = {"type": "stats", "heading": "What the winning option rests on",
+             "items": [{"value": "11.4x", "label": "Median precedent multiple"},
+                       {"value": "$1,180M to $1,420M", "label": "Precedent range"},
+                       {"value": "4", "label": "Bidders"}, {"value": "6 months", "label": "Teaser to signing"}]}
+    call = {"type": "callout", "text": "Trade sale scores 15 of 16, the highest of the four options"}
+    placed = PT.compose([hv, stats, call], "side_main", "panel", R.BODY_Y, R.BODY_B, {})
+    box = next(b for j, b, p in placed if p.get("type") == "harvey")
+    assert box[2] >= PT.harvey_min_w(hv) - 0.01
+
+
+def test_dead_space_catches_a_gap_between_two_parts_with_a_chevron_in_it(tmp_path):
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.util import Inches
+    prs = _deck()
+    sl = _slide(prs)
+    _chart(sl, 0.6, 1.5, 3.9, 5.1, ["A", "B", "C", "D", "E"], [9.8, 9.1, 8.6, 8.2, 7.4])
+    for k in range(3):                                   # three short tiles at the top of the right column
+        _text(sl, 4.7 + k * 2.7, 1.6, 2.5, 1.0, f"8.{k}x the offer multiple on 2025 EBITDA", 14, name=f"Stat{k}")
+    ch = sl.shapes.add_shape(MSO_SHAPE.CHEVRON, Inches(8.6), Inches(4.2), Inches(0.2), Inches(1.1))
+    ch.name = "ov_FlowPointer"
+    _text(sl, 4.7, 5.95, 8.0, 0.7, "The window runs to closing in Q4 2026", 14, name="Callout")
+    prs.save(tmp_path / "g.pptx")
+    r = whitespace.quality(str(tmp_path / "g.pptx"))[0]
+    assert "dead_space" in {p["code"] for p in r["problems"]}, r["metrics"]

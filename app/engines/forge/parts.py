@@ -891,10 +891,21 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
     m = max(1, len(crit))
     lw = min(2.4, max(1.2, 0.34 * w))
     cw = (w - lw) / m
-    head = [[{"text": c, "size": R.bump(13, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}] for c in crit]
+    words = [wd for c in crit for wd in c.split()]
+
+    def whole(sz, cw_):                                  # every column-head word on one line: "Certa / inty" never
+        return all(R._need_w(wd, sz, True) <= cw_ - 0.12 for wd in words)
+    top = R.bump(13, 0.5)
+    hz = next((z for z in range(int(top), 9, -1) if whole(z, cw)), None)
+    while hz is None and lw > 0.95:                      # narrow panel: give the criteria room from the label column
+        lw = max(0.95, lw - 0.15)
+        cw = (w - lw) / m
+        hz = next((z for z in range(int(top), 9, -1) if whole(z, cw)), None)
+    hz = hz or 10
+    head = [[{"text": c, "size": hz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}] for c in crit]
     hh = max([R._need(b, cw - 0.08) for b in head] or [0.3]) + 0.04
-    if hh > 0.75:
-        head = [[dict(b[0], size=R.bump(12, 0.5))] for b in head]
+    if hh > 0.75 and hz > 10:
+        head = [[dict(b[0], size=hz - 1)] for b in head]
         hh = min(0.9, max(R._need(b, cw - 0.08) for b in head) + 0.04)
     for c_, b in enumerate(head):
         R._write(R._box(sl, x + lw + c_ * cw + 0.04, y, cw - 0.08, hh, f"ov_HvHead{i}_{c_ + 1}", MSO_ANCHOR.BOTTOM), b)
@@ -1413,6 +1424,20 @@ WIDE_STEPS = 6
 WIDE_OVER = 0.6           # inches of words a wider exhibit may push to the notes rather than sit in a third column
 
 
+def harvey_min_w(p) -> float:
+    """The narrowest column a Harvey grid fits in with every column-head word whole at 10 pt: four criteria in a side
+    column broke "Certainty" into "Certa / inty"."""
+    crit = [_txt(c) for c in p.get("criteria") or p.get("columns") or []][:6]
+    if not crit:
+        return 0.0
+    longest = max(R._need_w(wd, 10, True) for c in crit for wd in c.split() or [""])
+    return 0.95 + len(crit) * (longest + 0.14)
+
+
+def _too_narrow(placed) -> bool:
+    return any(p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01 for j, b, p in placed)
+
+
 def wide_part(p) -> bool:
     if not isinstance(p, dict):
         return False
@@ -1490,6 +1515,8 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
         if LAYOUTS[cand] > k:
             continue
         placed, over, empty = _compose_one(parts, cand, look, top, bottom)
+        if _too_narrow(placed):
+            over += 1.0                                    # a Harvey grid whose heads would break mid-word
         if tw0 is None:
             tw0 = tbl_w(placed)
         elif tbl_w(placed) < tw0 - 0.01:

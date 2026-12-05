@@ -126,6 +126,8 @@ GATE_DEFAULTS = {
     "body_top_in": 1.45, "foot_in": 7.02, "side_in": 0.6, "cell_in": 0.1, "pad_in": 0.12,
     "max_empty_share": 0.5,          # all empty cells of the body (text and exhibits dilated by pad_in)
     "max_empty_block": 0.32,         # largest empty rectangle, as a share of the body
+    "gap_h_in": 1.5,                 # an empty rectangle this tall and gap_w_in wide is a gap between parts
+    "gap_w_in": 3.0,
     "max_band": 1 / 3,               # an empty band (full height or full width of the body) wider than this
     "thin_numbers": 2, "thin_words": 60, "thin_numbers_short": 3, "thin_words_short": 25,
     "sham_points": 2,                # a chart with this many data points or fewer
@@ -270,8 +272,8 @@ def slide_items(slide, cfg: dict, slide_w: float = 13.333) -> dict:
     out = {"text": [], "containers": [], "charts": [], "tables": [], "pictures": [], "flow": [], "icons": [],
            "body": body, "foot": foot}
     for sh in _flatten(slide.shapes):
-        if _CHROME.match(sh.name or "") or sh.is_placeholder:
-            continue
+        if _CHROME.match(sh.name or "") or sh.is_placeholder or (sh.name or "").startswith("ov_FlowPointer"):
+            continue                                    # the chevron in a gap is not content: it hid the gap
         x, y, w, h = _emu(sh.left), _emu(sh.top), _emu(sh.width), _emu(sh.height)
         if y < top - 0.05 or y >= foot or (w <= 0.02 and h <= 0.02):
             continue
@@ -356,8 +358,9 @@ def dead_space(items: dict, cfg: dict) -> tuple[dict, list[dict]]:
         mark(*t["ink"])
     empty = ~ink
     share = float(empty.mean())
-    area = largest_empty(empty)[0]
+    area, _r0, _c0, rows_, cols_ = largest_empty(empty)
     block = area / empty.size
+    gap_w, gap_h = cols_ * c, rows_ * c
 
     def longest(v):
         best = cur = 0
@@ -369,7 +372,16 @@ def dead_space(items: dict, cfg: dict) -> tuple[dict, list[dict]]:
     hband = longest(empty.all(axis=1)) / ny
     m = {"empty_share": round(share, 2), "largest_empty": round(block, 2), "empty_band_v": round(vband, 2),
          "empty_band_h": round(hband, 2)}
+    m["largest_empty_in"] = [round(gap_w, 1), round(gap_h, 1)]
     probs = []
+    gap = gap_h >= cfg["gap_h_in"] and gap_w >= cfg["gap_w_in"] and \
+        bool(ink[:_r0, _c0:_c0 + cols_].any()) and bool(ink[_r0 + rows_:, _c0:_c0 + cols_].any())   # between parts
+    if gap and not (share > cfg["max_empty_share"] or block > cfg["max_empty_block"]
+                    or max(vband, hband) > cfg["max_band"]):
+        probs.append({"code": "dead_space", "message": f"an empty gap of {gap_w:.1f} x {gap_h:.1f} in sits in the "
+                                                       "body (a short part, then nothing, then the next one)",
+                      "fix": "fill the gap with real evidence for this claim (a breakdown, a second exhibit or the "
+                             "figures behind the tiles), or recompose so the parts sit together"})
     if share > cfg["max_empty_share"] or block > cfg["max_empty_block"] or max(vband, hband) > cfg["max_band"]:
         why = (f"{share:.0%} of the body is empty" if share > cfg["max_empty_share"] else
                f"one empty block fills {block:.0%} of the body" if block > cfg["max_empty_block"] else
