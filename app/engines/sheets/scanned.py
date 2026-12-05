@@ -634,10 +634,15 @@ def _balance_checks(wb, fin: Financials, hist: dict) -> None:
 
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
-              company: str = "") -> dict:
+              company: str = "", market: dict | None = None) -> dict:
     """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
     from the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
-    capital inputs are placeholders (source: assumption) to be replaced. No model call."""
+    capital inputs are placeholders (source: assumption) to be replaced. No model call.
+
+    market: what the market thinks, all optional (see market_check.resolve): market_price, consensus_target, ticker,
+    market_file, country, industry, shares_outstanding_m, consensus_ev_ebitda, consensus_pe, and lookup=True to let a
+    public ticker's price (and the Treasury yield) be looked up. The workbook always gets the Market check tab; without a
+    price it says so and asks for one. The result carries res["market"], the same numbers in Python."""
     from engines.sheets import builder as B
     A = {**INPUT_ASSUMPTIONS, **(assumptions or {})}
     if not fin.years:
@@ -647,11 +652,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     cur = fin.currency or "the reporting currency"
     wb = B.banker_workbook(f"{company or Path(fin.path).stem}: discounted cash flow valuation",
                            f"Historicals read from scanned statements ({Path(fin.path).name}); forecast and valuation by formula.",
-                           middle=("Inputs", "Spread", "Historicals", "DCF"))
+                           middle=("Inputs", "Spread", "Historicals", "DCF", "Market check", "Reverse DCF"))
     hs, ins, dcf = wb["Historicals"], wb["Inputs"], wb["DCF"]
     spread = write_spread(wb["Spread"], fin, 3)
     hist = write_historicals(hs, fin, 3, spread)
     names = hist["names"]
+    mkt = _market_inputs(fin, A, market or {})            # what the user gave, or looked up; read before the Inputs tab is built
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -696,8 +702,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     link("Debt (millions)", f"={td}*h_to_m" if td else "=0", "usd", "total_debt", "Historicals" if td else "not read")
     link("Cash (millions)", f"={h('cash')}*h_to_m" if h("cash") else "=0", "usd", "cash", "Historicals" if h("cash") else "not read")
     sh = h("shares")
-    link("Diluted shares (millions)", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
-         "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read")
+    if not sh and mkt[0].shares_m:                      # no share count in the statements: the one the user gave stands in, said so
+        book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
+                 "The statements' weighted average share count was not read, so the count given is used.")
+    else:
+        link("Diluted shares (millions)", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
+             "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read")
     book.section("Cost of capital and terminal value (placeholders: replace with sourced inputs)")
     for name, lab, fmt in (("risk_free", "Risk-free rate", "pct"), ("equity_risk_premium", "Equity risk premium", "pct"),
                            ("beta_unlevered", "Unlevered beta", "num"), ("cost_of_debt", "Pre-tax cost of debt", "pct"),
@@ -718,7 +728,46 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
+    mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt, shares_known=bool(sh) or bool(mkt[0].shares_m))
     how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
-            "historicals": hist, "notes": notes}
+            "historicals": hist, "notes": notes, "market": mc}
+
+
+def _market_inputs(fin: Financials, A: dict, market: dict) -> tuple:
+    """(MarketInputs, US risk-free rate, its source) from the tool's market arguments: given values first, then a file,
+    then a public lookup of the ticker's price and the Treasury yield (only when market["lookup"]; each read goes through
+    the offline guard, and a read that fails leaves the value out)."""
+    from engines.sheets import market_check as MC
+    args = {k: v for k, v in market.items() if k not in ("lookup", "market_file", "fetch", "rf_fetch")}
+    mi = MC.resolve(args, file=market.get("market_file"), currency=fin.currency, lookup=bool(market.get("lookup")),
+                    fetch=market.get("fetch"))
+    rf, rf_src = mi.rf_usd, "Given by the user"
+    if rf is None and market.get("lookup"):
+        try:
+            from engines.sheets import market as MK
+            ty = MK.treasury_yield(text=market.get("rf_fetch")) if market.get("rf_fetch") else MK.treasury_yield()
+            rf, rf_src = ty["value"], ty["source"]
+        except Exception:  # noqa: BLE001 - the yield is a yardstick only; the model's own rate stands in
+            rf = None
+    if rf is None:
+        rf, rf_src = A["risk_free"], "The model's own risk-free input (a placeholder), because no Treasury yield could be read"
+    return mi, rf, rf_src
+
+
+def _market_check(wb, fin: Financials, A: dict, hist: dict, out: dict, forecast_years: int, mkt: tuple,
+                  shares_known: bool = True) -> dict:
+    """The Market check and Reverse DCF tabs for the DCF just built; returns the Python summary (see market_check)."""
+    from engines.sheets import market_check as MC
+    mi, rf, rf_src = mkt
+    p = MC.params_from_scanned(fin, hist["names"], A, forecast_years)
+    if not p.shares_read and mi.shares_m:
+        p.shares = mi.shares_m
+    ctx = {"params": p, "market": mi, "currency": fin.currency, "dcf": out, "hist": hist, "last": fin.years[-1],
+           "country_ref": MC.country_ref(mi.country, fin.currency), "industry_ref": MC.industry_ref(mi.industry),
+           "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known}
+    ctx["sheets"] = MC.add_market_check(wb, ctx)
+    s = MC.summary(ctx)
+    s["ctx"] = ctx
+    return s

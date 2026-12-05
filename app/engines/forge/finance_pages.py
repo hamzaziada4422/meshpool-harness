@@ -705,6 +705,53 @@ def merger_page(bk: Book) -> dict | None:
             "source": {"text": f"{bk.src} ({ws.title} tab)", "prov": prov}}
 
 
+def market_check_page(bk: Book) -> dict | None:
+    """The DCF against the market price and the consensus target, with the reverse DCF (what the market price needs)."""
+    dcf, gp, gt = _num(bk.name("mc_dcf")), _num(bk.name("mc_gap_price")), _num(bk.name("mc_gap_target"))
+    hit = bk.find("Market check: the DCF against what the market and analysts think", exact=False)
+    if dcf is None or (gp is None and gt is None) or not hit:
+        return None
+    ws = hit[0]
+    m = re.search(r"\(([A-Za-z ]+) per share\)", str(ws.cell(row=hit[1], column=hit[2]).value))
+    cur = (m.group(1) if m else "").strip()
+    price, target = _num(bk.name("mc_price")), _num(bk.name("mc_target"))
+    num = lambda v: f"{v:,.2f}"  # noqa: E731
+    rows = [[f"DCF value per share ({cur})", num(dcf)]]
+    if price is not None:
+        rows += [["Market price", num(price)], ["DCF against the market price", _pct(gp)]]
+    if target is not None:
+        rows += [["Consensus target price", num(target)], ["DCF against the consensus target", _pct(gt)]]
+    for key, lab in (("ev_ebitda", "EV / EBITDA, last reported year"), ("ev_sales", "EV / Sales, last reported year"),
+                     ("pe", "P/E, last reported year")):
+        a, b = _num(bk.name(f"mc_{key}_dcf")), _num(bk.name(f"mc_{key}_mkt"))
+        if a is not None and b is not None:
+            rows.append([f"{lab}: DCF-implied / market", f"{_x(a)} / {_x(b)}"])
+    need = [("g", "Revenue growth"), ("m", "EBITDA margin"), ("w", "WACC"), ("gt", "Terminal growth")]
+    base = {"g": "rev_growth", "m": "ebitda_margin", "w": "dcf_wacc", "gt": "terminal_growth"}
+    impl = [[lab, _pct(bk.name(base[k])), _pct(bk.name(f"mc_need_{k}"))] for k, lab in need
+            if _num(bk.name(f"mc_need_{k}")) is not None and _num(bk.name(base[k])) is not None]
+    lead = gp if gp is not None else gt
+    who = "market price" if gp is not None else "consensus target"
+    wide = abs(lead) > (_num(bk.name("mc_gap_limit")) or 0.25)
+    driver = bk.name("mc_driver")
+    word = "above" if lead > 0 else "below"
+    title = f"The DCF is {_pct(abs(lead))} {word} the {who}" + (
+        f", and {driver} explains most of the gap" if wide and isinstance(driver, str) and driver != "n/a" else
+        ", so the model and the market broadly agree" if not wide else "")
+    prov = [bk.fact(f"DCF value per share {num(dcf)} {cur}; "
+                    + (f"market price {num(price)}, gap {_pct(gp)}; " if price is not None else "")
+                    + (f"consensus target {num(target)}, gap {_pct(gt)}" if target is not None else ""),
+                    "mc_dcf, mc_price, mc_gap_price, mc_target, mc_gap_target")]
+    parts = [{"type": "table", "heading": "DCF against the market", "table": {"columns": ["Measure", "Value"], "rows": rows}}]
+    if impl:
+        parts.append({"type": "table", "heading": "What the market price needs, one input at a time",
+                      "table": {"columns": ["Input", "Model", "Market needs"], "rows": impl}})
+    return {"archetype": "grid", "fixed": True, "layout": "halves" if len(parts) == 2 else "main_stack",
+            "title": title, "title_prov": prov, "parts": parts,
+            "footnotes": ["The model's assumptions were not changed to match the market; both views are shown"],
+            "source": {"text": f"{bk.src} (Market check tab); price and consensus as given, dated in the workbook", "prov": prov}}
+
+
 def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
     """Banker pages in deck order (financial summary, football field, weighting, DCF outputs, DCF sensitivity,
     scenarios, comps, precedents)
@@ -715,7 +762,7 @@ def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
     for rank, fn in ((4, financial_summary), (1, football_field), (7, weighting_table), (2, dcf_outputs),
                      (5, dcf_sensitivity), (8, scenario_chart), (3, comps),
                      (6, lambda b: comps(b, "prec_", "Precedent transactions")), (9, lbo_page), (10, returns_grid),
-                     (11, merger_page)):
+                     (11, merger_page), (12, market_check_page)):
         try:
             p = fn(bk)
         except Exception:                                      # noqa: BLE001 - one unreadable table skips its page

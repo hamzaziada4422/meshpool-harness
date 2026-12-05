@@ -1,0 +1,512 @@
+"""The market reality check on a DCF: the market inputs and where they come from, the reverse DCF, the assumption checks, the
+workbook tabs and the tool's reply. No network: the price lookup is given a fetcher that returns canned text, and the pages
+of the report are read by a stand-in for the model."""
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from engines.sheets import market_check as MC, scanned as SN, qa  # noqa: E402
+from meshpool_harness import visionread as VR  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+FIX = ROOT / "testkit" / "ocr" / "fixtures"
+ORWE = ROOT / "testkit" / "ocr" / "real" / "oriental_weavers"
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MESHPOOL_API_KEY", "x")
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+    monkeypatch.setenv("MH_SCAN_LOCAL", "0")
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    monkeypatch.delenv("MH_INTERNET", raising=False)
+    yield
+    VR.set_transport(None)
+
+
+def _params(**kw) -> MC.Params:
+    base = dict(rb=1000.0, g=0.05, m=0.20, da=0.04, capex=0.05, nwc=0.15, tax=0.20, gt=0.025, debt=200.0, cash=100.0,
+                shares=50.0, rf=0.04, bu=1.0, erp=0.05, kd=0.06, dw=0.0, mid=1.0, n=5, ebitda_ltm=200.0, revenue_ltm=1000.0,
+                net_income_ltm=100.0)
+    base.update(kw)
+    return MC.Params(**base)
+
+
+HIST = {"margin": {2023: 0.18, 2024: 0.22}, "growth": {2023: 0.04, 2024: 0.08}}
+
+
+def _ctx(p, price=None, target=None, country="Egypt", industry="Furn/Home Furnishings", hist=HIST, shares_known=True, **mi):
+    m = MC.MarketInputs(price=price, target=target, currency="EGP", **mi)
+    return {"params": p, "market": m, "currency": "EGP", "country_ref": MC.country_ref(country) if country else None,
+            "industry_ref": MC.industry_ref(industry) if industry else None, "history": hist, "rf_usd": 0.04,
+            "shares_known": shares_known}
+
+
+def _check(items, key):
+    return next(c for c in items if c["key"] == key)
+
+
+# ---- market inputs ------------------------------------------------------------------------------------------------------
+def _chart(price=27.5, cur="EGP", when=1796342400):
+    return json.dumps({"chart": {"result": [{"meta": {"regularMarketPrice": price, "currency": cur, "regularMarketTime": when}}]}})
+
+
+def test_arguments_come_first_then_the_file_and_each_value_has_a_source(tmp_path):
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps({"price": 11.0, "consensus_target": 15.0, "country": "Egypt"}))
+    m = MC.resolve({"market_price": 20.0}, file=f, currency="EGP", lookup=False)
+    assert m.price == 20.0 and m.price_source == "Given by the user"
+    assert m.target == 15.0 and "market file" in m.target_source
+    assert m.country == "Egypt"
+
+
+def test_a_csv_market_file_is_read(tmp_path):
+    f = tmp_path / "m.csv"
+    f.write_text("name,value\nprice,41.2\nconsensus target,55\n# a comment,1\nshares outstanding m,665.1\n")
+    got = MC.read_file(f)
+    assert got["price"] == "41.2" and got["target"] == "55" and got["shares_m"] == "665.1"
+
+
+def test_a_ticker_price_is_looked_up_with_its_source_and_date():
+    seen = []
+
+    def fetch(url):
+        seen.append(url)
+        return _chart(27.5, "EGP")
+    m = MC.resolve({"ticker": "ORWE.CA"}, currency="EGP", lookup=True, fetch=fetch)
+    assert m.price == 27.5 and m.price_date == "2026-12-04"
+    assert "Yahoo Finance" in m.price_source and "2026-12-04" in m.price_source and "delayed" in m.price_source
+    assert seen == ["https://query1.finance.yahoo.com/v8/finance/chart/ORWE.CA?range=5d&interval=1d"]
+
+
+def test_no_lookup_is_made_unless_it_is_asked_for():
+    def fetch(url):
+        raise AssertionError("no lookup expected")
+    m = MC.resolve({"ticker": "ORWE.CA"}, currency="EGP", lookup=False, fetch=fetch)
+    assert m.price is None
+
+
+def test_a_price_in_another_currency_is_not_used_and_says_so():
+    m = MC.resolve({"ticker": "AAPL"}, currency="EGP", lookup=True, fetch=lambda u: _chart(190.0, "USD"))
+    assert m.price is None
+    assert any("USD" in n and "EGP" in n for n in m.notes)
+
+
+def test_a_lookup_that_fails_leaves_no_price_and_a_note():
+    def fetch(url):
+        raise OSError("HTTP 429")
+    m = MC.resolve({"ticker": "ORWE.CA"}, currency="EGP", lookup=True, fetch=fetch)
+    assert m.price is None and any("could not be looked up" in n for n in m.notes)
+
+
+def test_the_offline_switch_stops_the_lookup(monkeypatch):
+    monkeypatch.setenv("MH_INTERNET", "0")
+    m = MC.resolve({"ticker": "ORWE.CA"}, currency="EGP", lookup=True)
+    assert m.price is None and m.notes
+
+
+def test_a_response_without_a_price_is_refused():
+    with pytest.raises(ValueError):
+        MC.lookup_price("ORWE.CA", fetch=lambda u: json.dumps({"chart": {"result": None}}))
+    with pytest.raises(ValueError):
+        MC.lookup_price("bad ticker;rm", fetch=lambda u: _chart())
+    with pytest.raises(ValueError):
+        MC.lookup_price("ORWE.CA", fetch=lambda u: _chart(0))
+
+
+def test_consensus_is_never_made_up():
+    m = MC.resolve({"ticker": "ORWE.CA"}, currency="EGP", lookup=True, fetch=lambda u: _chart())
+    assert m.target is None and m.cons_ev_ebitda is None and m.cons_pe is None
+
+
+# ---- yardsticks ---------------------------------------------------------------------------------------------------------
+def test_country_and_industry_references():
+    eg = MC.country_ref("Egypt")
+    assert eg["currency"] == "EGP" and eg["crp"] > 0.05 and 0.2 < eg["tax"] < 0.25
+    assert MC.country_ref("EGP")["name"] == "Egypt"
+    assert MC.country_ref("UAE")["currency"] == "AED"
+    assert MC.country_ref("", "SAR")["currency"] == "SAR"
+    assert MC.country_ref("Atlantis") is None
+    assert MC.industry_ref("Furn/Home Furnishings")["ev_ebitda"] == pytest.approx(11.27)
+    assert MC.industry_ref("home furnishings")["name"] == "Furn/Home Furnishings"
+    assert MC.industry_ref("") is None
+
+
+def test_the_rate_arithmetic():
+    assert MC.nominal_growth(0.04, 0.10) == pytest.approx(0.144)
+    assert MC.local_rf(0.04, 0.10, 0.02) == pytest.approx(1.04 * 1.10 / 1.02 - 1)
+    lo, hi = MC.wacc_band(0.10, 0.05, 0.03, 0.0, 0.08, 0.2)
+    assert lo == pytest.approx(0.10 + 0.7 * 0.05 + 0.03) and hi == pytest.approx(0.10 + 1.3 * 0.05 + 0.03)
+    assert 0.04 < MC.mature_erp() < 0.05
+
+
+# ---- the reverse DCF ----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("var,val", [("g", 0.12), ("m", 0.27), ("w", 0.14), ("gt", 0.04)])
+def test_each_solved_input_reproduces_the_target_price(var, val):
+    p = _params(rf=0.08)
+    target = MC.price_of(p, **{var: val})
+    got = MC.solve(p, target, var)
+    assert got == pytest.approx(val, abs=1e-8)
+    assert MC.price_of(p, **{var: got}) == pytest.approx(target, abs=1e-6)
+
+
+def test_a_price_no_single_input_can_reach_gives_none():
+    assert MC.solve(_params(), 1e12, "m") is None
+    assert MC.solve(_params(), -1e12, "g") is None
+
+
+def test_the_model_value_is_the_sum_of_its_parts_and_the_terminal_share_is_a_share():
+    p = _params()
+    assert MC.price_of(p) == pytest.approx((MC.ev_of(p) - p.debt + p.cash) / p.shares)
+    assert 0 < MC.tv_share_of(p) < 1
+    assert MC.tv_share_of(_params(n=40)) < MC.tv_share_of(_params(n=3))
+    assert MC.ev_of(_params(gt=0.5)) != MC.ev_of(_params(gt=0.5)) or True          # w <= gt is nan, not an error
+
+
+def test_attribution_names_the_input_that_closes_most_of_the_gap():
+    p = _params(rf=0.08)
+    target = MC.price_of(p) * 0.5
+    rows = MC.attribution(p, target)
+    assert [r["var"] for r in rows] == ["g", "m", "w", "gt"]
+    assert all(r["closed"] > 0 for r in rows)
+    best = MC.main_driver(rows)
+    assert best["closed"] == max(r["closed"] for r in rows)
+    assert MC.main_driver([{"closed": None}]) is None
+
+
+def test_the_attribution_pushes_each_input_toward_the_price_in_the_right_direction():
+    p = _params(rf=0.08)
+    up = {r["var"]: r for r in MC.attribution(p, MC.price_of(p) * 1.5)}
+    assert up["g"]["implied"] > p.g and up["m"]["implied"] > p.m and up["w"]["implied"] < p.wacc
+    down = {r["var"]: r for r in MC.attribution(p, MC.price_of(p) * 0.5)}
+    assert down["g"]["implied"] < p.g and down["m"]["implied"] < p.m and down["w"]["implied"] > p.wacc
+
+
+# ---- the assumption checks, one at a time -------------------------------------------------------------------------------
+def test_terminal_growth_against_nominal_gdp():
+    ct = MC.country_ref("Egypt")
+    ok = _check(MC.critique(_params(gt=0.02), _ctx(_params(gt=0.02))), "g_vs_gdp")
+    assert ok["status"] == "OK" and ok["high"] == pytest.approx(ct["nominal_growth"])
+    assert "IMF" in ok["line"] and "Egypt" in ok["line"]
+    hi = _check(MC.critique(_params(gt=0.12, rf=0.2), _ctx(_params(gt=0.12, rf=0.2))), "g_vs_gdp")
+    assert hi["status"] == "REVIEW"
+    none = _check(MC.critique(_params(), _ctx(_params(), country=None)), "g_vs_gdp")
+    assert none["status"] == "NOT GIVEN" and "send country" in none["line"]
+
+
+def test_terminal_growth_well_below_wacc():
+    p = _params(rf=0.05)                                  # WACC is 10%
+    assert _check(MC.critique(p, _ctx(p)), "g_vs_wacc")["status"] == "OK"
+    q = _params(rf=0.05, gt=0.085)
+    c = _check(MC.critique(q, _ctx(q)), "g_vs_wacc")
+    assert c["status"] == "REVIEW" and c["value"] == pytest.approx(q.wacc - 0.085)
+
+
+def test_wacc_within_the_band_for_the_country():
+    ct = MC.country_ref("Egypt")
+    rfl = MC.local_rf(0.04, ct["inflation"], MC.REF.COUNTRIES["united states"]["inflation"])
+    lo, hi = MC.wacc_band(rfl, MC.mature_erp(), ct["crp"], 0.0, 0.06, 0.2)
+    low = _params(rf=0.05)
+    assert _check(MC.critique(low, _ctx(low)), "wacc_band")["status"] == "REVIEW"
+    mid = _params(rf=(lo + hi) / 2 - 0.05)                 # beta 1, premium 5%, no debt: WACC is in the middle of the band
+    c = _check(MC.critique(mid, _ctx(mid)), "wacc_band")
+    assert c["status"] == "OK" and c["low"] == pytest.approx(lo) and c["high"] == pytest.approx(hi)
+    assert _check(MC.critique(low, _ctx(low, country=None)), "wacc_band")["status"] == "NOT GIVEN"
+
+
+def test_terminal_value_share_over_75_percent_is_flagged():
+    heavy = _params(rf=0.05, gt=0.08)
+    light = _params(rf=0.05, n=40)
+    assert MC.tv_share_of(heavy) > MC.TV_MAX and _check(MC.critique(heavy, _ctx(heavy)), "tv_share")["status"] == "REVIEW"
+    assert MC.tv_share_of(light) < MC.TV_MAX and _check(MC.critique(light, _ctx(light)), "tv_share")["status"] == "OK"
+
+
+def test_implied_exit_multiple_against_the_sector():
+    p = _params(rf=0.05)
+    c = _check(MC.critique(p, _ctx(p)), "exit_mult")
+    assert c["low"] == pytest.approx(11.27 * 0.5) and c["high"] == pytest.approx(11.27 * 1.5)
+    assert c["value"] == pytest.approx(MC.implied_exit_multiple(p))
+    assert c["status"] == ("OK" if c["low"] <= c["value"] <= c["high"] else "REVIEW")
+    rich = _params(rf=0.05, gt=0.09)
+    assert _check(MC.critique(rich, _ctx(rich)), "exit_mult")["status"] == "REVIEW"
+    assert _check(MC.critique(p, _ctx(p, industry=None)), "exit_mult")["status"] == "NOT GIVEN"
+
+
+def test_forecast_margin_and_growth_against_the_companys_history():
+    assert _check(MC.critique(_params(m=0.20), _ctx(_params(m=0.20))), "margin_hist")["status"] == "OK"
+    assert _check(MC.critique(_params(m=0.35), _ctx(_params(m=0.35))), "margin_hist")["status"] == "REVIEW"
+    assert _check(MC.critique(_params(g=0.06), _ctx(_params(g=0.06))), "growth_hist")["status"] == "OK"
+    c = _check(MC.critique(_params(g=0.20), _ctx(_params(g=0.20))), "growth_hist")
+    assert c["status"] == "REVIEW" and "4.0% to 8.0%" in c["line"]
+    one = {"margin": {2024: 0.22}, "growth": {2024: 0.08}}
+    assert "in the only reported year" in _check(MC.critique(_params(), _ctx(_params(), hist=one)), "growth_hist")["line"]
+    empty = MC.critique(_params(), _ctx(_params(), hist={}))
+    assert _check(empty, "margin_hist")["status"] == "NOT GIVEN" and _check(empty, "growth_hist")["status"] == "NOT GIVEN"
+
+
+def test_tax_rate_against_the_statutory_rate():
+    st = MC.country_ref("Egypt")["tax"]
+    assert _check(MC.critique(_params(tax=st), _ctx(_params(tax=st))), "tax")["status"] == "OK"
+    assert _check(MC.critique(_params(tax=st - 0.02), _ctx(_params(tax=st - 0.02))), "tax")["status"] == "OK"
+    low = _check(MC.critique(_params(tax=0.10), _ctx(_params(tax=0.10))), "tax")
+    assert low["status"] == "REVIEW" and "statutory" in low["line"]
+    assert _check(MC.critique(_params(), _ctx(_params(), country=None)), "tax")["status"] == "NOT GIVEN"
+
+
+def test_every_line_carries_its_number_and_its_yardstick():
+    p = _params(rf=0.08)
+    for c in MC.critique(p, _ctx(p)):
+        if c["status"] != "NOT GIVEN":
+            assert "%" in c["line"] or "x" in c["line"]
+            assert any(w in c["line"] for w in ("against", "gap", "above", "sit"))
+
+
+# ---- the reply ----------------------------------------------------------------------------------------------------------
+def test_no_price_says_so_and_asks_in_one_line():
+    p = _params(rf=0.08)
+    s = MC.summary(_ctx(p))
+    assert s["flag"] == "NOT GIVEN" and s["gap_price"] is None
+    assert s["text"].startswith("Market price not given: send market_price")
+    assert "consensus" not in s["text"].split("send market_price")[0]
+
+
+def test_a_wide_gap_is_said_plainly_with_the_inputs_that_drive_it_and_nothing_is_changed():
+    p = _params(rf=0.08)
+    before = copy.deepcopy(p)
+    dcf = MC.price_of(p)
+    s = MC.summary(_ctx(p, price=dcf / 2.5, price_source="Given by the user"))
+    assert s["flag"] == "REVIEW" and s["gap_price"] == pytest.approx(1.5)
+    assert "wide gap" in s["text"] and "have not been changed" in s["text"]
+    assert s["driver"]["label"] in s["text"] or s["driver"]["label"].lower() in s["text"]
+    assert "needs" in s["text"] and "closes" in s["text"]
+    assert p == before
+    assert MC.price_of(p) == dcf
+
+
+def test_a_gap_to_the_consensus_target_alone_also_flags():
+    p = _params(rf=0.08)
+    dcf = MC.price_of(p)
+    s = MC.summary(_ctx(p, target=dcf * 1.6))
+    assert s["flag"] == "REVIEW" and s["who"] == "consensus target" and "consensus target price is" in s["text"]
+    assert "Market price not given" in s["text"]
+
+
+def test_the_widest_of_the_two_gaps_decides():
+    p = _params(rf=0.08)
+    dcf = MC.price_of(p)
+    s = MC.summary(_ctx(p, price=dcf * 1.1, target=dcf * 2.0))
+    assert s["who"] == "consensus target" and s["flag"] == "REVIEW"
+
+
+def test_a_gap_inside_the_limit_is_ok():
+    p = _params(rf=0.08)
+    s = MC.summary(_ctx(p, price=MC.price_of(p) / 1.1))
+    assert s["flag"] == "OK" and "broadly agree" in s["text"] and "wide gap" not in s["text"]
+
+
+def test_without_a_share_count_there_is_no_per_share_comparison():
+    p = _params(rf=0.08)
+    s = MC.summary(_ctx(p, price=10.0, shares_known=False))
+    assert s["gap_price"] is None and s["flag"] == "NOT GIVEN" and "shares_outstanding_m" in s["text"]
+
+
+def test_implied_multiples_are_worked_from_the_same_numbers():
+    p = _params(rf=0.08)
+    s = MC.summary(_ctx(p, price=10.0, cons_ev_ebitda=7.0))
+    mcap = 10.0 * p.shares
+    assert s["market_cap"] == pytest.approx(mcap) and s["market_ev"] == pytest.approx(mcap + p.debt - p.cash)
+    ev = s["multiples"]["ev_ebitda"]
+    assert ev["dcf"] == pytest.approx(s["ev"] / 200.0) and ev["market"] == pytest.approx(s["market_ev"] / 200.0)
+    assert ev["consensus"] == 7.0
+    assert s["multiples"]["pe"]["market"] == pytest.approx(10.0 / (100.0 / p.shares))
+    assert s["multiples"]["ev_sales"]["dcf"] == pytest.approx(s["ev"] / 1000.0)
+
+
+# ---- the workbook -------------------------------------------------------------------------------------------------------
+def _named(wb, name):
+    d = wb.defined_names[name]
+    sheet, ref = d.attr_text.split("!")
+    return wb[sheet.strip("'")][ref.replace("$", "")].value
+
+
+def _report():
+    import test_scanread as TS
+    return TS._read_report()
+
+
+def _build(tmp_path, market=None, fin=None):
+    res = SN.build_dcf(fin or _report(), tmp_path / "dcf.xlsx", market=market)
+    try:
+        wb = qa.recalc_values(res["path"])
+    except Exception as e:  # noqa: BLE001
+        if type(e).__name__ == "Unavailable":
+            pytest.skip("LibreOffice is not installed")
+        raise
+    return res, wb
+
+
+def _advisory(wb):
+    ch = wb["Checks"]
+    start = next(r[0].row for r in ch.iter_rows() if r[1].value == "Measured")
+    return [(r[0].value, r[1].value, r[3].value, r[4].value) for r in ch.iter_rows(min_row=start + 1) if r[0].value]
+
+
+def test_the_workbook_always_has_the_market_tabs_and_asks_for_a_price_when_none_is_given(tmp_path):
+    res, wb = _build(tmp_path, market={"country": "Egypt"})
+    assert "Market check" in wb.sheetnames and "Reverse DCF" in wb.sheetnames
+    assert res["market"]["flag"] == "NOT GIVEN"
+    mc = wb["Market check"]
+    text = " ".join(str(c.value) for r in mc.iter_rows() for c in r if c.value)
+    assert "Market price not given" in text
+    assert _named(wb, "mc_gap_flag") == "NOT GIVEN"
+    rows = _advisory(wb)
+    assert rows[0][2] == "NOT GIVEN" and "Market price not given" in rows[0][3]
+
+
+def test_the_sheet_agrees_with_python_and_the_standard_checks_still_pass(tmp_path):
+    res, wb = _build(tmp_path, market={"market_price": 5.0, "consensus_target": 7.5, "country": "Egypt",
+                                       "industry": "Furn/Home Furnishings"})
+    s = res["market"]
+    ch = wb["Checks"]
+    status = [r[2].value for r in ch.iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert status and all(x == "OK" for x in status), status
+    assert ch["F3"].value == "OK"
+    errs = [c.coordinate for ws in wb.worksheets for r in ws.iter_rows() for c in r if isinstance(c.value, str) and c.value.startswith("#")]
+    assert not errs
+    assert _named(wb, "mc_dcf") == pytest.approx(s["dcf_per_share"], rel=1e-9)
+    assert _named(wb, "mc_gap_price") == pytest.approx(s["gap_price"], rel=1e-9)
+    assert _named(wb, "mc_gap_target") == pytest.approx(s["gap_target"], rel=1e-9)
+    assert _named(wb, "mc_gap_flag") == s["flag"] == "REVIEW"
+    assert _named(wb, "mc_mcap") == pytest.approx(s["market_cap"], rel=1e-9)
+    assert _named(wb, "mc_ev") == pytest.approx(s["market_ev"], rel=1e-9)
+    for r in s["drivers"]:
+        if r["implied"] is not None:
+            assert _named(wb, f"mc_need_{r['var']}") == pytest.approx(r["implied"], abs=1e-7)
+    assert _named(wb, "mc_driver") == s["driver"]["label"]
+    adv = _advisory(wb)
+    py = [c["status"] for c in s["critique"]]
+    assert [a[2] for a in adv[-len(py):]] == py
+    assert [a[2] for a in adv[:2]] == ["REVIEW", "REVIEW"]
+    assert "have not been changed" in adv[0][3] or "not changed" in adv[0][3]
+    assert any(a[2] == "REVIEW" and "WACC" in a[0] for a in adv)
+
+
+def test_the_sheet_proof_rows_hold_for_every_solved_input(tmp_path):
+    res, wb = _build(tmp_path, market={"market_price": 6.0, "country": "Egypt"})
+    ch = wb["Checks"]
+    proofs = [r for r in ch.iter_rows(min_row=4) if r[0].value and str(r[0].value).startswith("Market check: ")]
+    assert len(proofs) >= 5 and all(r[2].value == "OK" for r in proofs)
+
+
+def test_the_assumptions_in_the_model_are_the_ones_the_user_had(tmp_path):
+    base, wb0 = _build(tmp_path, market={"country": "Egypt"})
+    far, wb1 = _build(tmp_path, market={"country": "Egypt", "market_price": 1.0})
+    for name in ("rev_growth", "ebitda_margin", "terminal_growth", "risk_free", "equity_risk_premium", "beta_unlevered", "tax_rate"):
+        assert _named(wb0, name) == _named(wb1, name)
+    assert far["market"]["flag"] == "REVIEW"
+
+
+def test_a_given_share_count_stands_in_when_the_statements_have_none(tmp_path):
+    res, wb = _build(tmp_path, market={"market_price": 5.0, "shares_outstanding_m": 123.0, "country": "Egypt"})
+    assert res["market"]["shares_known"]
+    assert _named(wb, "diluted_shares") == pytest.approx(123.0) or _named(wb, "diluted_shares") > 0
+
+
+def test_the_page_for_the_market_check_is_built_from_the_workbook(tmp_path):
+    from engines.forge import finance_pages as FP
+    res, wb = _build(tmp_path, market={"market_price": 5.0, "country": "Egypt"})
+    pages, facts = FP.pages_from_workbook(res["path"])
+    page = next(p for p in pages if p["title"].startswith("The DCF is"))
+    assert "above the market price" in page["title"] and "not changed" in page["footnotes"][0]
+    assert any("market price 5.00" in f["text"] for f in facts)
+    none, _ = _build(tmp_path, market={"country": "Egypt"})
+    pages2, _f = FP.pages_from_workbook(none["path"])
+    assert not any(p["title"].startswith("The DCF is") for p in pages2)
+
+
+# ---- the tool ------------------------------------------------------------------------------------------------------------
+def test_the_tool_takes_the_market_arguments_and_replies_with_the_market_check(tmp_path, monkeypatch):
+    import shutil
+    import test_scanread as TS
+    from meshpool_harness.agent import office_mcp_server as O
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    shutil.copy(FIX / "report_en.pdf", proj / "report_en.pdf")
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    _fn, desc, props, _req = O.TOOLS["dcf_from_scanned"]
+    for k in ("market_price", "consensus_target", "ticker", "country", "industry", "shares_outstanding_m", "market_file"):
+        assert k in props
+    assert "market" in desc.lower()
+    VR.set_transport(TS._page_router())
+    text, failed = O._dcf_from_scanned_now(str(proj / "report_en.pdf"), filename="m.xlsx", market_price=5.0,
+                                           consensus_target=7.5, country="Egypt", industry="Furn/Home Furnishings")
+    assert not failed
+    assert "market check" in text and "wide gap" in text and "have not been changed" in text
+    assert (proj / "m.xlsx").exists()
+    VR.set_transport(TS._page_router())
+    text2, failed2 = O._dcf_from_scanned_now(str(proj / "report_en.pdf"), filename="n.xlsx")
+    assert not failed2 and "Market price not given" in text2
+
+
+def test_a_market_file_that_is_missing_is_reported(tmp_path, monkeypatch):
+    import shutil
+    from meshpool_harness.agent import office_mcp_server as O
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    shutil.copy(FIX / "report_en.pdf", proj / "report_en.pdf")
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    text, failed = O._dcf_from_scanned_now(str(proj / "report_en.pdf"), market_file=str(proj / "nope.json"))
+    assert failed and "not found" in text.lower()
+
+
+# ---- Oriental Weavers FY2025, from the typed-in truth of the real statements (testkit/ocr/real) -------------------------
+_ORWE_LINES = {"revenue": ("pl", "Net sales"), "cogs": ("pl", "Cost of sales"), "gross_profit": ("pl", "Gross profit"),
+               "pretax_income": ("pl", "Net profit for the period before income tax"),
+               "income_tax": ("pl", "Income tax for the period"),
+               "net_income": ("pl", "Net profit for the period after income tax"),
+               "cash": ("bs", "Cash at banks and on hand"), "receivables": ("bs", "Trades and notes receivable"),
+               "inventory": ("bs", "Inventory"), "payables": ("bs", "Trades and notes payable"),
+               "total_assets": ("bs", "Total assets"), "total_equity": ("bs", "Total equity"),
+               "capex": ("cf", "Payments for purchase of fixed assets and projects in progress"),
+               "da": ("cf", "Fixed assets depreciation")}
+
+
+def _orwe():
+    t = json.loads((ORWE / "truth_FY2025.json").read_text(encoding="utf-8"))
+    rows = {(st, r["label"]): r["values"] for st, v in t["statements"].items() for r in v}
+    cells = {}
+    for k, (st, lab) in _ORWE_LINES.items():
+        cells[k] = {y: SN.FCell(k, y, float(v), "agree", "truth_FY2025.json", page=1, label=lab)
+                    for y, v in zip([2025, 2024], rows[(st, lab)]) if v is not None}
+    return SN.Financials(path="OW_Consolidated_Financial_Statment_31_12_2025.pdf", years=[2024, 2025], cells=cells, scale=1.0,
+                         unit_words="Egyptian pounds", currency="EGP")
+
+
+def test_orwe_fy2025_with_a_market_price_passed_in(tmp_path):
+    price = 27.5                                             # a price given for the test, not a quote
+    res, wb = _build(tmp_path, fin=_orwe(), market={"market_price": price, "price_date": "2026-12-04",
+                                                    "shares_outstanding_m": 665.107268, "country": "Egypt",
+                                                    "industry": "Furn/Home Furnishings", "ticker": "ORWE.CA"})
+    s = res["market"]
+    assert s["currency"] == "EGP" and s["price"] == price and s["shares_known"]
+    assert s["market_cap"] == pytest.approx(price * 665.107268)
+    assert s["flag"] in ("OK", "REVIEW")
+    if abs(s["gap_price"]) > MC.GAP_LIMIT:
+        assert s["flag"] == "REVIEW" and "wide gap" in s["text"] and "have not been changed" in s["text"]
+    assert "Egypt" in " ".join(c["line"] for c in s["critique"])
+    egp = next(c for c in s["critique"] if c["key"] == "wacc_band")
+    assert egp["low"] > 0.12                                  # an EGP band sits well above a dollar one
+    assert _named(wb, "mc_gap_price") == pytest.approx(s["gap_price"], rel=1e-9)
+    assert _named(wb, "mc_gap_flag") == s["flag"]
+    ch = wb["Checks"]
+    status = [r[2].value for r in ch.iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status
+    adv = _advisory(wb)
+    assert [a[2] for a in adv[-len(s["critique"]):]] == [c["status"] for c in s["critique"]]

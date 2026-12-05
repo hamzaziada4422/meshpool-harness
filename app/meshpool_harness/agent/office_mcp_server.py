@@ -709,24 +709,51 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
     return out, False
 
 
-def _dcf_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
-    """A DCF workbook whose historicals come from a scanned annual report."""
+_MARKET_ARGS = ("market_price", "price_date", "consensus_target", "consensus_date", "consensus_source", "ticker", "country",
+                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe")
+_DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Your whole reply is at most five short plain "
+              "sentences: where the file is, how many numbers to check, and the market check (the gap to the market and the "
+              "input behind it, said plainly when it is wide; the assumptions were not changed to match the market, and the "
+              "user decides), or the one line asking for the market price when none was given. Do not list the tabs, do not "
+              "explain how the file is built, leave out reading methods, confidence, models and steps, do not open or "
+              "re-check the file yourself, and never pick between two readings yourself.")
+
+
+def _dcf_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None,
+                          market_price: float | None = None, price_date: str | None = None,
+                          consensus_target: float | None = None, consensus_date: str | None = None,
+                          consensus_source: str | None = None, ticker: str | None = None, country: str | None = None,
+                          industry: str | None = None, shares_outstanding_m: float | None = None,
+                          consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
+                          market_file: str | None = None):
+    """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
+    and the analyst consensus when they are given (or the price looked up for a public ticker)."""
     p = _resolve(path)
     if not p.exists():
         return f"File not found: {p}", True
     if not _readable(p):
         return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    given = {k: v for k, v in locals().items() if k in _MARKET_ARGS and v not in (None, "")}
+    mf = None
+    if market_file:
+        mf = _resolve(market_file)
+        if not mf.exists():
+            return f"File not found: {mf}", True
+        if not _readable(mf):
+            return f"{mf} is outside the project. Ask the user to attach it and read it from there.", True
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
         dest = _dest(filename, "dcf.xlsx", ".xlsx")
-        res = scanned.build_dcf(fin, dest, company=company or "")
+        # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
+        # a bare DCF reads nothing from the internet. Every read goes through offline.require().
+        res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf, "lookup": bool(given or mf)})
     except Exception as e:  # noqa: BLE001
         return f"Could not build the DCF from {p.name}: {e}", True
     out = (f"Saved the DCF workbook: {res['path']}. The historical numbers were read from the scanned statements and are "
            "blue inputs on the Historicals tab, each with a note saying which page they came from. The cost of capital "
            "and the forecast growth are placeholders to be replaced and sourced.")
-    out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
+    out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
 
 
@@ -786,8 +813,9 @@ def spread_from_scanned(path: str, filename: str | None = None, pages: str | Non
     return _slow("spread_from_scanned", _spread_from_scanned_now, path, filename=filename, pages=pages, company=company)
 
 
-def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
-    return _slow("dcf_from_scanned", _dcf_from_scanned_now, path, filename=filename, pages=pages, company=company)
+def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None, **market):
+    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file",) and v not in (None, "")}
+    return _slow("dcf_from_scanned", _dcf_from_scanned_now, path, filename=filename, pages=pages, company=company, **extra)
 
 
 XLSX_OPS = ("set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
@@ -1692,8 +1720,14 @@ TOOLS = {
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "dcf_from_scanned": (dcf_from_scanned, "Build a DCF .xlsx from a scanned annual report's statements, with source "
-                         "pages; unsure numbers are listed.",
-                         {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
+                         "pages; unsure numbers are listed. Adds a market check: pass market_price (per share), "
+                         "consensus_target, ticker (EGX such as ORWE.CA, or US) when the user gives them; without a "
+                         "price it asks for one. Never invent a price or consensus.",
+                         {"path": S, "filename": S, "pages": S, "company": S, "market_price": {"type": "number"},
+                          "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
+                          "consensus_source": S, "ticker": S, "country": S, "industry": S,
+                          "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
+                          "consensus_pe": {"type": "number"}, "market_file": S}, ["path"]),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
                          "Word: replace_text, "
