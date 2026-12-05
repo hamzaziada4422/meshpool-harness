@@ -49,3 +49,39 @@ def test_alt_up_keeps_the_typed_line():
     assert t.read_input() == "hello!"
     t.keys_factory = lambda: FakeKeys("ab", "\x1b[1;10D", "\x1b[1;10D", "X", "\r")
     assert t.read_input() == "Xab"
+
+
+def test_scripted_keys_read_a_pipe_that_has_no_file_descriptor(monkeypatch):
+    """On Windows prompt_toolkit's pipe input has no fileno (it raises NotImplementedError) and has parsed what was sent
+    by the time send_bytes returns: FakeKeys reads it directly instead of polling a descriptor."""
+    from meshpool_harness.agent import tui_input as TI
+
+    class WinPipe:
+        def __init__(self):
+            self.buf = []
+
+        def fileno(self):
+            raise NotImplementedError
+
+        def send_bytes(self, data):
+            self.buf += parse_keys_raw(data.decode())
+
+        def read_keys(self):
+            out, self.buf = self.buf, []
+            return out
+
+        def flush_keys(self):
+            return self.read_keys()
+
+    def parse_keys_raw(text):
+        from prompt_toolkit.input.vt100_parser import Vt100Parser
+        got = []
+        p = Vt100Parser(got.append)
+        p.feed(text)
+        p.flush()
+        return got
+
+    monkeypatch.setattr(TI.os, "name", "nt")
+    fk = FakeKeys("hi", "\r")
+    fk._pipe = WinPipe()
+    assert [fk.read(), fk.read(), fk.read()] == ["h", "i", "enter"]

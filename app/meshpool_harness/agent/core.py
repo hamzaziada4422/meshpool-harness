@@ -1350,13 +1350,19 @@ def _env_snapshot(root: Path) -> str:
     import platform
     lines.append(f"System: {platform.system()} {platform.release()}; shell: " + (
         "bash (use && and heredocs)" if sh else "PowerShell or cmd (no bash: use ; not &&, and PowerShell cmdlets)"))
-    vers = []
+    probes = []
     for tool, arg in (("python3", "--version"), ("python", "--version"), ("node", "--version"), ("git", "--version"),
                       ("go", "version"), ("cargo", "--version"), ("java", "-version"), ("docker", "--version")):
         exe = shutil.which(tool)
-        if not exe or (tool == "python" and any(v.startswith("python3") for v in vers)):
+        if exe:
+            probes.append((tool, exe, arg))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=max(1, len(probes))) as pool:     # asked together: one slow start (docker, java
+        answers = list(pool.map(lambda p: C.program_version(p[1], p[2]), probes))   # on Windows) no longer adds up
+    vers = []
+    for (tool, _exe, _arg), got in zip(probes, answers):       # once per program file, not once per chat
+        if tool == "python" and any(v.startswith("python3") for v in vers):
             continue
-        got = C.program_version(exe, arg)               # asked once per program file, not once per chat
         if got and got[0] == 0 and got[1]:
             vers.append(f"{tool}: {got[1][:80]}")
     if vers:
