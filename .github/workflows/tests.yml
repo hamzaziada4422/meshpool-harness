@@ -14,7 +14,7 @@ on:
         default: all
         options: [all, linux, windows, windows-full]
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.ref }}-${{ inputs.jobs }}
   cancel-in-progress: true
 permissions:
   contents: read
