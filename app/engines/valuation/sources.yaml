@@ -547,9 +547,9 @@ inputs:
       AE: {primary: [cbuae], alternates: [method_local_rf]}
       US: {primary: [us_treasury_par_curve], alternates: [fred]}
     rule: >-
-      Match the currency of the cash flows. Take the long local government bond yield and subtract the sovereign default
-      spread when the sovereign is not AAA (Damodaran); if no local yield is reliable, carry the US rate over with the IMF
-      inflation differential.
+      Policy (owner, 2026-12-05): today's rate in every country. Take the latest yield on the longest fixed-coupon local
+      government bond and subtract the sovereign default spread when the sovereign is not AAA (Damodaran). Only when no
+      local yield can be read, carry the US rate over with the IMF inflation differential, and flag it.
   inflation:
     unit: pct
     max_age_days: 240

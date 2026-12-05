@@ -206,10 +206,11 @@ and a figure is stated at most twice on a page, as the deck side requires).
 ## 7. Built, and what is still open
 
 Decisions taken (owner can change them):
-- Egypt: valued in EGP. Risk-free = the latest accepted yield on the longest fixed-coupon EGP government bond (CBE)
-  less Egypt's sovereign default spread (Damodaran), so the country premium added to the cost of equity does not count
-  default risk twice. When CBE cannot be read, the inflation-differential rate is used and flagged REVIEW, because it
-  is far below today's EGP yields.
+- Risk-free rate, every country (owner's decision, 2026-12-05): today's rate. The latest yield on the longest
+  fixed-coupon local government bond less the sovereign default spread (Damodaran), so the country premium added to the
+  cost of equity does not count default risk twice. Egypt reads it from the CBE auctions; when no local yield can be
+  read (no source yet for Saudi Arabia or the UAE, or the page is blocked), the inflation-differential rate is used and
+  flagged REVIEW. The reviewer is told the policy, and the gap to long-run inflation is noted as information.
 - Explicit forecast: 5 years; growth fades log-linearly to terminal growth by year 5 (log-linear keeps revenue in
   closed form, so the reverse DCF stays an exact formula).
 - Margin: from the 3-year median, one third of the way to the industry margin (all the way when the company is
@@ -238,7 +239,7 @@ Still open:
 ## 8. Open questions for the owner
 
 1. Licensing paid data (consensus above all).
-2. EGP valuation with today's CBE yield, or a rate path converging to the long-run rate (section 4.7).
+2. Decided: today's rate in every country. Still to add: live sources of today's yield for Saudi Arabia and the UAE.
 3. Whether a REVIEW flag should stop delivery.
 
 

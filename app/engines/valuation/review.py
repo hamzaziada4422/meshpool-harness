@@ -47,6 +47,9 @@ def material(aset: AssumptionSet, preview: dict | None = None) -> tuple:
     c = aset.company
     lines.append(f"Company: {c.name} | country {c.country or '?'} | currency {c.currency or '?'} | industry "
                  f"{c.industry or '?'} | valuation path: {aset.route.get('path', 'fcff')}")
+    lines.append("House policy (decided by the owner, not an error to raise): the risk-free rate is today's local "
+                 "government bond yield less the sovereign default spread, in every country. Judge whether the rest of "
+                 "the model is consistent with it (near-term growth carrying today's inflation).")
     for k, a in aset.assumptions.items():
         if a.status == Status.MISSING:
             lines.append(f"\n[{k}] MISSING: {a.reason}")

@@ -16,6 +16,8 @@ from .records import Assumption, Confidence, Figure, Severity, SourceRef, Status
 from .registry import country_code
 from .rules import Yardsticks
 
+RATE_POLICY = "today"         # the owner's choice: today's local government yield (less default risk) in every country,
+                              # not a rate converging to the long-run level
 RECENT = 3                    # years of history behind a median: enough to damp one odd year, recent enough to matter
 MARGIN_CONVERGENCE = 1 / 3    # share of the gap to the industry margin closed by the last forecast year: margins are
                               # persistent (McKinsey, ROIC persistence), so convergence is partial, not full
@@ -156,34 +158,34 @@ def risk_free(ctx: Context):
         return _A("risk_free", us[0].value, "pct", "us_treasury_10y",
                   f"The 10-year US Treasury yield ({_pc(us[0].value)} on {us[0].source.as_of}): the cash flows are in "
                   "dollars.", us[:1])
-    if mc == "EG":
-        loc = ctx.fetch("risk_free_local")
-        rating = ctx.fetch("sovereign_rating")
-        spread = next((f for f in rating if f.unit == "pct"), None)
-        if loc and spread:
-            y = loc[0]
-            v = y.value - spread.value
-            fig = _derived(v, "pct", f"{_pc(y.value)} EGP government bond yield less {_pc(spread.value)} sovereign "
-                                     "default spread", [y, spread], as_of=y.source.as_of)
-            a = _A("risk_free", round(v, 6), "pct", "local_bond_less_default_spread",
-                   f"Risk-free rate in EGP: the latest accepted yield on the longest fixed-coupon EGP government bond "
-                   f"({_pc(y.value)}, {y.note.split(',')[1].strip() if ',' in y.note else 'CBE'}) less Egypt's "
-                   f"sovereign default spread ({_pc(spread.value)}, Damodaran), so default risk is not counted twice "
-                   "when the country risk premium is added to the cost of equity.", [fig, y, spread])
-            infl = ctx.fetch("inflation", country="EG")
-            if infl and v - infl[0].value > 0.06:
-                a.flag("rate_inflation_gap", Severity.REVIEW,
-                       f"Today's EGP rate less default risk ({_pc(v)}) is {_pc(v - infl[0].value)} above Egypt's long-run "
-                       f"inflation ({_pc(infl[0].value)}, IMF): it prices today's high inflation, while the forecast "
-                       "grows with long-run inflation. That pairing understates value; a rate converging to the long-run "
-                       "level, or near-term growth with today's inflation, is consistent.")
-                a.evidence.append(infl[0])
-            if "10-year" not in y.note and "-year" in y.note:
-                a.flag("short_tenor", Severity.INFO, f"The longest fixed-coupon bond in the latest auction is "
-                                                     f"{y.source.page}; a 10-year yield would match long cash flows "
-                                                     "better.")
-            return a
-    # every other case, and Egypt when the local yield could not be read: the US rate carried over with inflation
+    # the owner's policy (RATE_POLICY): today's local government yield, less the sovereign default spread, everywhere
+    loc = ctx.fetch("risk_free_local")
+    rating = ctx.fetch("sovereign_rating", country=mc)
+    spread = next((f for f in rating if f.unit == "pct"), None)
+    cur = ctx.company.currency or "local currency"
+    if loc and spread:
+        y = loc[0]
+        v = y.value - spread.value
+        fig = _derived(v, "pct", f"{_pc(y.value)} {cur} government bond yield less {_pc(spread.value)} sovereign "
+                                 "default spread", [y, spread], as_of=y.source.as_of)
+        a = _A("risk_free", round(v, 6), "pct", "local_bond_less_default_spread",
+               f"Risk-free rate in {cur}, today's rate by policy: the latest yield on the longest fixed-coupon "
+               f"government bond ({_pc(y.value)}, {y.note.split(',')[1].strip() if ',' in y.note else y.source.source_id}) "
+               f"less the sovereign default spread ({_pc(spread.value)}, Damodaran), so default risk is not counted "
+               "twice when the country risk premium is added to the cost of equity.", [fig, y, spread])
+        infl = ctx.fetch("inflation", country=mc)
+        if infl and v - infl[0].value > 0.06:
+            a.flag("rate_inflation_gap", Severity.INFO,
+                   f"Today's rate less default risk ({_pc(v)}) is {_pc(v - infl[0].value)} above long-run inflation "
+                   f"({_pc(infl[0].value)}, IMF). Today's rate is the policy; the gap is why near-term growth should "
+                   "carry today's inflation rather than the long-run rate.")
+            a.evidence.append(infl[0])
+        if "10-year" not in y.note and "-year" in y.note:
+            a.flag("short_tenor", Severity.INFO, f"The longest fixed-coupon bond in the latest auction is "
+                                                 f"{y.source.page}; a 10-year yield would match long cash flows "
+                                                 "better.")
+        return a
+    # today's local yield could not be read: the US rate carried over with long-run inflation, flagged
     us = ctx.fetch("risk_free_usd")
     inf_l = ctx.fetch("inflation", country=mc)
     inf_u = ctx.fetch("inflation", country="US")
@@ -193,14 +195,13 @@ def risk_free(ctx: Context):
     fig = _derived(v, "pct", f"(1 + {_pc(us[0].value)}) x (1 + {_pc(inf_l[0].value)}) / (1 + {_pc(inf_u[0].value)}) - 1",
                    [us[0], inf_l[0], inf_u[0]], as_of=us[0].source.as_of)
     a = _A("risk_free", round(v, 6), "pct", "inflation_differential",
-           f"Risk-free rate in {ctx.company.currency or 'local currency'}: the US 10-year yield carried over with the "
-           f"long-run inflation difference (IMF WEO), Damodaran's method when no default-free local yield is "
-           "available.", [fig, us[0], inf_l[0], inf_u[0]])
-    if mc == "EG":
-        a.flag("rf_fallback", Severity.REVIEW,
-               "The CBE bond auction page could not be read, so the EGP risk-free rate comes from long-run inflation; "
-               "it is far below today's EGP yields, which lowers the discount rate. Check against the latest CBE "
-               "auction.")
+           f"Risk-free rate in {cur}: the US 10-year yield carried over with the long-run inflation difference (IMF "
+           "WEO), Damodaran's method, used because today's local government yield could not be read.",
+           [fig, us[0], inf_l[0], inf_u[0]])
+    a.flag("rf_fallback", Severity.REVIEW,
+           f"Today's {cur} government bond yield could not be read (the policy is today's rate), so the rate comes from "
+           "long-run inflation; where today's local yields are higher this lowers the discount rate. Check against "
+           "the latest government bond auction.")
     return a
 
 
