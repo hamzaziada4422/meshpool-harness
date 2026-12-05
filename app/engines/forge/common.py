@@ -475,7 +475,7 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
     # Liberation for Arial and Times New Roman, Caladea for Cambria). fc-match is not on macOS or Windows and the
     # /usr/share fallback below is a Debian path, so there every deck in those faces was measured at a guessed width.
     for name, exact in ((family, True), (mapping.get(family), False)):
-        own = _bundled_office_font(name, style) if name else None
+        own = (_windows_office_face(name, bold, italic) or _bundled_office_font(name, style)) if name else None
         if own:
             return own, exact
     subst = None
@@ -506,22 +506,54 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
 
 # Where the LibreOffice in the app keeps its fonts (packaging/lo_prune.py keeps Liberation, Carlito, Caladea, DejaVu
 # and Noto): share/fonts/truetype on Windows and Linux, inside the app bundle on macOS.
-OFFICE_FONT_DIRS = ("share/fonts/truetype", "LibreOffice.app/Contents/Resources/fonts/truetype")
+OFFICE_FONT_DIRS = ("share/fonts/truetype", "LibreOffice.app/Contents/Resources/fonts/truetype", "Resources/fonts/truetype")
+
+# The Office faces Windows itself carries, which LibreOffice on Windows draws with (regular, bold, italic, bold italic).
+WINDOWS_OFFICE_FACES = {"calibri": ("calibri.ttf", "calibrib.ttf", "calibrii.ttf", "calibriz.ttf"),
+                        "arial": ("arial.ttf", "arialbd.ttf", "ariali.ttf", "arialbi.ttf"),
+                        "times new roman": ("times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf"),
+                        "georgia": ("georgia.ttf", "georgiab.ttf", "georgiai.ttf", "georgiaz.ttf"),
+                        "cambria": ("cambria.ttc", "cambriab.ttf", "cambriai.ttf", "cambriaz.ttf")}
+
+
+def _windows_office_face(name: str, bold: bool, italic: bool) -> str | None:
+    """On Windows, the system file of an Office face (Calibri, Arial...), or None. LibreOffice draws with these there,
+    and without them a deck in Calibri on Windows had no file at all: its titles were measured at a guessed width."""
+    if not _on_windows():
+        return None
+    files = WINDOWS_OFFICE_FACES.get((name or "").lower())
+    if not files:
+        return None
+    for d in _windows_font_dirs():
+        p = d / files[(1 if bold else 0) + (2 if italic else 0)]
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def _office_roots() -> list:
+    """The app's LibreOffice, then the one in use (MH_SOFFICE or a system install): <root>/program/soffice."""
+    roots = []
+    try:
+        from meshpool_harness import office_runtime
+        roots.append(office_runtime.bundled_dir())
+        exe = office_runtime.find_soffice()
+        if exe:
+            roots.append(Path(exe).resolve().parent.parent)
+    except Exception:  # noqa: BLE001
+        pass
+    return roots
 
 
 def _bundled_office_font(name: str, style: str) -> str | None:
     """<the app's LibreOffice>/.../fonts/truetype/<Name without spaces>-<Style>.ttf ("Liberation Sans", "Bold" ->
     LiberationSans-Bold.ttf), or None when the app carries no such file (a source checkout carries none)."""
-    try:
-        from meshpool_harness import office_runtime
-        base = office_runtime.bundled_dir()
-    except Exception:  # noqa: BLE001
-        return None
     fname = f"{name.replace(' ', '')}-{style or 'Regular'}.ttf"
-    for d in OFFICE_FONT_DIRS:
-        p = base / d / fname
-        if p.is_file():
-            return str(p)
+    for base in _office_roots():
+        for d in OFFICE_FONT_DIRS:
+            p = base / d / fname
+            if p.is_file():
+                return str(p)
     return None
 
 

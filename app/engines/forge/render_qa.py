@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import os
 
 SCALE = 2.0              # pixels per point: 1920 px across a 13.33 in slide
 INK_MIN = 0.06           # share of a text rectangle that must hold foreign ink to count (a rule across it counts whole)
@@ -37,6 +38,25 @@ def _lum(rgb) -> float:
         return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
     r, g, b = (c(float(x)) for x in rgb)
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _dump(reg_f, reg_b, text, tc, bg, n, span) -> None:
+    """MH_QA_DUMP=<folder>: keep the drawn and the bare crop of a faint label, to see on a CI machine what was read."""
+    d = os.environ.get("MH_QA_DUMP")
+    if not d:
+        return
+    try:
+        import numpy as np
+        from PIL import Image
+        os.makedirs(d, exist_ok=True)
+        stem = os.path.join(d, f"faint_{len(os.listdir(d)):03d}")
+        for tag, reg in (("full", reg_f), ("bare", reg_b)):
+            im = Image.fromarray(np.ascontiguousarray(reg))
+            im.resize((max(1, im.width * 8), max(1, im.height * 8)), Image.NEAREST).save(f"{stem}_{tag}.png")
+        with open(stem + ".txt", "w", encoding="utf-8") as f:
+            f.write(f"text={text!r} tc={tc} bg={bg} glyph_px={n} span_pt={span}\n")
+    except Exception:  # noqa: BLE001 - a debugging aid only
+        pass
 
 
 def contrast(a, b) -> float:
@@ -202,6 +222,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                     if contrast(tc, bg) < CONTRAST_MIN and any(ch.isalnum() for ch in text):
                         faint.append(f"'{text[:24]}' ({contrast(tc, bg):.1f} to 1)")
                         boxes_in.append(box)
+                        _dump(reg_f, reg_b, text, tc, bg, int(glyph.sum()), (x0, y0, x1, y1))
                     gy, gx = np.nonzero(glyph)
                     gx0, gy0, gx1, gy1 = gx.min() + px0, gy.min() + py0, gx.max() + px0, gy.max() + py0
                     if gx0 <= EDGE_PX or gy0 <= EDGE_PX or gx1 >= W - 1 - EDGE_PX or gy1 >= H - 1 - EDGE_PX:
