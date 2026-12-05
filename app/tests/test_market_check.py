@@ -524,3 +524,14 @@ def test_an_egyptian_model_starts_from_egyptian_rates_inside_the_band(tmp_path):
     assert gdp["status"] == "OK"
     given, wb2 = _build(tmp_path, market={"country": "Egypt"}, assumptions={"risk_free": 0.2})
     assert _named(wb2, "risk_free") == pytest.approx(0.2)
+
+
+def test_build_dcf_carries_the_researched_assumptions(tmp_path):
+    """dcf_from_scanned's DCF goes through engines/valuation: the result carries the assumption set with a reason for
+    every key, the user's inputs pass through as USER, and with no research available nothing replaces the inputs."""
+    res = SN.build_dcf(_report(), tmp_path / "dcf.xlsx", market={"country": "Egypt"}, assumptions={"terminal_growth": 0.06})
+    a = res["assumptions"]["assumptions"]
+    assert a["terminal_growth"]["status"] == "user" and a["terminal_growth"]["value"] == 0.06
+    assert all(v["reason"] for v in a.values())
+    assert a["beta_unlevered"]["status"] == "missing"
+    assert res["market"]["ctx"]["params"].bu == SN.INPUT_ASSUMPTIONS["beta_unlevered"]

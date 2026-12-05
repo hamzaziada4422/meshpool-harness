@@ -665,6 +665,17 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         for k, (v, why) in MC.country_defaults(cref, mkt[1]).items():
             if k not in (assumptions or {}):
                 A[k], srcs[k] = round(v, 4), why
+    # researched assumptions (engines/valuation): each with a source and a reason; the user's own inputs still win.
+    # Until the valuation derivers ship nothing comes back usable, so the inputs above stand unchanged.
+    from engines.valuation import research_assumptions, to_dcf_inputs
+    aset = research_assumptions(fin, company=company, country=mkt[0].country, ticker=mkt[0].ticker,
+                                industry=mkt[0].industry,
+                                given={k: v for k, v in (assumptions or {}).items() if k != "risk_free"})
+    for k, v in to_dcf_inputs(aset).items():
+        if k not in (assumptions or {}) and k in A:
+            a = aset.get(k) or aset.get("risk_free")
+            ev = a.evidence[0].source if a and a.evidence else None
+            A[k], srcs[k] = round(v, 4), (a.reason if a else "researched") + (f" ({ev.source_id}, {ev.as_of})" if ev else "")
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -744,7 +755,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
-            "historicals": hist, "notes": notes, "market": mc}
+            "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict()}
 
 
 def _market_inputs(fin: Financials, A: dict, market: dict) -> tuple:
