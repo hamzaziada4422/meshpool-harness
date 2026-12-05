@@ -306,3 +306,12 @@ def test_focus_style_puts_one_accent_on_grey_context(tmp_path, monkeypatch):
     assert cols == [TC.ACCENT_1, TC.ACCENT_6]
     from engines.forge import chartforms as CF
     assert CF.style_of({}) == "classic"                    # the default look is unchanged
+
+
+def test_a_mekko_name_in_a_narrow_column_never_drops_under_10pt(tmp_path):
+    c = {"kind": "marimekko", "unit": "$m", "categories": ["Asia", "Telecommunications", "Europe", "Africa"],
+         "series": [{"name": "P1", "values": [60, 2, 30, 25]}, {"name": "P2", "values": [70, 1, 35, 20]}]}
+    r, prs, _ = _render([_slide(c)], tmp_path)
+    sizes = [run.font.size.pt for sh in prs.slides[0].shapes if sh.name.startswith("ov_Mekko") and sh.has_text_frame
+             for p in sh.text_frame.paragraphs for run in p.runs if run.font.size]
+    assert sizes and min(sizes) >= 10, sizes

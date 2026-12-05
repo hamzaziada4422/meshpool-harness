@@ -570,3 +570,13 @@ def test_a_grid_draws_the_bullets_and_takeaway_written_beside_its_parts():
     kinds = [p["type"] for p in g["parts"]]
     assert kinds == ["chart", "text", "callout"] and "bullets" not in g and "takeaway" not in g
     assert g["parts"][1]["prov"] == ["F9"] and g["parts"][2]["text"].startswith("The plan")
+
+
+def test_a_fact_with_a_declared_unit_matches_the_figure_in_another_scale():
+    from engines.forge.build import fact_numbers, number_checks
+    f = "F8: Valuation by method (equity value, $M): trading comparables 1,050 to 1,240"
+    assert [r for r, _, _ in fact_numbers(f)] == ["$1,050M", "$1,240M"]
+    assert [r for r, _, _ in fact_numbers("F9: bridge 2025 to 2026 ($M): EBITDA 82, fees -6")] == \
+        ["2025", "2026", "$82M", "-$6M"]
+    s = {"archetype": "argument_only", "title": "Equity value of $1.05B to $1.24B", "title_prov": ["F8"]}
+    assert number_checks([s], [{"id": "F8", "text": f}], load_rules()) == {}

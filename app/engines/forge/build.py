@@ -589,9 +589,31 @@ def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
     return facts
 
 
+_DECLARED = re.compile(r"\(\s*(?:[^()]*?,\s*)?(?:US)?\$\s?(M|m|mn|MM|million|millions|B|bn|billion|billions)\s*\)|"
+                       r"\bin\s+\$\s?(millions|billions|m|bn)\b|\(\s*\$\s?(millions|billions)\s*\)")
+
+
+def fact_numbers(text: str) -> list:
+    """A fact's numbers, a bare figure read in the unit the fact declares: "Valuation by method (equity value, $M):
+    trading comparables 1,050 to 1,240" gives $1,050M, so a slide's "$1.05B" matches it. Years stay bare."""
+    nums = _numbers(text, None)
+    m = _DECLARED.search(text or "")
+    if not m:
+        return nums
+    u = (m.group(1) or m.group(2) or m.group(3) or "").lower()
+    unit = "b" if u.startswith("b") else "m"
+    out = []
+    for raw, v, uu in nums:
+        if not uu and not re.fullmatch(r"(?:19|20)\d\d", raw.strip("+-")) and "%" not in raw:
+            out.append((("-" if raw.startswith("-") else "") + f"${raw.lstrip('+-')}{unit.upper()}", v, unit))
+        else:
+            out.append((raw, v, uu))
+    return out
+
+
 def _fact_values(facts, ids, ignore) -> list[tuple[float, str]]:
     return [(abs(v), u) for f in facts if f["id"] in ids and not f.get("agent_asserted")
-            for _, v, u in _numbers(f["text"], None)]
+            for _, v, u in fact_numbers(f["text"])]
 
 
 def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
@@ -676,7 +698,7 @@ def auto_prov(slides, facts, rules) -> list[str]:
     that states the figure is mechanical, so code does it. Two facts holding the figure stay for the writer."""
     ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
     usable = [f for f in facts if not f.get("agent_asserted") and isinstance(f.get("text"), str)]
-    fnums = [(f["id"], _numbers(f["text"], None)) for f in usable]
+    fnums = [(f["id"], fact_numbers(f["text"])) for f in usable]
     done: list[str] = []
 
     ftext = {f["id"]: f["text"] for f in usable}
@@ -2114,7 +2136,7 @@ def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
                 hints = []                                 # "no source", the writer deleted £5.2B and 27% (facts it
                 for raw, v, u in _numbers(msg.split("source:", 1)[-1], None):   # had) instead of citing them
                     ids = [x["id"] for x in facts if any(_same_number(raw, v, u, fv, fu)
-                                                         for _, fv, fu in _numbers(str(x.get("text") or ""), None))]
+                                                         for _, fv, fu in fact_numbers(str(x.get("text") or "")))]
                     if ids:
                         hints.append(f"{raw} is in {ids[0]}: add {ids[0]} to that element's prov")
                 if hints:
@@ -3111,7 +3133,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
                        brand=brand, notes_words=notes_words, strict=strict,
-                       house_rules=house_rules)   # the brief's slide count is a hard limit
+                       house_rules=house_rules, notes=_NT.wanted(brief.split("\n--- ", 1)[0]))   # the brief's slide count is a hard limit
             r.setdefault("remarks", []).extend(grounded_log)
             prov = json.loads(Path(r["provenance"]).read_text())
             follow_ = {"template": template, "rules": house_rules} if strict else None

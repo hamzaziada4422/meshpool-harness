@@ -1765,7 +1765,7 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
     xdec = R._decimals(xs)
     prov = _prov(ctx, c)
     lsize = R.T["label"] if style_of(c) != "focus" else 14
-    small = max(9, lsize - 1)
+    small = max(10, lsize - 1)
     # one colour per series, never repeated: a seventh series took the first one's navy and a sixth the card's own
     # pale fill, so "Local & social sellers" read as Amazon and "Shein" had no swatch (p3 battery Mekko)
     pal = list(dict.fromkeys(palette(c) + [TC.ACCENT_2, TC.ACCENT_6, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5,
@@ -1860,7 +1860,8 @@ def mekko(ctx, sl, n, c, x, y, w, h, name="Mekko"):
         ctx.track(n, ttext, prov)
         nz = small if _txt_w(cats[j], lsize) > cw else lsize
         word = max(cats[j].split() or [cats[j]], key=lambda t_: _txt_w(t_, nz))
-        while nz > 8 and _txt_w(word, nz) + 0.06 > cw:      # a word never breaks: "Nort / h Africa" (p3 battery)
+        while nz > 10 and _txt_w(word, nz) + 0.06 > cw:     # a word never breaks: "Nort / h Africa" (p3 battery);
+            # never under 10 pt (P5): a name still wider than its column takes a row of its own below
             nz -= 0.5
         nw = max(cw, _txt_w(word, nz) + 0.08)
         nx = cx_ + cw / 2 - nw / 2

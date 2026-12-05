@@ -416,6 +416,24 @@ def test_all_steps_drawn_is_clean_and_fixed_pages_are_skipped(tmp_path):
     assert RL.dropped_items(_steps_slides(), _steps_deck(tmp_path, "s4.pptx", 4), skip=lambda i: True) == {}
 
 
+def test_an_item_moved_to_the_notes_on_purpose_is_not_dropped(tmp_path):
+    deck = _steps_deck(tmp_path, "m4.pptx", 4)
+    assert RL.dropped_items(_steps_slides(), deck, moved={1: "Step number 5 of the process."}) == {}
+    assert RL.dropped_items(_steps_slides(), deck, moved={1: "Something else entirely."}) == \
+        {1: ["Step number 5 of the process"]}
+
+
+def test_render_reports_what_it_moved_to_the_notes(tmp_path):
+    from engines.forge.render import render
+    s = {"archetype": "grid", "title": "Four levers lift margin by 300 bp over three years",
+         "parts": [{"kind": "text", "title": f"Lever {k}", "bullets": [f"Point {k} about cost"]} for k in range(4)],
+         "bullets": ["A stray line the grid has no room for"], "notes": "Walk through the four levers."}
+    r = render([s], str(tmp_path / "g.pptx"), carry=False)
+    assert "stray line" in (r.get("moved_to_notes") or {}).get(1, "")
+    r = render([dict(s)], str(tmp_path / "g2.pptx"), carry=False, notes=False)
+    assert r.get("moved_to_notes") == {}
+
+
 def test_dropped_items_and_cut_text_go_through_the_relayout_and_columns_are_tried():
     s = {"archetype": "next_steps", "steps": [{"action": f"Step {k} of the plan"} for k in range(5)]}
     new, tag = RL.next_step(s, [], [_fail(1, "render_items_dropped")])

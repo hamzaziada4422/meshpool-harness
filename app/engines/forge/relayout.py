@@ -58,9 +58,12 @@ def _item_label(it) -> str:
     return ""
 
 
-def dropped_items(slides: list[dict], pptx_path: str, skip=lambda i: False) -> dict[int, list[str]]:
+def dropped_items(slides: list[dict], pptx_path: str, skip=lambda i: False,
+                  moved: dict | None = None) -> dict[int, list[str]]:
     """{slide: [item text, ...]}: list items the slide's JSON promised (steps, rows, bullets...) whose words appear
-    nowhere on the drawn slide. Five steps promised and four drawn is the renderer losing one, never a style choice."""
+    nowhere on the drawn slide. Five steps promised and four drawn is the renderer losing one, never a style choice.
+    moved: {slide: text} the renderer moved to the slide's notes on purpose (render()'s moved_to_notes); an item found
+    there was cut and kept, not lost."""
     from pptx import Presentation
     out: dict[int, list[str]] = {}
     prs = Presentation(pptx_path)
@@ -73,7 +76,7 @@ def dropped_items(slides: list[dict], pptx_path: str, skip=lambda i: False) -> d
                 drawn.append(sh.text_frame.text)
             if getattr(sh, "has_table", False) and sh.has_table:
                 drawn += [c.text for r in sh.table.rows for c in r.cells]
-        blob = _norm(" ".join(drawn))
+        blob = _norm(" ".join(drawn)) + "|" + _norm(str((moved or {}).get(n) or (moved or {}).get(str(n)) or ""))
         lost = []
         for k in _LIST_KEYS:
             for it in s.get(k) or []:
@@ -91,7 +94,7 @@ def with_drops(draw, slides: list[dict], pptx_path: str, skip=lambda i: False):
     def wrapped():
         r, res = draw()
         try:
-            lost = dropped_items(slides, pptx_path, skip)
+            lost = dropped_items(slides, pptx_path, skip, (r or {}).get("moved_to_notes") if isinstance(r, dict) else None)
         except Exception:  # noqa: BLE001 - a check that cannot run adds nothing
             lost = {}
         for n, items in lost.items():

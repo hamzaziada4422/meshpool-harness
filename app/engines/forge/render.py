@@ -5059,7 +5059,7 @@ def _register_layout_archetype():
 
 FRAME_TOP = os.environ.get("FORGE_FRAME", "white") == "lines"   # default: a white top (no hairline across it)
 COVER_DARK = os.environ.get("FORGE_COVER", "dark") == "dark"      # "light": the white cover
-NOTES = {"words": None}              # the most words a slide's speaker notes keep (render's notes_words)
+NOTES = {"words": None, "off": False}  # the most words a slide's speaker notes keep; off: the request said "no notes"
 COVER_MID, COVER_SPAN = 3.45, 4.9    # a two-column cover: the middle of its field (above the date rule) and the height
                                      # its sections list may run to
 NUMBER_ACCENT = os.environ.get("FORGE_NUMBER_ACCENT", "0") == "1"   # legacy: every number in accent blue
@@ -5145,7 +5145,7 @@ def _one_deck_at_a_time(fn):
 def render(slides: list[dict], out_path: str, template: str | None = None, fix_labels: bool = True,
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
            icon_set: str | None = None, notes_words: int | None = None, strict: bool = False,
-           house_rules: str | None = None) -> dict:
+           house_rules: str | None = None, notes: bool = True) -> dict:
     """strict: build exactly on the template's own layouts and placeholders (engines/forge/strict.py), for a designed
     company master; house_rules: the text of the rules that came with it. Everything below is the usual path.
 
@@ -5175,6 +5175,7 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
     DENSITY["deck"] = set_density(density)
     NOTES["words"] = notes_words or NT.WORDS               # speaker notes: about 40 to 120 words unless asked for more
+    NOTES["off"] = not notes                               # "no notes": nothing moved to the notes while drawing either
     spec = theme_spec(theme)
     FRAME["band"] = spec.get("frame") == "band"
     FACE["head"], FACE["body"] = spec["fonts"]["major"], spec["fonts"]["minor"]
@@ -5479,6 +5480,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     ctx.design = {}                                       # slide number -> which path drew it (design.py)
     errors = []
     remarks: list[str] = []                               # what was cut, moved or not used, slide by slide
+    moved: dict[int, str] = {}                            # slide -> the words drawing moved into its notes
     try:                                                  # the deck's own master: a library layout is measured
         from .library_pick import TRIAL as _LPT           # against the native slide drawn on it (libcheck.py)
         if not _LPT.get("depth"):
@@ -5591,8 +5593,13 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                                for r in left)])
         if arch not in ("cover", "agenda", "end", "executive_summary") and str(s.get("section") or "").strip():
             ctx.pages.append((n, str(s["section"])))        # page ranges for the agenda (chrome.py)
-        if s.get("notes"):                                  # the one writer of a slide's notes: presenter prose only
+        if s.get("notes") and not NOTES["off"]:             # the one writer of a slide's notes: presenter prose only
             NT.write(sl, s["notes"], NOTES["words"])
+            was, now = str(raw.get("notes") or "").strip() if isinstance(raw, dict) else "", str(s["notes"])
+            if now.strip() != was:                          # what drawing moved to the notes: cut on purpose, not lost
+                old_lines = set(was.splitlines())
+                moved[n] = now[len(was):] if was and now.startswith(was) else \
+                    "\n".join(x for x in now.splitlines() if x not in old_lines)
         remarks += [f"slide {n}: {m}" for m in NT.qa_of(s)]   # the renderer's remarks: for the record, not the notes
         if ctx.carry and carry:
             queue.insert(0, ctx.carry)
@@ -5622,7 +5629,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     from .integrity import sign as _sign
     _sign(prov_path, out_path)                              # the checker only believes a provenance map we signed
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks,
-            "drawn_kinds": dict(ctx.drawn)}
+            "drawn_kinds": dict(ctx.drawn), "moved_to_notes": moved}
 
 
 def _labels_over_lines(shapes, order: list) -> list:
