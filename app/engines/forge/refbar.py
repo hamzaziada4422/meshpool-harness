@@ -7,7 +7,7 @@ slide and its nearest reference pages, on the same path and under the same switc
 cannot read images is sent nothing).
 
 With no reference of the user's the built-in bar is used: synthetic exemplar slides drawn by this engine
-(data/refbar/default, regenerated with `python -m engines.forge.refbar --rebuild-default`), never anyone's documents.
+(refbar_default/, regenerated with `python -m engines.forge.refbar --rebuild-default`), never anyone's documents.
 
 The profile is simple and explainable. For every body page it measures, on the rendered picture:
   fill        share of the body area that has content (the empty-page test: a slide of two numbers fails here)
@@ -51,7 +51,7 @@ FLOOR = 0.5                      # a slide filling less than this share of the l
 MODEL_OK = 7                     # the model's score (1-10) a slide must reach when a model judged it
 WEIGHTS = {"fill": 0.4, "containers": 0.3, "elements": 0.2, "text": 0.1}
 METRICS = tuple(WEIGHTS)
-DEFAULT_DIR = Path(__file__).with_name("data") / "refbar" / "default"
+DEFAULT_DIR = Path(__file__).with_name("refbar_default")   # synthetic exemplars drawn by forge, kept out of data/
 NON_CONTENT = {"cover", "section_divider", "appendix_divider", "end", "toc", "contents", "agenda"}
 
 
@@ -463,7 +463,7 @@ def _exemplars() -> list[dict]:
 
 def rebuild_default(out_dir: str | Path | None = None) -> dict:
     """Draw the built-in exemplars with the engine and store their pages and profiles (run by the maintainers, the
-    result is shipped in data/refbar/default). Returns {"pages": n, "errors": [...]}."""
+    result is shipped in refbar_default/). Returns {"pages": n, "errors": [...]}."""
     import tempfile
     from . import render as R
     out = Path(out_dir or DEFAULT_DIR)

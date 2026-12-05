@@ -157,6 +157,7 @@ def test_office_faces_are_measured_with_the_fonts_in_the_apps_libreoffice(layout
     root = layout(plat)
     _as(monkeypatch, plat)
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: None)          # no fc-match on macOS or Windows
+    monkeypatch.setattr(CM, "_windows_office_face", lambda *a, **k: None)  # a machine without Office's own fonts
     lo = root / "app" / "vendor" / "libreoffice" / LO_FONTS[plat]
     CM.font_file.cache_clear()
     try:
