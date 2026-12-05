@@ -204,7 +204,8 @@ def test_h28_every_spawn_gets_no_window_on_windows(monkeypatch):
     FakePopen(["x"])
     FakePopen(["x"], creationflags=0x200)
     FakePopen(["x"], creationflags=0x10)                 # asks for its own console: left alone
-    assert seen[0] & 0x08000000 and seen[1] == 0x200 | 0x08000000 and seen[2] == 0x10
+    low = 0x4000 if os.environ.get("MH_LOW_PRIORITY", "1") != "0" else 0    # helpers also start below normal priority
+    assert seen[0] & 0x08000000 and seen[1] == 0x200 | 0x08000000 | low and seen[2] == 0x10
     monkeypatch.setattr(os, "name", "posix")
     assert winproc.install(type("P", (), {"__init__": lambda self: None})) is False
 
