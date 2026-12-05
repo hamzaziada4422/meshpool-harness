@@ -14,6 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness.agent import computer_mcp_server as CU  # noqa: E402
 
 
+class _OsAs:
+    """The real os module with only .name changed: a Mac backend test must behave the same on a Windows runner."""
+    def __init__(self, name):
+        self.name = name
+
+    def __getattr__(self, attr):
+        import os
+        return getattr(os, attr)
+
+
+def _pretend(monkeypatch, name):
+    monkeypatch.setattr(CU, "os", _OsAs(name))
+
+
 @pytest.fixture(autouse=True)
 def _quiet(monkeypatch):
     monkeypatch.setattr(CU.time, "sleep", lambda s: None)
@@ -73,6 +87,7 @@ def mac(monkeypatch):
     q = FakeQuartz()
     monkeypatch.setitem(sys.modules, "Quartz", q)
     monkeypatch.setattr(CU, "_mac_accessibility", lambda: True)
+    _pretend(monkeypatch, "posix")                         # cmd stays cmd; this is the Mac backend
     m = CU.Mac()
     monkeypatch.setattr(CU, "_OS", m)
     return m
@@ -156,7 +171,8 @@ def test_mac_press_keys_and_combos(mac):
         CU.press_key("hyper+c")
 
 
-def test_parse_combo():
+def test_parse_combo(monkeypatch):
+    _pretend(monkeypatch, "posix")
     assert CU._parse_combo("Cmd+Shift+4") == (["cmd", "shift"], "4")
     assert CU._parse_combo("ctrl-alt-delete") == (["ctrl", "alt"], "delete")
     assert CU._parse_combo("-") == ([], "-") and CU._parse_combo("cmd+-") == (["cmd"], "-")
@@ -252,6 +268,7 @@ def win(monkeypatch):
     user32.GetSystemMetrics.side_effect = lambda i: (1920, 1080)[i]
     user32.VkKeyScanW.side_effect = lambda ch: 0x0100 | ord(chr(ch).upper())
     monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(user32=user32, shcore=MagicMock()), raising=False)
+    _pretend(monkeypatch, "nt")                            # cmd+c presses Ctrl here; win+d is the Windows key
     w = CU.Win()
     monkeypatch.setattr(CU, "_OS", w)
     return w
@@ -317,8 +334,12 @@ def test_win_press_keys_and_combos(win):
     assert sent(win)[-1] == [(0x0D, 0, 0), (0x0D, 0, 2)]
     CU.press_key("ctrl+shift+t")
     assert sent(win)[-1] == [(0x11, 0, 0), (0x10, 0, 0), (0x54, 0, 0), (0x54, 0, 2), (0x10, 0, 2), (0x11, 0, 2)]
-    CU.press_key("cmd+d")                                                    # cmd is the Windows key
+    CU.press_key("win+d")                                                    # win and super are the Windows key
     assert sent(win)[-1][0] == (0x5B, 0, 0) and sent(win)[-1][1] == (0x44, 0, 0)
+    CU.press_key("super+d")
+    assert sent(win)[-1][0] == (0x5B, 0, 0)
+    CU.press_key("cmd+c")                                                    # cmd means copy, so Ctrl, never the Windows key
+    assert sent(win)[-1][0] == (0x11, 0, 0) and sent(win)[-1][1] == (0x43, 0, 0)
     CU.press_key("alt+f4 f5 pagedown")
     assert [c[0][0] for c in sent(win)[-3:]] == [0x12, 0x74, 0x22]
     CU.press_key("ctrl+-")                                                   # the minus key
@@ -434,6 +455,7 @@ def test_status_windows(monkeypatch):
 
 def test_status_linux_is_plain_about_it(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")                          # CU.os_() reads the real platform
+    _pretend(monkeypatch, "posix")
     st = CU.computer_status("linux")
     assert st["platform"] == "linux" and not st["supported"] and not st["ready"]
     assert "not supported on Linux yet" in st["summary"]

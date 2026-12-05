@@ -306,6 +306,15 @@ def test_a_reply_never_links_a_backup_outside_the_project(tmp_path, monkeypatch)
     assert not re.search(r"/(?:tmp|var/tmp|var/folders)/\S*Budget_2026\.backup", ev["text"])
 
 
+def test_a_windows_scratch_path_is_unlinked_and_a_project_file_is_not():
+    from meshpool_harness import office_guard as OG
+    text = (r"A copy is at `C:\Users\Ana\AppData\Local\Temp\scratchpad\Budget_2026.backup.xlsx`. "
+            r"Also C:\Users\Ana\Documents\Board\Budget_2026.xlsx.")
+    out = OG.unlink_dead_paths(text, "C:\\Users\\Ana\\Documents\\Board", lambda d: False)
+    assert "Temp" not in out and "Budget_2026.backup.xlsx (a temporary copy outside this project" in out
+    assert r"C:\Users\Ana\Documents\Board\Budget_2026.xlsx" in out        # not in a temporary folder: left as it was
+
+
 def test_outside_agents_are_told_not_to_point_to_scratch_copies():
     from meshpool_harness import assistant as AS
     assert "never point the user to a file outside it" in AS.NO_SCRATCH_COPIES

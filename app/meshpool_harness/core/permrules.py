@@ -467,7 +467,7 @@ def _inside(arg: str, root, cwd=None) -> bool:
     outside. A relative path is taken from cwd (default: the project root). A drive-relative Windows path (C:x,
     relative to that drive's own current folder) is never inside, nor is a drive or UNC path when checked off
     Windows."""
-    p = os.path.expanduser(arg)
+    p = _msys_path(os.path.expanduser(arg))
     if re.match(r"^[A-Za-z]:(?![\\/])", p):
         return False
     if (re.match(r"^[A-Za-z]:[\\/]", p) or p.startswith("\\")) and os.name != "nt":
@@ -500,15 +500,35 @@ def _arg_paths(a: str) -> list[str]:
 _CD_FIRST = re.compile(r"""[ \t]*cd[ \t]+("[^"$`\\\n]*"|'[^'\n]*'|[A-Za-z0-9_./+@%:,-]+)[ \t]*&&[ \t]*(?=\S)""")
 
 
+# On Windows a folder is often written C:\Users\me\proj. Backslashes are plain characters in single quotes and in
+# PowerShell, and a backslash that bash swallows only turns the name into a relative one (inside the working folder,
+# which is checked too), so they are allowed there. Inside double quotes a backslash before \ " $ ` stays out.
+_CD_FIRST_NT = re.compile(
+    r"""[ \t]*cd[ \t]+("(?:[^"$`\\\n]|\\(?![\\"$`\n]))*"|'[^'\n]*'|[A-Za-z0-9_./\\+@%:,-]+)[ \t]*&&[ \t]*(?=\S)""")
+_MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$", re.S)
+
+
+def _msys_path(p: str) -> str:
+    """Git Bash writes a drive path as /c/Users/me (or /cygdrive/c/...): the Windows path it means. Other paths, and
+    every path off Windows, come back as they are."""
+    if os.name != "nt":
+        return p
+    m = _MSYS_DRIVE.match(p)
+    if not m:
+        return p
+    return m.group(1).upper() + ":\\" + (m.group(2) or "").replace("/", "\\")
+
+
 def _peel_cd(cmd: str, root, cwd=None):
     """(rest, folder) for `cd FOLDER && rest` when FOLDER is a plain path inside the project, else None. Models write
     `cd /path/to/project && git status` all the time; the cd alone made a plain read ask for approval
     (anthropics/claude-code#28240)."""
-    m = _CD_FIRST.match(cmd or "")
+    m = (_CD_FIRST_NT if os.name == "nt" else _CD_FIRST).match(cmd or "")
     if not m:
         return None
     d = m.group(1)
     d = d[1:-1] if d[:1] in "\"'" else d
+    d = _msys_path(d)
     if not d or d.startswith(("~", "-")):
         return None
     if os.environ.get("CDPATH") and not os.path.isabs(d) and not re.match(r"\.\.?(?:[\\/]|$)", d):
