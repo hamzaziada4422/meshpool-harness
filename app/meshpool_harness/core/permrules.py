@@ -102,6 +102,7 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace = " \t\r"
+        lex.whitespace_split = True        # a ":" or "@" in a path (C:/x, a@b) stays inside its word
         toks = list(lex)
     except ValueError:
         return False
@@ -698,6 +699,7 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace = " \t\r"
+        lex.whitespace_split = True        # a ":" or "@" in a path (C:/x, a@b) stays inside its word
         toks = list(lex)
     except ValueError:
         return []

@@ -35,7 +35,7 @@ def _proj(tmp_path, files=None):
     root = tmp_path / "proj"
     root.mkdir(exist_ok=True)
     for n, c in (files or {"calc.py": "v1\n", "keep.md": "user\n"}).items():
-        (root / n).write_text(c)
+        (root / n).write_bytes(c.encode("utf-8"))      # exact bytes: write_text would store \r\n on Windows
     return root
 
 
