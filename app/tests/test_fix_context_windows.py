@@ -528,3 +528,30 @@ def test_local_proxy_with_a_path_prefix_and_unsized_models_list_is_not_a_small_w
     srv.shutdown()
     assert CTX.window("x", "http://localhost:11434/v1", probe_endpoint=False) == CTX.DEFAULT_LOCAL   # Ollama's port: small
     assert CTX.compact_chars(32768, 20000, 160_000) >= 12_000                # a floor, never 1.5k
+
+
+def test_a_closed_local_port_is_asked_once_not_once_per_route(monkeypatch):
+    """Windows takes about two seconds to give up on a closed local port; the window lookup used to try three routes in
+    a row before every first turn (a six second wait). One refusal now ends the lookup."""
+    import socket
+    tried = []
+    real = socket.socket.connect
+
+    def refuse(self, addr):
+        tried.append(addr)
+        raise ConnectionRefusedError(111, "refused")
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setenv("MH_PROBE_CONTEXT", "1")
+    monkeypatch.delenv("MESHPOOL_CONTEXT_WINDOW", raising=False)
+    monkeypatch.delenv("MH_CONTEXT_WINDOW", raising=False)
+    CTX._LISTS.clear()
+    CTX._PROBED.clear()
+    CTX._FAILED.clear()
+    CTX._NO_SHOW.clear()
+    base = "http://127.0.0.1:9/v1"
+    monkeypatch.setattr(CTX, "_route_absent", lambda b, k: False)
+    CTX.window_info("some-local-model", base, "k")
+    assert len(tried) == 1, tried
+    CTX.window_info("some-local-model", base, "k")
+    assert len(tried) == 1, "a second look inside the retry minute must not ask again"
+    assert real is not None

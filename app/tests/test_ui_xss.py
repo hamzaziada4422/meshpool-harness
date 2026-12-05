@@ -2,7 +2,7 @@
 project, a tool result, a preview. Everything the server sends is untrusted text to the page (security review: a
 malicious document or web page could otherwise run script in the app and use its token to run commands).
 
-Two layers are tested. The page escapes: hostile strings are fed through the real app (testkit/dev_app.sh, the mock
+Two layers are tested. The page escapes: hostile strings are fed through the real app (started like testkit/dev_app.sh, the mock
 model, Chromium) and none of them may run, while the text shows literally. And the page's Content-Security-Policy,
 which holds even if one escape is missed: no inline script except the one nonce'd token script, no inline handlers, no
 eval. Skipped when no Chromium can start here."""
@@ -48,22 +48,61 @@ def _free_port() -> int:
     pytest.skip("no free port in 8950-8959")
 
 
+def _wait_up(port: int, proc, seconds: float = 40.0) -> bool:
+    end = time.time() + seconds
+    while time.time() < end and proc.poll() is None:
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+            c.request("GET", "/")
+            c.getresponse().read()
+            c.close()
+            return True
+        except OSError:
+            time.sleep(0.25)
+    return False
+
+
+def _free_port_after(taken: int) -> int:
+    for port in range(8950, 8960):
+        if port == taken:
+            continue
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) != 0:
+                return port
+    pytest.skip("no free port in 8950-8959")
+
+
 @pytest.fixture(scope="module")
 def ui(tmp_path_factory):
-    """The real app on a throwaway home with the mock model, started the way a person would (testkit/dev_app.sh)."""
+    """The real app on a throwaway home with its own mock model, started the way testkit/dev_app.sh does it, from
+    Python so it runs on Windows too (no bash, no pkill)."""
     tmp = tmp_path_factory.mktemp("xss")
     home, work = tmp / "home", tmp / "work"
     work.mkdir()
+    home.mkdir()
     port = _free_port()
+    mock_port = _free_port_after(port)
     log = open(tmp / "dev.log", "w")
-    r = subprocess.run(["bash", str(REPO / "testkit" / "dev_app.sh"), str(port), str(home)], stdout=log,
-                       stderr=subprocess.STDOUT, timeout=90, cwd=str(REPO))
+    mock = subprocess.Popen([sys.executable, str(REPO / "testkit" / "mock_llm.py"), str(mock_port),
+                             str(tmp / "mock.jsonl")], stdout=log, stderr=subprocess.STDOUT, cwd=str(REPO))
+    (home / "meshpool.config").write_text(f"MESHPOOL_BASE_URL=http://127.0.0.1:{mock_port}/v1\n"
+                                          "MESHPOOL_API_KEY=test-key-1234\n", encoding="utf-8")
+    env = dict(os.environ, MH_UI_OPEN_PAGE="1", MESHPOOL_HOME=str(home), MESHPOOL_PRINT_LAUNCH_URL="1",
+               HOME=str(home / "user"), USERPROFILE=str(home / "user"), MH_BROWSER_HEADLESS="1", MH_LEARN="0")
+    app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--port", str(port), "--no-browser"],
+                           stdout=log, stderr=subprocess.STDOUT, cwd=str(REPO / "app"), env=env)
     base = f"http://127.0.0.1:{port}"
     try:
-        assert r.returncode == 0, (tmp / "dev.log").read_text()
+        assert _wait_up(port, app), (tmp / "dev.log").read_text()
         yield {"base": base, "port": port, "work": work}
     finally:
-        subprocess.run(["pkill", "-f", f"ui --port {port}"], check=False)
+        for p in (app, mock):
+            p.terminate()
+        for p in (app, mock):
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                p.kill()
         log.close()
 
 

@@ -33,6 +33,9 @@ UV_OFFLINE = """error: Failed to fetch: `https://pypi.org/simple/mcp-server-fetc
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "data"))
     monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "user"))        # Windows reads the home folder from here
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv("npm_config_cache", raising=False)
     (tmp_path / "data").mkdir()
     (tmp_path / "user").mkdir()
     monkeypatch.setattr(M, "login_shell_env", lambda: {})
@@ -80,6 +83,18 @@ def test_pinning_memory_keeps_what_it_remembered(home):
     old.parent.mkdir(parents=True)
     old.write_text('{"type":"entity","name":"Ana","entityType":"person","observations":[]}\n')
     spec = {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"]}
+    assert L.pin("memory", spec)
+    assert Path(spec["env"]["MEMORY_FILE_PATH"]).read_text() == old.read_text()
+
+
+def test_pinning_memory_finds_the_windows_npm_cache_too(home, monkeypatch):
+    local = home / "AppData" / "Local"
+    old = (local / "npm-cache" / "_npx" / "abc123" / "node_modules" / "@modelcontextprotocol" / "server-memory" /
+           "dist" / "memory.json")
+    old.parent.mkdir(parents=True)
+    old.write_text('{"type":"entity","name":"Bo","entityType":"person","observations":[]}\n')
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    spec = {"command": "npx.cmd", "args": ["-y", "@modelcontextprotocol/server-memory"]}
     assert L.pin("memory", spec)
     assert Path(spec["env"]["MEMORY_FILE_PATH"]).read_text() == old.read_text()
 

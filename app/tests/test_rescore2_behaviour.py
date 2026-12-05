@@ -526,7 +526,7 @@ def test_the_engines_own_file_name_and_recalc_notes_stay_out_of_the_tool_result(
     assert not failed and sorted(x.name for x in proj.iterdir()) == ["region_summary.xlsx"], text
     assert "sales_2025_clean" not in text and "did not recalculate" not in text and "Engine notes" not in text, text
     assert "show their results when" not in text, text
-    assert "Built region_summary.xlsx from the CSV" in text and "LinaData/region_summary.xlsx" in text, text
+    assert "Built region_summary.xlsx from the CSV" in text and "LinaData/region_summary.xlsx" in text.replace("\\", "/"), text
     assert "neither do the engine" in text and "never mention" not in text.lower(), text
 
 
