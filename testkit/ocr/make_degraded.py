@@ -28,9 +28,17 @@ import make_fixtures as MF  # noqa: E402
 sys.argv = _argv
 
 SEED = None
+NPAGES = 24
+PREFIX = "h"
 for _a in list(sys.argv[1:]):
     if _a.startswith("--seed="):
         SEED = int(_a[7:])
+        sys.argv.remove(_a)
+    elif _a.startswith("--n="):
+        NPAGES = int(_a[4:])
+        sys.argv.remove(_a)
+    elif _a.startswith("--prefix="):
+        PREFIX = _a[9:]
         sys.argv.remove(_a)
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / ("degraded" if SEED is None else "heldout")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -217,7 +225,8 @@ SPECS = [
 ]
 
 
-def random_specs(n: int = 24) -> list:
+def random_specs(n: int = None) -> list:
+    n = NPAGES if n is None else n
     """The held-out set: the same kinds of page as SPECS, but layout, wording, digits and every degradation drawn at random."""
     rows_of = {k: [r for r in MF.STMT[k][2] if r[3] is not None] for k in ("pl", "bs", "cf")}
     out = []
@@ -237,7 +246,7 @@ def random_specs(n: int = 24) -> list:
             extra["sign"] = (random.choice(rows_of[key])[1], random.randint(0, 1))
         if random.random() < 0.25:
             extra["persp"] = round(random.uniform(0.03, 0.05), 3)
-        out.append((f"h{i:02d}_{lang}_{layout}_{key}", key, lang, layout, east, random.random() < 0.5, deg, extra))
+        out.append((f"{PREFIX}{i:02d}_{lang}_{layout}_{key}", key, lang, layout, east, random.random() < 0.5, deg, extra))
     return out
 
 

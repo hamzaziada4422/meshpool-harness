@@ -160,24 +160,28 @@ def summary_line(infos: list[PageInfo]) -> str:
 
 # ---------- rendering --------------------------------------------------------------------------------------------------
 
+_PDFIUM = __import__("threading").RLock()
+
+
 def render(path: str | Path, index: int, dpi: int = 300, long_side: int = LONG_SIDE, crop=None):
     """One page as a grayscale PIL image: 300 dpi, long side capped to `long_side`, never below MIN_LONG. `crop` is
     (left, top, right, bottom) in 0..1 of the page: that part only, still at full page resolution."""
     import pypdfium2 as pdfium
-    doc = pdfium.PdfDocument(str(path))
-    try:
-        page = doc[index]
-        w, h = page.get_size()
-        scale = dpi / 72
-        long_px = max(w, h) * scale
-        if long_px > long_side:
-            scale *= long_side / long_px
-        elif long_px < MIN_LONG:
-            scale *= MIN_LONG / long_px
-        img = page.render(scale=scale, grayscale=True).to_pil().convert("L")
-        page.close()
-    finally:
-        doc.close()
+    with _PDFIUM:                                   # pdfium is not safe to call from several threads at once
+        doc = pdfium.PdfDocument(str(path))
+        try:
+            page = doc[index]
+            w, h = page.get_size()
+            scale = dpi / 72
+            long_px = max(w, h) * scale
+            if long_px > long_side:
+                scale *= long_side / long_px
+            elif long_px < MIN_LONG:
+                scale *= MIN_LONG / long_px
+            img = page.render(scale=scale, grayscale=True).to_pil().convert("L")
+            page.close()
+        finally:
+            doc.close()
     if crop:
         W, H = img.size
         img = img.crop((int(crop[0] * W), int(crop[1] * H), int(crop[2] * W), int(crop[3] * H)))

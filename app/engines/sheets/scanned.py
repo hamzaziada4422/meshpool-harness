@@ -220,8 +220,11 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                 fc = FCell(key, y, val, cell.status, f"scanned p.{p.index + 1}, {_how(p, cell)}", cell.why,
                            [_show(a) for a in cell.alts()], p.index + 1, r.label)
                 old = cells.get(key, {}).get(y)
+                if old is not None and old.page == p.index + 1 and old.label != r.label and key == "income_tax" \
+                        and _TAX_TOTAL.search(SC.fold(r.label)) and not _TAX_TOTAL.search(SC.fold(old.label)):
+                    old = None                      # "income tax for the year" is the sum of the current and deferred lines above it: the total is the line the rate comes from
                 if old is not None and old.page == p.index + 1 and old.label != r.label and key not in ("net_income", "da"):
-                    _note_unmapped(fin, p, r, y, cell, f"a second line also matched {LINE[key][0].lower()}; the first was kept")
+                    _note_unmapped(fin, p, r, y, cell, f"a second line also matched {LINE.get(key, (key,))[0].lower()}; the first was kept")
                     continue
                 if key == "net_income" and old is not None and p.kind == "cf":
                     continue                        # the income statement's figure stays; the cash flow's is a cross-check
@@ -229,6 +232,8 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                     continue
                 if old is not None and old.unsure is False and fc.unsure:
                     continue
+                if old is not None and old.page != p.index + 1 and not (old.unsure and not fc.unsure) and (prefer.get(key), p.kind) in (("pl", "pl"), ("bs", "bs")):
+                    continue                        # the statement itself comes first; a later page that repeats the line (the comprehensive income page, a note) is a cross-check
                 cells.setdefault(key, {})[y] = fc
                 prefer[key] = p.kind
                 years.add(y)
@@ -252,6 +257,9 @@ def _note_unmapped(fin, p, r, y, cell, why: str) -> None:
 
 
 LINE_KIND = {"pl": "income statement", "bs": "balance sheet", "cf": "cash flow statement"}
+
+
+_TAX_TOTAL = re.compile(r"(for the (year|period)|total|عن (العام|الفتره|السنه)|للعام|للسنه|للفتره|اجمالي|جمله)")
 
 
 def _key_for(role: str, kind: str):
@@ -284,8 +292,8 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
     infos = PP.classify(path, idx)
     # statements that are text pages are read as pictures too: the numbers are checked the same way
     for i in infos:
-        if i.kind == "text" and not i.needs_reading and SR.kind_of_title(i.text[:600]) in ("pl", "bs", "cf") \
-                and len(re.findall(r"\d[\d,.]{3,}", i.text)) >= 6:
+        if i.kind == "text" and not i.needs_reading and SR.kind_of_text(i.text) in ("pl", "bs", "cf") \
+                and len(re.findall(r"\d[\d,.]{3,}|\d{1,3}(?: \d{3})+", i.text)) >= 6:      # 1,234,567 or 1 234 567
             i.kind, i.reason = "scan", "a text page whose numbers are checked by reading it as a picture"
     for i in infos:
         i.images = [] if i.kind == "scan" else i.images
@@ -310,6 +318,23 @@ def _runs(idx: list) -> list:
         else:
             out.append([j, j])
     return [tuple(x) for x in out]
+
+
+def _sum_expr(col: str, base: int, members: list, rows: list, total_flipped: bool = False) -> str:
+    """The formula of a total from the rows it adds up: SUM of runs of rows, a run of costs printed without brackets
+    subtracted (their printed numbers are positive; the total is the printed sales less the printed costs)."""
+    runs: list = []                                   # [sign, first, last]
+    for j in sorted(members):
+        sg = (-1 if rows[j].flipped else 1) * (-1 if total_flipped else 1)
+        if runs and runs[-1][0] == sg and j == runs[-1][2] + 1:
+            runs[-1][2] = j
+        else:
+            runs.append([sg, j, j])
+    out = ""
+    for k, (sg, a, b) in enumerate(runs):
+        term = f"SUM({col}{base + a}:{col}{base + b})" if b > a else f"{col}{base + a}"
+        out += (("-" if sg < 0 else ("+" if k else "")) + term)
+    return out
 
 
 def write_spread(ws, fin: Financials, row: int = 3) -> dict:
@@ -362,7 +387,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
                 continue
             cols = [c for c in cmap.values() if c < len(sr.vals) and sr.vals[c] is not None]
             for c0 in cols[:1]:
-                m = SC.foot_members(st.rows, i, c0)
+                m = SC.foot_members(st.rows, i, c0, also=tuple(cols[1:]))
                 if m and all(abs(sum((st.rows[j].vals[c] if c < len(st.rows[j].vals) and st.rows[j].vals[c] is not None else 0) for j in m)
                                  - sr.vals[c]) <= SC._tol(sr.vals[c]) for c in cols):
                     members[i] = m
@@ -370,7 +395,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
             rr = base + i
             ws.cell(row=rr, column=1, value=pr.label)
             vals = [(y, c, pr.cells[c]) for y, c in cmap.items() if c < len(pr.cells) and pr.cells[c].pick]
-            is_total = SC.row_kind(st.rows[i]) == "total"
+            is_total = SC.row_kind(st.rows[i]) == "total" and any(v is not None for k in range(i) for v in st.rows[k].vals)
             if not vals:
                 ws.cell(row=rr, column=1).font = Font(name=ws.cell(row=rr, column=1).font.name, bold=True)
                 continue
@@ -396,8 +421,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
                     pref = f"{pcol[y]}{rr}"
                     B.input_cell(ws, pref, num.value, fmt)
                     ws[pref].comment = Comment("Printed total, kept to check the sum.\n" + note, "meshpool")
-                    expr = "+".join(f"SUM({ycol[y]}{base + a}:{ycol[y]}{base + b})" if b > a else f"{ycol[y]}{base + a}"
-                                    for a, b in _runs(members[i]))
+                    expr = _sum_expr(ycol[y], base, members[i], st.rows, st.rows[i].flipped)
                     B._f(ws, ref, expr, fmt, total=True)
                     if cell.status == "unsure":
                         ws[pref].fill = yellow

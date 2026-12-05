@@ -662,7 +662,7 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
                           False), p)
 
 
-def read_financials(path: str, pages: str | None = None):
+def _read_financials_now(path: str, pages: str | None = None):
     """The financial statements in a scanned, picture or text PDF (or a picture of a page), by year."""
     p = _resolve(path)
     if not p.exists():
@@ -688,7 +688,7 @@ _PLAIN_REPLY = ("\nWhat to tell the user: {note} Your whole reply is one or two 
                 "do not open or re-check the file yourself, and never pick between two readings yourself.")
 
 
-def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     """A spread workbook (statements by year, live formulas) from a scanned or picture financial report."""
     p = _resolve(path)
     if not p.exists():
@@ -709,7 +709,7 @@ def spread_from_scanned(path: str, filename: str | None = None, pages: str | Non
     return out, False
 
 
-def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+def _dcf_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     """A DCF workbook whose historicals come from a scanned annual report."""
     p = _resolve(path)
     if not p.exists():
@@ -728,6 +728,66 @@ def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None =
            "and the forecast growth are placeholders to be replaced and sourced.")
     out += _PLAIN_REPLY.format(note=res["note"] or "Nothing needs checking.")
     return out, False
+
+
+_SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked
+_SLOW_LOCK = threading.Lock()
+STILL_READING = "Still reading the pages"
+
+
+def _slow(tool: str, fn, path: str, **kw):
+    """A scanned report of dozens of pages takes minutes, longer than a client waits (meshpool's own: 330 s). The work runs
+    on in this server; a call waits up to OFFICE_WAIT_S for it and otherwise says it is still reading. The same call
+    again waits on the same work (never a second read), and returns the result once it is done. The pages already read
+    are kept on disk, so even a server that was restarted does not start over."""
+    try:
+        p = _resolve(path)
+        stamp = p.stat().st_mtime_ns if p.exists() else 0
+    except (OSError, ValueError):
+        return fn(path, **kw)
+    key = (tool, str(p), stamp, tuple(sorted((k, str(v)) for k, v in kw.items())), str(getattr(_CALL, "project", "") or ""))
+    with _SLOW_LOCK:
+        j = _SLOW.get(key)
+        if j is None:
+            j = {"event": threading.Event(), "result": None, "started": time.time(), "progress": ""}
+            _SLOW[key] = j
+            ctx = {k: getattr(_CALL, k, None) for k in ("project", "model", "chat", "asked")}
+
+            def work():
+                for k, v in ctx.items():
+                    setattr(_CALL, k, v)
+                try:
+                    from meshpool_harness import scanread as _SR
+                    _SR.PROGRESS["fn"] = lambda m: j.__setitem__("progress", m)
+                    from meshpool_harness.core import usage as _U
+                    with _U.bind_chat(ctx.get("chat")):
+                        j["result"] = fn(path, **kw)
+                except Exception as e:  # noqa: BLE001
+                    j["result"] = (f"Could not finish {tool}: {e}", True)
+                finally:
+                    j["event"].set()
+            threading.Thread(target=work, daemon=True).start()
+    if j["event"].wait(WAIT):
+        with _SLOW_LOCK:
+            _SLOW.pop(key, None)
+        return j["result"]
+    mins = int((time.time() - j["started"]) // 60)
+    return (f"{STILL_READING} ({mins} min so far; a report of dozens of pages takes ten to twenty). "
+            + (f"Progress: {j['progress']} " if j.get("progress") else "")
+            + f"Call {tool} again with exactly the same arguments to wait for it: nothing is lost and it does not start over. "
+            "Keep calling it until it returns the statements. Do not read the pages yourself meanwhile.", False)
+
+
+def read_financials(path: str, pages: str | None = None):
+    return _slow("read_financials", _read_financials_now, path, pages=pages)
+
+
+def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+    return _slow("spread_from_scanned", _spread_from_scanned_now, path, filename=filename, pages=pages, company=company)
+
+
+def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
+    return _slow("dcf_from_scanned", _dcf_from_scanned_now, path, filename=filename, pages=pages, company=company)
 
 
 XLSX_OPS = ("set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
