@@ -16,6 +16,7 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
   - a range written in two units ("$1,106M to $1.3B");
   - a sensitivity grid turned into a bar chart.
   Each slide keeps its best version across repair rounds, so a fix never makes the deck worse. The deck view shows which slides are ready.
+- **Held to your own reference decks.** Add the decks your work must look like (the deck view's quality bar). They stay on your computer, and the reviewers then hold every slide to the nearest pages from them and send back what falls short. Every exhibit comes with its argument beside it, and a figure is stated at most twice on a slide.
 - **Built on your master, in your colours.** Give meshpool one of your decks and it learns the master, the theme and the colours your slides actually use. It maps them to the deck's colour roles and checks contrast so text stays readable. A designed company master is followed exactly, layout by layout. Every shape the deck engine draws takes its colour from the theme, so a deck matches whatever template it is built on.
 - **Deck chrome.** Cover variants, numbered section dividers, an agenda with page ranges, header logos, confidential and draft marks, and tracker tabs. Arabic decks are supported.
 - **Charts that explain themselves.** Charts annotate themselves (CAGR arrows, callouts, reference lines). New kinds: diverging bars, histograms, dot plots and box summaries. The visual for each slide is chosen from the data and the deck's rhythm, with other ways to show it offered in the deck viewer.
