@@ -53,6 +53,7 @@ def hops():
 
     class First(BaseHTTPRequestHandler):
         def do_GET(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))   # unread, Windows resets the connection
             self.send_response(307)
             self.send_header("Location", target)
             self.end_headers()

@@ -112,3 +112,16 @@ def test_stamp_sits_on_every_content_slide(tmp_path):
     R.render([a, b], str(out), fix_labels=False)
     for sl in Presentation(str(out)).slides:
         assert any(sh.name.startswith("ov_Tag") and sh.text_frame.text == "Preliminary" for sh in sl.shapes)
+
+
+def test_a_marker_label_that_carries_its_figure_is_not_given_another(tmp_path):
+    out = tmp_path / "ff2.pptx"
+    c = _ff([("Comps", 1050, 1240), ("DCF", 1120, 1350), ("Precedents", 1180, 1420)])
+    c["unit"], c["decimals"] = "$M", 0
+    c["markers"] = [{"label": "Guide $1.1B to $1.3B", "value": 1200}, {"label": "Unaffected (5 Nov 2026)", "value": 1100}]
+    s = {"archetype": "football_field", "title": "The guide sits inside every method's range", "chart": c,
+         "takeaway": {"text": "Inside every range"}, "bullets": ["DCF is widest"], "source": SRC}
+    R.render([s], str(out), fix_labels=False)
+    labels = [sh.text_frame.text for sh in Presentation(str(out)).slides[0].shapes
+              if sh.name.startswith("ov_MarkerLabel")]
+    assert "Guide $1.1B to $1.3B" in labels and "Unaffected (5 Nov 2026): $1,100M" in labels

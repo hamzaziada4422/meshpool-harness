@@ -187,7 +187,7 @@ def test_a_waiting_call_says_so_and_the_snapshot_shows_it(env, monkeypatch):
     assert KEY not in json.dumps(snap)
     assert {"type": "gate", "state": "waiting", "inflight": 1, "limit": 1} in events
     assert [e["text"] for e in events if e["type"] == "status"] == [
-        "Waiting: other meshpool chats are using the model right now (1 of 1)."]
+        GW.wait_line(1, 1)]
     h.release(True, first)
     t.join(5)
     gate_events = [e for e in events if e["type"] == "gate"]
@@ -203,7 +203,7 @@ def test_a_long_wait_without_a_listener_writes_one_line_to_stderr(env, monkeypat
     threading.Timer(2.6, lambda: h.release(True, first)).start()
     second = h.acquire(lambda: None)
     h.release(True, second)
-    assert capsys.readouterr().err.count("Waiting: other meshpool chats are using the model right now (1 of 1).") == 1
+    assert capsys.readouterr().err.count(GW.wait_line(1, 1)) == 1
 
 
 # ---------- M28-02: engine and helper calls go through the gate ---------------------------------------------------

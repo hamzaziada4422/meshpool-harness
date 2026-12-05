@@ -2,6 +2,7 @@
 font metrics. Nothing here calls a model."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
 import os
@@ -9,11 +10,13 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from functools import lru_cache
 from pathlib import Path
 
 import yaml
+from meshpool_harness.core.swallowed import swallowed
 
 HERE = Path(__file__).resolve().parent
 EMU_PER_IN = 914400
@@ -29,9 +32,27 @@ def _merge(base, over):
     return copy.deepcopy(over)
 
 
+_RULES_CACHE: dict = {}
+RULES_PARSES = [0]                  # how many times rules.yaml was parsed in this process (the tests count it)
+
+
+def _base_rules() -> dict:
+    """rules.yaml parsed once per process and again only when the file changes. Every check, measure and density step
+    asked for it, and parsing it takes about 60 ms, so one check parsed it a dozen times."""
+    f = HERE / "rules.yaml"
+    st = f.stat()
+    key = (st.st_mtime_ns, st.st_size)
+    if _RULES_CACHE.get("key") != key:
+        _RULES_CACHE["rules"] = yaml.safe_load(f.read_text())
+        _RULES_CACHE["key"] = key
+        RULES_PARSES[0] += 1
+    return _RULES_CACHE["rules"]
+
+
 def load_rules(override: str | dict | None = None) -> dict:
-    """rules.yaml, deep-merged with an optional client override (path or dict)."""
-    rules = yaml.safe_load((HERE / "rules.yaml").read_text())
+    """rules.yaml, deep-merged with an optional client override (path or dict). A fresh copy every time: callers
+    change what they get."""
+    rules = copy.deepcopy(_base_rules())
     if override:
         over = yaml.safe_load(Path(override).read_text()) if isinstance(override, (str, Path)) else override
         rules = _merge(rules, over or {})
@@ -88,6 +109,81 @@ def find_soffice() -> str | None:
 
 FONT_SUBSTITUTES = {"Segoe UI": "Selawik", "Segoe UI Semibold": "Selawik"}
 
+# Measuring and drawing use one face on every computer: Selawik, which has Segoe UI's metrics. A deck then fits (or
+# does not) the same way on Windows, macOS and Linux. LibreOffice on Windows does not pick up the profile's own fonts
+# folder (told to draw Segoe UI with Selawik it found no Selawik and fell back to DejaVu Sans, a much wider face), so the
+# app installs the bundled Selawik for the Windows session first (AddFontResourceExW, no admin rights needed; removed
+# again at exit), and LibreOffice, a separate process, finds it by name. Only when that fails does Windows use its own
+# Segoe UI for both measuring and drawing, so the two still agree.
+# family -> files for (regular, bold, italic, bold italic)
+WINDOWS_FACES = {"segoe ui": ("segoeui.ttf", "segoeuib.ttf", "segoeuii.ttf", "segoeuiz.ttf"),
+                 "segoe ui semibold": ("seguisb.ttf", "seguisb.ttf", "seguisbi.ttf", "seguisbi.ttf")}
+
+_SELAWIK_SESSION: list = []      # the Selawik files installed for this Windows session (empty: none, or not Windows)
+_SELAWIK_TRIED: list = []
+
+
+def _remove_session_fonts() -> None:
+    try:
+        import ctypes
+        for f in _SELAWIK_SESSION:
+            ctypes.windll.gdi32.RemoveFontResourceExW(f, 0, 0)
+    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
+        pass
+    _SELAWIK_SESSION.clear()
+
+
+def _install_selawik_for_session() -> bool:
+    """Install the bundled Selawik for this Windows session so a LibreOffice started afterwards finds it. True when
+    installed; False when not Windows or Windows refused (the caller then falls back to Segoe UI itself)."""
+    if _SELAWIK_TRIED:
+        return bool(_SELAWIK_SESSION)
+    _SELAWIK_TRIED.append(True)
+    try:
+        import ctypes
+        add = ctypes.windll.gdi32.AddFontResourceExW
+        add.argtypes = [ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+        for f in sorted((Path(__file__).resolve().parent / "fonts").glob("Selawik-*.ttf")):
+            if add(str(f), 0, None) > 0:
+                _SELAWIK_SESSION.append(str(f))
+    except Exception:  # noqa: BLE001 - no Windows API here: nothing installed
+        _SELAWIK_SESSION.clear()
+    if _SELAWIK_SESSION:
+        import atexit
+        atexit.register(_remove_session_fonts)
+    return bool(_SELAWIK_SESSION)
+
+
+def _windows_font_dirs() -> list:
+    dirs = [Path(os.environ.get("WINDIR") or os.environ.get("SystemRoot") or "C:\\Windows") / "Fonts"]
+    if os.environ.get("LOCALAPPDATA"):
+        dirs.append(Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "Windows" / "Fonts")   # fonts installed per user
+    return dirs
+
+
+def _on_windows() -> bool:
+    return os.name == "nt"
+
+
+def windows_font_file(family: str, bold: bool = False, italic: bool = False) -> str | None:
+    """The file of a font Windows itself carries (Segoe UI, Segoe UI Semibold), or None: not Windows, not installed, or
+    the bundled Selawik is in use (the normal case, so measuring matches the other computers)."""
+    if not _on_windows() or _install_selawik_for_session():
+        return None
+    files = WINDOWS_FACES.get((family or "").lower())
+    if not files:
+        return None
+    for d in _windows_font_dirs():
+        p = d / files[(1 if bold else 0) + (2 if italic else 0)]
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def font_substitutes() -> dict:
+    """FONT_SUBSTITUTES, less the faces drawn as themselves (Segoe UI on Windows when Selawik could not be installed)."""
+    return {a: b for a, b in FONT_SUBSTITUTES.items() if not windows_font_file(a)}
+
 
 def _profile_fonts(profile: Path) -> None:
     """The throwaway profile carries the bundled fonts and a substitution table, so LibreOffice draws Segoe UI with
@@ -105,7 +201,7 @@ def _profile_fonts(profile: Path) -> None:
             f'<prop oor:name="OnScreenOnly" oor:op="fuse"><value>false</value></prop>'
             f'<prop oor:name="ReplaceFont" oor:op="fuse"><value>{a}</value></prop>'
             f'<prop oor:name="SubstituteFont" oor:op="fuse"><value>{b}</value></prop></node></item>'
-            for i, (a, b) in enumerate(FONT_SUBSTITUTES.items()))
+            for i, (a, b) in enumerate(font_substitutes().items()))
         (profile / "user" / "registrymodifications.xcu").write_text(
             '<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" '
             'xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
@@ -147,7 +243,7 @@ def kill_all_soffice() -> None:
         from meshpool_harness import lo_run, lo_session
         lo_run.kill_live()
         lo_session.kill_all()
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
         pass
 
 
@@ -167,7 +263,7 @@ def _run_tree(cmd: list, timeout: int):
         _kill_tree(pr)
         try:
             pr.communicate(timeout=5)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         raise
     finally:
@@ -205,6 +301,23 @@ def convert_key(src: str, to: str, exe: str, kind: str) -> str | None:
     return hashlib.sha256(sig.encode("utf-8")).hexdigest()[:40]
 
 
+def replace_file(tmp, out, same: bool = True) -> None:
+    """os.replace(tmp, out) for a file several builds may write at once. Windows refuses ("access denied") while
+    another build is replacing or reading the same file. same=True (a cache keyed by its content): the bytes are the
+    same either way, so once the other copy is in place, take that. same=False (a file the user gets): keep trying,
+    and raise if it stays locked, so an older copy is never passed off as the new one."""
+    for i in range(6):
+        try:
+            os.replace(tmp, out)
+            return
+        except PermissionError:
+            if same and i >= 1 and Path(out).exists():
+                Path(tmp).unlink(missing_ok=True)
+                return
+            time.sleep(0.05 * (i + 1))
+    os.replace(tmp, out)
+
+
 def convert_cached(key: str | None, dest: Path) -> bool:
     """Copy a kept conversion to dest. False when there is none (or it is older than CONVERT_TTL_S)."""
     if not key:
@@ -216,7 +329,7 @@ def convert_cached(key: str | None, dest: Path) -> bool:
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + f".{os.getpid()}.part")
         shutil.copyfile(f, tmp)
-        os.replace(tmp, dest)
+        replace_file(tmp, dest, same=False)
     except OSError:
         return False
     return True
@@ -231,13 +344,68 @@ def convert_keep(key: str | None, made: Path) -> None:
         d.mkdir(parents=True, exist_ok=True)
         tmp = d / f"{key}.{os.getpid()}.part"
         shutil.copyfile(made, tmp)
-        os.replace(tmp, d / key)
+        replace_file(tmp, d / key)
         kept = sorted((f for f in d.iterdir() if not f.name.endswith(".part")), key=lambda f: f.stat().st_mtime)
         old = time.time() - CONVERT_TTL_S
         for f in kept[:-CONVERT_KEEP] + [f for f in kept[-CONVERT_KEEP:] if f.stat().st_mtime < old]:
             f.unlink(missing_ok=True)                    # past the limit, or expired: nothing stays longer than needed
     except OSError:
         pass
+
+
+class _ProfileSlots:
+    """Throwaway LibreOffice profiles owned by this process, handed out one run at a time and kept for the next run.
+    A run that fails or times out gives its profile up (it is deleted), so a half-written one is never reused. Two runs
+    at once get two profiles (LibreOffice locks a profile), at most MAX kept; more runs than that use a new one each."""
+    MAX = 3
+
+    def __init__(self):
+        self._free: list[str] = []
+        self._lock = threading.Lock()
+        self._made = 0
+        self._root: str | None = None
+
+    def _dir(self) -> str:
+        if self._root is None:
+            self._root = tempfile.mkdtemp(prefix="meshpool-lo-slots-")
+            _atexit.register(shutil.rmtree, self._root, True)
+        return self._root
+
+    @contextlib.contextmanager
+    def __call__(self):
+        with self._lock:
+            prof = self._free.pop() if self._free else None
+            if prof is None and self._made < self.MAX:
+                self._made += 1
+                prof = os.path.join(self._dir(), f"slot-{self._made}-{self._made_total()}")
+        if prof is None:                                   # every slot is busy: a one-off profile, as before
+            with tempfile.TemporaryDirectory() as one:
+                _profile_fonts(Path(one))
+                yield one
+            return
+        if not Path(prof).exists():
+            _profile_fonts(Path(prof))
+        try:
+            yield prof
+        except BaseException:                              # a run that raised (timeout...) may have left it half written
+            self.discard(prof)
+            raise
+        finally:
+            with self._lock:
+                if Path(prof).exists():
+                    self._free.append(prof)
+                else:
+                    self._made -= 1
+
+    def _made_total(self) -> int:
+        self._n = getattr(self, "_n", 0) + 1
+        return self._n
+
+    def discard(self, prof) -> None:
+        shutil.rmtree(prof, ignore_errors=True)
+
+
+profile_slot = _ProfileSlots()
 
 
 def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path:
@@ -260,13 +428,17 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
         convert_keep(key, made)
         return made
     t0 = time.time()
-    with tempfile.TemporaryDirectory() as profile:
-        _profile_fonts(Path(profile))
+    # A profile that is made once and reused (profile_slot) instead of a new one per run: a new profile means copying
+    # the bundled fonts and letting LibreOffice build its settings and font list again, hundreds of new files that
+    # antivirus scans on a business laptop, for every one of the dozens of checks a deck goes through.
+    with profile_slot() as profile:
         # the clean environment (no PYTHONHOME of the app's own Python), its own process group, a slow first start
         # tried once more (lo_run.run_soffice)
         from meshpool_harness import lo_run
-        r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless",
-                                "--norestore", "--convert-to", to, "--outdir", str(out_dir), str(src)], timeout)
+        r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--norestore",
+                                "--nologo", "--nodefault", "--convert-to", to, "--outdir", str(out_dir), str(src)], timeout)
+        if r.returncode != 0 and not out.exists():
+            profile_slot.discard(profile)                  # a run that failed may have left its profile half written
     if not out.exists():
         raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: "
                            f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")
@@ -290,6 +462,9 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
     # ...and a face LibreOffice is told to draw with a bundled one (FONT_SUBSTITUTES: Segoe UI as Selawik) is measured
     # as that face whatever map the caller passed: measure_pptx's rules map has no Segoe UI, so since the substitute
     # rule below it was measured as whatever fc-match names (Inter on one machine), and fitted text "overflowed"
+    real = windows_font_file(family, bold, italic)       # Windows only when Selawik could not be installed for LibreOffice
+    if real:
+        return real, True
     for name in (family, mapping.get(family), FONT_SUBSTITUTES.get(family)):
         own = BUNDLED.get((name or "").lower())
         if own and not italic:
@@ -300,7 +475,7 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
     # Liberation for Arial and Times New Roman, Caladea for Cambria). fc-match is not on macOS or Windows and the
     # /usr/share fallback below is a Debian path, so there every deck in those faces was measured at a guessed width.
     for name, exact in ((family, True), (mapping.get(family), False)):
-        own = _bundled_office_font(name, style) if name else None
+        own = (_windows_office_face(name, bold, italic) or _bundled_office_font(name, style)) if name else None
         if own:
             return own, exact
     subst = None
@@ -319,7 +494,7 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
                     return path, exact
                 if path and name == family and Path(path).is_file() and not _is_variable(path):
                     subst = path              # the face this computer (and LibreOffice on it) sets in its place
-            except Exception:
+            except Exception:  # noqa: S110 - best-effort, safe to skip
                 pass
     if subst:                                 # Georgia without Georgia or Gelasio: measured as the substitute that is
         return subst, False                   # drawn (DejaVu Serif), not as narrow Carlito: titles overran (P1)
@@ -331,22 +506,54 @@ def font_file(family: str, bold: bool = False, italic: bool = False, metric_map:
 
 # Where the LibreOffice in the app keeps its fonts (packaging/lo_prune.py keeps Liberation, Carlito, Caladea, DejaVu
 # and Noto): share/fonts/truetype on Windows and Linux, inside the app bundle on macOS.
-OFFICE_FONT_DIRS = ("share/fonts/truetype", "LibreOffice.app/Contents/Resources/fonts/truetype")
+OFFICE_FONT_DIRS = ("share/fonts/truetype", "LibreOffice.app/Contents/Resources/fonts/truetype", "Resources/fonts/truetype")
+
+# The Office faces Windows itself carries, which LibreOffice on Windows draws with (regular, bold, italic, bold italic).
+WINDOWS_OFFICE_FACES = {"calibri": ("calibri.ttf", "calibrib.ttf", "calibrii.ttf", "calibriz.ttf"),
+                        "arial": ("arial.ttf", "arialbd.ttf", "ariali.ttf", "arialbi.ttf"),
+                        "times new roman": ("times.ttf", "timesbd.ttf", "timesi.ttf", "timesbi.ttf"),
+                        "georgia": ("georgia.ttf", "georgiab.ttf", "georgiai.ttf", "georgiaz.ttf"),
+                        "cambria": ("cambria.ttc", "cambriab.ttf", "cambriai.ttf", "cambriaz.ttf")}
+
+
+def _windows_office_face(name: str, bold: bool, italic: bool) -> str | None:
+    """On Windows, the system file of an Office face (Calibri, Arial...), or None. LibreOffice draws with these there,
+    and without them a deck in Calibri on Windows had no file at all: its titles were measured at a guessed width."""
+    if not _on_windows():
+        return None
+    files = WINDOWS_OFFICE_FACES.get((name or "").lower())
+    if not files:
+        return None
+    for d in _windows_font_dirs():
+        p = d / files[(1 if bold else 0) + (2 if italic else 0)]
+        if p.is_file():
+            return str(p)
+    return None
+
+
+def _office_roots() -> list:
+    """The app's LibreOffice, then the one in use (MH_SOFFICE or a system install): <root>/program/soffice."""
+    roots = []
+    try:
+        from meshpool_harness import office_runtime
+        roots.append(office_runtime.bundled_dir())
+        exe = office_runtime.find_soffice()
+        if exe:
+            roots.append(Path(exe).resolve().parent.parent)
+    except Exception:  # noqa: BLE001
+        pass
+    return roots
 
 
 def _bundled_office_font(name: str, style: str) -> str | None:
     """<the app's LibreOffice>/.../fonts/truetype/<Name without spaces>-<Style>.ttf ("Liberation Sans", "Bold" ->
     LiberationSans-Bold.ttf), or None when the app carries no such file (a source checkout carries none)."""
-    try:
-        from meshpool_harness import office_runtime
-        base = office_runtime.bundled_dir()
-    except Exception:  # noqa: BLE001
-        return None
     fname = f"{name.replace(' ', '')}-{style or 'Regular'}.ttf"
-    for d in OFFICE_FONT_DIRS:
-        p = base / d / fname
-        if p.is_file():
-            return str(p)
+    for base in _office_roots():
+        for d in OFFICE_FONT_DIRS:
+            p = base / d / fname
+            if p.is_file():
+                return str(p)
     return None
 
 
@@ -368,8 +575,8 @@ def _pil_font(path: str, size_pt: float):
     if inst:
         try:
             f.set_variation_by_name(inst)
-        except Exception:
-            pass
+        except Exception as _swx:
+            swallowed(_swx, "forge.common._pil_font")
     return f
 
 
@@ -393,7 +600,11 @@ def _arabic_font(bold: bool, size_pt: float):
         return ImageFont.truetype(ARABIC_FONT[bold], max(1, int(round(size_pt * 10))))
 
 
+@lru_cache(maxsize=262144)
 def text_width_in(text: str, size_pt: float, path: str | None) -> float:
+    """Width in inches of one line of text. The answer depends only on the text, the size and the font file path
+    (the file itself is chosen by the caller, so a different font file on another computer is a different key), so
+    it is remembered: the check and the renderer ask for the same few thousand strings again and again."""
     if text and ARABIC.search(text):                 # Arabic is measured shaped (joined letters), right to left, with
         bold = bool(path) and "bold" in path.lower()  # the bundled Noto Sans Arabic: Latin fonts have no Arabic glyphs
         f = _arabic_font(bold, size_pt)
@@ -406,6 +617,7 @@ def text_width_in(text: str, size_pt: float, path: str | None) -> float:
     return _pil_font(path, size_pt).getlength(text) / 10 / 72
 
 
+@lru_cache(maxsize=65536)
 def wrap_lines(text: str, width_in: float, size_pt: float, path: str | None, safety: float = 0.95) -> int:
     usable = max(width_in * safety, 0.05)
     n = 0

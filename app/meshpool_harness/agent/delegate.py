@@ -448,6 +448,9 @@ class Delegation:
             final_only = False
             reports_to_agent = True      # its answer goes to the parent model (often JSON), not to the user
 
+            def _net_off(self):          # the chat's internet switch, however deep this sub-agent is
+                return top._net_off()
+
             def _tool_names(self):
                 return names + (["delegate_task"] if nested else [])
 

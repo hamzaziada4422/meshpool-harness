@@ -468,7 +468,7 @@ def test_pa_core_02_bash_start_runs_inside_the_sandbox_wrapper(tmp_path, monkeyp
         pytest.skip("no bash here")
     seen = []
 
-    def wrap(argv, root, platform=None, which=None, cwd=None, mode=None):
+    def wrap(argv, root, platform=None, which=None, cwd=None, mode=None, no_net=False):
         seen.append((list(argv), Path(root), mode))
         return ["/usr/bin/env", "MH_WRAPPED=yes"] + list(argv)      # a stand-in sandbox that marks what it ran
     monkeypatch.setattr(SB, "wrap", wrap)

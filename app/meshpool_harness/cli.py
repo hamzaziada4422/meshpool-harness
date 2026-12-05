@@ -336,6 +336,30 @@ def _stdin_has_data(explicit: bool) -> bool:
         return False
 
 
+def _stdin_is_console() -> bool:
+    """Windows: True when stdin is a real console. Python says isatty() is True for NUL too (what a script gets from
+    stdin=DEVNULL), and a prompt then reads end-of-file forever instead of saying a terminal is needed."""
+    try:
+        import ctypes
+        import msvcrt
+        mode = ctypes.c_uint32()
+        return bool(ctypes.windll.kernel32.GetConsoleMode(ctypes.c_void_p(msvcrt.get_osfhandle(sys.stdin.fileno())),
+                                                          ctypes.byref(mode)))
+    except Exception:  # noqa: BLE001
+        return True                              # cannot tell: leave stdin as it is
+
+
+def _nul_is_not_a_terminal() -> None:
+    if os.name != "nt" or sys.stdin is None:
+        return
+    try:
+        if sys.stdin.isatty() and not _stdin_is_console():
+            import io
+            sys.stdin = io.TextIOWrapper(io.BytesIO(b""), encoding="utf-8")   # end-of-file, not a tty, has .buffer
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _no_console() -> bool:
     """Windows: this process has no console (the app, or the app restarted after an update)."""
     try:
@@ -451,6 +475,9 @@ def main(argv=None):
     traceback (F-10); MH_DEBUG=1 keeps the traceback. Ctrl+C and sys.exit pass through."""
     from meshpool_harness.core import http as _mhttp
     _mhttp.use_system_trust()                   # first: the system's certificates (a company proxy's) for all HTTPS
+    if os.name == "nt":
+        from meshpool_harness import winproxy
+        winproxy.apply()                        # the company proxy Windows finds by script or discovery (Windows only)
     from meshpool_harness.core.tools import exit_cleanly_on_sigterm
     exit_cleanly_on_sigterm()                   # the console script enters here, not through __main__
     try:
@@ -506,8 +533,9 @@ def _main(argv=None):
     if argv[:1] == ["app"]:              # the desktop app (Meshpool.app / Meshpool.exe)
         from meshpool_harness.ui.desktop import run as run_app
         return run_app()
+    _nul_is_not_a_terminal()
     from meshpool_harness.agent import tui_render as _R
-    _R.prepare_streams()             # OSS-30: a cp1252 console or a redirected stdout must not crash on glyphs
+    _R.prepare_streams()            # OSS-30: a cp1252 console or a redirected stdout must not crash on glyphs
     _config.ensure_home()
     _config.load_into_env()          # before any engine import: engines read MH_* at import time
     try:

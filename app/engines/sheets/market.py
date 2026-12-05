@@ -26,6 +26,8 @@ TENORS = {"1M": "BC_1MONTH", "3M": "BC_3MONTH", "1Y": "BC_1YEAR", "2Y": "BC_2YEA
 
 
 def _get(url: str, timeout: float = 30) -> str:
+    from meshpool_harness import offline as _OFF
+    _OFF.require()                                   # the internet is off: nothing is sent
     req = urllib.request.Request(url, headers={"User-Agent": "Meshpool research hello@meshpool.ai"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")

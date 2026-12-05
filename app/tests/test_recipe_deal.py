@@ -281,7 +281,9 @@ def test_an_entry_set_at_the_peer_median_moves_with_the_comps(tmp_path, monkeypa
     res = R.build_from(spec, tmp_path)
     v = recalc_values(res["path"])
     names = {v["Inputs"].cell(row=r, column=1).value: v["Inputs"].cell(row=r, column=2).value for r in range(4, 60)}
-    med = next(v["Comps"].cell(row=r, column=11).value for r in range(1, 30)
+    hdr = next(r for r in range(1, 10) if v["Comps"].cell(row=r, column=1).value == "Company")
+    col = next(c for c in range(1, 30) if str(v["Comps"].cell(row=hdr, column=c).value).startswith("EV / EBITDA"))
+    med = next(v["Comps"].cell(row=r, column=col).value for r in range(1, 30)
                if v["Comps"].cell(row=r, column=1).value == "Median")
     assert names["Entry multiple, EV / LTM EBITDA (x)"] == pytest.approx(med)
 

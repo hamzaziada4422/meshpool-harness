@@ -107,7 +107,7 @@ def app(tmp_path_factory):
     try:
         _wait(f"http://127.0.0.1:{mport}/v1/models")
         # the terminal first, in ~/work, as the person did
-        cli = subprocess.run([sys.executable, "-m", "meshpool_harness", "-p", "say hello"], cwd=str(work), env=env,
+        cli = subprocess.run([sys.executable, "-m", "meshpool_harness", "-p", "say hello", "--permission-mode", "auto"], cwd=str(work), env=env,
                              capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
         assert cli.returncode == 0, cli.stdout[-800:] + cli.stderr[-800:]
         log = open(tmp / "ui.log", "w")

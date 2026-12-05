@@ -160,6 +160,15 @@ def unavailable_notice(platform: str | None = None, which=None, os_release: str 
     return why + _ASKS + fix
 
 
+PLAIN_NOTICE = "meshpool will ask before it runs steps on your computer."
+
+
+def unavailable_parts(platform: str | None = None, which=None, os_release: str | None = None) -> tuple:
+    """(what the chat shows, the technical detail behind a "Details" toggle): the plain sentence a non-technical person
+    reads, and the full notice (why, and the install command where there is one) for support."""
+    return PLAIN_NOTICE, unavailable_notice(platform, which, os_release)
+
+
 _GIT_DIRS: dict = {}                 # root -> (what the answer depends on, the answer): one git process per folder
 
 
@@ -249,7 +258,8 @@ def _data_folder() -> str | None:
 
 
 def _under(p: str, base: str) -> bool:
-    """p is base or inside it."""
+    """p is base or inside it (Windows paths are not case sensitive: C:\\Users and c:\\users are one folder)."""
+    p, base = os.path.normcase(p), os.path.normcase(base)
     return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
 
 
@@ -439,16 +449,17 @@ def _command_profile(parent: str) -> str:
 
 
 def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=None, mode: str | None = None,
-         offline: bool = False, force: bool = False) -> list[str]:
+         offline: bool = False, force: bool = False, no_net: bool = False) -> list[str]:
     """argv, wrapped so it can only write where it should. Unchanged when the sandbox is off or unavailable (with a
     notice, once, when it was wanted). offline: no network for this command (one that ran without a question).
     force: sandboxed whenever this computer can, whatever MH_SANDBOX says (code meshpool runs on its own, such as a
-    saved tool's tests, never needs the user's own commands to be unsandboxed)."""
+    saved tool's tests, never needs the user's own commands to be unsandboxed). no_net: the chat has the internet
+    off (offline.py): no network for this command, with the writable places left as they are."""
     if not force and not requested(mode):
-        return argv
+        return (net_cut(argv, platform, which) or argv) if no_net else argv   # Full access: no network all the same
     plat = platform or sys.platform
     root = Path(root).resolve()
-    net = network_allowed() and not offline
+    net = network_allowed() and not offline and not no_net
     bw = bwrap_program(which) if plat.startswith("linux") else ""
     if bw:
         out = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--die-with-parent", "--unshare-pid"]
@@ -523,4 +534,55 @@ def wrap(argv: list[str], root, platform: str | None = None, which=None, cwd=Non
                     f"UserInstallation={Path(_command_profile(prof)).as_uri()}"] + argv
         return ["sandbox-exec", "-p", profile] + argv
     _say("unavailable", unavailable_notice(plat))
-    return argv
+    return (net_cut(argv, plat, which) or argv) if no_net else argv
+
+
+_CUTS: dict = {}                     # a prefix that takes the network away -> it starts on this computer
+
+
+def _cut_starts(prefix: list[str]) -> bool:
+    key = tuple(prefix)
+    if key not in _CUTS:
+        try:
+            r = subprocess.run(prefix + ["true"], capture_output=True, timeout=15, stdin=subprocess.DEVNULL)
+            _CUTS[key] = r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _CUTS[key] = False
+    return _CUTS[key]
+
+
+def _cut_prefix(platform: str | None = None, which=None) -> list[str] | None:
+    """The command that runs another with no network and nothing else changed (files stay as writable as they
+    were), or None when this computer has none. Linux: bubblewrap with the whole system bound as it is and its own
+    empty network, else `unshare --net` (in a user namespace unless meshpool runs as root). macOS: sandbox-exec
+    with a profile that only denies the network. Windows has no way to do this without administrator rights."""
+    plat = platform or sys.platform
+    w = which or shutil.which
+    if plat.startswith("linux"):
+        cands = []
+        bw = bwrap_program(which)
+        if bw:
+            cands.append([bw, "--dev-bind", "/", "/", "--unshare-net", "--die-with-parent", "--"])
+        if w("unshare"):
+            if hasattr(os, "geteuid") and os.geteuid() == 0:
+                cands.append(["unshare", "--net", "--"])
+            cands.append(["unshare", "--user", "--map-current-user", "--net", "--"])
+            cands.append(["unshare", "--user", "--map-root-user", "--net", "--"])
+        for c in cands:
+            if which is not None or _cut_starts(c):     # a `which` from a test is taken at its word
+                return c
+        return None
+    if plat == "darwin" and w("sandbox-exec"):
+        return ["sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]
+    return None
+
+
+def net_cut(argv: list[str], platform: str | None = None, which=None) -> list[str] | None:
+    """argv with no network (the internet is off for the chat) and nothing else changed, or None when this computer
+    cannot take a command off the network (then offline.screen and offline.deny_env do what they can)."""
+    pre = _cut_prefix(platform, which)
+    return pre + list(argv) if pre else None
+
+
+def can_cut_net(platform: str | None = None) -> bool:
+    return _cut_prefix(platform) is not None

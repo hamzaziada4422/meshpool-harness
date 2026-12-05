@@ -84,14 +84,15 @@ PLAIN = ("Write plainly, like a senior colleague, not a chatbot: the answer firs
 
 # Chat mode (not the Code tab): the person is not a developer. Round 3 replies said "add min-height: 44px; to the input
 # rule", "my tools stopped working", "cached values", and asked Maya to "put your shop address in SHOP_EMAIL near the
-# bottom of index.html". One short paragraph, sent once with the chat's first message.
-CHAT_MODE = ("This is a chat with someone who is not a developer. Tell them outcomes and decisions in plain words: "
-             "what you made, what it shows, what they may want to decide. Leave out implementation detail (code, CSS "
-             "rules, pixel sizes, file internals, tool or setting names, how your tools work) unless they ask for "
-             "it. When something needs a change in a file, a setting or a service, offer to do it yourself and ask "
-             "only for what you need (\"Tell me your email and I'll connect the form\"); never ask them to edit code "
-             "or files. A chart or graph they ask for is a picture: save it as a PNG in their folder, so it shows in "
-             "the chat, and never draw it in text with characters.")
+# bottom of index.html". qa1-007: the model repeated "let me set the flag" and "the bundled viewer is missing" from a
+# tool message. One short paragraph, sent once with the chat's first message.
+CHAT_MODE = ("This is a chat with someone who is not a developer. Tell them outcomes and decisions in plain words, "
+             "not code, CSS, settings, environment variables, ports or program names (LibreOffice), even when a tool "
+             "message names them, unless they ask. When a file, setting or service needs a change, offer to do it and "
+             "ask only for what you need (\"Tell me your email and I'll connect the form\"); never ask them to edit "
+             "code or files. A chart or graph is a PNG saved in their folder; never draw it in text. A deck or workbook "
+             "that is ready gets two to four short sentences, no headings or paths: what you made, what you checked, what "
+             "they must decide. Revise a deck in its same file unless they ask for a copy.")
 # Chat mode with the office tools (Maya, round 4: an .xlsx was read with "cat; cp; unzip", which asked for approval).
 CHAT_MODE_OFFICE = ("Read a Word, Excel, PowerPoint or PDF file with read_document. It needs no approval. Do not "
                     "unzip it or open it with a script to read it. Change a Word, Excel or PowerPoint file they "

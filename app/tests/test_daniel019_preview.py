@@ -22,16 +22,14 @@ def test_an_open_slide_preview_takes_the_new_page_count_when_the_turn_changes_th
              "mtime": pages["n"]}))
     page.route(re.compile(r"^https?://[^/]+/api/preview\?"), meta)
     _fake_chat(page, view={"workdir": work})
-    page.evaluate("w => openPreview(w, 'deck.pptx')", work)
-    page.wait_for_function("() => PVX.open && PVX.m && PVX.m.pages === 6")
-    page.evaluate("() => pvGo(1)")
-    assert page.inner_text("#pvCount") == "2 / 6"
+    page.evaluate("w => openPreview(w, 'deck.pptx')", work)       # a deck opens in the scrolling deck viewer
+    page.wait_for_function("() => PVX.open && PVX.m && PVX.m.pages === 6 && document.querySelectorAll('.dv-s').length === 6")
     pages["n"] = 7                                             # the turn added a slide
     page.evaluate("""() => applyEv({type: "checkpoint", i: 9, turns: [{n: 1, changed: [{path: "deck.pptx",
         status: "modified"}]}]})""")
-    page.wait_for_function("() => document.querySelector('#pvCount').textContent === '2 / 7'", timeout=8000)
-    assert page.evaluate("document.querySelectorAll('#pvThumbs .pv-th').length") == 7
+    page.wait_for_function("() => document.querySelectorAll('.dv-s').length === 7", timeout=8000)
+    assert page.evaluate("document.querySelector('.dv-s[data-i=\"6\"]').getAttribute('aria-label')") == "Slide 7 of 7"
     page.evaluate("""() => applyEv({type: "checkpoint", i: 10, turns: [{n: 2, changed: [{path: "other.pptx",
-        status: "modified"}]}]})""")                          # another file: the preview is left as it is
-    assert page.inner_text("#pvCount") == "2 / 7"
+        status: "modified"}]}]})""")                          # another file: the viewer is left as it is
+    assert page.evaluate("document.querySelectorAll('.dv-s').length") == 7
     assert page.errors == [], page.errors

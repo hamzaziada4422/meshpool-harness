@@ -17,6 +17,9 @@ cite a figure appearing neither on the slide text (from the JSON) nor in the mod
 from __future__ import annotations
 
 import base64
+import collections
+import hashlib
+import io
 import json
 import os
 import re
@@ -33,7 +36,7 @@ SEVERITIES = ("high", "medium", "low")
 SCOPES = ("content", "layout")
 CATEGORIES = ("story", "visual", "layout", "typography", "data", "finish")
 DROP_KEYS = {"prov", "title_prov", "node", "id", "notes", "icon", "tags", "fixed"}
-NON_CONTENT = {"cover", "section_divider", "appendix_divider", "end"}
+NON_CONTENT = {"cover", "section_divider", "appendix_divider", "end", "toc", "contents", "agenda"}
 
 OUTPUT = """
 ---
@@ -91,6 +94,29 @@ def _page_list(pages, n: int) -> list[int]:
     return [int(p) - 1 for p in pages if 0 < int(p) <= n]
 
 
+_PNG_KEEP = 48
+_PNGS = collections.OrderedDict()
+PNG_ENCODES = [0]                   # how many pictures were really encoded in this process (the tests count it)
+
+
+def _png_bytes(img) -> bytes:
+    """The optimized PNG of a picture. Encoding it is the slow part of drawing a slide (about 60 ms each), and in a
+    repair round nine slides of ten look exactly as before, so a picture with the same pixels is not encoded again;
+    the bytes are the same as a fresh encode."""
+    key = hashlib.sha256(img.tobytes() + repr((img.size, img.mode)).encode()).hexdigest()
+    hit = _PNGS.get(key)
+    if hit is not None:
+        _PNGS.move_to_end(key)
+        return hit
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    PNG_ENCODES[0] += 1
+    _PNGS[key] = data = buf.getvalue()
+    while len(_PNGS) > _PNG_KEEP:
+        _PNGS.popitem(last=False)
+    return data
+
+
 def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500, pages=None,
                 pdf_path: str | None = None) -> list[tuple[int, Path]]:
     """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given."""
@@ -106,7 +132,7 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
             page = doc[i]
             scale = width_px / page.get_width()
             p = out / f"slide_{i + 1:02d}.png"
-            page.render(scale=scale).to_pil().convert("RGB").save(p, optimize=True)
+            p.write_bytes(_png_bytes(page.render(scale=scale).to_pil().convert("RGB")))
             res.append((i + 1, p))
         return res
     finally:
@@ -446,6 +472,254 @@ def review_deck(pptx_path: str, slides: list[dict] | None = None, client=None, m
     return {"status": status, "model": max(set(used), key=used.count) if used else None,
             "models": dict(Counter(used)), "slides": out_slides, "not_run": missing, "errors": errors,
             "usage": usage, "seconds": round(time.time() - t0, 1), "calls": len(batches)}
+
+
+# ------------------------------------------------------------------ the layout-only look (V3)
+LAYOUT_MODEL = "deepseek-v4.1-flash"                # the only model the owner allows for this look
+LAYOUT_KINDS = ("overlap", "clipped", "crowded", "misaligned")
+LAYOUT_PROMPT = """You check how slides LOOK, nothing else. You are shown a contact sheet: up to four slides, each tile
+labelled with its slide number in the top-left corner. For each slide say only what you can see is wrong with the
+drawing:
+- overlap: text, a label, a line or a marker drawn on top of other text or a data label, so something is hard to read
+- clipped: text cut off at the edge of a box, a chart or the slide
+- crowded: elements touching or packed so tightly the slide is hard to read
+- misaligned: elements that should line up (columns, rows, labels) but visibly do not
+Do not judge the words, the numbers or the story. A slide that looks clean has no issues. Say where on the slide
+(top left, the chart, the right-hand panel) and quote the words you can read there.
+Return ONLY JSON, no prose: {"slides": [{"slide": <number>, "issues": [{"kind": "overlap"|"clipped"|"crowded"|"misaligned",
+"where": "<where, quoting the words>", "fix": "<one concrete change>"}]}]}. One entry per slide shown."""
+
+
+def contact_sheets(pngs: list, per: int = 4, width: int = 1800) -> list[tuple[list[int], bytes]]:
+    """[(slide numbers, PNG bytes)] with up to `per` slides in a 2 x 2 sheet, each tile labelled with its number."""
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+    out = []
+    for k in range(0, len(pngs), per):
+        grp = pngs[k:k + per]
+        tw = width // 2
+        tiles = []
+        for n, p in grp:
+            im = Image.open(p).convert("RGB")
+            im = im.resize((tw, int(im.height * tw / im.width)))
+            d = ImageDraw.Draw(im)
+            d.rectangle([0, 0, 64, 34], fill=(255, 255, 0))
+            d.text((8, 8), f"#{n}", fill=(0, 0, 0))
+            tiles.append(im)
+        th = max(t.height for t in tiles)
+        sheet = Image.new("RGB", (width, th * ((len(tiles) + 1) // 2)), "white")
+        for i, t in enumerate(tiles):
+            sheet.paste(t, ((i % 2) * tw, (i // 2) * th))
+        buf = BytesIO()
+        sheet.save(buf, "PNG")
+        out.append(([n for n, _ in grp], buf.getvalue()))
+    return out
+
+
+def layout_review(pptx_path: str, client=None, model: str | None = None, pngs=None, out_dir: str | None = None,
+                  task_id: str = "forge-layout", timeout: float = 180.0, workers: int = 3) -> dict:
+    """One call per contact sheet (four slides). {"status", "model", "slides": {n: [issue, ...]}, "errors"}. The
+    complaints are layout complaints: the build loop keeps them (qa.json, the answer) and never drops them, but a
+    model's look is a hint, not proof, so they are not used to rewrite words. Never raises."""
+    t0 = time.time()
+    model = model or os.environ.get("MH_LAYOUT_MODEL") or LAYOUT_MODEL
+    res = {"status": "not_run", "model": model, "slides": {}, "errors": [], "seconds": 0.0}
+    try:
+        if pngs is None:
+            pngs = render_pngs(pptx_path, out_dir, width_px=1400)
+        if client is None:
+            from meshpool_harness.core.client import LiveClient
+            client = LiveClient("forge_layout")
+        sheets = contact_sheets(pngs)
+    except Exception as e:  # noqa: BLE001
+        res["errors"].append(f"{type(e).__name__}: {str(e)[:160]}")
+        return res
+    lock = threading.Lock()
+
+    def one(item):
+        nums, png = item
+        msgs = [{"role": "system", "content": LAYOUT_PROMPT},
+                {"role": "user", "content": [{"type": "text", "text": f"Slides on this sheet: {', '.join(map(str, nums))}."},
+                                             image_part(png)]}]
+        try:
+            r = _with_timeout(lambda: client.chat(model=model, messages=msgs, max_tokens=2500, temperature=0.0,
+                                                  task_id=task_id, role="verifier"), timeout)
+            txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content")
+            if isinstance(txt, list):
+                txt = "".join(p.get("text", "") for p in txt if isinstance(p, dict))
+            got = parse_reply(txt)
+            if got is None:
+                raise ValueError("unparseable reply")
+            return nums, got
+        except Exception as e:  # noqa: BLE001
+            with lock:
+                res["errors"].append(f"slides {nums[0]}-{nums[-1]}: {type(e).__name__}: {str(e)[:160]}")
+            return nums, None
+
+    with ThreadPoolExecutor(max(1, min(workers, len(sheets) or 1))) as ex:
+        results = list(ex.map(one, sheets))
+    ok = 0
+    for nums, got in results:
+        if got is None:
+            continue
+        ok += 1
+        for e in got:
+            n = _num(e.get("slide"), 0, 10 ** 4, 0)
+            if n not in nums:
+                continue
+            issues = []
+            for it in e.get("issues") or []:
+                if not isinstance(it, dict):
+                    continue
+                kind = str(it.get("kind") or "").lower()
+                where, fix = str(it.get("where") or "").strip(), str(it.get("fix") or "").strip()
+                if kind in LAYOUT_KINDS and where:
+                    issues.append({"kind": kind, "where": where[:200], "fix": fix[:200]})
+            res["slides"][n] = issues[:4]
+    res["status"] = "ok" if ok == len(sheets) else ("partial" if ok else "not_run")
+    res["seconds"] = round(time.time() - t0, 1)
+    return res
+
+
+def layout_notes(lr: dict) -> dict[int, list[str]]:
+    """{slide: ["[look] <kind>: <where> -> <fix>", ...]} from layout_review: kept in qa.json and the answer."""
+    out: dict[int, list[str]] = {}
+    for n, issues in ((lr or {}).get("slides") or {}).items():
+        for it in issues:
+            out.setdefault(int(n), []).append(f"[look] {it['kind']}: {it['where']}" + (f" -> {it['fix']}" if it["fix"] else ""))
+    return out
+
+
+# ------------------------------------------------------------------ the quality bar (engines/forge/refbar.py)
+BAR_SYSTEM = (
+    "You are a managing director at an investment bank or consulting firm holding a junior's slide against the firm's "
+    "bar. You get the SLIDE first, then two or three REFERENCE pages that meet the bar (study material: never copy "
+    "their words or numbers). Judge the slide against them for: a body that fills the page edge to edge, content in "
+    "framed panels with header bands, figures in tiles rather than floating, a real exhibit (annotated chart, matrix, "
+    "process band) instead of bullets under icons, every exhibit paired with its argument (a chart alone with no "
+    "so-what beside it rarely meets the bar), each figure said at most twice, nothing cut off or overlapping, and "
+    "evidence on the page. A slide that only shows two numbers on an empty page is useless. Name the one biggest gap in plain banker words, one sentence, concrete (name the element "
+    "and what it should be). Never invent figures. Return ONLY JSON: {\"score\": <1-10, 7 or more means it meets "
+    "the bar>, \"gap\": \"<one sentence, empty when it meets the bar>\"}")
+
+
+def model_allowed(rules: dict | None = None) -> bool:
+    """Whether rendered pages may go to the configured model for the bar: the same switch as the partner review
+    (MH_REVIEW=0 or rules review.enabled false turns it off; MH_REVIEW=1 turns it on) and MH_REFBAR_MODEL=0."""
+    if os.environ.get("MH_REFBAR_MODEL", "").strip() == "0":
+        return False
+    env = os.environ.get("MH_REVIEW", "").strip()
+    if env == "0":
+        return False
+    if env != "1" and not ((rules or {}).get("review") or {}).get("enabled", True):
+        return False
+    return True
+
+
+def _judge(client, models: list[str], png, refs: list[Path], slide: dict | None, timeout: float,
+           task_id: str) -> dict | None:
+    """One slide against its nearest reference pages: {"score", "gap", "model"} or None when no model answered."""
+    parts: list[dict] = [{"type": "text", "text": f"SLIDE (writer's JSON: {_slide_context(slide, 1200)}):"},
+                         image_part(png), {"type": "text", "text": "REFERENCE pages that meet the bar:"}]
+    parts += [image_part(r) for r in refs]
+    parts.append({"type": "text", "text": "Return the JSON."})
+    msgs = [{"role": "system", "content": BAR_SYSTEM}, {"role": "user", "content": parts}]
+    for m in models:
+        try:
+            r = _with_timeout(lambda: client.chat(model=m, messages=msgs, max_tokens=400, temperature=0.0,
+                                                  task_id=task_id, role="verifier"), timeout)
+            txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content")
+            if isinstance(txt, list):
+                txt = "".join(p.get("text", "") for p in txt if isinstance(p, dict))
+            txt = txt or ""
+            k = txt.find("{")
+            blob = _loads(_balanced(txt, k) or "") if k >= 0 else None
+            if isinstance(blob, dict) and "score" in blob:
+                gap = re.sub(r"\s+", " ", str(blob.get("gap") or "")).strip()
+                if len(gap) > 220:                       # one line for the page: cut at a word, not mid-word
+                    gap = gap[:220].rsplit(" ", 1)[0].rstrip(",;:-\u2014 ") + "..."
+                return {"score": _num(blob.get("score"), 1, 10, 6), "gap": gap, "model": m}
+        except Exception:  # noqa: BLE001 - next model; no answer means the deterministic grade stands alone
+            continue
+    return None
+
+
+def grade_deck(pptx_path: str, slides: list[dict] | None = None, client=None, model: str | None = None,
+               pngs: list[tuple[int, Path]] | None = None, out_dir: str | None = None, rules: dict | None = None,
+               use_model: bool = True, near: int = 3, workers: int = 4, timeout: float = 120.0,
+               task_id: str = "forge-bar") -> dict:
+    """Every rendered slide graded against the quality bar (the user's reference decks, else the built-in bar).
+    Deterministic: the slide's profile (fill, share in containers, visual elements, text density) against the band
+    of the reference pages. With a model that reads images (chain(): none left means nothing is sent) the slide and
+    its `near` nearest reference pages are shown to it for a score and the concrete gap in banker words. A slide below
+    the bar is not ready. Returns {"ready", "source", "refs", "vision", "model", "sent": images, "slides": [{"n", "ok",
+    "score", "profile_score", "model_score", "problems", "fixes", "skipped"}]}; never raises (status "not_run")."""
+    from . import refbar as RB
+    try:
+        bar = RB.active_bar()
+        if not bar["pages"]:
+            return {"status": "not_run", "ready": None, "slides": [], "error": "no reference pages"}
+        if pngs is None:
+            pngs = render_pngs(pptx_path, out_dir)
+        profs = {n: RB.profile_page(p) for n, p in pngs}
+    except Exception as e:  # noqa: BLE001
+        return {"status": "not_run", "ready": None, "slides": [], "error": f"{type(e).__name__}: {str(e)[:160]}"}
+    total = max([n for n, _ in pngs] + [len(slides or [])])
+    models: list[str] = []
+    if use_model and model_allowed(rules):
+        try:
+            models = chain(model)
+        except Exception:  # noqa: BLE001
+            models = []
+    if models and client is None:
+        try:
+            from meshpool_harness.core.client import LiveClient
+            client = LiveClient("forge_bar")
+        except Exception:  # noqa: BLE001
+            models = []
+
+    def skipped(n: int) -> bool:
+        sl = slides[n - 1] if slides and n - 1 < len(slides) else None
+        if sl is not None:
+            return str(sl.get("archetype") or "") in NON_CONTENT
+        return total > 2 and n in (1, total)
+
+    grades = {}
+    for n, png in pngs:
+        if skipped(n):
+            grades[n] = {"n": n, "ok": True, "score": None, "profile_score": None, "model_score": None,
+                         "problems": [], "fixes": [], "skipped": True}
+            continue
+        g = RB.grade_page(profs[n], bar["bar"])
+        grades[n] = {"n": n, "ok": g["ok"], "score": g["score"], "profile_score": g["score"], "model_score": None,
+                     "problems": list(g["problems"]), "fixes": list(g["fixes"]), "skipped": False,
+                     "profile": {k: profs[n][k] for k in RB.METRICS}}
+    sent = 0
+    used: set[str] = set()
+    if models:
+        def one(item):
+            n, png = item
+            refs = [Path(r["png"]) for r in RB.nearest(profs[n], bar["pages"], near)]
+            sl = slides[n - 1] if slides and n - 1 < len(slides) else None
+            return n, len(refs) + 1, _judge(client, models, png, refs, sl, timeout, f"{task_id}-{n}")
+        todo = [(n, p) for n, p in pngs if not grades[n]["skipped"]]
+        with ThreadPoolExecutor(max(1, min(workers, len(todo) or 1))) as ex:
+            for n, k, j in ex.map(one, todo):
+                if not j:
+                    continue
+                sent += k
+                used.add(j["model"])
+                g = grades[n]
+                g["model_score"] = j["score"]
+                if j["score"] < RB.MODEL_OK:
+                    g["ok"] = False
+                    if j["gap"]:
+                        g["problems"].append(j["gap"])
+                    if not g["problems"]:
+                        g["problems"].append("The slide does not match the quality of the reference pages.")
+    out = [grades[n] for n in sorted(grades)]
+    return {"status": "ok", "ready": all(g["ok"] for g in out), "source": bar["source"], "refs": bar["refs"],
+            "vision": bool(models), "model": sorted(used)[0] if used else None, "sent": sent, "slides": out}
 
 
 # ------------------------------------------------------------------ for the build loop

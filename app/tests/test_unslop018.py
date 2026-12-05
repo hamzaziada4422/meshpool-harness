@@ -257,7 +257,7 @@ def test_sizes_are_on_the_scale_and_the_receipt_is_the_signature():
         assert float(v) in (12, 13, 14, 16, 20, 28), v
     assert "15.5px" not in ALL_CSS
     rc = _block(r"\.rcpt010")
-    assert "font:12px/16px var(--mono)" in rc and "font-variant-numeric:tabular-nums" in rc
+    assert "font:var(--fs-xs)/16px var(--mono)" in rc and "font-variant-numeric:tabular-nums" in rc
 
 
 # ================================================================================================ US-07 spacing

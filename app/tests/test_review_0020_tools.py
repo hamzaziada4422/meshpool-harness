@@ -3,6 +3,7 @@ failed on the release candidate (942007e5) and passes with its fix. Fake HTTP on
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 
 import pytest
@@ -87,6 +88,7 @@ def test_what_a_reading_tool_shows_does_not_offer_the_capability_tools(tmp_path)
     assert a._cap_signal(log, "tool", "bash") and a.capability_on
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the command sandbox (bubblewrap) exists on Linux only; Windows runs tool tests unsandboxed")
 def test_save_tool_tests_run_in_the_sandbox_even_with_the_sandbox_setting_off(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_SANDBOX", "off")
     monkeypatch.setattr(SB, "available", lambda *a, **k: True)

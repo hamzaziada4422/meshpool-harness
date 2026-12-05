@@ -224,7 +224,9 @@ def build(fin: Financials, loan: Loan, pol: Policy, path: str, date: str = "") -
         if all(fin.v(y, k) is not None for k in ("total_assets", "total_liabilities", "total_equity")):
             B.add_check(wb, f"Spread {y}: total assets = total liabilities + total equity",
                         f"=Spread!{c}{row['total_assets']}-Spread!{c}{row['total_liabilities']}-"
-                        f"Spread!{c}{row['total_equity']}", tol=0.5)
+                        f"Spread!{c}{row['total_equity']}",
+                        # rounding allowance, but never looser than 0.4% of total assets
+                        tol=round(min(0.5, 0.004 * abs(fin.v(y, "total_assets"))), 6))
     B.add_check(wb, "Capacity is the lower of the DSCR and leverage limits",
                 f"='Capacity'!{n['capacity']}-MIN('Capacity'!{n['cap_dscr']},'Capacity'!{n['cap_lev']})")
     wb.save(path)

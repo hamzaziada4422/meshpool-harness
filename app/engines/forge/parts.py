@@ -39,10 +39,18 @@ LOOKS = {
     "boxed": {"heading": "tab", "card": True, "pad": 0.15, "after": 0.12, "inset": 0.0, "tab": TC.TEXT_2},
     "minimal": {"heading": "plain", "card": False, "pad": 0.0, "after": 0.22, "inset": 0.15, "tab": None},
     "bold": {"heading": "tab", "card": False, "pad": 0.0, "after": 0.14, "inset": 0.0, "tab": TC.ACCENT_1},
+    # the reference look (BCG panels, Beltone sections): a filled brand-dark header band with a white bold label, a
+    # light body under it with a thin border, the panels filling the body area edge to edge
+    "panel": {"heading": "tab", "card": True, "pad": 0.14, "after": 0.1, "inset": 0.0, "tab": TC.TEXT_2,
+              "tab_size": 12, "tab_h": 0.32, "border": TC.ACCENT_5},
 }
+DEFAULT_LOOK = "panel"
+FRAMELESS = ("insights", "impact_flow")   # parts that draw their own box and title: no card, no band
+NOCARD = ("callout",)                      # a callout is its own box; its heading (if any) still sits above it
 
 PART_TYPES = ("chart", "table", "stats", "text", "callout", "process", "timeline", "matrix2x2", "harvey", "quote",
-              "shift", "evidence")
+              "shift", "evidence")        # panels.py adds label_rows, kpi_tiles, chevrons, badge_list, insights,
+                                          # benchmark_cards, impact_flow (registered with the diagrams)
 
 
 # ------------------------------------------------------------------ grid
@@ -200,17 +208,23 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     x, y, w, h = box
     L = LOOKS[look]
     card = None
-    if L["card"] and part.get("type") != "callout":
+    if part.get("type") in FRAMELESS:
+        return box, None
+    if L["card"] and part.get("type") not in NOCARD:
         card = R._fill(sl, x, y, w, h, TC.BACKGROUND_2, f"Card{i}")
+        if L.get("border") is not None:                      # panel: a thin border round the whole panel
+            card.line.color.theme_color = L["border"]
+            card.line.width = Pt(0.75)
     if L["inset"]:                                   # vertical air only: a narrower part would end off the grid (P7)
         h = h - L["inset"]
     head = _plain(part.get("heading") or "").strip()
     used = 0.0
     if head:
         if L["heading"] == "tab":
-            bl = [{"text": head, "size": R.bump(13), "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
+            tsz, tmin = R.bump(L.get("tab_size", 13)), L.get("tab_h", 0.36)
+            bl = [{"text": head, "size": tsz, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
             bl, ok = R._fit(bl, w - 0.24, 0.62, 11)
-            th = max(0.36, R._need(bl, w - 0.24) + 0.1)
+            th = max(tmin, R._need(bl, w - 0.24) + 0.1)
             tab = R._fill(sl, x, y, w, th, L["tab"], f"Tab{i}")
             _in_shape(tab, bl, ctx, n, (0.12, 0.03, 0.12, 0.03), MSO_ANCHOR.MIDDLE)
             if not ok:
@@ -877,10 +891,21 @@ def p_harvey(ctx, sl, n, part, box, look, i, s, card):
     m = max(1, len(crit))
     lw = min(2.4, max(1.2, 0.34 * w))
     cw = (w - lw) / m
-    head = [[{"text": c, "size": R.bump(13, 0.5), "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}] for c in crit]
+    words = [wd for c in crit for wd in c.split()]
+
+    def whole(sz, cw_):                                  # every column-head word on one line: "Certa / inty" never
+        return all(R._need_w(wd, sz, True) <= cw_ - 0.12 for wd in words)
+    top = R.bump(13, 0.5)
+    hz = next((z for z in range(int(top), 9, -1) if whole(z, cw)), None)
+    while hz is None and lw > 0.95:                      # narrow panel: give the criteria room from the label column
+        lw = max(0.95, lw - 0.15)
+        cw = (w - lw) / m
+        hz = next((z for z in range(int(top), 9, -1) if whole(z, cw)), None)
+    hz = hz or 10
+    head = [[{"text": c, "size": hz, "bold": True, "numbers": False, "align": PP_ALIGN.CENTER}] for c in crit]
     hh = max([R._need(b, cw - 0.08) for b in head] or [0.3]) + 0.04
-    if hh > 0.75:
-        head = [[dict(b[0], size=R.bump(12, 0.5))] for b in head]
+    if hh > 0.75 and hz > 10:
+        head = [[dict(b[0], size=hz - 1)] for b in head]
         hh = min(0.9, max(R._need(b, cw - 0.08) for b in head) + 0.04)
     for c_, b in enumerate(head):
         R._write(R._box(sl, x + lw + c_ * cw + 0.04, y, cw - 0.08, hh, f"ov_HvHead{i}_{c_ + 1}", MSO_ANCHOR.BOTTOM), b)
@@ -1101,7 +1126,7 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
     """Draw one part inside box (x, y, w, h): the look's card and heading, then the body. A part that cannot be
     drawn is removed whole and its words are shown as plain text, so a slide is never left half-drawn."""
     _register_diagrams()
-    look = look if look in LOOKS else "editorial"
+    look = look if look in LOOKS else DEFAULT_LOOK
     kind = part.get("type")
     before = len(sl.shapes._spTree)
     inner, card = _frame(ctx, sl, n, part, box, look, idx, s)
@@ -1109,7 +1134,7 @@ def render_part(ctx, sl, n, part, box, look="editorial", idx=1, s=None):
     try:
         if fn is None:
             raise ValueError(f"unknown part type '{kind}'")
-        fn(ctx, sl, n, part, inner, look, idx, s, card)
+        fn(ctx, sl, n, part, inner, look, idx, s, None if (look == "panel" and kind == "timeline") else card)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError, ZeroDivisionError) as e:
         tree = sl.shapes._spTree
         for el in list(tree)[before:]:
@@ -1171,6 +1196,8 @@ COLUMNS = {
 FLEX = ("chart", "process", "timeline", "matrix2x2")        # exhibits that take the height they are given
 MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6}
 MAX_PARTS = 4
+MEASURE = {"label_rows": 1, "kpi_tiles": 1, "chevrons": 1, "badge_list": 1, "insights": 1, "benchmark_cards": 1,
+           "impact_flow": 1}                                  # panels.py measures these (panels.MEASURE)
 BUMPS = (0, 1, 2, 3)                                         # type steps a text part may take to use its column
 MAX_BUMP = {"read": 3, "balanced": 5, "present": 6}          # ... at most, by density: a thin balanced slide's text
                                                              # may reach 18 pt (a presented slide's body size)
@@ -1181,14 +1208,16 @@ RHYTHM_MAX = 0.45         # what a thin column has left after its exhibits and t
 def _overhead(part, w, look) -> tuple[float, float]:
     """(height the frame takes above and below the body, horizontal padding per side), as _frame draws it."""
     L = LOOKS[look]
-    card = L["card"] and part.get("type") != "callout"
+    if part.get("type") in FRAMELESS:
+        return 0.0, 0.0
+    card = L["card"] and part.get("type") not in NOCARD
     head = _plain(part.get("heading") or "").strip()
     used = 0.0
     ww = w                                           # the minimal look's inset is vertical only (_frame)
     if head:
         if L["heading"] == "tab":
-            bl, _ = R._fit([{"text": head, "size": R.bump(13), "bold": True}], ww - 0.24, 0.62, 11)
-            used = max(0.36, R._need(bl, ww - 0.24) + 0.1)
+            bl, _ = R._fit([{"text": head, "size": R.bump(L.get("tab_size", 13)), "bold": True}], ww - 0.24, 0.62, 11)
+            used = max(L.get("tab_h", 0.36), R._need(bl, ww - 0.24) + 0.1)
         else:
             bl, _ = R._fit([{"text": head, "size": R.bump(14), "bold": True}], ww, 0.62, 12)
             used = R._need(bl, ww) + 0.02 + (0.03 if L["heading"] == "rule" else 0)
@@ -1230,6 +1259,10 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
         top = band(TL_STEPS[0])
         return oh + min(MIN_H[t], top), oh + min(top, band(TL_STEPS[1])), 99.0   # with room, cards under the
                                                                                     # milestones take the height
+    if t in MEASURE:                                      # panel parts: their own plan gives the heights
+        from . import panels
+        lo, nat, hi = panels.MEASURE[t](part, iw, bump)
+        return oh + max(lo, MIN_H[t]), oh + max(nat, MIN_H[t]), hi
     if t in FLEX:
         return oh + MIN_H[t], oh + MIN_H[t] + 0.8, 99.0
     if t == "stats" and _visual_stats(part):
@@ -1391,6 +1424,20 @@ WIDE_STEPS = 6
 WIDE_OVER = 0.6           # inches of words a wider exhibit may push to the notes rather than sit in a third column
 
 
+def harvey_min_w(p) -> float:
+    """The narrowest column a Harvey grid fits in with every column-head word whole at 10 pt: four criteria in a side
+    column broke "Certainty" into "Certa / inty"."""
+    crit = [_txt(c) for c in p.get("criteria") or p.get("columns") or []][:6]
+    if not crit:
+        return 0.0
+    longest = max(R._need_w(wd, 10, True) for c in crit for wd in c.split() or [""])
+    return 0.95 + len(crit) * (longest + 0.14)
+
+
+def _too_narrow(placed) -> bool:
+    return any(p.get("type") == "harvey" and b[2] < harvey_min_w(p) - 0.01 for j, b, p in placed)
+
+
 def wide_part(p) -> bool:
     if not isinstance(p, dict):
         return False
@@ -1399,6 +1446,8 @@ def wide_part(p) -> bool:
         return True
     if t == "timeline":
         return len(p.get("milestones") or p.get("items") or []) >= 5
+    if t == "chevrons":                                # four chevrons in a half column broke their words
+        return len(p.get("phases") or p.get("steps") or []) >= 4
     if t == "chart":
         c = _chart_of(p)
         kind = str(c.get("kind") or "").lower()
@@ -1466,6 +1515,8 @@ def compose(parts, lay, look, top, bottom, s=None) -> list[tuple[int, tuple, dic
         if LAYOUTS[cand] > k:
             continue
         placed, over, empty = _compose_one(parts, cand, look, top, bottom)
+        if _too_narrow(placed):
+            over += 1.0                                    # a Harvey grid whose heads would break mid-word
         if tw0 is None:
             tw0 = tbl_w(placed)
         elif tbl_w(placed) < tw0 - 0.01:
@@ -1562,10 +1613,10 @@ def a_grid(ctx, s, sl, n):
     R._header(ctx, s, sl, n)
     parts = [matrix_as_table(p) for p in s.get("parts") or [] if isinstance(p, dict)]
     _share_scale(parts)
-    look = s.get("look") or "editorial"
+    look = s.get("look") or DEFAULT_LOOK
     if look not in LOOKS:
-        _note(s, f"look '{look}' is not one of {', '.join(LOOKS)}; used editorial")
-        look = "editorial"
+        _note(s, f"look '{look}' is not one of {', '.join(LOOKS)}; used {DEFAULT_LOOK}")
+        look = DEFAULT_LOOK
     lay = _layout_for(s, len(parts))
     if len(parts) > LAYOUTS[lay]:
         _note(s, f"layout '{lay}' has {LAYOUTS[lay]} regions for {len(parts)} parts; the extra parts were stacked")
@@ -1619,7 +1670,8 @@ def _flow_pointer(sl, placed) -> None:
                  and gy - 3 < (sh.top + sh.height) / E <= y - 0.02
                  and sh.top / E >= ex[1] - 0.01 and not (sh.name or "").startswith("Heading")]
         gy = max(drawn) if drawn else gy
-        if y - gy - 2 * air >= 0.12:                     # BCG's flat chevron in the gap, pointing down at the so-what
+        if 0.12 <= y - gy - 2 * air and y - gy <= 0.75:  # BCG's flat chevron in the gap, pointing down at the so-what;
+            # in a gap taller than that it sat alone in empty space and marked the hole, not the flow (live bank deck)
             R.chevron_arrow(sl, cx_, gy + (y - gy) / 2, length, min(0.2, y - gy - 2 * air), "down", "ov_FlowPointer")
 
 
@@ -1790,6 +1842,7 @@ def _register_diagrams():
         return
     _DIAGRAMS["on"] = True
     from . import diagrams as D
+    from . import panels                      # noqa: F401  registers label_rows, kpi_tiles, chevrons, ... with D
     global PART_TYPES, FLEX
     DRAW.update(D.DRAW)
     for t, need in D.NEEDS.items():

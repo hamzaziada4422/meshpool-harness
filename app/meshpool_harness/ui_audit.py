@@ -152,10 +152,9 @@ def _serve(url: str):
     import functools
     import http.server
     import threading
-    from urllib.parse import unquote, urlparse
-    path = Path(unquote(urlparse(url).path))
-    if path.drive if hasattr(path, "drive") else False:
-        pass
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+    path = Path(url2pathname(urlparse(url).path))      # file:///C:/x/p.html is C:\x\p.html on Windows, not \C:\x
     root = path.parent if path.is_file() else path
 
     class Quiet(http.server.SimpleHTTPRequestHandler):

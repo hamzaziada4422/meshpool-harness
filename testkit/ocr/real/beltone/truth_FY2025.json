@@ -1,0 +1,991 @@
+{
+ "company": "Beltone Holding",
+ "period": "year ended 31 December 2025",
+ "units": "thousand EGP",
+ "columns": [
+  "2025",
+  "2024"
+ ],
+ "source_en": "btfh_consol_FY2025_en.pdf (pages 5, 6, 9)",
+ "statements": {
+  "bs": [
+   {
+    "label": "Intangible assets & goodwill",
+    "values": [
+     411516,
+     416214
+    ]
+   },
+   {
+    "label": "Fixed assets and right of use",
+    "values": [
+     2800512,
+     2243862
+    ]
+   },
+   {
+    "label": "Investments in associates & JV",
+    "values": [
+     36105,
+     1717
+    ]
+   },
+   {
+    "label": "Financial assets at FVOCI",
+    "values": [
+     140174,
+     77716
+    ]
+   },
+   {
+    "label": "Investment property",
+    "values": [
+     943930,
+     395492
+    ]
+   },
+   {
+    "label": "Other assets (non-current)",
+    "values": [
+     124208,
+     34732
+    ]
+   },
+   {
+    "label": "Deferred tax assets",
+    "values": [
+     94307,
+     7810
+    ]
+   },
+   {
+    "label": "Receivables (non-current)",
+    "values": [
+     19993598,
+     14636485
+    ]
+   },
+   {
+    "label": "Payments under investment",
+    "values": [
+     120617,
+     37626
+    ]
+   },
+   {
+    "label": "Total non-current assets",
+    "values": [
+     24664967,
+     17851654
+    ]
+   },
+   {
+    "label": "Receivables (current)",
+    "values": [
+     17987623,
+     11451122
+    ]
+   },
+   {
+    "label": "Inventory",
+    "values": [
+     198099,
+     118062
+    ]
+   },
+   {
+    "label": "Other assets (current)",
+    "values": [
+     987350,
+     272510
+    ]
+   },
+   {
+    "label": "Investments at amortized cost - Treasury bills",
+    "values": [
+     154884,
+     120162
+    ]
+   },
+   {
+    "label": "Due from related parties",
+    "values": [
+     23738,
+     11
+    ]
+   },
+   {
+    "label": "Financial assets at FVTPL",
+    "values": [
+     745941,
+     384477
+    ]
+   },
+   {
+    "label": "Cash and cash equivalents",
+    "values": [
+     8099432,
+     3457280
+    ]
+   },
+   {
+    "label": "Due from MCDR",
+    "values": [
+     101385,
+     91968
+    ]
+   },
+   {
+    "label": "Assets held for sale",
+    "values": [
+     60338,
+     null
+    ]
+   },
+   {
+    "label": "Total current assets",
+    "values": [
+     28358790,
+     15895592
+    ]
+   },
+   {
+    "label": "Total assets",
+    "values": [
+     53023757,
+     33747246
+    ]
+   },
+   {
+    "label": "Capital",
+    "values": [
+     21436214,
+     10926957
+    ]
+   },
+   {
+    "label": "ESOP shares",
+    "values": [
+     -1071805,
+     -171217
+    ]
+   },
+   {
+    "label": "Reserves",
+    "values": [
+     735379,
+     503430
+    ]
+   },
+   {
+    "label": "Retained earnings",
+    "values": [
+     2153659,
+     1031147
+    ]
+   },
+   {
+    "label": "Equity attributable to shareholders of the parent",
+    "values": [
+     23253447,
+     12290317
+    ]
+   },
+   {
+    "label": "Non-controlling interest",
+    "values": [
+     245894,
+     182923
+    ]
+   },
+   {
+    "label": "Total shareholders equity",
+    "values": [
+     23499341,
+     12473240
+    ]
+   },
+   {
+    "label": "Lease liability (non-current)",
+    "values": [
+     264553,
+     156842
+    ]
+   },
+   {
+    "label": "Contractual obligations - fixed assets (non-current)",
+    "values": [
+     87052,
+     349816
+    ]
+   },
+   {
+    "label": "Credit facilities (non-current)",
+    "values": [
+     11381375,
+     9313790
+    ]
+   },
+   {
+    "label": "Shareholder loans",
+    "values": [
+     4221725,
+     2741294
+    ]
+   },
+   {
+    "label": "Total non-current liabilities",
+    "values": [
+     15954705,
+     12561742
+    ]
+   },
+   {
+    "label": "Credit facilities (current)",
+    "values": [
+     9638535,
+     6003389
+    ]
+   },
+   {
+    "label": "Trade payables",
+    "values": [
+     1391437,
+     1051527
+    ]
+   },
+   {
+    "label": "Provisions",
+    "values": [
+     33265,
+     44951
+    ]
+   },
+   {
+    "label": "Due to related party",
+    "values": [
+     17283,
+     1370
+    ]
+   },
+   {
+    "label": "Current income tax liability",
+    "values": [
+     508069,
+     465059
+    ]
+   },
+   {
+    "label": "Lease liability (current)",
+    "values": [
+     72549,
+     50960
+    ]
+   },
+   {
+    "label": "Contractual obligations - fixed assets (current)",
+    "values": [
+     13563,
+     111537
+    ]
+   },
+   {
+    "label": "Other liabilities",
+    "values": [
+     1895010,
+     983471
+    ]
+   },
+   {
+    "label": "Total current liabilities",
+    "values": [
+     13569711,
+     8712264
+    ]
+   },
+   {
+    "label": "Total liabilities",
+    "values": [
+     29524416,
+     21274006
+    ]
+   },
+   {
+    "label": "Total shareholders equity and liabilities",
+    "values": [
+     53023757,
+     33747246
+    ]
+   }
+  ],
+  "pl": [
+   {
+    "label": "Fees and commission",
+    "values": [
+     1839884,
+     1065078
+    ]
+   },
+   {
+    "label": "Interest income",
+    "values": [
+     9847924,
+     5741278
+    ]
+   },
+   {
+    "label": "Net sales",
+    "values": [
+     237689,
+     218335
+    ]
+   },
+   {
+    "label": "Change in assets measured at fair value through P&L",
+    "values": [
+     153592,
+     145951
+    ]
+   },
+   {
+    "label": "Total Operating Revenues",
+    "values": [
+     12079089,
+     7170642
+    ]
+   },
+   {
+    "label": "Change in Investment Property measured at fair value",
+    "values": [
+     315163,
+     null
+    ]
+   },
+   {
+    "label": "Other revenues",
+    "values": [
+     56241,
+     20970
+    ]
+   },
+   {
+    "label": "Net dividends received",
+    "values": [
+     26456,
+     15854
+    ]
+   },
+   {
+    "label": "Securitization gains",
+    "values": [
+     709457,
+     214361
+    ]
+   },
+   {
+    "label": "Provisions no longer required",
+    "values": [
+     27844,
+     1238
+    ]
+   },
+   {
+    "label": "Gain of sale of equity investment measured at FVPL",
+    "values": [
+     7258,
+     null
+    ]
+   },
+   {
+    "label": "Gain on acquisition of subsidiaries",
+    "values": [
+     null,
+     1362
+    ]
+   },
+   {
+    "label": "Total Revenues",
+    "values": [
+     13221508,
+     7424427
+    ]
+   },
+   {
+    "label": "Expected credit losses - Receivables",
+    "values": [
+     -346912,
+     -79995
+    ]
+   },
+   {
+    "label": "Expected credit losses - Foreign currency",
+    "values": [
+     -2314,
+     null
+    ]
+   },
+   {
+    "label": "Share in (losses)/profit of associates & JV",
+    "values": [
+     -3027,
+     28
+    ]
+   },
+   {
+    "label": "Loss of sale of investment in subsidiaries",
+    "values": [
+     -11745,
+     null
+    ]
+   },
+   {
+    "label": "Wages, salaries and equivalents",
+    "values": [
+     -2400353,
+     -1480350
+    ]
+   },
+   {
+    "label": "Other operating expenses",
+    "values": [
+     -1797289,
+     -917084
+    ]
+   },
+   {
+    "label": "Intangible assets amortization",
+    "values": [
+     -25152,
+     -19038
+    ]
+   },
+   {
+    "label": "Fixed assets depreciation and right of use assets amortization",
+    "values": [
+     -150267,
+     -55853
+    ]
+   },
+   {
+    "label": "Impairment in financial assets - Receivables",
+    "values": [
+     -145116,
+     null
+    ]
+   },
+   {
+    "label": "Impairment in financial assets held for sale",
+    "values": [
+     -11853,
+     null
+    ]
+   },
+   {
+    "label": "Provisions formed",
+    "values": [
+     -21428,
+     -33256
+    ]
+   },
+   {
+    "label": "Foreign currency exchange",
+    "values": [
+     -526517,
+     341160
+    ]
+   },
+   {
+    "label": "Interest expenses",
+    "values": [
+     -5909956,
+     -2943679
+    ]
+   },
+   {
+    "label": "Net profit for the year before tax",
+    "values": [
+     1869579,
+     2236360
+    ]
+   },
+   {
+    "label": "Income tax expense",
+    "values": [
+     -426878,
+     -451276
+    ]
+   },
+   {
+    "label": "Net profit for the year after tax",
+    "values": [
+     1442701,
+     1785084
+    ]
+   },
+   {
+    "label": "Shareholders of the parent company",
+    "values": [
+     1347050,
+     1702239
+    ]
+   },
+   {
+    "label": "Non-controlling interest",
+    "values": [
+     95651,
+     82845
+    ]
+   }
+  ],
+  "cf": [
+   {
+    "label": "Net profit for the year before tax",
+    "values": [
+     1869579,
+     2236360
+    ]
+   },
+   {
+    "label": "Intangible assets amortization",
+    "values": [
+     25152,
+     19038
+    ]
+   },
+   {
+    "label": "Fixed assets depreciation and ROU amortization",
+    "values": [
+     150267,
+     55853
+    ]
+   },
+   {
+    "label": "Expected credit losses - Receivables",
+    "values": [
+     346912,
+     79995
+    ]
+   },
+   {
+    "label": "Expected credit loss - foreign currencies",
+    "values": [
+     2314,
+     null
+    ]
+   },
+   {
+    "label": "Interest on banks",
+    "values": [
+     -589806,
+     -349990
+    ]
+   },
+   {
+    "label": "Return on treasury bills",
+    "values": [
+     -52356,
+     -21180
+    ]
+   },
+   {
+    "label": "Return on money market fund",
+    "values": [
+     -320437,
+     -135931
+    ]
+   },
+   {
+    "label": "Financing costs - credit facilities",
+    "values": [
+     5112999,
+     2681995
+    ]
+   },
+   {
+    "label": "Financing costs - long term loans",
+    "values": [
+     472639,
+     177519
+    ]
+   },
+   {
+    "label": "Interest from lease liability",
+    "values": [
+     73709,
+     21696
+    ]
+   },
+   {
+    "label": "Interest on credit facilities from sale and lease back",
+    "values": [
+     153940,
+     55327
+    ]
+   },
+   {
+    "label": "Interest on contractual obligations",
+    "values": [
+     74190,
+     null
+    ]
+   },
+   {
+    "label": "Fees on obtaining facilities",
+    "values": [
+     22479,
+     7143
+    ]
+   },
+   {
+    "label": "Dividends distribution",
+    "values": [
+     null,
+     -15584
+    ]
+   },
+   {
+    "label": "Share in (losses)/profit of associates",
+    "values": [
+     3027,
+     -28
+    ]
+   },
+   {
+    "label": "Losses on sale of fixed asset",
+    "values": [
+     null,
+     -1707
+    ]
+   },
+   {
+    "label": "Revaluation in investment measured at FV through P&L",
+    "values": [
+     -153592,
+     -145951
+    ]
+   },
+   {
+    "label": "Change in investment property measured at FV",
+    "values": [
+     -315163,
+     null
+    ]
+   },
+   {
+    "label": "Provision formed",
+    "values": [
+     21428,
+     33256
+    ]
+   },
+   {
+    "label": "Reversal of provisions",
+    "values": [
+     -27844,
+     -1238
+    ]
+   },
+   {
+    "label": "Operating profit before working capital changes",
+    "values": [
+     6869437,
+     4696573
+    ]
+   },
+   {
+    "label": "Change in receivables",
+    "values": [
+     -12240526,
+     -13525972
+    ]
+   },
+   {
+    "label": "Change in inventory",
+    "values": [
+     -80037,
+     -25008
+    ]
+   },
+   {
+    "label": "Change in investments at FV through P&L",
+    "values": [
+     -361464,
+     -134649
+    ]
+   },
+   {
+    "label": "MCDR settlement",
+    "values": [
+     -9417,
+     -22848
+    ]
+   },
+   {
+    "label": "Change in other assets",
+    "values": [
+     -1236920,
+     -71750
+    ]
+   },
+   {
+    "label": "Change in other liabilities",
+    "values": [
+     984519,
+     337061
+    ]
+   },
+   {
+    "label": "Assets held for sale",
+    "values": [
+     -60338,
+     null
+    ]
+   },
+   {
+    "label": "Trade payables",
+    "values": [
+     339910,
+     512019
+    ]
+   },
+   {
+    "label": "Due to related parties",
+    "values": [
+     15913,
+     -106
+    ]
+   },
+   {
+    "label": "Due from related parties",
+    "values": [
+     -23727,
+     null
+    ]
+   },
+   {
+    "label": "Provisions",
+    "values": [
+     -5270,
+     -5214
+    ]
+   },
+   {
+    "label": "Cash used in operating activities",
+    "values": [
+     -5807920,
+     -8239894
+    ]
+   },
+   {
+    "label": "Proceeds from credit interest",
+    "values": [
+     589806,
+     343819
+    ]
+   },
+   {
+    "label": "Return on money market fund (received)",
+    "values": [
+     320437,
+     135931
+    ]
+   },
+   {
+    "label": "Return on treasury bills (received)",
+    "values": [
+     52356,
+     21180
+    ]
+   },
+   {
+    "label": "Interest expenses paid",
+    "values": [
+     -5301179,
+     -2540187
+    ]
+   },
+   {
+    "label": "Payments for income tax",
+    "values": [
+     -460860,
+     -135324
+    ]
+   },
+   {
+    "label": "Net cash used in operating activities",
+    "values": [
+     -10607360,
+     -10414475
+    ]
+   },
+   {
+    "label": "Payments for purchase of fixed assets",
+    "values": [
+     -658033,
+     -985734
+    ]
+   },
+   {
+    "label": "Proceeds from sale of fixed assets",
+    "values": [
+     4655,
+     5720
+    ]
+   },
+   {
+    "label": "Payments from treasury bills",
+    "values": [
+     null,
+     15584
+    ]
+   },
+   {
+    "label": "Payment for purchase of intangible assets",
+    "values": [
+     -4600,
+     -65692
+    ]
+   },
+   {
+    "label": "Proceeds from dividends distribution",
+    "values": [
+     556,
+     null
+    ]
+   },
+   {
+    "label": "Payments for contractual obligations",
+    "values": [
+     -528203,
+     -91299
+    ]
+   },
+   {
+    "label": "Payment for investment in joint venture",
+    "values": [
+     -37500,
+     null
+    ]
+   },
+   {
+    "label": "Payments under investments",
+    "values": [
+     -120617,
+     -37376
+    ]
+   },
+   {
+    "label": "Payments for FA at FVOCI",
+    "values": [
+     -23045,
+     null
+    ]
+   },
+   {
+    "label": "Proceeds from sale of FA at FVOCI",
+    "values": [
+     4732,
+     56236
+    ]
+   },
+   {
+    "label": "Net cash used in investing activities",
+    "values": [
+     -1362055,
+     -1102561
+    ]
+   },
+   {
+    "label": "Proceeds from capital increase",
+    "values": [
+     9608669,
+     null
+    ]
+   },
+   {
+    "label": "Payment for dividends distribution",
+    "values": [
+     -74074,
+     null
+    ]
+   },
+   {
+    "label": "Payments for lease liability",
+    "values": [
+     -91040,
+     -69106
+    ]
+   },
+   {
+    "label": "Proceeds for shareholder loan",
+    "values": [
+     1480431,
+     2563775
+    ]
+   },
+   {
+    "label": "Drawdowns from credit facilities",
+    "values": [
+     29896613,
+     10123919
+    ]
+   },
+   {
+    "label": "Repayments of credit facilities",
+    "values": [
+     -24193882,
+     -839278
+    ]
+   },
+   {
+    "label": "Payments for sale and lease back contract",
+    "values": [
+     -74525,
+     -55327
+    ]
+   },
+   {
+    "label": "Net cash generated from financing activities",
+    "values": [
+     16552192,
+     11723983
+    ]
+   },
+   {
+    "label": "Net change in cash and cash equivalents during the year",
+    "values": [
+     4582777,
+     206947
+    ]
+   },
+   {
+    "label": "Cash acquired through business acquisition",
+    "values": [
+     132441,
+     null
+    ]
+   },
+   {
+    "label": "Foreign currency translation differences",
+    "values": [
+     -35496,
+     -35841
+    ]
+   },
+   {
+    "label": "Cash and cash equivalents at the beginning of the year",
+    "values": [
+     3577442,
+     3406336
+    ]
+   },
+   {
+    "label": "Cash and cash equivalents at the end of the year",
+    "values": [
+     8257164,
+     3577442
+    ]
+   }
+  ]
+ }
+}

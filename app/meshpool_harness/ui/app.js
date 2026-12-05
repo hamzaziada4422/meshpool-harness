@@ -57,13 +57,16 @@ function ago(t) {
 }
 // Paths as people read them: ~/Documents/report instead of /Users/name/Documents/report.
 // Paths inside the project become buttons that open the file in Meshpool.
+// A picture a reply names that is not there shows nothing: its button goes. An "error" event does not bubble, so
+// this listens in the capture phase (no inline onerror: the page allows no inline script).
+document.addEventListener("error", e => { const t = e.target; if (t && t.classList && t.classList.contains("rimg")) t.parentNode?.remove(); }, true);
 function linkFiles(html) {
   const root = String(curRoot() || "").replace(/[\\/]+$/, ""); if (!root) return html;
   const rx = new RegExp(esc(root).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\\\/]([^\\n<\"'`)]+?\\.(?:docx|doc|xlsx|xls|pptx|ppt|odt|odp|ods|pdf|csv|tsv|md|html|htm|txt|png|jpe?g|gif|webp|svg|py|js|ts|json)(?![\\w]))", "g");
   const img = /\.(png|jpe?g|gif|webp)$/i, tok = encodeURIComponent((window.MP && MP.token) || "");
   // The button is the file's name (a person does not need "Meshpool outputs/2026/q3/..."): the whole path is its tooltip.
   const link = (m, rel) => `<button class="flink" data-open="${rel}" title="Preview ${rel}">${ICON.files}${rel.split("/").pop()}</button>` +
-    (img.test(rel) && tok ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="/raw?t=${tok}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel.replace(/&amp;/g, "&"))}" onerror="this.parentNode.remove()"></button>` : "");   // a picture the reply names is shown in the reply
+    (img.test(rel) && tok ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="/raw?t=${tok}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel.replace(/&amp;/g, "&"))}"></button>` : "");   // a picture the reply names is shown in the reply
   // Only in text between tags, and not in a link's text: a path inside an attribute (a link's address, a diagram's
   // source in data-mermaid) got a button's markup put into it, which cut the attribute short and spilled the rest of
   // the tag onto the page as text.
@@ -79,7 +82,7 @@ function linkFiles(html) {
 function termShellPicker() {
   const sh = S.settings?.shells; if (!sh || Object.keys(sh.shells || {}).length < 2) return `<span style="color:var(--ink-3);font-family:var(--mono)">$</span>`;
   const cur = store("term_shell") || sh.default;
-  return `<select id="tshell" aria-label="Shell" onchange="store('term_shell', this.value)">${Object.entries(sh.shells).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+  return `<select id="tshell" aria-label="Shell">${Object.entries(sh.shells).map(([k, v]) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
 }
 // "deepseek-v4.1-flash" reads as "DeepSeek V4.1 Flash"; unknown ids are tidied the same way.
 // A model id carries its provider (providers.py): "chatgpt:gpt-6.1-sol", or no prefix for the key endpoint.
@@ -276,13 +279,29 @@ const plainTemp = s => typeof s === "string" ? s.replace(TEMP_PATH_RX, (m, a, b)
 // Grow the message box with its text. Reading scrollHeight forces a layout of the whole page, so a single short line
 // (the common keystroke) skips it, and the rest is done at most once per frame.
 let fitRaf = 0;
+let fitW = 0;
+// Back to its resting size: after a send, on a chat switch, or whenever the text was set without typing.
+function resetInput(inp) {
+  if (!inp) return;
+  if (fitRaf) { cancelAnimationFrame(fitRaf); fitRaf = 0; }
+  inp.dataset.hold = ""; inp.dataset.fit = ""; inp.style.height = "";
+  fitInput(inp);
+}
 function fitInput(inp) {
   const v = inp.value;
+  if (!fitW && window.ResizeObserver) {                    // the box gets narrower when a side panel opens: refit then too
+    fitW = inp.clientWidth || 1;
+    new ResizeObserver(() => { const w = inp.clientWidth; if (w && Math.abs(w - fitW) > 2) { fitW = w; inp.dataset.fit = ""; fitInput(inp); } }).observe(inp);
+  }
   if (inp.dataset.hold) { inp.dataset.hold = ""; inp.dataset.fit = ""; inp.style.height = "auto"; }     // typing again lets go of the height a sent message held
   if (v.length < 40 && v.indexOf("\n") < 0) { if (inp.dataset.fit !== "1") { inp.dataset.fit = "1"; inp.style.height = ""; } return; }
   inp.dataset.fit = "";
   if (fitRaf) return;
-  fitRaf = requestAnimationFrame(() => { fitRaf = 0; inp.style.height = "auto"; inp.style.height = Math.min(260, inp.scrollHeight) + "px"; });
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    if (!inp.isConnected || !inp.offsetParent) { inp.style.height = ""; return; }   // hidden: measuring now gives a wrong size
+    inp.style.height = "auto"; inp.style.height = Math.min(260, Math.max(52, inp.scrollHeight)) + "px";
+  });
 }
 // list: names shown as a short list under the text (the files an Undo will change), each once, at most 8.
 function askList(list) {
@@ -290,7 +309,7 @@ function askList(list) {
   if (!seen.length) return "";
   return `<ul class="asklist" aria-label="Files">${seen.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${seen.length > 8 ? `<li class="more">and ${seen.length - 8} more</li>` : ""}</ul>`;
 }
-function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = []}) {
+function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = false, allowEmpty = false, check = "", list = [], required = ""}) {
   return new Promise(res => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
     const input = value !== undefined;
@@ -298,10 +317,19 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
     document.body.appendChild(sc);
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
     const val = () => check ? {checked: $("#dlgCk", sc).checked} : input ? ($("#dlgIn", sc).value.trim() || (allowEmpty ? "" : null)) : true;
-    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); done(document.activeElement?.dataset?.a === "0" ? (input ? null : false) : val()); } };
+    // required: an empty box says what is missing, inside the dialog, and the dialog stays (qa1-002)
+    const submit = () => {
+      const v = val();
+      if (required && input && !v) {
+        let er = $(".dlgerr", sc); if (!er) { er = document.createElement("p"); er.className = "dlgerr"; er.setAttribute("role", "alert"); $("#dlgIn", sc).after(er); }
+        er.textContent = required; $("#dlgIn", sc).setAttribute("aria-invalid", "true"); $("#dlgIn", sc).focus(); return;
+      }
+      done(v);
+    };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(input ? null : false); } if (e.key === "Enter") { e.preventDefault(); if (document.activeElement?.dataset?.a === "0") done(input ? null : false); else submit(); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(input ? null : false); });
-    $$("[data-a]", sc).forEach(b => b.onclick = () => done(b.dataset.a === "1" ? val() : (input ? null : false)));
+    $$("[data-a]", sc).forEach(b => b.onclick = () => { if (b.dataset.a === "1") submit(); else done(input ? null : false); });
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
@@ -315,6 +343,9 @@ async function reportProblem(what = "") {
     error: String(what).slice(0, 1500)});
   openExternal(`${ISSUES}?${q}`);
 }
+// A link that is not a web address never opens, whatever put it on the page. The page's Content-Security-Policy
+// refuses such addresses too; this keeps the click from doing anything at all.
+document.addEventListener("click", e => { const a = e.target.closest?.("a[href]"); if (a && /^\s*(javascript|data|vbscript):/i.test(a.getAttribute("href") || "")) { e.preventDefault(); e.stopPropagation(); } }, true);
 function openExternal(url) { post("/api/open-url", {url}).catch(() => { if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener"); }); }
 /* An Office panel asking to connect (ui/office_pair.py). The panel shows a code; the user allows the request with the
    same code here. Only this window can answer (its launch key), so a process that fetched the panel page gets nothing
@@ -366,7 +397,7 @@ const S = {
   collapsed: new Set(store("collapsed") || []),
 };
 // What a chat may do without asking. The keys are what the server stores; the words are for people.
-const MODES = {ask: ["Ask", "Works in this folder on its own where the computer can sandbox commands (Undo keeps every change); without a sandbox it asks first. Always asks before deleting, using the internet, installing software or going outside the folder."], edits: ["Accept edits", "File edits in this folder and local git commits never ask, sandbox or not. Commands follow the same rules as Ask."], auto: ["Full access", "Works on its own until the task is done. It stops only to ask you a question, or before deleting something Undo and git cannot bring back."]};
+const MODES = {ask: ["Asks before changes", "Works in your folder. Checks with you before it deletes files, goes online or installs anything."], edits: ["Edits files freely", "Changes files in your folder without asking. Still checks before anything riskier."], auto: ["Works on its own", "Keeps going until the task is done. Stops only to ask you a question, or before a delete it cannot undo."]};
 // Earlier spellings of the three levels still read as these three.
 const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits", "accept edits": "edits", "accept-edits": "edits", "auto-accept edits": "edits", full: "auto", "full access": "auto", "full-access": "auto", auto: "auto"};
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
@@ -680,7 +711,7 @@ function cfg() { // the settings that apply to the next message: the open thread
 }
 // S4: the whole home folder as a chat's folder together with Full access lets meshpool change or delete any of the
 // user's files without asking. Both together get a warning: next to the message box and in Settings, Permissions.
-const HOME_FULL_WARN = "Full access on your whole home folder: meshpool can change or delete any of your files without asking.";
+const HOME_FULL_WARN = "meshpool is set to work on its own in your whole home folder: it can change or delete any of your files without asking.";
 const samePath = (a, b) => !!a && !!b && String(a).replace(/[\\/]+$/, "").toLowerCase() === String(b).replace(/[\\/]+$/, "").toLowerCase();
 // homeScoped(root): that folder is the home folder. homeScoped(): the home folder is one of the folders meshpool works in.
 function homeScoped(root) { const h = S.settings?.user_home; return root === undefined ? (S.projects || []).some(p => samePath(p.path, h)) : samePath(root, h); }
@@ -721,7 +752,7 @@ async function addAttachments(files) {
   $("#input")?.focus({preventScroll: true});      // typing goes on in the message box, not nowhere
 }
 function renderAttach() {
-  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${a.mime};base64,${a.data}" alt="">` : ICON.file}<span>${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
+  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : ICON.file}<span>${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
     S.attachments.splice(i, 1); inp.value += (inp.value ? "\n" : "") + a.text; inp.dispatchEvent(new Event("input")); renderAttach();
@@ -766,14 +797,14 @@ async function sendNow(interrupt) {
   clearTimeout(S.suggT); if ($("#sugg")) $("#sugg").hidden = true;
   // A long message leaves the box as tall as it was until the next key: the box shrinking by 27 px at the press of Send
   // moved the composer and everything above it. (fitInput lets go on the first key.)
-  inp.value = ""; if (inp.offsetHeight > 60) inp.dataset.hold = "1"; else inp.style.height = "auto";
+  inp.value = ""; resetInput(inp);                         // an empty box never stays tall after a send
   // Doherty threshold: answer the press at once, before the server does
   S.sendHold = Date.now() + 2500; setWorking("Sending"); scrollConv(true);
   let created = null; const draft0 = {project: S.draft.project, pid: S.draft.pid, incognito: !!S.draft.incognito};
   try {
     if (!S.cur) {
-      const v = created = await post("/api/agent", {workdir: S.draft.project || "", project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
-      S.draft.style = ""; S.draft.incognito = false; S.draft.worktree = false; S.draft.exclude = []; S.draft.plan = !!capOn("plan_first"); S.draft.pid = "";
+      const v = created = await post("/api/agent", {workdir: S.draft.project || "", project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, no_internet: !!S.draft.noNet, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
+      S.draft.style = ""; S.draft.incognito = false; S.draft.noNet = false; S.draft.worktree = false; S.draft.exclude = []; S.draft.plan = !!capOn("plan_first"); S.draft.pid = "";
       if (!draft0.incognito) rememberWhere(draft0);      // the next new chat starts where this one did
       openThread(v.id, true);
     }
@@ -961,7 +992,7 @@ function menuFromInput() {
 /* @ in the composer: pick a file in this chat's folder; it is attached when the message is sent (@path). */
 let MENTION_T = null, MENTION_Q = null;
 function mentionPop(inp, v, pos, q) {
-  const root = S.cur?.view?.workdir || S.draft.project || "";
+  const root = S.cur?.view?.workdir || S.draft.project || (S.draft.pid && (S.pj || []).find(p => p.id === S.draft.pid)?.link?.path) || "";   // a new chat in a project: the project's folder
   if (!root) { if ($("#pop.inline")) closePop(); return; }
   clearTimeout(MENTION_T); MENTION_Q = q;
   MENTION_T = setTimeout(async () => {
@@ -1164,13 +1195,11 @@ function newThread(opt) {
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
   restoreDraft(); $("#input").focus();
 }
-const STARTERS = [
-  ["Summarize a document", "Read the document I attach and write a one-page summary as a Word file."],
-  ["Research a question", "Research this and give me a short answer with sources: "],
-  ["Build a spreadsheet", "Build a 3-year revenue model for a SaaS company with 3 pricing tiers, as an Excel file with formulas."],
-  ["Make a presentation", "Make a 6-slide deck on why engineering teams should track AI spend per team."],
-  ["Analyse some data", "Analyse the spreadsheet I attach: the main trends, anything unusual, and a short summary."],
-  ["Write or fix code", "Help me with some code. Here is what I need: "],
+const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box
+  ["Make a pitch deck from these files", "Make a pitch deck from the files I attach: an investment committee deck with the business, the financials, the valuation and the main risks."],
+  ["Spread financials into Excel", "Spread the financial statements I attach into an Excel workbook, one column per period, with the totals and ratios as formulas."],
+  ["Build a DCF from this annual report", "Build a DCF valuation in Excel from the annual report I attach, with my assumptions shown in one place and the result on the first sheet."],
+  ["Summarize this report", "Read the report I attach and write a one-page summary as a Word file: the main points, the numbers that matter and anything unusual."],
 ];
 /* ---------- opening a chat, live delivery, scrolling ----------
    A chat is built off-screen (cur.stage) and swapped in whole, so switching never shows a blank or half-built list.
@@ -1292,7 +1321,7 @@ function openThread(id, fresh, find) {
     for (const ev of hit.log) { cur.log.push(ev); applyEv(ev); }
     cur.turn = hit.turn || cur.turn; flushLive(cur); commitStage(cur); cur.cached = true;
   }
-  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); poll();
+  renderSide(); if (cur.view) { renderTop(); renderBar(); } $("#input").value = ""; restoreDraft(); resetInput($("#input")); poll();
 }
 // A command's approval card for a person who does not read shell: one plain line, the file it writes shown under its name,
 // and the exact command (scratch paths and all) folded under "Details".
@@ -1530,7 +1559,8 @@ function workTick(cur) {
   const g = cur.group; if (g && g.isConnected && !g.dataset.done && g._t0) { const el = $(".gel", g), s = fmtDur((Date.now() - g._t0) / 1000); if (el && el.textContent !== s) el.textContent = s; }
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
-  if (cur.working && !waiting) setWorking(cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : String(cur.activity || "Working").split(" ").slice(0, 3).join(" ").replace(/[:,]$/, ""), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(null);   // a deck build has its own progress card with its own time
+  else if (cur.working && !waiting) setWorking(cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : String(cur.activity || "Working").split(" ").slice(0, 3).join(" ").replace(/[:,]$/, ""), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
@@ -1539,12 +1569,12 @@ function workTick(cur) {
   // The server says whether a model request is in flight (view.model_inflight). None in flight and 60 s of quiet means
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
-  waitNote(quiet >= 20 && !cur.down && !cur.retrying ? quiet : 0, stuck, quiet >= 90);   // the service-down line already says what it waits for
+  waitNote(quiet >= 20 && !cur.down && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
 }
 // The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
-  const t = String(ev.text || ""), h = String(ev.host || "").trim();
+  const t = String(ev.text || ""), h = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^localhost\b|^\[|:\d+$/i.test(String(ev.host || "").trim()) ? "" : String(ev.host || "").trim();   // an address and port mean nothing to the reader (qa1-013)
   if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
   const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);
@@ -1868,6 +1898,7 @@ function bumpGroup(g, done) {
   const n = $$(".tool", g).length; const fails = groupFails(g);
   // U2: when every step failed, the warning on the answer says so once; the open steps show each failure
   $(".wl", g).textContent = `${n} step${n === 1 ? "" : "s"}${fails && !g.dataset.allbad ? `, ${fails} had a problem` : ""}`;
+  g.classList.toggle("empty", !n && !!(done || g.dataset.done));    // a finished group with no steps ("0 steps") is not shown
   if (done) { g.dataset.done = "1"; g.open = !!S.steps || !!g.dataset.allbad || !!$(".appr:not(.done)", g); const el = $(".gel", g); if (el) el.textContent = ""; $(".gdots", g)?.remove(); }
 }
 // B9: every step of the turn failed. The answer gets a warning above it ("None of the steps worked") and the turn's
@@ -1909,6 +1940,17 @@ const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Try
 const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
+// The checked answer is the one to read. The first answer stays under a fold only when it says something the final one
+// does not; when the two are nearly the same words (same figures, same files), the first goes (qa1-006).
+function dropRepeatedFold(cur, finalText) {
+  const d = cur.foldEl; cur.foldEl = null;
+  if (!d || !d.isConnected) return;
+  const words = t => new Set(String(t || "").toLowerCase().replace(/[^\p{L}\p{N}.%$]+/gu, " ").split(" ").filter(w => w.length > 1));
+  const a = words(cur.foldText), b = words(finalText);
+  if (!a.size || !b.size) return;
+  let same = 0; for (const w of a) if (b.has(w)) same++;
+  if (same / Math.min(a.size, b.size) >= 0.7 && same / Math.max(a.size, b.size) >= 0.5) d.remove();
+}
 function applyEv(ev) {
   try { return applyEvRaw(ev); }
   catch (e) {
@@ -1942,7 +1984,7 @@ function applyEvRaw(ev) {
       if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); break; }
       if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
       if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
-      cur.officeEl?.remove(); cur.officeEl = null;   // "Starting the office tools..." was the wait before this message
+      cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = null;   // "Starting the office tools..." was the wait before this message
       closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.tpaths = []; cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
       { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? "just now" : ""}</span><button class="iconbtn" data-ma="edit" data-tip="Edit and send again" data-tip-pos="below" aria-label="Edit and send again">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="Copy" data-tip-pos="below" aria-label="Copy">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="Rewind to here" data-tip-pos="below" aria-label="Rewind to here">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="Fork from here" data-tip-pos="below" aria-label="Fork from here">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
       break; }
@@ -1966,6 +2008,7 @@ function applyEvRaw(ev) {
       if (cur.live) { if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; }
       else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
       cur.lastText = stripGoal(ev.text || "") || cur.lastText;
+      if (cur.foldEl && !ev.append && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
       break;
     case "review_round": {                               // the reply above was written before the check: fold it away
       endLook(cur, "");                                  // this look is over: a second round writes its own line
@@ -1974,6 +2017,7 @@ function applyEvRaw(ev) {
       if (el && el.isConnected && !el.closest("details")) {
         const d = document.createElement("details"); d.className = "notedet fold";
         d.innerHTML = `<summary>First answer, before the check</summary>`; el.replaceWith(d); d.appendChild(el);
+        cur.foldEl = d; cur.foldText = cur.lastText || el.textContent || "";
       }
       cur.lastAi = null; cur.lastText = ""; break; }
     case "tool_start": {
@@ -2078,7 +2122,7 @@ function applyEvRaw(ev) {
       cur.activity = "Sub-agents working";
       break; }
     case "context": if (cur.view) cur.view.context = {used: ev.used, size: ev.size}; break;
-    case "job_stage": cur.jobStage = String(ev.text || "").slice(0, 90); break;   // a long engine job's stage: the working line
+    case "job_stage": cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
     case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat010.js)
     case "goal": { if (cur.view && !cur.stage) { cur.view.goal_state = ev.state; window.renderGoal010?.(cur); } break; }   // live: the goal card (goal.js)
     case "goal_check": { closeGroup(); window.goalCheckLine010?.(ev, add); break; }   // one line per goal check; the card has the detail
@@ -2135,7 +2179,7 @@ function applyEvRaw(ev) {
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
-      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", plainDetail(ev.detail)), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings("general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", plainDetail(ev.detail)), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -2208,11 +2252,18 @@ function questionCard(ev, add) {
         <label class="qopt qother" data-other="1">${QIND}<span class="qbody"><input type="text" placeholder="Something else" aria-label="Your own answer to: ${esc(q.question)}" autocomplete="off"></span><kbd class="qk">${opts.length + 1}</kbd></label>
       </div></fieldset>`;
   }).join("");
-  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span><button type="button" class="btn primary qsend">${many ? "Send answers" : "Continue"}</button></div></div>`, "qcard");
+  const d = add(`<div class="qin">${html}<div class="qfoot"><span class="qnote">${ev.timeout_s ? "Or reply in the message box" : ""}</span>${many ? `<button type="button" class="linkbtn qback" hidden>Back</button>` : ""}<button type="button" class="btn primary qsend">${many ? "Next" : "Continue"}</button></div></div>`, "qcard");
   d.id = cid; if (typeof ev.i === "number") d.dataset.i = ev.i; d.setAttribute("role", "group"); d.setAttribute("aria-label", "A question from the agent"); d.dataset.n = qs.length;
+  // several questions come one at a time: the next shows when this one is answered, and the last one sends (owner: simple)
+  let step = 0;
+  const fss = $$(".qq", d);
+  const show = n => {
+    step = Math.max(0, Math.min(fss.length - 1, n));
+    if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = step === fss.length - 1 ? "Send answers" : "Next"; }
+  };
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });
-    const ok = $$(".qq", d).every(fs => $$(".qopt[aria-checked=true]", fs).length);
+    const ok = (many ? [fss[step]] : fss).every(fs => $$(".qopt[aria-checked=true]", fs).length) && (!many || step < fss.length - 1 || fss.every(fs => $$(".qopt[aria-checked=true]", fs).length));
     $(".qsend", d).disabled = !ok || d.classList.contains("sent");
   };
   const pick = (fs, row) => {
@@ -2221,9 +2272,11 @@ function questionCard(ev, add) {
     const on = multi ? row.getAttribute("aria-checked") !== "true" : true;
     if (!multi) { rows.forEach(x => x.setAttribute("aria-checked", "false")); inp.value = ""; }
     row.setAttribute("aria-checked", on ? "true" : "false"); sync();
+    if (many && !multi && step < fss.length - 1) setTimeout(() => { if (!d.classList.contains("sent")) { show(step + 1); sync(); } }, 180);   // one click answers and moves on
   };
   const submit = async () => {
     if ($(".qsend", d).disabled) return;
+    if (many && step < fss.length - 1) { show(step + 1); sync(); return; }
     const answers = $$(".qq", d).map(fs => ({selected: $$(".qopt[data-l][aria-checked=true]", fs).map(b => b.dataset.l), other: $("input", fs).value.trim()}));
     d.classList.add("sent"); $$("button, input", d).forEach(x => x.disabled = true);
     try { await post(`/api/agent/${S.cur.id}/reply`, {question_id: ev.id, answers}); clearTimeout(S.cur.pollT); poll(); $("#input")?.focus({preventScroll: true}); }
@@ -2237,6 +2290,9 @@ function questionCard(ev, add) {
     inp.oninput = () => { if (!multi && inp.value.trim()) $$(".qopt[data-l]", fs).forEach(x => x.setAttribute("aria-checked", "false")); sync(); };
   });
   $(".qsend", d).onclick = submit;
+  if (many) $(".qback", d).onclick = () => { show(step - 1); sync(); };
+  d._step = () => step;
+  show(0);
   d.addEventListener("keydown", e => qKeys(e, d));
   sync();
   if (!ev.timeout_s) $$("button, input", d).forEach(x => x.disabled = true);   // answered at once (no one to ask)
@@ -2246,7 +2302,7 @@ function questionCard(ev, add) {
 // Keys for the open question: inside the card, and from an empty message box so the reader never has to reach for the mouse.
 function qKeys(e, d) {
   if (d.classList.contains("done") || d.classList.contains("sent") || e.isComposing || e.altKey) return;
-  const inInput = e.target.tagName === "INPUT", fs = e.target.closest?.(".qq") || $(".qq", d);
+  const inInput = e.target.tagName === "INPUT", fs = e.target.closest?.(".qq") || $(".qq:not([hidden])", d) || $(".qq", d);
   const rows = $$(".qopt[data-l], .qother input", fs), k = e.key;
   if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); const i = rows.indexOf(e.target.closest(".qopt")?.matches(".qother") ? $("input", e.target.closest(".qopt")) : e.target); rows[(i < 0 ? (k === "ArrowDown" ? 0 : rows.length - 1) : (i + (k === "ArrowDown" ? 1 : -1) + rows.length) % rows.length)]?.focus(); return; }
   if (/^[1-9]$/.test(k) && !inInput && !e.metaKey && !e.ctrlKey) { const r = rows[+k - 1]; if (r) { e.preventDefault(); if (r.tagName === "INPUT") r.focus(); else { d._pick(fs, r); r.focus(); } } return; }
@@ -2365,7 +2421,7 @@ function fillInput(text, opts = {}) {
   else if (text.trim() && draft.trim() !== text.trim()) inp.value = draft.replace(/\s+$/, "") + "\n\n" + text;
   for (const r of refs) if (!S.attachments.some(a => a.ref && a.path === r)) S.attachments.push({name: baseName(r), path: r, ref: true, where: whereOf.get(r), filled: true});
   if (refs.length || ours) renderAttach();
-  S.filled = inp.value;
+  S.filled = inp.value; resetInput(inp);
   S.suggSkip = inp.value.trim();        // put back by Undo or Rewind, not typed: no "Use $skill" chips for it
   inp.dispatchEvent(new Event("input"));
   inp.focus();
@@ -2835,7 +2891,7 @@ async function panelDiff(body) {
     if (!d.files.length) { $("#dbody").innerHTML = `<div class="pnote">${esc(d.note || S.cur.view?.checkpoints_note || (sel ? "This reply didn't change any files." : "This chat hasn't changed any files yet. Other changes in this folder are under Git and CI."))}</div>`; return; }
     const add = d.files.reduce((a, f) => a + (f.add || 0), 0), del = d.files.reduce((a, f) => a + (f.del || 0), 0);
     $("#dbody").innerHTML = `<div class="pnote" style="padding:8px 12px">${d.files.length} file${d.files.length === 1 ? "" : "s"} · <span style="color:var(--add)">+${add}</span> <span style="color:var(--del)">−${del}</span></div>
-      <ul class="flist">${d.files.map((f, i) => `<li data-i="${i}"><span class="badge ${f.status}">${f.status[0].toUpperCase()}</span><span class="p">${esc(String(f.path).replace(/^"|"$/g, ""))}</span><span class="a">+${f.add || 0}</span><span class="r">−${f.del || 0}</span></li>`).join("")}</ul>
+      <ul class="flist">${d.files.map((f, i) => `<li data-i="${i}"><span class="badge ${esc(f.status)}">${esc(String(f.status)[0].toUpperCase())}</span><span class="p">${esc(String(f.path).replace(/^"|"$/g, ""))}</span><span class="a">+${f.add || 0}</span><span class="r">−${f.del || 0}</span></li>`).join("")}</ul>
       ${store("diffSplit") === "1" ? `<div class="sbs-wrap" id="patch">${splitHTML(d.patch)}</div>` : `<pre class="patch" id="patch">${patchHTML(d.patch)}</pre>`}`;
     $$("#dbody .flist li").forEach(li => li.onclick = () => { const f = d.files[+li.dataset.i]; const el = $(`#patch [data-file="${CSS.escape(f.path)}"]`); el?.scrollIntoView({block: "start"}); });
   } catch (e) {
@@ -3029,7 +3085,7 @@ function panelPty(body, root) {
     st.ro = new ResizeObserver(() => ptyFit(st)); st.ro.observe(host);
     ptyFit(st);
     $("#ptyStop").onclick = () => ptyStop(st);
-    const sh = $("#tshell"); if (sh) sh.addEventListener("change", async () => { if (st.alive) await ptyStop(st); setTimeout(() => ptyStart(st, true), 300); });
+    const sh = $("#tshell"); if (sh) sh.addEventListener("change", async () => { store("term_shell", sh.value); if (st.alive) await ptyStop(st); setTimeout(() => ptyStart(st, true), 300); });
     ptyBar(st);
     if (!st.id) ptyStart(st); else { ptyPoll(st); if (st.wake) st.wake(); }
     requestAnimationFrame(() => st.term.focus());
@@ -3139,8 +3195,8 @@ async function drawCI(root, fresh) {
     ${pr ? `<div class="prcard"><a href="${esc(pr.url)}" target="_blank" rel="noopener"><b>#${pr.number} ${esc(pr.title)}</b></a><span class="badge ${pr.state === "open" ? "added" : pr.state === "merged" ? "modified" : "deleted"}">${pr.draft ? "Draft" : pr.state === "open" ? "Open" : pr.state === "merged" ? "Merged" : "Closed"}</span><small>${esc(ci.branch)} into ${esc(pr.base)}${pr.author ? " by " + esc(pr.author) : ""}</small>
       ${pr.state === "open" && ci.connected ? `<div class="row" style="margin-top:4px"><button class="btn" id="ciMerge" ${ci.summary === "failing" ? "disabled title='Fix the failing checks first'" : ""}>Squash and merge</button></div>` : ""}</div>`
       : `<div class="stat">No pull request for ${esc(ci.branch)} yet.</div>`}
-    <div class="cil"><b>Checks</b> <span class="stat">${esc(ci.sha)}</span>${ci.checks.length ? `<ul>${ci.checks.map(c => { const [cl, tx] = ckState(c); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}</span><span class="cs">${tx}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks on this commit.</div>`}</div>
-    ${ci.runs.length ? `<div class="cil"><b>Workflow runs (CI)</b><ul>${ci.runs.map(r => { const [cl, tx] = ckState(r); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)}</span><span class="cs">${tx}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && ci.connected ? `<button class="linkbtn" data-rerun="${r.id}">Rerun failed</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
+    <div class="cil"><b>Checks</b> <span class="stat">${esc(ci.sha)}</span>${ci.checks.length ? `<ul>${ci.checks.map(c => { const [cl, tx] = ckState(c); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}</span><span class="cs">${esc(tx)}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks on this commit.</div>`}</div>
+    ${ci.runs.length ? `<div class="cil"><b>Workflow runs (CI)</b><ul>${ci.runs.map(r => { const [cl, tx] = ckState(r); return `<li><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)}</span><span class="cs">${esc(tx)}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && ci.connected ? `<button class="linkbtn" data-rerun="${esc(r.id)}">Rerun failed</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
     <div class="cil"><b>Deployments (CD)</b>${ci.deployments.length ? `<ul>${ci.deployments.map(d => `<li><span class="cidot ${d.state === "success" || d.state === "active" ? "ok" : d.state === "failure" || d.state === "error" ? "bad" : d.state === "in_progress" || d.state === "pending" || d.state === "queued" ? "run" : ""}"></span><span class="cn">${esc(d.environment || "deployment")}</span><span class="cs">${esc(d.state)} · ${esc(d.ref || d.sha)}</span>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">Open</a>` : ""}</li>`).join("")}</ul>` : `<div class="stat">No deployments recorded on GitHub.</div>`}</div>
     ${failingRuns.length ? `<div class="row" style="margin-top:8px"><button class="btn primary" id="ciFix">Ask the agent to fix the failing CI</button></div>` : ""}`;
   $("#ciRef").onclick = () => drawCI(root, true);
@@ -3165,7 +3221,8 @@ function panelPreview(body) {
   const go = () => {
     let u = $("#purl").value.trim(); if (!/^https?:\/\//.test(u)) u = "http://" + u; store("preview", u);
     const fr = $("#pframe"), msg = $("#pempty");
-    fetch(u, {mode: "no-cors"}).then(() => { fr.hidden = false; msg.hidden = true; fr.src = u; })
+    // Only an address on this computer can be asked first (the page's policy allows nothing else); any other is just shown.
+    (/^http:\/\/(localhost|127\.0\.0\.1)([:\/]|$)/i.test(u) ? fetch(u, {mode: "no-cors"}) : Promise.resolve()).then(() => { fr.hidden = false; msg.hidden = true; fr.src = u; })
       .catch(() => { fr.hidden = true; msg.hidden = false; msg.textContent = `Nothing is running at ${u} yet. Start your app (or ask the agent to), then press Open.`; });
   };
   $("#pgo").onclick = go; $("#purl").onkeydown = e => { if (e.key === "Enter") go(); };
@@ -3213,7 +3270,9 @@ function spHTML(d, pr) {
   const buttons = [["term", ICON.term, "Terminal"], ["browser", ICON.globe, "Browser"], ["preview", ICON.dir, "Preview"], ["diff", ICON.diff, "Changes"], [panelSet().includes("files") ? "files" : "outputs", ICON.files, panelSet().includes("files") ? "Files" : "Artifacts"]]
     .filter(([k]) => panelSet().includes(k));
   const own = !!S.cur?.view?.scratch, chat = chatMode();     // chat mode: the folder, the steps and the files; nothing for developers
-  const envHTML = chat && !own ? `<div class="sprow">${ICON.folder}<span><b>${esc(env.name)}</b><small title="${esc(env.folder)}">${esc(shortPath(env.folder))}</small></span></div>` : own ? `<div class="sprow">${ICON.folder}<span><b>This chat’s own folder</b><small>Private to this chat. Files it makes show under Artifacts.</small></span></div>` : `<div class="sprow">${env.managed ? ICON.cloud : ICON.cpu}<span><b>${esc(env.label)}</b>${env.managed ? "" : `<small title="${esc(env.folder)}">${esc(shortPath(env.folder))}</small>`}</span></div>
+  // chat mode names the folder, never its path or an internal chat id (qa1-016); "Show in folder" opens it
+  const idLike = /^[0-9a-f]{8,}$/i.test(String(env.name || "")) || /[\\/](chats|scratch)[\\/]/.test(String(env.folder || ""));
+  const envHTML = chat && !own && !idLike ? `<div class="sprow">${ICON.folder}<span><b>${esc(env.name)}</b><small>The folder meshpool works in</small></span><button class="linkbtn" id="spReveal" type="button">${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}</button></div>` : chat && !own ? `<div class="sprow">${ICON.folder}<span><b>This chat’s own folder</b><small>Private to this chat. Files it makes show under Artifacts.</small></span><button class="linkbtn" id="spReveal" type="button">${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}</button></div>` : own ? `<div class="sprow">${ICON.folder}<span><b>This chat’s own folder</b><small>Private to this chat. Files it makes show under Artifacts.</small></span></div>` : `<div class="sprow">${env.managed ? ICON.cloud : ICON.cpu}<span><b>${esc(env.label)}</b>${env.managed ? "" : `<small title="${esc(env.folder)}">${esc(shortPath(env.folder))}</small>`}</span></div>
     ${rp ? `<div class="sprow">${ICON.pr}<span><b>${rp.url ? `<a href="${esc(rp.url)}" target="_blank" rel="noopener">${esc(rp.slug)}</a>` : esc(env.name)}</b><small>${rp.slug ? "GitHub repository" : "Git repository without a GitHub remote"}</small></span></div>` : `<div class="sprow">${ICON.dir}<span><b>${esc(env.name)}</b><small>Not a Git repository</small></span></div>`}
     ${br ? `<div class="sprow">${ICON.branch}<span><b>${esc(br.name)}</b><small>${br.upstream ? `${br.ahead} to push, ${br.behind} to pull` : "Not pushed yet"}</small></span></div>
       <div class="row spbr"><select id="spBr" aria-label="Switch branch">${br.branches.map(b => `<option ${b === br.name ? "selected" : ""}>${esc(b)}</option>`).join("")}</select></div>
@@ -3291,6 +3350,7 @@ function spDraw(sid, root, d) {
   $$("details.spsec", body).forEach(el => el.ontoggle = () => { const o = store("sp_open") || {}; o[el.dataset.k] = el.open; store("sp_open", o); });
   $$("[data-go]", body).forEach(b => b.onclick = () => togglePanel(b.dataset.go, true));
   $("#spRoute", body)?.addEventListener("click", e => routeMenu(e.currentTarget.parentElement));
+  $("#spReveal", body)?.addEventListener("click", () => edReveal(root, ""));
   $$("[data-open]", body).forEach(b => b.onclick = () => openPreview(root, b.dataset.open));
   $("#spBr", body)?.addEventListener("change", e => gitAct({action: "checkout", branch: e.target.value}));
   $("#spCreate", body)?.addEventListener("click", () => gitAct({action: "checkout", branch: $("#spNew").value, create: true}));
@@ -3352,6 +3412,21 @@ function openGithubPicker(opts = {}) {
 
 /* ================================== settings ================================== */
 /* The settings window (openSettings, the seven pages and their tabs) is in settings2.js. */
+// Developer details (qa1-009, -010): engineering wording and set-up (agent engines, model addresses, tool commands) stay
+// behind one switch that is off for everyone until they turn it on.
+const devOn = () => { try { return localStorage.getItem("mp_dev") === "1"; } catch (e) { return false; } };
+const devRow = () => `<div class="devrow"><label class="switch"><input type="checkbox" id="devSw" ${devOn() ? "checked" : ""} aria-label="Show developer details"><span></span></label><span>Show developer details</span></div>`;
+function devBind(b, sec) { $("#devSw", b)?.addEventListener("change", e => { try { localStorage.setItem("mp_dev", e.target.checked ? "1" : "0"); } catch (x) { /* private mode */ } renderSection(sec); }); }
+// Which skills a banker or analyst would look for (qa1-010): finance and office work first, software work behind developer details.
+const SKILL_FIN = /\b(financ\w*|valuation|dcf|lbo|comps?|earnings|portfolio|invest\w*|equity|credit|budget\w*|forecast\w*|variance|reconcil\w*|audit|accounting|ledger|journal|spreadsheet|excel|workbook|xlsx|deck|slides?|powerpoint|pptx|word|docx|pdf|memo|report\w*|research|summar\w*|meeting|email|contract|legal|market|pitch|model(?:l?ing)?|sec|filing\w*|10-?k)\b/i;
+const SKILL_DEV = /\b(api|rest|graphql|next\.?js|react|vue|angular|node\w*|typescript|javascript|python|django|flask|rust|golang|java|kotlin|swift|docker\w*|kubernetes|k8s|terraform|git|github|gitlab|ci|cd|devops|deploy\w*|debug\w*|refactor\w*|lint\w*|unit-?test\w*|tdd|pytest|jest|code|coding|codebase|repo|repository|pull-?request|pr|commit|branch|compiler|frontend|backend|database|migration\w*|orm|css|html|tailwind|webpack|vite|npm|pip|sdk|cli|microservice\w*|architecture|system-?design|security-?review|engineering|developer|programming|software|bug)\b/i;
+function skillKind(s) {
+  const t = `${s.name || ""} ${s.description || ""}`.replace(/_/g, " ");
+  if (SKILL_FIN.test(t) && !/\b(api|code|git|deploy\w*|typescript|react|next\.?js|docker\w*)\b/i.test(String(s.name || ""))) return "finance";
+  return SKILL_DEV.test(t) ? "dev" : "other";
+}
+const PLAIN_AGENT = {"meshpool-auto": "Chooses the right way of working for each task and tells you which one it used.",
+  "meshpool-work": "Makes Word, Excel and PowerPoint files, reads PDFs and does research. Every deck and workbook is checked before it reaches you."};
 async function renderSection(sec) {
   const b = $("#mbody"); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
@@ -3362,12 +3437,13 @@ async function renderSection(sec) {
   if (sec === "models") {
     if (!S.models) await loadModels();
     const M = S.models;
-    b.innerHTML = `${close}<h3>Models</h3><p class="lead">Every model your key can use on ${esc(M.base_url)}. Star the ones you use most; they show first in the picker.</p>
+    b.innerHTML = `${close}<h3>Models</h3><p class="lead">${devOn() ? `Every model your key can use on ${esc(M.base_url)}.` : "The models you can use."} Star the ones you use most; they show first in the picker.</p>
       <div style="display:flex;gap:8px;margin-bottom:12px"><input id="smq" class="btn" style="flex:1;text-align:left;font-weight:400" placeholder="Search models"><button class="btn" id="smr">${ICON.refresh} Refresh</button></div>
-      ${M.error ? `<div class="res bad">${esc(M.error)}</div>` : ""}<ul class="rows2" id="sml"></ul>`;
+      ${M.error ? `<div class="res bad">${esc(devOn() ? M.error : "The list of models could not be loaded. Check your connection and press Refresh.")}</div>` : ""}<ul class="rows2" id="sml"></ul>${devRow()}`;
+    devBind(b, "models");
     const draw = () => {
       const q = $("#smq").value.trim().toLowerCase();
-      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + m.caps.join(", ") : ""}</small></span>
+      $("#sml").innerHTML = M.models.filter(m => !q || (m.id + " " + modelLabel(m.id, M.models)).toLowerCase().includes(q)).map(m => `<li><span class="tg"><b>${esc(modelLabel(m.id, M.models))}</b><small>${esc(m.provider)}${devOn() && m.context ? ` · ${fmt(m.context)} context` : ""}${(m.caps || []).length ? " · " + esc(devOn() ? m.caps.join(", ") : m.caps.map(c => c === "vision" ? "reads images" : c).join(", ")) : ""}</small></span>
         ${m.id === M.default ? `<span class="badge modified">Default</span>` : `<button class="btn" data-def="${esc(m.id)}">Make default</button>`}
         <button class="iconbtn" data-fav="${esc(m.id)}" title="Favorite" style="color:${M.favorites.includes(m.id) ? "var(--warn)" : "var(--ink-3)"}">${ICON.star}</button></li>`).join("") || `<li class="pnote">No models.</li>`;
       // A refused change says why; it used to end in an unhandled promise rejection and nothing on screen.
@@ -3534,7 +3610,7 @@ async function renderSection(sec) {
     return;
   } else if (sec === "skills") {
     await loadSkills();
-    b.innerHTML = `${close}<h3>Skills</h3><p class="lead">Skills are instructions the agent loads when a task matches, or when you type <code>$name</code> in the message box. They use the same SKILL.md format as Codex and Hermes, and meshpool shares them with every agent.</p>
+    b.innerHTML = `${close}<h3>Skills</h3><p class="lead">Skills are instructions the agent loads when a task matches, or when you type <code>$name</code> in the message box. ${devOn() ? "They use the same SKILL.md format as Codex and Hermes, and meshpool shares them with every agent." : "Switch on the ones you want; meshpool shares them with every agent."}</p>
       <div class="dropzone" id="skDrop" tabindex="0" role="button">Drop a skill folder, a .zip or a SKILL.md here, or click to choose files<input type="file" id="skFile" multiple hidden></div>
       <div class="res bad" id="skBad" role="status" hidden></div>
       <ul class="rows2" id="skl"></ul>
@@ -3543,12 +3619,16 @@ async function renderSection(sec) {
         <label class="field"><span>When to use it (one line)</span><input id="skDesc" placeholder="Write release notes from the commits since the last tag."></label>
         <label class="field"><span>Instructions</span><textarea id="skBody" class="code" placeholder="Step-by-step instructions the agent follows."></textarea></label>
         <button class="btn primary" id="skCreate">Create skill</button></div></details>
-      <div class="res" id="skRes"></div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="skImp">Import from other apps</button><button class="btn" id="skOpen">Browse the skills folder</button></div><div id="skImpBox" style="margin-top:8px"></div>`;
-    $("#skImp").onclick = () => importPanel($("#skImpBox"), r => { if (r) renderSection("skills"); });
+      <div class="res" id="skRes"></div>${devOn() ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="skImp">Import from other apps</button><button class="btn" id="skOpen">Browse the skills folder</button></div>` : ""}<div id="skImpBox" style="margin-top:8px"></div>${devRow()}`;
+    devBind(b, "skills");
+    if ($("#skImp")) $("#skImp").onclick = () => importPanel($("#skImpBox"), r => { if (r) renderSection("skills"); });
     const drawSk = () => {
       const bad = $("#skBad"), pb = S.skillProblems || [];       // B2: a skill that could not be read is named, not hidden
       if (bad) { bad.hidden = !pb.length; bad.innerHTML = skillProblemsHtml(pb); }
-      $("#skl").innerHTML =S.skills.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      const all = S.skills, shownSk = (devOn() ? [...all] : all.filter(x => skillKind(x) !== "dev")), hiddenSk = all.length - shownSk.length;
+      shownSk.sort((x, y) => (skillKind(x) === "finance" ? 0 : 1) - (skillKind(y) === "finance" ? 0 : 1));        // finance work first
+      $("#skl").innerHTML = shownSk.map(s => `<li><label class="switch"><input type="checkbox" data-id="${esc(s.id)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>$${esc(s.name)}</b><small>${esc(s.description)}</small></span><button class="btn" data-edit="${esc(s.id)}">Edit</button><button class="iconbtn" data-rm="${esc(s.id)}" aria-label="Remove ${esc(s.name)}">${ICON.x}</button></li>`).join("") || `<li class="pnote">No skills yet.</li>`;
+      if (hiddenSk > 0) $("#skl").insertAdjacentHTML("beforeend", `<li class="pnote">${hiddenSk} skill${hiddenSk === 1 ? "" : "s"} for software work ${hiddenSk === 1 ? "is" : "are"} hidden. Switch on developer details below to see ${hiddenSk === 1 ? "it" : "them"}.</li>`);
       $$("#skl input[data-id]").forEach(i => i.onchange = () => skillAct({action: "toggle", id: i.dataset.id, on: i.checked}));
       $$("#skl [data-rm]").forEach(x => x.onclick = async () => { if (await ask({title: "Remove this skill?", text: "Its folder is deleted from your skills folder. This can't be undone.", ok: "Remove skill", danger: true})) skillAct({action: "remove", id: x.dataset.rm}); });
       $$("#skl [data-edit]").forEach(x => x.onclick = async () => {
@@ -3586,16 +3666,19 @@ async function renderSection(sec) {
       } else upload([...e.dataTransfer.files]);
     };
     $("#skCreate").onclick = () => { if (!$("#skName").value.trim() || !$("#skBody").value.trim()) { RES("skRes").className = "res bad"; RES("skRes").textContent = "Give the skill a name and instructions."; return; } skillAct({action: "create", name: $("#skName").value, description: $("#skDesc").value, body: $("#skBody").value}); };
-    $("#skOpen").onclick = () => openHomeFolder("skills");
+    if ($("#skOpen")) $("#skOpen").onclick = () => openHomeFolder("skills");
   } else if (sec === "plugins") { await drawPlugins(b, close);
   } else if (sec === "harnesses") {
     await loadHarnesses();
-    const ex = S.hInfo.examples || [];
-    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}. meshpool Auto picks a good agent for each task. Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.</p>
-      <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research. Hermes adds long-term memory for ongoing work."}</small></label>`).join("")}</div>
-      <ul class="rows2">${S.harnesses.filter(h => !h.hidden).map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(h.description || "")}</small>${h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
+    const dev = devOn(), ex = dev ? (S.hInfo.examples || []) : [];
+    const plainAgent = h => h.type === "auto" || h.id === "meshpool-work" || (h.mode === "cowork" && h.id !== "hermes" && h.available !== false && h.ready !== false);
+    const shown = S.harnesses.filter(h => !h.hidden && (dev || plainAgent(h)));       // the coding engines and Hermes are developer details
+    b.innerHTML = `${close}<h3>Agents</h3><p class="lead">The agent is who does the work in a chat. meshpool Auto picks the right one for each task.${dev ? ` What it runs on is your provider (Settings, Account): ${esc((S.settings.providers || {})[S.settings.provider || "meshpool"] || "")}.` : ""}${dev ? ` Each agent runs on the provider of the model you pick in the message box${S.settings.chatgpt_shown ? ": your API key or your ChatGPT sign-in" : ""}. Other agents can be added too.` : ""}</p>
+      <div class="dflt">${[["cowork", "Work"], ["code", "Code"]].filter(([m]) => dev || m === "cowork").map(([m, lb]) => `<label class="field"><span>Default for ${lb}</span><select data-dm="${m}">${S.harnesses.filter(h => h.available !== false && !h.error && h.ready !== false && (dev || plainAgent(h))).map(h => `<option value="${esc(h.id)}" ${h.id === S.defaults[m] ? "selected" : ""}>${esc(h.name)}${h.mode !== m && h.type !== "auto" ? " · made for " + (h.mode === "code" ? "Code" : "Work") : ""}</option>`).join("")}</select><small>${m === "code" ? "meshpool Code and Pi both solve most coding tasks; Pi is a little faster and cheaper, meshpool Code has the full toolset (browser, connectors, skills)." : "meshpool Work makes Word, Excel and PowerPoint files and does research." + (dev ? " Hermes adds long-term memory for ongoing work." : "")}</small></label>`).join("")}</div>
+      <ul class="rows2">${shown.map(h => `<li><span class="tg"><b>${esc(h.name)}</b> <span class="badge modified">${h.type === "auto" ? "Any task" : h.mode === "cowork" ? "Work" : "Code"}</span>${h.available === false ? ` <span class="badge deleted">${h.unsupported ? "Not available" : "Not installed"}</span>` : h.ready === false ? ` <span class="badge deleted">Needs setup</span>` : ""}<small>${esc(!dev && PLAIN_AGENT[h.id] || h.description || "")}</small>${dev && h.runs_on && h.ready !== false ? `<small>Runs on ${esc(h.runs_on)}.</small>` : ""}${h.ready === false && h.setup ? `<small>${esc(h.setup)}</small>` : ""}${h.install && h.available === false ? `<small>${esc(h.install)}</small>` : ""}${h.id === "claude-agent" ? claudeSigninLine(h.signin) + `<small>${esc(CLAUDE_TERMS)}</small>` : ""}</span>${h.login ? (h.signed_in ? `<span class="badge added">Signed in</span>${h.id === "claude-agent" ? `<button class="btn" data-logout="${esc(h.id)}">Sign out</button>` : `<button class="btn" data-login="${esc(h.id)}">Sign in again</button>`}` : `<button class="btn primary" data-login="${esc(h.id)}" ${h.available === false || h.version_ok === false ? `disabled title="${h.version_ok === false ? "Update Claude Code first." : "Not available on this computer."}"` : ""}>${h.id === "claude-agent" ? "Sign in with Claude" : "Sign in"}</button>`) : h.builtin || h.id === "hermes" ? "" : `<button class="iconbtn" data-rm="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">${ICON.x}</button>`}</li>`).join("")}</ul>
       ${ex.length ? `<h3 style="font-size:16px;margin:16px 0 8px">Add one</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${ex.map(e => `<button class="btn" data-ex="${esc(e.id)}">${esc(e.name)}</button>`).join("")}</div>` : ""}
-      <div class="dropzone" id="hDrop" style="margin-top:16px" tabindex="0" role="button">Or drop an agent's .json file here<input type="file" id="hFile" accept=".json" hidden></div><div class="res" id="hRes"></div>`;
+      ${dev ? `<div class="dropzone" id="hDrop" style="margin-top:16px" tabindex="0" role="button">Or drop an agent's .json file here<input type="file" id="hFile" accept=".json" hidden></div>` : ""}<div class="res" id="hRes"></div>${devRow()}`;
+    devBind(b, "harnesses");
     const act = async body => { try { await post("/api/harnesses", body); await loadHarnesses(); renderSection("harnesses"); renderBar(); } catch (e) { RES("hRes").className = "res bad"; RES("hRes").textContent = e.message; } };
     $$("[data-rm]", b).forEach(x => x.onclick = () => act({remove: x.dataset.rm}));
     $$("[data-login]", b).forEach(x => x.onclick = async () => {
@@ -3613,23 +3696,25 @@ async function renderSection(sec) {
     });
     $$("[data-dm]", b).forEach(x => x.onchange = async () => { await act({default_mode: x.dataset.dm, id: x.value}); store("harness_" + x.dataset.dm, null); if (!S.cur) { S.draft.harness = modeHarness(); renderBar(); renderHero(); } });
     $$("[data-ex]", b).forEach(x => x.onclick = () => act({example: x.dataset.ex}));
-    const hd = $("#hDrop"); hd.onclick = () => $("#hFile").click();
+    const hd = $("#hDrop"); if (hd) {
+    hd.onclick = () => $("#hFile").click();
     $("#hFile").onchange = async () => { for (const f of $("#hFile").files) await act({text: await f.text()}); };
     hd.ondragover = e => { e.preventDefault(); hd.classList.add("over"); }; hd.ondragleave = () => hd.classList.remove("over");
-    hd.ondrop = async e => { e.preventDefault(); hd.classList.remove("over"); for (const f of e.dataTransfer.files) await act({text: await f.text()}); };
+    hd.ondrop = async e => { e.preventDefault(); hd.classList.remove("over"); for (const f of e.dataTransfer.files) await act({text: await f.text()}); }; }
   } else if (sec === "mcp") {
     const m = await api("/api/mcp");
-    b.innerHTML = `${close}<h3>Tools (MCP servers)</h3><p class="lead">Tools every agent can use. Browser use and computer use are built in. New chats pick up changes.</p>
+    b.innerHTML = `${close}<h3>Tools</h3><p class="lead">Tools every agent can use, such as reading your files, looking up filings and prices, and searching the web. New chats pick up changes.</p>
       ${m.error ? `<div class="res bad">${esc(m.error)}</div>` : ""}
-      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details></span></li>`).join("")}</ul>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">Check servers</button><button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button></div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
+      <ul class="rows2">${m.servers.map(s => `<li><label class="switch"><input type="checkbox" data-n="${esc(s.name)}" ${s.enabled ? "checked" : ""} aria-label="Use ${esc(s.name)}"><span></span></label><span class="tg"><b>${esc(s.name)}</b><small>${esc(s.description)}</small>${s.problem ? `<small class="bad">Could not start: ${esc(s.problem)}</small>` : ""}${devOn() ? `<details class="tech"><summary>Technical details</summary><code>${esc(s.target)}</code></details>` : ""}</span></li>`).join("")}</ul>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="mTest">${devOn() ? "Check servers" : "Check that tools work"}</button>${devOn() ? `<button class="btn" id="mEdit">Edit the server list</button><button class="btn" id="mImp">Import from other apps</button>` : ""}</div><div class="res" id="mRes"></div><div id="mImpBox" style="margin-top:8px"></div>
       <div id="mEd" hidden style="margin-top:12px"><textarea class="code" id="mText">${esc(m.text)}</textarea><button class="btn primary" id="mSave" style="margin-top:8px">Save mcp.json</button><p class="lead" style="font-size:13px;margin-top:8px">The common mcpServers format most MCP apps use. Write \${NAME} to use a value from the settings file, such as \${GITHUB_TOKEN}.</p></div>`;
     $$("input[data-n]", b).forEach(i => i.onchange = () => post("/api/mcp", {name: i.dataset.n, enabled: i.checked}).catch(e => toast(e.message)));
-    $("#mEdit").onclick = () => $("#mEd").hidden = !$("#mEd").hidden;
-    $("#mImp").onclick = () => importPanel($("#mImpBox"), r => { if (r) setTimeout(() => renderSection("mcp"), 1500); });
+    if ($("#mEdit")) $("#mEdit").onclick = () => $("#mEd").hidden = !$("#mEd").hidden;
+    if ($("#mImp")) $("#mImp").onclick = () => importPanel($("#mImpBox"), r => { if (r) setTimeout(() => renderSection("mcp"), 1500); });
     $("#mSave").onclick = async () => { try { await post("/api/mcp", {text: $("#mText").value}); renderSection("mcp"); } catch (e) { RES("mRes").className = "res bad"; RES("mRes").textContent = e.message; } };
     $("#mTest").onclick = async () => { RES("mRes").className = "res"; RES("mRes").textContent = "Starting each server..."; try { const r = await post("/api/mcp/test", {workdir: curRoot()}); const rows = r.status.filter(s => s.status !== "disabled"); RES("mRes").className = "res"; /* each server has its own colour: one broken server does not paint the working ones red */ RES("mRes").innerHTML = rows.map(s => `<div class="srv ${s.status === "connected" ? "ok" : s.status === "starting" ? "wait" : "bad"}">${esc(s.name)}: ${s.status === "connected" ? `connected, ${s.tools.length} tools` : esc(s.error || s.status)}</div>`).join("") || "No servers are on."; } catch (e) { RES("mRes").className = "res bad"; RES("mRes").textContent = e.message; } };
-    drawMcpLibrary(b);
+    await drawMcpLibrary(b);
+    b.insertAdjacentHTML("beforeend", devRow()); devBind(b, "mcp");
   } else if (sec === "permissions") {
     const draw = async body => {
       const r = await post("/api/permissions", body || {});
@@ -3731,7 +3816,7 @@ async function renderSection(sec) {
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
 const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
-  ["custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider."],
+  ["custom", "Another API key", "A key from OpenAI, OpenRouter or another model service."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
 // Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
@@ -3788,7 +3873,7 @@ function showOnboarding() {
   $("#oKey").focus();
   $("#oShow").onclick = () => { const i = $("#oKey"); i.type = i.type === "password" ? "text" : "password"; $("#oShow").textContent = i.type === "password" ? "Show" : "Hide"; };
   $("#oKey").onkeydown = e => { if (e.key === "Enter") $("#oGo").click(); };
-  $("#oKey").oninput = () => { res.textContent = ""; };
+  $("#oKey").oninput = () => { res.textContent = ""; warned = false; };
   $("#oSign").onclick = async () => {
     const id = SIGNIN[prov].harness;
     try { const r = await post("/api/harness-login", {id}); signing = !!r.ok; res.className = "res " + (r.ok ? "" : "bad"); res.textContent = r.message; } catch (e) { res.className = "res bad"; res.textContent = e.message; return; }
@@ -3796,8 +3881,8 @@ function showOnboarding() {
     const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = "Signed in."; return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
     setTimeout(tick, 3000);
   };
-  let spend = null;                                 // U4: what the key check's reply said the key has spent
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").remove(); permStep(o, {keyOk: prov === "meshpool", spend}); };
+  let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").hidden = true; permStep(o, {keyOk: prov === "meshpool", spend, noCredit}); };
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = "Sign in first."; return; }
@@ -3818,10 +3903,16 @@ function showOnboarding() {
       const r = await post("/api/onboard", {provider: prov, key, base_url: values.MESHPOOL_BASE_URL, model: values.MH_MODEL || ""});   // one request: checks the key, and only a key that works is saved, with the provider
       if (!r.ok) {
         res.className = "res bad"; res.textContent = connMsg(r.detail);
+        if (r.no_credit) res.className = "res warn";
         // U4: a key with no credit left: say where to add it
         if (r.no_credit && prov === "meshpool") res.insertAdjacentHTML("beforeend", ` <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a>`);
         $("#oGo").disabled = false; return; }
-      spend = r.spend || null;
+      spend = r.spend || null; noCredit = !!r.no_credit && prov === "meshpool";
+      if (noCredit && !warned) {       // the key is saved and works: say the account is empty, and let Continue go on
+        warned = true; res.className = "res warn";
+        res.innerHTML = `Your key works, but your account has no credit left. <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a>, then press Continue.`;
+        $("#oGo").disabled = false; return;
+      }
       store("harness_code", null); store("harness_cowork", null);
       await finish();
     } catch (e) { res.className = "res bad"; res.textContent = e.message; $("#oGo").disabled = false; }
@@ -3940,12 +4031,15 @@ async function drawMcpLibrary(b) {
   const fields = e => e.settings.map(s => `<label class="field" style="margin-top:4px"><span>${esc(s.name)}</span><input data-ms="${esc(s.name)}" type="${secret(s.name) ? "password" : "text"}" placeholder="${esc(s.hint)}" autocomplete="off" spellcheck="false"></label>`).join("");
   const button = e => e.transport === "connector" || e.transport === "oauth" ? (e.enabled ? "" : `<button class="btn" data-ma="${esc(e.id)}">Connect</button>`)
     : !e.added ? `<button class="btn" data-ma="${esc(e.id)}">Add</button>` : e.enabled ? "" : `<button class="btn primary" data-mo="${esc(e.id)}">${e.settings.length ? "Save and turn on" : "Turn on"}</button>`;
-  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
+  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${dev && e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${dev ? `${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}` : e.settings.length ? "Needs a key or sign-in from you" : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
+  const dev = devOn();
+  const order = ["finance", "files", "data", "research", "productivity", "design", "dev"];
+  const cats = [...d.categories].filter(c => dev || c !== "dev").sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const draw = () => {
     const cat = S.mcpLibCat || "";
-    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">Library</h3><p class="lead" style="font-size:13px">Well-known MCP servers, checked to exist. Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...d.categories].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
-      <ul class="rows2">${d.library.filter(e => !cat || e.category === cat).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
+    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">More tools</h3><p class="lead" style="font-size:13px">${dev ? "Well-known MCP servers, checked to exist. " : ""}Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...cats].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
+      <ul class="rows2">${d.library.filter(e => (dev || e.category !== "dev") && (!cat || e.category === cat)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
     $$("[data-mc]", box).forEach(x => x.onclick = () => { S.mcpLibCat = x.dataset.mc; draw(); });
     $$("[data-ma]", box).forEach(x => x.onclick = async () => {
       try {
@@ -4027,7 +4121,7 @@ function permStep(host, opts = {}) {
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
     ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
-    ${opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? "Add credit at meshpool.ai" : "Add credit or manage your account at meshpool.ai"}</a></p>` : ""}
+    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">Your key works, but your account has no credit left. <a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? "Add credit at meshpool.ai" : "Add credit or manage your account at meshpool.ai"}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="Where meshpool can work">
       ${opt("later", "Start without a folder", "Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.")}
       ${opt("pick", "Folders I choose", "Add one or more folders now.")}
@@ -4036,7 +4130,7 @@ function permStep(host, opts = {}) {
     <div id="oPermH" hidden><h3 class="onb-h">What meshpool can do</h3>
     <ul class="rows2" id="oPerms"></ul></div>
     ${mac ? `<p class="credit" id="oPermLater">Your Mac asks for each permission the first time a feature needs it, such as screen access for computer use. You can see them all in Settings, Permissions.</p>` : ""}</div>
-    <div class="onb-go"><button class="bigbtn" id="oDone">Start using meshpool</button><span class="sp"></span><button class="linkbtn" id="oImp">Import (optional)</button></div>`;
+    <div class="onb-go"><button class="bigbtn" id="oDone">Start using meshpool</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">Back</button>` : ""}<button class="linkbtn" id="oImp">Import (optional)</button></div>`;
   const draw = async () => {           // Windows and Linux: what is set up, to read; nothing is asked for here
     if (mac) return;
     try {
@@ -4068,6 +4162,7 @@ function permStep(host, opts = {}) {
     if (over > 0) bd.scrollTop += over;
   });
   $("#oDone", card).onclick = () => endOnboarding(o);
+  $("#oBack", card)?.addEventListener("click", () => { card.hidden = true; $("#onbKey", o).hidden = false; $("#oKey")?.focus(); });
   $("#oImp", card).onclick = () => setupStep(o, card);
   draw();
 }
@@ -4298,11 +4393,11 @@ async function restartApp(bootBefore) {
 const PRV = {root: "", n: null, timer: null, list: null};
 function prVerdictChip(v) {
   const m = {passing: ["ok", "Checks passed"], failing: ["bad", "Checks failing"], running: ["run", "Checks running"], none: ["", "No checks"]}[v] || ["", ""];
-  return `<span class="prv-chk ${v}"><span class="cidot ${m[0]}"></span>${m[1]}</span>`;
+  return `<span class="prv-chk ${esc(v)}"><span class="cidot ${m[0]}"></span>${m[1]}</span>`;
 }
 function prStateBadge(p) {
   const [cl, w] = p.draft && p.state === "open" ? ["draft", "Draft"] : ({open: ["open", "Open"], merged: ["merged", "Merged"], closed: ["closed", "Closed"]}[p.state] || ["", p.state]);
-  return `<span class="prv-state ${cl}">${w}</span>`;
+  return `<span class="prv-state ${esc(cl)}">${esc(w)}</span>`;
 }
 // Pull requests, comments: ISO dates from GitHub. (Named apart from ago(): two functions of one name meant the
 // later won, and every chat in the sidebar read "NaN d ago".)
@@ -4339,7 +4434,7 @@ async function openPRView(root, n) {
     if (!title) return;
     try {
       const r = await post("/api/git", {root: PRV.root, action: "pr", title: typeof title === "string" ? title : "", body: ""});
-      if (r.note) { toast(r.note, 6000); window.open(r.pr, "_blank", "noopener"); return; }
+      if (r.note) { toast(r.note, 6000); if (/^https?:\/\//i.test(r.pr || "")) window.open(r.pr, "_blank", "noopener"); return; }
       toast("Pull request opened"); PRV.n = null; prLoad(true);
     } catch (e) { toast(e.message, 6000); }
   };
@@ -4386,11 +4481,11 @@ async function prDetail() {
       <div class="prv-card"><div class="k">Changes</div><div class="v"><span class="plus">+${p.additions}</span> <span class="minus">−${p.deletions}</span></div><div class="stat">${p.changed_files} file${p.changed_files === 1 ? "" : "s"}</div>
         <div class="prv-bar"><i class="a" style="width:${100 * p.additions / tot}%"></i><i class="d" style="width:${100 * p.deletions / tot}%"></i></div></div>
       <div class="prv-card"><div class="k">CI checks</div><div class="v">${prVerdictChip(p.verdict)}</div><div class="stat">${ok} passed${fails.length ? `, ${fails.length} failing` : ""}${run ? `, ${run} running` : ""}</div></div>
-      <div class="prv-card"><div class="k">Reviews</div><div class="v">${p.reviews.length ? p.reviews.map(r => `<span class="prv-rv ${r.state}">${esc(r.user)}: ${r.state === "approved" ? "approved" : r.state === "changes_requested" ? "changes requested" : "commented"}</span>`).join(" ") : `<span class="stat">None yet</span>`}</div></div>
+      <div class="prv-card"><div class="k">Reviews</div><div class="v">${p.reviews.length ? p.reviews.map(r => `<span class="prv-rv ${esc(r.state)}">${esc(r.user)}: ${r.state === "approved" ? "approved" : r.state === "changes_requested" ? "changes requested" : "commented"}</span>`).join(" ") : `<span class="stat">None yet</span>`}</div></div>
       <div class="prv-card"><div class="k">Deployments (CD)</div><div class="v">${p.deployments.length ? p.deployments.map(d => `<span class="prv-dep"><span class="cidot ${d.state === "success" || d.state === "active" ? "ok" : d.state === "failure" || d.state === "error" ? "bad" : d.state === "in_progress" || d.state === "pending" || d.state === "queued" ? "run" : ""}"></span>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.environment)}</a>` : esc(d.environment)}</span>`).join(" ") : `<span class="stat">None for this commit</span>`}</div></div>
     </section>
-    <section class="prv-sec"><h4>Checks <span class="stat">${esc(p.sha.slice(0, 7))}</span></h4>${p.checks.length ? `<ul class="prv-ck">${p.checks.map(c => { const [cl, tx] = ckState(c); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}${c.summary ? ` <span class="stat">${esc(c.summary)}</span>` : ""}</span><span class="cs">${tx}${c.seconds != null ? ` · ${c.seconds < 90 ? c.seconds + " s" : Math.round(c.seconds / 60) + " min"}` : ""}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks have run on this commit.</div>`}
-      ${p.runs.length ? `<h4 style="margin-top:16px">Workflow runs</h4><ul class="prv-ck">${p.runs.map(r => { const [cl, tx] = ckState(r); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)} <span class="stat">${esc(r.event || "")}${r.attempt > 1 ? ` · attempt ${r.attempt}` : ""}</span></span><span class="cs">${tx}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && p.connected ? `<button class="linkbtn" data-rerun="${r.id}">Rerun failed jobs</button>` : ""}</li>`; }).join("")}</ul>` : ""}
+    <section class="prv-sec"><h4>Checks <span class="stat">${esc(p.sha.slice(0, 7))}</span></h4>${p.checks.length ? `<ul class="prv-ck">${p.checks.map(c => { const [cl, tx] = ckState(c); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(c.name)}${c.summary ? ` <span class="stat">${esc(c.summary)}</span>` : ""}</span><span class="cs">${esc(tx)}${c.seconds != null ? ` · ${c.seconds < 90 ? c.seconds + " s" : Math.round(c.seconds / 60) + " min"}` : ""}</span>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">Details</a>` : ""}</li>`; }).join("")}</ul>` : `<div class="stat">No checks have run on this commit.</div>`}
+      ${p.runs.length ? `<h4 style="margin-top:16px">Workflow runs</h4><ul class="prv-ck">${p.runs.map(r => { const [cl, tx] = ckState(r); return `<li class="${cl}"><span class="cidot ${cl}"></span><span class="cn">${esc(r.name)} <span class="stat">${esc(r.event || "")}${r.attempt > 1 ? ` · attempt ${r.attempt}` : ""}</span></span><span class="cs">${esc(tx)}</span><a href="${esc(r.url)}" target="_blank" rel="noopener">Logs</a>${r.conclusion === "failure" && p.connected ? `<button class="linkbtn" data-rerun="${esc(r.id)}">Rerun failed jobs</button>` : ""}</li>`; }).join("")}</ul>` : ""}
       ${fails.length ? `<div class="row" style="margin-top:8px"><button class="btn" id="prvFix">Ask the agent to fix the failing checks</button></div>` : ""}</section>
     <section class="prv-sec"><h4>Conversation <span class="stat">${p.comments.length}</span></h4>
       ${p.body ? `<div class="prv-cm"><div class="stat"><b>${esc(p.author)}</b> opened it</div><div class="prv-cmb">${esc(p.body).slice(0, 4000)}</div></div>` : ""}

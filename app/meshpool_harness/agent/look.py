@@ -849,7 +849,14 @@ def render_web(url: str, out_dir, tag: str = "r1", request: str = "", launch=Non
     worker = RI.Worker("meshpool-look")
 
     def work(pw):
-        browser = (launch or _launch)(pw)
+        try:
+            browser = (launch or _launch)(pw)
+        except Exception as e:
+            # no browser could start: end now with the reason, instead of waiting out the deadline as if the page froze
+            box["e"] = str(e).splitlines()[0] if str(e).strip() else type(e).__name__
+            if hold is not None:
+                hold.ready.set()
+            raise
         worker.note()
         try:
             box["r"] = _web_once(browser, target, Path(out_dir), tag, request, allowed, hold, deadline, stop)

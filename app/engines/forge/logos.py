@@ -56,6 +56,9 @@ def slugs(name: str) -> list[str]:
 
 
 def _get(url: str) -> bytes | None:
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():                               # the internet is off: nothing is sent
+        return None
     import urllib.request
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "meshpool-forge"})
@@ -177,6 +180,9 @@ def brand_hex(slug: str) -> str | None:
 
 
 def _get_big(url: str) -> bytes | None:
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():                               # the internet is off: nothing is sent
+        return None
     import urllib.request
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "meshpool-forge"}),

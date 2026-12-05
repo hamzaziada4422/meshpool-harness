@@ -174,7 +174,8 @@ def test_stop_on_the_first_turn_keeps_servers_started_with_the_harness(fake):
     for _ in range(200):
         if a._p:
             try:
-                kids = psutil.Process(a._p.pid).children(recursive=True)
+                kids = [k for k in psutil.Process(a._p.pid).children(recursive=True)
+                        if k.name().lower() != "conhost.exe"]       # Windows: a hidden console's helper, not a server
             except psutil.Error:
                 kids = []
             if len(kids) >= 2:

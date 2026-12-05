@@ -1,0 +1,3725 @@
+{
+ "edges": [
+  {
+   "conf": 0.95,
+   "role": "kpi",
+   "s": "form:big_numbers",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "role": "chart",
+   "s": "form:chart_panel",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "role": "text",
+   "s": "form:icon_rows",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "role": "table",
+   "s": "form:table_heat",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "role": "table",
+   "s": "form:table_panel",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "role": "text",
+   "s": "form:text_points",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "role": "twocol",
+   "s": "form:twocol",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:area",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:doughnut",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:pie",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_area",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_bar",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_column",
+   "t": "constraint:strict_template",
+   "tag": "read",
+   "type": "allowed_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.9,
+   "s": "annotation:brackets",
+   "t": "annotation:deltas",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "think-cell style: one explanation per chart"
+  },
+  {
+   "conf": 0.9,
+   "s": "annotation:cagr",
+   "t": "annotation:brackets",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "think-cell style: one explanation per chart"
+  },
+  {
+   "conf": 0.9,
+   "s": "annotation:cagr",
+   "t": "annotation:deltas",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "think-cell style: one explanation per chart"
+  },
+  {
+   "conf": 0.9,
+   "s": "annotation:level_delta",
+   "t": "annotation:cagr",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "think-cell style: one explanation per chart"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:benchmark",
+   "t": "form:benchmark",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:big_numbers",
+   "t": "form:big_numbers",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:chart_cards",
+   "t": "form:chart_cards",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:chart_full",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:chart_numbers",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:chart_pair",
+   "t": "form:chart_pair",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:chart_panel",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:chart_stack",
+   "t": "form:chart_stack",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:evidence",
+   "t": "form:evidence",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:football",
+   "t": "form:football",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:funnel",
+   "t": "form:funnel",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:gantt",
+   "t": "form:gantt",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:harvey",
+   "t": "form:harvey",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:icon_rows",
+   "t": "form:icon_rows",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:issue_tree",
+   "t": "form:issue_tree",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:comparison",
+   "t": "form:layout:comparison",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:cycle",
+   "t": "form:layout:cycle",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:hub_spoke",
+   "t": "form:layout:hub_spoke",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:kpi_metrics",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:matrix_framework",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:process_flow",
+   "t": "form:layout:process_flow",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:quote_callout",
+   "t": "form:layout:quote_callout",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:layout:timeline_roadmap",
+   "t": "form:layout:timeline_roadmap",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:market_sizing",
+   "t": "form:market_sizing",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:matrix2x2",
+   "t": "form:matrix2x2",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:process",
+   "t": "form:process",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:risk_matrix",
+   "t": "form:risk_matrix",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:roadmap",
+   "t": "form:roadmap",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:shift",
+   "t": "form:shift",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:table_heat",
+   "t": "form:table_heat",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:table_panel",
+   "t": "form:table_panel",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:text_points",
+   "t": "form:text_points",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "form:twocol",
+   "t": "form:twocol",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "the same composition on neighbouring slides"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:area",
+   "t": "shape:cats<=2",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:doughnut",
+   "t": "shape:cats>=7",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:doughnut",
+   "t": "shape:n_series>=2",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:doughnut",
+   "t": "shape:signed",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:marimekko",
+   "t": "shape:signed",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:pie",
+   "t": "shape:cats>=7",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:pie",
+   "t": "shape:n_series>=2",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:pie",
+   "t": "shape:signed",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:stacked_area",
+   "t": "shape:cats<=2",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:stacked_area",
+   "t": "shape:signed",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:stacked_bar",
+   "t": "shape:signed",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:stacked_column",
+   "t": "shape:signed",
+   "tag": "read",
+   "type": "conflicts",
+   "w": 1.0,
+   "why": "chartforms.kind_problems rejects it"
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:argument",
+   "t": "form:big_numbers",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:argument",
+   "t": "form:icon_rows",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.45
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:argument",
+   "t": "form:layout:quote_callout",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:argument",
+   "t": "form:text_points",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.7
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:argument",
+   "t": "form:twocol",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:bridge",
+   "t": "kind:stacked_column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.25
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:bridge",
+   "t": "kind:waterfall",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.98
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:composition_change",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.2
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:composition_change",
+   "t": "kind:pct_stacked_area",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:composition_change",
+   "t": "kind:pct_stacked_column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.65
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:composition_change",
+   "t": "kind:stacked_area",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:composition_change",
+   "t": "kind:stacked_column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:correlation",
+   "t": "kind:bubble",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.85
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:correlation",
+   "t": "kind:scatter",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.95
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:deviation",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:deviation",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.6
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:deviation",
+   "t": "kind:column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.45
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:deviation",
+   "t": "kind:tornado",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.2
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:distribution",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:distribution",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:distribution",
+   "t": "kind:column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:driver_sensitivity",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:driver_sensitivity",
+   "t": "kind:tornado",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.95
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:flow",
+   "t": "form:funnel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.6
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:flow",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:flow",
+   "t": "kind:stacked_bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:flow",
+   "t": "kind:waterfall",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:from_to",
+   "t": "form:layout:comparison",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:from_to",
+   "t": "form:shift",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:from_to",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:growth",
+   "t": "form:big_numbers",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.25
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:growth",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.2
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:growth",
+   "t": "kind:area",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:growth",
+   "t": "kind:column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.95
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:growth",
+   "t": "kind:combo",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.55
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:growth",
+   "t": "kind:line",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.8
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:growth",
+   "t": "kind:stacked_column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:headline_numbers",
+   "t": "form:big_numbers",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:headline_numbers",
+   "t": "form:chart_numbers",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.6
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:headline_numbers",
+   "t": "form:layout:kpi_metrics",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.8
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:headline_numbers",
+   "t": "kind:column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:headline_numbers",
+   "t": "kind:stats",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:lookup",
+   "t": "form:table_heat",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:lookup",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.95
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:lookup",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.2
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:lookup",
+   "t": "kind:column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.15
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:market_size",
+   "t": "form:market_sizing",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:market_size",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:mix",
+   "t": "kind:marimekko",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:mix",
+   "t": "kind:pct_stacked_column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.6
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:multiples",
+   "t": "form:benchmark",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.85
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:multiples",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.45
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:multiples",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.75
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:multiples",
+   "t": "kind:column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:multiples",
+   "t": "kind:scatter",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:named_proof",
+   "t": "form:evidence",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.85
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:named_proof",
+   "t": "form:icon_rows",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:named_proof",
+   "t": "form:layout:quote_callout",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:options",
+   "t": "form:harvey",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.85
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:options",
+   "t": "form:layout:comparison",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.6
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:options",
+   "t": "form:layout:matrix_framework",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.6
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:options",
+   "t": "form:matrix2x2",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.8
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:options",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:part_whole",
+   "t": "form:big_numbers",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:part_whole",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.25
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:part_whole",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.6
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:part_whole",
+   "t": "kind:doughnut",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:part_whole",
+   "t": "kind:pct_stacked_bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.75
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:part_whole",
+   "t": "kind:pie",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.25
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:part_whole",
+   "t": "kind:stacked_bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:plan",
+   "t": "form:gantt",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.75
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:plan",
+   "t": "form:layout:process_flow",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:plan",
+   "t": "form:layout:timeline_roadmap",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.8
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:plan",
+   "t": "form:process",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:plan",
+   "t": "form:roadmap",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:problem_list",
+   "t": "form:icon_rows",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.85
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:problem_list",
+   "t": "form:layout:matrix_framework",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:problem_list",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:problem_list",
+   "t": "form:text_points",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:problem_list",
+   "t": "form:twocol",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:process",
+   "t": "form:layout:cycle",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:process",
+   "t": "form:layout:process_flow",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.7
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:process",
+   "t": "form:process",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:process",
+   "t": "form:roadmap",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:ranking",
+   "t": "form:benchmark",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:ranking",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:ranking",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.95
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:ranking",
+   "t": "kind:column",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.35
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:ranking",
+   "t": "kind:stacked_bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.2
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:risk",
+   "t": "form:icon_rows",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:risk",
+   "t": "form:risk_matrix",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.9
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:risk",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:sensitivity_grid",
+   "t": "form:table_heat",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.95
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:sensitivity_grid",
+   "t": "form:table_panel",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:structure",
+   "t": "form:icon_rows",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.4
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:structure",
+   "t": "form:issue_tree",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.8
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:structure",
+   "t": "form:layout:cycle",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:structure",
+   "t": "form:layout:hub_spoke",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:structure",
+   "t": "form:layout:matrix_framework",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "intent:structure",
+   "t": "form:matrix2x2",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.3
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:valuation_range",
+   "t": "form:football",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.95
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:valuation_range",
+   "t": "kind:bar",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.2
+  },
+  {
+   "conf": 0.7,
+   "s": "intent:valuation_range",
+   "t": "kind:range",
+   "tag": "inferred",
+   "type": "fits",
+   "w": 0.98
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:03dbd6",
+   "t": "form:layout:process_flow",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:1e887c",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:2234f7",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:307547",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:32b79f",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:333d0b",
+   "t": "form:layout:timeline_roadmap",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:37010e",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:4cc755",
+   "t": "form:layout:process_flow",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:544fe5",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:5ccf1a",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:5d47e7",
+   "t": "form:layout:process_flow",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:674f6a",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:685d1a",
+   "t": "form:layout:comparison",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:7507c4",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:7a938c",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:7b6f0f",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:86114f",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:a3a6d6",
+   "t": "form:layout:process_flow",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:b22b52",
+   "t": "form:layout:process_flow",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:ccf0da",
+   "t": "form:layout:quote_callout",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:d0047b",
+   "t": "form:layout:timeline_roadmap",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:d0e384",
+   "t": "form:layout:process_flow",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:d2074f",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:e5e521",
+   "t": "form:layout:kpi_metrics",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "layout:fde7e6",
+   "t": "form:layout:matrix_framework",
+   "tag": "read",
+   "type": "instance_of",
+   "w": 1.0
+  },
+  {
+   "conf": 0.7,
+   "s": "form:benchmark",
+   "t": "shape:peers",
+   "tag": "inferred",
+   "type": "needs",
+   "w": 1.0
+  },
+  {
+   "conf": 0.7,
+   "s": "form:chart_pair",
+   "t": "shape:n_series>=2",
+   "tag": "inferred",
+   "type": "needs",
+   "w": 1.0
+  },
+  {
+   "conf": 0.7,
+   "s": "form:football",
+   "t": "shape:range",
+   "tag": "inferred",
+   "type": "needs",
+   "w": 1.0
+  },
+  {
+   "conf": 0.7,
+   "s": "form:funnel",
+   "t": "shape:stages",
+   "tag": "inferred",
+   "type": "needs",
+   "w": 1.0
+  },
+  {
+   "conf": 0.7,
+   "s": "form:table_heat",
+   "t": "shape:grid",
+   "tag": "inferred",
+   "type": "needs",
+   "w": 1.0
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:combo",
+   "t": "shape:n_series>=2",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "chartforms.kind_problems needs it"
+  },
+  {
+   "conf": 0.6,
+   "s": "kind:line",
+   "t": "shape:periods>=4",
+   "tag": "inferred",
+   "type": "needs",
+   "w": 0.8,
+   "why": "a line reads with four or more periods"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:pct_stacked_area",
+   "t": "shape:n_series>=2",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "chartforms.kind_problems needs it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:pct_stacked_bar",
+   "t": "shape:n_series>=2",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "chartforms.kind_problems needs it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:pct_stacked_column",
+   "t": "shape:n_series>=2",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "chartforms.kind_problems needs it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:range",
+   "t": "shape:range",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "a football field plots low-high pairs"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:scatter",
+   "t": "shape:xy",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "chartforms.kind_problems needs it"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:scatter",
+   "t": "shape:xy",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "a scatter plots x-y pairs"
+  },
+  {
+   "conf": 1.0,
+   "s": "kind:tornado",
+   "t": "shape:n_series>=2",
+   "tag": "read",
+   "type": "needs",
+   "w": 1.0,
+   "why": "chartforms.kind_problems needs it"
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:area",
+   "t": "annotation:cagr",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.4
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:area",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:bar",
+   "t": "annotation:deltas",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.55
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:bar",
+   "t": "annotation:descriptors",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.45
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:bar",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.9
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:bar",
+   "t": "annotation:level_delta",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.35
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:bar",
+   "t": "annotation:value_line",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.1
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:bubble",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:column",
+   "t": "annotation:brackets",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:column",
+   "t": "annotation:cagr",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.9
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:column",
+   "t": "annotation:deltas",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.6
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:column",
+   "t": "annotation:descriptors",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:column",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.8
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:column",
+   "t": "annotation:value_line",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:combo",
+   "t": "annotation:cagr",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:combo",
+   "t": "annotation:deltas",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:combo",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:doughnut",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.6
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:line",
+   "t": "annotation:cagr",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.6
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:line",
+   "t": "annotation:deltas",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.4
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:line",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:line",
+   "t": "annotation:level_delta",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.6
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:line",
+   "t": "annotation:value_line",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.45
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:marimekko",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:marimekko",
+   "t": "annotation:totals",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:pct_stacked_area",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:pct_stacked_bar",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.6
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:pct_stacked_bar",
+   "t": "annotation:totals",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:pct_stacked_column",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:pct_stacked_column",
+   "t": "annotation:totals",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:pie",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.6
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:range",
+   "t": "annotation:marker",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.9
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:scatter",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:stacked_area",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:stacked_area",
+   "t": "annotation:totals",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.4
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_bar",
+   "t": "annotation:deltas",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_bar",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.5
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_bar",
+   "t": "annotation:totals",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.8
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_column",
+   "t": "annotation:brackets",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.4
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_column",
+   "t": "annotation:cagr",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.7
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_column",
+   "t": "annotation:deltas",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_column",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.4
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:stacked_column",
+   "t": "annotation:totals",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.9
+  },
+  {
+   "conf": 0.4,
+   "s": "kind:tornado",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.4
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:waterfall",
+   "t": "annotation:brackets",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.3
+  },
+  {
+   "conf": 0.65,
+   "s": "kind:waterfall",
+   "t": "annotation:highlight",
+   "tag": "inferred",
+   "type": "pairs_with",
+   "w": 0.55
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:area",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:area",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.7
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:area",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
+   "t": "form:chart_cards",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.7
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
+   "t": "form:chart_pair",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.45
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bar",
+   "t": "form:chart_stack",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bubble",
+   "t": "form:chart_cards",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:bubble",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "form:chart_cards",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.7
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "form:chart_pair",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.45
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:column",
+   "t": "form:chart_stack",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:combo",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:combo",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.7
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:combo",
+   "t": "form:chart_pair",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.45
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:combo",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:combo",
+   "t": "form:chart_stack",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:doughnut",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "form:chart_cards",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.7
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "form:chart_pair",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.45
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:line",
+   "t": "form:chart_stack",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:marimekko",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:pct_stacked_area",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:pct_stacked_bar",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:pct_stacked_column",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:pct_stacked_column",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:pie",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:range",
+   "t": "form:football",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.8
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:scatter",
+   "t": "form:chart_cards",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:scatter",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_area",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_bar",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_bar",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_column",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_column",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.7
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_column",
+   "t": "form:chart_pair",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.45
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_column",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:stacked_column",
+   "t": "form:chart_stack",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:tornado",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:waterfall",
+   "t": "form:chart_full",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.75
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:waterfall",
+   "t": "form:chart_numbers",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.7
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:waterfall",
+   "t": "form:chart_panel",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 1.0
+  },
+  {
+   "conf": 0.95,
+   "s": "kind:waterfall",
+   "t": "form:chart_stack",
+   "tag": "read",
+   "type": "realised_by",
+   "w": 0.6
+  }
+ ],
+ "nodes": {
+  "annotation:brackets": {
+   "id": "annotation:brackets",
+   "key": "brackets",
+   "label": "brackets",
+   "type": "annotation"
+  },
+  "annotation:cagr": {
+   "id": "annotation:cagr",
+   "key": "cagr",
+   "label": "cagr",
+   "type": "annotation"
+  },
+  "annotation:deltas": {
+   "id": "annotation:deltas",
+   "key": "deltas",
+   "label": "deltas",
+   "type": "annotation"
+  },
+  "annotation:descriptors": {
+   "id": "annotation:descriptors",
+   "key": "descriptors",
+   "label": "descriptors",
+   "type": "annotation"
+  },
+  "annotation:highlight": {
+   "id": "annotation:highlight",
+   "key": "highlight_categories",
+   "label": "highlight",
+   "type": "annotation"
+  },
+  "annotation:level_delta": {
+   "id": "annotation:level_delta",
+   "key": "level_delta",
+   "label": "level_delta",
+   "type": "annotation"
+  },
+  "annotation:marker": {
+   "id": "annotation:marker",
+   "key": "marker",
+   "label": "marker",
+   "type": "annotation"
+  },
+  "annotation:totals": {
+   "id": "annotation:totals",
+   "key": "totals",
+   "label": "totals",
+   "type": "annotation"
+  },
+  "annotation:value_line": {
+   "id": "annotation:value_line",
+   "key": "value_line",
+   "label": "value_line",
+   "type": "annotation"
+  },
+  "constraint:brief_exclusion": {
+   "id": "constraint:brief_exclusion",
+   "label": "a brief or house rule that leaves a form out",
+   "type": "constraint"
+  },
+  "constraint:strict_template": {
+   "id": "constraint:strict_template",
+   "label": "company master: only roles it has, only what strict.py draws",
+   "type": "constraint"
+  },
+  "form:benchmark": {
+   "arch": "benchmark",
+   "dens": "mid",
+   "family": "chart",
+   "grid": null,
+   "hero": false,
+   "id": "form:benchmark",
+   "kinds": null,
+   "label": "peer bars with a median",
+   "needs": [
+    "peers"
+   ],
+   "pattern": "bench:panels",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:big_numbers": {
+   "arch": "grid",
+   "dens": "air",
+   "family": "numbers",
+   "grid": {
+    "layout": "halves",
+    "parts": [
+     "stats",
+     "text"
+    ]
+   },
+   "hero": true,
+   "id": "form:big_numbers",
+   "kinds": null,
+   "label": "big numbers page",
+   "needs": [],
+   "pattern": "numbers:hero",
+   "proven": true,
+   "role": "kpi",
+   "type": "form"
+  },
+  "form:chart_cards": {
+   "arch": "exhibit_argument",
+   "dens": "mid",
+   "family": "chart",
+   "grid": null,
+   "hero": false,
+   "id": "form:chart_cards",
+   "kinds": [
+    "bar",
+    "column",
+    "line",
+    "bubble",
+    "scatter"
+   ],
+   "label": "chart with an argument in cards",
+   "needs": [],
+   "pattern": "chart+cards",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:chart_full": {
+   "arch": "grid",
+   "dens": "air",
+   "family": "chart",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   },
+   "hero": true,
+   "id": "form:chart_full",
+   "kinds": [
+    "column",
+    "bar",
+    "line",
+    "stacked_column",
+    "stacked_bar",
+    "area",
+    "waterfall",
+    "combo",
+    "pct_stacked_column"
+   ],
+   "label": "one big chart across the page",
+   "needs": [],
+   "pattern": "chart:full-width",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:chart_numbers": {
+   "arch": "grid",
+   "dens": "mid",
+   "family": "chart",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "chart",
+     "stats"
+    ]
+   },
+   "hero": false,
+   "id": "form:chart_numbers",
+   "kinds": [
+    "column",
+    "bar",
+    "line",
+    "stacked_column",
+    "combo",
+    "waterfall",
+    "area"
+   ],
+   "label": "chart with 2-3 big figures",
+   "needs": [],
+   "pattern": "chart+big-numbers",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:chart_pair": {
+   "arch": "grid",
+   "dens": "mid",
+   "family": "chart",
+   "grid": {
+    "layout": "halves",
+    "parts": [
+     "chart",
+     "chart"
+    ]
+   },
+   "hero": false,
+   "id": "form:chart_pair",
+   "kinds": [
+    "column",
+    "bar",
+    "line",
+    "stacked_column",
+    "combo"
+   ],
+   "label": "two charts side by side",
+   "needs": [
+    "n_series>=2"
+   ],
+   "pattern": "chart:two-up",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:chart_panel": {
+   "arch": "<by kind>",
+   "dens": "mid",
+   "family": "chart",
+   "grid": null,
+   "hero": false,
+   "id": "form:chart_panel",
+   "kinds": [
+    "bar",
+    "column",
+    "line",
+    "area",
+    "stacked_column",
+    "stacked_bar",
+    "pct_stacked_column",
+    "pct_stacked_bar",
+    "stacked_area",
+    "pct_stacked_area",
+    "waterfall",
+    "combo",
+    "marimekko",
+    "scatter",
+    "bubble",
+    "tornado",
+    "pie",
+    "doughnut"
+   ],
+   "label": "chart with its takeaway beside it",
+   "needs": [],
+   "pattern": "chart:2/3+panel",
+   "proven": true,
+   "role": "chart",
+   "type": "form"
+  },
+  "form:chart_stack": {
+   "arch": "grid",
+   "dens": "dense",
+   "family": "chart",
+   "grid": {
+    "layout": "main_stack",
+    "parts": [
+     "chart",
+     "stats",
+     "callout"
+    ]
+   },
+   "hero": false,
+   "id": "form:chart_stack",
+   "kinds": [
+    "column",
+    "bar",
+    "line",
+    "stacked_column",
+    "waterfall",
+    "combo"
+   ],
+   "label": "chart with figures and a so-what card",
+   "needs": [],
+   "pattern": "chart+stack",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:evidence": {
+   "arch": "grid",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "evidence",
+     "callout"
+    ]
+   },
+   "hero": false,
+   "id": "form:evidence",
+   "kinds": null,
+   "label": "named proof points with logos",
+   "needs": [],
+   "pattern": "evidence:named",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:football": {
+   "arch": "football_field",
+   "dens": "mid",
+   "family": "chart",
+   "grid": null,
+   "hero": false,
+   "id": "form:football",
+   "kinds": [
+    "range"
+   ],
+   "label": "football field",
+   "needs": [
+    "range"
+   ],
+   "pattern": "range:football",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:funnel": {
+   "arch": "funnel",
+   "dens": "air",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:funnel",
+   "kinds": null,
+   "label": "funnel",
+   "needs": [
+    "stages"
+   ],
+   "pattern": "diagram:funnel",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:gantt": {
+   "arch": "gantt",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:gantt",
+   "kinds": null,
+   "label": "gantt",
+   "needs": [],
+   "pattern": "diagram:gantt",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:harvey": {
+   "arch": "grid",
+   "dens": "dense",
+   "family": "diagram",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "harvey",
+     "callout"
+    ]
+   },
+   "hero": false,
+   "id": "form:harvey",
+   "kinds": null,
+   "label": "options against criteria",
+   "needs": [],
+   "pattern": "grid:harvey",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:icon_rows": {
+   "arch": "challenge_matrix",
+   "dens": "dense",
+   "family": "text",
+   "grid": null,
+   "hero": false,
+   "id": "form:icon_rows",
+   "kinds": null,
+   "label": "rows of issues with evidence",
+   "needs": [],
+   "pattern": "rows:icons",
+   "proven": true,
+   "role": "text",
+   "type": "form"
+  },
+  "form:issue_tree": {
+   "arch": "issue_tree",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:issue_tree",
+   "kinds": null,
+   "label": "driver tree",
+   "needs": [],
+   "pattern": "diagram:tree",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:comparison": {
+   "arch": "layout",
+   "dens": "mid",
+   "family": "layout",
+   "grid": null,
+   "hero": false,
+   "id": "form:layout:comparison",
+   "kinds": null,
+   "label": "built-in layout (comparison)",
+   "needs": [],
+   "pattern": "layout:comparison",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:cycle": {
+   "arch": "layout",
+   "dens": "mid",
+   "family": "layout",
+   "grid": null,
+   "hero": false,
+   "id": "form:layout:cycle",
+   "kinds": null,
+   "label": "built-in layout (cycle)",
+   "needs": [],
+   "pattern": "layout:cycle",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:hub_spoke": {
+   "arch": "layout",
+   "dens": "mid",
+   "family": "layout",
+   "grid": null,
+   "hero": false,
+   "id": "form:layout:hub_spoke",
+   "kinds": null,
+   "label": "built-in layout (hub spoke)",
+   "needs": [],
+   "pattern": "layout:hub_spoke",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:kpi_metrics": {
+   "arch": "layout",
+   "dens": "air",
+   "family": "layout",
+   "grid": null,
+   "hero": true,
+   "id": "form:layout:kpi_metrics",
+   "kinds": null,
+   "label": "built-in layout (kpi metrics)",
+   "needs": [],
+   "pattern": "layout:kpi_metrics",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:matrix_framework": {
+   "arch": "layout",
+   "dens": "mid",
+   "family": "layout",
+   "grid": null,
+   "hero": false,
+   "id": "form:layout:matrix_framework",
+   "kinds": null,
+   "label": "built-in layout (matrix framework)",
+   "needs": [],
+   "pattern": "layout:matrix_framework",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:process_flow": {
+   "arch": "layout",
+   "dens": "mid",
+   "family": "layout",
+   "grid": null,
+   "hero": false,
+   "id": "form:layout:process_flow",
+   "kinds": null,
+   "label": "built-in layout (process flow)",
+   "needs": [],
+   "pattern": "layout:process_flow",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:quote_callout": {
+   "arch": "layout",
+   "dens": "air",
+   "family": "layout",
+   "grid": null,
+   "hero": true,
+   "id": "form:layout:quote_callout",
+   "kinds": null,
+   "label": "built-in layout (quote callout)",
+   "needs": [],
+   "pattern": "layout:quote_callout",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:layout:timeline_roadmap": {
+   "arch": "layout",
+   "dens": "mid",
+   "family": "layout",
+   "grid": null,
+   "hero": false,
+   "id": "form:layout:timeline_roadmap",
+   "kinds": null,
+   "label": "built-in layout (timeline roadmap)",
+   "needs": [],
+   "pattern": "layout:timeline_roadmap",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:market_sizing": {
+   "arch": "market_sizing",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:market_sizing",
+   "kinds": null,
+   "label": "TAM, SAM, SOM",
+   "needs": [],
+   "pattern": "diagram:tam",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:matrix2x2": {
+   "arch": "grid",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "matrix2x2",
+     "callout"
+    ]
+   },
+   "hero": false,
+   "id": "form:matrix2x2",
+   "kinds": null,
+   "label": "2x2 matrix with a so-what",
+   "needs": [
+    "short_items"
+   ],
+   "pattern": "matrix:2x2",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:process": {
+   "arch": "grid",
+   "dens": "air",
+   "family": "process",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   },
+   "hero": false,
+   "id": "form:process",
+   "kinds": null,
+   "label": "process steps",
+   "needs": [],
+   "pattern": "process:steps",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:risk_matrix": {
+   "arch": "risk_matrix",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": null,
+   "hero": false,
+   "id": "form:risk_matrix",
+   "kinds": null,
+   "label": "risk matrix",
+   "needs": [
+    "short_items"
+   ],
+   "pattern": "diagram:risk",
+   "proven": false,
+   "role": null,
+   "type": "form"
+  },
+  "form:roadmap": {
+   "arch": "grid",
+   "dens": "mid",
+   "family": "process",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "timeline"
+    ]
+   },
+   "hero": false,
+   "id": "form:roadmap",
+   "kinds": null,
+   "label": "roadmap",
+   "needs": [],
+   "pattern": "timeline:roadmap",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:shift": {
+   "arch": "grid",
+   "dens": "mid",
+   "family": "diagram",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "shift",
+     "callout"
+    ]
+   },
+   "hero": false,
+   "id": "form:shift",
+   "kinds": null,
+   "label": "from-to rows with the size of the shift",
+   "needs": [],
+   "pattern": "shift:from-to",
+   "proven": true,
+   "role": null,
+   "type": "form"
+  },
+  "form:table_heat": {
+   "arch": "table_focus",
+   "dens": "dense",
+   "family": "table",
+   "grid": null,
+   "hero": false,
+   "id": "form:table_heat",
+   "kinds": null,
+   "label": "heat-map grid",
+   "needs": [
+    "grid"
+   ],
+   "pattern": "table:heat-grid",
+   "proven": false,
+   "role": "table",
+   "type": "form"
+  },
+  "form:table_panel": {
+   "arch": "table_focus",
+   "dens": "dense",
+   "family": "table",
+   "grid": null,
+   "hero": false,
+   "id": "form:table_panel",
+   "kinds": null,
+   "label": "table with one row in focus",
+   "needs": [],
+   "pattern": "table:panel",
+   "proven": true,
+   "role": "table",
+   "type": "form"
+  },
+  "form:text_points": {
+   "arch": "argument_only",
+   "dens": "dense",
+   "family": "text",
+   "grid": null,
+   "hero": false,
+   "id": "form:text_points",
+   "kinds": null,
+   "label": "argument in words",
+   "needs": [],
+   "pattern": "text:points",
+   "proven": true,
+   "role": "text",
+   "type": "form"
+  },
+  "form:twocol": {
+   "arch": "comparison",
+   "dens": "mid",
+   "family": "text",
+   "grid": null,
+   "hero": false,
+   "id": "form:twocol",
+   "kinds": null,
+   "label": "two columns of words",
+   "needs": [],
+   "pattern": "text:two-column",
+   "proven": true,
+   "role": "twocol",
+   "type": "form"
+  },
+  "intent:argument": {
+   "id": "intent:argument",
+   "label": "a point that needs words, not numbers",
+   "rx": ".",
+   "type": "intent"
+  },
+  "intent:bridge": {
+   "id": "intent:bridge",
+   "label": "a change between two totals, explained",
+   "rx": "\\bfrom\\b[^.]{0,40}\\bto\\b[^.]{0,30}(?:bridge|walk|adjust|driver|explain)|bridge|walk\\b|waterfall|adjust(?:ed|ment)s?\\b|reconcil|ebitda from|\\bless\\b.{0,20}\\bplus\\b",
+   "type": "intent"
+  },
+  "intent:composition_change": {
+   "id": "intent:composition_change",
+   "label": "how the parts of a total change over time",
+   "rx": "mix shift|composition|stacked|share (?:shift|gain)|by segment.{0,30}(?:over|20\\d\\d)|revenue by (?:segment|product|region)",
+   "type": "intent"
+  },
+  "intent:correlation": {
+   "id": "intent:correlation",
+   "label": "one measure moves with another",
+   "rx": "correlat|higher growth earns|vs\\.? growth|relationship between|scatter|regression|bubble",
+   "type": "intent"
+  },
+  "intent:deviation": {
+   "id": "intent:deviation",
+   "label": "a gap against a reference",
+   "rx": "below plan|above plan|versus (?:plan|budget|target)|vs\\.? (?:plan|budget|target)|variance|miss(?:ed)?\\b|shortfall|gap to|deviat",
+   "type": "intent"
+  },
+  "intent:distribution": {
+   "id": "intent:distribution",
+   "label": "how values spread",
+   "rx": "distribution|cluster|spread|histogram|outlier|range of deal",
+   "type": "intent"
+  },
+  "intent:driver_sensitivity": {
+   "id": "intent:driver_sensitivity",
+   "label": "which driver moves the answer most",
+   "rx": "tornado|sensitivit.{0,12}(?:driver|input|one-way)|biggest driver|swing factor|downside case|upside case",
+   "type": "intent"
+  },
+  "intent:flow": {
+   "id": "intent:flow",
+   "label": "a drop-off or a flow between stages",
+   "rx": "funnel|conversion|drop-?off|pipeline|sources? (?:and|&) uses|cash (?:flow|conversion)|stage",
+   "type": "intent"
+  },
+  "intent:from_to": {
+   "id": "intent:from_to",
+   "label": "the old way against the new, with the size of the shift",
+   "rx": "from.{0,25}to.{0,25}(?:cost|time|rate)|today.{0,10}(?:vs|versus|to).{0,10}(?:target|future)|shift|before and after|old way|replace[sd]?",
+   "type": "intent"
+  },
+  "intent:growth": {
+   "id": "intent:growth",
+   "label": "change over time",
+   "rx": "grew|growth|cagr|per year|a year|p\\.a\\.|annual|trend|rose|increase[sd]?|declin|fell|expand|trajectory|over time|quarter|margin (?:lift|expan)|momentum|ramp",
+   "type": "intent"
+  },
+  "intent:headline_numbers": {
+   "id": "intent:headline_numbers",
+   "label": "a few big numbers that size the case",
+   "rx": "big numbers?|key figures|at a glance|headline|kpis?\\b|scorecard|by the numbers|sizes? the",
+   "type": "intent"
+  },
+  "intent:lookup": {
+   "id": "intent:lookup",
+   "label": "exact values the reader looks up across several columns",
+   "rx": "lookup|look up|exact values|scorecard table|by (?:region|product|segment|year) table",
+   "type": "intent"
+  },
+  "intent:market_size": {
+   "id": "intent:market_size",
+   "label": "a market sized from total to reachable",
+   "rx": "tam\\b|sam\\b|som\\b|market siz|addressable",
+   "type": "intent"
+  },
+  "intent:mix": {
+   "id": "intent:mix",
+   "label": "a mix across two dimensions",
+   "rx": "mekko|marimekko|segment.{0,20}(?:x|by|and) region|mix by|market map",
+   "type": "intent"
+  },
+  "intent:multiples": {
+   "id": "intent:multiples",
+   "label": "comps and multiples against peers",
+   "rx": "multiple|ev/ebitda|ev / ebitda|p/e\\b|trading comps|comparables|precedent|peers? (?:trade|multiple)|vs\\.? peers|benchmark",
+   "type": "intent"
+  },
+  "intent:named_proof": {
+   "id": "intent:named_proof",
+   "label": "named companies that prove a point",
+   "rx": "case stud|precedent deals?|named|customers? such as|references?|examples?: |proof points?|peers? such as|cases\\b",
+   "type": "intent"
+  },
+  "intent:options": {
+   "id": "intent:options",
+   "label": "a choice between options on criteria",
+   "rx": "\\boptions?\\b|alternatives?|criteria|\\bweigh\\b|\\bchoose\\b|\\bdecide\\b|recommend(?:ed)? (?:option|path)|harvey|2x2|matrix|prioriti",
+   "type": "intent"
+  },
+  "intent:part_whole": {
+   "id": "intent:part_whole",
+   "label": "parts of one whole",
+   "rx": "part(?:s)? of|split|breakdown|makes? up|accounts? for \\d+%|share of total|pie|doughnut|\\bmix\\b|\\d+% of (?:revenue|sales|total)",
+   "type": "intent"
+  },
+  "intent:plan": {
+   "id": "intent:plan",
+   "label": "a plan or a sequence in time",
+   "rx": "roadmap|timeline|phase|milestone|gantt|workplan|sequence|90-day|100-day|next steps|rollout|launch plan|integration plan|by q[1-4]",
+   "type": "intent"
+  },
+  "intent:problem_list": {
+   "id": "intent:problem_list",
+   "label": "a few issues, each with its evidence",
+   "rx": "challenge|issue|finding|problem|pain point|barrier|obstacle|constraint|why now|driver",
+   "type": "intent"
+  },
+  "intent:process": {
+   "id": "intent:process",
+   "label": "steps that follow each other",
+   "rx": "process|steps?\\b|workflow|how it works|approach|methodolog|journey|funnel",
+   "type": "intent"
+  },
+  "intent:ranking": {
+   "id": "intent:ranking",
+   "label": "a ranking or a comparison across items",
+   "rx": "rank|largest|biggest|top \\d|top (?:three|five|ten)|share of|best\\b|worst\\b|trails?\\b|outperform|ahead of|concentrat|leader|laggard|below (?:the )?(?:median|peers|average)|above (?:the )?(?:median|peers|average)|carry \\d+%|comparison|compared",
+   "type": "intent"
+  },
+  "intent:risk": {
+   "id": "intent:risk",
+   "label": "risks ranked by likelihood and impact",
+   "rx": "\\brisks?\\b|likelihood and impact|\\bimpact\\b.{0,12}\\blikelihood",
+   "type": "intent"
+  },
+  "intent:sensitivity_grid": {
+   "id": "intent:sensitivity_grid",
+   "label": "a two-way grid of outcomes",
+   "rx": "irr.{0,25}(?:entry|exit|leverage)|sensitivity (?:table|grid|analysis)|heat ?map|two-way|entry (?:multiple|price).{0,30}exit",
+   "type": "intent"
+  },
+  "intent:structure": {
+   "id": "intent:structure",
+   "label": "a metric or question broken into parts",
+   "rx": "driver tree|issue tree|break(?:s|ing)? down|decompos|what drives|hierarch|org(?:anisation|anization)?\\b|layers?",
+   "type": "intent"
+  },
+  "intent:valuation_range": {
+   "id": "intent:valuation_range",
+   "label": "a value as a range by method",
+   "rx": "football|valuation range|worth\\b.{0,30}\\$|value[sd]? between|range of value|methods? put|implied (?:value|ev|equity)",
+   "type": "intent"
+  },
+  "kind:area": {
+   "id": "kind:area",
+   "label": "area",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:bar": {
+   "id": "kind:bar",
+   "label": "bar",
+   "native": true,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:bubble": {
+   "id": "kind:bubble",
+   "label": "bubble",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:column": {
+   "id": "kind:column",
+   "label": "column",
+   "native": true,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:combo": {
+   "id": "kind:combo",
+   "label": "combo",
+   "native": true,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:doughnut": {
+   "id": "kind:doughnut",
+   "label": "doughnut",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:line": {
+   "id": "kind:line",
+   "label": "line",
+   "native": true,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:marimekko": {
+   "id": "kind:marimekko",
+   "label": "marimekko",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:pct_stacked_area": {
+   "id": "kind:pct_stacked_area",
+   "label": "pct_stacked_area",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:pct_stacked_bar": {
+   "id": "kind:pct_stacked_bar",
+   "label": "pct_stacked_bar",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:pct_stacked_column": {
+   "id": "kind:pct_stacked_column",
+   "label": "pct_stacked_column",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:pie": {
+   "id": "kind:pie",
+   "label": "pie",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:range": {
+   "id": "kind:range",
+   "label": "range",
+   "native": false,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:scatter": {
+   "id": "kind:scatter",
+   "label": "scatter",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:stacked_area": {
+   "id": "kind:stacked_area",
+   "label": "stacked_area",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:stacked_bar": {
+   "id": "kind:stacked_bar",
+   "label": "stacked_bar",
+   "native": true,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:stacked_column": {
+   "id": "kind:stacked_column",
+   "label": "stacked_column",
+   "native": true,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:stats": {
+   "id": "kind:stats",
+   "label": "stats",
+   "native": false,
+   "proven": true,
+   "type": "kind"
+  },
+  "kind:tornado": {
+   "id": "kind:tornado",
+   "label": "tornado",
+   "native": true,
+   "proven": false,
+   "type": "kind"
+  },
+  "kind:waterfall": {
+   "id": "kind:waterfall",
+   "label": "waterfall",
+   "native": true,
+   "proven": true,
+   "type": "kind"
+  },
+  "layout:03dbd6": {
+   "category": "process_flow",
+   "dens": "medium",
+   "id": "layout:03dbd6",
+   "label": "Four marker columns under one title",
+   "type": "layout"
+  },
+  "layout:1e887c": {
+   "category": "matrix_framework",
+   "dens": "medium",
+   "id": "layout:1e887c",
+   "label": "Five forces with rivalry at the center",
+   "type": "layout"
+  },
+  "layout:2234f7": {
+   "category": "matrix_framework",
+   "dens": "medium",
+   "id": "layout:2234f7",
+   "label": "Growth-share matrix with recommendations",
+   "type": "layout"
+  },
+  "layout:307547": {
+   "category": "kpi_metrics",
+   "dens": "light",
+   "id": "layout:307547",
+   "label": "Dark stat card",
+   "type": "layout"
+  },
+  "layout:32b79f": {
+   "category": "kpi_metrics",
+   "dens": "light",
+   "id": "layout:32b79f",
+   "label": "Three stat cards with the middle one in accent",
+   "type": "layout"
+  },
+  "layout:333d0b": {
+   "category": "timeline_roadmap",
+   "dens": "medium",
+   "id": "layout:333d0b",
+   "label": "Five-stage milestone timeline",
+   "type": "layout"
+  },
+  "layout:37010e": {
+   "category": "matrix_framework",
+   "dens": "medium",
+   "id": "layout:37010e",
+   "label": "Stakeholder map on influence and support",
+   "type": "layout"
+  },
+  "layout:4cc755": {
+   "category": "process_flow",
+   "dens": "dense",
+   "id": "layout:4cc755",
+   "label": "Four-lane swimlane workflow",
+   "type": "layout"
+  },
+  "layout:544fe5": {
+   "category": "kpi_metrics",
+   "dens": "medium",
+   "id": "layout:544fe5",
+   "label": "Three big-figure results with exhibit headline",
+   "type": "layout"
+  },
+  "layout:5ccf1a": {
+   "category": "kpi_metrics",
+   "dens": "medium",
+   "id": "layout:5ccf1a",
+   "label": "Three theme rows with counts and quotes",
+   "type": "layout"
+  },
+  "layout:5d47e7": {
+   "category": "process_flow",
+   "dens": "medium",
+   "id": "layout:5d47e7",
+   "label": "Five numbered steps with owners",
+   "type": "layout"
+  },
+  "layout:674f6a": {
+   "category": "kpi_metrics",
+   "dens": "medium",
+   "id": "layout:674f6a",
+   "label": "Four KPI tiles with sparklines",
+   "type": "layout"
+  },
+  "layout:685d1a": {
+   "category": "comparison",
+   "dens": "medium",
+   "id": "layout:685d1a",
+   "label": "Three pricing tiers with middle tier highlighted",
+   "type": "layout"
+  },
+  "layout:7507c4": {
+   "category": "matrix_framework",
+   "dens": "medium",
+   "id": "layout:7507c4",
+   "label": "Stakeholder support grid with role pills",
+   "type": "layout"
+  },
+  "layout:7a938c": {
+   "category": "matrix_framework",
+   "dens": "medium",
+   "id": "layout:7a938c",
+   "label": "Market analysis overview with three columns",
+   "type": "layout"
+  },
+  "layout:7b6f0f": {
+   "category": "matrix_framework",
+   "dens": "medium",
+   "id": "layout:7b6f0f",
+   "label": "Ansoff growth matrix with dollar values",
+   "type": "layout"
+  },
+  "layout:86114f": {
+   "category": "kpi_metrics",
+   "dens": "medium",
+   "id": "layout:86114f",
+   "label": "So-what box with three stats",
+   "type": "layout"
+  },
+  "layout:a3a6d6": {
+   "category": "process_flow",
+   "dens": "medium",
+   "id": "layout:a3a6d6",
+   "label": "Nine items grouped into three bands",
+   "type": "layout"
+  },
+  "layout:b22b52": {
+   "category": "process_flow",
+   "dens": "medium",
+   "id": "layout:b22b52",
+   "label": "Five-stage journey bar with sentiment line and callout",
+   "type": "layout"
+  },
+  "layout:ccf0da": {
+   "category": "quote_callout",
+   "dens": "light",
+   "id": "layout:ccf0da",
+   "label": "So-what box with one takeaway",
+   "type": "layout"
+  },
+  "layout:d0047b": {
+   "category": "timeline_roadmap",
+   "dens": "light",
+   "id": "layout:d0047b",
+   "label": "Six-milestone timeline with alternating labels",
+   "type": "layout"
+  },
+  "layout:d0e384": {
+   "category": "process_flow",
+   "dens": "medium",
+   "id": "layout:d0e384",
+   "label": "Branching renewal tree with multiple callout",
+   "type": "layout"
+  },
+  "layout:d2074f": {
+   "category": "matrix_framework",
+   "dens": "light",
+   "id": "layout:d2074f",
+   "label": "2x2 matrix with options placed by quadrant",
+   "type": "layout"
+  },
+  "layout:e5e521": {
+   "category": "kpi_metrics",
+   "dens": "medium",
+   "id": "layout:e5e521",
+   "label": "Dark quote box beside two rating figures",
+   "type": "layout"
+  },
+  "layout:fde7e6": {
+   "category": "matrix_framework",
+   "dens": "medium",
+   "id": "layout:fde7e6",
+   "label": "Two by two SWOT with bullet panels",
+   "type": "layout"
+  },
+  "shape:cats<=2": {
+   "id": "shape:cats<=2",
+   "label": "cats<=2",
+   "type": "shape"
+  },
+  "shape:cats>=7": {
+   "id": "shape:cats>=7",
+   "label": "cats>=7",
+   "type": "shape"
+  },
+  "shape:grid": {
+   "id": "shape:grid",
+   "label": "grid",
+   "type": "shape"
+  },
+  "shape:n_series>=2": {
+   "id": "shape:n_series>=2",
+   "label": "n_series>=2",
+   "type": "shape"
+  },
+  "shape:parts": {
+   "id": "shape:parts",
+   "label": "parts",
+   "type": "shape"
+  },
+  "shape:peers": {
+   "id": "shape:peers",
+   "label": "peers",
+   "type": "shape"
+  },
+  "shape:periods>=4": {
+   "id": "shape:periods>=4",
+   "label": "periods>=4",
+   "type": "shape"
+  },
+  "shape:range": {
+   "id": "shape:range",
+   "label": "range",
+   "type": "shape"
+  },
+  "shape:signed": {
+   "id": "shape:signed",
+   "label": "signed",
+   "type": "shape"
+  },
+  "shape:stages": {
+   "id": "shape:stages",
+   "label": "stages",
+   "type": "shape"
+  },
+  "shape:xy": {
+   "id": "shape:xy",
+   "label": "xy",
+   "type": "shape"
+  }
+ },
+ "version": 1
+}

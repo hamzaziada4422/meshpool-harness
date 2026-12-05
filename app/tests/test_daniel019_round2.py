@@ -156,7 +156,11 @@ def test_the_checks_fail_each_flaw_daniel_saw_in_his_round_2_deck(r2_deck):
     assert "ov_FlowPointer" in s4, got                                     # the chevron over the left panel
     assert "touches the value label '31'" in s4, got                        # "12 months faster" on the "31"
     s6 = " ".join(got.get(("P31", 6), []))
-    assert "'Owner and timing' wraps up into the section number '04'" in s6, got
+    from engines.forge.common import font_file
+    if not font_file("Georgia", True)[1]:       # Georgia drawn as a wider substitute (Noto Serif on Linux), as Daniel saw
+        assert "'Owner and timing' wraps up into the section number '04'" in s6, got
+    else:                                       # Windows draws real Georgia: the heading fits on one line, no clash
+        assert "'Owner and timing' wraps" not in s6, got
     assert "'What it involves' has no text in rows 3, 4" in " ".join(got.get(("P24", 6), [])), got
     assert "repeats the source line" in " ".join(got.get(("P30", 7), [])), got
     assert "'project fact base'" in " ".join(got.get(("P30", 4), [])), got   # item 2
@@ -297,9 +301,11 @@ def grounded_deck(tmp_path_factory):
     work = tmp_path_factory.mktemp("round2")
     rep = work / "Northfield_PdM_Benchmark_2025.txt"
     shutil.copy(REPORT, rep)
-    res = solve(BRIEF + FACTS, workdir=str(work), task_id="r2", client=Scripted(_plan_with_inventions()),
-                files=[str(rep)])
-    mp.undo()
+    try:
+        res = solve(BRIEF + FACTS, workdir=str(work), task_id="r2", client=Scripted(_plan_with_inventions()),
+                    files=[str(rep)])
+    finally:                                          # a failed build must not leave the patches in place
+        mp.undo()
     out = Path(res["artifacts"][0])
     return {"pptx": str(out), "qa": json.loads((out.parent / "qa.json").read_text())}
 
@@ -432,7 +438,8 @@ def test_a_slide_added_to_a_deck_keeps_its_title_in_the_title_placeholder(tmp_pa
     t = new.shapes.title
     assert t is not None and t.is_placeholder, [sh.name for sh in new.shapes]
     assert t.placeholder_format.type == PP_PLACEHOLDER.TITLE
-    assert t.text_frame.text.startswith("A five-plant rollout turns positive in year 1")
+    # the renderer breaks a long title into two balanced lines with a soft line break (render.py _balanced): same words
+    assert " ".join(t.text_frame.text.split()).startswith("A five-plant rollout turns positive in year 1")
     assert len([sh for sh in new.placeholders if sh.placeholder_format.type == PP_PLACEHOLDER.TITLE]) == 1
     assert t.left is not None and t.width is not None and t.top is not None      # its own geometry
     from engines.forge.validate_pptx import validate

@@ -59,10 +59,20 @@ def load() -> tuple:
 
 @lru_cache(maxsize=1)
 def offered_ids() -> frozenset:
-    """Ids of the layouts offered to the model. Every layout still renders when a deck names it."""
+    """Ids of the layouts offered to the model (the gate's ids and the reviewed ones). Every layout still renders when
+    a deck names it."""
     if not OFFERED.is_file():
         return frozenset(x["id"] for x in load())
-    return frozenset(json.loads(OFFERED.read_text()).get("ids", []))
+    doc = json.loads(OFFERED.read_text())
+    return frozenset(doc.get("ids", [])) | frozenset(doc.get("reviewed", []))
+
+
+def reviewed_ids() -> frozenset:
+    """Layouts offered although the gate's filler text does not pass them: each was rendered with banking content
+    (testkit/forge_hidden_layouts.py), passed the same checks and was looked at by a person before it was added."""
+    if not OFFERED.is_file():
+        return frozenset()
+    return frozenset(json.loads(OFFERED.read_text()).get("reviewed", []))
 
 
 def offered() -> tuple:

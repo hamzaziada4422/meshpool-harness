@@ -75,12 +75,18 @@ SAMPLE = {
                                                                     {"name": "High", "values": [7, 4, 3]}]},
     "pie": {"categories": ["A", "B", "C"], "series": [{"name": "Share", "values": [50, 30, 20]}]},
     "doughnut": {"categories": ["A", "B", "C"], "series": [{"name": "Share", "values": [50, 30, 20]}]},
+    "diverging_bar": {"categories": ["A", "B", "C", "D"], "series": [{"name": "vs plan", "values": [4, -2, 6, -5]}]},
+    "histogram": {"values": [8, 9, 9.5, 10, 10, 10.5, 11, 11, 11.5, 12, 12.5, 13, 9, 10.2, 10.8, 14]},
+    "dot_plot": {"categories": ["A", "B", "C", "D"], "series": [{"name": "Us", "values": [4, 8, 6, 9]},
+                                                            {"name": "Peers", "values": [5, 6, 7, 8]}]},
+    "box_summary": {"categories": ["A", "B"], "stats": [{"min": 1, "q1": 2, "median": 3, "q3": 5, "max": 8},
+                                                       {"min": 2, "q1": 3, "median": 4, "q3": 6, "max": 9}]},
 }
 NATIVE_TAG = {"bar": "barChart", "column": "barChart", "stacked_column": "barChart", "stacked_bar": "barChart",
               "pct_stacked_column": "barChart", "pct_stacked_bar": "barChart", "line": "lineChart",
               "area": "areaChart", "stacked_area": "areaChart", "pct_stacked_area": "areaChart",
               "combo": "barChart", "waterfall": "barChart", "scatter": "scatterChart", "bubble": "bubbleChart", "tornado": "barChart",
-              "pie": "pieChart", "doughnut": "doughnutChart"}
+              "pie": "pieChart", "doughnut": "doughnutChart", "diverging_bar": "barChart", "histogram": "barChart"}
 GROUPING = {"stacked_column": "stacked", "stacked_bar": "stacked", "pct_stacked_column": "percentStacked",
             "pct_stacked_bar": "percentStacked", "stacked_area": "stacked", "pct_stacked_area": "percentStacked",
             "column": "clustered", "bar": "clustered"}
@@ -109,6 +115,10 @@ def test_every_schema_kind_draws_as_itself_or_is_a_clear_content_error(kind, tmp
         w_asia = next(sh for sh in segs if sh.name == "ov_MekkoSeg1_1").width
         w_eur = next(sh for sh in segs if sh.name == "ov_MekkoSeg3_1").width
         assert abs(w_asia / w_eur - (27 + 37) / (20 + 24)) < 0.02
+        return
+    if kind in ("dot_plot", "box_summary"):               # drawn shapes on a shared axis, no chart object
+        prefix = "ov_Dot" if kind == "dot_plot" else "ov_Box"
+        assert not charts and any(sh.name.startswith(prefix) for sh in sl.shapes), kind
         return
     xml = _xml(charts[0])
     assert f"<c:{NATIVE_TAG[kind]}>" in xml, kind
@@ -296,3 +306,44 @@ def test_focus_style_puts_one_accent_on_grey_context(tmp_path, monkeypatch):
     assert cols == [TC.ACCENT_1, TC.ACCENT_6]
     from engines.forge import chartforms as CF
     assert CF.style_of({}) == "classic"                    # the default look is unchanged
+
+
+def test_a_mekko_name_in_a_narrow_column_never_drops_under_10pt(tmp_path):
+    c = {"kind": "marimekko", "unit": "$m", "categories": ["Asia", "Telecommunications", "Europe", "Africa"],
+         "series": [{"name": "P1", "values": [60, 2, 30, 25]}, {"name": "P2", "values": [70, 1, 35, 20]}]}
+    r, prs, _ = _render([_slide(c)], tmp_path)
+    sizes = [run.font.size.pt for sh in prs.slides[0].shapes if sh.name.startswith("ov_Mekko") and sh.has_text_frame
+             for p in sh.text_frame.paragraphs for run in p.runs if run.font.size]
+    assert sizes and min(sizes) >= 10, sizes
+
+
+def test_a_doughnut_centre_that_repeats_a_slice_names_it_once(tmp_path):
+    s = {"archetype": "grid", "id": "s", "node": "1", "title": "Contract logistics is 52% of revenue",
+         "layout": "full", "parts": [{"type": "chart", "heading": "Revenue mix 2025", "chart": {
+             "kind": "doughnut", "categories": ["Contract logistics", "Freight forwarding", "Last-mile", "Other"],
+             "series": [{"name": "Share", "values": [52, 28, 14, 6]}], "unit": "%", "center": "52%",
+             "highlight_categories": ["Contract logistics"], "prov": ["F1"]}}], "source": "Source: board paper"}
+    r, prs, _ = _render([s], tmp_path)
+    sl = prs.slides[0]
+    centre = next(sh for sh in sl.shapes if sh.name == "ov_DonutCentre")
+    assert centre.text_frame.text.split("\n") == ["52%", "Contract logistics"]
+    g = next(sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart)
+    labels = [p.data_label.text_frame.text if p.data_label.has_text_frame else ""
+              for p in g.chart.plots[0].series[0].points]
+    assert "52%" not in labels and "28%" in labels
+
+
+def test_a_doughnut_centre_with_its_share_and_name_drops_that_slice_label(tmp_path):
+    s = {"archetype": "grid", "id": "s", "node": "1", "title": "Institutions hold 46% of the register",
+         "layout": "full", "parts": [{"type": "chart", "heading": "Shareholders 2025", "chart": {
+             "kind": "doughnut", "categories": ["Institutional", "Founders", "Retail"],
+             "series": [{"name": "Share", "values": [46, 34, 20]}], "unit": "%", "center": "46% institutional",
+             "prov": ["F1"]}}], "source": "Source: register"}
+    r, prs, _ = _render([s], tmp_path)
+    sl = prs.slides[0]
+    centre = next(sh for sh in sl.shapes if sh.name == "ov_DonutCentre")
+    assert centre.text_frame.text == "46% institutional"
+    g = next(sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart)
+    labels = [p.data_label.text_frame.text if p.data_label.has_text_frame else ""
+              for p in g.chart.plots[0].series[0].points]
+    assert "46%" not in labels and "34%" in labels and "20%" in labels

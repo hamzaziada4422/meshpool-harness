@@ -366,3 +366,12 @@ def test_one_slide_gets_no_section_number(tmp_path):
     R.render([fixed_slide(), dict(fixed_slide(), section="What to do next")], str(two), carry=False,
              density="present", fix_labels=False)
     assert all("ov_SectionNo" in [sh.name for sh in sl.shapes] for sl in Presentation(str(two)).slides)
+
+
+def test_a_wrong_multiple_is_told_the_figure_it_would_give():
+    from engines.forge import sizing as S
+    out = S.share_issues("Guide of $1.18B to $1.42B is the precedent range, 13.1x 2025 EBITDA of $82M", {})
+    assert out and "17.3x $82M, not 13.1x" in out[0] and "13.1x $82M would be $1.07B" in out[0]
+    assert "Fix the multiple" in out[0]
+    out = S.share_issues("The SAM is $4.0B, 30% of the $10B TAM", {})
+    assert out and "30% of $10B would be $3.0B" in out[0] and "Fix the share" in out[0]

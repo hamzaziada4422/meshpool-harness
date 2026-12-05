@@ -9,17 +9,22 @@ Format-aware only: everything comes from parsing the OOXML parts, never from fil
 from __future__ import annotations
 
 import json
+import pickle
 import re
 import sys
 import zipfile
 from collections import Counter
+from functools import lru_cache
 from hashlib import sha256 as _sha
 from pathlib import Path
 
 from lxml import etree
-from pptx.oxml.ns import qn
+from pptx.oxml.ns import qn as _pptx_qn
 
 from .common import EMU_PER_IN, evidence_id, font_file, load_rules, open_pptx, sha256, wrap_lines
+from meshpool_harness.core.swallowed import swallowed
+
+qn = lru_cache(maxsize=None)(_pptx_qn)      # a few dozen names, asked for a hundred thousand times per deck
 
 NS = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main",
       "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
@@ -245,7 +250,9 @@ def _chart_info(gf, slide_part) -> dict:
             embedded = {"partname": None, "error": "externalData relationship does not resolve"}
     label_sizes = [int(s) / 100 for s in x.xpath(".//c:txPr//a:defRPr/@sz", namespaces=NS)]
     return {"partname": str(part.partname), "types": types, "series": series, "categories": cats, "embedded": embedded,
-            "label_sizes": label_sizes, "srgb": len(x.findall(".//a:srgbClr", NS)),
+            "label_sizes": label_sizes, "formats": [f for f in x.xpath(".//c:numFmt/@formatCode", namespaces=NS)
+                                                    if f and f != "General"],
+            "srgb": len(x.findall(".//a:srgbClr", NS)),
             "scheme": len(x.findall(".//a:schemeClr", NS)), "srgb_values": x.xpath(".//a:srgbClr/@val", namespaces=NS)}
 
 
@@ -282,10 +289,39 @@ def _body_pr(sh):
     return {"autofit": auto, "font_scale": scale, "insets": ins, "wrap": bp.get("wrap", "square")}, bp
 
 
+# The same file is measured more than once in a row (the type-scale pass at the end of a build, then the deck check
+# on the file it left unchanged). The answer is a function of the file's bytes, its path and the rules, so the last
+# few are kept, as pickles: a caller edits the dict it gets (the validator adds a density to every slide), so each
+# caller is handed a copy of the answer as it was measured.
+_MEASURED: dict = {}
+_MEASURED_KEEP = 4
+MEASURE_RUNS = [0]                                        # full measurements done (the speed test counts them)
+
+
 def measure(path: str, rules: dict | None = None) -> dict:
     rules = rules or load_rules()
-    R = rules["pptx"]
     file_sha = sha256(path)
+    try:
+        key = (str(path), file_sha, json.dumps(rules, sort_keys=True, default=str))
+    except Exception:  # noqa: BLE001 - rules that cannot be keyed are measured fresh
+        return _measure(path, rules, file_sha)
+    got = _MEASURED.get(key)
+    if got is not None:
+        return pickle.loads(got)
+    res = _measure(path, rules, file_sha)
+    try:
+        blob = pickle.dumps(res, protocol=pickle.HIGHEST_PROTOCOL)
+    except Exception:  # noqa: BLE001
+        return res
+    while len(_MEASURED) >= _MEASURED_KEEP:
+        _MEASURED.pop(next(iter(_MEASURED)))
+    _MEASURED[key] = blob
+    return res
+
+
+def _measure(path: str, rules: dict, file_sha: str) -> dict:
+    MEASURE_RUNS[0] += 1
+    R = rules["pptx"]
     prs = open_pptx(path)                                 # .pptx or .potx
     W, H = _in(prs.slide_width), _in(prs.slide_height)
     theme = _theme(prs)
@@ -336,7 +372,8 @@ def measure(path: str, rules: dict | None = None) -> dict:
         for sh, depth, box in _walk(slide.shapes):
             tree_order += 1
             rec["max_group_depth"] = max(rec["max_group_depth"], depth)
-            shape_name_patterns[re.sub(r"[\d\s;]+$", "", sh.name or "")] += 1
+            shname = sh.name                                  # read from the XML once per shape
+            shape_name_patterns[re.sub(r"[\d\s;]+$", "", shname or "")] += 1
             ptype, pidx = _ph_xml(sh)
             el = sh._element
             kind = etree.QName(el).localname
@@ -344,24 +381,24 @@ def measure(path: str, rules: dict | None = None) -> dict:
             uri = gd.get("uri") if gd is not None else None
             descr = (el.find(".//" + qn("p:cNvPr")).get("descr") or "") if el.find(".//" + qn("p:cNvPr")) is not None else ""
             x, y, w, h = (_in(v) for v in box) if box else (None, None, None, None)
-            srec = {"id": sh.shape_id, "name": sh.name, "kind": kind, "depth": depth, "order": tree_order,
+            srec = {"id": sh.shape_id, "name": shname, "kind": kind, "depth": depth, "order": tree_order,
                     "ph_type": ptype, "ph_idx": pidx, "x": x, "y": y, "w": w, "h": h, "descr": descr,
                     "text": "", "paras": [], "role": None, "filled": False,
                     "own_xfrm": el.find(".//" + qn("a:xfrm")) is not None}
             lk = _locks(el)
             if lk:
-                rec["locks"].append({"shape": sh.name, "locks": lk})
+                rec["locks"].append({"shape": shname, "locks": lk})
             try:
                 srec["filled"] = sh.fill.type is not None and str(sh.fill.type).split(".")[-1].split(" ")[0] in ("SOLID", "GRADIENT", "PATTERNED", "PICTURE")
-            except Exception:
-                pass
+            except Exception as _swx:
+                swallowed(_swx, "forge.measure_pptx.measure")
             if ptype == "sldNum" or el.findall(".//a:fld[@type='slidenum']", NS):
                 rec["slide_number"] = True
             if kind == "cxnSp" or (el.find(".//" + qn("a:prstGeom")) is not None and
                                    el.find(".//" + qn("a:prstGeom")).get("prst") in ("line", "straightConnector1")):
                 connected = (el.find(".//" + qn("a:stCxn")) is not None or el.find(".//" + qn("a:endCxn")) is not None
                              or el.find(".//" + qn("a:tailEnd")) is not None   # an arrow points at data: not decor,
-                             or (sh.name or "").startswith(("ov_DeltaArrow", "ov_CagrArrow", "ov_Arrow",
+                             or (shname or "").startswith(("ov_DeltaArrow", "ov_CagrArrow", "ov_Arrow",
                                                               "ov_MxXAxis", "ov_MxYAxis")))   # nor any piece of one
                 # (heads are drawn as chevron shapes beside the line, so the line itself has no head)
                 # (a difference arrow is broken around its pill, the run before the pill has no head)
@@ -373,7 +410,7 @@ def measure(path: str, rules: dict | None = None) -> dict:
                 srec["role"] = "line"
             if uri == CHART_URI:
                 ci = _chart_info(sh, slide.part)
-                ci.update({"shape": sh.name, "descr": descr})
+                ci.update({"shape": shname, "descr": descr})
                 rec["charts"].append(ci)
                 for s in ci["label_sizes"]:
                     size_hist["chart_labels"][s] += 1
@@ -390,16 +427,17 @@ def measure(path: str, rules: dict | None = None) -> dict:
                 srec["text"] = " | ".join(c.text for r in sh.table.rows for c in r.cells)
             elif kind != "pic" and descr.startswith(R["icons"]["tag_prefix"]):   # a vector icon (native shape)
                 iset = descr.split(":")[1] if descr.count(":") >= 2 else None
-                rec["icons"].append({"shape": sh.name, "set": iset, "svg": True, "vector": True})
+                rec["icons"].append({"shape": shname, "set": iset, "svg": True, "vector": True})
                 srec["role"] = "icon"
             elif kind == "pic":
-                rec["pictures"] += 1
+                if sh.name != "ov_CoverPicture":                 # the cover picture the user supplied (chrome.py)
+                    rec["pictures"] += 1
                 svg = SVG_EXT in etree.tostring(el).decode()
                 small = w is not None and w <= R["icons"]["max_icon_size_in"] and h <= R["icons"]["max_icon_size_in"]
                 tagged = descr.startswith(R["icons"]["tag_prefix"])
                 if tagged or (small and svg) or (small and w <= 0.75 and h <= 0.75):
                     iset = descr.split(":")[1] if tagged and descr.count(":") >= 2 else None
-                    rec["icons"].append({"shape": sh.name, "set": iset, "svg": svg})
+                    rec["icons"].append({"shape": shname, "set": iset, "svg": svg})
                     srec["role"] = "icon"
                 else:
                     srec["role"] = "picture"
@@ -451,7 +489,7 @@ def measure(path: str, rules: dict | None = None) -> dict:
                     rec["emoji"] += len(EMOJI.findall(txt))
                 srec["paras"] = paras
                 srec["text"] = "\n".join(p["text"] for p in paras)
-                mrole = re.match(r"(?:ov_)?role_(title|subtitle|numeral|body|footnote)_", sh.name or "")
+                mrole = re.match(r"(?:ov_)?role_(title|subtitle|numeral|body|footnote)_", shname or "")
                 if srec["role"] is None and mrole:
                     srec["role"] = mrole.group(1)
                 if srec["role"] is None and el.findall(".//a:fld[@type='slidenum']", NS):

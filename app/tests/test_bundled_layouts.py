@@ -157,6 +157,7 @@ def test_office_faces_are_measured_with_the_fonts_in_the_apps_libreoffice(layout
     root = layout(plat)
     _as(monkeypatch, plat)
     monkeypatch.setattr("shutil.which", lambda n, *a, **k: None)          # no fc-match on macOS or Windows
+    monkeypatch.setattr(CM, "_windows_office_face", lambda *a, **k: None)  # a machine without Office's own fonts
     lo = root / "app" / "vendor" / "libreoffice" / LO_FONTS[plat]
     CM.font_file.cache_clear()
     try:
@@ -173,7 +174,38 @@ def test_office_faces_are_measured_with_the_fonts_in_the_apps_libreoffice(layout
 def test_a_source_checkout_without_a_bundled_libreoffice_is_unchanged(tmp_path, monkeypatch):
     from engines.forge import common as CM
     monkeypatch.setattr(config, "APP", tmp_path / "app")
+    from meshpool_harness import office_runtime
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: None)
     assert CM._bundled_office_font("Carlito", "") is None
+
+
+def test_the_libreoffice_in_use_lends_its_fonts_when_the_app_carries_none(tmp_path, monkeypatch):
+    """Windows CI and a developer's MH_SOFFICE: LibreOffice in C:\\Program Files carries Carlito; Calibri was measured
+    at a guessed width because only the app's own copy was searched."""
+    from engines.forge import common as CM
+    from meshpool_harness import office_runtime
+    monkeypatch.setattr(config, "APP", tmp_path / "app")
+    root = tmp_path / "LibreOffice"
+    (root / "program").mkdir(parents=True)
+    (root / "program" / "soffice.exe").write_bytes(b"")
+    fonts = root / "share" / "fonts" / "truetype"
+    fonts.mkdir(parents=True)
+    (fonts / "Carlito-Bold.ttf").write_bytes(b"x")
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: str(root / "program" / "soffice.exe"))
+    assert CM._bundled_office_font("Carlito", "Bold") == str((fonts / "Carlito-Bold.ttf").resolve())
+
+
+def test_windows_measures_calibri_with_the_system_file(tmp_path, monkeypatch):
+    from engines.forge import common as CM
+    win = tmp_path / "Windows"
+    (win / "Fonts").mkdir(parents=True)
+    (win / "Fonts" / "calibrib.ttf").write_bytes(b"x")
+    monkeypatch.setattr(CM, "_on_windows", lambda: True)
+    monkeypatch.setenv("WINDIR", str(win))
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    assert CM._windows_office_face("Calibri", True, False) == str(win / "Fonts" / "calibrib.ttf")
+    assert CM._windows_office_face("Calibri", False, False) is None
+    assert CM._windows_office_face("Comic Sans MS", True, False) is None
 
 
 # ---------------------------------------------------------------- LibreOffice's fonts from the Windows MSI
@@ -200,7 +232,9 @@ def test_the_msi_fonts_reach_share_fonts_truetype_wherever_the_unpack_put_them(t
 _MSI_LAYOUTS = {"msiexec /a (Windows build)": "", "msiextract": "LibreOffice:."}
 
 
-@pytest.mark.parametrize("lo_dir", list(_MSI_LAYOUTS.values()), ids=list(_MSI_LAYOUTS))
+@pytest.mark.parametrize("lo_dir", [pytest.param(v, marks=pytest.mark.skipif(
+    bool(v) and os.name == "nt", reason="msiextract is the Linux cross-build tool; its folder name has a colon")) for v in
+    _MSI_LAYOUTS.values()], ids=list(_MSI_LAYOUTS))
 def test_the_windows_unpack_keeps_carlito_and_leaves_windows_folders_out_of_the_app(tmp_path, monkeypatch, lo_dir):
     """Release 0.0.20, second Windows failure: msiexec /a puts LibreOffice's folders straight in TARGETDIR, so moving
     everything in it took Fonts/ into the app too, and no font was left to find ("0 files"). The Windows folders stay

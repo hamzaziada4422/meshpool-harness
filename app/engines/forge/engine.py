@@ -11,6 +11,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 
 def _inputs(workdir: str, files: list[str] | None) -> list[str]:
@@ -113,8 +114,8 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
                 chosen = B._index().get("style")
                 if chosen in ST.names():
                     return {"theme": ST.theme(chosen)}, None
-            except Exception:                                    # noqa: BLE001 - a broken index never blocks a deck
-                pass
+            except Exception as _swx:                                    # noqa: BLE001 - a broken index never blocks a deck
+                swallowed(_swx, "forge.engine.brand_from")
         return {"theme": asked}, None
     look = B.render_kwargs(prof)
     if asked:
@@ -133,6 +134,37 @@ def icon_set_from(task: str, options: dict | None = None) -> str | None:
     names = "|".join(re.escape(s) for s in sorted(SETS, key=len, reverse=True))
     m = re.search(r"\bicon(?:s| set| style)?\s*[:=]\s*(" + names + r")\b|\b(" + names + r")\s+icons?\b", task.lower())
     return (m.group(1) or m.group(2)) if m else None
+
+
+ICON_STYLE_RE = re.compile(r"\b(outline|outlined|line|filled|solid|duotone)\s+icons?\b|\bicons?(?:\s+style)?\s*[:=]\s*(outline|filled|solid|duotone)\b")
+_ICON_STYLE = {"outline": "outline", "outlined": "outline", "line": "outline", "filled": "filled", "solid": "filled", "duotone": "duotone"}
+_NOT_MEANINGS = {"slide", "slides", "deck", "make", "build", "create", "with", "that", "this", "from", "into", "about", "for", "the",
+                 "and", "icon", "icons", "style", "filled", "solid", "outline", "outlined", "duotone", "line", "page", "pages"}
+
+
+def icon_set_for(task: str, options: dict | None = None, theme=None) -> str | None:
+    """The one icon family the whole deck draws with, so strokes and corners match on every slide. Order: the set the
+    user named (options or the request), the set the deck's own theme already carries, then, when the request asks for
+    an icon style ("filled icons", "duotone icons") and no set, the set of that style that serves the deck's own words
+    best (icons.best_set, offline). Anything else is None: Lucide, the engine's default, so a deck never changes look
+    on a guess."""
+    named = icon_set_from(task, options)
+    if named:
+        return named
+    from engines.icons import SETS
+    if isinstance(theme, dict) and str(theme.get("icon_set") or "").strip().lower() in SETS:
+        return str(theme["icon_set"]).strip().lower()
+    asked = (options or {}).get("icon_style")
+    m = ICON_STYLE_RE.search(task.lower())
+    style = _ICON_STYLE.get(str(asked).strip().lower()) if asked else (_ICON_STYLE.get(m.group(1) or m.group(2)) if m else None)
+    if not style:
+        return None
+    words = list(dict.fromkeys(w for w in re.findall(r"[a-z]{4,}", task.lower()) if w not in _NOT_MEANINGS))[:14]
+    try:
+        from engines import icons as IC
+        return IC.best_set(words or ["money", "growth", "risk"], style)
+    except Exception:                                            # noqa: BLE001 - an icon choice never blocks a deck
+        return None
 
 
 def density_from(task: str, options: dict | None = None, density: str | None = None) -> str:
@@ -475,7 +507,8 @@ def checked_phrase(res: dict) -> str:
     nc = [x for x in res.get("not_checked") or [] if isinstance(x, (list, tuple)) and len(x) == 2]
     if not nc:
         return "checked after rendering. "
-    bits = "; ".join(f"{what} was not checked ({str(why).rstrip('.')})" for what, why in nc[:3])
+    from meshpool_harness.checks import plain_reason
+    bits = "; ".join(f"{what} was not checked ({plain_reason(why, what)})" for what, why in nc[:3])
     return f"checked, but {bits}. "
 
 
@@ -712,10 +745,13 @@ def model_verdicts(wbk: str) -> str:
         out = [f"VERDICT: base-case IRR {irr:.1%}; it {'clears' if irr >= lo else 'does not clear'} the {lo:.0%} "
                f"hurdle and {'clears' if irr >= hi else 'does not clear'} the {hi:.0%} hurdle."]
         try:
-            out.append(f"VERDICT: most a sponsor could pay is ${nm('lbo_max_ev_high'):,.0f}m at the {lo:.0%} hurdle and "
-                       f"${nm('lbo_max_ev_low'):,.0f}m at the {hi:.0%} hurdle.")
-        except Exception:  # noqa: BLE001
-            pass
+            new = "lbo_max_ev_at_hurdle_low" in v.defined_names             # older files: lbo_max_ev_high / _low
+            at_lo, at_hi = nm("lbo_max_ev_at_hurdle_low" if new else "lbo_max_ev_high"), \
+                nm("lbo_max_ev_at_hurdle_high" if new else "lbo_max_ev_low")
+            out.append(f"VERDICT: most a sponsor could pay is ${at_lo:,.0f}m at the {lo:.0%} hurdle and "
+                       f"${at_hi:,.0f}m at the {hi:.0%} hurdle.")
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.engine.model_verdicts")
         if "Valuation" in v.sheetnames:              # where the price sits against each method's range
             ws = v["Valuation"]
             rows = [(ws.cell(row=r, column=1).value, ws.cell(row=r, column=2).value, ws.cell(row=r, column=3).value)
@@ -833,7 +869,8 @@ def plain_rules(codes: list[str]) -> str:
             "P28": "The requested brand is applied", "P29": "No number the sources do not support",
             "P30": "Source lines are complete", "P31": "Nothing is crowded", "P32": "The cover is filled",
             "P33": "Text is legible against its background", "P34": "Market sizes add up",
-            "P35": "Title shares are supported", "P36": "Arithmetic in the text is right"}
+            "P35": "Title shares are supported", "P36": "Arithmetic in the text is right",
+            "P37": "Labels, lines and markers sit clear of text"}
     names = [RULE_NAMES.get(c) or more.get(c, c) for c in codes]
     return "; ".join(n[0].lower() + n[1:] for n in names) or "none"
 
@@ -860,8 +897,8 @@ def qa_after(qa_path: Path, kept) -> list | None:
             pass
         try:
             Path(qa_path).write_text(json.dumps(qa, indent=1))
-        except OSError:
-            pass
+        except OSError as _swx:
+            swallowed(_swx, "forge.engine.qa_after")
     return [f for f in fl if f.get("status") == "fail"]
 
 
@@ -1042,7 +1079,11 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     look, prof = brand_from(task, attached)
     from engines.forge import requested as RQ               # hex colours, fonts, footer text the request spells out
     look = RQ.merge(look, RQ.parse(task))                   # go into the build, and its QA loop checks them (P28)
-    iset = icon_set_from(task, options)
+    from engines.forge.chrome import chrome_look                # draft tag, tracker tabs, cover style, dividers:
+    cl = chrome_look(task, options)                            # what the request or the options ask for
+    if cl:
+        look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
+    iset = icon_set_for(task, options, look.get("theme"))
     if iset:                                                    # one icon set for the whole deck
         th = look.get("theme")
         look["theme"] = {**(th if isinstance(th, dict) else {"palette": th} if th else {}), "icon_set": iset}
@@ -1095,6 +1136,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += figures_sentence(res)
+    from engines.forge import trace as TR
+    answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question
     answer += design_sentence(res.get("design"))
     answer += panel_sentence(res.get("panel"))
     if built_model:                                            # the Excel model behind the numbers, delivered too
@@ -1131,6 +1174,17 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         answer += f" ({rv['note']}.)" if rv.get("score") is not None else f" {rv['note'][0].upper()}{rv['note'][1:]}."
     if res.get("content_failed"):                              # said in the chat; never written into the file
         answer += " Not written: " + "; ".join(res["content_failed"]) + "."
-    return {"ok": Path(pptx).exists(), "answer": answer,
+    qual = res.get("quality")                                  # the quality gate (critics.gate_report), said plainly
+    if qual and not qual.get("ready"):
+        answer += " Not ready to send: " + qual.get("summary", "some slides are below the quality bar.")
+    return {"ok": Path(pptx).exists() and bool((res.get("trace") or {}).get("done", True)), "answer": answer,
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
-            "turns": res.get("calls"), "reason": None}
+            "turns": res.get("calls"), "reason": None,
+            # {"ready": bool, "slides": [{"n", "ok", "title", "problems": [plain English], "codes"}], "summary": str};
+            # ready is False while any slide is below the bar. None when the gate did not run (MH_QUALITY_GATE=0).
+            "quality": qual}
+
+
+from engines.forge.integrity import sealing as _sealing  # noqa: E402
+
+solve = _sealing(solve)         # the check files next to what was built are signed once the engine is done

@@ -51,6 +51,7 @@ def browser(tmp_path_factory):
         r = subprocess.run(cmd + " " + " ".join(shlex.quote(x) for x in a), shell=True, cwd=pg, env=env,
                            capture_output=True, text=True, timeout=90)
         return r.stdout + r.stderr
+    ctl.log = Path(env["MESHPOOL_HOME"]) / "browser" / "daemon.log"      # why the browser stopped, if it did
     if "started" not in ctl("start"):
         pytest.skip("browser did not start")
     ctl("goto", f"{_serve_dir(pg)}/p.html")
@@ -64,7 +65,8 @@ def _n(snapshot, label):
 
 def test_flags_together(browser):
     snap = browser("snapshot")
-    assert "(read-only)" in snap and "(invalid)" in snap
+    why = snap + (browser.log.read_text(errors="replace")[-1500:] if browser.log.exists() else "")
+    assert "(read-only)" in snap and "(invalid)" in snap, why
     out = browser("type", _n(snap, "Name"), "Ann")
     assert "note:" not in out                                      # a normal input keeps the fast path
     out = browser("type", _n(snap, "Notes"), "hello there")

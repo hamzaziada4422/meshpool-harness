@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+PY = sys.executable.replace("\\", "/")       # the agent's shell is bash: it eats a backslash in a path
+
 from testkit import cli_v2_shots as S  # noqa: E402
 
 from meshpool_harness import chats  # noqa: E402
@@ -398,7 +400,7 @@ def test_approval_menu_offers_only_the_grant_the_agent_keeps(monkeypatch, proj, 
     """The terminal dropped the approval's scope: every command offered "don't ask again for commands in this
     session", even a piped one the agent never remembers, so the user picked it and was asked again."""
     script(monkeypatch, _call("bash", {"command": "echo hi | cat"}, "c1"), _call("bash", {"command": "echo hi | cat"}, "c2"),
-           _call("bash", {"command": f"{sys.executable} -m pytest --version"}, "c3"), "done")
+           _call("bash", {"command": f"{PY} -m pytest --version"}, "c3"), "done")
     out = io.StringIO()
     t = _ask_term(out, 0)
     s = chats.get(chats.create({"workdir": str(proj), "no_mcp": True})["id"])
@@ -475,7 +477,7 @@ def test_receipt_counts_this_turns_lines_not_uncommitted_work(monkeypatch, proj,
     subprocess.run(git + ["commit", "-qm", "init"], cwd=proj, check=True)
     (proj / "ops.py").write_text("def sub(a, b):\n    return a - b\n\n\ndef div(a, b):\n    return a / b\n")
     script(monkeypatch, _call("edit", {"path": "ops.py", "old": "    return a / b", "new": "    return a / b if b else 0"}),
-           _call("bash", {"command": f"cd {proj} && {sys.executable} -c 'import ops'"}, "c2"), "done")
+           _call("bash", {"command": f"cd {proj.as_posix()} && {PY} -c 'import ops'"}, "c2"), "done")
     rc, out, err = run_main(proj, capfd, prompt="guard div", json_out="json", auto=True)
     assert rc == 0 and "def sub" in (proj / "ops.py").read_text()
     assert "ops.py (+1 -1)" in err, err[-600:]
@@ -504,3 +506,18 @@ def test_resumed_chat_takes_permission_mode_plan(monkeypatch, proj, capfd):
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     run_main(proj, capfd, prompt="go on", json_out="json", session=sid)
     assert chats.read_meta(sid).get("plan") is True
+
+
+def test_a_windows_program_name_is_granted_as_the_program_the_user_approved():
+    from meshpool_harness.core import permrules as PR
+    assert PR.grant_patterns("C:/Python312/python.exe -m pytest -q") == ["python -m pytest"]
+    assert PR.grant_patterns("git.exe status") == ["git status"]
+    import os
+    from unittest import mock
+    with mock.patch.object(PR.os, "name", "nt"):
+        assert PR.granted("python.exe -m pytest -q", ["python -m pytest"])
+        assert not PR.granted("python.exe -m http.server", ["python -m pytest"])
+        assert not PR.granted("C:/tmp/python.exe -m pytest", ["python -m pytest"])
+    if os.name != "nt":                      # elsewhere python.exe is some other program, never the granted python
+        assert not PR.granted("python.exe -m pytest -q", ["python -m pytest"])
+    assert not PR.granted("C:/tmp/python.exe -m pytest", ["python -m pytest"])      # another folder's program is not it

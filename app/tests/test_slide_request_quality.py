@@ -322,7 +322,8 @@ def test_a_drawn_png_for_a_slide_goes_back_with_the_wrong_kind_and_gray_text(tmp
     proj.mkdir()
     monkeypatch.setattr(L, "render_doc", lambda path, out_dir, tag="r1", request="": {
         "findings": [], "shots": [], "text": "[picture]\nTAM USD 10.8 bn"})
-    cmd = f"{sys.executable} - <<'EOF'\n{PNG_SCRIPT}EOF"
+    exe = sys.executable.replace("\\", "/")                 # the agent's shell is bash, which eats a backslash
+    cmd = f"{exe} - <<'EOF'\n{PNG_SCRIPT}EOF"
 
     def draw(names):
         if "exec_command" in names:

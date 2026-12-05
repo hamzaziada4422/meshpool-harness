@@ -155,7 +155,8 @@ def _summary(d: Path, m: dict) -> dict:
             "created": m.get("created", 0), "updated": m.get("updated", 0), "link": link,
             "has_instructions": bool(_read(d / "instructions.md").strip()), "knowledge_count": len(idx),
             "memory_count": len([l for l in _read(d / "memory.md").splitlines() if l.strip() and not l.startswith("#")]),
-            "legacy_path": m.get("legacy_path", ""), "pinned": bool(m.get("pinned"))}
+            "legacy_path": m.get("legacy_path", ""), "pinned": bool(m.get("pinned")),
+            "no_internet": bool(m.get("no_internet"))}
 
 
 def list_projects() -> list[dict]:
@@ -246,6 +247,8 @@ def update(pid: str, **kw) -> dict:
             m["link"] = _clean_link(kw["link"])
         if kw.get("instructions") is not None:
             _write(d / "instructions.md", str(kw["instructions"]).strip()[:INSTR_MAX] + "\n")
+        if kw.get("no_internet") is not None:             # "No internet in this project": new chats start with it off
+            m["no_internet"] = bool(kw["no_internet"])
         if kw.get("pinned") is not None:                  # pinning is not activity: the date stays
             m["pinned"] = bool(kw["pinned"])
         else:
@@ -715,7 +718,7 @@ def api_action(pid: str, b: dict) -> dict:
     """The /api/pj/<id> POST body (app and `meshpool projects`): update, delete, memory and knowledge actions."""
     act = b.get("action", "update")
     if act == "update":
-        kw = {k: b[k] for k in ("name", "description", "instructions", "link", "pinned") if k in b}
+        kw = {k: b[k] for k in ("name", "description", "instructions", "link", "pinned", "no_internet") if k in b}
         return update(pid, **kw)
     if act == "delete":
         delete(pid)

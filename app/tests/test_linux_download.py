@@ -16,6 +16,15 @@ from meshpool_harness import updater as U
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class _OsAs:
+    """The real os module with only .name changed."""
+    def __init__(self, name):
+        self.name = name
+
+    def __getattr__(self, attr):
+        return getattr(os, attr)
+
+
 def _load(name, rel):
     spec = importlib.util.spec_from_file_location(name, ROOT / rel)
     m = importlib.util.module_from_spec(spec)
@@ -90,6 +99,7 @@ def test_the_packaged_linux_app_finds_its_own_libreoffice(monkeypatch, tmp_path)
     assert o._bundled_exe() == str(exe)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the Linux download's launcher is a shell script, built and run on Linux")
 def test_the_linux_app_puts_its_libreoffice_on_path(monkeypatch, tmp_path):
     prog = tmp_path / "app" / "vendor" / "libreoffice" / "program"
     prog.mkdir(parents=True)
@@ -117,7 +127,7 @@ def test_the_linux_download_is_its_own_kind_and_updates_by_hand(monkeypatch, tmp
     monkeypatch.setattr(U, "APP", app)
     monkeypatch.setattr(U.C, "packaged", lambda: True)
     monkeypatch.setattr(U.sys, "platform", "linux")
-    monkeypatch.setattr(U.os, "name", "posix")
+    monkeypatch.setattr(U, "os", _OsAs("posix"))                  # only the updater sees Linux; pathlib keeps the real os
     assert U.kind() == "linux-app"
     monkeypatch.setattr(U, "check", lambda force=False: {"ok": True, "newer": True, "kind": "linux-app",
                                                          "latest": "0.1.0", "url": "https://example.invalid/r"})

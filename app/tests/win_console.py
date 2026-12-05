@@ -54,12 +54,16 @@ def install(monkeypatch) -> Kernel32:
     monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(kernel32=k), raising=False)
     monkeypatch.setitem(sys.modules, "msvcrt", types.SimpleNamespace(get_osfhandle=lambda fd: 1))
     monkeypatch.setattr(sys, "stdin", types.SimpleNamespace(isatty=lambda: True, fileno=lambda: 0))
+    before = set(sys.modules)
     for m in ("prompt_toolkit.input.win32", "prompt_toolkit.eventloop.win32"):
         monkeypatch.delitem(sys.modules, m, raising=False)   # loaded fresh with the fake; dropped again afterwards
     import prompt_toolkit.eventloop.win32  # noqa: F401
     import prompt_toolkit.input.win32  # noqa: F401
     for m in ("prompt_toolkit.input.win32", "prompt_toolkit.eventloop.win32"):
         monkeypatch.setitem(sys.modules, m, sys.modules[m])
+    for m in set(sys.modules) - before:                      # anything else it pulled in (win32_pipe) also bound the
+        if m.startswith("prompt_toolkit"):                   # fake kernel32: drop it too, or a later real use keeps it
+            monkeypatch.setitem(sys.modules, m, sys.modules[m])
     return k
 
 

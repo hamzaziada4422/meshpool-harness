@@ -224,7 +224,8 @@ def test_a_plain_pip_install_ships_defaults_profiles_and_fonts():
     assert (C.APP / "defaults" / "mcp.json").is_file() and (C.APP / "profiles").is_dir()
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
+@pytest.mark.skipif(shutil.which("bash") is None or os.name == "nt",
+                    reason="bash not available; install.sh is the Mac and Linux installer (Windows has its own)")
 def test_install_sh_never_runs_the_xcode_python_stub(tmp_path):
     """PA-packaging-11: on a Mac without the Command Line Tools, find_python skips /usr/bin/python3 (a stub that
     opens an install dialog) without running it; with the tools installed it is used. Runs install.sh's own
@@ -414,7 +415,8 @@ def test_ci_counts_skips_and_fails_on_a_missing_installed_tool(tmp_path):
     y = _text(".github/workflows/tests.yml")
     step = y.split("- name: Tests", 1)[1]
     assert "-rs" in step and "--junitxml=" in step and "packaging/ci_skips.py" in step
-    assert y.count("runs-on:") == 1                                       # no extra CI job
+    assert y.count("runs-on: ubuntu-latest") == 1                         # no extra Linux CI job (the Windows jobs are
+    assert y.count("packaging/ci_skips.py") == 1                          # separate, and only the Linux one counts skips)
 
 
 def test_jsonschema_test_cannot_be_skipped_silently_in_ci(tmp_path):

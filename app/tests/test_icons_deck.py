@@ -118,9 +118,11 @@ def test_png_fallback_needs_no_cairo(tmp_path, monkeypatch):
 
 
 def test_raster_matches_cairo_closely():
-    pytest.importorskip("cairosvg")
+    try:                                       # the package can be installed while the Cairo library is not (Windows)
+        import cairosvg
+    except (ImportError, OSError) as e:
+        pytest.skip(f"the Cairo library is not available here ({type(e).__name__}); the app draws PNGs without it")
     import io
-    import cairosvg
     from PIL import Image, ImageChops
     from engines.icons.raster import png_bytes
     from engines import icons as IC

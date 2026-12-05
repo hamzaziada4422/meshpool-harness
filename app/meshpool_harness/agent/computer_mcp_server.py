@@ -162,7 +162,7 @@ class Mac:
         # look for an app of that name). No shell is involved; "--" keeps a name from being read as an option.
         is_url = bool(re.match(r"[A-Za-z][A-Za-z0-9+.-]*://", name))
         target = name if is_url else os.path.expanduser(name)
-        absolute = name.startswith(("/", "~"))          # a bare name is an app, even when a folder of that name is here
+        absolute = name.startswith("~") or os.path.isabs(name)       # a bare name is an app, even when a folder of that name is here
         if is_url or (absolute and os.path.exists(target)):
             args = ["open", "--", target]
         elif name.startswith("-"):

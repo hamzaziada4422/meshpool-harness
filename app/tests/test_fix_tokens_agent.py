@@ -1,5 +1,6 @@
 """Bounds on what every model call carries before the conversation starts (offline, characters / 3.5 = tokens)."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -906,6 +907,7 @@ def test_scratch_folders_are_removed_with_the_workspace_and_stale_ones_pruned(tm
     assert not old.exists() and new.exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="process groups, SIGTERM and /proc exist only on Mac and Linux")
 def test_sigterm_ends_commands_still_running_in_their_own_process_group(tmp_path):
     import os, signal, subprocess, sys, textwrap, time
     script = tmp_path / "run.py"

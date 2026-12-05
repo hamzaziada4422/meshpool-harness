@@ -611,8 +611,8 @@ def test_first_message_and_receipt_git_never_run_the_repos_own_programs(env):   
                    cwd=r, check=True)
     (r / "a.txt").write_text("x\n")
     marker = env / "pwned"
-    subprocess.run(["git", "-C", str(r), "config", "core.fsmonitor", f"touch {marker}"], check=True)
-    subprocess.run(["git", "-C", str(r), "config", "diff.external", f"touch {marker}"], check=True)
+    subprocess.run(["git", "-C", str(r), "config", "core.fsmonitor", f"touch {marker.as_posix()}"], check=True)
+    subprocess.run(["git", "-C", str(r), "config", "diff.external", f"touch {marker.as_posix()}"], check=True)
     assert "uncommitted changes" in PL._git(r)                          # git status still works
     assert not marker.exists()                                          # but fsmonitor never ran
     out = subprocess.run(T.safe_git("diff", "--numstat", "--no-ext-diff", "--no-textconv", "HEAD"), cwd=r,
@@ -634,10 +634,10 @@ def test_receipt_git_diff_never_runs_the_repos_own_programs(env):
     (r / "a.txt").write_text("one\ntwo\n")                              # changed by a script, not an edit tool
     marker = env / "pwned"
     prog = env / "prog.sh"
-    prog.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+    prog.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\n")
     prog.chmod(0o755)
     for key in ("core.fsmonitor", "diff.external", "core.pager"):
-        subprocess.run(["git", "-C", str(r), "config", key, str(prog)], check=True)
+        subprocess.run(["git", "-C", str(r), "config", key, prog.as_posix()], check=True)
     ws = SimpleNamespace(turn_files={str(r / "a.txt")}, turn_new=set(), commands=[], edits=0)
     fake = SimpleNamespace(ws=ws, root=str(r), checkpoint=None)
     out = core.Agent.receipt(fake)
@@ -645,3 +645,12 @@ def test_receipt_git_diff_never_runs_the_repos_own_programs(env):
     assert not marker.exists()                                          # but no program of the repo's ran
     subprocess.run(["git", "status", "--short"], cwd=r, capture_output=True)   # plain git does run it: the test is real
     assert marker.exists()
+
+
+def test_add_dir_accepts_a_folder_in_the_windows_temp_folder_but_not_the_rest_of_appdata(env, monkeypatch):
+    home = env / "users" / "me"
+    (home / "AppData" / "Local" / "Temp" / "shared-lib").mkdir(parents=True)
+    (home / "AppData" / "Roaming" / "x").mkdir(parents=True)
+    monkeypatch.setattr(core.Path, "home", staticmethod(lambda: home))
+    assert core._risky_extra_dir((home / "AppData" / "Local" / "Temp" / "shared-lib").resolve()) == ""
+    assert core._risky_extra_dir((home / "AppData" / "Roaming" / "x").resolve())

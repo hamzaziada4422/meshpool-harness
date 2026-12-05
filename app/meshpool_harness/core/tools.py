@@ -462,7 +462,7 @@ def _git_safe_paths(root: str, hooks: Path) -> list | None:
             common = c if c.is_absolute() else gitdir / c
     except OSError:
         return None
-    home = Path(os.path.expanduser("~"))
+    home = Path(os.environ.get("HOME") or os.path.expanduser("~"))     # git reads HOME first, also on Windows
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     files = [gitdir / "config", gitdir / "config.worktree", gitdir / "commondir", common / "config",
              common / "config.worktree", here / ".gitmodules", home / ".gitconfig", xdg / "git" / "config",
@@ -660,7 +660,7 @@ def expand_path(p: str) -> str:
     """A path as a shell would read it: ~ and ~user, $HOME, ${VAR} and $VAR expanded. Omar, 0.0.19: an apply_patch to
     `$HOME/omar_notes.txt` made a folder named "$HOME" in the project. A variable that is not set is an error, never
     an empty string or a literal "$NAME" folder."""
-    s = str(p or "")
+    s = given = str(p or "")
     if "$" in s:
         def var(m):
             name = m.group(1) or m.group(2)
@@ -671,15 +671,27 @@ def expand_path(p: str) -> str:
                 raise ToolError(f"the path {s} names ${name}, which is not set here. Give the full path instead.")
             return v
         s = _VAR.sub(var, s)
-    return os.path.expanduser(s) if s.startswith("~") else s
+    s = os.path.expanduser(s) if s.startswith("~") else s
+    # Windows: "C:\\Users\\omar" + "/notes.txt" would show as a mixed path on the approval card; one kind of slash
+    return os.path.normpath(s) if os.name == "nt" and s != given else s
 
 
 _BG_ALL: set = set()
 
 
+def _confine(p) -> None:
+    """Windows: put a just-started command in a Job Object with a memory ceiling (winjob.py). Nothing elsewhere."""
+    if os.name == "nt":
+        from meshpool_harness import winjob
+        winjob.confine(p)
+
+
 def _kill_tree(p) -> None:
     """End a process and everything it started."""
     import signal
+    if os.name == "nt":
+        from meshpool_harness import winjob
+        winjob.terminate(p)                  # the command's job: everything it started, even after its shell is gone
     if p.poll() is not None:
         return
     try:
@@ -1485,7 +1497,7 @@ class Workspace:
             files = [f for f in files if f not in skip]
         out, matched, truncated = [], 0, False
         for f in files:
-            rel = f.relative_to(self.root) if self.root in f.parents else f
+            rel = (f.relative_to(self.root) if self.root in f.parents else f).as_posix()   # a / path on Windows too: bash eats \
             if self.should_stop and self.should_stop():
                 raise ToolError("stopped by the user")
             if glob and not glob_match(str(rel), glob):
@@ -1505,6 +1517,8 @@ class Workspace:
             hits: list[int] = []                                   # 1-based line numbers that start a match
             need = head - len(out) + 1                             # enough to know the list is full; no more
             if multiline:
+                if "\r\n" in text:                              # a Windows file: \n in the pattern means a line break
+                    text = text.replace("\r\n", "\n")
                 for m in rx.finditer(text):
                     hits.append(text.count("\n", 0, m.start()) + 1)
                     if output_mode != "count" and len(hits) >= need:
@@ -1560,9 +1574,9 @@ class Workspace:
             res = []
             for p in self._glob_paths(pattern):
                 if not inside_only or self._inside(p):
-                    res.append(str(p.relative_to(self.root)))
+                    res.append(p.relative_to(self.root).as_posix())
             if not any(ch in pattern for ch in ("node_modules", "dist/", "build/")):   # unless asked for by name
-                skip = {str(x.relative_to(self.root)) for x in self._ignored([self.root / r for r in res])}
+                skip = {x.relative_to(self.root).as_posix() for x in self._ignored([self.root / r for r in res])}
                 res = [r for r in res if r not in skip]
             res.sort()
         except (NotImplementedError, ValueError) as e:
@@ -2022,6 +2036,7 @@ class Workspace:
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
+    net_off = None              # set by the agent: () -> True while the chat has the internet off (commands get no network)
     get_mode = None             # set by the agent: a callable that gives the chat's access mode (Full access skips the sandbox)
 
     def _proc(self, args, env, timeout_s, shell=False, encoding=None, cwd=None):
@@ -2031,6 +2046,7 @@ class Workspace:
         p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL, text=True, errors="replace", encoding=encoding, **kw)
         _BG_ALL.add(p)                                   # killed at exit too if this process ends mid-command
+        _confine(p)                                      # Windows: a memory ceiling for this command and its children
         box: dict = {}
         bufs = {"out": _Capped(), "err": _Capped()}
         cid, live = getattr(_LIVE, "cid", ""), self.on_output
@@ -2103,6 +2119,8 @@ class Workspace:
             if why:
                 try:
                     if os.name == "nt":
+                        from meshpool_harness import winjob
+                        winjob.terminate(p)      # first the command's own job: nothing it started can stay behind
                         subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True,
                                        creationflags=0x08000000)
                     else:
@@ -2180,6 +2198,17 @@ class Workspace:
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
         return env
 
+    def _net_refusal(self, command, env, local=True) -> str:
+        """The internet is off for this chat. Every command is pointed at a closed proxy; where this computer cannot
+        take a command off the network itself (Windows, a Linux without user namespaces, a container), one that
+        plainly goes online is not run: the plain refusal, or "" to run it."""
+        from meshpool_harness import offline as OFF
+        from meshpool_harness.core import sandbox as _SB
+        OFF.deny_env(env)
+        if local and os.name != "nt" and _bash() and _SB.can_cut_net():
+            return ""
+        return OFF.screen(command)
+
     def _run(self, command, timeout_s, kind, record=True, raw=False, ctx=True, cwd=None, login=False):
         cap = 1800 if os.environ.get("MH_MODE") == "terminal" else 900   # terminal tasks: builds, training runs
         timeout_s = max(1, min(int(timeout_s or (300 if kind == 'check' else 180)), cap))
@@ -2190,7 +2219,11 @@ class Workspace:
                 env = _C.user_env()
             else:
                 env = self._py_env(_C.scrub_env(dict(os.environ)))
-            if self.container and not command.lstrip().startswith("docker "):
+            net_off = bool(self.net_off and self.net_off())
+            refused = self._net_refusal(command, env, local=not self.container) if net_off else ""
+            if refused:
+                r = subprocess.CompletedProcess(command, 1, refused, "")
+            elif self.container and not command.lstrip().startswith("docker "):
                 cdir = self.cdir if not cwd else self._cpath(os.path.relpath(cwd, self.root).replace(os.sep, "/"))
                 r = self._docker_run(cdir, command, timeout_s)
             else:
@@ -2214,13 +2247,19 @@ class Workspace:
                     if login and _C.packaged():
                         command = _login_path_prefix() + command
                     argv = [bash, "-lc" if login else "-c", command]
-                    r = self._proc(argv if office else _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline),
-                                   env, timeout_s, cwd=cwd)
+                    if office:
+                        run = (_SB.net_cut(argv) or argv) if net_off else argv
+                    else:
+                        run = _SB.wrap(argv, self.root, cwd=cwd, mode=mode, offline=offline, no_net=net_off)
+                    r = self._proc(run, env, timeout_s, cwd=cwd)
                 elif os.name == "nt":                            # no Git Bash: PowerShell, not cmd.exe
                     r = self._proc(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                                     "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command],
                                    env, timeout_s, encoding="utf-8", cwd=cwd)
                 else:
+                    # Last resort: no bash and not Windows (a stripped-down Linux image). The text is the agent's own
+                    # shell command, which the permission rules and the sandbox setting have already judged; it can
+                    # use pipes and redirects, so it cannot be split into an argv list. Not for any other input.
                     r = self._proc(command, env, timeout_s, shell=True, cwd=cwd)
             code, out = r.returncode, _C.redact_secrets(r.stdout + ("\n" + r.stderr if r.stderr else ""))   # OSS-29
         except subprocess.TimeoutExpired as e:
@@ -2273,6 +2312,11 @@ class Workspace:
         env.setdefault("PYTHONUTF8", "1")
         env["PYTHONUNBUFFERED"] = "1"
         self._scratch(env)
+        net_off = bool(self.net_off and self.net_off())
+        if net_off:
+            refused = self._net_refusal(command, env)
+            if refused:
+                raise ToolError(refused)
         bash = _bash()
         kw = {"creationflags": 0x00000200 | 0x08000000} if os.name == "nt" else {"start_new_session": True}
         if bash:
@@ -2281,11 +2325,13 @@ class Workspace:
                 from meshpool_harness.core import sandbox as _SB
                 mode = self.get_mode() if self.get_mode else None
                 if not (_SB.requested(mode) and _SB.office_only(command, self.root)):    # as in _run
-                    args = _SB.wrap(args, self.root, mode=mode)
+                    args = _SB.wrap(args, self.root, mode=mode, no_net=net_off)
+                elif net_off:
+                    args = _SB.net_cut(args) or args
             else:
                 args = [bash, "-c", fix_nul_redirect(command)]
         elif os.name == "nt":
-            args, shell = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+            args, shell = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
                            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command], False
         else:
             args, shell = command, True
@@ -2295,6 +2341,7 @@ class Workspace:
                              stdin=subprocess.DEVNULL, text=True, errors="replace",
                              encoding="utf-8" if os.name == "nt" else None, **kw)
         _BG_ALL.add(p)
+        _confine(p)
         n = self.__dict__["_bg_n"] = self.__dict__.get("_bg_n", 0) + 1
         bid = f"bg{n}"
         entry = {"p": p, "command": command.strip(), "name": (name or "").strip()[:40], "text": [], "size": 0,

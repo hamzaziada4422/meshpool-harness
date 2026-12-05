@@ -233,7 +233,9 @@ def test_terminal_output_keeps_coming_after_a_tab_switch(page):
     _code_chat(page, page.app["work"])
     page.evaluate("() => { S.settings.terminal = {pty: null}; togglePanel('term', true); }")
     page.wait_for_selector("#tin")
-    page.fill("#tin", "for i in 1 2 3 4 5; do echo tick$i; sleep 0.4; done")
+    # the Terminal panel runs PowerShell on Windows, so the loop is written in that
+    page.fill("#tin", '1..5 | ForEach-Object { "tick$_"; Start-Sleep -Milliseconds 400 }' if os.name == "nt"
+              else "for i in 1 2 3 4 5; do echo tick$i; sleep 0.4; done")
     page.press("#tin", "Enter")
     page.wait_for_function("() => /tick1/.test($('#tout').textContent)", timeout=10000)
     page.evaluate("() => togglePanel('files', true)")

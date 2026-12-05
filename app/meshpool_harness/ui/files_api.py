@@ -158,8 +158,9 @@ def list_dir(root_s: str, rel: str = "") -> dict:
             continue
         try:
             is_dir = e.is_dir()
+            st = e.stat()
             rows.append({"name": e.name, "path": _rel(root, Path(e.path)), "dir": is_dir, "link": link,
-                         "size": None if is_dir else e.stat().st_size})
+                         "size": None if is_dir else st.st_size, "mtime": st.st_mtime})
         except OSError:
             continue
     return {"root": str(root), "path": _rel(root, d), "entries": rows, "truncated": total > len(rows)}

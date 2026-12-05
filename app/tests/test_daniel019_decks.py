@@ -93,8 +93,10 @@ def daniel_deck(tmp_path_factory):
     mp.setattr(B, "load_rules", lambda *a, **k: rules)
     from engines.forge.engine import solve
     work = tmp_path_factory.mktemp("daniel019")
-    res = solve(BRIEF + FACTS, workdir=str(work), task_id="d019", client=Scripted(PLAN), files=[])
-    mp.undo()
+    try:
+        res = solve(BRIEF + FACTS, workdir=str(work), task_id="d019", client=Scripted(PLAN), files=[])
+    finally:                                          # a failed build must not leave the patches in place
+        mp.undo()
     out = Path(res["artifacts"][0])
     return {"res": res, "pptx": str(out), "qa": json.loads((out.parent / "qa.json").read_text())}
 

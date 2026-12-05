@@ -29,7 +29,9 @@ def test_cron_line_sets_pythonpath_home_and_cwd(home):
     calls = []
     SO.install(run=_fake(calls), platform="linux")
     line = [i for c, i in calls if c == ["crontab", "-"]][0]
-    assert f"PYTHONPATH={C.APP}" in line and f"MESHPOOL_HOME={home}" in line and line.startswith("*/10")
+    import shlex
+    q = shlex.quote                                    # a path with a backslash or a space is quoted in the line
+    assert f"PYTHONPATH={q(str(C.APP))}" in line and f"MESHPOOL_HOME={q(str(home))}" in line and line.startswith("*/10")
     assert "cd " in line and "run-due" in line
 
 

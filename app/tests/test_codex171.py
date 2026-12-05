@@ -3,6 +3,7 @@ Its base instructions (prompt-171.md), one tool (exec_command) with Codex's resu
 as a user message of its own. No network and no model calls (the transport is scripted)."""
 import difflib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -208,19 +209,30 @@ def test_truncation_budget_head_tail_and_characters():
     assert T.exec_exit_code(capped) == 0 and T.exec_exit_code("[exit 0]\n") is None
 
 
+def _sh(p):
+    """A path as Git Bash prints it: C:\\x\\y is /c/x/y there; on Linux and macOS the path is unchanged."""
+    s = str(p)
+    if os.name == "nt" and len(s) > 1 and s[1] == ":":
+        s = "/" + s[0].lower() + s[2:].replace("\\", "/")
+    return s
+
+
 def test_exec_command_runs_in_workdir_with_scratch_tmpdir_and_the_users_python(tmp_path, monkeypatch):
     root = _proj(tmp_path)
     (root / "sub").mkdir()
     app = str(Path(core.__file__).resolve().parents[2])
-    monkeypatch.setenv("PYTHONPATH", app + ":" + str(tmp_path / "mine"))
+    monkeypatch.setenv("PYTHONPATH", app + os.pathsep + str(tmp_path / "mine"))
     a = _agent(root)
     assert a.ws.engine_libs is False
     out = a.ws.exec_command('pwd; echo "T=$TMPDIR"; echo "P=$PYTHONPATH"', workdir="sub")
     lines = out.split("Output:\n", 1)[1].splitlines()
-    assert lines[0] == str((root / "sub").resolve())
+    assert lines[0] == _sh((root / "sub").resolve())
     scratch = a.ws.__dict__["_scratch_dir"]
-    assert lines[1] == f"T={scratch}" and "meshpool-scratch-" in scratch
-    assert lines[2] == "P=" + str(tmp_path / "mine")                        # Meshpool's app folder is not on it
+    # Git Bash mounts the Windows temp folder as /tmp, so it may print the same folder as /tmp/meshpool-scratch-x
+    shown = {f"T={_sh(scratch)}", "T=/tmp/" + Path(scratch).name} if os.name == "nt" else {f"T={_sh(scratch)}"}
+    assert lines[1] in shown and "meshpool-scratch-" in scratch
+    # Meshpool's app folder is not on it. Windows: the value stays a Windows path, which is what the Windows Python reads
+    assert lines[2] == "P=" + (str(tmp_path / "mine") if os.name == "nt" else _sh(tmp_path / "mine"))
     with pytest.raises(T.ToolError, match="workdir not found"):
         a.ws.exec_command("true", workdir="nope")
     done = a.ws.exec_command("sleep 2; echo finished", yield_time_ms=1000)   # a short yield is not a time limit
@@ -268,7 +280,9 @@ def test_deny_rule_and_hook_block_exec_command(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     (home / "hooks.json").write_text(json.dumps({"PreToolUse": [
-        {"matcher": "Bash", "command": f"{sys.executable} -c \"import sys; print('no shells', file=sys.stderr); sys.exit(2)\""}]}))
+        # "args" runs the program directly: a Windows python path with backslashes is not safe in a bash command line
+        {"matcher": "Bash", "command": sys.executable,
+         "args": ["-c", "import sys; print('no shells', file=sys.stderr); sys.exit(2)"]}]}))
     b = _agent(root)
     _script(b, [_call({"cmd": "touch hooked.txt"}), {"role": "assistant", "content": "ok"}])
     b.send("go")

@@ -102,6 +102,7 @@ def scratch_rm(cmd: str, root, workdir: str | None = None) -> bool:
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace = " \t\r"
+        lex.whitespace_split = True        # a ":" or "@" in a path (C:/x, a@b) stays inside its word
         toks = list(lex)
     except ValueError:
         return False
@@ -400,6 +401,15 @@ def _tokens(cmd: str):
         return None
 
 
+_WIN_EXT = re.compile(r"\.(exe|cmd|bat|com)$", re.I)
+
+
+def _prog_name(tok: str) -> str:
+    """The program a command word names: its file name without a folder (either slash) and, for Windows programs,
+    without .exe/.cmd/.bat, so python.exe is python and a grant reads the way the user thinks of it."""
+    return _WIN_EXT.sub("", tok.replace("\\", "/").rsplit("/", 1)[-1])
+
+
 def grant_patterns(cmd: str) -> list[str]:
     """What "Allow in this chat" remembers for one plain command: the program, plus its subcommand where the program
     has them ("git status", "npm run build", "python -m pytest"). [] for a compound command or a risky program."""
@@ -410,7 +420,7 @@ def grant_patterns(cmd: str) -> list[str]:
         w = w[1:]
     if not w:
         return []
-    prog, rest = os.path.basename(w[0]), w[1:]
+    prog, rest = _prog_name(w[0]), w[1:]
     if prog in _NO_GRANT:
         return []
     pos = [a for a in rest if not a.startswith("-")]
@@ -457,9 +467,15 @@ def granted(cmd: str, patterns) -> bool:
     w = _tokens(c)
     while w and re.match(r"^[A-Za-z_]\w*=", w[0]):
         w = w[1:]
-    if not w or os.path.basename(w[0]) in _NO_GRANT:
+    if not w or _prog_name(w[0]) in _NO_GRANT:
         return False                    # a wrapper runs whatever follows it: never covered by a grant
-    return any(c == p or c.startswith(p + " ") for p in patterns)
+    if any(c == p or c.startswith(p + " ") for p in patterns):
+        return True
+    first = c.split(None, 1)[0]
+    if os.name == "nt" and _WIN_EXT.search(first) and "/" not in first and "\\" not in first and c.startswith(first):
+        c2 = _WIN_EXT.sub("", first) + c[len(first):]       # python.exe -m pytest is the grant "python -m pytest"
+        return any(c2 == p or c2.startswith(p + " ") for p in patterns)
+    return False
 
 
 def _inside(arg: str, root, cwd=None) -> bool:
@@ -467,7 +483,7 @@ def _inside(arg: str, root, cwd=None) -> bool:
     outside. A relative path is taken from cwd (default: the project root). A drive-relative Windows path (C:x,
     relative to that drive's own current folder) is never inside, nor is a drive or UNC path when checked off
     Windows."""
-    p = os.path.expanduser(arg)
+    p = _msys_path(os.path.expanduser(arg))
     if re.match(r"^[A-Za-z]:(?![\\/])", p):
         return False
     if (re.match(r"^[A-Za-z]:[\\/]", p) or p.startswith("\\")) and os.name != "nt":
@@ -500,15 +516,36 @@ def _arg_paths(a: str) -> list[str]:
 _CD_FIRST = re.compile(r"""[ \t]*cd[ \t]+("[^"$`\\\n]*"|'[^'\n]*'|[A-Za-z0-9_./+@%:,-]+)[ \t]*&&[ \t]*(?=\S)""")
 
 
+# On Windows a folder is often written C:\Users\me\proj. Backslashes are plain characters in single quotes and in
+# PowerShell, and a backslash that bash swallows only turns the name into a relative one (inside the working folder,
+# which is checked too), so they are allowed there. Unquoted, a backslash must come before a plain character: `sub\&&x`
+# is `cd 'sub&' & x` to bash. Inside double quotes a backslash before \ " $ ` stays out.
+_CD_FIRST_NT = re.compile(
+    r"""[ \t]*cd[ \t]+("(?:[^"$`\\\n]|\\(?![\\"$`\n]))*"|'[^'\n]*'|(?:[A-Za-z0-9_./+@%:,-]|\\(?=[A-Za-z0-9_.]))+)[ \t]*&&[ \t]*(?=\S)""")
+_MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$", re.S)
+
+
+def _msys_path(p: str) -> str:
+    """Git Bash writes a drive path as /c/Users/me (or /cygdrive/c/...): the Windows path it means. Other paths, and
+    every path off Windows, come back as they are."""
+    if os.name != "nt":
+        return p
+    m = _MSYS_DRIVE.match(p)
+    if not m:
+        return p
+    return m.group(1).upper() + ":\\" + (m.group(2) or "").replace("/", "\\")
+
+
 def _peel_cd(cmd: str, root, cwd=None):
     """(rest, folder) for `cd FOLDER && rest` when FOLDER is a plain path inside the project, else None. Models write
     `cd /path/to/project && git status` all the time; the cd alone made a plain read ask for approval
     (anthropics/claude-code#28240)."""
-    m = _CD_FIRST.match(cmd or "")
+    m = (_CD_FIRST_NT if os.name == "nt" else _CD_FIRST).match(cmd or "")
     if not m:
         return None
     d = m.group(1)
     d = d[1:-1] if d[:1] in "\"'" else d
+    d = _msys_path(d)
     if not d or d.startswith(("~", "-")):
         return None
     if os.environ.get("CDPATH") and not os.path.isabs(d) and not re.match(r"\.\.?(?:[\\/]|$)", d):
@@ -683,6 +720,7 @@ def _rm_targets(cmd: str, root: Path, cwd=None) -> list | None:
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
         lex.whitespace = " \t\r"
+        lex.whitespace_split = True        # a ":" or "@" in a path (C:/x, a@b) stays inside its word
         toks = list(lex)
     except ValueError:
         return []

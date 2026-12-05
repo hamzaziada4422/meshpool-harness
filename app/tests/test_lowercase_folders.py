@@ -57,6 +57,7 @@ def test_new_installs_get_the_lowercase_name_and_an_existing_folder_is_kept(tmp_
     assert (old / "meshpool.config").read_text() == "MESHPOOL_API_KEY=sk-old\n"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs a disk that tells Meshpool and meshpool apart; a Windows disk does not")
 def test_on_a_case_sensitive_disk_with_both_the_old_folder_wins(tmp_path):
     (tmp_path / "Meshpool").mkdir()
     (tmp_path / "meshpool").mkdir()
@@ -69,6 +70,11 @@ class _NtOs:
 
     def __getattr__(self, attr):
         return getattr(os, attr)
+
+
+class _PosixOs(_NtOs):
+    """The same for Linux, when the tests run on Windows."""
+    name = "posix"
 
 
 def _windows(monkeypatch):
@@ -113,6 +119,7 @@ def test_an_existing_data_folder_keeps_working(no_home_env, monkeypatch):
 def test_linux_keeps_its_lowercase_data_folder(no_home_env, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(no_home_env / "xdg"))
     monkeypatch.setattr(C.sys, "platform", "linux")
+    monkeypatch.setattr(C, "os", _PosixOs())                           # also when this runs on Windows
     assert C.home() == no_home_env / "xdg" / "meshpool"
 
 
@@ -143,7 +150,8 @@ def test_the_terminal_setup_offers_the_folder_that_is_used(no_home_env, monkeypa
     assert [o[0] for o in seen[0]] == ["This folder", "meshpool projects", "Another folder"]
     picks.append(2)                                                    # the projects folder, then stop
     OB._where_step(Plain(), start)
-    assert (no_home_env / "meshpool projects").is_dir() and not (no_home_env / "Meshpool Projects").exists()
+    names = os.listdir(no_home_env)                                    # the spelling on disk: exists() ignores case on Windows
+    assert "meshpool projects" in names and "Meshpool Projects" not in names
 
 
 def test_samples_go_to_an_older_samples_folder_when_there_is_one(no_home_env, monkeypatch):
@@ -167,7 +175,7 @@ def _mac_cli_home(home: Path) -> str:
                           text=True, timeout=30).stdout.strip()
 
 
-@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="this is the Mac terminal command, run by a Mac or Linux shell")
 def test_the_mac_terminal_command_uses_the_same_data_folder(tmp_path):
     a = tmp_path / "Library" / "Application Support"
     a.mkdir(parents=True)
