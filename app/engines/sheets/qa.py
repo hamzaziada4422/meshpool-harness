@@ -36,6 +36,22 @@ def recalc_values(xlsx_path: str):
         return load_workbook(recalc(xlsx_path, out), data_only=True)
 
 
+def values_or_why(xlsx_path: str):
+    """(the recalculated workbook with values, "") or (None, why) when there is no LibreOffice to run (why carries
+    how to install it) or LibreOffice could not recalculate this workbook. For the callers that show or compare
+    values: they say the values were not checked, with this reason, and never run LibreOffice another way (the
+    runtime has already restarted it once and tried again). Other errors (an unreadable file) are raised."""
+    from meshpool_harness import office_runtime
+    try:
+        return recalc_values(xlsx_path), ""
+    except office_runtime.ConvertFailed as e:
+        return None, f"LibreOffice could not recalculate the workbook: {e}"
+    except RuntimeError as e:
+        if not office_runtime.is_unavailable(e):
+            raise
+        return None, str(e) or office_runtime.unavailable_reason()
+
+
 MAX_SCAN_ROWS = 20000
 PLACEHOLDER = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}")
 CHECK_SHEETS = re.compile(r"\bchecks?\b", re.I)          # Checks, Check, Error checks (not Checklist)
