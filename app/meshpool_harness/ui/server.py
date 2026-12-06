@@ -1952,8 +1952,15 @@ def _shutdown():
 
 
 def _watchdog(idle_s: float):
+    """The desktop server quits after idle_s without a /api/ping from the page, when the page is a browser tab (the
+    app's window could not open): closing a tab tells the server nothing. Never while the app's own window shows it:
+    closing that window already quits, and WKWebView (and WebView2) slow a hidden or minimised window's timers so
+    much that its pings stop, which made the app quit by itself."""
     while True:
         time.sleep(30)
+        if NATIVE[0]:
+            LAST_PING[0] = time.time()          # the idle time starts once a browser tab took over
+            continue
         if time.time() - LAST_PING[0] > idle_s and not _busy():
             _shutdown()
             return
