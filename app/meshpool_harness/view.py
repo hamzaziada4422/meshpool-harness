@@ -54,24 +54,28 @@ texts: dict = {}          # picture file -> the text the file itself holds, for 
 
 
 def _pdf_pages(pdf: Path, pages, out: Path, stem: str, width: int = 1200) -> tuple[list, list]:
-    import pypdfium2 as pdfium
-    doc = pdfium.PdfDocument(str(pdf))
-    try:
+    from meshpool_harness import pdfium_lock as PL
+    with PL.document(pdf) as doc:                   # PDFium under the app-wide lock; pages closed before the doc
         n = len(doc)
         shots = []
         for i in _pick(pages, n):
             page = doc[i]
-            f = out / f"{stem}-p{i + 1:02d}.png"
-            page.render(scale=width / page.get_width()).to_pil().convert("RGB").save(f, optimize=True)
-            shots.append((f"page {i + 1} of {n}", f))
             try:
-                texts[f] = page.get_textpage().get_text_range().strip()
-            except Exception:  # noqa: BLE001
-                pass
+                f = out / f"{stem}-p{i + 1:02d}.png"
+                PL.page_image(page, scale=width / page.get_width()).save(f, optimize=True)
+                shots.append((f"page {i + 1} of {n}", f))
+                try:
+                    tp = page.get_textpage()
+                    try:
+                        texts[f] = tp.get_text_range().strip()
+                    finally:
+                        tp.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            finally:
+                page.close()
         notes = [f"{n} page{'s' if n != 1 else ''} in all."] + ([f"Showing the first {MAX_PAGES}; ask for others with pages."] if n > MAX_PAGES and not pages else [])
         return shots, notes
-    finally:
-        doc.close()
 
 
 def _table_html(path: Path) -> str:

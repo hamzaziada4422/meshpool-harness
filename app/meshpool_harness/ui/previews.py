@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import pdfium_lock as _PL
 from meshpool_harness.docread import ole_kind
 from meshpool_harness.ui import workbench as W
 
@@ -48,7 +49,7 @@ VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".ogv"}
 TEXT_SKIP = {".zip", ".gz", ".exe", ".dll", ".so", ".dylib", ".bin", ".mp4", ".mov", ".mp3", ".wav", ".7z", ".tar", ".db",
              ".sqlite", ".pyc", ".woff", ".woff2", ".ttf", ".otf", ".ico", ".psd", ".docx~"}
 
-_PDFIUM = threading.Lock()      # pypdfium2 is not thread-safe
+_PDFIUM = _PL.LOCK               # pypdfium2 is not thread-safe: one lock for the whole app
 _CONVERT = threading.Lock()     # one LibreOffice conversion at a time
 _JOBS: dict[str, dict] = {}     # cache key -> {"state": "working"|"error", "error": str, "t": float}
 _JOBS_LOCK = threading.Lock()
@@ -122,25 +123,17 @@ def _page_count(pdf: Path, key: str) -> int:
 
 
 def _pdf_pages(pdf: Path) -> int:
-    import pypdfium2 as pdfium
-    with _PDFIUM:
-        doc = pdfium.PdfDocument(str(pdf))
-        try:
-            return len(doc)
-        finally:
-            doc.close()
+    return _PL.page_count(pdf)
 
 
 def _render(pdf: Path, page: int, width: int) -> bytes:
-    import pypdfium2 as pdfium
-    with _PDFIUM:
-        doc = pdfium.PdfDocument(str(pdf))
+    with _PL.document(pdf) as doc:
+        pg = doc[page]
         try:
-            pg = doc[page]
             w_pt = max(1.0, pg.get_width())
-            img = pg.render(scale=min(6.0, max(0.2, width / w_pt))).to_pil()
+            img = _PL.page_image(pg, scale=min(6.0, max(0.2, width / w_pt)), mode="")
         finally:
-            doc.close()
+            pg.close()
     if img.mode not in ("RGB", "L"):
         img = img.convert("RGB")
     buf = io.BytesIO()

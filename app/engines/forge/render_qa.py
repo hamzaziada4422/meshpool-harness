@@ -122,8 +122,14 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
     import pypdfium2.raw as raw
     import ctypes
     import re
+    from meshpool_harness import pdfium_lock as PL
     out: list[dict] = []
-    doc = pdfium.PdfDocument(str(pdf_path))
+    PL.LOCK.acquire()                                           # PDFium is not thread-safe: the app-wide lock
+    try:
+        doc = pdfium.PdfDocument(str(pdf_path))
+    except BaseException:
+        PL.LOCK.release()
+        raise
     try:
         for pi in range(len(doc)):
             page = doc[pi]
@@ -132,8 +138,9 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             n = pi + 1
             spans = _spans(page, h_pt)
             if not spans:
+                page.close()
                 continue
-            full = page.render(scale=SCALE, rev_byteorder=True).to_numpy()[..., :3]
+            full = PL.page_array(page, scale=SCALE, rev_byteorder=True)[..., :3]
             pics = []
             for o in list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE])):
                 try:
@@ -158,10 +165,13 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                         rgb = (0, 0, 0)
                     if contrast(rgb, (255, 255, 255)) >= 2.0:      # a pale gridline is not a clash
                         lines.append((l, h_pt - t, r, h_pt - b))
-            for o in list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT])):
+            removed = list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT]))
+            for o in removed:
                 page.remove_obj(o)
             page.gen_content()
-            bare = page.render(scale=SCALE, rev_byteorder=True).to_numpy()[..., :3]
+            bare = PL.page_array(page, scale=SCALE, rev_byteorder=True)[..., :3]
+            for o in removed:                                   # a removed object is ours to free: now, before the
+                o.close()                                       # document closes (else its finalizer asserts later)
             page.close()
             H, W = bare.shape[:2]
             pkey = _page_key(full, bare, spans, pics, lines, (frames[pi] if frames and pi < len(frames) else []) or [],
@@ -285,4 +295,5 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                 _PAGES.popitem(last=False)
     finally:
         doc.close()
+        PL.LOCK.release()
     return out
