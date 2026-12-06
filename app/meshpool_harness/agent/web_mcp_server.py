@@ -8,6 +8,15 @@ from __future__ import annotations
 from meshpool_harness import web as W
 from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, serve
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 RECENCY = {"type": "string", "enum": ["", "day", "week", "month", "year"],
            "description": "Only results from the last day, week, month or year. Empty for any time."}
 
@@ -60,7 +69,7 @@ if __name__ == "__main__":
     try:
         from meshpool_harness import config as C
         C.load_into_env()                        # search API keys from settings
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.web_mcp_server.<module>")
     serve("meshpool-web", TOOLS, instructions="Search and read the web without a browser. Prefer these tools over "
           "browser or computer use for research; use the browser only for pages that need a sign-in or clicks.")

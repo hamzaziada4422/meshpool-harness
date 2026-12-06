@@ -21,6 +21,15 @@ from pathlib import Path
 
 from meshpool_harness.core import errctx
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "target", ".tox", ".mypy_cache",
              ".next", ".run", "site-packages"}
 MAX_FILES = 400
@@ -479,8 +488,8 @@ def _inline(body: str, root, rel: str) -> str:
         exec(compile(body, "<meshpool check>", "exec"), {"__builtins__": env, "__name__": "__check__"})  # noqa: S102
     except _Stop:
         pass
-    except Exception:  # noqa: BLE001 - a crash in its own process printed no finding either
-        pass
+    except Exception as _e:  # noqa: BLE001 - a crash in its own process printed no finding either
+        swallowed(_e, "hrouter.packs._inline")
     return "\n".join(out)
 
 

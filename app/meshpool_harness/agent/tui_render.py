@@ -17,6 +17,15 @@ import unicodedata
 
 from meshpool_harness.agent import brand as B
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 # ---------- colors -------------------------------------------------------------------------------------------------
 FILL = (38, 94, 23)            # tool block fill (#265e17)
 POOL = B.POOL                  # Meshpool blue (#1670E8)
@@ -622,8 +631,8 @@ def context_window(model: str, known: dict | None = None) -> int:
         w = CX.window(model or bare, probe_endpoint="cache")
         if w and int(w) > 0:
             return int(w)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.tui_render.context_window")
     m = re.search(r"(\d+(?:\.\d+)?)([mk])\b", bare.lower())
     if m:
         return int(float(m.group(1)) * (1_000_000 if m.group(2) == "m" else 1_000))

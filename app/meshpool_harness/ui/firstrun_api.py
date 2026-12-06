@@ -15,6 +15,15 @@ from urllib.parse import parse_qs
 
 from meshpool_harness import config as C
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", "venv", ".venv", "Library", "AppData"}
 SAMPLES = ("Q3_sales.xlsx", "meeting-notes.docx", "customer-feedback.csv")
 MAX_STARTERS = 5
@@ -45,8 +54,8 @@ def _allowed(folder: str, picked: bool = False) -> Path | None:
         roots = [Path(r["path"]).resolve() for r in W.projects() if r.get("path")] + [default_project().resolve()]
         try:
             roots += [r.resolve() for r in W.known_roots()]        # also the folders linked to a project
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.firstrun_api._allowed")
         if any(p == r or r in p.parents for r in roots):
             return p
         if picked:
@@ -127,8 +136,8 @@ def samples(starter: int = 0) -> dict:
     try:
         from meshpool_harness.ui import workbench as W
         W.add_project(str(dst), dst.name)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.firstrun_api.samples")
     i = starter if isinstance(starter, int) and 0 <= starter < len(SAMPLE_STARTERS) else 0
     return {"folder": str(dst), "files": [n for n in SAMPLES if (dst / n).exists()], "prompt": SAMPLE_STARTERS[i][1],
             "starters": [{"label": a, "prompt": b} for a, b in SAMPLE_STARTERS]}

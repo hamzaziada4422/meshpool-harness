@@ -24,6 +24,15 @@ import urllib.error
 import urllib.request
 from urllib.parse import urljoin, urlparse
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _REDIRECTS = (301, 302, 303, 307, 308)
 _MAX_HOPS = 5
 _API_TAIL = ("/chat/completions", "/messages", "/responses", "/models")
@@ -312,8 +321,8 @@ def tls_context() -> ssl.SSLContext:
             try:
                 import certifi                                    # type: ignore
                 cands.append(certifi.where())
-            except Exception:  # noqa: BLE001 - optional
-                pass
+            except Exception as _e:  # noqa: BLE001 - optional
+                swallowed(_e, "core.http.tls_context")
             cands += _FALLBACK_FILES
             for p in cands:
                 if p and os.path.isfile(p) and _load(ctx, p):

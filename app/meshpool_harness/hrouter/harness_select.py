@@ -26,6 +26,15 @@ import uuid
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MIN_TASKS = 3
 TIE = 1.0
 DEFAULT = "meshpool"
@@ -94,14 +103,14 @@ def available() -> set[str]:
             hid = h.get("id", "")
             if h.get("available") and not h.get("error") and not HR.unsupported(hid) and not HR.auto_skip(hid):
                 ok.add({"meshpool-code": DEFAULT}.get(hid, hid))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "hrouter.harness_select.available")
     try:
         from meshpool_harness.harnesses import pi_rpc
         if pi_rpc.available():
             ok.add("pi")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "hrouter.harness_select.available")
     return {h for h in ok if h == DEFAULT or not (HR.unsupported(h) or HR.auto_skip(h))}
 
 
@@ -187,8 +196,8 @@ def _append(row: dict) -> None:
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "hrouter.harness_select._append")
 
 
 def log_decision(d: dict, prompt: str, model: str | None) -> None:

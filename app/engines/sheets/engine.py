@@ -7,6 +7,15 @@ import sys
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -414,8 +423,8 @@ def _source_issues(sources: list[str]):
                     with open(s, newline="", encoding="utf-8", errors="replace") as fh:
                         got.update(("error_literal", v) for row in csv.reader(fh) for v in row
                                    if v.strip().startswith(ERRORS))
-            except Exception:  # noqa: BLE001 - an unreadable source has no baseline
-                pass
+            except Exception as _e:  # noqa: BLE001 - an unreadable source has no baseline
+                swallowed(_e, "engines.sheets.engine._source_issues")
             _BASELINES[key] = got
         seen.update(_BASELINES[key])
     return seen
@@ -497,8 +506,8 @@ def finish_check(answer, artifacts, ws, report=None):
             r["issues"] += [{"check": f["rule"], "cell": f.get("cell") or f.get("sheet") or "", "detail": f["message"]}
                             for f in fr["failures"] if f["status"] == "fail" and f["severity"] == "error"
                             and f["check"] not in ("check_refs_empty", "check_refs_own_sheet")][:10]   # QA said it
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "engines.sheets.engine.finish_check")
         from engines.sheets.qa import missing_sources          # valuation workbooks: every input carries a source
         gaps = missing_sources(p)
         if gaps:
@@ -734,8 +743,8 @@ def salvage(r, ws, max_turns: int) -> dict:
         wb = load_workbook(book, read_only=True)
         tabs = list(wb.sheetnames)
         wb.close()
-    except Exception:                          # noqa: BLE001
-        pass
+    except Exception as _e:                          # noqa: BLE001
+        swallowed(_e, "engines.sheets.engine.salvage")
     head = _end_head(r, max_turns)
     what = f"{rel}" + (f" ({len(tabs)} tabs: {', '.join(tabs)})" if tabs else "")
     lines = [head]
@@ -1297,8 +1306,8 @@ def _solve(task, workdir, ws, client, model, task_id, ctx, n, derive, files, rev
             out["answer"] = (out.get("answer") or "") + f"\n\nPartner and MD review failed: {type(e).__name__}: {e}"
     try:
         out["artifacts"] = tidy(ws, out["artifacts"])
-    except Exception:                          # noqa: BLE001 - tidying never costs the result
-        pass
+    except Exception as _e:                          # noqa: BLE001 - tidying never costs the result
+        swallowed(_e, "engines.sheets.engine._solve")
     note = getattr(ws, "pipeline_note", None)
     if note:
         out["answer"] = ((out.get("answer") or "") + "\n\n" + note).strip()

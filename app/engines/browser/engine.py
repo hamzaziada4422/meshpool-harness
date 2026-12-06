@@ -14,6 +14,15 @@ from meshpool_harness.core.client import LiveClient
 from meshpool_harness.core.loop import Caps, run
 from meshpool_harness.core.tools import Workspace
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -77,8 +86,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, max_turns: int 
             if snap.get("url") and not str(snap.get("url")).startswith("about:"):
                 task += ("\n\nCurrent page (already captured; numbers are valid until the page changes):\n"
                          + ctl.render(snap))
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "engines.browser.engine.solve")
     system = SYSTEM
     if os.environ.get("MH_BROWSER_FINISH_SAME_TURN") == "1":    # saves the last model call on simple tasks
         system += ("\nWhen you are sure an action completes the task, call finish in the same turn as that action "

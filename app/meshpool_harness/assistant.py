@@ -10,6 +10,15 @@ Files in the Meshpool data folder:
 """
 from __future__ import annotations
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 # Every agent gets this, whatever it runs on: the built-in agents in their instructions, Pi, Hermes, Codex and
 # OpenCode in the first message of each chat, and the deck and workbook writers in their prompts.
 HONESTY = ("Honesty comes first. Never make something up to fill a gap. If you or the sources do not know, write "
@@ -379,8 +388,8 @@ def remember_project(root: str, note: str) -> str:
         pid = PS.for_root(root)
         if pid:
             return PS.memory_add(pid, note)
-    except Exception:  # noqa: BLE001 - never lose the note: fall back to the folder's own notes
-        pass
+    except Exception as _e:  # noqa: BLE001 - never lose the note: fall back to the folder's own notes
+        swallowed(_e, "assistant.remember_project")
     f, made = _MS().add(note[:400], scope=_folder_scope(root), source={"type": "chat"}, check=False)
     return "Saved to this project's memory." if made else "Already in this project's memory."
 
@@ -582,8 +591,8 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
         if note:
             parts.append(note)
             sections.append({"title": "Your profile", "text": note, "ids": []})
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "assistant.build_context")
     ids: list[str] = []
     ins = instructions() if st["instructions_on"] else ""
     if ins:

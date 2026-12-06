@@ -42,6 +42,15 @@ from typing import Any, Iterator
 from meshpool_harness import config as C
 from meshpool_harness import fsio
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _SAFE = re.compile(r"[^A-Za-z0-9._-]")
 _ID_OK = re.compile(r"^[A-Za-z0-9._-]{1,200}$")
 _WARNED: set[str] = set()
@@ -444,8 +453,8 @@ def _http_prices(base: str) -> dict | None:
             k = P.key()
             if k and P.host(P.key_base()) == u.hostname.lower():
                 headers["Authorization"] = f"Bearer {k}"
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "core.usage._http_prices")
         req = urllib.request.Request(base + "/models", headers=headers)
         from meshpool_harness.core import http as H    # redirects refused: a 302 elsewhere never gets the key
         with H.open(req, timeout=3) as r:

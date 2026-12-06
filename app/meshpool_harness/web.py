@@ -26,6 +26,15 @@ import urllib.request
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/131.0.0.0 Safari/537.36")
 HEAD = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "gzip, deflate",
@@ -887,8 +896,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
             try:
                 pages[futs[f]["url"]] = f.result()
                 good += len(pages[futs[f]["url"]].get("text") or "") >= 200
-            except Exception:                              # noqa: BLE001 - a dead source is skipped, not fatal
-                pass
+            except Exception as _e:                              # noqa: BLE001 - a dead source is skipped, not fatal
+                swallowed(_e, "web.research")
             if good >= max_sources:
                 break
     except (TimeoutError, _FutTimeout):            # distinct classes before Python 3.11

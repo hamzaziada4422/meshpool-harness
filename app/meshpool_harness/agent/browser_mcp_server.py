@@ -24,6 +24,15 @@ from pathlib import Path
 from meshpool_harness import browser_use as BU
 from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, image_png, serve, text
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SNAPSHOT_JS = r"""() => {
   const sel = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=tab],' +
               '[role=menuitem],[role=checkbox],[role=radio],[role=option],[role=switch],[role=combobox],' +
@@ -157,8 +166,8 @@ class Browser:
         try:
             if b is not None and b.is_connected():
                 return b
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.browser_mcp_server.Browser.render_browser")
         self.render = launch()
         return self.render
 
@@ -167,8 +176,8 @@ class Browser:
         if b is not None:
             try:
                 b.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.browser_mcp_server.Browser._close_render")
 
     def _loop(self):
         while True:
@@ -281,8 +290,8 @@ class Browser:
         try:
             self.ctx.route("**/*", check)
             self._guarded = self.ctx
-        except Exception:  # noqa: BLE001 - a browser that cannot route keeps the first-page check only
-            pass
+        except Exception as _e:  # noqa: BLE001 - a browser that cannot route keeps the first-page check only
+            swallowed(_e, "agent.browser_mcp_server.Browser._guard_sites")
 
     def _check_where(self):
         """Where the page ended up (a server redirect is not seen by the route check) must be on the user's site
@@ -298,8 +307,8 @@ class Browser:
         except WEB.WebError as e:
             try:
                 self.page.goto("about:blank")
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.browser_mcp_server.Browser._check_where")
             raise ToolFailed(f"The page went to a site your lists do not allow, so it was closed: {e}")
 
     def _watch_popups(self):
@@ -315,8 +324,8 @@ class Browser:
                 if self.page is not None and p.opener() is self.page:
                     self.page = p
                     self.popup_note = "A new tab opened from the page; now on that tab (browser_tabs switches back)."
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.browser_mcp_server.Browser._watch_popups.follow")
         ctx.on("page", follow)
 
     def _lock_profile(self, prof: Path):
@@ -431,8 +440,8 @@ class Browser:
                 self.cdp.close()                    # a CDP connection: leaves the user's browser running
             elif self.ctx is not None:
                 self.ctx.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.browser_mcp_server.Browser.shutdown")
         self.ctx = self.page = self.cdp = None
         if self.lock is not None:
             self.lock.release()
@@ -440,20 +449,20 @@ class Browser:
         try:
             if self.pw is not None:
                 self.pw.stop()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.browser_mcp_server.Browser.shutdown")
         self.pw = None
 
     # ---------- helpers ------------------------------------------------------------------------------------------
     def settle(self):
         try:
             self.page.wait_for_load_state("domcontentloaded", timeout=15000)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.browser_mcp_server.Browser.settle")
         try:
             self.page.wait_for_load_state("networkidle", timeout=2500)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.browser_mcp_server.Browser.settle")
         from meshpool_harness.core.webfix import settle as _settle   # MH_BROWSER_SETTLE: late menus and pop-ups
         _settle(self.page)
 
@@ -712,8 +721,8 @@ class _Kept:
         for c in list(self._b.contexts):
             try:
                 c.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.browser_mcp_server._Kept.close")
 
 
 def _launcher():
@@ -846,8 +855,8 @@ def _close_for_exit(timeout: float = 8):
         LIVE.stop()
     try:
         B.run(B.shutdown, timeout=timeout)
-    except BaseException:  # noqa: BLE001
-        pass
+    except BaseException as _e:  # noqa: BLE001
+        swallowed(_e, "agent.browser_mcp_server._close_for_exit")
 
 
 def _exit_cleanly():
@@ -870,16 +879,16 @@ def _prewarm():
     browsers an earlier crash left with no parent (N4)."""
     try:
         BU.reap_orphans()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.browser_mcp_server._prewarm")
     try:
         from meshpool_harness import bundled
         if bundled.packaged() or BU.mode() != "meshpool" or BU.find_playwright_chromium():
             return
         load_playwright()
         B._install_chromium()
-    except Exception:  # noqa: BLE001 - the first real call reports a failure in plain words
-        pass
+    except Exception as _e:  # noqa: BLE001 - the first real call reports a failure in plain words
+        swallowed(_e, "agent.browser_mcp_server._prewarm")
 
 
 def _watch_parent(every: float = 2.0):

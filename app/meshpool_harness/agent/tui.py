@@ -31,6 +31,15 @@ from meshpool_harness.agent import tui_input as K
 from meshpool_harness.agent import tui_render as R
 from meshpool_harness.agent.tui_render import Style
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 # (name, argument hint, description)
 COMMANDS = [
     ("help", "", "show the commands"),
@@ -160,7 +169,6 @@ def _stamp(*paths: str) -> tuple:
 def _tilde(path: str) -> str:
     home = os.path.expanduser("~")
     return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
-
 
 
 # events that may arrive between a final answer and the review round that replaces it (print mode holds the answer)
@@ -450,8 +458,8 @@ class Terminal:
         self._label = "Stopping"
         try:
             self.on_esc()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.tui.Terminal._esc_pressed")
 
     def _tick(self):
         while self._turn:
@@ -460,8 +468,8 @@ class Terminal:
             if self._turn and self._live_fn == self._turn_live:
                 try:
                     self.refresh()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.tui.Terminal._tick")
 
     def turn_finish(self):
         with self._kb():                        # FL-L1: the watcher never takes the keyboard after this
@@ -852,8 +860,8 @@ class Terminal:
             try:
                 from meshpool_harness import providers as PV
                 out = bool(PV.key() or os.environ.get("MH_PROVIDER") == "chatgpt" or PV.ready("chatgpt"))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.tui.Terminal.status_items")
             self._logged_in, self._login_at = out, now
         if not self._logged_in and not hasattr(self.agent, "manifest"):
             items += [("err", "Not logged in"), ("err", "Run /login")]
@@ -864,8 +872,8 @@ class Terminal:
                 items += [("ok", "✔ Update installed"), ("ok", "Restart to update")]
             elif s == "available":
                 items += [("warn", " ".join(f"Update {AU._ST.get('latest') or ''} available".split()))]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.tui.Terminal.status_items")
         return items
 
     # ---------- screens ----------
@@ -971,8 +979,8 @@ class Terminal:
         if self._sl_text != old and not getattr(self, "_turn", False) and getattr(self, "_live_fn", None):
             try:                                      # a new line shows now, not on the next key
                 self.refresh()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.tui.Terminal._statusline")
 
     def rule_line(self) -> str:
         return R.rule(self.st, self.width, R.POOL if self.started else None)
@@ -1496,8 +1504,8 @@ def _stop_turn(term: Terminal, agent, wait: float = 4.0):
     term.spin.stop()
     try:
         agent.stop()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.tui._stop_turn")
     try:
         if not term.idle.is_set():        # a question is waiting for a line in another thread: let it take one
             term.p(term.st.dim("  Press Enter to dismiss the open question."))
@@ -1514,8 +1522,8 @@ def _stop_turn(term: Terminal, agent, wait: float = 4.0):
                 agent._hard_restart()     # it ignored the cancel: end it; the next message restarts it
     except KeyboardInterrupt:
         pass
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.tui._stop_turn")
 
 
 def _mcp_status(term: Terminal, mcp):
@@ -1989,8 +1997,8 @@ class Session(SharedCommands):
         try:
             if PV.ready("chatgpt"):
                 ids += ["chatgpt:" + m for m in PV.list_models("chatgpt")[0]]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.tui.Session._model_options")
         return ids, note
 
     def set_model(self, mid: str):
@@ -2283,16 +2291,16 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         try:
             from meshpool_harness.agent import extras as EXE
             EXE.run_hooks(Path(wd), "SessionEnd", {"session": getattr(s, "id", "")}, timeout=10)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.tui.main")
         front.detach()
         s.close()
         if not getattr(s.agent, "persist", True):    # --no-session-persistence: nothing of this run is kept
             try:
                 from meshpool_harness.ui import agent_api as _A
                 _A._purge(s.id, force=True)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.tui.main")
     if prompt is None:
         _session_summary(term, locals().get("sess"), locals().get("t_start"))
         term.p(st.dim("  Session saved. Resume it with: meshpool --continue"))
@@ -2331,6 +2339,6 @@ def _session_summary(term: "Terminal", sess, t_start) -> None:
                            f"{u['in']:,} tokens in, {u['out']:,} out"
                            + (f", ${cost:.4f}" if cost is not None else "")
                            + (f", {mins} min" if mins is not None else "") + "."))
-    except Exception:  # noqa: BLE001 - a summary must never fail the exit
-        pass
+    except Exception as _e:  # noqa: BLE001 - a summary must never fail the exit
+        swallowed(_e, "agent.tui._session_summary")
 

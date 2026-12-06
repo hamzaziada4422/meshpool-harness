@@ -10,6 +10,14 @@ import os
 import sys
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 def window_size(webview) -> dict:
     """The same window on every computer: 1380x900 where it fits, otherwise 90% of the screen, centred, so it never
     opens larger than a small laptop screen and then jumps. Used on Mac and Windows."""
@@ -42,8 +50,8 @@ def main(argv: list[str]) -> int:
         try:
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Meshpool.Desktop")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.window.main")
         webview.start(**kw)
         return 0
     except Exception as e:  # noqa: BLE001

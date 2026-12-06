@@ -16,6 +16,15 @@ import threading
 import zipfile
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 DOC_EXT = {".msg", ".zip",".pdf", ".docx", ".docm", ".pptx", ".pptm", ".xlsx", ".xlsm", ".xls", ".csv", ".tsv", ".pbix", ".pbit",
            ".odt", ".ods", ".odp", ".rtf", ".ipynb", ".eml", ".html", ".htm", ".epub", ".doc", ".ppt"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
@@ -166,8 +175,8 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             from PIL import Image
             with Image.open(p) as im:
                 size = f"{im.width}x{im.height} px, {size}"
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "docread._extract")
         return f"# {p.name}\nImage, {size}.\n\n" + ocr.describe(p, p.name, lang)
     if not fn:                                     # plain text: only what is shown is read (a 3 GB log is not loaded)
         with open(p, "rb") as fh:
@@ -201,8 +210,8 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             fig = DF.note(p, DF.in_pages(DF.figures(p), pages if ext != ".docx" else None))
             if fig:
                 out += "\n\n" + fig
-        except Exception:  # noqa: BLE001 - the note is extra; the text stands without it
-            pass
+        except Exception as _e:  # noqa: BLE001 - the note is extra; the text stands without it
+            swallowed(_e, "docread._extract")
     return out
 
 
@@ -515,8 +524,8 @@ def _docx(p: Path, ocr_mode: str = "auto") -> str:
         comments = [c.text for c in d.comments] if hasattr(d, "comments") else []
         if comments:
             out.append("\n## Comments\n" + "\n".join(f"- {c}" for c in comments))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "docread._docx")
     return "\n\n".join(out)
 
 
@@ -565,8 +574,8 @@ def _pptx(p: Path, ocr_mode: str = "auto") -> str:
             if _stype(sh) == 13:
                 try:
                     blobs.append((f"on slide {i}", sh.image.blob))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "docread._pptx")
     out += _picture_text(blobs, ocr_mode)
     return "\n".join(out)
 
@@ -633,8 +642,8 @@ def _xlsx(p: Path, sheet: str | None = None, rows: int = 200) -> str:
             if wb is not None:
                 try:
                     wb.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "docread._xlsx")
 
 
 def _sheet_state(ws) -> str:
@@ -828,8 +837,8 @@ def _model_from_pbixray(p: Path, rows: int = 20) -> str:
     out = ["\n## Data model"]
     try:
         out.append(f"Size: {m.size / 1e6:.1f} MB, tables: {', '.join(map(str, m.tables))}")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "docread._model_from_pbixray")
     sch = getattr(m, "schema", None)
     if sch is not None and len(sch):
         out.append("\n### Columns\n" + _md_table([list(map(str, sch.columns))] + sch.head(400).astype(str).values.tolist()))

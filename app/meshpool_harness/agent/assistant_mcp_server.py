@@ -8,6 +8,14 @@ from meshpool_harness import assistant as A
 from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, cancel_check, private_args, serve
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 def _project() -> str:
     """The folder of the chat this call serves: the app sends it with each call (one process serves every chat), an
     outside harness sets MESHPOOL_PROJECT for a process of its own."""
@@ -60,8 +68,8 @@ def schedule_task(prompt: str, when: str, name: str = "", time: str = "09:00", d
             from meshpool_harness.ui.agent_api import read_meta
             if _chat() and read_meta(_chat()).get("kind") == "code":
                 mode = "code"
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.assistant_mcp_server.schedule_task")
     t = A.add_task(name, prompt, when, time, day, at, minutes, folder or _project(),
                    "", mode, only_on_change, cron=cron)
     return (f"Scheduled \"{t['name']}\" {A.describe(t)}. It runs while meshpool is open on this computer; the user "

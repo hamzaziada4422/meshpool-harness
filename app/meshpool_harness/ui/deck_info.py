@@ -21,6 +21,15 @@ from urllib.parse import urlparse
 
 from meshpool_harness.ui import previews as PV
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MAX_FIGURES = 40                      # per slide
 
 
@@ -215,6 +224,6 @@ def info(chat: str, root: str, rel: str) -> dict:
             out["sources_state"] = "changed"                 # the file is not the one the job made: never wrong sources
             return out
         out["sources"], out["sources_state"] = _sources(d, deck)
-    except Exception:  # noqa: BLE001 - the viewer shows less, never an error
-        pass
+    except Exception as _e:  # noqa: BLE001 - the viewer shows less, never an error
+        swallowed(_e, "ui.deck_info.info")
     return out

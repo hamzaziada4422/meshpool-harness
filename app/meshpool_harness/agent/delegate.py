@@ -34,6 +34,15 @@ from pathlib import Path
 
 from meshpool_harness.core import usage
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 BLOCKED = {"ask_user"}                                  # needs a person
 ASSISTANT_MCP = "mcp__meshpool_assistant__"           # memory, other chats, schedules, run_subtasks: none for them
 # a goal that is nothing but a placeholder ("TODO", "task 3", "<goal>", "{task}"); "<title> tags" or
@@ -376,8 +385,8 @@ def _hook(parent, event: str, payload: dict) -> None:
     try:
         from meshpool_harness.agent import extras as EX
         EX.run_hooks(parent.root, event, payload, timeout=15)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.delegate._hook")
 
 
 class Delegation:

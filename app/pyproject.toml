@@ -50,7 +50,7 @@ include = ["meshpool_harness*", "engines*", "defaults", "profiles"]
 # Run `ruff check` from app/. A block that is meant to be silent says why on its except line: `# noqa: S110 - reason`.
 # No other rule and no other folder is checked by this configuration.
 [tool.ruff]
-include = ["engines/forge/**/*.py", "meshpool_harness/agent/core.py", "meshpool_harness/core/swallowed.py"]
+include = ["engines/**/*.py", "meshpool_harness/**/*.py"]        # the whole app; tests are not checked
 
 [tool.ruff.lint]
 select = ["S110"]

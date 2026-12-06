@@ -20,6 +20,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from meshpool_harness import mcp_apps as CN
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 PAGE = ("<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
         "sans-serif;display:grid;place-items:center;height:90vh\"><div style=\"max-width:460px\"><h2>{title}</h2>"
         "<p>{msg}</p></div>")
@@ -139,8 +148,8 @@ def _browser_sign_in(st, cid: str) -> bool:
         opened = False
         try:
             opened = webbrowser.open(url)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.connect_cli._browser_sign_in")
         _p(f"  {'Your browser opened' if opened else 'Open this link'} to sign in to {CN.get(cid)['name']}:")
         _p(f"  {st.dim(url)}")
         _p(st.dim("  Waiting for the sign-in (Ctrl+C to stop)..."))

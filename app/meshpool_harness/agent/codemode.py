@@ -26,6 +26,15 @@ import threading
 import time
 import uuid
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MAX_CALLS = 200                 # MCP calls one program may make
 MAX_OUT = 20000                 # characters of the program's output that come back
 DEFAULT_S, MAX_S = 120, 600
@@ -267,8 +276,8 @@ def run(agent, code: str, timeout=None, shown: list | None = None) -> tuple[str,
                 try:
                     from meshpool_harness.agent.mcp import kill_tree
                     kill_tree(p)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.codemode.run")
                 p.kill()
             try:
                 p.stdin.close()

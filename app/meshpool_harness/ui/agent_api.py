@@ -23,6 +23,15 @@ from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _LOG = logging.getLogger(__name__)
 
 LIVE: dict[str, "Session"] = {}
@@ -559,8 +568,8 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False) -> 
             # Maya, round 4: after Undo the chat was back on the invoice question but still read "Bouquet price list"
             write_meta(sid, title=rt, auto_title=bool(rt))     # the view shows the first message or reply title again
             return ""
-    except Exception:  # noqa: BLE001 - a title is never worth breaking the turn
-        pass
+    except Exception as _e:  # noqa: BLE001 - a title is never worth breaking the turn
+        swallowed(_e, "ui.agent_api.retitle_from_work")
     return ""
 
 
@@ -673,7 +682,6 @@ def mark_shared(root: str):
             o._turn_shared = True
 
 
-
 def _last_reply(agent) -> str:
     """The agent's last answer as text, for the learning loop's context ("" when the harness does not expose it)."""
     try:
@@ -684,8 +692,8 @@ def _last_reply(agent) -> str:
                     c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
                 if isinstance(c, str) and c.strip():
                     return c[:2000]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api._last_reply")
     return ""
 
 class _Always(set):
@@ -701,8 +709,8 @@ class _Always(set):
         if cb:
             try:
                 cb(set(self))
-            except Exception:  # noqa: BLE001 - failing to save a choice never stops the turn
-                pass
+            except Exception as _e:  # noqa: BLE001 - failing to save a choice never stops the turn
+                swallowed(_e, "ui.agent_api._Always._changed")
 
     def add(self, x):
         new = x not in self
@@ -876,8 +884,8 @@ class Session:
                     self._persist(running=False)
             try:                                     # an approval, question or step left open when the app closed
                 self._close_open_items(turns=bool(tr and tr.get("events")))
-            except Exception:  # noqa: BLE001 - never blocks reopening a chat
-                pass
+            except Exception as _e:  # noqa: BLE001 - never blocks reopening a chat
+                swallowed(_e, "ui.agent_api.Session.__init__")
         else:
             write_meta(self.id, kind=self.kind, mode=self.mode)   # Cowork or Code, and its permission mode
         if model:
@@ -1088,8 +1096,8 @@ class Session:
             for fn in list(self.listeners):          # and it must not reset the page's own quiet timer
                 try:
                     fn(ev)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session.emit")
             return
         if (t == "interrupted" and self._interrupting is not None and self._interrupting == self._turn_id
                 and getattr(self, "state", None) in _BUSY):
@@ -1197,8 +1205,8 @@ class Session:
         for fn in list(self.listeners):                  # outside the lock: a listener may call back into the Session
             try:
                 fn(ev)
-            except Exception:  # noqa: BLE001 - a front end's drawing never breaks the turn
-                pass
+            except Exception as _e:  # noqa: BLE001 - a front end's drawing never breaks the turn
+                swallowed(_e, "ui.agent_api.Session.emit")
         if ev.get("type") == "user" and not ev.get("steer"):
             after = self.__dict__.pop("_after_user", None)
             if after:                                # the fallback line goes under the message it is about
@@ -1234,8 +1242,8 @@ class Session:
                     makers.add(e.get("id"))
                 elif e.get("type") == "tool_end" and e.get("id") in makers and e.get("ok"):
                     return True
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._turn_made_file")
         return False
 
     def _turn_steps_all_failed(self) -> int:
@@ -1281,8 +1289,8 @@ class Session:
                         break
             if ids:
                 self.emit({"type": "steps_retried", "ids": ids})
-        except Exception:  # noqa: BLE001 - a label never breaks a turn
-            pass
+        except Exception as _e:  # noqa: BLE001 - a label never breaks a turn
+            swallowed(_e, "ui.agent_api.Session._mark_retried_steps")
 
     def _fold_deltas(self, final: bool):
         """Under self.lock. A reply streams as many text_delta events (one per token or so); kept for the whole session
@@ -1465,8 +1473,8 @@ class Session:
         try:
             seed = set(read_meta(sid).get("always") or []) | set(getattr(agent, attr) or ())
             setattr(agent, attr, _Always(seed, lambda items, sid=sid: write_meta(sid, always=sorted(items))))
-        except Exception:  # noqa: BLE001 - the choice just stays in memory
-            pass
+        except Exception as _e:  # noqa: BLE001 - the choice just stays in memory
+            swallowed(_e, "ui.agent_api.Session._bind_always")
 
     def approve(self, kind, title, detail, options=None, scope=""):
         sid = getattr(self, "id", None)
@@ -1532,8 +1540,8 @@ class Session:
                 if next((o.get("kind") for o in options if o.get("id") == p["decision"]), "") == "allow_always":
                     cur = set(read_meta(self.id).get("always") or [])
                     write_meta(self.id, always=sorted(cur | {self._acp_key(kind, title)}))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session.approve")
         self.emit({"type": "approval_done", "id": aid, "decision": shown})
         return p["decision"], p["note"]
 
@@ -1737,8 +1745,8 @@ class Session:
         if made and n and self.cp:
             try:
                 self.cp.note_attached(n, made)
-            except Exception:  # noqa: BLE001 - never stops a turn
-                pass
+            except Exception as _e:  # noqa: BLE001 - never stops a turn
+                swallowed(_e, "ui.agent_api.Session._attach_to_turn")
 
     def take_back(self) -> dict:
         """The last message sent while the agent worked, back to the user: from the queue, or from the running
@@ -1834,8 +1842,8 @@ class Session:
             own = HR.builtin_for(self.kind) or "meshpool-code"
             if own != self.harness.get("id"):
                 self.handoff(own, "office work goes to meshpool's own agent", quiet=True)
-        except Exception:  # noqa: BLE001 - the current agent still answers
-            pass
+        except Exception as _e:  # noqa: BLE001 - the current agent still answers
+            swallowed(_e, "ui.agent_api.Session._office_to_own")
 
     def _capability_turn(self, text: str) -> list:
         """Before a message runs: what it asks Meshpool to make (capabilities.needs), and an agent that can make it.
@@ -1926,8 +1934,8 @@ class Session:
                 from meshpool_harness import providers as PV
                 if not new.get("providers") or PV.split(model)[0] in new["providers"]:
                     a.model = model
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session.handoff")
         self._bind_always(a)                         # "Allow in this chat" goes with the chat, not the agent
         a.no_internet = self.no_internet
         self.agent, self.harness = a, new
@@ -1938,14 +1946,14 @@ class Session:
         try:
             if hasattr(old, "close") and old is not a:
                 old.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session.handoff")
         if new["type"] in ("acp", "pi"):
             if self.mcp:
                 try:
                     self.mcp.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session.handoff")
                 self.mcp = None
         elif self.mcp:
             a.mcp = self.mcp
@@ -2019,8 +2027,8 @@ class Session:
         if self.cp and hasattr(a, "messages"):
             try:
                 self.cp.to_journal(len(a.messages))
-            except Exception:  # noqa: BLE001 - a checkpoint never blocks the message
-                pass
+            except Exception as _e:  # noqa: BLE001 - a checkpoint never blocks the message
+                swallowed(_e, "ui.agent_api.Session._fallback_prepare")
 
     def _engine_failure(self, ev0: int | None = None) -> str:
         """The error that ended this turn of an outside engine (Codex, Pi, Hermes) before it did any work: it could not
@@ -2121,8 +2129,8 @@ class Session:
             try:
                 from meshpool_harness import memstore as MS
                 MS.incognito_begin(self.id)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session._turn_begin")
 
     def _emit_checks(self, run):
         try:
@@ -2131,8 +2139,8 @@ class Session:
             self._ck_n += len(evs)
             for e in evs:
                 self.emit(e)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._emit_checks")
 
     def _turn_finish(self):
         if getattr(self, "_awake", False):
@@ -2184,19 +2192,19 @@ class Session:
                     self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
                                "details": sm.get("details", []), **({"look": look} if look else {}),
                                **({"warn": True} if warn else {})})
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session._turn_finish")
             self._ck_run = ""
         try:                                         # phase 2: the slides this turn made, and the checks that ran
             self._deck_preview(run)
-        except Exception:  # noqa: BLE001 - a picture never breaks a turn
-            pass
+        except Exception as _e:  # noqa: BLE001 - a picture never breaks a turn
+            swallowed(_e, "ui.agent_api.Session._turn_finish")
         if self.incognito:
             try:
                 from meshpool_harness import memstore as MS
                 MS.incognito_end(self.id)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session._turn_finish")
 
     def _deck_preview(self, run: str = "") -> None:
         """When this turn made or changed a deck (a slides job of this chat finished during it), the reply area shows
@@ -2234,22 +2242,22 @@ class Session:
             try:                                    # facts an agent saved this turn: this chat is their source
                 from meshpool_harness import memstore as MS
                 MS.attribute_since(t0, self.id, text0)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session._after_turn")
             try:                                    # the learning loop: what the user taught goes to memory,
                 from meshpool_harness import learn as LRN   # for this chat's next turn and every new chat
                 LRN.after_turn_async(self.id, text, _last_reply(self.agent), on_learned=lambda got: self.emit(
                     {"type": "status", "text": "Noted for next time: " + "; ".join(got),
                      "undo": {"ids": list(LRN.LAST_IDS.get(self.id, []))}}))
-            except Exception:  # noqa: BLE001 - learning never touches the turn
-                pass
+            except Exception as _e:  # noqa: BLE001 - learning never touches the turn
+                swallowed(_e, "ui.agent_api.Session._after_turn")
         try:                                        # the receipt: time, cost and the agent Auto chose
             from meshpool_harness import receipts as RC
             r = RC.receipt_for(self.id)
             if r:
                 self.emit({"type": "task_receipt", **r})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._after_turn")
         threading.Thread(target=self._post_turn, args=(ev0,), daemon=True, name="meshpool-after-turn").start()
 
     def _post_turn(self, ev0: int):
@@ -2266,25 +2274,25 @@ class Session:
                     if o["path"].lower().endswith((".pptx", ".xlsx", ".docx")):
                         try:
                             AR.register(str(root / o["path"]), self.id, incognito=self.incognito)
-                        except Exception:  # noqa: BLE001 - one file the registry refuses never skips the title
-                            pass
+                        except Exception as _e:  # noqa: BLE001 - one file the registry refuses never skips the title
+                            swallowed(_e, "ui.agent_api.Session._post_turn")
                 self._title_after_reply()
                 self._retitle(None, evs)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._post_turn")
         try:
             from meshpool_harness import summaries as SU
             if not self.incognito:
                 SU.on_idle_async(self.id)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._post_turn")
         try:
             from meshpool_harness import insights as IN
             if not self.incognito and hasattr(IN, "scan_after_turn"):
                 for c in IN.scan_after_turn(self.id) or []:
                     self.emit({"type": "insight", "card": c})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._post_turn")
 
     def _key_problem(self) -> str:
         """A masked or mangled key: one clear message for every agent ("" when the key looks usable)."""
@@ -2292,8 +2300,8 @@ class Session:
             from meshpool_harness import providers as PV
             if self.harness.get("type") != "auto" and PV.split(getattr(self.agent, "model", None) or "")[0] == "key":
                 return PV.key_problem(PV.key())
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._key_problem")
         return ""
 
     def _wait_mcp(self, token: int):
@@ -2351,8 +2359,8 @@ class Session:
             try:
                 try:
                     C.load_into_env(override=True)      # newest settings (model, key) for this turn
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 bad = self._key_problem()
                 if bad:
                     self.emit({"type": "user", "text": text, "images": []})
@@ -2405,8 +2413,8 @@ class Session:
                     if pending and self.harness["type"] in ("acp", "pi"):
                         self.route_addon = ""           # an outside agent: the method rides on its first message
                         body += "\n\n\u200b" + pending.strip()
-                except Exception:  # noqa: BLE001 - routing never blocks a message
-                    pass
+                except Exception as _e:  # noqa: BLE001 - routing never blocks a message
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 u0 = dict(getattr(self.agent, "usage", {}) or {})
                 if goal_on:
                     body += self._goal_body()           # the goal, the frozen rubric, the last findings
@@ -2422,8 +2430,8 @@ class Session:
                 commits: list = []                   # what this turn used up: spent only once it really starts (M20-03)
                 try:                                 # Chat mode, not the Code tab: the agent reads office files with
                     self.agent.chat_mode = read_meta(self.id).get("code_mode") is not True   # read_document
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 if self.ctx_pending:
                     try:
                         from meshpool_harness import assistant as AS
@@ -2466,15 +2474,15 @@ class Session:
                             if pb:
                                 body += "\n\n\u200b" + pb
                             commits.append(lambda pid=pid: write_meta(self.id, project_ctx=pid))
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 try:                                    # what Undo did since the last message (note_undo)
                     un = str(read_meta(self.id).get("undo_note") or "")
                     if un:
                         body += "\n\n\u200b" + un
                         commits.append(lambda: write_meta(self.id, undo_note=""))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 try:                                    # facts the user left out of this chat after its start
                     if not self.ctx_pending:
                         m1 = read_meta(self.id)
@@ -2486,24 +2494,24 @@ class Session:
                                 body += ("\n\n\u200b" + "The user left these out of this chat. Ignore them from now on:\n"
                                          + "\n".join("- " + g for g in gone))
                             commits.append(lambda ex=ex: write_meta(self.id, memory_exclude_sent=ex))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 try:                                    # preferences learned after the last turn apply now
                     from meshpool_harness import learn as LRN
                     lines = LRN.peek(self.id)
                     if lines:
                         body += "\n\n\u200b" + LRN.note(lines)
                         commits.append(lambda lines=lines: LRN.commit(self.id, lines))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 try:                                    # a style rule the user set in this chat ("no gray text ever")
                     from meshpool_harness import chat_rules as CR   # holds for every later turn, and is checked
                     rules = CR.remember(self.id, text, write_meta)
                     self.agent.chat_rules = rules        # the look step measures them on what the turn made
                     if rules:
                         body += CR.SEP + CR.note(rules)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 # The Stop generation of the agent that will run the turn (a handoff above may have replaced it):
                 # a Stop from here on either trips the check below or changes the generation send() checks.
                 gen0 = getattr(self.agent, "_gen", 0)
@@ -2513,8 +2521,8 @@ class Session:
                 for spend in commits:
                     try:
                         spend()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 self._turn_begin()
                 if self.harness.get("type") not in ("acp", "pi") and hasattr(self.agent, "_repair"):
                     self.agent._expect_gen = gen0     # a Stop since the message was taken ends this turn at once
@@ -2535,8 +2543,8 @@ class Session:
                     OUT.log_turn(self, getattr(self, "_turn_route", None), u0, ev0=ev0,
                                  turn=self._turn_n if self._turn_n is not None
                                  else sum(1 for e in self.events if e.get("type") == "user" and not e.get("steer")))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 self._after_turn(text, ev0, self.t_turn)
             except Exception as e:  # noqa: BLE001 - a bug here must end in a message, not a chat stuck on working
                 try:
@@ -2548,8 +2556,8 @@ class Session:
                     plain, raw = ET.outside(str(e)[:2000])
                     self.emit({"type": "error", "text": f"This message could not run: {(plain or str(e))[:300]}",
                                **({"detail": raw} if raw else {})})
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
             finally:
                 try:
                     nxt = self._turn_epilogue(root, ev0, cp_begun)
@@ -2604,8 +2612,8 @@ class Session:
         try:
             if synthetic or getattr(self, "_turn_open", False):
                 self.emit({"type": "turn_end", "synthetic": True})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._end_turn")
         item, skip_late = None, False
         while True:
             with self.lock:
@@ -2647,8 +2655,8 @@ class Session:
                 skip_late = True
                 try:
                     self.emit({"type": "error", "text": str(e)})
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._end_turn")
         if item:
             try:
                 self.emit({"type": "queued", "text": "", "n": 0})
@@ -2664,16 +2672,16 @@ class Session:
         try:
             if not getattr(self, "deleted", False):
                 write_meta(self.id, unread=True)     # cleared by the page when the chat is opened
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._turn_done_notice")
         try:
             if (self.scheduled or took > 45) and not getattr(self.agent, "_stop", False):
                 last = next((e.get("text") for e in reversed(self.events)
                              if e.get("type") == "assistant" and e.get("text")), "") or "Finished."
                 _notify(("Done: " if not self.scheduled else "Scheduled task done: ")
                         + (self.agent.title or "task")[:60], last.strip()[:200])
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._turn_done_notice")
 
     def _finish_values(self) -> int:
         """meshpool's finish hook for every harness: workbooks this turn wrote whose formulas have no stored results
@@ -2712,12 +2720,12 @@ class Session:
                 gone = W.gone_files(evs, self.cp.root)
                 if gone:
                     ev["gone"] = gone
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session._end_cp_turn")
             self.emit(ev)
             self._retitle(turns)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._end_cp_turn")
 
     def _title_after_reply(self) -> str:
         """Once, after the first reply: a chat whose first message was too thin to name it ("Ok") is named from that
@@ -2886,8 +2894,8 @@ class Session:
         """A live event for the goal card (it also reads goal_state from every view). Not saved in the transcript."""
         try:
             self.emit({"type": "goal", "state": self._goal_public()})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._goal_ping")
 
     def _goal_public(self):
         st = self.gs
@@ -2905,8 +2913,8 @@ class Session:
             elif not on and getattr(self, "_goal_awake", False):
                 AW.release()
                 self._goal_awake = False
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.Session._goal_hold")
 
     def _goal_lock(self):
         lk = self.__dict__.get("_glock")
@@ -3635,8 +3643,8 @@ class Session:
             logged = {x.get("turn") for x in OUT.rows(self.id) if isinstance(x.get("turn"), int)}
             for n in sorted(t for t in logged if t >= int(turn)):
                 OUT.mark(self.id, "undo", n)
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "ui.agent_api.Session._revert")
         msg, detail = undo_message(r)
         self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}),
                    "undo_files": {"deleted": list(r.get("deleted") or []), "restored": list(r.get("restored") or [])}})
@@ -3653,8 +3661,8 @@ class Session:
         try:
             old = str(read_meta(self.id).get("undo_note") or "")
             write_meta(self.id, undo_note=(old + " " + note).strip() if old else note)
-        except Exception:  # noqa: BLE001 - a note never breaks Undo
-            pass
+        except Exception as _e:  # noqa: BLE001 - a note never breaks Undo
+            swallowed(_e, "ui.agent_api.Session.note_undo")
 
     def rewind(self, event_index: int, files: bool = True) -> dict:
         """Go back to just before one of the user's messages (the event at `event_index`): the conversation, the
@@ -3774,8 +3782,8 @@ class Session:
         if hasattr(self.agent, "apply_mode"):
             try:
                 self.agent.apply_mode()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session.set_mode")
 
     def view(self, since: int) -> dict:
         self.touched = time.time()
@@ -3826,8 +3834,8 @@ class Session:
             try:
                 from meshpool_harness.ui import workbench as W
                 W.term_stop_owner(getattr(self, "id", ""))
-            except Exception:  # noqa: BLE001 - a terminal that is already gone is fine
-                pass
+            except Exception as _e:  # noqa: BLE001 - a terminal that is already gone is fine
+                swallowed(_e, "ui.agent_api.Session.close")
         _release(getattr(self, "id", ""))
         if self.mcp:
             self.mcp.close()
@@ -3936,8 +3944,8 @@ def _create(body: dict, made: list) -> dict:
                 from meshpool_harness.office_intent import office_work
                 if office_work(task, body.get("files") or []):
                     kind = "cowork"
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api._create")
         routed = HRT.route(task, kind, category=spec_of(hr.spec).backend if hr else None,
                            model=body.get("model") or None)
         harness = routed["harness"]
@@ -4012,8 +4020,8 @@ def _create(body: dict, made: list) -> dict:
             if hr.spec not in ("general", "docs"):
                 s.emit({"type": "status", "route": hr.to_dict(),
                         "text": f"Working as: {hr.label}."})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api._create")
     if routed:
         # The chat shows a short neutral label; why Auto picked it travels with the event for the Session panel.
         using_ev = {"type": "status", "using": True, "text": f"Using {_short_harness(routed['name'])}",
@@ -4022,8 +4030,8 @@ def _create(body: dict, made: list) -> dict:
             back = HR.own_for(kind)
             if back and back != routed["harness"]:
                 using_ev["back"] = {"harness": back, "name": HR.get(back)["name"]}
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api._create")
         s.emit(using_ev)
         write_meta(s.id, routed=routed["harness"])
     else:
@@ -4046,8 +4054,8 @@ def _create(body: dict, made: list) -> dict:
         from meshpool_harness import styles as ST
         picked = str(body.get("style") or "")
         write_meta(s.id, style=picked if picked and ST.get(picked) else ST.default_id())   # fixed for this chat
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api._create")
     if body.get("effort") and hasattr(s.agent, "effort"):
         try:
             s.set_effort(str(body["effort"]))
@@ -4065,8 +4073,8 @@ def _create(body: dict, made: list) -> dict:
         try:
             from meshpool_harness.ui import workbench as W
             W.add_project(wt["source"] if wt else s.workdir)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api._create")
     return s.view(0)
 
 
@@ -4161,8 +4169,8 @@ def _reap_once(idle_s: float) -> list:
     for sid, s in idle:
         try:
             s.close()
-        except Exception:  # noqa: BLE001 - a helper that is already gone is fine
-            pass
+        except Exception as _e:  # noqa: BLE001 - a helper that is already gone is fine
+            swallowed(_e, "ui.agent_api._reap_once")
         closed.append(sid)
     return closed
 
@@ -4286,8 +4294,8 @@ def get(sid: str, no_mcp: bool = False) -> Session:
                 s.deleted = True
                 if getattr(s, "agent", None) is not None:
                     s.agent.deleted = True
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.get")
             s.close()
             raise KeyError(sid)
         if live is not s:
@@ -4602,8 +4610,8 @@ def _purge(sid: str, force: bool = False) -> None:
         try:
             from meshpool_harness import chat_import as CI
             CI.bury(sid)                                  # an imported chat the person deleted stays deleted (M21-02)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api._purge")
         scratch_dir = ""
         if m.get("scratch"):
             scratch_dir = (_saved(sid) or {}).get("workdir") or (LIVE[sid].workdir if sid in LIVE else "")
@@ -4632,22 +4640,22 @@ def _purge(sid: str, force: bool = False) -> None:
     try:                                              # the look's pictures of its pages go with it
         from meshpool_harness.agent import look as LK
         LK.forget(sid)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api._purge")
     try:                                              # its checks records go with it
         from meshpool_harness import checks as CK
         for f in [CK._file(sid), *CK._dir().glob(f"{CK._safe(sid)}_*.jsonl")]:
             f.unlink(missing_ok=True)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api._purge")
     if scratch_dir:                                   # the chat's private folder goes with it
         from meshpool_harness import project_store as PS
         PS.remove_scratch(scratch_dir)
     try:                                              # and its isolated copy (unmerged work stays on its branch)
         from meshpool_harness import worktrees as WT
         WT.prune_owner("chat", sid)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api._purge")
 
 
 def purge_due() -> list:
@@ -4662,8 +4670,8 @@ def purge_due() -> list:
             try:
                 _purge(sid)
                 out.append(sid)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.purge_due")
     return out
 
 
@@ -4699,8 +4707,8 @@ def thread_action(sid: str, body: dict) -> dict:
             from meshpool_harness import project_store as PS
             wd = (_saved(sid) or {}).get("workdir") or (LIVE[sid].workdir if sid in LIVE else "")
             PS.rebind_chat(wd, pid)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.thread_action")
     elif act == "delete":                             # soft: the server purges it after the grace, page or no page
         import sys as _sys                            # the Office panel's token stops reaching it at once
         _sv = _sys.modules.get("meshpool_harness.ui.server")
@@ -4938,19 +4946,19 @@ def close_all():
     try:                                          # M26-01: first, and whatever a chat's close() does: no command outlives the app
         from meshpool_harness.ui import workbench as W
         W.term_stop_all()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api.close_all")
     try:
         from engines.forge.common import kill_all_soffice      # P-04: nor a LibreOffice preview run
         kill_all_soffice()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api.close_all")
     with LOCK:
         for s in list(LIVE.values()):
             try:
                 s.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.close_all")
 
 
 def _notify(title: str, body: str):
@@ -4959,8 +4967,8 @@ def _notify(title: str, body: str):
     try:
         from meshpool_harness.ui.desktop import notify
         notify(title, body)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api._notify")
 
 
 def run_scheduled(t: dict) -> str:
@@ -5037,8 +5045,8 @@ def probe_mcp():
         from meshpool_harness import lowpri
         with lowpri.background():
             M.Manager(roots=[str(Path.home())]).start(timeout=45, use_health=False, skip_builtin=True).close()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api.probe_mcp")
 
 
 def prune_old_chats(days: float | None = None, now: float | None = None) -> list[str]:
@@ -5076,8 +5084,8 @@ def prune_old_chats(days: float | None = None, now: float | None = None) -> list
     try:                                              # and the look's pictures of chats that are gone, as old
         from meshpool_harness.agent import look as LK
         LK.prune(cutoff, keep=[d.name for d in SESSIONS.iterdir() if d.is_dir()])
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api.prune_old_chats")
     return gone
 
 
@@ -5089,21 +5097,21 @@ def scheduler_loop():
             last_prune = time.time()
             try:
                 prune_old_chats()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.scheduler_loop")
             try:                                       # the Undo history limit, when the user set one (P2)
                 from meshpool_harness.ui import account_api as _SV
                 _SV.prune_checkpoints()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.scheduler_loop")
         try:
             for t in ([] if QUIESCING[0] else AS.due()):      # due tasks stay due and run after the restart
                 try:
                     run_scheduled(t)
                 except Exception as e:  # noqa: BLE001           # run_scheduled kept the reason on the task
                     _notify(f"Scheduled task could not start: {t.get('name')}", str(e)[:200])
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.agent_api.scheduler_loop")
         time.sleep(20)
 
 

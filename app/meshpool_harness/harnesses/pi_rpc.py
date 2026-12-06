@@ -33,6 +33,15 @@ from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses.acp import _kill_tree
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 # Pi's own read-only tools, plus the MCP tools every Meshpool agent runs without asking (one list, safe_tools.py).
 # pi_gate.js gets the same set through MESHPOOL_PI_SAFE, so it never asks for these.
 READ_ONLY = frozenset({"read", "grep", "find", "ls", "tool_search", "codemode", "list_mcp_resources",
@@ -136,8 +145,8 @@ def office_direct(task: str = "") -> dict:
         from meshpool_harness import capabilities as CAP      # deck tools up front: Pi drew a slide with PIL once
         if "presentation" in CAP.needs(task) or "revise_slides" in str(task or ""):
             out.update({"make_deck": "direct", "add_slides": "direct", "revise_slides": "direct"})
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "harnesses.pi_rpc.office_direct")
     return out
 
 
@@ -244,8 +253,8 @@ def prepare(root: Path, chat: str = "", office: bool = False, task: str = "") ->
             from meshpool_harness import skills as SK
             with fsio.file_lock(shared / "skills"):          # two launches must not copy over each other
                 SK.sync_to(skills)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "harnesses.pi_rpc.prepare")
         if h != shared:
             settings["skills"] = [str(skills)]
     else:
@@ -420,14 +429,14 @@ class PiAgent:
                 try:
                     from meshpool_harness.hrouter import health
                     health.start_failed(hid, str(e))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "harnesses.pi_rpc.PiAgent._start_tracked")
             raise
         try:
             from meshpool_harness.hrouter import health
             health.start_ok(hid)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "harnesses.pi_rpc.PiAgent._start_tracked")
 
     def _start(self):
         if self._p and self._p.poll() is None:
@@ -584,8 +593,8 @@ class PiAgent:
                 self._emit({"type": "error", "text": str(USAGE.over_budget(self.usage_task)) + " The agent was "
                             "stopped. Raise the limit in Settings or send a message to continue."})
                 self.stop()
-        except Exception:  # noqa: BLE001 - accounting never breaks a turn
-            pass
+        except Exception as _e:  # noqa: BLE001 - accounting never breaks a turn
+            swallowed(_e, "harnesses.pi_rpc.PiAgent._record_usage")
 
     # ---------- events -----------------------------------------------------------------------------------------
     def _on(self, m: dict):
@@ -753,8 +762,8 @@ class PiAgent:
         if note and note.strip():
             try:
                 self.steer(f"I did not allow that. {note.strip()}")
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "harnesses.pi_rpc.PiAgent._tell")
 
     def _flush_text(self, has_tools=False):
         if self._text:
@@ -867,8 +876,8 @@ class PiAgent:
                                                           "Restarting it to carry on..."})
                     try:
                         self._p.wait(timeout=5)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "harnesses.pi_rpc.PiAgent.send")
                     self.resume = True
                     self._start()
                     if self._stop:                       # Stop pressed while it restarted
@@ -1010,16 +1019,16 @@ class PiAgent:
         _kill_tree(p)                                 # commands it started must not outlive the thread
         try:
             p.stdin.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "harnesses.pi_rpc.PiAgent.close")
         try:
             p.terminate()
             p.wait(timeout=5)
         except Exception:  # noqa: BLE001
             try:
                 p.kill()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "harnesses.pi_rpc.PiAgent.close")
 
     def save(self):
         if getattr(self, "deleted", False):           # the user deleted this thread; never bring it back

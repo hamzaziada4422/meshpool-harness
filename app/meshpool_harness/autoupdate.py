@@ -39,6 +39,15 @@ from meshpool_harness import config as C
 from meshpool_harness import fsio
 from meshpool_harness import updater as U
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MANIFEST = "update-manifest.json"      # published with each release; listed in SHA256SUMS.txt
 INTERVAL = 6 * 3600
 RETRY = 15 * 60                        # after a failed download or check
@@ -361,8 +370,8 @@ def _cleanup(st: dict) -> None:
                 disc(stage)
             else:
                 _rm(stage)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "autoupdate._cleanup")
 
 
 def _sweep() -> None:
@@ -425,8 +434,8 @@ def _redownload() -> None:
     """Start the download again in the background (the files the entry needed are gone)."""
     try:
         kick(manual=True)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "autoupdate._redownload")
 
 
 # ------------------------------------------------------------------ download
@@ -726,7 +735,6 @@ def win_helper_cmd(script: str) -> list:
             "-File", str(script)]
 
 
-
 # ------------------------------------------------------------------ the pipeline
 
 def _asset_for(v: dict, sums: dict) -> dict:
@@ -933,8 +941,8 @@ def kick(manual: bool = False) -> None:
     def go():
         try:
             tick(manual=manual)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "autoupdate.kick.go")
     threading.Thread(target=go, daemon=True).start()
 
 
@@ -1113,8 +1121,8 @@ def finish_quit(on_quit=()) -> None:
     for f in on_quit:
         try:
             f()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "autoupdate.finish_quit")
     time.sleep(0.5)
     os._exit(0)
 
@@ -1143,8 +1151,8 @@ def on_quit() -> None:
             _start_install(s)
     except U.UpdateBusy:
         pass
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "autoupdate.on_quit")
 
 
 # ------------------------------------------------------------------ the server's in-place install
@@ -1211,7 +1219,7 @@ def start_background(busy=None, first_delay: float = 15.0) -> None:
             except Exception:  # noqa: BLE001
                 try:
                     _note(check_error="The update check failed.", checked_at=time.time())
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "autoupdate.start_background.loop")
             time.sleep(_next_wait())
     threading.Thread(target=loop, daemon=True, name="meshpool-updates").start()

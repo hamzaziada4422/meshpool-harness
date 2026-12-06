@@ -20,6 +20,15 @@ import time
 import uuid
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 APP = Path(__file__).resolve().parents[2]
 JOBS: dict[str, dict] = {}
 REBUILD_LIMIT = int(os.environ.get("OFFICE_REBUILD_LIMIT", "3"))   # builds of one engine in a session before we say stop
@@ -365,8 +374,8 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
             line = CR.request_line(CR.for_chat(scope))
             if line and line not in str(request or ""):
                 request = f"{request}\n{line}"
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs.start")
     inputs = _inputs(paths)
     key = (scope, engine, _norm(request), inputs)
     now = time.time()
@@ -423,8 +432,8 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
     try:                                    # PA-toplevel-23: the engine's checks go to the turn of the chat it serves,
         from meshpool_harness import checks as CK   # not to the chat that began a turn last
         env.update(CK.env_for(j.get("scope", "")))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.run")
     # the job ends itself after its deadline (a little after ours) or once this process is gone (guard_from_env)
     try:                                    # a chat with the internet off: its engines reach nothing either (offline.py)
         from meshpool_harness import offline as _OFF
@@ -474,12 +483,12 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
             j["finishing"] = True           # a waiting call only formats text (it never runs past its client's timeout)
             deliver(jid)
             _qa(j)
-        except Exception:  # noqa: BLE001  the report says what is missing
-            pass
+        except Exception as _e:  # noqa: BLE001  the report says what is missing
+            swallowed(_e, "agent.office_jobs.run")
         try:                                # pictures of the slides for the chat (kept in the job folder)
             previews(j)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs.run")
         j["done"] = time.time()
         if j.get("event"):
             j["event"].set()
@@ -507,8 +516,8 @@ def previews(j: dict) -> list[str]:
     try:
         from pptx import Presentation
         idx["slides"] = len(Presentation(str(decks[0])).slides)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs.previews")
     try:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
@@ -626,8 +635,8 @@ def _qa(j: dict) -> str:
         from engines.forge.tools import qa_summary
         files = [str(m) for m in _made(j) if m.suffix in (".pptx", ".xlsx")]
         qa = qa_summary(files)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_jobs._qa")
     if j.get("result"):
         j["qa"] = qa
     return qa

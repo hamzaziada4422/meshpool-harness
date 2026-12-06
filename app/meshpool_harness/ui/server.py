@@ -29,6 +29,15 @@ from meshpool_harness.settings_api import _key_follows_host  # noqa: F401  (test
 from meshpool_harness.ui import workbench as W
 from meshpool_harness.ui import pty_term as PT
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 APP = C.APP
 HERE = Path(__file__).resolve().parent
 RUNS = C.runs_dir()
@@ -193,8 +202,8 @@ def prewarm() -> None:
     for part in (lambda: C.system_check(probe=False), _prewarm_skills, lambda: A.harness_info(), _measure_size):
         try:
             part()
-        except Exception:  # noqa: BLE001 - only a head start: the request does the work itself if this failed
-            pass
+        except Exception as _e:  # noqa: BLE001 - only a head start: the request does the work itself if this failed
+            swallowed(_e, "ui.server.prewarm")
 
 
 def _measure_size() -> None:
@@ -505,8 +514,8 @@ def _restart_or_recover(UP, AU) -> None:
         A.resume()
         try:
             AU.install_finished(False, _RESTART_FAILED)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.server._restart_or_recover")
 
 
 class MissingField(KeyError):
@@ -631,8 +640,8 @@ class Handler(BaseHTTPRequestHandler):
                 if miss and post_only(path):           # a POST route asked for with GET: say which method it takes (B11)
                     code, body = 405, {"error": f"{path} takes POST, not GET."}
                     extra = {**(extra or {}), "Allow": "POST"}
-            except Exception:  # noqa: BLE001 - the 404 still goes out
-                pass
+            except Exception as _e:  # noqa: BLE001 - the 404 still goes out
+                swallowed(_e, "ui.server.Handler._send")
         data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -706,8 +715,8 @@ class Handler(BaseHTTPRequestHandler):
                         put("data: " + json.dumps(A.view(sid, cursor), default=str) + "\n\n")
                     except (BrokenPipeError, ConnectionResetError):
                         raise
-                    except Exception:  # noqa: BLE001 - no second HTTP answer may go into this stream
-                        pass
+                    except Exception as _e:  # noqa: BLE001 - no second HTTP answer may go into this stream
+                        swallowed(_e, "ui.server.Handler._event_stream")
                     put("event: end\ndata: {}\n\n")
                     return
                 if n > cursor or state != last_state:
@@ -1276,8 +1285,8 @@ class Handler(BaseHTTPRequestHandler):
                         UP.discard_stage(stage)
                     try:
                         AU.install_finished(False, msg)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "ui.server.Handler.do_POST")
                     return self._send(200, {"ok": False, "error": msg})
                 finally:
                     if gate_open:
@@ -1788,8 +1797,8 @@ def _busy() -> bool:
         from meshpool_harness import assistant as AS
         if any(t.get("enabled") for t in AS.tasks()):
             return True
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server._busy")
     return _running()
 
 
@@ -1799,8 +1808,8 @@ def _shutdown():
     for fn in list(ON_QUIT):
         try:
             fn()
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "ui.server._shutdown")
 
 
 def _watchdog(idle_s: float):
@@ -1815,12 +1824,12 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     try:                                                       # OSS-36: old per-chat Codex folders
         from meshpool_harness.harnesses import prune_codex_homes
         prune_codex_homes()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     try:                                                       # uploads nothing points at any more
         prune_uploads()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     global DESKTOP
     DESKTOP = desktop
     if not desktop:                                            # the desktop app has its own single-instance check
@@ -1832,14 +1841,14 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "ui.server.serve")
     threading.Thread(target=prewarm, daemon=True, name="meshpool-prewarm").start()   # B12, N9: before the page asks
     try:                                            # folders and chats from before projects: once, read-only
         from meshpool_harness import project_store as PS
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])
-    except Exception:  # noqa: BLE001 - a failed migration never keeps the app from opening
-        pass
+    except Exception as _e:  # noqa: BLE001 - a failed migration never keeps the app from opening
+        swallowed(_e, "ui.server.serve")
     httpd = None
     for p in range(port, port + 20):
         try:
@@ -1867,15 +1876,15 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         from meshpool_harness.agent import mcp as _M
         _M.raise_file_limit()                       # 30 chats = hundreds of pipes; macOS allows 256 by default
         _M.start_reaper()                           # helpers of chats reopened after a restart are reaped when idle
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     threading.Thread(target=A.probe_mcp, daemon=True).start()
     office = _start_office()
     ON_QUIT.append(HR.stop_login)                   # an unfinished ChatGPT sign-in does not outlive the app
     try:
         HR.reap_stale_login()                       # nor one a meshpool that was killed left running
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     threading.Thread(target=A.recover_worktrees, daemon=True).start()   # copies a crash or a deleted chat left
     threading.Thread(target=A.resume_goals, daemon=True).start()        # goals that were running resume by themselves
     if desktop:                                     # background update checks and downloads; install on quit
@@ -1883,8 +1892,8 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
             from meshpool_harness import autoupdate as AU
             ON_QUIT.append(AU.on_quit)
             AU.start_background(busy=_running)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.server.serve")
     if on_ready:
         on_ready(port)
     print("")

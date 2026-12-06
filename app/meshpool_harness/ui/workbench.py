@@ -20,6 +20,15 @@ from pathlib import Path
 from meshpool_harness import config as C
 from meshpool_harness.core import http as _mhttp
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 log = logging.getLogger(__name__)
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -112,8 +121,8 @@ def known_roots() -> list[Path]:
     try:                                           # folders linked to a project
         from meshpool_harness import project_store as PS
         roots += [Path(x) for x in PS.linked_paths()]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.workbench.known_roots")
     return roots
 
 
@@ -385,8 +394,8 @@ def write_file(root: str, rel: str, text: str) -> dict:
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(root, str(p), "workbench")
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "ui.workbench.write_file")
     return {"ok": True, "path": rel, "size": p.stat().st_size}
 
 
@@ -452,8 +461,8 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(str(r), str(p), "attach")
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "ui.workbench.attach_to")
     return {"path": (sub + "/" if sub else "") + p.name}
 
 
@@ -954,15 +963,15 @@ def _term_kill(t: dict, wait: float = 3.0) -> None:
     except Exception:  # noqa: BLE001
         try:
             p.kill()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.workbench._term_kill")
     for k in kids:
         if PT._alive(k):
             try:
                 import psutil
                 psutil.Process(k).kill()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.workbench._term_kill")
 
 
 def term_stop(tid: str) -> dict:
@@ -1615,8 +1624,8 @@ def model_window(model: str) -> tuple[int, str]:
         from meshpool_harness.core import context as CTX
         n, src = CTX.window_info(model, probe_endpoint="cache")
         return n, ("estimate" if src in ("default", "table", "profile") else src)
-    except Exception:  # noqa: BLE001 - a panel never fails on this
-        pass
+    except Exception as _e:  # noqa: BLE001 - a panel never fails on this
+        swallowed(_e, "ui.workbench.model_window")
     for rx, n in _WINDOWS:
         if re.search(rx, bare, re.I):
             return n, "estimate"
@@ -1630,8 +1639,8 @@ def context_info(s) -> dict:
     model = ""
     try:
         model = (a.current_model() if hasattr(a, "current_model") else getattr(a, "model", "")) or ""
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.workbench.context_info")
     ctx = getattr(a, "context", None)
     if isinstance(ctx, dict) and ctx.get("size"):
         used, size, src = int(ctx.get("used") or 0), int(ctx["size"]), "agent"
@@ -1647,8 +1656,8 @@ def context_info(s) -> dict:
             try:
                 from meshpool_harness.agent.core import _context_size
                 used, src = _context_size(getattr(a, "messages", []) or []) // 4, src + "+chars"
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.workbench.context_info")
     pct = min(100, round(100 * used / size)) if size else 0
     return {"used": used, "size": size, "percent": pct, "model": model, "source": src}
 
@@ -1877,8 +1886,8 @@ def session_connectors(s) -> dict:
     st = []
     try:
         st = s.mcp.status() if getattr(s, "mcp", None) else []
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.workbench.session_connectors")
     rows = [{"name": r["name"], "status": r["status"], "tools": len(r.get("tools") or []),
              "error": r.get("error") or "", "used": used.get(r["name"], {}).get("calls", 0)}
             for r in st if r["status"] != "disabled"]

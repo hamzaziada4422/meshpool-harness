@@ -7,6 +7,14 @@ import re
 from .analysis import Financials
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 def _x(v, fmt="{:.2f}x"):
     return "NM" if v is None else fmt.format(v)
 
@@ -132,6 +140,6 @@ def write(res: dict, fin: Financials, path: str, commentary: dict | None = None)
         from engines.research.library import _to_docx
         from pathlib import Path
         _to_docx(text.replace("**", ""), Path(path).with_suffix(".docx"))
-    except Exception:                                          # noqa: BLE001 - the markdown memo stands alone
-        pass
+    except Exception as _e:                                          # noqa: BLE001 - the markdown memo stands alone
+        swallowed(_e, "engines.credit.memo.write")
     return text
