@@ -151,7 +151,7 @@ function modelMenu(anchor) {
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? "Model · this chat" : "Model · new chats"},
-    ...(M.default ? [{label: "Auto (recommended)", desc: "meshpool picks the best setup for each request, so you do not have to", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: "Auto (recommended)", desc: "meshpool picks the model and agent for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: "Choose a model"},
     ...(rows.length ? rows : [{label: "No models yet", desc: "Add a key in Settings to see models", fn: () => openSettings("general")}]),
     {label: "All models", more: true, fn: () => modelPop(anchor)},
@@ -188,13 +188,13 @@ function renderSel() {
   const auto = modelIsAuto(c);                       // Auto chosen: the chip says "Auto"; the model is in the tooltip
   const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
   const label = auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
-  const mtip = auto && !code && !devOn() ? "Recommended: meshpool chooses the best model for each request. Click to change." : auto ? `Auto: meshpool uses ${modelName(mid)} and sizes the effort to each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
+  const mtip = auto && !code && !devOn() ? "Auto: meshpool picks the model and agent for each request. Click to change." : auto ? `Auto: meshpool uses ${modelName(mid)} and sizes the effort to each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || MODE_NAME.ask;   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
   let left = "";
   if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="The project the next chat goes into" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
-  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="The folder it works in" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="The repository it works on" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
+  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="The folder it works in" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "meshpool folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="The repository it works on" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
   else left = `<span class="disc">Answers can be wrong. Check what matters.</span>`;
   const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
@@ -261,7 +261,7 @@ function envSelector(anchor) {
   const use = p => () => { S.draft.project = p.path; renderBar(); renderTop(); renderHero(); };
   listPop({anchor, placeholder: "Search folders", width: 320,
     groups: () => [
-      {label: "Local folder", items: [{label: "Choose a folder…", icon: ICON.folderopen, desc: "A folder on this computer", fn: chooseDraftFolder}, ...local.slice(0, 8).map(p => ({label: p.name, icon: ICON.monitor, desc: shortPath(p.path), check: p.path === S.draft.project, fn: use(p)}))]},
+      {label: "Local folder", items: [{label: "meshpool folder", icon: ICON.monitor, desc: shortPath(S.settings?.default_project || ""), check: !S.draft.project, fn: () => { S.draft.project = ""; renderBar(); renderTop(); renderHero(); }}, {label: "Choose a folder…", icon: ICON.folderopen, desc: "A folder on this computer", fn: chooseDraftFolder}, ...local.filter(p => p.path !== S.settings?.default_project).slice(0, 8).map(p => ({label: p.name, icon: ICON.monitor, desc: shortPath(p.path), check: p.path === S.draft.project, fn: use(p)}))]},
       {label: "GitHub workspace", items: [{label: "Work on a GitHub repository…", icon: ICON.pr, desc: "meshpool keeps its own copy", fn: () => openGithubPicker({title: "Work on a GitHub repository", cta: "Use repository", onReady: r => { S.draft.project = r.path; renderBar(); renderTop(); renderHero(); toast(`${r.name} on ${r.branch} is ready`); }})}, ...gh.map(p => ({label: p.name, icon: ICON.cloud, check: p.path === S.draft.project, fn: use(p)}))]},
     ],
     footer: [{label: "Manage folders", icon: ICON.gear, always: true, fn: () => openSettings("permissions")}]});
@@ -325,7 +325,7 @@ function renderHero() {
   if (S.mode === "code") {
     const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat010.js)
     col.innerHTML = `<div class="hero code"><div class="chome"><img class="mlogo-mark" src="/brand/mark.png" alt="" width="40" height="40">
-      ${w.length ? `<div class="waitcard" role="list">${w.map(t => `<button class="wrow" role="listitem" data-open="${esc(t.id)}"><span class="wl">Waiting</span><span class="wt">${esc(t.title)}</span></button>`).join("")}</div>` : `<h1>Start a coding session</h1><p class="sub">${f ? `Working in <b>${esc(projName(f))}</b>.` : "Choose a folder or a repository below, then describe the task."}</p>`}</div>
+      ${w.length ? `<div class="waitcard" role="list">${w.map(t => `<button class="wrow" role="listitem" data-open="${esc(t.id)}"><span class="wl">Waiting</span><span class="wt">${esc(t.title)}</span></button>`).join("")}</div>` : `<h1>Start a coding session</h1><p class="sub">${f ? `Working in <b>${esc(projName(f))}</b>.` : "Working in the meshpool folder. Choose another folder or a repository below."}</p>`}</div>
     </div>`;
     $$(".wrow", col).forEach(b => b.onclick = () => openThread(b.dataset.open));
     return;

@@ -120,8 +120,9 @@ def test_model_service_down_is_one_line_and_the_status_says_so(page):  # noqa: F
 
 # ---------------------------------------------------------------------------------------------------- SR-10
 def test_setup_and_model_picker_offer_the_meshpool_key_only(app):  # noqa: F811
-    """Decision of 3 Dec 2026: with the sign-ins off (the default), onboarding asks for the meshpool key only and the
-    model picker has no ChatGPT tab, even when the agent list says Codex could sign in."""
+    """Decision of 3 Dec 2026, widened by the polish brief of 6 Dec 2026: with the sign-ins off (the default), onboarding
+    offers the meshpool key or the user's own OpenAI-compatible key, never the ChatGPT sign-in, and the model picker has
+    no ChatGPT tab, even when the agent list says Codex could sign in."""
     with sync_api.sync_playwright() as pw:
         b = _launch(pw)
         pg = b.new_page(viewport={"width": 1280, "height": 860})
@@ -131,9 +132,9 @@ def test_setup_and_model_picker_offer_the_meshpool_key_only(app):  # noqa: F811
         assert pg.evaluate("() => [S.settings.signins, S.settings.chatgpt_shown]") == [False, False]
         pg.evaluate("() => showOnboarding()")
         pg.wait_for_selector("#oKey")
-        assert pg.eval_on_selector_all("[data-prov]", "xs => xs.map(x => x.dataset.prov)") == ["meshpool"]
-        assert pg.is_hidden(".scope.prov") and "Connect your meshpool account" in pg.inner_text("#onbKey h1")
-        assert "Sign up at meshpool.ai" in pg.inner_text("#oCredit")
+        assert pg.eval_on_selector_all("[data-prov]", "xs => xs.map(x => x.dataset.prov)") == ["meshpool", "custom"]
+        assert "Choose what meshpool runs on" in pg.inner_text("#onbKey h1")
+        assert "Get a key at meshpool.ai" in pg.inner_text("#oCredit")
         pg.evaluate("() => { $('#onb').remove(); modelPop($('#mPill')); }")
         pg.wait_for_selector("#ml")
         assert pg.eval_on_selector_all("#mtabs [data-tab]", "xs => xs.length") == 0
