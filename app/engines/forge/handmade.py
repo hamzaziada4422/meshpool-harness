@@ -29,7 +29,7 @@ def _theme_effect_shadows(prs) -> list[bool]:
                     return []
                 return [any(st.find(".//" + qn("a:" + k)) is not None for k in _SHADOWS)
                         for st in lst.findall(qn("a:effectStyle"))]
-    except Exception:  # noqa: BLE001 - no theme read: only shadows set on the shapes count
+    except Exception:  # noqa: BLE001, S110 - no theme read: only shadows set on the shapes count
         pass
     return []
 

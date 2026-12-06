@@ -198,7 +198,6 @@ def _note_first_file(now: float | None = None) -> dict | None:
 
 
 def handle(method: str, u, body: bytes = b""):
-    import json
     q = parse_qs(u.query)
     if u.path == "/api/firstrun/scan" and method == "GET":
         return 200, scan((q.get("folder") or [""])[0], picked=(q.get("picked") or [""])[0] == "1")

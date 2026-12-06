@@ -17,7 +17,6 @@ from pathlib import Path
 from meshpool_harness import assistant as AS
 from meshpool_harness import config as C
 from meshpool_harness import fsio
-from meshpool_harness.core import http as _mhttp
 
 BILLING_URL = "https://meshpool.ai/auth/signin"    # where keys, billing and accounts are managed (never the chat site)
 
