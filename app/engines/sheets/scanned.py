@@ -41,6 +41,7 @@ LINES = [
     ("sga", "Selling, general and administrative expenses", "pl"), ("other_income", "Other income", "pl"),
     ("finance_income", "Finance income", "pl"), ("fx_differences", "Foreign exchange differences", "pl"),
     ("associates_income", "Share of profit of associates", "pl"),
+    ("rou_da", "Depreciation of right-of-use assets", "cf"),
     ("total_noncurrent_assets", "Total non-current assets", "bs"), ("intangibles", "Intangible assets and goodwill", "bs"),
     ("total_noncurrent_liabilities", "Total non-current liabilities", "bs"), ("lease_liab", "Lease liabilities", "bs"),
     ("employee_benefits", "Employee end-of-service benefits", "bs"),
@@ -817,15 +818,17 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
         aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
     from engines.valuation import derive as _DV
-    _DV.steady_state(aset, forecast_years)           # the reviewer judges the model as it will ship
+    ss0 = _DV.steady_state(aset, forecast_years)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
         RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
                        client, yardsticks=getattr(aset, "_yardsticks", None))
     from engines.valuation import derive as _DV
     ss = _DV.steady_state(aset, forecast_years)     # the terminal year reinvests what its growth needs, no more
-    if ss:
+    if ss and ss.get("changed"):
         aset.checks["steady_state"] = ss
+    elif ss0:                                        # the first solve's record: what the research had, what it became
+        aset.checks["steady_state"] = ss0 if ss0.get("changed") else (ss or ss0)
     R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
         if k not in (assumptions or {}) and (k in A or k == "risk_free_terminal"):
@@ -959,7 +962,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if ps and corp is not None and "tax_rate" not in (assumptions or {}):
             A["tax_shield_rate"] = round(corp, 6)
             book.add("Tax rate interest saves (corporate rate, for the debt shield and relevering)", A["tax_shield_rate"],
-                     "pct", "tax_shield_rate", _research_source(aset.get("tax_rate")).split(":")[-1].strip(),
+                     "pct", "tax_shield_rate", "statutory corporate rate: " + next(
+                         (f"{e.source.publisher or e.source.source_id}, {e.source.as_of}" for e in aset["tax_rate"].evidence
+                          if e.source.source_id not in ("egypt_rules", "derived", "statements")), "research"),
                      "The employees' profit share comes out of profit after interest but is not a tax: interest saves "
                      "only the corporate rate, so the cost of debt after tax and the relevered beta use it.")
         eff = _effective_tax(fin)
@@ -1024,7 +1029,16 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
            "the statements carry it).",
            f"What are investments in associates and financial investments at the end of FY{last}, in millions of {cur} "
            "(0 if none)?")
-    bridge("Lease liabilities (millions, IFRS 16)", "leases_m", f"={h('lease_liab')}*h_to_m"
+    if "rou_da" in fin.cells and "rou_da" not in (A.get("_answers") or {}):
+        # right-of-use depreciation was read apart from D&A and is not added back, so EBITDA is already after the
+        # lease cost: deducting the lease liability too would count the leases twice (IFRS 16 consistency)
+        link("Lease liabilities (millions): not deducted, the lease cost stays in EBITDA", "=0", "usd",
+             "lease_liabilities", "Statements", "Right-of-use depreciation is read apart from D&A and is not added back "
+             "to EBITDA, so the cash flows already pay for the leases (as before IFRS 16); the liability "
+             f"({abs(fin.value('lease_liab', last) or 0) * fin.scale / 1e6:,.0f} m) is therefore not a claim again.")
+        A["_leases_in_ebitda"] = True
+    else:
+        bridge("Lease liabilities (millions, IFRS 16)", "leases_m", f"={h('lease_liab')}*h_to_m"
            if h("lease_liab") else "", "lease_liabilities",
            "EBITDA is after IFRS 16, before lease costs, so the lease liabilities are a claim like debt.",
            f"What are the lease liabilities (current plus non-current, IFRS 16) at the end of FY{last}, in millions of "
@@ -1281,9 +1295,9 @@ def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -
     nci, te = fin.value("nci", last), fin.value("total_equity", last)
     parent = 1 - abs(nci) / abs(te) if nci and te else 1.0
     ps = float(prof_share or 0.0)
-    v = v * parent / (1 + ps)
+    v = v * parent
     how = (f"Statements: FY{last} dividends paid {abs(d) * fin.scale / 1e6:,.0f} m, the parent's share "
-           f"({parent:.0%}, by equity){', less the employees profit share' if ps else ''}, taken as paid again after "
+           f"({parent:.0%}, by equity; the line may also carry the employees' profit share), taken as paid again after "
            "this year's AGM")
     return v, how, f"{v:,.0f} m ({how.split(': ', 1)[1]})"
 
@@ -1387,7 +1401,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if yrs:
         end = _dt.date(max(yrs), 12, 31)
         vd = A.get("_vd") or _dt.date.today()     # measured to the valuation date, not to the day the file is built
-        stale = max(0, (vd.year - end.year) * 12 + vd.month - end.month)
+        stale = max(0, int((vd - end).days / 30.44))   # whole months elapsed
     del fy, last
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
                                     "per_share_exit": per_exit, "review_score": score, "stale_months": stale,

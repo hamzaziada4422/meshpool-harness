@@ -537,3 +537,26 @@ def test_each_year_is_discounted_at_its_own_rate_moving_to_the_terminal_wacc():
         assert math.exp(-MC.disc_exp(p, t, w)) == pytest.approx(df[t - 1], rel=1e-12)
     flat = _params()
     assert math.exp(-MC.disc_exp(flat, 3, flat.wacc)) == pytest.approx((1 + flat.wacc) ** -(3 - flat.mid / 2), rel=1e-12)
+
+
+def test_a_reason_cannot_make_a_wide_methods_gap_ready():
+    from engines.valuation import gate as GT
+    p = _params()
+    ps = 10.0
+    for reason in ("x", "Egypt is risky."):
+        g = GT.evaluate(p, extras={"per_share": ps, "per_share_exit": ps / 0.66, "sector_multiple": 30.0,
+                                   "reasons": {"methods": reason}})
+        assert any(r["code"] == "methods_reasoned" for r in g["review"]), g
+        assert g["status"] == "draft"
+
+
+def test_a_capex_solve_over_one_and_a_half_points_is_reviewed():
+    from engines.valuation import gate as GT
+
+    class A:
+        checks = {"steady_state": {"changed": True, "was": 0.067, "capex_end": 0.0477}}
+
+        def get(self, k):
+            return None
+    g = GT.evaluate(_params(), aset=A())
+    assert any(r["code"] == "capex_solve" for r in g["review"])

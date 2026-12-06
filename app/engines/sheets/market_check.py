@@ -555,7 +555,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     nci_b = abs(v("nci") or 0) * sm if has("nci") else float(A.get("_nci_m") or 0.0)   # the outside shareholders' share
     if not A.get("_nci_share"):
         debt += nci_b                             # at book, a claim like debt; else their share of the equity value
-    debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") else float(A.get("_leases_m") or 0.0)
+    if not A.get("_leases_in_ebitda"):          # IFRS 16: a claim only when EBITDA is before the lease cost
+        debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") else float(A.get("_leases_m") or 0.0)
     inv = [k for k in ("associates", "fin_investments") if has(k)]
     cash += sum((v(k) or 0) for k in inv) * sm if inv else float(A.get("_investments_m") or 0.0)   # non-operating assets
     shares_read = bool(has("shares") and v("shares"))
@@ -868,7 +869,8 @@ def add_market_check(wb, ctx: dict) -> dict:
     for nm, lab, src, fmt in links:
         rd.cell(row=r, column=1, value=lab)
         put(rd, f"B{r}", f"={src}", fmt, nm)
-        rd.cell(row=r, column=3, value=f"Link to the model input {src}")
+        rd.cell(row=r, column=3, value=f"Link to the model input {src}" if not src.replace(".", "").isdigit()
+                else "Not used by this model (0 or 1)")
         r += 1
     rd.cell(row=r, column=1, value="Forecast year (period)")
     ncols = p.n

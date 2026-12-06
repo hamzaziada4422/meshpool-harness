@@ -141,6 +141,7 @@ _L = r"(المطلوبات|الخصوم|الالتزامات)"
 _Q = r"(حقوق (الملكيه|المساهمين|الشركاء|الملاك))"
 _T = r"(اجمالي|مجموع|الاجمالي|المجموع)"
 ROLES: list[tuple[str, str]] = [
+    ("other_income", r"(^other (operating )?(income|revenues?|gains?)$|^ايرادات اخري|^ايرادات اخرى|^دخل اخر)"),
     ("total_liab_equity", r"(total (liabilities and (share ?holders'? |owners'? )?equity|equity and liabilities)|" + _T + " " + _L + r" و" + _Q
                           + "|" + _T + " " + _Q + r" و" + _L + ")"),
     ("total_current_assets", r"(total current assets|" + _T + " " + _A + r" (المتداوله|المتداوله)|" + _A + r" المتداوله " + _T + ")"),
@@ -164,6 +165,7 @@ ROLES: list[tuple[str, str]] = [
     ("capex", r"((purchase|acquisition|additions?)( of| to)? (property|plant|fixed assets|equipment|pp&e|tangible)|capital expenditure|"
              r"(شراء|اقتناء|اضافات|اضافه|المدفوع لشراء|المدفوع لاقتناء)( الى| علي| الي)? ?(ممتلكات|عقارات|اصول ثابته|الاصول الثابته|موجودات ثابته|معدات|الممتلكات)|"
              r"مصروفات رأسماليه|نفقات رأسماليه|مصروفات راسماليه|نفقات راسماليه)"),
+    ("rou_da", r"(depreciation (of|on) right.of.use|right.of.use (assets? )?depreciation|اهلاك (حق|اصول حق) (الانتفاع|استخدام))"),
     ("da", r"(depreciation|amorti[sz]ation|الاستهلاك|استهلاك|الاطفاء|اطفاء|اهلاك|الاهلاك)"),
     ("revenue", r"(^revenues?$|^net revenues?|^sales$|^net sales|^turnover|revenue from contracts|^total revenues?|^الايرادات$|^ايرادات|"
                 r"^المبيعات$|^مبيعات|^صافي المبيعات|^صافي الايرادات|^اجمالي الايرادات|^ايرادات التشغيل|^الايرادات من العقود)"),

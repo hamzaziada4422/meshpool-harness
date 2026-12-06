@@ -115,8 +115,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         elif gap > METHODS_HARD and outside and not reason:
             B("methods", msg + f" The terminal value's {mult:.1f}x EBITDA is also outside the sector's band: answer "
                                "why the value should stand, or change the terminal assumptions.")
-        elif gap > METHODS_HARD and outside:
-            R("methods", msg + f" The user's reason: {reason}")
+        elif gap > METHODS_HARD and outside:     # a reason is recorded; it cannot by itself make the model ready
+            R("methods_reasoned", msg + f" The reason given: {reason} Close the gap before calling the model ready.")
         elif gap > METHODS_REVIEW:
             R("methods", msg + " Argue which one is right.")
     if p.rs is not None:                           # value-driver terminal value: the return on new capital is an input
@@ -217,7 +217,7 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     return _out(block, review, m)
 
 
-DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero")   # estimates stand: a draft until answered
+DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned")   # estimates stand: a draft until answered
 
 
 def _out(block, review, m) -> dict:

@@ -649,6 +649,7 @@ def _orwe_full():
     put("share_capital", [("bs", "Issued and paid up capital")])
     put("eps", [("pl", "Basic earnings per share")])
     put("dividends", [("cf", "Dividends paid and payments for non controlling interest")])
+    put("rou_da", [("cf", "Depreciation of right of use assets")])
     put("nci", [("bs", "Non controlling interest")])
     put("lease_liab", [("bs", "Lease contracts liabilities"), ("bs", "Lease contracts liabilities - current portion")])
     put("fin_investments", [("bs", "Investments at fair value through other comprehensive income"), ("bs", "Treasury bills"),
@@ -689,10 +690,12 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert wb["Checks"]["A2"].value == "Release gate (economics): " + GT.headline(res["gate"]).upper()
     assert str(wb["Cover"]["C7"].value).startswith(GT.headline(res["gate"]))     # one verdict on both tabs
     assert str(wb["Cover"]["C7"].value)
-    assert _named(wb, "tax_rate") < 0.225 + 0.10 * (1 - 0.225) - 0.01   # profit share only on the Egyptian 36%
+    assert _named(wb, "tax_rate") == pytest.approx(0.225 + 0.10 * (1 - 0.225))   # the profit share on Egyptian profit
+    assert _named(wb, "tax_shield_rate") == pytest.approx(0.225)                 # interest saves the corporate rate
     assert _named(wb, "nwc_pct") == pytest.approx((4534598797 + 10152672252 - 2792638925) / 26622797999, rel=1e-4)
     assert GT.TV_SHARE[0] <= m["tv_share"] <= GT.TV_SHARE[1]
-    assert _named(wb, "lease_liabilities") == pytest.approx((443662340 + 182414674) / 1e6)
+    # right-of-use depreciation is read apart and not added back: EBITDA pays the leases, so no lease claim again
+    assert _named(wb, "lease_liabilities") == pytest.approx(0.0)
     assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
     assert res["market"]["dcf_per_share"] == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
     status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
@@ -717,7 +720,7 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
 
 def test_a_bridge_line_not_read_makes_the_verdict_a_draft_not_a_refusal(tmp_path):
     fin = _orwe_full()
-    fin.cells.pop("lease_liab")
+    fin.cells.pop("nci")
     res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "answers": {"shares_outstanding_m": 665.107268}})
     assert res["path"] and res["gate"]["status"] in ("draft", "blocked")
-    assert any(r["code"] == "estimated_zero" and "Lease" in r["message"] for r in res["gate"]["review"])
+    assert any(r["code"] == "estimated_zero" and "Non-controlling" in r["message"] for r in res["gate"]["review"])

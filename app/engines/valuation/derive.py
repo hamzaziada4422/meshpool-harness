@@ -500,8 +500,8 @@ def tax_rate(ctx: Context):
         share = ctx.fetch("employee_profit_share")
         if share:
             ps0 = share[0].value
-            home = _home_share(ctx)                # the law binds the Egyptian entities: their share of the business
-            ps = ps0 * home
+            home = 1.0      # the law binds the Egyptian companies' profit, export profit made in Egypt included; the
+            ps = ps0        # profit of subsidiaries abroad is outside it, but the statements do not split it by entity
             value = st.value + ps * (1 - st.value)
             ev = [st, share[0]] + eff
             reason += (f" Egyptian companies also pay at least {_pc(ps0)} of distributable profit to employees ({share[0].note}); "
@@ -764,13 +764,23 @@ def _risk_adjusted_multiple(ctx: Context, ref: float):
     if w_usd <= g_usd or w_ref <= g_usd:
         return None
     f = (w_ref - g_usd) / (w_usd - g_usd)
+    conv = ""
+    mg, da_ = _done(ctx, "ebitda_margin"), _done(ctx, "da_pct_revenue")
+    if mg is not None and da_ is not None and row.get("op_margin") and row.get("ebitda_margin"):
+        m_end = mg.path[-1] if isinstance(mg.value, list) else mg.at(0)
+        own = (m_end - da_.at(0)) * (1 - t) / m_end if m_end > 0 else None             # NOPAT / EBITDA, this company
+        ind = row["op_margin"] * (1 - t) / row["ebitda_margin"]                         # ... and the industry's
+        if own and own > 0 and ind > 0:
+            f *= own / ind
+            conv = (f" and by how much of EBITDA becomes after-tax operating profit ({own:.0%} here against {ind:.0%} "
+                    "for the industry, after D&A and tax)")
     f = min(ADJ_BAND[1], max(ADJ_BAND[0], f))
     if abs(f - 1) < 0.02:
         return None
     why = (f"the average firm's dollar WACC is {_pc(w_ref)} (beta {row['beta']:.2f}, {_pc(row['dv'])} debt at "
            f"{_pc(row['kd'])}, emerging-region country risk {_pc(em_crp)}) against this company's {_pc(w_usd)} in "
            f"dollars, with growth of {_pc(g_usd)} in dollars, so the multiple is scaled by "
-           f"({_pc(w_ref)} - {_pc(g_usd)}) / ({_pc(w_usd)} - {_pc(g_usd)}) = {f:.2f}"
+           f"({_pc(w_ref)} - {_pc(g_usd)}) / ({_pc(w_usd)} - {_pc(g_usd)}){conv}, together {f:.2f}"
            + (" (held within the band)." if f in ADJ_BAND else "."))
     return ref * f, why, [us[0], inf_u[0]] + (inf_l[:1] if inf_l else [])
 
