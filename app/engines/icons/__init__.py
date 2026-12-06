@@ -426,7 +426,7 @@ def index(set: str | None = None) -> tuple[dict, ...]:
     if set is None:
         return tuple(r for s in SETS for r in index(s))
     set = _check_set(set)
-    info = SETS[set]
+    SETS[set]
     tags = _tags(set)
     lend = _shared_tags() if not tags else {}
     root = _cache_root()

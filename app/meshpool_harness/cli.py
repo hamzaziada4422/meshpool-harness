@@ -226,7 +226,6 @@ def _agent_parser():
                                                       "lines (MH_ and MESHPOOL_ keys)")
     ap.add_argument("--disable-slash-commands", action="store_true", help="no custom commands, server prompts or "
                                                                            "skills for this run")
-    from meshpool_harness import __version__
     ap.add_argument("--subagent", metavar="NAME", help="work as one of your saved sub-agents (its instructions, tools and model)")
     return ap
 
@@ -761,7 +760,7 @@ def _main(argv=None):
         from meshpool_harness import cli_app
         return cli_app.main(argv)
     if argv[0] == "mcp":
-        from meshpool_harness.agent.mcp import Manager, config_file
+        from meshpool_harness.agent.mcp import Manager
         from meshpool_harness.agent.tui import Terminal, _mcp_status
         print("Starting MCP servers...")
         m = Manager(roots=[os.getcwd()]).start()

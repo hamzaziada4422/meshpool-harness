@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-from pathlib import Path
 
 from lxml import etree
 
@@ -116,10 +115,8 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
     prs = open_pptx(deck_path)
     cat = MC.catalogue(prs)
     tpl = open_pptx(template) if template else None
-    tcat = MC.catalogue(tpl) if tpl else None
     findings: list = []
     by_layout = {id(lay.layout._element): lay for lay in cat.layouts}
-    fit_minor = font_file(cat.fonts.get("minor") or "Calibri")[0]
     fit_major = font_file(cat.fonts.get("major") or "Georgia")[0]
     slides = list(prs.slides)
 
@@ -143,7 +140,6 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
     # ---- per slide
     sections: list[str] = []
     section_now = ""
-    cover_seen = False
     for n, sl in enumerate(slides, 1):
         lay = by_layout.get(id(sl.slide_layout._element))
         if lay is None:
@@ -167,7 +163,6 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
         if lay.role == "cover":
             if n != 1:
                 _f(findings, 2, n, "the cover layout is used after the first slide.")
-            cover_seen = True
         if n == 1 and any(x.role == "cover" for x in cat.layouts) and lay.role != "cover":
             _f(findings, 2, n, "the deck does not open with the template's cover layout.")
 
@@ -283,7 +278,6 @@ def check(deck_path: str, template: str | None = None, rules: dict | str | None 
             _f(findings, 8, n, f"a fixed typeface is used ({', '.join(sorted(bad_faces))}) instead of the theme's fonts.")
         loose = 0
         for r_ in sl._element.iter(f"{{{A}}}r"):         # text that has no layout to inherit from names the theme font itself
-            anc = [e.tag for e in r_.iterancestors()]
             sp = next((e for e in r_.iterancestors() if e.tag in (f"{{{P}}}sp", f"{{{A}}}tc")), None)
             if sp is None or (sp.tag == f"{{{P}}}sp" and sp.find(f".//{{{P}}}ph") is not None):
                 continue

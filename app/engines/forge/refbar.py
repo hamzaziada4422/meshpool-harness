@@ -226,7 +226,7 @@ def grade_page(prof: dict, bar: dict) -> dict:
     band = _allowed(bar)
     parts = {m: round(_band_score(float(prof[m]), band[m], m), 3) for m in METRICS}
     score = round(100 * sum(WEIGHTS[m] * parts[m] for m in METRICS))
-    fill, floor = float(prof["fill"]), band["fill"]["lo"]
+    fill, _floor = float(prof["fill"]), band["fill"]["lo"]
     short = [m for m in METRICS if parts[m] < 0.7 and (float(prof[m]) > band[m]["hi"] if m == "text"
                                                          else float(prof[m]) < band[m]["lo"])]
     useless = fill < FLOOR * bar["fill"]["lo"]

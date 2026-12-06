@@ -403,7 +403,6 @@ def agent_endpoint(prov: str = "key") -> tuple[str, str]:
 
 def direct_agent_ok(hid: str) -> str:
     """"" when the agent can run on the key endpoint as set up; otherwise why not, in words for the settings page."""
-    from meshpool_harness.core import endpoint as EP
     kind = key_kind()
     if hid == "codex" and kind in ("azure-foundry", "azure-anthropic"):
         return ("Codex needs the OpenAI Responses API, which this Azure address does not serve. Use an "

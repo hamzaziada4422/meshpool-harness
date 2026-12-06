@@ -19,7 +19,6 @@ import hashlib
 import json
 import os
 import re
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -351,7 +350,7 @@ def _set_status(cell: Cell) -> None:
 
 
 def _set_status_groups(cell: Cell, groups: dict, live: dict, order: list) -> None:
-    alts = cell.alts()
+    cell.alts()
     if len(groups) == 1:
         srcs = next(iter(groups.values()))
         cell.pick = sorted(srcs, key=lambda x: order.index(x[0]) if x[0] in order else 9)[0][1]

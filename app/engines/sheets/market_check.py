@@ -660,7 +660,6 @@ def add_market_check(wb, ctx: dict) -> dict:
     for s_ in (ws, rd):
         s_.sheet_view.showGridLines = False
     note_font = Font(name=B.FONT, italic=True, color="5B6577")
-    wrap = Alignment(wrap_text=True, vertical="top")
 
     def put(sh, ref, expr, fmt=None, name=None):
         c = B._f(sh, ref, expr, fmt)
@@ -925,7 +924,6 @@ def add_market_check(wb, ctx: dict) -> dict:
          None, "mc_gap_who")
     ws.cell(row=r, column=1, value="Status")
     put(ws, f"B{r}", '=IF(NOT(ISNUMBER(mc_gap_worst)),"NOT GIVEN",IF(mc_gap_worst>mc_gap_limit,"REVIEW","OK"))', None, "mc_gap_flag")
-    mc_gap_row = r
     r += 2
 
     # ---- implied multiples

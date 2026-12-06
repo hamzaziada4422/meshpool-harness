@@ -14,7 +14,6 @@ from __future__ import annotations
 import math
 import re
 import statistics
-from pathlib import Path
 
 MAX_CELLS = 200_000
 _TOKEN = re.compile(r"""
