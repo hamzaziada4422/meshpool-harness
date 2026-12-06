@@ -31,6 +31,8 @@ _TAIL = set(("and or of to the a an in on for with by at from as while because b
 _CLAUSE = re.compile(r"(?<=[,;:])\s+|\s+(?=(?:while|whereas|because|but|which|although|though|despite|"
                      r"unless|whereby)\s)|\s+(?=[-\u2013]\s)", re.I)   # never at "and", "as", "before": half a clause
 NOTE_HEAD = "Cut from the slide to fit:"
+MIN_WORDS = 3          # a box is never left with fewer words: it goes, its text to the notes ("The" on a card, live)
+TITLE_MIN = 6          # a title is never cut below this; a longer one that still does not fit is reported
 
 
 def fixable(res: dict, skip=None) -> list[dict]:
@@ -131,7 +133,8 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
     total = sum(len(p.text.split()) for p in ps)
     if total <= keep or not ps:
         return False
-    keep = max(keep, 1)
+    if keep < MIN_WORDS:
+        return _remove(sh, cut)
     for p in sorted(ps, key=lambda p: -len(p.text.split())):        # first sentence of each, longest first
         if total <= keep:
             break
@@ -165,7 +168,22 @@ def _cut_text(sh, keep: int, cut: list) -> bool:
         if s_ and s_ != t:
             cut.append(t)
             _set(ps[0], s_)
+    if _words(sh) < MIN_WORDS:                                     # a stub is worse than no box
+        return _remove(sh, cut)
     return True
+
+
+def _remove(sh, cut: list) -> str:
+    """The box goes (a placeholder is emptied instead) and its text to the notes. Returns "removed"."""
+    cut.extend(p.text for p in _paras(sh))
+    if getattr(sh, "is_placeholder", False):
+        ps = _paras(sh)
+        _set(ps[0], "")
+        for p in ps[1:]:
+            _drop(p)
+    else:
+        sh._element.getparent().remove(sh._element)
+    return "removed"
 
 
 def _clause_cut(text: str, floor: int, want: int) -> str:
@@ -294,14 +312,14 @@ def apply(path: str, todo: list[dict], rules: dict | None = None) -> list[str]:
                 sh = _by_name(slide, name)
                 w = _words(sh) if sh is not None else 0
                 if sh is not None and k == 0 and w:
-                    ps = _paras(sh)
-                    cut.extend(p.text for p in ps)
-                    _set(ps[0], "")
-                    for p in ps[1:]:
-                        _drop(p)
+                    _remove(sh, cut)
                     done.append(f"slide {n}, {name}: small print taken off the slide ({w} words)")
-                elif sh is not None and w > k and _cut_text(sh, k, cut):
-                    done.append(f"slide {n}, {name}: text cut from {w} to {_words(sh)} words to fit")
+                elif sh is not None and w > k:
+                    got = _cut_text(sh, k, cut)
+                    if got == "removed":
+                        done.append(f"slide {n}, {name}: taken off the slide, too little room for its text ({w} words)")
+                    elif got:
+                        done.append(f"slide {n}, {name}: text cut from {w} to {_words(sh)} words to fit")
             for f in fs:
                 if f["check"] == "overlap":
                     names = (f.get("shape") or "").split(" x ", 1)
@@ -317,15 +335,25 @@ def apply(path: str, todo: list[dict], rules: dict | None = None) -> list[str]:
                         if hits:
                             sh = max(hits, key=_words)
                             w = _words(sh)
-                            if w > 3 and _cut_text(sh, max(3, int(w * 0.67)), cut):
-                                done.append(f"slide {n}, {sh.name}: text cut from {w} to {_words(sh)} words "
-                                            "(it ran into other text)")
+                            got = _cut_text(sh, max(MIN_WORDS, int(w * 0.67)), cut) if w > MIN_WORDS else False
+                            if got:
+                                done.append(f"slide {n}, {sh.name}: " + ("taken off the slide" if got == "removed"
+                                            else f"text cut from {w} to {_words(sh)} words") + " (it ran into other text)")
         except Exception as e:  # noqa: BLE001 - a slide that cannot be fitted is left as checked
             done.append(f"slide {n}: not fitted ({type(e).__name__})")
         _note(slide, cut)
     if done:
         prs.save(path)
     return done
+
+
+def _clean_cut(full: str, part: str) -> bool:
+    """The cut ends where the sentence or a clause ends, not mid-phrase ("The plan is EGP 1.5bn, close")."""
+    if not full.startswith(part):
+        return False
+    rest = full[len(part):].lstrip()
+    return not rest or rest[0] in ",;:.\u2013-" or bool(re.match(
+        r"(?:and|but|while|whereas|because|which|as|with|after|before|so|since|although|though)\b", rest, re.I))
 
 
 def _cap_for(sizes: list[int], target: int) -> int:
@@ -376,16 +404,16 @@ def _fit_title(title, fs: list[dict], m: dict, R: dict, cut: list) -> str:
             out.append(f"title set at {new:g}pt")
         left = need / ((new / size) ** 2)
         if left < 1.0:
-            target = min(target, max(6, int(w * left * 0.95)))
+            target = min(target, max(TITLE_MIN, int(w * left * 0.95)))   # never a stub of a title
     if target < w:
-        s_ = shorten(t, target, floor=5)                # a whole clause with its verb beats a cut mid-phrase
+        s_ = shorten(t, target, floor=min(TITLE_MIN, target))   # a whole clause with its verb, never a stub
         if T.get("require_verb") and not _has_verb(s_):   # a cut that loses the verb: the first clause that has one
             for k in range(target + 1, w):
                 c = shorten(t, k)
                 if _has_verb(c):
                     s_ = c
                     break
-        if s_ and s_ != t:
+        if s_ and s_ != t and _clean_cut(t, s_) and len(s_.split()) >= min(TITLE_MIN, target):
             ps = _paras(title)
             _set(ps[0], s_)
             for p in ps[1:]:

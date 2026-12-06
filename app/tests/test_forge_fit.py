@@ -163,3 +163,27 @@ def test_the_build_fits_what_the_writer_left_over_the_limit(tmp_path, monkeypatc
             assert "Full title: " + "North revenue reached $120m in 2025" in notes
         else:
             assert long_title, g
+
+
+def test_a_box_is_never_left_as_a_stub(tmp_path):
+    """Live Edita deck: a card cut three rounds running ended as the single word "The". A box that cannot keep at
+    least three words goes, its text to the notes; a title is never cut below six words."""
+    rules = load_rules()
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    s = p.slides.add_slide(p.slide_layouts[6])
+    s.shapes.add_textbox(Inches(0.6), Inches(0.4), Inches(12), Inches(0.8)).text_frame.text = "Cash covers the plan"
+    tb = s.shapes.add_textbox(Inches(1), Inches(3), Inches(4), Inches(1))
+    tb.name = "Card4"
+    tb.text_frame.text = "The plan is EGP 1.5bn, close to the EGP 1,392.8mn already spent."
+    p.save(tmp_path / "s.pptx")
+    todo = [{"slide": 1, "rule": "P5", "check": "text_overflow", "status": "fail", "shape": "Card4", "measured": 12,
+             "limit": 1}]
+    done = FT.apply(str(tmp_path / "s.pptx"), todo, rules)
+    assert any("taken off the slide" in d for d in done), done
+    sl = Presentation(str(tmp_path / "s.pptx")).slides[0]
+    assert [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame] == ["Cash covers the plan"]
+    assert "The plan is EGP 1.5bn" in sl.notes_slide.notes_text_frame.text
+    assert not FT._clean_cut("The plan is EGP 1.5bn, close to the EGP 1,392.8mn already spent.",
+                             "The plan is EGP 1.5bn, close")
+    assert FT._clean_cut(LONG, "North revenue reached $120m in 2025")
