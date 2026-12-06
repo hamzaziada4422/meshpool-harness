@@ -4,6 +4,7 @@
 
 const _renderHero010 = renderHero;
 let hero010Token = 0;
+const SAMPLE_STARTERS = ["Turn sales figures into a slide", "Pull action items from meeting notes", "Find the top complaints in feedback"];
 renderHero = function () {
   _renderHero010.apply(this, arguments);
   if (S.mode === "code" || S.cur || S.view !== "chat") return;
@@ -22,21 +23,22 @@ async function fresh010(my) {
   if (r.starters.length) {
     $(".starters").innerHTML = r.starters.map(s => `<button data-s="${esc(s.prompt)}" title="meshpool has only seen the file's name, not what is inside">${esc(s.prompt.replace(/\.$/, ""))}</button>`).join("") + `<button data-fr="more">Something else</button>`;
   } else if (!r.files && !chosen) {
-    $(".starters").insertAdjacentHTML("afterbegin", `<button data-fr="samples" class="primary">Try it with sample files</button>`);
+    // a first launch: three starters that each work on a bundled sample, so the first click gives a real file
+    $(".starters").innerHTML = SAMPLE_STARTERS.map((l, i) => `<button data-fr="samples" data-i="${i}" title="Uses a small sample file meshpool puts in your meshpool folder">${esc(l)}</button>`).join("");
   }
   $(".starters").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.fr === "samples") {
-      e.stopPropagation(); b.disabled = true; b.textContent = "Getting the samples ready…";
-      try { const s = await post("/api/firstrun/samples", {}); S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
+      e.stopPropagation(); const was = b.textContent; b.disabled = true;
+      try { const s = await post("/api/firstrun/samples", {starter: Number(b.dataset.i || 0)}); S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
         // a paid request: put the sentence in the message box and let the user press Send
-        const inp = $("#input"); inp.value = s.prompt; inp.focus(); inp.dispatchEvent(new Event("input")); b.remove();
-        toast("The sample files are ready. Press Send to try it."); }
-      catch (err) { toast(err.message); b.disabled = false; b.textContent = "Try it with sample files"; }
+        const inp = $("#input"); S.suggSkip = s.prompt; inp.value = s.prompt; inp.focus(); inp.dispatchEvent(new Event("input"));
+        $(".starters").innerHTML = ""; toast("The sample file is in your meshpool folder. Press Send to try it."); }
+      catch (err) { toast(err.message); b.disabled = false; b.textContent = was; }
       return;
     }
     if (b.dataset.fr === "more") { e.stopPropagation(); $(".starters").innerHTML = STARTERS.map(([a, c]) => `<button data-s="${esc(c)}">${esc(a)}</button>`).join(""); return; }
-    if (b.dataset.s) { store("firstrun_done", true); e.stopPropagation(); const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); if (typeof deckStarterHint === "function") deckStarterHint(b.dataset.s); }
+    if (b.dataset.s) { store("firstrun_done", true); e.stopPropagation(); const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); if (typeof deckStarterHint === "function") deckStarterHint(b.dataset.s); }
   }, true);
 }
 async function away010(my) {

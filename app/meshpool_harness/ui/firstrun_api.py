@@ -19,6 +19,14 @@ SKIP_DIRS = {"node_modules", ".git", "__pycache__", "venv", ".venv", "Library", 
 SAMPLES = ("Q3_sales.xlsx", "meeting-notes.docx", "customer-feedback.csv")
 MAX_STARTERS = 5
 SAMPLE_PROMPT = "Summarize Q3_sales.xlsx in one slide: the headline, the regions behind target, and one next step."
+# The first-launch starters: each works on one bundled sample, so a new user's first click gives a real file
+SAMPLE_STARTERS = (
+    ("Turn sales figures into a slide", SAMPLE_PROMPT),
+    ("Pull action items from meeting notes",
+     "Read meeting-notes.docx and write the action items as a Word file: who does what, by when."),
+    ("Find the top complaints in feedback",
+     "Read customer-feedback.csv and make an Excel workbook of the top complaints, with counts and a chart."),
+)
 
 
 def _allowed(folder: str, picked: bool = False) -> Path | None:
@@ -108,7 +116,7 @@ def scan(folder: str, limit: int = 300, picked: bool = False) -> dict:
     return {"files": len(files), "starters": starters_for(files), "folder": str(p)}
 
 
-def samples() -> dict:
+def samples(starter: int = 0) -> dict:
     from meshpool_harness.ui.desktop import default_project
     dst = C.kept_or_new(default_project(), "meshpool samples", "Meshpool samples")   # an older copy keeps its name
     dst.mkdir(parents=True, exist_ok=True)
@@ -121,7 +129,9 @@ def samples() -> dict:
         W.add_project(str(dst), dst.name)
     except Exception:  # noqa: BLE001
         pass
-    return {"folder": str(dst), "files": [n for n in SAMPLES if (dst / n).exists()], "prompt": SAMPLE_PROMPT}
+    i = starter if isinstance(starter, int) and 0 <= starter < len(SAMPLE_STARTERS) else 0
+    return {"folder": str(dst), "files": [n for n in SAMPLES if (dst / n).exists()], "prompt": SAMPLE_STARTERS[i][1],
+            "starters": [{"label": a, "prompt": b} for a, b in SAMPLE_STARTERS]}
 
 
 def handle(method: str, u, body: bytes = b""):
@@ -130,7 +140,11 @@ def handle(method: str, u, body: bytes = b""):
     if u.path == "/api/firstrun/scan" and method == "GET":
         return 200, scan((q.get("folder") or [""])[0], picked=(q.get("picked") or [""])[0] == "1")
     if u.path == "/api/firstrun/samples" and method == "POST":
-        return 200, samples()
+        try:
+            n = int((json.loads(body or b"{}") or {}).get("starter") or 0)
+        except (ValueError, TypeError, AttributeError):
+            n = 0
+        return 200, samples(n)
     if u.path == "/api/away" and method == "GET":
         from meshpool_harness import away
         return 200, away.report()

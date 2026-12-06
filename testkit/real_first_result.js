@@ -38,7 +38,7 @@ async function run(b, name, start, limit = 360000) {
   const b = await chromium.launch();
   const send = text => async p => { await p.fill("#input", text); await p.keyboard.press("Enter"); };
   const J = {
-    starter: async p => { await p.click("text=Try it with sample files"); await p.waitForTimeout(800); if (await p.locator("#input").inputValue()) await p.keyboard.press("Enter"); },
+    starter: async p => { await p.click("text=Turn sales figures into a slide"); await p.waitForTimeout(800); if (await p.locator("#input").inputValue()) await p.keyboard.press("Enter"); },
     deck: send("Make a 5-slide deck on why our bakery should open a second shop next spring."),
     sheet: send("Make a monthly budget spreadsheet for a small bakery, with formulas for totals and profit."),
   };
