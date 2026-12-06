@@ -274,19 +274,24 @@ def render_pages(path: str, out_dir: Path, width: int = PAGE_W, max_pages: int =
             pdf = Path(soffice_convert(str(p), "pdf", str(out_dir)))
         except Exception as e:  # noqa: BLE001
             raise ValueError("That deck could not be drawn here, so it cannot be used as a reference.") from e
-    try:
-        doc = pdfium.PdfDocument(str(pdf))
-    except Exception as e:  # noqa: BLE001
-        raise ValueError("That PDF is damaged or protected, so it cannot be used as a reference.") from e
-    res = []
-    try:
-        for i in range(min(len(doc), max_pages)):
-            pg = doc[i]
-            f = out_dir / f"p{i + 1:02d}.png"
-            pg.render(scale=width / pg.get_width()).to_pil().convert("RGB").save(f, optimize=True)
-            res.append(f)
-    finally:
-        doc.close()
+    from meshpool_harness import pdfium_lock as PL
+    with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
+        try:
+            doc = pdfium.PdfDocument(str(pdf))
+        except Exception as e:  # noqa: BLE001
+            raise ValueError("That PDF is damaged or protected, so it cannot be used as a reference.") from e
+        res = []
+        try:
+            for i in range(min(len(doc), max_pages)):
+                pg = doc[i]
+                try:
+                    f = out_dir / f"p{i + 1:02d}.png"
+                    PL.page_image(pg, scale=width / pg.get_width()).save(f, optimize=True)
+                finally:
+                    pg.close()
+                res.append(f)
+        finally:
+            doc.close()
     return res
 
 

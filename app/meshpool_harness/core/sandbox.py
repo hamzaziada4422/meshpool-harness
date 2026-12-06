@@ -209,8 +209,9 @@ def _git_dirs(root: Path) -> list[str]:
 
 def _git_dirs_run(root: Path) -> list[str] | None:
     import subprocess
+    from meshpool_harness import bundled
     try:
-        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-common-dir", "--git-dir"],
+        r = subprocess.run([bundled.git_exe() or "git", "-C", str(root), "rev-parse", "--git-common-dir", "--git-dir"],
                            capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return None

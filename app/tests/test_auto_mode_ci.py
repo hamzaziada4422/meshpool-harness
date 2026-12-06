@@ -2,6 +2,9 @@
 bring back), long tasks are not cut short, Open Code Review runs before every CI/CD step, and GitHub Actions runs are
 waited for after a push. The model and GitHub are scripts: no network."""
 import json
+import os
+import tempfile
+import time
 import subprocess
 import sys
 from pathlib import Path
@@ -493,3 +496,33 @@ def test_a_dollar_outside_rm_does_not_make_a_temp_delete_ask(tmp_path):
     assert not PR.irreversible("cd /tmp && rm -rf repro && sed -i 's/^import x$/y/' repro/a.py", r)
     assert PR.irreversible("cd $D && rm -rf build2", r) and PR.irreversible("rm -rf $HOME/x", r)
     assert PR.irreversible("find . | xargs rm -rf", r)                # targets nobody can read: ask
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_a_review_that_runs_too_long_ends_with_everything_it_started(repo, tmp_path, monkeypatch):
+    """npx starts node, which starts the reviewer: a timeout or a stop used to kill only npx and leave the rest."""
+    pidf = tmp_path / "child.pid"
+    fake = tmp_path / "ocr"
+    fake.write_text(f"#!{sys.executable}\nimport subprocess, sys, time\n"
+                    f"c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                    f"open({str(pidf)!r}, 'w').write(str(c.pid))\n"
+                    "sys.stderr.write('x' * 200000)\n"         # more than a pipe holds: must not stall it
+                    "time.sleep(60)\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("MH_OCR_BIN", str(fake))
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    before = set(Path(tempfile.gettempdir()).glob("mh-ocr-*"))
+    res = CI.run_review(repo, {"from": "origin/main"}, "https://x/v1", "k", "m", timeout_s=3)
+    assert not res["ok"] and "longer than" in res["why"]
+    child = int(pidf.read_text())
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        if Path(f"/proc/{child}/stat").exists() and Path(f"/proc/{child}/stat").read_text().split()[2] == "Z":
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("the reviewer's child outlived the timeout")
+    assert set(Path(tempfile.gettempdir()).glob("mh-ocr-*")) <= before    # its folder removed too

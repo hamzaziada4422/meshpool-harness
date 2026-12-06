@@ -10,7 +10,8 @@ What counts as starting LibreOffice, outside the owner:
 
 PENDING lists the places that still do it at the start of the migration (phase 1). Each is moved to
 office_runtime.convert / render_pdf / recalc in phase 2 and taken off the list; the test fails if a listed place no
-longer does it (take it off) and when anything not listed does. The list must be empty before phase 3 is done.
+longer does it (take it off) and when anything not listed does. The list is empty now (phase 3). INDEPENDENT names
+the one place outside the app that keeps its own LibreOffice, and why.
 """
 import ast
 import re
@@ -25,14 +26,13 @@ SUB = {"run", "Popen", "call", "check_output", "check_call", "system", "spawnv",
        "execv", "execvp", "execl", "execlp", "create_subprocess_exec", "create_subprocess_shell"}
 WORD = re.compile(r"soffice|libreoffice|--convert-to", re.I)
 
-PENDING = {
-    "app/engines/forge/kb_ingest.py",                         # agent A: forge
-    "app/meshpool_harness/agent/core.py",                     # agent B: _recalc_formulas
-    "app/meshpool_harness/xl_values.py",                      # agent B
-    "testkit/practical/practical.py",                         # phase 3: the practical testkit
-    "testkit/make_preview_fixtures.py",
-    "testkit/ocr/real_dcf.py",
-    "testkit/gradekit.py",                                    # phase 3: the independent grader's recalc
+PENDING: set = set()
+
+# Outside the app on purpose. The independent grader checks the app's files with its own LibreOffice run and profile,
+# so a bug in office_runtime (a profile that lost its recalc setting, a stale cache entry) cannot pass its own output.
+# It runs only in the test kits, never inside the app.
+INDEPENDENT = {
+    "testkit/gradekit.py",
 }
 
 
@@ -71,14 +71,18 @@ def launches() -> dict:
 
 def test_only_the_office_runtime_starts_libreoffice():
     found = launches()
-    new = {k: v for k, v in found.items() if k not in PENDING}
+    new = {k: v for k, v in found.items() if k not in PENDING | INDEPENDENT}
     assert not new, ("these start LibreOffice outside meshpool_harness/office_runtime; use office_runtime.convert, "
                      f"render_pdf or recalc: {new}")
 
 
 def test_the_pending_list_only_holds_places_that_still_need_moving():
-    gone = sorted(PENDING - set(launches()))
-    assert not gone, f"no longer start LibreOffice: take them off PENDING in this test: {gone}"
+    gone = sorted((PENDING | INDEPENDENT) - set(launches()))
+    assert not gone, f"no longer start LibreOffice: take them off PENDING / INDEPENDENT in this test: {gone}"
+
+
+def test_the_migration_is_finished():
+    assert not PENDING, f"still to move to office_runtime: {sorted(PENDING)}"
 
 
 def test_the_guard_sees_the_ways_a_launch_is_written(tmp_path, monkeypatch):

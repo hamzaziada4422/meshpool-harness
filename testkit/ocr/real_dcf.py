@@ -10,7 +10,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -27,11 +26,9 @@ WANT = {"Net sales": "Revenue", "Cost of sales": "Cost of sales", "Gross profit"
 
 
 def recalc(xlsx: Path, outdir: Path) -> Path:
-    outdir.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, MH_ALLOW_SYSTEM_SOFFICE="1")
-    subprocess.run(["soffice", "--headless", "--convert-to", "xlsx", "--outdir", str(outdir), str(xlsx)], check=True, env=env,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240)
-    return outdir / xlsx.name
+    """The workbook with every formula recalculated, through the app's one LibreOffice (office_runtime)."""
+    from meshpool_harness import office_runtime
+    return office_runtime.recalc(xlsx, outdir, timeout=240)
 
 
 def main():

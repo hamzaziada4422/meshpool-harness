@@ -456,16 +456,25 @@ def _render_check(deck_path, prs, cat, findings):
         return
     with tempfile.TemporaryDirectory() as td:
         try:                                   # the shared LibreOffice launcher: clean environment, own profile, kept session
-            pdf = soffice_convert(deck_path, "pdf", td)
+            from . import deck_pdf                # in a forge job: the PDF already made of this version
+            pdf = deck_pdf.pdf(deck_path, td, convert=soffice_convert)
         except Exception:  # noqa: BLE001 - an optional check never fails the deck
             return
         if not pdf.exists():
             return
-        doc = pdfium.PdfDocument(str(pdf))
-        try:
-            pages = [doc[i].render(scale=50 / 72).to_pil() for i in range(len(doc))]
-        finally:
-            doc.close()
+        from meshpool_harness import pdfium_lock as PL
+        with PL.LOCK:                          # PDFium is not thread-safe: the app-wide lock
+            doc = pdfium.PdfDocument(str(pdf))
+            try:
+                pages = []
+                for i in range(len(doc)):
+                    pg = doc[i]
+                    try:
+                        pages.append(PL.page_image(pg, scale=50 / 72, mode=""))
+                    finally:
+                        pg.close()
+            finally:
+                doc.close()
         ref = {}
         for n, (sl, pg) in enumerate(zip(prs.slides, pages), 1):
             lay = next((x for x in cat.layouts if x.layout._element is sl.slide_layout._element), None)

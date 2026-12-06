@@ -101,23 +101,8 @@ def _flags() -> dict:
 
 def _stop(proc) -> None:
     """Stop a CLI call and what it started (it is its own process group)."""
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True,
-                           creationflags=0x08000000)
-        else:
-            import signal
-            os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, ProcessLookupError, PermissionError):
-        pass
-    try:
-        proc.kill()
-    except OSError:
-        pass
-    try:
-        proc.wait(timeout=5)
-    except Exception:  # noqa: BLE001
-        pass
+    from meshpool_harness import proctree
+    proctree.kill_tree(proc)
 
 
 def run(args, timeout: float, cap: int = OUTPUT_CAP, exe: str | None = None) -> tuple[int | None, bytes, str]:

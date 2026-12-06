@@ -1,6 +1,6 @@
 """Cached values for workbooks whose formulas have none. openpyxl writes a formula without its result, so a workbook an
 agent made with it shows blanks in Quick Look, on a phone and in mail, and the app's own preview showed the formula
-text. LibreOffice (the kept session) calculates the workbook once; the values are then read from that copy.
+text. The one LibreOffice (office_runtime) calculates the workbook once; the values are then read from that copy.
 
 - ``values(path)`` for the preview: {(sheet, "B2"): value} for the formula cells with no cached value, or None when
   there is nothing to do or it cannot be done here. Cached by the file's mtime, so it runs once per version.
@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import tempfile
 import threading
 import zipfile
@@ -121,30 +120,21 @@ def missing_after_fill(path) -> bool:
 
 
 def _recalculated(path, timeout: float):
-    """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
+    """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path; or None when it cannot be made here
+    (no LibreOffice, or LibreOffice could not convert it). The one LibreOffice (office_runtime) does it: its profile
+    recalculates on load on every platform, so an input edited elsewhere is never read with its stale cached results,
+    and it has already restarted LibreOffice once and tried again, so nothing here runs it a second time. The copy is
+    read whole into memory and its scratch folder removed before this returns."""
     try:
         import openpyxl
-        from meshpool_harness import lo_run, lo_session, office_runtime
-        exe = office_runtime.find_soffice()
-        if not exe:
-            return None
-        tmp = tempfile.mkdtemp(prefix="mp-recalc-")
-        made = lo_session.convert(exe, str(path), "xlsx", tmp, max(1, timeout), recalc=True)
-        if made is None:
-            prof = Path(tmp) / "lo-profile"
-            try:                         # clean environment, own process group, a slow first start tried again
-                lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",
-                                            "--norestore", "--convert-to", "xlsx", "--outdir", str(Path(tmp) / "out"),
-                                            str(path)], max(1, timeout))
-            except Exception:  # noqa: BLE001 - a timeout: no values, and no scratch folder left behind
-                shutil.rmtree(tmp, ignore_errors=True)
-                return None
-            made = Path(tmp) / "out" / (Path(path).stem + ".xlsx")
-        if not made or not Path(made).is_file():
-            shutil.rmtree(tmp, ignore_errors=True)
-            return None
-        return openpyxl.load_workbook(made, data_only=True), tmp
-    except Exception:  # noqa: BLE001
+        from meshpool_harness import office_runtime
+    except ImportError:
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix="mp-recalc-") as tmp:
+            made = office_runtime.recalc(path, tmp, timeout=max(1, timeout))
+            return openpyxl.load_workbook(made, data_only=True)
+    except Exception:  # noqa: BLE001 - Unavailable, ConvertFailed, an unreadable copy: no values, said by the caller
         return None
 
 
@@ -172,10 +162,9 @@ def _compute(path, timeout: float, quick: bool = False) -> dict | None:
     need = {k: f for k, f in need.items() if k not in vals}
     if not need:
         return vals or None
-    got = _recalculated(path, timeout)
-    if got is None:
+    wb = _recalculated(path, timeout)
+    if wb is None:
         return vals or None
-    wb, tmp = got
     try:
         for (sheet, cell) in need:
             if sheet in wb.sheetnames:
@@ -185,7 +174,6 @@ def _compute(path, timeout: float, quick: bool = False) -> dict | None:
         return vals or None
     finally:
         wb.close()
-        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def values(path, timeout: float = 25) -> dict | None:

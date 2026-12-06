@@ -232,8 +232,8 @@ def _git_files(root: Path) -> list | None:
     import subprocess
     import threading
 
-    from meshpool_harness import fsio
-    g = shutil.which("git")
+    from meshpool_harness import bundled, fsio
+    g = bundled.git_exe()                       # the app's own Git (never the macOS developer-tools prompt)
     if not g:
         return None
     key = str(root)

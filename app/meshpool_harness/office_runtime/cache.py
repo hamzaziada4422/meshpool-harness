@@ -11,6 +11,7 @@ Bounded by size (MH_OFFICE_CACHE_MB, default 256), oldest-used first. MH_CONVERT
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import shutil
 import time
@@ -31,23 +32,46 @@ def limit_bytes() -> int:
         return 256 << 20
 
 
+_NESTED = (".xlsx", ".xlsm", ".docx", ".pptx", ".odt", ".ods", ".odp")
+_NESTED_MAX = 64 << 20          # an embedded package larger than this is hashed by its bytes, not opened in memory
+
+
+def _zip_digest(h, z: zipfile.ZipFile, depth: int) -> None:
+    for info in sorted(z.infolist(), key=lambda i: i.filename):
+        if info.filename in SKIP or info.is_dir():
+            continue
+        h.update(info.filename.encode("utf-8", "replace") + b"\0")
+        if depth < 2 and info.filename.lower().endswith(_NESTED) and info.file_size <= _NESTED_MAX:
+            data = z.read(info)
+            if data[:2] == b"PK":
+                try:
+                    with zipfile.ZipFile(io.BytesIO(data)) as inner:
+                        h.update(b"zip\0")
+                        _zip_digest(h, inner, depth + 1)
+                        h.update(b"\0")
+                        continue
+                except (zipfile.BadZipFile, RuntimeError, ValueError, NotImplementedError):
+                    pass
+            h.update(data)
+        else:
+            with z.open(info) as fh:
+                for block in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(block)
+        h.update(b"\0")
+
+
 def content_hash(src: str | Path) -> str:
     """SHA-256 of what the file says: for a zip-based office file its members (names and bytes) without
-    docProps/core.xml; for anything else its bytes."""
+    docProps/core.xml, and the office files embedded in it (a deck's chart workbooks) compared the same way, so saving
+    the same content again (python-pptx and openpyxl write the save time into every core.xml) is the same file; for
+    anything else its bytes."""
     h = hashlib.sha256()
     p = Path(src)
     try:
         if zipfile.is_zipfile(p):
             with zipfile.ZipFile(p) as z:
                 h.update(b"zip\0")
-                for info in sorted(z.infolist(), key=lambda i: i.filename):
-                    if info.filename in SKIP or info.is_dir():
-                        continue
-                    h.update(info.filename.encode("utf-8", "replace") + b"\0")
-                    with z.open(info) as fh:
-                        for block in iter(lambda: fh.read(1 << 20), b""):
-                            h.update(block)
-                    h.update(b"\0")
+                _zip_digest(h, z, 0)
                 return h.hexdigest()
     except (zipfile.BadZipFile, OSError, RuntimeError, ValueError, NotImplementedError):
         h = hashlib.sha256()                                # unreadable as a zip: hash the bytes as they are

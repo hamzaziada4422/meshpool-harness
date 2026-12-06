@@ -36,20 +36,9 @@ PROTOCOL_VERSION = 1
 
 
 def _kill_group(proc) -> None:
-    """Without psutil: end the process and its whole process group (POSIX) or tree (Windows taskkill /T)."""
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=15,
-                           creationflags=0x08000000)
-        else:
-            import signal
-            os.killpg(proc.pid, signal.SIGKILL)      # started with start_new_session: its pid is the group id
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        proc.kill()
-    except Exception:  # noqa: BLE001
-        pass
+    """End the process and its whole process group (POSIX, started with start_new_session) or tree (Windows)."""
+    from meshpool_harness import proctree
+    proctree.kill_tree(proc)
 
 
 # ---------- an idle outside agent gives its helpers back (audit 0.0.23, B4) -------------------------------------------
@@ -144,23 +133,12 @@ def _only_helpers(p, launcher: bool) -> bool:
 
 
 def _kill_tree(proc) -> None:
-    """End a harness process and everything it started (commands, MCP servers)."""
+    """End a harness process and everything it started (commands, MCP servers): its descendants (psutil), its
+    process group (killpg, which also reaches children of a leader that already exited) or tree (Windows)."""
     if not proc:
         return
-    try:
-        import psutil
-        root = psutil.Process(proc.pid)
-        kids = root.children(recursive=True)
-    except ImportError:
-        _kill_group(proc)
-        return
-    except Exception:  # noqa: BLE001
-        kids = []
-    for k in kids:
-        try:
-            k.kill()
-        except Exception:  # noqa: BLE001
-            pass
+    from meshpool_harness import proctree
+    proctree.kill_tree(proc)
 
 
 def stop_file(chat: str) -> Path:
@@ -738,26 +716,7 @@ class ACPAgent:
     def _hard_restart(self):
         """End the harness process (and what it started); the next message restarts it and reloads the session."""
         sid = self.acp_session
-        try:
-            import psutil
-            root = psutil.Process(self._p.pid)
-            procs = root.children(recursive=True) + [root]
-        except ImportError:
-            procs = []
-            if self._p:
-                _kill_group(self._p)
-        except Exception:  # noqa: BLE001
-            procs = []
-        for pr in procs:
-            try:
-                pr.kill()
-            except Exception:  # noqa: BLE001
-                pass
-        if not procs and self._p:
-            try:
-                self._p.kill()
-            except Exception:  # noqa: BLE001
-                pass
+        _kill_tree(self._p)
         if sid:
             self.loaded_from, self.acp_session = sid, None
 

@@ -18,12 +18,15 @@ def main(argv=None) -> int:
     from engines.sheets.engine import finish_check
     path = os.path.abspath(argv[0])
     ws = SimpleNamespace(root=Path(path).parent)     # finish_check uses ws.root only to resolve relative paths
-    problem = finish_check("", [path], ws)
+    report: dict = {}
+    problem = finish_check("", [path], ws, report=report)
     if problem:
         print(problem)
         return 1
-    from engines.sheets.qa import check
-    st = check(path)["stats"]
+    st = report.get("stats")
+    if st is None:                                   # finish_check's own stats: the workbook is not checked twice
+        from engines.sheets.qa import check
+        st = check(path)["stats"]
     print(f"PASS: {st['formulas']} formulas, sheets {st['sheets']}, named ranges {st['named_ranges']}"
           + ("" if st.get("recalculated") else
              f" (structure only: formula values were not recalculated ({_why_not_recalculated()}), so they and the "

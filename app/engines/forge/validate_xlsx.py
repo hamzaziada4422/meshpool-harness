@@ -24,7 +24,7 @@ from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter, range_boundaries
 
-from .common import evidence_id, load_rules, sha256, soffice_convert, summarize
+from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
 from meshpool_harness.core.swallowed import swallowed
@@ -270,7 +270,12 @@ def unchecked_list(failures: list) -> list:
 
 
 def recalc(path: str, out_dir: str, timeout: int = 240) -> str:
-    return str(soffice_convert(path, "xlsx:Calc MS Excel 2007 XML", out_dir, timeout))
+    """The workbook recalculated by the one LibreOffice, in out_dir. The same call as engines.sheets.qa.recalc
+    (office_runtime.recalc), so one check run that asks for both gets one conversion and one cache hit; the forge run
+    went through a plain convert before, a different cache key, so every check recalculated the workbook twice.
+    Raises office_runtime.Unavailable without a LibreOffice and ConvertFailed when it could not recalculate it."""
+    from meshpool_harness import office_runtime
+    return str(office_runtime.recalc(path, out_dir, timeout=timeout))
 
 
 def diff(before: str, after: str) -> list[dict]:
@@ -332,11 +337,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     vals = None
     if do_recalc is None:
         do_recalc = R["recalc"]["enabled"]
-    tmp = tempfile.TemporaryDirectory()
     recalc_failed = ""
     if do_recalc:
-        try:
-            vals = load_workbook(recalc(path, tmp.name, R["recalc"]["timeout_s"]), data_only=True)
+        try:                                        # read whole into memory: the scratch copy goes at once
+            with tempfile.TemporaryDirectory(prefix="recalc_") as tmp:
+                vals = load_workbook(recalc(path, tmp, R["recalc"]["timeout_s"]), data_only=True)
         except Exception as e:
             recalc_failed = _why(e)
             failures.append(F("X5", "recalc", "Not checked: LibreOffice could not recalculate the workbook "
@@ -771,7 +776,6 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 failures.append(F("X12", "checks_failing", f"{sum(1 for o in others if not o)} integrity checks are FALSE.",
                                   measured=sum(1 for o in others if not o), limit=0))
 
-    tmp.cleanup()
     stats = {"sheets": sheet_stats, "defined_names": len(names_raw), "cycles": len(sccs), "iterative_calc": iterate,
              "balance_sheet_found": bs_found, "errors_after_recalc": len(errors_found),
              "formulas": sum(s["formulas"] for s in sheet_stats.values()),

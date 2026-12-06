@@ -203,8 +203,9 @@ def test_the_same_deck_is_rendered_once_for_the_validator_and_the_reviewers(tmp_
     deck.write_bytes(b"deck v2")                           # new bytes: converted again
     assert CM.soffice_convert(str(deck), "pdf", str(tmp_path / "o4")).read_bytes() == b"deck v2"
     assert fake_soffice() == 2
-    for f in (CM._convert_dir()).iterdir():                # older than the time limit: converted again
-        os.utime(f, (time.time() - CM.CONVERT_TTL_S - 5,) * 2)
+    from meshpool_harness.office_runtime import cache
+    for f in cache.folder().iterdir():                     # dropped by the cache's size bound: converted again
+        f.unlink()
     CM.soffice_convert(str(deck), "pdf", str(tmp_path / "o5"))
     assert fake_soffice() == 3
     monkeypatch.setenv("MH_CONVERT_CACHE", "0")
@@ -221,9 +222,9 @@ def test_a_workbook_is_recalculated_once_for_qa_and_the_review_digest(tmp_path, 
     p1 = Q.recalc(str(book), str(tmp_path / "r1"))
     p2 = Q.recalc(str(book), str(tmp_path / "r2"))
     assert fake_soffice() == 1 and Path(p1).read_bytes() == Path(p2).read_bytes() == b"workbook bytes"
-    VX.recalc(str(book), str(tmp_path / "r3"))             # the forge rules' run uses another profile: its own run
+    VX.recalc(str(book), str(tmp_path / "r3"))             # the forge rules' run: the same recalculation, kept
     VX.recalc(str(book), str(tmp_path / "r4"))
-    assert fake_soffice() == 2
+    assert fake_soffice() == 1
 
 
 def test_deck_without_bubble_labels_starts_no_libreoffice_for_the_label_check(tmp_path, monkeypatch):
@@ -259,6 +260,8 @@ def test_the_login_shell_runs_once_when_servers_start_together(monkeypatch):
         mark = cmd[-1].split("'%s' ")[1].split(";")[0]
         return subprocess.CompletedProcess(cmd, 0, f"{mark}A=1\0{mark}".encode(), b"")
     monkeypatch.setattr(M.subprocess, "run", slow)
+    from meshpool_harness import proctree
+    monkeypatch.setattr(proctree, "run", slow)         # the login shell runs through the tree-killing runner
     got = []
     th = [threading.Thread(target=lambda: got.append(M.login_shell_env())) for _ in range(5)]
     for x in th:

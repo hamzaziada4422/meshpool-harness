@@ -100,8 +100,8 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
         from engines.forge import brand as B
         decks = [f for f in files or [] if str(f).lower().endswith((".pptx", ".potx"))]
         if decks and LIKE_THESE.search(task):                    # learned for this deck only, not saved
-            import tempfile
-            prof = B.clean(B.learn(decks, folder=tempfile.mkdtemp(prefix="forge_look_")))
+            from meshpool_harness import tempdirs          # its logo and master are used by the build that
+            prof = B.clean(B.learn(decks, folder=tempdirs.short_lived("forge_look_")))   # follows, then removed
         else:
             prof = B.for_request(task)
     except Exception as e:                                       # noqa: BLE001 - a broken profile never blocks a deck
@@ -781,6 +781,24 @@ def model_verdicts(wbk: str) -> str:
         return ""
 
 
+def model_values_missing(wbk: str) -> str:
+    """Why the model's recalculated values cannot be had here (no LibreOffice, with how to install it, or LibreOffice
+    could not recalculate it), recorded as not checked; "" when they can. hurdle_claims and unmatched_money find
+    nothing without them, which must not read as "the slides match the model"."""
+    try:
+        from engines.sheets.qa import values_or_why
+        why = values_or_why(wbk)[1]
+    except Exception as e:  # noqa: BLE001 - an unreadable model
+        why = f"{type(e).__name__}: {e}"
+    if why:
+        try:
+            from meshpool_harness import checks
+            checks.not_checked("model_figures", "the figures on the slides against the model", why, Path(wbk).name)
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.engine.model_values_missing")
+    return why
+
+
 def hurdle_claims(pptx: str, wbk: str) -> list[str]:
     """Sentences that say the base case clears (or misses) a hurdle the model's IRR does not: "clears 25% but not
     20%" at a 27.1% IRR (final review)."""
@@ -1153,11 +1171,14 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         if fixed_n:
             answer += (f" I corrected {fixed_n} sentence{'s' if fixed_n != 1 else ''} on the slides that did not match "
                        "the model.")
-    loose = unmatched_money(pptx, wbk, words or task) if wbk else []
+    why_not = model_values_missing(wbk) if wbk else ""
+    if why_not:                                                # the figure checks below need the model's values
+        answer += f" Not checked: the figures on the slides against the model ({why_not.rstrip('.')})."
+    loose = unmatched_money(pptx, wbk, words or task) if wbk and not why_not else []
     if loose:
         answer += (" Check before sending: " + "; ".join(loose[:4]) + (" (and more)" if len(loose) > 4 else "")
                    + " on the slides " + ("is" if len(loose) == 1 else "are") + " not a figure in the model.")
-    wrong_h = hurdle_claims(pptx, wbk) if wbk else []
+    wrong_h = hurdle_claims(pptx, wbk) if wbk and not why_not else []
     if wrong_h:
         answer += " Check before sending: " + "; ".join(wrong_h[:3]) + "."
     extra_m = invented_methods(pptx, fixed, words or task)

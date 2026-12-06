@@ -23,7 +23,6 @@ import io
 import json
 import os
 import re
-import tempfile
 import threading
 import time
 import uuid
@@ -119,24 +118,32 @@ def _png_bytes(img) -> bytes:
 
 def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500, pages=None,
                 pdf_path: str | None = None) -> list[tuple[int, Path]]:
-    """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given."""
+    """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given; inside a forge job, the
+    PDF the job already made of this deck version (deck_pdf.py), so the review never renders the deck again."""
     import pypdfium2 as pdfium
     from .common import soffice_convert
-    out = Path(out_dir or tempfile.mkdtemp(prefix="review_"))
+    from . import deck_pdf
+    from meshpool_harness import tempdirs                # the default folder is removed again (tempdirs.py)
+    out = Path(out_dir or tempdirs.short_lived("review_"))
     out.mkdir(parents=True, exist_ok=True)
-    pdf = Path(pdf_path) if pdf_path else soffice_convert(pptx_path, "pdf", str(out))
-    doc = pdfium.PdfDocument(str(pdf))
-    try:
-        res = []
-        for i in _page_list(pages, len(doc)):
-            page = doc[i]
-            scale = width_px / page.get_width()
-            p = out / f"slide_{i + 1:02d}.png"
-            p.write_bytes(_png_bytes(page.render(scale=scale).to_pil().convert("RGB")))
-            res.append((i + 1, p))
-        return res
-    finally:
-        doc.close()
+    pdf = Path(pdf_path) if pdf_path else deck_pdf.pdf(pptx_path, out, convert=soffice_convert)
+    from meshpool_harness import pdfium_lock as PL
+    with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            res = []
+            for i in _page_list(pages, len(doc)):
+                page = doc[i]
+                try:
+                    scale = width_px / page.get_width()
+                    p = out / f"slide_{i + 1:02d}.png"
+                    p.write_bytes(_png_bytes(PL.page_image(page, scale=scale)))
+                finally:
+                    page.close()
+                res.append((i + 1, p))
+            return res
+        finally:
+            doc.close()
 
 
 def image_part(png: Path | bytes) -> dict:
@@ -397,16 +404,17 @@ def _usage(r: dict) -> dict:
 def review_deck(pptx_path: str, slides: list[dict] | None = None, client=None, model: str | None = None,
                 pages=None, batch: int = 3, workers: int = 4, timeout: float = 240.0, out_dir: str | None = None,
                 pngs: list[tuple[int, Path]] | None = None, task_id: str = "forge-review",
-                references: int = 0) -> dict:
+                references: int = 0, pdf_path: str | None = None) -> dict:
     """Review the rendered deck. Returns
     {"status": "ok"|"partial"|"not_run", "model": ..., "slides": [{"slide", "verdict", "score", "complaints"}],
      "not_run": [slide numbers], "errors": [...], "usage": {"in", "out"}, "seconds": ...}.
     `slides` is the deck's slide JSON (slides.json), used for the outline and per-slide context.
-    `pages`: None (all), "1-3,5" or [1, 2, 5]. Never raises."""
+    `pages`: None (all), "1-3,5" or [1, 2, 5]. `pdf_path`: the PDF already made of this deck (not rendered again).
+    Never raises."""
     t0 = time.time()
     try:
         if pngs is None:
-            pngs = render_pngs(pptx_path, out_dir, pages=pages)
+            pngs = render_pngs(pptx_path, out_dir, pages=pages, pdf_path=pdf_path)
         n_pages = max([n for n, _ in pngs] + [len(slides or [])])
     except Exception as e:  # noqa: BLE001
         return {"status": "not_run", "model": None, "slides": [], "not_run": [], "errors": [f"render: {e}"],
@@ -517,7 +525,8 @@ def contact_sheets(pngs: list, per: int = 4, width: int = 1800) -> list[tuple[li
 
 
 def layout_review(pptx_path: str, client=None, model: str | None = None, pngs=None, out_dir: str | None = None,
-                  task_id: str = "forge-layout", timeout: float = 180.0, workers: int = 3) -> dict:
+                  task_id: str = "forge-layout", timeout: float = 180.0, workers: int = 3,
+                  pdf_path: str | None = None) -> dict:
     """One call per contact sheet (four slides). {"status", "model", "slides": {n: [issue, ...]}, "errors"}. The
     complaints are layout complaints: the build loop keeps them (qa.json, the answer) and never drops them, but a
     model's look is a hint, not proof, so they are not used to rewrite words. Never raises."""
@@ -526,7 +535,7 @@ def layout_review(pptx_path: str, client=None, model: str | None = None, pngs=No
     res = {"status": "not_run", "model": model, "slides": {}, "errors": [], "seconds": 0.0}
     try:
         if pngs is None:
-            pngs = render_pngs(pptx_path, out_dir, width_px=1400)
+            pngs = render_pngs(pptx_path, out_dir, width_px=1400, pdf_path=pdf_path)
         if client is None:
             from meshpool_harness.core.client import LiveClient
             client = LiveClient("forge_layout")
