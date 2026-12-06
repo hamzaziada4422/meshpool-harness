@@ -34,6 +34,7 @@ function Ok($t) { Write-Host "  $Green✓$Off $t" }
 function Step($t) { Write-Host "  $Blue›$Off $t" }
 # Stops the install: the message is shown once, below, and the window stays open.
 function Die($t) { $x = New-Object System.Exception $t; $x.Data["meshpool"] = $true; throw $x }
+if ($Releases -notmatch '^https://' -and $env:MESHPOOL_INSTALL_TEST -ne "1") { Die "MESHPOOL_RELEASE_BASE must start with https://" }
 
 # Runs a program and returns its exit code. Windows PowerShell 5.1 turns anything a program writes to stderr (a pip
 # warning, say) into an error, which "Stop" would make fatal, so programs run with "Continue" and are judged by their
