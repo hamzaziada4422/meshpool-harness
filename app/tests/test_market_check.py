@@ -542,3 +542,46 @@ def test_build_dcf_carries_the_researched_assumptions(tmp_path):
     assert beta["status"] == "proposed" and beta["evidence"][0]["source"]["source_id"] == "damodaran_betas"
     assert res["market"]["ctx"]["params"].bu == pytest.approx(beta["value"], abs=1e-6)
     assert res["market"]["ctx"]["params"].bu != SN.INPUT_ASSUMPTIONS["beta_unlevered"]
+
+
+def test_missing_debt_and_shares_are_asked_and_estimated_not_refused(tmp_path):
+    fin = _orwe()
+    for k in ("short_debt", "long_debt"):
+        fin.cells.pop(k)
+    res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "industry": "Furn/Home Furnishings"})
+    keys = {q["key"] for q in res["questions"]}
+    assert {"debt_m", "shares_outstanding_m"} <= keys
+    for q in res["questions"]:
+        assert "?" in q["ask"] and q["used"]
+    assert res["path"] and _named(wb, "dcf_per_share") is not None    # the model is built, not refused
+    g = res["gate"]
+    assert not any(b["code"] == "bridge" for b in g["block"])
+    assert sum(r["code"] == "question" for r in g["review"]) == len(res["questions"])
+
+
+def test_answers_replace_the_estimates_and_the_questions_go_away(tmp_path):
+    fin = _orwe()
+    for k in ("short_debt", "long_debt"):
+        fin.cells.pop(k)
+    res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "industry": "Furn/Home Furnishings", "answers": {
+        "debt_m": 6723.0, "shares_outstanding_m": 665.107268, "revenue_mix": {"Egypt": 0.36, "Europe": 0.64}}})
+    keys = {q["key"] for q in res["questions"]}
+    assert not keys & {"debt_m", "shares_outstanding_m", "revenue_mix"}
+    assert _named(wb, "total_debt") == pytest.approx(6723.0)
+    assert res["market"]["shares_known"]
+
+
+def test_the_terminal_value_is_discounted_at_the_long_run_rate_in_the_sheet_and_in_python(tmp_path):
+    two = dict(USD_INPUTS, risk_free=0.25, risk_free_terminal=0.15, terminal_growth=0.08)
+    res, wb = _build(tmp_path, market={"market_price": 4.0, "country": "Egypt"}, assumptions=two)
+    w, wt = _named(wb, "dcf_wacc"), _named(wb, "dcf_wacc_t")
+    dw, tax = _named(wb, "debt_weight"), _named(wb, "tax_rate")
+    assert wt == pytest.approx(w - ((1 - dw) + dw * (1 - tax)) * 0.10, rel=1e-9)
+    assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    assert _named(wb, "mc_dcf") == pytest.approx(res["market"]["dcf_per_share"], rel=1e-9)
+    one, wb1 = _build(tmp_path, market={"market_price": 4.0, "country": "Egypt"},
+                      assumptions=dict(two, risk_free_terminal=0.25))
+    assert _named(wb1, "dcf_wacc_t") == pytest.approx(_named(wb1, "dcf_wacc"))
+    assert res["market"]["dcf_per_share"] > one["market"]["dcf_per_share"]   # a lower perpetuity rate, a higher value
+    status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status

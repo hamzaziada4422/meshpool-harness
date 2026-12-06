@@ -304,12 +304,24 @@ class Params:
     gtf: float | None = None  # where growth fades to (the model's terminal growth); held when gt is solved for
     dm: float = 0.0          # EBITDA margin, last year minus first
     dcx: float = 0.0         # capex / revenue, last year minus first
+    rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
 
     @property
     def wacc(self) -> float:
         bl = self.bu * (1 + (1 - self.tax) * self.dw / (1 - self.dw))
         ke = self.rf + bl * self.erp
         return (1 - self.dw) * ke + self.dw * self.kd * (1 - self.tax)
+
+    @property
+    def dwt(self) -> float:
+        """WACC less the terminal WACC: the risk-free step-down on equity and on debt after tax (the sheet's formula)."""
+        if self.rft is None:
+            return 0.0
+        return ((1 - self.dw) + self.dw * (1 - self.tax)) * (self.rf - self.rft)
+
+    @property
+    def wacc_t(self) -> float:
+        return self.wacc - self.dwt
 
 
 def _rev(p: Params, g: float, t: int) -> float:
@@ -334,11 +346,12 @@ def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
     m = p.m if m is None else m
     w = p.wacc if w is None else w
     gt = p.gt if gt is None else gt
-    if w <= gt or g <= -1:
+    wt = w - p.dwt                                # the terminal rate moves with the explicit one
+    if wt <= gt or g <= -1:
         return math.nan
     dp = lambda t: t - p.mid / 2  # noqa: E731
     pv = sum(_fcf(p, g, m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
-    return pv + _fcf(p, g, m, p.n) * (1 + gt) / (w - gt) / (1 + w) ** dp(p.n)
+    return pv + _fcf(p, g, m, p.n) * (1 + gt) / (wt - gt) / (1 + w) ** dp(p.n)
 
 
 def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
@@ -348,13 +361,13 @@ def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
 def tv_share_of(p: Params) -> float:
     ev = ev_of(p)
     w = p.wacc
-    tv = _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (w - p.gt) / (1 + w) ** (p.n - p.mid / 2)
+    tv = _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (p.wacc_t - p.gt) / (1 + w) ** (p.n - p.mid / 2)
     return tv / ev if ev else 0.0
 
 
 def implied_exit_multiple(p: Params) -> float | None:
     ebitda_n = _rev(p, p.g, p.n) * (p.m + p.dm)
-    return None if ebitda_n <= 0 else _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (p.wacc - p.gt) / ebitda_n
+    return None if ebitda_n <= 0 else _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (p.wacc_t - p.gt) / ebitda_n
 
 
 def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
@@ -363,7 +376,7 @@ def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
     working capital. It equals the FCFF value discounted the same way when the cash flows are internally consistent
     (Build Brief test 1), so a gap means a modelling error."""
     w = p.wacc if w is None else w
-    if w <= p.gt:
+    if w - p.dwt <= p.gt:
         return None
     ic, pv = ic0, 0.0
     for t in range(1, p.n + 1):
@@ -374,22 +387,22 @@ def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
         pv += (nopat - w * ic) / (1 + w) ** t
         ic += r * cx - r * p.da + p.nwc * (r - r0)
     fcf_n = _fcf(p, p.g, p.m, p.n)
-    tv = fcf_n * (1 + p.gt) / (w - p.gt)
+    tv = fcf_n * (1 + p.gt) / (w - p.dwt - p.gt)
     return ic0 + pv + (tv - ic) / (1 + w) ** p.n
 
 
 def ev_fcff_year_end(p: Params, w=None) -> float | None:
     w = p.wacc if w is None else w
-    if w <= p.gt:
+    if w - p.dwt <= p.gt:
         return None
     pv = sum(_fcf(p, p.g, p.m, t) / (1 + w) ** t for t in range(1, p.n + 1))
-    return pv + _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (w - p.gt) / (1 + w) ** p.n
+    return pv + _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (w - p.dwt - p.gt) / (1 + w) ** p.n
 
 
 def brackets(p: Params, var: str) -> tuple:
     w = p.wacc
-    return {"g": BRACKET["g"], "m": BRACKET["m"], "w": (p.gt + BRACKET["w_gap"], BRACKET["w_hi"]),
-            "gt": (BRACKET["gt_lo"], w - BRACKET["w_gap"])}[var]
+    return {"g": BRACKET["g"], "m": BRACKET["m"], "w": (p.gt + p.dwt + BRACKET["w_gap"], BRACKET["w_hi"]),
+            "gt": (BRACKET["gt_lo"], w - p.dwt - BRACKET["w_gap"])}[var]
 
 
 def solve(p: Params, target: float, var: str) -> float | None:
@@ -457,6 +470,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     if has("pretax_income") and has("income_tax") and v("pretax_income"):
         tax = max(0.0, min(0.4, abs(v("income_tax")) / v("pretax_income")))
     debt = (v("short_debt") + v("long_debt")) * sm if has("total_debt") else 0.0
+    if A.get("_debt_m") is not None:              # given by the user, or estimated when the statements did not show it
+        debt = float(A["_debt_m"])
     cash = v("cash") * sm if has("cash") else 0.0
     debt += abs(v("nci") or 0) * sm if has("nci") else 0.0          # claims: the outside shareholders' share
     cash += sum((v(k) or 0) for k in ("associates", "fin_investments") if has(k)) * sm   # non-operating assets
@@ -473,7 +488,7 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
-                  dcx=cap_end - cap)
+                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"))
 
 
 def history_series(fin) -> dict:
@@ -531,8 +546,9 @@ def critique(p: Params, ctx: dict) -> list:
     else:
         add("g_vs_gdp", "Terminal growth against long-run nominal GDP growth", p.gt, None, None, True, "",
             "Country not given, so terminal growth could not be set against its long-run GDP growth: send country.", True)
-    add("g_vs_wacc", "Terminal growth well below WACC", w - p.gt, MIN_SPREAD, None, w - p.gt >= MIN_SPREAD,
-        f"Terminal growth is {_pc(p.gt)} and WACC is {_pc(w)}, a gap of {_pc(w - p.gt)}; keep at least {_pc(MIN_SPREAD)} "
+    wt = p.wacc_t                                 # the rate the terminal value is capitalised at
+    add("g_vs_wacc", "Terminal growth well below WACC", wt - p.gt, MIN_SPREAD, None, wt - p.gt >= MIN_SPREAD,
+        f"Terminal growth is {_pc(p.gt)} and the terminal WACC is {_pc(wt)}, a gap of {_pc(wt - p.gt)}; keep at least {_pc(MIN_SPREAD)} "
         f"or the terminal value becomes very large and fragile.")
     if ct and rf_usd is not None:
         rfl = local_rf(rf_usd, ct["inflation"], REF.COUNTRIES["united states"]["inflation"])
@@ -741,7 +757,9 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_dcx", "Capex / revenue, last year less first", "capex_pct_end-capex_pct", "pct"),
              ("rd_nw", "Working capital / change in revenue", "nwc_pct", "pct"),
              ("rd_tax", "Tax rate", "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
-             ("rd_w", "WACC", "dcf_wacc", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
+             ("rd_w", "WACC", "dcf_wacc", "pct"),
+             ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down)",
+              "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
              ("rd_debt", "Debt and non-controlling interests (m)", "total_debt+nci_claims", "usd"),
              ("rd_cash", "Cash and non-operating investments (m)", "cash+non_op_investments", "usd"),
              ("rd_sh", "Diluted shares (m)", "diluted_shares", "num")]
@@ -783,7 +801,7 @@ def add_market_check(wb, ctx: dict) -> dict:
             return f"({mt}-rd_tax*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
         fcf = lambda t: f"({rev(t)}*{k(t)}-rd_nw*({rev(t)}-{rev(f'({t})-1')}))"  # noqa: E731
         pv = f"SUMPRODUCT({fcf(T)}/(1+{w})^{DP})"
-        tv = f"{fcf('rd_n')}*(1+{gt})/({w}-{gt})/(1+{w})^rd_dpn"
+        tv = f"{fcf('rd_n')}*(1+{gt})/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
         return f"(({pv}+{tv})-rd_debt+rd_cash)/rd_sh"
     rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
     put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")
@@ -812,8 +830,8 @@ def add_market_check(wb, ctx: dict) -> dict:
     r += 2
     solvers = {}
     for var, label in VARS:
-        lo_e = {"g": "rd_g_lo", "m": "rd_m_lo", "w": "rd_gt+rd_w_gap", "gt": "rd_gt_lo"}[var]
-        hi_e = {"g": "rd_g_hi", "m": "rd_m_hi", "w": "rd_w_hi", "gt": "rd_w-rd_gt_gap"}[var]
+        lo_e = {"g": "rd_g_lo", "m": "rd_m_lo", "w": "rd_gt+rd_dwt+rd_w_gap", "gt": "rd_gt_lo"}[var]
+        hi_e = {"g": "rd_g_hi", "m": "rd_m_hi", "w": "rd_w_hi", "gt": "rd_w-rd_dwt-rd_gt_gap"}[var]
         B.section(rd, r, f"Solver: {label.lower()} that makes the DCF equal the market price", 6)
         r += 1
         rd.cell(row=r, column=1, value="Result")
@@ -1099,9 +1117,10 @@ def add_market_check(wb, ctx: dict) -> dict:
          f"terminal_growth<=mc_nominal",
          f'"Terminal growth is "&{T_("terminal_growth")}&" against long-run nominal GDP growth of "&{T_("mc_nominal")}&" for {ct["name"] if ct else ""} ("&{T_("mc_real")}&" real plus "&{T_("mc_infl")}&" inflation, IMF WEO October 2026); it should not be higher."',
          "Country not given, so terminal growth could not be set against its long-run GDP growth: send country.", "NOT(ISNUMBER(mc_nominal))")
-    crow("g_vs_wacc", "Terminal growth well below WACC", "=dcf_wacc-terminal_growth", "=mc_min_spread", None,
-         "dcf_wacc-terminal_growth>=mc_min_spread",
-         f'"Terminal growth is "&{T_("terminal_growth")}&" and WACC is "&{T_("dcf_wacc")}&", a gap of "&{T_("dcf_wacc-terminal_growth")}&"; keep at least "&{T_("mc_min_spread")}&" or the terminal value becomes very large and fragile."',
+    WT = "dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "dcf_wacc"
+    crow("g_vs_wacc", "Terminal growth well below WACC", f"={WT}-terminal_growth", "=mc_min_spread", None,
+         f"{WT}-terminal_growth>=mc_min_spread",
+         f'"Terminal growth is "&{T_("terminal_growth")}&" and the terminal WACC is "&{T_(WT)}&", a gap of "&{T_(WT + "-terminal_growth")}&"; keep at least "&{T_("mc_min_spread")}&" or the terminal value becomes very large and fragile."',
          "", "FALSE")
     dw_kd = "debt_weight*cost_of_debt*(1-tax_rate)"
     band = lambda beta: f"((1-debt_weight)*(mc_rf_local+{beta}*mc_erp+mc_crp)+{dw_kd})"  # noqa: E731

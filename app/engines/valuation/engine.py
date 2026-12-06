@@ -40,6 +40,8 @@ ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate 
                              "chance the firm fails before its cash flows arrive; 0 when the rating is better than BB"),
     "tax_rate": ("pct", ("tax_rate_statutory", "historical_financials"),
                  "tax on operating profit; the statutory (marginal) rate"),
+    "terminal_risk_free": ("pct", ("risk_free_usd", "inflation"),
+                           "risk-free rate in perpetuity, on long-run inflation; discounts the terminal value"),
     "terminal_growth": ("pct", ("real_gdp_growth", "inflation", "risk_free_local"),
                         "perpetual growth; at most nominal GDP growth and the risk-free rate"),
     "return_on_equity": ("pct", ("historical_financials",),
@@ -283,4 +285,6 @@ def to_dcf_inputs(aset: AssumptionSet) -> dict:
     out = {DCF_NAMES[k]: v[k] for k in DCF_NAMES if k in v and not isinstance(v[k], list)}
     if "risk_free" in v:
         out["risk_free"] = v["risk_free"] + (v.get("country_risk_premium") or 0.0)
+        if "terminal_risk_free" in v:          # the country risk stays in perpetuity; only inflation steps down
+            out["risk_free_terminal"] = min(v["terminal_risk_free"], v["risk_free"]) + (v.get("country_risk_premium") or 0.0)
     return out

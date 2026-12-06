@@ -56,16 +56,18 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
 
     if ex.get("missing"):
         B("inputs", "No researched value for " + ", ".join(ex["missing"]) + "; a placeholder would ship.")
+    for q in ex.get("questions") or []:
+        R("question", f"Estimated until answered: {q['ask']} (used {q['used']}).")
     for lab in ex.get("bridge_unread") or []:
         B("bridge", f"{lab} was not read from the statements, so it went in as zero. Read it or give it before the "
                     "value per share can be trusted.")
-    w = p.wacc
+    w = p.wacc_t                                   # the terminal year is judged at the rate it is capitalised at
     if not (w > p.gt):
-        B("wacc_vs_g", f"WACC {w:.1%} is not above terminal growth {p.gt:.1%}.")
+        B("wacc_vs_g", f"The terminal WACC {w:.1%} is not above terminal growth {p.gt:.1%}.")
         return _out(block, review, m)
     y = _year_n(p)
     ev = MC.ev_of(p)
-    m.update(wacc=w, ev=ev, terminal_fcf=y["fcf"], terminal_ebitda=y["ebitda"])
+    m.update(wacc=p.wacc, wacc_terminal=w, ev=ev, terminal_fcf=y["fcf"], terminal_ebitda=y["ebitda"])
     if not math.isfinite(ev) or ev <= 0:
         B("ev_vs_cash", f"Enterprise value is {ev:,.0f}: the operating business is worth nothing on these inputs.")
     elif p.debt > 0 and ev < p.cash:
@@ -102,12 +104,12 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             capex_at_da = (p.capex + p.dcx) <= p.da + 1e-6
             if ronic < RONIC[0] * w * 0.999 and capex_at_da:
                 R("ronic", f"Working capital alone ({p.nwc:.0%} of revenue, tied up as revenue grows) takes {rate:.0%} "
-                           f"of terminal NOPAT, a {ronic:.1%} return on new capital against the {w:.1%} WACC, with capex "
+                           f"of terminal NOPAT, a {ronic:.1%} return on new capital against the {w:.1%} terminal WACC, with capex "
                            "already at D&A: on these inputs growth destroys value. Check the working capital level "
                            "against peers and whether terminal growth this high is earned.")
             elif ronic < RONIC[0] * w * 0.999:
                 B("ronic", f"Terminal reinvestment of {rate:.0%} of NOPAT implies a {ronic:.1%} return on new capital, "
-                           f"below the {w:.1%} WACC: the growth destroys value. Reinvest g / RONIC with RONIC at least "
+                           f"below the {w:.1%} terminal WACC: the growth destroys value. Reinvest g / RONIC with RONIC at least "
                            "the WACC.")
             elif ronic > RONIC[1] * w:
                 R("ronic", f"The terminal year implies a {ronic:.1%} return on new capital, over {RONIC[1]:g}x the WACC: "

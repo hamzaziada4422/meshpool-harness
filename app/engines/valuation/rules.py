@@ -53,6 +53,18 @@ def _wacc(a: AssumptionSet) -> float | None:
     return (1 - dw) * (rf + bl * erp + crp) + dw * kd * (1 - t)
 
 
+def _wacc_terminal(a: AssumptionSet) -> float | None:
+    """The terminal WACC, as the sheet computes it: WACC less the step from today's risk-free rate to the long-run one,
+    on equity and on debt after tax. Equals the WACC when there is no terminal rate."""
+    w = _wacc(a)
+    rt, rf = a.get("terminal_risk_free"), a.get("risk_free")
+    if w is None or rt is None or rf is None or Status.MISSING in (rt.status, rf.status):
+        return w
+    dw = a["debt_weight"].at(0) if a.get("debt_weight") and a["debt_weight"].status != Status.MISSING else 0.0
+    t = a["tax_rate"].at(0) if a.get("tax_rate") and a["tax_rate"].status != Status.MISSING else 0.0
+    return w - ((1 - dw) + dw * (1 - t)) * (rf.at(0) - min(rt.at(0), rf.at(0)))
+
+
 RULE_CODES = {"tg_above_gdp", "tg_above_rf", "wacc_below_tg", "wacc_tg_spread", "growth_not_faded", "capex_below_da",
               "tax_vs_statutory", "beta_range"}
 

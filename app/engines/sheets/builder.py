@@ -731,6 +731,12 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     kd = single("kd", "Pre-tax cost of debt (%)", f"={N['kd']}", "pct")
     kdat = single("kd_at", "After-tax cost of debt (%)", f"={kd}*(1-{N['tax']})", "pct")
     single("wacc", "WACC (%)", f"=(1-{dw})*{ke}+{dw}*{kdat}", "pct", total=True, name="wacc")
+    TW = P("wacc")                                # the rate the terminal value is capitalised at
+    if N.get("rf_terminal"):                      # two stages: the forecast at today's rate, perpetuity at the long-run one
+        rft = single("rf_t", "Terminal risk-free rate (%, long-run inflation)", f"={N['rf_terminal']}", "pct")
+        single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax",
+               f"={P('wacc')}-((1-{dw})+{dw}*(1-{N['tax']}))*({rf}-{rft})", "pct", total=True, name="wacc_t")
+        TW = P("wacc_t")
 
     r += 1
     section(ws, r, "Terminal value and enterprise value", width)
@@ -743,7 +749,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     tng = single("t_n_gordon", "Gordon terminal value discount period (years, final-year convention)",
                  f"={L}{rows['dp']}", "num")
     tv = single("tv", "Terminal value, Gordon growth ($m; #N/A unless growth is below WACC)",
-                f"=IF({P('wacc')}<={g},NA(),{fcfn}*(1+{g})/({P('wacc')}-{g}))")
+                f"=IF({TW}<={g},NA(),{fcfn}*(1+{g})/({TW}-{g}))")
     pvtv = single("pv_tv", "PV of terminal value ($m)", f"={tv}/(1+{P('wacc')})^{tng}")
     spv = single("sum_pv", "Sum of PV of free cash flow ($m)", f"=SUM({F0}{rows['pv']}:{L}{rows['pv']})")
     ev = single("ev", "Enterprise value ($m)", f"={spv}+{pvtv}", total=True, name="ev")
@@ -755,7 +761,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                  name="ev_exit")
     single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x")
     single("impl_g", "Implied growth from exit-multiple value (%)",
-           f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{P("wacc")}-{fcfn})/({tvx}+{fcfn}))', "pct")
+           f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{TW}-{fcfn})/({tvx}+{fcfn}))', "pct")
 
     r += 1
     section(ws, r, "Enterprise value to equity value", width)
@@ -786,6 +792,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
         _f(ws, f"{c}{gh}", e, "pct").fill = SECTION_FILL
     fr, dpr, tr_ = rows["fcf"], rows["dp"], rows["t"]
     other = claims
+    step = "" if TW == P("wacc") else f"-({P('wacc')}-{TW})"      # the terminal rate moves with the row's WACC
     pv_x = lambda w: f"SUMPRODUCT(${F0}${fr}:${L}${fr}/(1+{w})^${F0}${dpr}:${L}${dpr})"  # noqa: E731
     for i in range(5):
         rr = gh + 1 + i
@@ -793,8 +800,8 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
         _f(ws, f"A{rr}", e, "pct").fill = SECTION_FILL
         for c in gcols:
             w, gg = f"$A{rr}", f"{c}${gh}"
-            ev_x = pv_x(w) + f"+${L}${fr}*(1+{gg})/({w}-{gg})/(1+{w})^${L}${dpr}"
-            _f(ws, f"{c}{rr}", f'=IF({w}<={gg},"NM",IF({N["shares"]}=0,0,({ev_x}-{N["debt"]}+{N["cash"]}{other})'
+            ev_x = pv_x(w) + f"+${L}${fr}*(1+{gg})/({w}{step}-{gg})/(1+{w})^${L}${dpr}"
+            _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,({ev_x}-{N["debt"]}+{N["cash"]}{other})'
                                f'/{N["shares"]}))', "usd2")
     centre = f"{gcols[2]}{gh + 3}"
     r = gh + 6
@@ -825,7 +832,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                       f"={_q(ws.title)}!{gcols[2]}{xh + 3}-{P('per_share_exit')}")
         r = xh + 6
     if "Checks" in wb.sheetnames:
-        add_check(wb, f"{title_text}: terminal growth is below WACC", f"=IF({P('wacc')}>{_q(ws.title)}!{g},0,1)")
+        add_check(wb, f"{title_text}: terminal growth is below WACC", f"=IF({TW}>{_q(ws.title)}!{g},0,1)")
         add_check(wb, f"{title_text}: sensitivity centre equals base value per share",
                   f"={_q(ws.title)}!{centre}-{P('per_share')}")
     if ws.freeze_panes is None:

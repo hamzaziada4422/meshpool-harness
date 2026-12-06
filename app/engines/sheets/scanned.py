@@ -651,6 +651,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
+    answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    if isinstance(answers.get("revenue_mix"), dict) and not mix:
+        mix = answers["revenue_mix"]
+    if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
+        market["shares_outstanding_m"] = answers["shares_outstanding_m"]
+    questions: list = []
     guidance_docs = [d for d in (market.pop("guidance_docs", None) or []) if d]   # presentations found with the filing
     last = fin.years[-1]
     prev = fin.years[-2] if len(fin.years) > 1 else None
@@ -696,6 +702,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             c.flag("segments_vs_revenue", _Sev.INFO,
                    f"The segment amounts add to {seg['checks']['parts_sum']:,.0f}, {gap:.0%} away from the revenue read "
                    "from the income statement: the note may be for another year or basis; only the shares are used.")
+    crp_a = aset.get("country_risk_premium")
+    if crp_a is not None and any(f.code == "crp_exposure" for f in crp_a.flags):
+        questions.append({"key": "revenue_mix", "ask": "Roughly what share of revenue is earned in each country or "
+                          "region (for example local 40%, Europe 35%, US 25%)? The country risk premium is weighted "
+                          "by it.", "used": "the whole home-country premium (the cautious choice)"})
     if aset.route.get("path") == "financial":            # banks and insurers: equity valued by excess returns
         from engines.sheets import financial as FN
         aset._brief = brief or ""
@@ -749,9 +760,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         aset.checks["steady_state"] = ss
     R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
-        if k not in (assumptions or {}) and k in A:
-            a = aset.get(k) or aset.get("risk_free")
+        if k not in (assumptions or {}) and (k in A or k == "risk_free_terminal"):
+            a = aset.get(k) or (aset.get("terminal_risk_free") if k == "risk_free_terminal" else None) or aset.get("risk_free")
             A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
+    _terminal_rate(A, srcs, assumptions)
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -852,7 +864,19 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     A["_forecast"] = fc
     book.section("Balance sheet claims")
     td = h("total_debt")
-    link("Debt (millions)", f"={td}*h_to_m" if td else "=0", "usd", "total_debt", "Historicals" if td else "not read")
+    if answers.get("debt_m") is not None:
+        A["_debt_m"] = float(answers["debt_m"])
+        book.add("Debt (millions)", A["_debt_m"], "usd", "total_debt", "Given by the user",
+                 "Total borrowing the user gave (bank loans, bonds, overdrafts, leases).")
+    elif td:
+        link("Debt (millions)", f"={td}*h_to_m", "usd", "total_debt", "Historicals")
+    else:
+        est, how = _debt_workaround(fin, R)
+        A["_debt_m"] = est
+        book.add("Debt (millions)", round(est, 6), "usd", "total_debt", "estimate (not in the statements read)", how)
+        questions.append({"key": "debt_m", "ask": f"What is {company or 'the company'}'s total borrowing (bank loans, "
+                          f"bonds, overdrafts and leases) at the end of FY{last}, in millions of {cur}?",
+                          "used": f"{est:,.0f} m ({how})"})
     link("Cash (millions)", f"={h('cash')}*h_to_m" if h("cash") else "=0", "usd", "cash", "Historicals" if h("cash") else "not read")
     link("Non-controlling interests (millions, book value)", f"={h('nci')}*h_to_m" if h("nci") else "=0", "usd", "nci_claims",
          "Historicals" if h("nci") else "not read",
@@ -864,6 +888,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
          "Their income is not in operating EBITDA, so they are added to enterprise value at book (fair value where "
          "the statements carry it).")
     sh = h("shares")
+    if not sh and not mkt[0].shares_m:
+        questions.append({"key": "shares_outstanding_m", "ask": "How many shares does the company have outstanding, in "
+                          "millions? The enterprise and equity values stand without it; the value per share needs it.",
+                          "used": "1 (so the value per share is the equity value until the count is given)"})
     if not sh and mkt[0].shares_m:                      # no share count in the statements: the one the user gave stands in, said so
         book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
                  "The statements' weighted average share count was not read, so the count given is used.")
@@ -872,6 +900,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
              "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read")
     book.section("Cost of capital and terminal value (researched unless marked placeholder)")
     for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
+                           ("risk_free_terminal", "Terminal risk-free rate (long-run inflation, country risk included)",
+                            "pct"),
                            ("equity_risk_premium", "Equity risk premium", "pct"),
                            ("beta_unlevered", "Unlevered beta", "num"), ("cost_of_debt", "Pre-tax cost of debt", "pct"),
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
@@ -880,8 +910,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if name in (assumptions or {}):
             book.add(lab, A[name], fmt, name, "Given by the user")
         elif name in srcs:
-            a = aset.get(name)
-            book.add(lab, A[name], fmt, name, _research_source(a) if a and name in R else "assumption", srcs[name])
+            rk = "terminal_risk_free" if name == "risk_free_terminal" else name
+            a = aset.get(rk)
+            src = _research_source(a) if a and rk in R and a.method != "same_as_today" else "assumption"
+            book.add(lab, A[name], fmt, name, src if name != "risk_free_terminal" or src != "assumption"
+                     else "convention", srcs[name])
         elif name in ("wacc_step", "g_step"):
             book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
         else:
@@ -895,7 +928,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                                        "fmt": "usd"}],
                       revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
                       capex=("capex_pct", "capex_pct_end"),
-                      names={"minorities": "nci_claims", "investments": "non_op_investments"})
+                      names={"minorities": "nci_claims", "investments": "non_op_investments",
+                             "rf_terminal": "risk_free_terminal"})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
         if isinstance(c.value, str) and "($m" in c.value:
@@ -930,7 +964,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
-    gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years)   # before the market check's own rows
+    gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions)   # before the market check's rows
     mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt, shares_known=bool(sh) or bool(mkt[0].shares_m))
     distress = None
     if pd_ > 0 and mc.get("dcf_per_share") is not None:
@@ -957,10 +991,43 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
-            "broker_targets": targets, "gate": gate}
+            "broker_targets": targets, "gate": gate, "questions": questions}
 
 
-def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years) -> dict:
+def _terminal_rate(A: dict, srcs: dict, given) -> None:
+    """The terminal risk-free rate: researched (long-run inflation), else today's rate. Never above today's rate, and
+    today's rate when the user gave the rate but not the terminal one, so a typed rate is used throughout."""
+    given = given or {}
+    if "risk_free_terminal" in given:
+        A["risk_free_terminal"] = min(float(given["risk_free_terminal"]), A["risk_free"])
+        return
+    if "risk_free" in given or "risk_free_terminal" not in srcs:
+        A["risk_free_terminal"] = A["risk_free"]
+        srcs["risk_free_terminal"] = ("Today's risk-free rate: " + ("the rate given is used in perpetuity too."
+                                      if "risk_free" in given else "it already sits on long-run inflation, or the "
+                                      "long-run rate could not be read."))
+    A["risk_free_terminal"] = min(A["risk_free_terminal"], A["risk_free"])
+
+
+def _debt_workaround(fin, R: dict) -> tuple:
+    """Debt the statements read did not show: finance costs over the researched cost of debt when finance costs were
+    read; otherwise total liabilities less trade payables (the claims a lender would rank with), capped at half of
+    total assets; otherwise zero. Each is said, and the user is asked for the real figure."""
+    last = fin.years[-1]
+    m = fin.scale / 1e6
+    ie, kd = fin.value("interest_expense", last), R.get("cost_of_debt")
+    if ie and kd:
+        return abs(ie) * m / kd, (f"finance costs {abs(ie) * m:,.0f} m over the {kd:.1%} researched cost of debt")
+    tl, pay, ta = (fin.value(k, last) for k in ("total_liabilities", "payables", "total_assets"))
+    if tl:
+        v = max(0.0, (tl - abs(pay or 0)) * m)
+        if ta:
+            v = min(v, 0.5 * ta * m)
+        return v, "total liabilities less trade payables, at most half of total assets"
+    return 0.0, "no borrowing line, finance cost or liability total was read; zero until it is given"
+
+
+def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=()) -> dict:
     """The economic release gate (engines/valuation/gate.py) on the model's own inputs. Its blocks and reviews are
     flags on the Assumption research tab and lead the reply ("Not ready to send"). They join the Checks tab once the
     reference companies pass it (the Checks tab's "All checks OK" stays the arithmetic and the books for now)."""
@@ -972,11 +1039,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years) -> dict:
     p = MC.params_from_scanned(fin, hist["names"], A, forecast_years)    # the inputs the sheet links, as the market
     if not p.shares_read and getattr(mkt[0], "shares_m", None):          # check computes them
         p.shares = mkt[0].shares_m
-    unread = []
-    if not h("total_debt"):
-        unread.append("Debt (short- and long-term borrowings)")
-    if not sh and not getattr(mkt[0], "shares_m", None):
-        unread.append("The share count")
+    unread = []                                    # estimated or asked: reviews with the question, never a refusal
     missing = [k for k in PATH_KEYS["fcff"] if aset.get(k) is None or aset[k].status.value == "missing"]
     per_exit = None
     em = A.get("exit_multiple")
@@ -1001,7 +1064,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years) -> dict:
         end = _dt.date(max(yrs), 12, 31)
         stale = max(0, (_dt.date.today().year - end.year) * 12 + _dt.date.today().month - end.month)
     del fy, last
-    g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "per_share": MC.price_of(p) if p.shares else None,
+    g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
                                     "per_share_exit": per_exit, "review_score": score, "stale_months": stale})
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
@@ -1128,7 +1191,9 @@ def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
     """What the model makes of the assumption set, in Python (the same mirror the market check uses), for the reviewer."""
     from engines.sheets import market_check as MC
     from engines.valuation import to_dcf_inputs
-    A2 = {**A, **{k: round(v, 6) for k, v in to_dcf_inputs(aset).items() if k not in (assumptions or {}) and k in A}}
+    A2 = {**A, **{k: round(v, 6) for k, v in to_dcf_inputs(aset).items() if k not in (assumptions or {}) and
+                  (k in A or k == "risk_free_terminal")}}
+    _terminal_rate(A2, {"risk_free_terminal": ""} if "risk_free_terminal" in A2 else {}, assumptions)
     A2["_forecast"] = _forecast_of(aset.values(), assumptions)
     p = MC.params_from_scanned(fin, names, A2, forecast_years)
     if not p.shares_read and mkt[0].shares_m:

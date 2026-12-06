@@ -234,6 +234,43 @@ def risk_free(ctx: Context):
     return a
 
 
+@register("terminal_risk_free")
+def terminal_risk_free(ctx: Context):
+    """The rate the terminal value is discounted at (Damodaran, consistent inflation): today's local rate carries
+    today's inflation, but terminal growth is built on long-run inflation, so in perpetuity the risk-free rate is the
+    US 10-year yield carried over with the long-run inflation difference (IMF WEO). It never goes above today's rate;
+    for dollar cash flows, or when the inputs cannot be read, it is today's rate."""
+    rf = _done(ctx, "risk_free")
+    if rf is None or rf.status == Status.MISSING:
+        return None
+    today = rf.at(0)
+    mc = money_country(ctx)
+    same = lambda why: _A("terminal_risk_free", today, "pct", "same_as_today",  # noqa: E731
+                          f"The terminal value is discounted at today's risk-free rate ({_pc(today)}): {why}.",
+                          rf.evidence[:1])
+    if mc == "US" or rf.method in ("us_treasury_10y", "inflation_differential", "usd_peg"):
+        return same("today's rate already sits on the long-run inflation the terminal growth uses")
+    us, inf_l, inf_u = (ctx.fetch("risk_free_usd"), ctx.fetch("inflation", country=mc),
+                        ctx.fetch("inflation", country="US"))
+    if not (us and inf_l and inf_u):
+        a = same("the US yield or the long-run inflation rates could not be read")
+        a.flag("terminal_rate_today", Severity.REVIEW, "The terminal value is discounted at today's rate, which carries "
+                                                       "today's inflation; terminal growth uses long-run inflation.")
+        return a
+    v = (1 + us[0].value) * (1 + inf_l[0].value) / (1 + inf_u[0].value) - 1
+    if v >= today:
+        return same(f"the long-run rate ({_pc(v)}) is not below it")
+    fig = _derived(v, "pct", f"(1 + {_pc(us[0].value)}) x (1 + {_pc(inf_l[0].value)}) / (1 + {_pc(inf_u[0].value)}) - 1",
+                   [us[0], inf_l[0], inf_u[0]], as_of=us[0].source.as_of)
+    cur = ctx.company.currency or "local currency"
+    return _A("terminal_risk_free", round(v, 6), "pct", "long_run_inflation",
+              f"In perpetuity the {cur} risk-free rate is the US 10-year yield ({_pc(us[0].value)}) carried over with "
+              f"long-run inflation ({_pc(inf_l[0].value)} against {_pc(inf_u[0].value)} in the US, IMF WEO 2031): "
+              f"{_pc(v)}, against today's {_pc(today)}. Today's rate discounts the forecast years; this one discounts "
+              "the terminal value, so the terminal growth and its discount rate carry the same inflation.",
+              [fig, us[0], inf_l[0], inf_u[0]], low=v, high=today)
+
+
 @register("equity_risk_premium")
 def equity_risk_premium(ctx: Context):
     figs = ctx.fetch("equity_risk_premium")
@@ -468,12 +505,13 @@ def terminal_growth(ctx: Context):
     ng = (1 + real[0].value) * (1 + infl[0].value) - 1
     ngf = _derived(ng, "pct", f"(1 + {_pc(real[0].value)} real) x (1 + {_pc(infl[0].value)} inflation) - 1",
                    [real[0], infl[0]])
-    rf = _done(ctx, "risk_free")
+    rf = _done(ctx, "terminal_risk_free") or _done(ctx, "risk_free")   # growth in perpetuity: at most the long-run rate
     ng = round(ng, 6)
     v, why = ng, "long-run nominal GDP growth"
     ev = [ngf, real[0], infl[0]]
     if rf is not None and rf.at(0) < ng:
-        v, why = rf.at(0), "the risk-free rate, which is below nominal GDP growth"
+        v, why = rf.at(0), ("the long-run risk-free rate" if rf.key == "terminal_risk_free" else "the risk-free rate") + \
+            ", which is below nominal GDP growth"
         ev.append(rf.evidence[0])
     a = _A("terminal_growth", round(v, 6), "pct", "min_gdp_rf",
            f"Terminal growth is capped by {why} ({_pc(v)}). Long-run nominal GDP growth for "
@@ -761,7 +799,7 @@ def steady_state(aset, years: int | None = None) -> dict | None:
     cx = aset["capex_pct_revenue"]
     if cx.status == Status.USER:
         return None
-    w = _RU._wacc(aset)
+    w = _RU._wacc_terminal(aset)                   # the terminal year earns the cost of capital it is valued at
     if w is None:
         return None
     g, m, da = aset["terminal_growth"].at(0), aset["ebitda_margin"].path[-1], aset["da_pct_revenue"].at(0)

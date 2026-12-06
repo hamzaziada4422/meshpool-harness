@@ -776,7 +776,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                           consensus_source: str | None = None, ticker: str | None = None, country: str | None = None,
                           industry: str | None = None, shares_outstanding_m: float | None = None,
                           consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
-                          market_file: str | None = None, revenue_mix: dict | None = None):
+                          market_file: str | None = None, revenue_mix: dict | None = None,
+                          answers: dict | None = None):
     """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
     and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
@@ -809,7 +810,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
         res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
-                                                                     "lookup": bool(set(given) - {"revenue_mix"} or mf),
+                                                                     "lookup": bool(set(given) - {"revenue_mix"} or mf), "answers": answers or {},
                                                                      "guidance_docs": _GUIDANCE_DOCS.pop(company or "", [])},
                                 statements_url=src_url if statements_url else "",
                                 brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
@@ -828,6 +829,11 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
            + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "
            "tab." + (f" Not found, so left as placeholders: {', '.join(missing)}." if missing else "")
            + (f" Worth a look: {' '.join(review[:3])}" if review else ""))
+    qs = res.get("questions") or []
+    if qs:
+        out += (" The model is built; some inputs are estimates until the user answers. Ask the user these in one "
+                "short message, then call dcf_from_scanned again with the same arguments and answers={key: value}: "
+                + " ".join(f"[{q['key']}] {q['ask']} (now: {q['used']})" for q in qs))
     gt = res.get("gate") or {}
     if gt and (not gt.get("passed") or gt.get("review")):
         from engines.valuation import gate as GTM
@@ -907,7 +913,7 @@ def spread_from_scanned(path: str, filename: str | None = None, pages: str | Non
 
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
                      company: str | None = None, year: int | None = None, brief: str | None = None, **market):
-    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file",) and v not in (None, "")}
+    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers") and v not in (None, "")}
     if year:
         extra["year"] = int(year)
     if brief:
@@ -1818,14 +1824,14 @@ TOOLS = {
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx from path or company (finds filings). Also "
-                         "country, industry, brief=the ask; market_price, consensus_target if given.",
+                         "country, industry, brief; market_price, consensus_target, answers.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
                           "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
                           "consensus_source": S, "ticker": S, "country": S, "industry": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
                           "consensus_pe": {"type": "number"}, "market_file": S,
-                          "revenue_mix": {"type": "object"}}, []),
+                          "answers": {"type": "object"}}, []),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
                          "Word: replace_text, "
