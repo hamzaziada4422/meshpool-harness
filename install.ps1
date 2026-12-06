@@ -8,7 +8,9 @@
 #
 # It installs into %USERPROFILE%\.meshpool-cli and adds the `meshpool` command to your PATH, in this window too. It uses
 # your Python 3.10 or later if you have one; otherwise it downloads a private copy of Python into .meshpool-cli.
-# Settings: MESHPOOL_REF (branch or tag), MESHPOOL_DIR, MESHPOOL_NO_SETUP=1 (do not start setup).
+# It installs the latest release, checked against the release's SHA256SUMS.txt before anything is copied.
+# Settings: MESHPOOL_REF (a branch or tag, for testing: that code as it is now, not checked against a checksum),
+# MESHPOOL_DIR, MESHPOOL_NO_SETUP=1 (do not start setup).
 #
 # Everything runs inside one script block: under `irm | iex` this script runs in the user's own PowerShell session,
 # so its settings ($ErrorActionPreference and the rest) stay local, and a failure prints a message and returns
@@ -17,7 +19,9 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $Repo = "hamzaziada4422/meshpool-harness"
-$Ref = if ($env:MESHPOOL_REF) { $env:MESHPOOL_REF } else { "main" }
+$Ref = $env:MESHPOOL_REF
+# Where releases are published. Only the installer's own tests change it (they point it at a local fake release).
+$Releases = if ($env:MESHPOOL_RELEASE_BASE) { $env:MESHPOOL_RELEASE_BASE } else { "https://github.com/$Repo/releases" }
 $Dir = if ($env:MESHPOOL_DIR) { $env:MESHPOOL_DIR } else { Join-Path $env:USERPROFILE ".meshpool-cli" }
 $PyUrl = "https://github.com/astral-sh/python-build-standalone/releases/download/20241016/cpython-3.12.7+20241016-x86_64-pc-windows-msvc-install_only.tar.gz"
 $PySum = "f05531bff16fa77b53be0776587b97b466070e768e6d5920894de988bdcd547a"
@@ -49,13 +53,47 @@ function Run {
   }
 }
 
+# The file must match the line for $Name in $Sums (a SHA256SUMS.txt). A mismatch means the file is not the one
+# meshpool built, so stop before anything is installed.
+function Confirm-Checksum($Name, $File, $Sums) {
+  $Want = (Get-Content $Sums | Where-Object { $_ -match "\s\*?$([regex]::Escape($Name))$" } |
+    ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1)
+  if (-not $Want) { Die "$Name is not listed in SHA256SUMS.txt. Nothing was installed." }
+  $Got = (Get-FileHash -Algorithm SHA256 -Path $File).Hash.ToLower()
+  if ($Want.ToLower() -ne $Got) {
+    Die "The download does not match its checksum, so it was not installed.`n     expected $Want`n     got      $Got`n     Try again, and if it keeps happening tell us at https://github.com/$Repo/issues"
+  }
+}
+
+# The tag of the latest release (vX.Y.Z): its latest.txt, or for a release made before latest.txt existed, where
+# /releases/latest redirects to (.../releases/tag/vX.Y.Z). $null when neither works.
+function Get-LatestTag {
+  $t = ""
+  $f = Join-Path $Tmp "latest.txt"
+  try {
+    Invoke-WebRequest -UseBasicParsing -Uri "$Releases/latest/download/latest.txt" -OutFile $f
+    $t = ([string](Get-Content -Raw $f)).Trim()
+  } catch { $t = "" }
+  if (-not $t) {
+    try {
+      $r = Invoke-WebRequest -UseBasicParsing -Uri "$Releases/latest"
+      $u = $null
+      if ($r.BaseResponse.ResponseUri) { $u = $r.BaseResponse.ResponseUri.AbsoluteUri }                          # Windows PowerShell 5.1
+      elseif ($r.BaseResponse.RequestMessage) { $u = $r.BaseResponse.RequestMessage.RequestUri.AbsoluteUri }     # PowerShell 7
+      if ($u) { $t = ($u.TrimEnd("/") -split "/")[-1] }
+    } catch { $t = "" }
+  }
+  if ($t -notmatch '^v[0-9][A-Za-z0-9._-]*$') { return $null }
+  return $t
+}
+
 # ---------- the app ----------------------------------------------------------------------------------------------
 # Installs the meshpool app itself, the same one the download button gives you. It is fetched with Invoke-WebRequest,
 # which does not set the Mark-of-the-Web that makes Windows show "Windows protected your PC", so the installer runs
 # normally. This is the stopgap until the app is signed with a certificate SmartScreen trusts (then the download
 # button works on its own and this is just a second way in).
 function Install-App {
-  $Base = "https://github.com/$Repo/releases/latest/download"
+  $Base = "$Releases/latest/download"
   $Name = "Meshpool-Setup.exe"
 
   Say ""
@@ -79,13 +117,7 @@ function Install-App {
   } catch {
     Die "Could not download SHA256SUMS.txt, so the download cannot be checked. Nothing was installed."
   }
-  $Want = (Get-Content $Sums | Where-Object { $_ -match "\s\*?$([regex]::Escape($Name))$" } |
-    ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1)
-  if (-not $Want) { Die "$Name is not listed in SHA256SUMS.txt. Nothing was installed." }
-  $Got = (Get-FileHash -Algorithm SHA256 -Path $Exe).Hash.ToLower()
-  if ($Want.ToLower() -ne $Got) {
-    Die "The download does not match its checksum, so it was not installed.`n     expected $Want`n     got      $Got`n     Try again, and if it keeps happening tell us at https://github.com/$Repo/issues"
-  }
+  Confirm-Checksum $Name $Exe $Sums
   Ok "Checksum matches"
 
   # /S is silent, and the installer is per user, so no admin rights are needed.
@@ -163,10 +195,30 @@ if ($PyExe) {
 }
 
 # ---------- meshpool ----------
-Step "Downloading meshpool ($Ref)..."
-try { Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/$Repo/zip/$Ref" -OutFile "$Tmp\src.zip" } catch { Die "Could not download Meshpool. Check your internet connection." }
-Expand-Archive "$Tmp\src.zip" -DestinationPath $Tmp
-$Src = Get-ChildItem $Tmp -Directory | Where-Object Name -like "meshpool-harness-*" | Select-Object -First 1
+$SrcDir = Join-Path $Tmp "src"
+New-Item -ItemType Directory -Force -Path $SrcDir | Out-Null
+if ($Ref) {
+  # A branch or tag, for testing: not a release, so there is no checksum to check it against.
+  Step "Downloading meshpool ($Ref)..."
+  Say "  ${Dim}MESHPOOL_REF is set: this is $Ref as it is now, not a release, so it is not checked against a checksum.$Off"
+  try { Invoke-WebRequest -UseBasicParsing "https://codeload.github.com/$Repo/zip/$Ref" -OutFile "$Tmp\src.zip" } catch { Die "Could not download meshpool ($Ref). Check your internet connection." }
+  Expand-Archive "$Tmp\src.zip" -DestinationPath $SrcDir
+} else {
+  # The latest release, checked against its SHA256SUMS.txt.
+  Step "Finding the latest release..."
+  $Tag = Get-LatestTag
+  if (-not $Tag) { Die "Could not find the latest meshpool release. Check your internet connection." }
+  $Base = "$Releases/download/$Tag"
+  Step "Downloading meshpool ($Tag)..."
+  try { Invoke-WebRequest -UseBasicParsing "$Base/Meshpool-src.tar.gz" -OutFile "$Tmp\src.tgz" } catch { Die "Could not download meshpool $Tag. Check your internet connection." }
+  Step "Checking the download..."
+  try { Invoke-WebRequest -UseBasicParsing "$Base/SHA256SUMS.txt" -OutFile "$Tmp\SHA256SUMS.txt" } catch { Die "Could not download SHA256SUMS.txt, so the download cannot be checked. Nothing was installed." }
+  Confirm-Checksum "Meshpool-src.tar.gz" "$Tmp\src.tgz" "$Tmp\SHA256SUMS.txt"
+  Ok "Checksum matches"
+  if ((Run "tar" @("-xzf", "$Tmp\src.tgz", "-C", $SrcDir)) -ne 0) { Die "The download could not be unpacked. Run this again." }
+}
+# meshpool-harness\ in a release archive, meshpool-harness-<ref>\ from a branch or tag
+$Src = Get-ChildItem $SrcDir -Directory | Where-Object Name -like "meshpool-harness*" | Select-Object -First 1
 if (-not $Src) { Die "The download was incomplete. Run this again." }
 if (Test-Path "$Dir\app") { Remove-Item -Recurse -Force "$Dir\app" }
 Copy-Item -Recurse "$($Src.FullName)\app" "$Dir\app"
