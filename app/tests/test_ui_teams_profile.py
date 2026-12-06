@@ -47,7 +47,7 @@ def app(tmp_path_factory):
     (mh / "meshpool.config").write_text(f"MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:{mport}/v1\n")
     env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_)", k)}
     env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
-               MH_PROFILE="teams")
+               MH_PROFILE="teams", MH_SANDBOX_AUTO="0")   # the approval card shows even where bubblewrap exists (CI)
     env.pop("MESHPOOL_CONFIG", None)
     env["MH_SLOTS_DIR"] = str(tmp / "slots")
     procs = [subprocess.Popen([sys.executable, str(Path(__file__).with_name("mock_llm_sample.py")), str(mport),
