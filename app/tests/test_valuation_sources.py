@@ -467,3 +467,46 @@ def test_shares_in_the_management_discussion_count_and_the_rest_of_an_export_sha
              {"region": "Europe", "amount": None, "share": 0.5, "quote": "Europe accounted for 20%"}]  # 50% not quoted
     got = SG.from_text(text, _seg_client(items), _SR("issuer_ir"), models=["m"])
     assert got["mix"] == pytest.approx({"International": 0.64, "Local": 0.36})
+
+
+# ---------------------------------------------------------------------------------------------- the release gate
+def _params(**kw):
+    from engines.sheets import market_check as MC
+    base = dict(rb=1000.0, g=0.08, m=0.25, da=0.04, capex=0.06, nwc=0.10, tax=0.25, gt=0.03, debt=200.0, cash=100.0,
+                shares=100.0, rf=0.045, bu=0.9, erp=0.05, kd=0.06, dw=0.2, n=5, fade=1.0, gtf=0.03, dm=0.0,
+                dcx=-0.015)
+    base.update(kw)
+    return MC.Params(**base)
+
+
+def test_a_coherent_model_passes_the_gate():
+    from engines.valuation import gate as GT
+    g = GT.evaluate(_params())
+    assert g["passed"], g["block"]
+    assert GT.EXIT_MULTIPLE[0] <= g["metrics"]["implied_exit_multiple"] <= GT.EXIT_MULTIPLE[1]
+
+
+def test_the_gate_blocks_what_an_md_would_refuse_and_cannot_be_talked_past():
+    from engines.valuation import gate as GT
+    starved = GT.evaluate(_params(capex=0.20, dcx=0.0))                     # capex eats the terminal year
+    assert not starved["passed"] and {"terminal_fcf"} <= {x["code"] for x in starved["block"]}
+    wasteful = GT.evaluate(_params(capex=0.10, dcx=0.0))                    # reinvests far beyond its growth
+    assert any(x["code"] in ("ronic", "exit_multiple") for x in wasteful["block"])
+    unread = GT.evaluate(_params(), extras={"bridge_unread": ["Debt"], "review_score": 4, "missing": ["beta_unlevered"]})
+    assert {"bridge", "review", "inputs"} <= {x["code"] for x in unread["block"]} and unread["score"] < 50
+    apart = GT.evaluate(_params(), extras={"per_share": 10.0, "per_share_exit": 30.0})
+    assert any(x["code"] == "methods" for x in apart["block"])
+
+
+def test_the_terminal_year_is_made_a_steady_state_at_a_return_equal_to_the_cost_of_capital():
+    import test_valuation_engine as TE
+    from engines.valuation import derive as DV, rules as RU
+    a = V.research_assumptions(TE._egp(), company="X", country="Egypt", industry="Apparel",
+                               fetchers=F.default_fetchers(live=False), today=TODAY)
+    ss = DV.steady_state(a, 5)
+    w, g = RU._wacc(a), a["terminal_growth"].value
+    m, da, t, nwc = a["ebitda_margin"].path[-1], a["da_pct_revenue"].value, a["tax_rate"].value, a["nwc_pct_revenue"].value
+    need = g / w * (m - da) * (1 - t)
+    assert ss is not None
+    assert a["capex_pct_revenue"].path[-1] == pytest.approx(max(da, da + need - nwc * g / (1 + g)), abs=2e-6)
+    assert a["capex_pct_revenue"].path[-1] >= da

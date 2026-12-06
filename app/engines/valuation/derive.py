@@ -745,3 +745,48 @@ def payout_ratio(ctx: Context):
         a.flag("payout_not_read", Severity.REVIEW, "Dividends paid were not read from the cash flow statement; check the "
                                                    "payout against the bank's policy and capital plan.")
     return a
+
+
+# ---------------------------------------------------------------------------------------------- the terminal year
+def steady_state(aset, years: int | None = None) -> dict | None:
+    """Make the last forecast year a steady state (Damodaran, stable growth): it reinvests what its growth needs and no
+    more, g / RONIC of NOPAT, with the return on new capital at the cost of capital (excess returns fade to zero in
+    perpetuity). Capex in the last year is set from that, net of the working capital the growth ties up, and never
+    below D&A. Runs after the analyst and the reviewer, so their forecast keeps its path and only the end is made
+    consistent; a value the user gave is left alone. Returns what it did, for the audit trail."""
+    from . import rules as _RU
+    keys = ("terminal_growth", "ebitda_margin", "da_pct_revenue", "capex_pct_revenue", "nwc_pct_revenue", "tax_rate")
+    if any(aset.get(k) is None or aset[k].status == Status.MISSING for k in keys):
+        return None
+    cx = aset["capex_pct_revenue"]
+    if cx.status == Status.USER:
+        return None
+    w = _RU._wacc(aset)
+    if w is None:
+        return None
+    g, m, da = aset["terminal_growth"].at(0), aset["ebitda_margin"].path[-1], aset["da_pct_revenue"].at(0)
+    t, nwc = aset["tax_rate"].at(0), aset["nwc_pct_revenue"].at(0)
+    nopat = (m - da) * (1 - t)
+    if nopat <= 0 or w <= g:
+        return None
+    need = g / w * nopat                           # reinvestment / revenue at RONIC = WACC
+    wc = nwc * g / (1 + g)                         # the working capital that growth ties up, per unit of revenue
+    end = max(da, da + need - wc)
+    end = math.ceil(end * 1e6) / 1e6                # six places, as the sheet holds it, and never under D&A there
+    path = cx.path
+    n = years or len(path)
+    old = path[-1]
+    if abs(end - old) < 1e-6:
+        return {"capex_end": end, "changed": False}
+    cx.value = _ramp(path[0], end, n)
+    cx.low, cx.high = min(cx.value), max(cx.value)
+    note = (f" The last year is set to a steady state: it reinvests g / RONIC of NOPAT ({_pc(g)} / {_pc(w)} = "
+            f"{need / nopat:.0%}), the return on new capital held at the cost of capital, so capex is D&A "
+            f"({_pc(da)}) plus {_pc(need)} of revenue less the {_pc(wc)} working capital takes ({_pc(end)}, was "
+            f"{_pc(old)}).")
+    if da + need - wc < da:
+        note += " Working capital alone absorbs the growth's reinvestment, so capex ends at D&A."
+    cx.reason += note
+    cx.flag("steady_state", Severity.INFO, f"Last-year capex {_pc(old)} -> {_pc(end)} so the terminal year reinvests "
+                                           "what its growth needs at a return equal to the cost of capital.")
+    return {"capex_end": end, "was": old, "changed": True, "reinvestment_rate": need / nopat}

@@ -478,7 +478,8 @@ _ORWE_LINES = {"revenue": ("pl", "Net sales"), "cogs": ("pl", "Cost of sales"), 
                "inventory": ("bs", "Inventory"), "payables": ("bs", "Trades and notes payable"),
                "total_assets": ("bs", "Total assets"), "total_equity": ("bs", "Total equity"),
                "capex": ("cf", "Payments for purchase of fixed assets and projects in progress"),
-               "da": ("cf", "Fixed assets depreciation")}
+               "da": ("cf", "Fixed assets depreciation"),
+               "short_debt": ("bs", "Banks-Credit accounts"), "long_debt": ("bs", "Long term loans")}
 
 
 def _orwe():

@@ -743,6 +743,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         from engines.valuation import review as RV
         RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
                        client, yardsticks=getattr(aset, "_yardsticks", None))
+    from engines.valuation import derive as _DV
+    ss = _DV.steady_state(aset, forecast_years)     # the terminal year reinvests what its growth needs, no more
+    if ss:
+        aset.checks["steady_state"] = ss
     R = aset.values()
     for k, v in to_dcf_inputs(aset).items():
         if k not in (assumptions or {}) and k in A:
@@ -926,6 +930,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
+    gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years)   # before the market check's own rows
     mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt, shares_known=bool(sh) or bool(mkt[0].shares_m))
     distress = None
     if pd_ > 0 and mc.get("dcf_per_share") is not None:
@@ -952,7 +957,60 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
-            "broker_targets": targets}
+            "broker_targets": targets, "gate": gate}
+
+
+def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years) -> dict:
+    """The economic release gate (engines/valuation/gate.py) on the model's own inputs. Its blocks and reviews are
+    flags on the Assumption research tab and lead the reply ("Not ready to send"). They join the Checks tab once the
+    reference companies pass it (the Checks tab's "All checks OK" stays the arithmetic and the books for now)."""
+    import math as _m
+    from engines.sheets import builder as B
+    from engines.sheets import market_check as MC
+    from engines.valuation import gate as GT
+    from engines.valuation.engine import PATH_KEYS
+    p = MC.params_from_scanned(fin, hist["names"], A, forecast_years)    # the inputs the sheet links, as the market
+    if not p.shares_read and getattr(mkt[0], "shares_m", None):          # check computes them
+        p.shares = mkt[0].shares_m
+    unread = []
+    if not h("total_debt"):
+        unread.append("Debt (short- and long-term borrowings)")
+    if not sh and not getattr(mkt[0], "shares_m", None):
+        unread.append("The share count")
+    missing = [k for k in PATH_KEYS["fcff"] if aset.get(k) is None or aset[k].status.value == "missing"]
+    per_exit = None
+    em = A.get("exit_multiple")
+    if em and p.shares and p.wacc > p.gt:
+        w, dp = p.wacc, (lambda t: t - p.mid / 2)
+        pv = sum(MC._fcf(p, p.g, p.m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
+        ebitda_n = MC._rev(p, p.g, p.n) * (p.m + p.dm)
+        ev_x = pv + ebitda_n * em / (1 + w) ** p.n
+        per_exit = (ev_x - p.debt + p.cash) / p.shares
+    rounds = aset.checks.get("review") or []
+    score = next((r.get("overall") for r in reversed(rounds) if r.get("status") == "ok"), None)
+    import datetime as _dt
+    fy = max((int(str(y)[:4]) for y in getattr(aset, "_years", []) or []), default=None)
+    stale = None
+    try:
+        last = int(str(aset.company.valuation_date or "")[:4] or 0) or None
+    except ValueError:
+        last = None
+    yrs = [int(e.source.as_of[:4]) for a in aset.assumptions.values() for e in a.evidence
+           if e.source.source_id == "statements" and (e.source.as_of or "")[:4].isdigit()]
+    if yrs:
+        end = _dt.date(max(yrs), 12, 31)
+        stale = max(0, (_dt.date.today().year - end.year) * 12 + _dt.date.today().month - end.month)
+    del fy, last
+    g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "per_share": MC.price_of(p) if p.shares else None,
+                                    "per_share_exit": per_exit, "review_score": score, "stale_months": stale})
+    g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
+    aset.checks["gate"] = g
+    from engines.valuation.records import Flag, Severity
+    for x in g["block"]:                           # on the Assumption research tab and in the reply
+        aset.flags.append(Flag(f"gate_{x['code']}", Severity.BLOCK, "Release gate: " + x["message"]))
+    for x in g["review"]:
+        aset.flags.append(Flag(f"gate_{x['code']}", Severity.REVIEW, "Release gate: " + x["message"]))
+    return g
 
 
 def _segments_on() -> bool:

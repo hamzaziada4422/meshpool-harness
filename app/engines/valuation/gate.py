@@ -1,0 +1,151 @@
+"""The release gate: economic checks a DCF must pass before it can be called finished. Computed in Python from the
+model's own inputs (market_check.Params, the same formulas as the sheet), never from what a model says about itself,
+so it cannot be talked past. A BLOCK stops "All checks OK" on the Checks tab and the reply says the model is not ready;
+a REVIEW is shown with its reason. The thresholds live here, in one place, and the tests hold them.
+
+    g = evaluate(params, aset, fin, extras)     # {"passed", "score", "block": [...], "review": [...], "metrics": {...}}
+
+What it checks, and why a valuation partner would:
+  inputs        every assumption the path needs has a value (no placeholder ships)
+  bridge        debt and the share count were read (or given); "not read" is not zero
+  ev_vs_cash    the operating business is worth more than nothing (EV above zero, and not below cash with debt)
+  terminal_fcf  the terminal year makes money
+  exit_multiple the Gordon terminal value implies an EV/EBITDA a buyer would recognise
+  methods       the Gordon and exit-multiple values agree within a band
+  ronic         growth is paid for: terminal reinvestment implies a return on new capital between the cost of capital
+                and three times it (Damodaran: in stable growth, excess returns fade toward zero)
+  tv_share      the terminal value share of EV is in a sensible band
+  rate          the risk-free rate is today's local rate, not the long-run fallback
+  review        the reference reviewer, when it ran, scored the model at least PASS
+"""
+from __future__ import annotations
+
+import math
+
+EXIT_MULTIPLE = (2.0, 25.0)      # EV / EBITDA the Gordon terminal value may imply (outside: block)
+EXIT_REVIEW = (3.0, 20.0)        # ... and the narrower band a reviewer expects (outside: review)
+METHODS_REVIEW, METHODS_BLOCK = 0.35, 0.60    # Gordon vs exit-multiple value per share, relative gap
+RONIC = (1.0, 3.0)               # terminal return on new capital, as a multiple of WACC
+TV_SHARE = (0.35, 0.85)
+REVIEW_PASS = 7
+
+
+def _year_n(p) -> dict:
+    from engines.sheets import market_check as MC
+    n = p.n
+    r, r0 = MC._rev(p, p.g, n), MC._rev(p, p.g, n - 1)
+    m, cx = p.m + p.dm, p.capex + p.dcx
+    ebitda = r * m
+    nopat = (ebitda - r * p.da) * (1 - p.tax)
+    reinv = r * cx - r * p.da + p.nwc * (r - r0)
+    return {"revenue": r, "ebitda": ebitda, "nopat": nopat, "reinvestment": reinv, "fcf": MC._fcf(p, p.g, p.m, n)}
+
+
+def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
+    """extras: {"bridge_unread": [labels], "shares_given": bool, "exit_multiple": x, "per_share_exit": v,
+    "per_share": v, "review_score": s, "missing": [keys]}."""
+    from engines.sheets import market_check as MC
+    ex = dict(extras or {})
+    block, review, m = [], [], {}
+
+    def B(code, msg):
+        block.append({"code": code, "message": msg})
+
+    def R(code, msg):
+        review.append({"code": code, "message": msg})
+
+    if ex.get("missing"):
+        B("inputs", "No researched value for " + ", ".join(ex["missing"]) + "; a placeholder would ship.")
+    for lab in ex.get("bridge_unread") or []:
+        B("bridge", f"{lab} was not read from the statements, so it went in as zero. Read it or give it before the "
+                    "value per share can be trusted.")
+    w = p.wacc
+    if not (w > p.gt):
+        B("wacc_vs_g", f"WACC {w:.1%} is not above terminal growth {p.gt:.1%}.")
+        return _out(block, review, m)
+    y = _year_n(p)
+    ev = MC.ev_of(p)
+    m.update(wacc=w, ev=ev, terminal_fcf=y["fcf"], terminal_ebitda=y["ebitda"])
+    if not math.isfinite(ev) or ev <= 0:
+        B("ev_vs_cash", f"Enterprise value is {ev:,.0f}: the operating business is worth nothing on these inputs.")
+    elif p.debt > 0 and ev < p.cash:
+        R("ev_vs_cash", f"Enterprise value ({ev:,.0f}) is below cash ({p.cash:,.0f}): the operations are valued at "
+                        "less than the cash they hold. Check the terminal year and the cash that is truly excess.")
+    if y["fcf"] <= 0:
+        B("terminal_fcf", f"The terminal year's free cash flow is {y['fcf']:,.0f}: a going concern that never makes "
+                          "cash. Normalise capex, working capital and the margin in the last year.")
+    mult = MC.implied_exit_multiple(p)
+    m["implied_exit_multiple"] = mult
+    if mult is not None and not (EXIT_MULTIPLE[0] <= mult <= EXIT_MULTIPLE[1]):
+        B("exit_multiple", f"The terminal value implies {mult:.1f}x EBITDA, outside {EXIT_MULTIPLE[0]:g}x to "
+                           f"{EXIT_MULTIPLE[1]:g}x; no buyer would pay that for a steady-state business.")
+    elif mult is not None and not (EXIT_REVIEW[0] <= mult <= EXIT_REVIEW[1]):
+        R("exit_multiple", f"The terminal value implies {mult:.1f}x EBITDA, outside the usual {EXIT_REVIEW[0]:g}x to "
+                           f"{EXIT_REVIEW[1]:g}x: say why (a high discount rate, a mature or a scarce business).")
+    ps, px = ex.get("per_share"), ex.get("per_share_exit")
+    if ps and px and ps > 0 and px > 0:
+        gap = abs(ps / px - 1)
+        m["methods_gap"] = gap
+        msg = (f"The Gordon value ({ps:,.2f} a share) and the exit-multiple value ({px:,.2f}) differ by {gap:.0%}.")
+        if gap > METHODS_BLOCK:
+            B("methods", msg + " One of the terminal assumptions is wrong.")
+        elif gap > METHODS_REVIEW:
+            R("methods", msg + " Argue which one is right.")
+    if p.gt > 0 and y["nopat"] > 0:
+        rate = y["reinvestment"] / y["nopat"]
+        m["reinvestment_rate"] = rate
+        if rate <= 0:
+            B("ronic", f"Terminal growth of {p.gt:.1%} with no net reinvestment: growth for free.")
+        else:
+            ronic = p.gt / rate
+            m["ronic"] = ronic
+            capex_at_da = (p.capex + p.dcx) <= p.da + 1e-6
+            if ronic < RONIC[0] * w * 0.999 and capex_at_da:
+                R("ronic", f"Working capital alone ({p.nwc:.0%} of revenue, tied up as revenue grows) takes {rate:.0%} "
+                           f"of terminal NOPAT, a {ronic:.1%} return on new capital against the {w:.1%} WACC, with capex "
+                           "already at D&A: on these inputs growth destroys value. Check the working capital level "
+                           "against peers and whether terminal growth this high is earned.")
+            elif ronic < RONIC[0] * w * 0.999:
+                B("ronic", f"Terminal reinvestment of {rate:.0%} of NOPAT implies a {ronic:.1%} return on new capital, "
+                           f"below the {w:.1%} WACC: the growth destroys value. Reinvest g / RONIC with RONIC at least "
+                           "the WACC.")
+            elif ronic > RONIC[1] * w:
+                R("ronic", f"The terminal year implies a {ronic:.1%} return on new capital, over {RONIC[1]:g}x the WACC: "
+                           "too little is reinvested for the growth assumed.")
+    tv = MC.tv_share_of(p)
+    m["tv_share"] = tv
+    if not (TV_SHARE[0] <= tv <= TV_SHARE[1]):
+        R("tv_share", f"The terminal value is {tv:.0%} of EV, outside {TV_SHARE[0]:.0%} to {TV_SHARE[1]:.0%}.")
+    if aset is not None and aset.get("risk_free") is not None:
+        rf = aset["risk_free"]
+        if rf.method == "inflation_differential":
+            R("rate", "Today's local government yield could not be read; the risk-free rate is the long-run fallback.")
+    if aset is not None:
+        crp = aset.get("country_risk_premium")
+        if crp is not None and any(f.code == "crp_exposure" for f in crp.flags):
+            R("crp_exposure", "The whole home-country premium is applied because no revenue split was found; an "
+                              "exporter's premium weighted by where it sells is lower.")
+        rf = aset.get("risk_free")
+        if rf is not None and any(f.code == "rate_inflation_gap" for f in rf.flags):
+            R("inflation_basis", "The discount rate carries today's inflation while terminal growth uses long-run "
+                                 "inflation, so the terminal value is discounted at today's rate in perpetuity.")
+    if ex.get("stale_months") and ex["stale_months"] > 9:
+        R("valuation_date", f"The latest statements are {ex['stale_months']} months old and the value is not rolled "
+                            "forward to today.")
+    s = ex.get("review_score")
+    if isinstance(s, (int, float)) and s < REVIEW_PASS:
+        B("review", f"The reference reviewer scored the model {s:g}/10 (pass is {REVIEW_PASS}).")
+    return _out(block, review, m)
+
+
+def _out(block, review, m) -> dict:
+    score = max(0, 100 - 25 * len(block) - 8 * len(review))
+    return {"passed": not block, "score": score, "block": block, "review": review, "metrics": m}
+
+
+def summary(g: dict) -> str:
+    if g["passed"] and not g["review"]:
+        return "Release gate: passed."
+    parts = [x["message"] for x in g["block"]] + [x["message"] for x in g["review"]]
+    head = "Not ready to send" if not g["passed"] else "Ready, with points to check"
+    return f"{head} (gate score {g['score']}/100): " + " ".join(parts[:4])
