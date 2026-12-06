@@ -5,7 +5,7 @@
 ## Rules
 
 - One extract per pull request, in the order below. No feature or fix in the same pull request.
-- Start only on a main that has PR 55 (it adds about 220 lines to core.py and a new `agent/stuck.py`) and the client-ready integration merged. Rebase on main before each merge.
+- PR 55 merged on 6 Dec 2026 (it added about 220 lines to core.py and a new `agent/stuck.py`). Start once the client-ready integration is merged too. Rebase on main before each merge.
 - Behaviour stays the same: the full suite passes before and after, and no test file changes except new import-path checks.
 - `core.Agent` stays the class everyone imports. Methods move into mixin classes in new modules, and `Agent` inherits them: `class Agent(GuardsMixin, ExecMixin, ..., )`. Callers, `isinstance` checks and `monkeypatch.setattr(core.Agent, "_chat", ...)` (24 tests), `_post` (15) and `_guarded_tool` (3) keep working, because a class attribute set on `Agent` wins over a mixin's.
 - Top-level helpers that move are re-exported from core (`from .agent_guards import _x  # noqa: F401`), so `core._x` still resolves.
