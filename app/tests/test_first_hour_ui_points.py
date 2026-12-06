@@ -156,12 +156,15 @@ def test_the_terminal_does_not_make_a_project_the_user_never_chose(app):
     assert got["chats"] and all(r.get("terminal") for r in got["chats"]), got["chats"]   # the terminal's chat, marked
 
 
-def test_the_first_app_start_still_offers_onboarding(app):
+def test_the_first_app_start_after_the_terminal_goes_straight_home(app):
+    # Polish 2026-12: onboarding is the key step only (no folder step), so a key saved from the terminal needs none.
     with sync_api.sync_playwright() as pw:
         pg = _page(app, pw, onboarded=False)
         try:
             pg.wait_for_function("() => S.settings.ready && S.threads.length >= 1")   # a key and a chat, from the terminal
-            pg.wait_for_selector("#onb", state="visible", timeout=15000)              # the folder and permission step
+            pg.wait_for_selector("#input", state="visible", timeout=15000)
+            pg.wait_for_timeout(800)
+            assert not pg.locator("#onb").count()
             assert pg.errors == [], pg.errors
         finally:
             pg.browser_.close()

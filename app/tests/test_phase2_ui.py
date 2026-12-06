@@ -64,7 +64,7 @@ def test_no_library_hint_on_the_home_page_once_and_dismissible(page):  # noqa: F
         status=200, content_type="application/json",
         body='{"library": {"exists": false, "slides": 0, "templates": 0, "files": 0}, "job": {"state": "idle"}}'))
     got = page.evaluate("""async () => {
-        localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint');
+        localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint'); store('firstrun_done', true);
         S.libEmpty = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; S.threads = [{id: 'c1', title: 'First chat'}]; renderHero();
         await new Promise(r => setTimeout(r, 500));
         const card = document.querySelector('.setupcard[data-card="slidelib"]');
@@ -102,7 +102,7 @@ def test_with_the_built_in_library_the_hint_invites_own_templates_not_a_first_li
         body='{"library": {"exists": false, "slides": 0, "templates": 0, "files": 0, "builtin": {"slides": 489, '
              '"templates": 62, "icons": 299, "charts": 69}}, "job": {"state": "idle"}, "sources": []}'))
     got = page.evaluate("""async () => {
-        localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint');
+        localStorage.removeItem('mp_cards_off'); localStorage.removeItem('mp_slidelib_hint'); store('firstrun_done', true);
         S.libEmpty = undefined; S.libBuiltin = undefined; S.mode = 'chat'; S.cur = null; S.view = 'chat'; S.threads = [{id: 'c1', title: 'First chat'}]; renderHero();
         await new Promise(r => setTimeout(r, 500));
         const card = document.querySelector('.setupcard[data-card="slidelib"]');
