@@ -7,7 +7,7 @@ import pytest
 
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import firstrun_api as FR
-from meshpool_harness.ui import hub, settings_v2 as SV2, workbench as W
+from meshpool_harness.ui import hub, account_api as SV2, workbench as W
 
 
 @pytest.fixture

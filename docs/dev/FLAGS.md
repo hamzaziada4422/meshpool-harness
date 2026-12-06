@@ -172,7 +172,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_GOAL_RUBRIC_STEPS` |  | `agent/grader.py` | Steps the agent that writes a goal's rubric may take (default 4, 1 to 20). |
 | `MH_GOAL_TURNS` |  | `agent/goal.py` | Most turns one goal may take (default 30). |
 | `MH_GOAL_USD` |  | `agent/goal.py` | Money in USD for a whole goal. Default MH_BUDGET_USD. 0 means no money limit. |
-| `MH_GRADER` | `1` | `agent/grader.py`, `ui/settings_v2.py` | 0 turns off the independent check of big tasks before meshpool says they are done. |
+| `MH_GRADER` | `1` | `agent/grader.py`, `ui/account_api.py` | 0 turns off the independent check of big tasks before meshpool says they are done. |
 | `MH_GRADER_ANY_GREEN` |  | `agent/core.py` | A/B: a check that passed at any point after the last edit |
 | `MH_GRADER_LIGHT` | `1` | `agent/grader.py` | 0: the independent check runs its tool loop instead of one call on the gathered evidence. |
 | `MH_GRADER_LOCAL` | `1` | `agent/core.py` | 0: the independent check runs even when the deck, workbook or document check already passed. |
@@ -200,7 +200,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_IMAGE_MAX_BYTES` | `1500000` | `agent/core.py`, `core/compat.py` | Images larger than this many bytes of base64 are downscaled before they are sent (default 1500000). |
 | `MH_IMAGE_MAX_SIDE` |  | `core/compat.py` | Images with a side longer than this many pixels are downscaled before they are sent (default 2048). |
 | `MH_INSIGHTS` | `1` | `insights.py`, `teach.py` | 0 turns off every suggestion detector and card. |
-| `MH_INTERNET` |  | `offline.py`, `ui/settings_v2.py` | 0: meshpool never searches the web, opens web pages or uses online apps. The model still runs. |
+| `MH_INTERNET` |  | `offline.py`, `ui/account_api.py` | 0: meshpool never searches the web, opens web pages or uses online apps. The model still runs. |
 | `MH_JOB_DEADLINE` |  | `agent/office_jobs.py` | Set by meshpool for child processes: the time an engine job's process group is ended. |
 | `MH_JOB_PARENT` |  | `agent/office_jobs.py` | Set by meshpool for child processes: the process id that started an engine job. The job ends when it is gone. |
 | `MH_KEEPWARM_MAX` | `20` | `core/loop.py` | Most keep-warm requests sent while one tool runs (default 20). See MH_KEEPWARM_S. |
@@ -336,7 +336,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SCAN_LOCAL` | `1` | `scanread.py` | 0 turns off local text recognition of scanned pages. |
 | `MH_SCAN_MODEL` |  | `visionread.py` | Model that reads scanned pages. Default: MH_MODEL. |
 | `MH_SCAN_RULE` | `0` | `agent/core.py` | MH_SCAN_RULE=1: no whole-file-system scans, no sandbox copies |
-| `MH_SCAN_VISION` |  | `ui/settings_v2.py`, `visionread.py` | 0: scanned pages are not sent to the model to be read. On by default. |
+| `MH_SCAN_VISION` |  | `ui/account_api.py`, `visionread.py` | 0: scanned pages are not sent to the model to be read. On by default. |
 | `MH_SCOPE_CHECK` |  | `agent/core.py`, `core/finishing.py`, `core/loop.py` | 1: at the first finish, a change past a minimal fix (over one source file or 30 lines) gets its diff sizes shown and trimmed. |
 | `MH_SCRATCH_NOTE` | `1` | `agent/core.py` | 0 turns off the note when the agent rewrites the same scratch file 3 times with no project change. |
 | `MH_SCRATCH_RM` | `1` | `agent/core.py` | 0: every recursive delete counts as destructive, even one that only clears scratch files or caches. |
@@ -350,7 +350,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SHARED_SLOTS` | `1` | `core/gateway.py` | 1 (default) shares model request slots across meshpool processes. Anything else keeps them per process. |
 | `MH_SHOTS_DIR` |  | `agent/browser_mcp_server.py` | Base folder for browser screenshots. Default: a folder in the system temp folder. |
 | `MH_SHOW_THINKING` | `1` | `agent/core.py` | 0: the model's reasoning text is not shown live while it thinks. |
-| `MH_SIZE_NOTICE_GB` |  | `ui/settings_v2.py` | ---------- a large data folder: one prompt to set how long chats are kept (audit 0.0.23, retention) -------------------- The default keeps everything, so... |
+| `MH_SIZE_NOTICE_GB` |  | `ui/account_api.py` | ---------- a large data folder: one prompt to set how long chats are kept (audit 0.0.23, retention) -------------------- The default keeps everything, so... |
 | `MH_SKILLS` | empty | `skills.py` | Above this many enabled skills the system prompt lists names only and the agent searches descriptions with find_skill. With ~100 skills the full list was... |
 | `MH_SLIDE_GUARD` | `1` | `agent/core.py`, `harnesses/acp.py` | 0: commands that draw a requested slide as a picture, or patch deck shapes by hand, are no longer refused. |
 | `MH_SLOTS_DIR` |  | `core/gateway.py` | Folder for the lock files meshpool processes share for model request slots and down markers. |

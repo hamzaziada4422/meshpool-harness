@@ -13,7 +13,7 @@ from pathlib import Path
 from meshpool_harness import assistant as AS
 from meshpool_harness import config as C
 from meshpool_harness.ui import agent_api as A
-from meshpool_harness.ui import settings_v2 as SV
+from meshpool_harness.ui import account_api as SV
 from meshpool_harness.ui import workbench as W
 
 # What counts as an artifact: files a person opens, not source code. Label, tint (the page colours the tile).

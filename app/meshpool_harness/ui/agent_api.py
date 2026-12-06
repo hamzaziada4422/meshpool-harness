@@ -3960,7 +3960,7 @@ def _create(body: dict, made: list) -> dict:
         plan = plan.strip().lower() in ("1", "true", "yes", "on")
     if plan is None:                                # no say in the request: Settings, "Plan first", decides
         try:
-            from meshpool_harness.ui import settings_v2 as SV2
+            from meshpool_harness.ui import account_api as SV2
             plan = SV2.profile()["plan_first"]
         except Exception:  # noqa: BLE001
             plan = False
@@ -5092,7 +5092,7 @@ def scheduler_loop():
             except Exception:  # noqa: BLE001
                 pass
             try:                                       # the Undo history limit, when the user set one (P2)
-                from meshpool_harness.ui import settings_v2 as _SV
+                from meshpool_harness.ui import account_api as _SV
                 _SV.prune_checkpoints()
             except Exception:  # noqa: BLE001
                 pass

@@ -3,7 +3,9 @@
 const MP = window.MP || {token: "", desktop: false};
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// The one escaping helper for text put into HTML: every page and module uses it (window.meshEsc for the modules).
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+window.meshEsc = esc;
 const fmt = n => Number(n || 0).toLocaleString("en-US");
 const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 const MOD = isMac ? "⌘" : "Ctrl+";
@@ -1811,7 +1813,7 @@ function linkBare(html) {
     return `<a href="${url}" target="_blank" rel="noopener">${url}</a>${m[2]}`;
   })).join("");
 }
-// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat010.js). A lone surrogate (half of an emoji cut by the model,
+// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat.js). A lone surrogate (half of an emoji cut by the model,
 // or typed in maths) is not valid UTF-16: encodeURIComponent threw URIError on it and the live reply stopped drawing.
 // It becomes U+FFFD instead.
 function b64utf8(t) {
@@ -2192,7 +2194,7 @@ function applyEvRaw(ev) {
       break; }
     case "context": if (cur.view) cur.view.context = {used: ev.used, size: ev.size}; break;
     case "job_stage": cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
-    case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat010.js)
+    case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat.js)
     case "goal": { if (cur.view && !cur.stage) { cur.view.goal_state = ev.state; window.renderGoal010?.(cur); } break; }   // live: the goal card (goal.js)
     case "goal_check": { closeGroup(); window.goalCheckLine010?.(ev, add); break; }   // one line per goal check; the card has the detail
     case "goal_rubric": break;                           // the card shows the rubric for edits
@@ -3490,7 +3492,7 @@ function openGithubPicker(opts = {}) {
 }
 
 /* ================================== settings ================================== */
-/* The settings window (openSettings, the seven pages and their tabs) is in settings2.js. */
+/* The settings window (openSettings, the seven pages and their tabs) is in settings.js. */
 // Developer details (qa1-009, -010): engineering wording and set-up (agent engines, model addresses, tool commands) stay
 // behind one switch that is off for everyone until they turn it on.
 const devOn = () => { try { return localStorage.getItem("mp_dev") === "1"; } catch (e) { return false; } };

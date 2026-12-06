@@ -116,7 +116,7 @@ def test_settings_api_carries_the_fields(monkeypatch, tmp_path):
     from meshpool_harness import config as C
     keys = {f[0] for f in C.FIELDS}
     assert {"MH_BROWSER_USE", "MH_BROWSER_CDP_URL"} <= keys
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     d = SV.browser_use()
     assert d["mode"] == "meshpool" and [m["id"] for m in d["modes"]] == ["meshpool", "installed", "attach"]
     assert "everyday profile" in " ".join(m["desc"] for m in d["modes"])        # the limit is stated in the setting
@@ -127,7 +127,7 @@ def test_settings_api_carries_the_fields(monkeypatch, tmp_path):
 def test_set_browser_use_validates_and_writes(monkeypatch, tmp_path):
     (tmp_path / "settings-home").mkdir()
     from meshpool_harness import config as C
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     out = SV.set_browser_use("attach", "http://127.0.0.1:9444")
     assert out["mode"] == "attach" and out["cdp_url"] == "http://127.0.0.1:9444"
     assert os.environ["MH_BROWSER_USE"] == "attach"

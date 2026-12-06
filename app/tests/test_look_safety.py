@@ -496,7 +496,7 @@ def test_deleting_chats_deletes_their_look_pictures(tmp_path, monkeypatch):
     A.thread_action("one", {"action": "delete"})
     A._purge("one", force=True)                                       # Delete
     assert not (look / "one").exists()
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     chat("two")
     chat("three")
     SV.clear_chats()                                                  # Clear all chats

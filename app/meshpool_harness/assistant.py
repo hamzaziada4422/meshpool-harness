@@ -577,7 +577,7 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
             parts.append(CHAT_MODE_OFFICE)
     sections.append({"title": "meshpool's own rules", "text": "\n".join(parts), "ids": []})
     try:                                       # who the user is and the language to answer in (Settings, General)
-        from meshpool_harness.ui import settings_v2 as SV
+        from meshpool_harness.ui import account_api as SV
         note = SV.profile_note()
         if note:
             parts.append(note)

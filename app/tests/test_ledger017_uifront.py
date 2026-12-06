@@ -1,4 +1,4 @@
-"""Ledger 0.0.17 gap rows for the UI front end (pages.js, app.js, chat010.js, shell.js, home010.js, composer.js,
+"""Ledger 0.0.17 gap rows for the UI front end (pages.js, app.js, chat.js, shell.js, home.js, composer.js,
 company.js, memory.js, app.css): each test runs the audit's trigger in a real Chromium page against the real app
 server (python -m meshpool_harness ui), with page.route standing in for GitHub and other outside answers. No network,
 no model. Skipped when no Chromium can start here (outside CI)."""

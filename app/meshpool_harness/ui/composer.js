@@ -331,7 +331,7 @@ function renderHero() {
   const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.spark || ICON.bolt}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="Dismiss">${ICON.x}</button></div>` : "";
   const f = S.draft.project;
   if (S.mode === "code") {
-    const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat010.js)
+    const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat.js)
     col.innerHTML = `<div class="hero code"><div class="chome"><img class="mlogo-mark" src="/brand/mark.png" alt="" width="40" height="40">
       ${w.length ? `<div class="waitcard" role="list">${w.map(t => `<button class="wrow" role="listitem" data-open="${esc(t.id)}"><span class="wl">Waiting</span><span class="wt">${esc(t.title)}</span></button>`).join("")}</div>` : `<h1>Start a coding session</h1><p class="sub">${f ? `Working in <b>${esc(projName(f))}</b>.` : "Working in the meshpool folder. Choose another folder or a repository below."}</p>`}</div>
     </div>`;

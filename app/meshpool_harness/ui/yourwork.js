@@ -4,7 +4,7 @@
    They use the shell's helpers when present (api, esc, MP.token) and its CSS variables, so light and dark just work. */
 "use strict";
 (function () {
-  const esc = s => (typeof window.esc === "function" ? window.esc(s) : String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
+  const esc = s => window.meshEsc(s);      // the one escaping helper (app.js)
   const get = path => (typeof window.api === "function" ? window.api(path) : fetch(path, {headers: {"X-Meshpool-Token": (window.MP || {}).token || ""}}).then(r => r.json()));
   const post = (path, body) => (typeof window.post === "function" ? window.post(path, body) : fetch(path, {method: "POST", headers: {"X-Meshpool-Token": (window.MP || {}).token || "", "Content-Type": "application/json"}, body: JSON.stringify(body || {})}).then(r => r.json()));
   const num = n => Number(n || 0).toLocaleString("en");

@@ -184,7 +184,7 @@ def test_5_permission_mode_help_shows_both_names():
 # --------------------------------------------------------------------------------------------------- 6: Show tips
 def test_6_show_tips_is_a_setting_on_by_default_and_the_terminal_follows_it(monkeypatch, tmp_path):
     from meshpool_harness import config as C
-    from meshpool_harness.ui import settings_v2 as SV2
+    from meshpool_harness.ui import account_api as SV2
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from testkit import cli_v2_shots as S
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))

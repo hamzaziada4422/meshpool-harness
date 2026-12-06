@@ -369,5 +369,5 @@ def test_s2_settings_say_the_shell_key_is_used(home, monkeypatch):
     C.SHELL.pop("MESHPOOL_API_KEY", None)                         # no key in the shell: the saved one, no note
     cur = PS.current()
     assert cur["key_env"] == "" and cur["key_overrides_saved"] is False
-    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    js = (UI / "settings.js").read_text(encoding="utf-8")
     assert "Using the key from your shell environment (${esc(cur.key_env)})." in js

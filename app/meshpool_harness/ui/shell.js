@@ -1,6 +1,6 @@
 /* The app shell: sidebar (Chat and Code modes), top bar, search dialog, account menu, keyboard shortcuts.
    Loaded before app.js (which boots the app after every script is in); everything here runs from functions, never at
-   load. The chat engine, the panels and Settings pages live in app.js, projects.js and settings2.js. */
+   load. The chat engine, the panels and Settings pages live in app.js, projects.js and settings.js. */
 "use strict";
 
 /* ---------- what the shell knows about the account (name, plan, counts for the dots) ---------- */

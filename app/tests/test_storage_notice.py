@@ -6,7 +6,7 @@ import time
 import pytest
 
 from meshpool_harness import config as C
-from meshpool_harness.ui import settings_v2 as SV
+from meshpool_harness.ui import account_api as SV
 
 
 @pytest.fixture

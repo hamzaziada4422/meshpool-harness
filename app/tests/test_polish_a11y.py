@@ -10,7 +10,7 @@ UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 
 def test_the_settings_sections_mark_the_open_one_with_aria_current():
     # aria-selected belongs to tabs and options; these are plain buttons in a nav (axe aria-allowed-attr)
-    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    js = (UI / "settings.js").read_text(encoding="utf-8")
     nav = [ln for ln in js.splitlines() if ("<button data-g=" in ln or '".mnav [data-g]")' in ln) and "aria-" in ln]
     assert len(nav) == 2 and all("aria-selected" not in ln and "aria-current" in ln for ln in nav), nav
     css = (UI / "app.css").read_text(encoding="utf-8") + (UI / "shell.css").read_text(encoding="utf-8")

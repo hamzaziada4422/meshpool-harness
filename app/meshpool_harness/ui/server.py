@@ -199,7 +199,7 @@ def prewarm() -> None:
 
 def _measure_size() -> None:
     """The data folder's size, for the one-time prompt when it passes about 2 GB (at most once a day)."""
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     SV.measure_size()
 
 
@@ -225,7 +225,7 @@ def get_settings() -> dict:
 
 def _storage_notice():
     try:
-        from meshpool_harness.ui import settings_v2 as SV
+        from meshpool_harness.ui import account_api as SV
         return SV.size_notice()
     except Exception:  # noqa: BLE001 - a notice must never break the settings
         return None
@@ -779,7 +779,7 @@ class Handler(BaseHTTPRequestHandler):
             if keyed:
                 extra["Set-Cookie"] = f"mp_s={SESSION}; HttpOnly; SameSite=Strict; Path=/"
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra)
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings2\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat010\.js|goal\.js|home010\.js|worktree\.js)", u.path)
+        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -984,7 +984,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"projects": W.projects(), "default": str(_default_project())})
             if u.path in ("/api/profile", "/api/capabilities", "/api/spend", "/api/data", "/api/browser-use",
                           "/api/computer-status", "/api/spend/today"):
-                from meshpool_harness.ui import settings_v2 as SV
+                from meshpool_harness.ui import account_api as SV
                 if u.path == "/api/spend/today":
                     return self._send(200, SV.today_spend())
                 if u.path == "/api/browser-use":
@@ -1480,7 +1480,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/models/default":
                 return self._send(200, W.set_default_model(self._json().get("id", "")))
             if u.path in ("/api/profile", "/api/capabilities", "/api/data", "/api/notify", "/api/browser-use"):
-                from meshpool_harness.ui import settings_v2 as SV
+                from meshpool_harness.ui import account_api as SV
                 b = self._json()
                 if u.path == "/api/browser-use":
                     return self._send(200, SV.set_browser_use(b.get("mode", "meshpool"), b.get("cdp_url"), b.get("app"), b.get("show_window")))

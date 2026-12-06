@@ -157,9 +157,9 @@ def _call_models(tmp_path, base):
 
 
 def _call_spend(tmp_path, base):
-    from meshpool_harness.ui import settings_v2
-    settings_v2._SPEND.update(t=0.0, v=None)
-    return json.dumps(settings_v2.key_spend(force=True))
+    from meshpool_harness.ui import account_api
+    account_api._SPEND.update(t=0.0, v=None)
+    return json.dumps(account_api.key_spend(force=True))
 
 
 SITES = {"chat": (_call_chat, None, True), "agent_stream": (_call_agent(True), None, True),
