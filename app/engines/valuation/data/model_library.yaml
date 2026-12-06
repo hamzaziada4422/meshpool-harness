@@ -1,0 +1,147 @@
+# The model library: which valuation model fits which business, and the best free worked example of each.
+# From the owner's "Financial services spreading and valuation playbook for Egypt" (app/docs/dcf/PLAYBOOK_EGYPT.md),
+# December 2026. The benchmark workbooks are public files from their authors; meshpool downloads one only when a
+# valuation of that type is reviewed, keeps it on the user's computer (valuation_refs/benchmarks) and never ships it.
+# keywords: matched against the company's industry (lower case, substring); the first type that matches wins, so the
+# specific types come before the general ones.
+
+patterns:   # mined cell by cell from the benchmark workbooks: the specification for any model meshpool builds
+  - One assumptions block at the top, with a units column ($ M, %, x, years); outputs on the same screen as inputs.
+  - Drive revenue from operating units, not a growth rate (square feet x sales per square foot; rooms x occupancy x ADR; patients x diagnosed x share x price; each loan segment x its yield).
+  - Show the full enterprise value to equity bridge (cash, equity investments, NOLs, debt and leases, preferred, non-controlling interests, unfunded pensions; asset retirement obligations and derivatives where they exist).
+  - Run both terminal methods and cross-imply them; show the terminal value's share of enterprise value (67.4% for Walmart).
+  - Build WACC from comps; unlever peer betas, relever at current and target structure.
+  - Value the same company two ways in one file and check they agree (Shawbrook DDM 2.38 against residual income 2.43).
+  - Let constraints set payouts, not a fixed ratio (bank dividends only from capital above CET1 plus buffers).
+  - Drop the terminal value when the asset has a finite life (reserves, single drugs, concessions).
+  - Sensitise the inputs that drive this type, with value per share as the output.
+  - Scenario switch (base, upside, downside) and a circularity toggle.
+  - Separate inputs, timing, calculations, outputs and checks (FAST).
+  - Encode consistency rules so bad inputs cannot pass (reinvestment tied to growth through sales to capital; terminal ROIC toward WACC; tax toward the marginal rate).
+  - Checks everywhere (balance check, cumulative checks, DSCR equal to its target when sculpted).
+
+types:
+  bank:
+    name: Bank (dividend discount and residual income)
+    keywords: [bank, "financial svcs", microfinance, "consumer finance"]
+    builds: true
+    cash_flow: dividends allowed by capital rules
+    rate: cost of equity, often stepping down over phases
+    terminal: P/TBV on terminal ROTCE, or Gordon growth
+    drivers: loan and deposit book by segment, net interest margin, provisions, risk-weighted assets, CET1 target and buffers
+    sensitivities: [cost of equity, terminal P/TBV, terminal ROTCE]
+    benchmarks:
+      - {title: "Shawbrook valuation (BIWS)", url: "https://samples-breakingintowallstreet-com.s3.amazonaws.com/Banks-03-SHAW-Valuation.xlsx"}
+  insurance:
+    name: Insurance (excess return, dividend discount)
+    keywords: [insurance, insurer, reinsurance, takaful]
+    builds: true
+    cash_flow: dividends, or excess returns on equity
+    rate: cost of equity
+    terminal: book value plus the present value of excess returns
+    drivers: premiums written and earned, loss ratios, reserves, risk-based capital (EAS 50 in Egypt)
+    sensitivities: [cost of equity, ROE, payout]
+    benchmarks:
+      - {title: "Excess return model (Damodaran eqexret)", url: "https://pages.stern.nyu.edu/~adamodar/pc/eqexret.xls"}
+      - {title: "Dividend discount Ginzu (Damodaran divginzu)", url: "https://pages.stern.nyu.edu/~adamodar/pc/divginzu.xls"}
+  reit:
+    name: REIT and income property
+    keywords: [r.e.i.t, reit, "real estate (operations", hotel]
+    builds: true
+    cash_flow: unlevered FCF or AFFO, with NAV as the cross-check
+    rate: WACC for the DCF, cap rate for the NAV
+    terminal: exit multiple on EBITDA or FFO; the NAV uses none
+    drivers: same-store NOI, rooms x occupancy x ADR, acquisitions, developments, dispositions
+    sensitivities: [cap rate, WACC, exit multiple]
+    benchmarks:
+      - {title: "Park Hotels REIT valuation (BIWS)", url: "https://youtube-breakingintowallstreet-com.s3.amazonaws.com/REIT-Valuation-Example.xlsx"}
+  upstream_oil_gas:
+    name: Upstream oil and gas (NAV)
+    keywords: ["oil/gas (production", "oil/gas (integrated", exploration, upstream]
+    builds: true
+    cash_flow: after-tax cash flows from proved developed and undeveloped reserves
+    rate: WACC (often a 10% convention)
+    terminal: none, reserves run off
+    drivers: production decline, price deck, differentials, lease operating expense, hedges
+    sensitivities: [oil and gas price deck, discount rate, decline rate]
+    benchmarks:
+      - {title: "Range Resources simplified NAV (M&I)", url: "https://youtube-breakingintowallstreet-com.s3.dualstack.us-east-1.amazonaws.com/Oil-Gas/Oil-Gas-Modeling-101/Simplified-NAV-Model.xlsx"}
+  midstream:
+    name: Dividend discount, corporate (midstream)
+    keywords: ["oil/gas distribution", pipeline, midstream]
+    builds: true
+    cash_flow: dividends or distributable cash flow
+    rate: cost of equity
+    terminal: Gordon growth or yield multiple
+    drivers: payout policy; debt and cash rolled forward so payouts are funded
+    sensitivities: [cost of equity, payout growth]
+    benchmarks:
+      - {title: "DT Midstream DDM (M&I)", url: "https://youtube-breakingintowallstreet-com.s3.us-east-1.amazonaws.com/107-30-Dividend-Discount-Model-DT-Midstream.xlsx"}
+  mining:
+    name: Mining (NAV)
+    keywords: ["metals & mining", "precious metals", mining, gold, phosphate]
+    builds: true
+    cash_flow: after-tax mine cash flows to closure
+    rate: real or nominal WACC by asset
+    terminal: none, life of mine
+    drivers: mine plan, grade, recovery, payables, all-in sustaining cost
+    sensitivities: [metal price, grade, discount rate]
+    benchmarks:
+      - {title: "Natural resource option model (Damodaran natres)", url: "https://pages.stern.nyu.edu/~adamodar/pc/natres.xls"}
+  biotech:
+    name: Biotech (risk-adjusted NPV)
+    keywords: ["drugs (biotechnology", biotech]
+    builds: true
+    cash_flow: probability-weighted unlevered FCF per drug
+    rate: WACC, or a rate that falls as trial phases succeed
+    terminal: none for single drugs; standard for platforms
+    drivers: patients x diagnosed rate x market share x price; phase success odds; patent cliff
+    sensitivities: [success probability, generic entry year, peak share]
+    benchmarks:
+      - {title: "Antios Therapeutics valuation (BIWS)", url: "https://youtube-breakingintowallstreet-com.s3.dualstack.us-east-1.amazonaws.com/Biotech/BIO-01-Biotech-Valuation/BIO-01-Antios-Therapeutics-Valuation.xlsx"}
+  project_finance:
+    name: Project finance and renewables
+    keywords: ["green & renewable", renewable, solar, wind, concession]
+    builds: true
+    cash_flow: CFADS to lenders; equity distributions after debt service
+    rate: debt rate for sizing; equity IRR target
+    terminal: none, concession or asset life
+    drivers: construction drawdown, availability, sculpted debt, DSCR and LLCR
+    sensitivities: [availability, tariff, DSCR target]
+    benchmarks:
+      - {title: "F1F9 renewables example", url: "https://www.f1f9.com/wp-content/uploads/2026/02/F1F9-Example-Renewables-Model-01a.xlsm"}
+      - {title: "LLCR debt sculpting (BIWS)", url: "https://youtube-breakingintowallstreet-com.s3.us-east-1.amazonaws.com/PF/PF-02/PF-02-LLCR-Debt-Sizing.xlsx"}
+  utility:
+    name: Regulated utility
+    keywords: ["utility (", utility, "power"]
+    builds: true
+    cash_flow: unlevered FCF from allowed returns
+    rate: WACC near the allowed return
+    terminal: multiple of rate base
+    drivers: rate base roll-forward x allowed ROE and equity ratio
+    sensitivities: [allowed return, rate base growth]
+    benchmarks:
+      - {title: "Regulated utility model (L3VLUP, browser preview only)", url: "https://www.l3vlup.com/models/regulated-utility-model", preview_only: true}
+  high_growth:
+    name: Young, loss-making, high growth
+    keywords: []          # chosen by the router for loss-making companies, not by industry
+    builds: true
+    cash_flow: unlevered FCF on a revenue-led path to a target margin
+    rate: WACC, with a failure probability
+    terminal: only once the business reaches steady state
+    drivers: revenue growth path, target margin, sales to capital, probability of failure
+    sensitivities: [target margin, years to target, failure probability]
+    benchmarks:
+      - {title: "High growth model (Damodaran higrowth)", url: "https://pages.stern.nyu.edu/~adamodar/pc/higrowth.xls"}
+  corporate:
+    name: Corporate unlevered DCF (FCFF)
+    keywords: []          # the default
+    builds: true
+    cash_flow: unlevered FCF (NOPAT plus D&A, minus capex, minus change in working capital)
+    rate: WACC
+    terminal: Gordon growth and exit multiple, each implying the other
+    drivers: unit economics (stores, users, volume x price)
+    sensitivities: [WACC x terminal growth, WACC x exit multiple]
+    benchmarks:
+      - {title: "Walmart DCF model (M&I)", url: "https://youtube-breakingintowallstreet-com.s3.amazonaws.com/107-25-Walmart-DCF-Model.xlsx"}
+      - {title: "fcffsimpleginzu (Damodaran)", url: "https://pages.stern.nyu.edu/~adamodar/pc/fcffsimpleginzu.xlsx"}

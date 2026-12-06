@@ -141,6 +141,9 @@ _L = r"(المطلوبات|الخصوم|الالتزامات)"
 _Q = r"(حقوق (الملكيه|المساهمين|الشركاء|الملاك))"
 _T = r"(اجمالي|مجموع|الاجمالي|المجموع)"
 ROLES: list[tuple[str, str]] = [
+    ("disposal_gains", r"(^capital gains?|gains? on (the )?(sale|disposal)|profit on (sale|disposal)|ارباح (بيع|رأسمالية|راسماليه)|"
+                       r"أرباح رأسمالية)"),
+    ("other_income", r"(^other (operating )?(income|revenues?|gains?)$|^ايرادات اخري|^ايرادات اخرى|^دخل اخر)"),
     ("total_liab_equity", r"(total (liabilities and (share ?holders'? |owners'? )?equity|equity and liabilities)|" + _T + " " + _L + r" و" + _Q
                           + "|" + _T + " " + _Q + r" و" + _L + ")"),
     ("total_current_assets", r"(total current assets|" + _T + " " + _A + r" (المتداوله|المتداوله)|" + _A + r" المتداوله " + _T + ")"),
@@ -164,6 +167,7 @@ ROLES: list[tuple[str, str]] = [
     ("capex", r"((purchase|acquisition|additions?)( of| to)? (property|plant|fixed assets|equipment|pp&e|tangible)|capital expenditure|"
              r"(شراء|اقتناء|اضافات|اضافه|المدفوع لشراء|المدفوع لاقتناء)( الى| علي| الي)? ?(ممتلكات|عقارات|اصول ثابته|الاصول الثابته|موجودات ثابته|معدات|الممتلكات)|"
              r"مصروفات رأسماليه|نفقات رأسماليه|مصروفات راسماليه|نفقات راسماليه)"),
+    ("rou_da", r"(depreciation (of|on) right.of.use|right.of.use (assets? )?depreciation|اهلاك (حق|اصول حق) (الانتفاع|استخدام))"),
     ("da", r"(depreciation|amorti[sz]ation|الاستهلاك|استهلاك|الاطفاء|اطفاء|اهلاك|الاهلاك)"),
     ("revenue", r"(^revenues?$|^net revenues?|^sales$|^net sales|^turnover|revenue from contracts|^total revenues?|^الايرادات$|^ايرادات|"
                 r"^المبيعات$|^مبيعات|^صافي المبيعات|^صافي الايرادات|^اجمالي الايرادات|^ايرادات التشغيل|^الايرادات من العقود)"),
@@ -175,6 +179,12 @@ ROLES: list[tuple[str, str]] = [
     ("operating_income", r"(^operating (profit|income)|^profit from operations|^income from operations|الربح التشغيلي|ربح التشغيل|الدخل التشغيلي|"
                          r"الدخل من العمليات|الربح من العمليات|ربح العمليات|الربح من الانشطه التشغيليه|نتيجه التشغيل)"),
     ("interest_paid", r"(interest paid|finance (costs?|charges?) paid|فوائد مدفوعه|اعباء تمويليه مدفوعه|تكاليف (التمويل|تمويل) المدفوعه|تكاليف تمويل مدفوعه)"),
+    ("fx_differences", r"(^(net )?foreign (exchange|currency) (differences?|gains?|loss(es)?|translation)|^exchange "
+                       r"(differences?|gains?|loss(es)?)|^فروق (تقييم )?(العمله|عمله|العملات|صرف)|^فروق ترجمه)"),
+    ("associates_income", r"(share of (profits?|results?|losses?) (of|from) (associates?|joint ventures?|investees)|"
+                          r"^نصيب (الشركه|المجموعه)? ?في (ارباح|نتائج) شركات (شقيقه|زميله))"),
+    ("finance_income", r"(^finance income|^interest income|^investment income|^income from (investments|deposits)|"
+                       r"^(ايرادات|إيرادات) (تمويل|التمويل|الفوائد|فوائد|استثمار)|^فوائد دائنه|^عوائد (استثمار|الودائع|ودائع))"),
     ("interest_expense", r"(finance (costs?|expenses?|charges?)|interest expense|تكاليف التمويل|تكلفه التمويل|مصروفات? (الفوائد|التمويل)|"
                          r"اعباء تمويليه|اعباء ماليه|اعباء التمويل|مصاريف تمويل|مصاريف الفوائد|تكاليف تمويل)"),
     ("pretax_income", r"((profit|income|loss|earnings) before (income )?(zakat|tax)|الربح قبل (الزكاه|الضريبه)|ربح السنه قبل|الدخل قبل|"
@@ -186,6 +196,13 @@ ROLES: list[tuple[str, str]] = [
                    r"^صافي (الربح|الدخل|ربح|دخل|خساره)|خساره السنه|صافي (ربح|خساره|دخل) (السنه|الفتره)|الدخل للسنه|^الربح للسنه|^ربح الفتره)"),
     ("eps", r"(earnings per share|\beps\b|ربحيه السهم|ربح السهم|(ربح|خساره) السهم|نصيب السهم|ربحيه السهم الاساسيه)"),
     ("shares", r"(weighted average (number of )?(ordinary )?shares|number of shares|عدد الاسهم|المتوسط المرجح لعدد الاسهم|المتوسط المرجح)"),
+    ("nci", r"(non.?controlling interests?|minority interests?|حقوق الاقليه|الحقوق غير المسيطره|حقوق غير المسيطره|"
+            r"الحصص غير المسيطره|حصص غير مسيطره)"),
+    ("associates", r"(investments? in (associates?|joint ventures?)|equity.?accounted investees|associates and joint ventures|"
+                   r"استثمارات في شركات (شقيقه|زميله)|استثمارات في مشروعات مشتركه)"),
+    ("fin_investments", r"(^(financial )?investments at fair value|financial assets at (fair value|amortized cost|amortised cost)|"
+                        r"^treasury bills|استثمارات (ماليه )?بالقيمه العادله|اصول ماليه بالقيمه العادله|اصول ماليه بالتكلفه المستهلكه|"
+                        r"^اذون الخزانه|^اذون خزانه)"),
     ("cash", r"(^cash( and (cash )?(equivalents|bank balances|balances with banks))|^cash and bank|^النقد|^نقد وما|^النقدييه|^نقد و|^الصندوق)"),
     ("receivables", r"(trade (and other )?receivables|accounts receivable|^receivables|ذمم مدينه|الذمم المدينه|مدينون تجاريون|مدينون|عملاء|حسابات مدينه|"
                     r"ذمم العملاء|اوراق قبض)"),

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from engines.sheets import market_check as MC, scanned as SN, qa  # noqa: E402
+from engines.valuation import gate as GT  # noqa: E402
 from meshpool_harness import visionread as VR  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -374,7 +375,7 @@ def test_the_workbook_always_has_the_market_tabs_and_asks_for_a_price_when_none_
 
 
 def test_the_sheet_agrees_with_python_and_the_standard_checks_still_pass(tmp_path):
-    res, wb = _build(tmp_path, market={"market_price": 5.0, "consensus_target": 7.5, "country": "Egypt",
+    res, wb = _build(tmp_path, market={"market_price": 4.0, "consensus_target": 10.0, "country": "Egypt",
                                        "industry": "Furn/Home Furnishings"}, assumptions=USD_INPUTS)
     s = res["market"]
     ch = wb["Checks"]
@@ -478,7 +479,8 @@ _ORWE_LINES = {"revenue": ("pl", "Net sales"), "cogs": ("pl", "Cost of sales"), 
                "inventory": ("bs", "Inventory"), "payables": ("bs", "Trades and notes payable"),
                "total_assets": ("bs", "Total assets"), "total_equity": ("bs", "Total equity"),
                "capex": ("cf", "Payments for purchase of fixed assets and projects in progress"),
-               "da": ("cf", "Fixed assets depreciation")}
+               "da": ("cf", "Fixed assets depreciation"),
+               "short_debt": ("bs", "Banks-Credit accounts"), "long_debt": ("bs", "Long term loans")}
 
 
 def _orwe():
@@ -516,11 +518,541 @@ def test_orwe_fy2025_with_a_market_price_passed_in(tmp_path):
 
 
 def test_an_egyptian_model_starts_from_egyptian_rates_inside_the_band(tmp_path):
-    res, wb = _build(tmp_path, market={"country": "Egypt"})
+    fin = copy.deepcopy(_report())
+    fin.currency = "EGP"                                   # an Egyptian company reporting in pounds
+    res, wb = _build(tmp_path, market={"country": "Egypt"}, fin=fin)
     band = next(c for c in res["market"]["critique"] if c["key"] == "wacc_band")
     assert band["status"] == "OK", band["line"]
     assert _named(wb, "risk_free") > 0.15 and _named(wb, "terminal_growth") <= 0.11
     gdp = next(c for c in res["market"]["critique"] if c["key"] == "g_vs_gdp")
     assert gdp["status"] == "OK"
-    given, wb2 = _build(tmp_path, market={"country": "Egypt"}, assumptions={"risk_free": 0.2})
+    given, wb2 = _build(tmp_path, market={"country": "Egypt"}, assumptions={"risk_free": 0.2}, fin=fin)
     assert _named(wb2, "risk_free") == pytest.approx(0.2)
+
+
+def test_build_dcf_carries_the_researched_assumptions(tmp_path):
+    """dcf_from_scanned's DCF goes through engines/valuation: the result carries the assumption set with a reason and
+    evidence for every key, the user's inputs pass through as USER, and the researched values are what the model uses."""
+    res = SN.build_dcf(_report(), tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Apparel"},
+                       assumptions={"terminal_growth": 0.06})
+    a = res["assumptions"]["assumptions"]
+    assert a["terminal_growth"]["status"] == "user" and a["terminal_growth"]["value"] == 0.06
+    assert all(v["reason"] for v in a.values())
+    assert all(v["evidence"] for v in a.values() if v["status"] in ("proposed", "flagged"))
+    beta = a["beta_unlevered"]
+    assert beta["status"] == "proposed" and beta["evidence"][0]["source"]["source_id"] == "damodaran_betas"
+    assert res["market"]["ctx"]["params"].bu == pytest.approx(beta["value"], abs=1e-6)
+    assert res["market"]["ctx"]["params"].bu != SN.INPUT_ASSUMPTIONS["beta_unlevered"]
+
+
+def test_missing_debt_and_shares_are_asked_and_estimated_not_refused(tmp_path):
+    fin = _orwe()
+    for k in ("short_debt", "long_debt"):
+        fin.cells.pop(k)
+    res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "industry": "Furn/Home Furnishings"})
+    keys = {q["key"] for q in res["questions"]}
+    assert {"debt_m", "shares_outstanding_m"} <= keys
+    for q in res["questions"]:
+        assert "?" in q["ask"] and q["used"]
+    assert res["path"] and _named(wb, "dcf_per_share") is not None    # the model is built, not refused
+    g = res["gate"]
+    assert not any(b["code"] == "bridge" for b in g["block"])
+    assert sum(r["code"] == "question" for r in g["review"]) == len(res["questions"])
+
+
+def test_answers_replace_the_estimates_and_the_questions_go_away(tmp_path):
+    fin = _orwe()
+    for k in ("short_debt", "long_debt"):
+        fin.cells.pop(k)
+    res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "industry": "Furn/Home Furnishings", "answers": {
+        "debt_m": 6723.0, "shares_outstanding_m": 665.107268, "revenue_mix": {"Egypt": 0.36, "Europe": 0.64}}})
+    keys = {q["key"] for q in res["questions"]}
+    assert not keys & {"debt_m", "shares_outstanding_m", "revenue_mix"}
+    assert _named(wb, "total_debt") == pytest.approx(6723.0)
+    assert res["market"]["shares_known"]
+
+
+def test_the_terminal_value_is_discounted_at_the_long_run_rate_in_the_sheet_and_in_python(tmp_path):
+    two = dict(USD_INPUTS, risk_free=0.25, risk_free_terminal=0.15, terminal_growth=0.08)
+    res, wb = _build(tmp_path, market={"market_price": 4.0, "country": "Egypt"}, assumptions=two)
+    w, wt = _named(wb, "dcf_wacc"), _named(wb, "dcf_wacc_t")
+    dw = _named(wb, "debt_weight")             # interest saves the corporate rate where a profit share is added
+    tax = _named(wb, "tax_shield_rate") if "tax_shield_rate" in wb.defined_names else _named(wb, "tax_rate")
+    assert wt == pytest.approx(w - ((1 - dw) + dw * (1 - tax)) * 0.10, rel=1e-9)
+    assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    assert _named(wb, "mc_dcf") == pytest.approx(res["market"]["dcf_per_share"], rel=1e-9)
+    one, wb1 = _build(tmp_path, market={"market_price": 4.0, "country": "Egypt"},
+                      assumptions=dict(two, risk_free_terminal=0.25))
+    assert _named(wb1, "dcf_wacc_t") == pytest.approx(_named(wb1, "dcf_wacc"))
+    assert res["market"]["dcf_per_share"] > one["market"]["dcf_per_share"]   # a lower perpetuity rate, a higher value
+    status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status
+
+
+def test_the_value_is_rolled_forward_from_the_year_end_to_the_valuation_date(tmp_path):
+    fin = _report()
+    fye = f"{fin.years[-1]}-12-31"
+    at_end, wb0 = _build(tmp_path, market={"market_price": 4.0, "valuation_date": fye}, assumptions=USD_INPUTS)
+    later = f"{int(fin.years[-1]) + 1}-07-01"
+    rolled, wb1 = _build(tmp_path, market={"market_price": 4.0, "valuation_date": later}, assumptions=USD_INPUTS)
+    assert _named(wb0, "stub_years") == pytest.approx(0.0)
+    s = _named(wb1, "stub_years")
+    assert s == pytest.approx(182 / 365.25, abs=1e-9)
+    ke = _named(wb1, "dcf_ke")                 # valued at the year end, the equity rolled forward at the cost of equity
+    assert _named(wb1, "dcf_ev") == pytest.approx(_named(wb0, "dcf_ev"), rel=1e-9)
+    div = _named(wb1, "dividends_since_fye") if "dividends_since_fye" in wb1.defined_names else 0.0
+    assert _named(wb1, "dcf_equity_vd") == pytest.approx(_named(wb0, "dcf_equity") * (1 + ke) ** s - div, rel=1e-9)
+    assert _named(wb1, "mc_shadow_base") == pytest.approx(_named(wb1, "dcf_per_share"), rel=1e-9)
+    assert rolled["market"]["dcf_per_share"] == pytest.approx(_named(wb1, "dcf_per_share"), rel=1e-9)
+    status = [r[2].value for r in wb1["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status
+
+
+def test_bridge_items_not_read_are_asked_and_an_answer_is_deducted(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe(), market={"country": "Egypt", "shares_outstanding_m": 665.107268})
+    keys = {q["key"] for q in res["questions"]}
+    assert {"nci_m", "investments_m", "leases_m"} <= keys
+    ans, wb2 = _build(tmp_path, fin=_orwe(), market={"country": "Egypt", "shares_outstanding_m": 665.107268,
+                                                     "answers": {"nci_m": 100.0, "investments_m": 0, "leases_m": 250.0}})
+    assert not {"nci_m", "investments_m", "leases_m"} & {q["key"] for q in ans["questions"]}
+    assert _named(wb2, "lease_liabilities") == pytest.approx(250.0)
+    eq0 = _named(wb, "dcf_equity")             # leases a claim at book; minorities their share of the equity value
+    s = _named(wb2, "nci_share")
+    assert s == pytest.approx(100.0 / (20832202240 / 1e6), rel=1e-6)
+    assert _named(wb2, "dcf_equity") == pytest.approx((eq0 - 250.0) * (1 - s), rel=1e-9)
+    assert ans["market"]["dcf_per_share"] == pytest.approx(_named(wb2, "dcf_per_share"), rel=1e-9)
+    status = [r[2].value for r in wb2["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status
+
+
+def _orwe_full(fixed=False):
+    """ORWE FY2025 with the lines a full read of the statements gives: finance costs and income, minorities, leases,
+    the investments (financial assets and treasury bills), and the current portion of long-term loans."""
+    t = json.loads((ORWE / "truth_FY2025.json").read_text(encoding="utf-8"))
+    rows = {(st, r["label"]): r["values"] for st, v in t["statements"].items() for r in v}
+    fin = _orwe()
+    yrs = [2025, 2024]
+
+    def put(k, labels, sign=1.0):
+        vals = {}
+        for i, y in enumerate(yrs):
+            xs = [rows[lab][i] for lab in labels if rows[lab][i] is not None]
+            if xs:
+                vals[y] = sign * sum(xs)
+        fin.cells[k] = {y: SN.FCell(k, y, float(v), "agree", "truth_FY2025.json", page=1, label=" + ".join(lab[1] for lab in labels))
+                        for y, v in vals.items()}
+    put("interest_expense", [("pl", "Finance expenses")])
+    put("finance_income", [("pl", "Interest income"), ("pl", "Treasury bills returns"),
+                           ("pl", "Financial assets at amortized cost - returns"), ("pl", "Financial investments income")])
+    put("other_income", [("pl", "Other revenues")])
+    put("disposal_gains", [("pl", "Capital gain")])
+    put("fx_differences", [("pl", "Foreign exchange differences")])
+    put("share_capital", [("bs", "Issued and paid up capital")])
+    put("eps", [("pl", "Basic earnings per share")])
+    put("dividends", [("cf", "Dividends paid and payments for non controlling interest")])
+    put("rou_da", [("cf", "Depreciation of right of use assets")])
+    put("nci", [("bs", "Non controlling interest")])
+    put("lease_liab", [("bs", "Lease contracts liabilities"), ("bs", "Lease contracts liabilities - current portion")])
+    put("fin_investments", [("bs", "Investments at fair value through other comprehensive income"), ("bs", "Treasury bills"),
+                            ("bs", "Financial assets at amortized cost"), ("bs", "Financial assets at fair value through profit or loss")])
+    put("short_debt", [("bs", "Banks-Credit accounts"), ("bs", "Long term liabilities - current portion")])
+    if fixed:                     # the fixed assets too: the capex floor then carries the fixed capital growth needs
+        put("ppe", [("bs", "Fixed assets"), ("bs", "Projects in progress")])
+        put("rou_asset", [("bs", "Right of use assets")])
+    return fin
+
+
+def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
+    market = {"market_price": 27.5, "country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+              "answers": {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}}}      # the share count is found, not given
+    first, _ = _build(tmp_path, fin=_orwe_full(), market=copy.deepcopy(market))
+    # working capital at 45% of revenue: new capital earns less than it costs, so the gate blocks and asks
+    assert any(b["code"] == "ronic" for b in first["gate"]["block"])
+    assert "nwc_long_run" in {q["key"] for q in first["questions"]}
+    market["answers"]["nwc_long_run"] = 0.30                     # the user's answer: the level the model moves to
+    market["answers"]["reason_methods"] = ("ORWE's cost of capital is above the Emerging Markets sector's, so its "
+                                           "multiple is lower")
+    res, wb = _build(tmp_path, fin=_orwe_full(), market=market)
+    assert res["gate"]["status"] in ("draft", "ready")
+    assert "nwc_long_run" not in {q["key"] for q in res["questions"]}
+    assert _named(wb, "nwc_end") == pytest.approx(0.30)
+    assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # issued capital / par 1, from the statements
+    sq = next(q for q in res["questions"] if q["key"] == "shares_outstanding_m")   # found, used, and confirmed
+    assert "issued capital" in sq["used"] and "665.1" in sq["used"]
+    dq = next(q for q in res["questions"] if q["key"] == "dividends_since_m")   # estimated, and said, and asked
+    assert "parent" in dq["used"]
+    paid = 1551147666 / 1e6 * (1 - 1966368620 / 20832202240)                   # the parent's share of the line
+    assert paid / 1.04 < _named(wb, "dividends_since_fye") < paid               # less the employees' profit share
+    assert not {q["key"] for q in res["questions"]} & {"debt_m", "nci_m", "leases_m", "investments_m", "cash_m"}
+    g = res["gate"]
+    assert not [b for b in g["block"] if b["code"] != "review"], g["block"]
+    m = g["metrics"]
+    assert GT.EXIT_MULTIPLE[0] <= m["implied_exit_multiple"] <= GT.EXIT_MULTIPLE[1]
+    assert m.get("methods_gap", 0) <= GT.METHODS_BLOCK
+    assert _named(wb, "tax_rate_start") < _named(wb, "tax_rate")       # effective today, marginal in perpetuity
+    assert _named(wb, "dcf_ronic") == pytest.approx(m["ronic"], rel=1e-6)     # the sheet shows what the gate judged
+    assert wb["Checks"]["A2"].value == "Release gate (economics): " + GT.headline(res["gate"]).upper()
+    assert str(wb["Cover"]["C7"].value).startswith(GT.headline(res["gate"]))     # one verdict on both tabs
+    assert str(wb["Cover"]["C7"].value)
+    assert _named(wb, "tax_rate") == pytest.approx(0.225 + 0.10 * (1 - 0.225))   # the profit share on Egyptian profit
+    assert "tax_shield_rate" not in wb.defined_names     # interest saves the profit share too: one rate throughout
+    assert _named(wb, "nwc_pct") == pytest.approx((4534598797 + 10152672252 - 2792638925) / 26622797999, rel=1e-4)
+    assert GT.TV_SHARE[0] <= m["tv_share"] <= GT.TV_SHARE[1]
+    # IFRS 16 one way: right-of-use depreciation in D&A, new leases in capex, the liability a claim
+    assert _named(wb, "lease_liabilities") == pytest.approx((443662340 + 182414674) / 1e6)
+    assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    assert res["market"]["dcf_per_share"] == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status
+
+
+
+def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_on_the_given_rate(tmp_path):
+    answers = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
+               "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
+               "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
+               "reason_market": "the market prices a recovery in margins the statements do not yet show",
+               "accept": ["ronic"], "capex_end": 0.055,
+               "confirm": {"capex_solve": {"ground": "maintenance_only", "why": "the plants run below capacity, so "
+                                           "spending only replaces worn assets"},
+                           "valuation_date": {"ground": "no_material_change", "why": "11 months on, the nine month accounts "
+                                              "show debt and cash close to the year end"},
+                           "exit_multiple": {"ground": "higher_cost_of_capital", "why": "2.2x: Egyptian funding costs sit "
+                                             "well above the emerging market sector average"},
+                           "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation "
+                                         "falling toward seven percent by 2028"},
+                           "nwc_long_run": {"ground": "inventory_programme", "why": "30%, as the inventory "
+                                            "programme brings stock days back to the pre-devaluation level"},
+                           "tax_ramp": True}}
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
+                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+                                                         "answers": answers})
+    assert res["questions"] == [], res["questions"]
+    assert res["gate"]["status"] == "ready", res["gate"]
+    assert wb["Checks"]["A2"].value.startswith("Release gate (economics): READY")
+    band = next(c for c in res["market"]["critique"] if c["key"] == "wacc_band")
+    assert band["status"] == "OK", band["line"]                       # the band is on the yield given, like the WACC
+    assert _named(wb, "mc_rf_local") == pytest.approx(res["market"]["ctx"]["rf_local_obs"], rel=1e-9)
+
+
+def test_a_bridge_line_not_read_makes_the_verdict_a_draft_not_a_refusal(tmp_path):
+    fin = _orwe_full()
+    fin.cells.pop("nci")
+    res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "answers": {"shares_outstanding_m": 665.107268}})
+    assert res["path"] and res["gate"]["status"] in ("draft", "blocked")
+    assert any(r["code"] == "estimated_zero" and "Non-controlling" in r["message"] for r in res["gate"]["review"])
+
+
+
+@pytest.mark.parametrize("y", [0.10, 0.15, 0.40])
+def test_any_local_yield_given_builds_and_a_big_step_down_is_on_the_record(tmp_path, y):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "2026-12-04",
+                                                         "answers": {"local_yield": y, "shares_outstanding_m": 665.107268}})
+    assert res["path"] and _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    step = res["gate"]["metrics"]["rate_step"]
+    if step > 0.06:
+        assert res["gate"]["status"] != "ready" and "rate_step" in next(q for q in res["questions"]
+                                                                        if q["key"] == "confirm")["ask"]
+
+
+@pytest.mark.parametrize("bad", [{"debt_m": -5000}, {"dividends_since_m": -1100}, {"local_yield": "not sure"},
+                                 {"shares_outstanding_m": 3}, {"nwc_long_run": 150}])
+def test_an_answer_that_cannot_be_right_is_set_aside_and_asked_again_never_a_crash(tmp_path, bad):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "2026-12-04",
+                                                         "answers": dict(bad)})
+    k = next(iter(bad))
+    assert res["path"] and any(q["key"] == k and "was not used" in q["ask"] for q in res["questions"]), res["questions"]
+    assert res["gate"]["status"] != "ready"
+
+
+def test_answers_written_the_way_people_write_them_are_read_right(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "04/12/2026",
+                                                         "answers": {"local_yield": "21%", "shares_outstanding_m": 665107268,
+                                                                     "dividends_since_m": "EGP 1.1bn"}})
+    assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # shares typed in units, read in millions
+    assert _named(wb, "dividends_since_fye") == pytest.approx(1100.0)
+    assert res["questions"] and not any("was not used" in q["ask"] for q in res["questions"])
+
+
+def test_a_valuation_date_before_the_year_end_is_not_used(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "2025-06-30"})
+    assert any(q["key"] == "valuation_date" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def _all_answered(**extra):
+    a = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
+         "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
+         "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
+         "reason_market": "the market prices a recovery in margins the statements do not yet show",
+         "accept": ["ronic"], "capex_end": 0.055,
+         "confirm": {"capex_solve": {"ground": "maintenance_only", "why": "the plants run below capacity, so spending "
+                                     "only replaces worn assets"},
+                     "valuation_date": {"ground": "no_material_change", "why": "11 months on, the nine month accounts "
+                                        "show debt and cash close to the year end"},
+                     "exit_multiple": {"ground": "higher_cost_of_capital", "why": "2.2x: Egyptian funding costs sit well "
+                                       "above the emerging market sector average"},
+                     "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation falling "
+                                   "toward seven percent by 2028"},
+                     "nwc_long_run": {"ground": "inventory_programme", "why": "30%, as the inventory programme "
+                                      "brings stock days back to the pre-devaluation level"},
+                     "tax_ramp": True}}
+    a.update(extra)
+    return a
+
+
+@pytest.mark.parametrize("extra", [{"debt_m": 0}, {"cash_m": 40000}, {"shares_outstanding_m": 2900},
+                                   {"reason_market": "x"}, {"other_income_operating": "maybe"},
+                                   {"confirm": ["capex_solve", "valuation_date", "exit_multiple", "rate_step", "tax_ramp"]}])
+def test_an_adversarial_answer_never_makes_the_file_ready(tmp_path, extra):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
+                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+                                                         "answers": _all_answered(**extra)})
+    assert res["path"] and res["gate"]["status"] != "ready", (extra, res["questions"])
+
+
+def test_a_yes_written_as_text_is_read_as_yes(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "answers": {"other_income_operating": "yes"}})
+    assert "other_income_operating" not in {q["key"] for q in res["questions"]}
+
+
+GIB = "xx yy zz ww vv uu tt ss rr qq pp"
+
+
+@pytest.mark.parametrize("extra", [
+    {"confirm": {k: {"ground": "maintenance_only", "why": GIB} for k in ("capex_solve", "valuation_date", "exit_multiple",
+                                                                          "rate_step")}},
+    {"reason_market": GIB}, {"reason_methods": GIB}, {"local_yield": 0.07}, {"local_yield": "1%"},
+    {"revenue_mix": {"Egypt": -3, "Europe": 4}}, {"dividends_since_m": 0}, {"capex_end": None}])
+def test_filler_and_unsupported_answers_never_make_the_file_ready_and_never_crash(tmp_path, extra):
+    ans = _all_answered(**{k: v for k, v in extra.items() if v is not None})
+    if extra.get("capex_end", 1) is None:
+        ans.pop("capex_end", None)                                   # the solve stands, not given: never final
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
+                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+                                                         "answers": ans})
+    assert res["path"] and res["gate"]["status"] != "ready", (extra, res["gate"]["status"])
+
+
+# round 12: growth needs fixed capital, confirmations are for a size, provenance is not a file name, one country
+
+def _sub(p, name):
+    (p / name).mkdir(exist_ok=True)
+    return p / name
+
+
+MKT = {"market_price": 27.5, "country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04"}
+
+
+def test_the_capex_floor_carries_the_fixed_capital_growth_needs(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": {"nwc_long_run": 0.30}})
+    fixed = (8145992227 + 432892831 + 518695424) / 26622797999          # PP&E, projects and right-of-use / revenue
+    g, da = _named(wb, "terminal_growth"), _named(wb, "da_pct")
+    assert _named(wb, "capex_pct_end") >= da + fixed * g / (1 + g) - 1e-6
+    assert res["gate"]["status"] != "ready"
+
+
+def test_a_capex_typed_under_the_floor_is_asked_again(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered()})
+    assert res["gate"]["status"] != "ready"
+    assert any(q["key"] == "capex_end" and "fixed_long_run" in q["ask"] for q in res["questions"])
+
+
+@pytest.mark.parametrize("extra", [
+    {"local_yield": 0.35, "confirm": {"rate_step": {"ground": "inflation_target", "why": "the 5.65 point fall rests on "
+                                                    "the central bank's inflation target for 2028"}, "tax_ramp": True}},
+    {"confirm": {**_all_answered()["confirm"], "exit_multiple": {"ground": "higher_cost_of_capital",
+                                                                 "why": "6.5x reflects Egyptian funding costs above the "
+                                                                        "emerging market sector average"}}},
+    {"confirm": {k: {"ground": g, "why": "This value is correct and fine, trust me please"}
+                 for k, g in (("valuation_date", "no_material_change"), ("exit_multiple", "higher_cost_of_capital"),
+                              ("rate_step", "inflation_target"), ("capex_solve", "maintenance_only"))}}])
+def test_a_confirmation_counts_only_for_the_figure_it_names(tmp_path, extra):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered(**extra)})
+    assert res["gate"]["status"] != "ready", extra
+
+
+def test_a_big_fall_in_the_rate_blocks_whatever_is_confirmed(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered(local_yield=0.35)})
+    assert res["gate"]["metrics"]["rate_step"] > GT.RATE_STEP_BLOCK
+    assert any(b["code"] == "rate_step_far" for b in res["gate"]["block"])
+
+
+def test_the_models_values_stay_the_models_under_a_new_file_name(tmp_path):
+    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    _build(_sub(tmp_path, "one"), fin=_orwe_full(), market={**MKT, "answers": copy.deepcopy(a)})
+    a.pop("_by_model")
+    a["confirm"].pop("nwc_long_run")
+    res, wb = _build(_sub(tmp_path, "two"), fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "model_judgement" and "nwc long run" in r["message"] for r in res["gate"]["review"])
+
+
+def test_a_missing_country_is_the_reporting_currencys_and_a_wrong_one_blocks(tmp_path):
+    ans = {"local_yield": 0.21, "shares_outstanding_m": 665.107268}
+    r1, w1 = _build(_sub(tmp_path, "a"), fin=_orwe_full(), market={"answers": dict(ans)})
+    r2, w2 = _build(_sub(tmp_path, "b"), fin=_orwe_full(), market={"country": "Egypt", "answers": dict(ans)})
+    assert _named(w1, "risk_free") == pytest.approx(_named(w2, "risk_free"))       # the spread taken off both times
+    r3, _ = _build(_sub(tmp_path, "c"), fin=_orwe_full(), market={"country": "Saudi Arabia", "answers": dict(ans)})
+    assert any(b["code"] == "country_currency" for b in r3["gate"]["block"])
+
+
+def test_no_market_price_is_asked_and_never_ready_unless_unlisted(tmp_path):
+    m = {k: v for k, v in MKT.items() if k != "market_price"}
+    res, _ = _build(_sub(tmp_path, "a"), fin=_orwe_full(), market={**m, "answers": _all_answered()})
+    assert res["gate"]["status"] != "ready" and "market_price" in {q["key"] for q in res["questions"]}
+    res, _ = _build(_sub(tmp_path, "b"), fin=_orwe_full(), market={**m, "answers": _all_answered(market_price="27.5")})
+    assert "market_price" not in {q["key"] for q in res["questions"]}
+    res, _ = _build(_sub(tmp_path, "c"), fin=_orwe_full(), market={**m, "answers": _all_answered(listed=False)})
+    assert "market_price" not in {q["key"] for q in res["questions"]}
+
+
+# round 13: the floor cannot be talked away, figures carry their unit, the ledger reads the statements
+
+def test_a_capex_under_the_floor_is_set_aside_whatever_the_sentence(tmp_path):
+    a = _all_answered()
+    a["confirm"]["capex_end_low"] = {"ground": "asset_light", "why": "we keep capex at 5.5% because the plants are "
+                                                                     "fully paid for already"}
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert any(q["key"] == "capex_end" and "was not used" in q["ask"] for q in res["questions"])
+    assert _named(wb, "capex_pct_end") > 0.07
+
+
+def test_a_lower_long_run_fixed_intensity_is_argued_and_its_effect_shown(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered(fixed_long_run=0.25)})
+    assert res["gate"]["status"] != "ready"
+    assert "fixed_long_run" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    assert any(r["code"] == "plug_effect" and "fixed long run" in r["message"] for r in res["gate"]["review"])
+    res, _ = _build(_sub(tmp_path, "low"), fin=_orwe_full(fixed=True),
+                    market={**MKT, "answers": _all_answered(fixed_long_run=0.10)})
+    assert any(q["key"] == "fixed_long_run" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def test_a_list_of_numbers_or_a_bare_number_confirms_nothing(tmp_path):
+    a = _all_answered()
+    a["confirm"]["exit_multiple"] = {"ground": "higher_cost_of_capital",
+                                     "why": "numbers 1 2 3 5 8 13 21 34 55 89 sound fine overall really"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    a["confirm"]["exit_multiple"] = {"ground": "higher_cost_of_capital",
+                                     "why": "about 2.2 because Egyptian funding costs sit above the sector average"}
+    res, _ = _build(_sub(tmp_path, "b"), fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+@pytest.mark.parametrize("change", [{"company": "Oriental Weavers"}, {"nwc_long_run": 0.3000001},
+                                    {"nwc_long_run": "30%"}])
+def test_the_ledger_reads_the_statements_not_the_name_or_the_spelling(tmp_path, change):
+    from engines.sheets import scanned as SN
+    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    SN.build_dcf(_orwe_full(), _sub(tmp_path, "one") / "dcf.xlsx", market={**MKT, "answers": copy.deepcopy(a)},
+                 company="Oriental Weavers Carpet")
+    a.pop("_by_model")
+    a["confirm"].pop("nwc_long_run")
+    if "nwc_long_run" in change:
+        a["nwc_long_run"] = change["nwc_long_run"]
+    res = SN.build_dcf(_orwe_full(), _sub(tmp_path, "two") / "dcf.xlsx", market={**MKT, "answers": a},
+                       company=change.get("company", "Oriental Weavers Carpet"))
+    assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "model_judgement" and "nwc long run" in r["message"] for r in res["gate"]["review"])
+
+
+def test_unlisted_must_be_argued_and_a_price_contradicts_it(tmp_path):
+    m = {k: v for k, v in MKT.items() if k != "market_price"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**m, "answers": _all_answered(listed=False)})
+    assert res["gate"]["status"] != "ready"
+    assert "unlisted" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    res, _ = _build(_sub(tmp_path, "p"), fin=_orwe_full(), market={**MKT, "answers": _all_answered(listed=False)})
+    assert any(q["key"] == "listed" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def test_working_capital_answered_without_accepting_value_destruction_is_a_draft(tmp_path):
+    a = _all_answered()
+    a.pop("accept")
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    mt = res["gate"]["metrics"]                  # the value with growth adding nothing, shown, labelled when inconsistent
+    assert mt.get("per_share_ronic_wacc") or mt.get("per_share_ronic_wacc_inconsistent")
+
+
+# round 14: the levers can be answered, and argued; working capital is weighty; a nudge is still the model's
+
+def test_working_capital_well_under_today_needs_its_argument(tmp_path):
+    a = _all_answered()
+    a["confirm"].pop("nwc_long_run")
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert "nwc_long_run" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+
+
+def test_a_margin_recovery_is_the_argued_route_and_its_effect_is_shown(tmp_path):
+    base, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered()})
+    assert base["gate"]["status"] != "ready"
+    a = _all_answered(ebitda_margin_end=0.135, capex_end=None)
+    a.pop("capex_end")
+    res, wb = _build(_sub(tmp_path, "m"), fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert _named(wb, "ebitda_margin_end") == pytest.approx(0.135)
+    assert "ebitda_margin_end" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    assert any(r["code"] == "plug_effect" and "ebitda margin end" in r["message"] for r in res["gate"]["review"])
+    assert res["gate"]["status"] != "ready"
+    a["confirm"]["ebitda_margin_end"] = {"ground": "pricing_recovery", "why": "13.5% as export pricing recovers "
+                                                                              "to the levels before the devaluation"}
+    res2, _ = _build(_sub(tmp_path, "m2"), fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert "ebitda_margin_end" not in str([q for q in res2["questions"] if q["key"] == "confirm"])
+    a["ebitda_margin_end"] = 0.40                                      # above the best year and the industry: set aside
+    res3, _ = _build(_sub(tmp_path, "m3"), fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert any(q["key"] == "ebitda_margin_end" and "was not used" in q["ask"] for q in res3["questions"])
+
+
+def test_an_unknown_answer_key_is_said_not_dropped(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": {"ronic_spread": 0}})
+    assert any(q["key"] == "ronic_spread" and "does not read" in q["ask"] for q in res["questions"])
+
+
+def test_a_ground_the_model_contradicts_or_a_bare_figure_confirms_nothing(tmp_path):
+    a = _all_answered()
+    a["confirm"]["exit_multiple"] = {"ground": "smaller_than_peers", "why": "2.2x is correct and fine, trust me please"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_a_one_point_nudge_of_a_model_judgement_is_still_the_models(tmp_path):
+    from engines.sheets import scanned as SN
+    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    SN.build_dcf(_orwe_full(), _sub(tmp_path, "one") / "dcf.xlsx", market={**MKT, "answers": copy.deepcopy(a)})
+    a.pop("_by_model")
+    a["confirm"].pop("nwc_long_run")
+    a["nwc_long_run"] = 0.29
+    res = SN.build_dcf(_orwe_full(), _sub(tmp_path, "two") / "dcf.xlsx", market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "model_judgement" and "nwc long run" in r["message"] for r in res["gate"]["review"])
+
+
+# round 15: a growth cut that raises the value is not conservative; a blocked file asks for its levers
+
+def test_cutting_terminal_growth_to_raise_the_value_is_not_conservative(tmp_path):
+    a = _all_answered(terminal_growth=0.0, capex_end=0.0507)
+    a["confirm"]["terminal_growth"] = {"ground": "conservative_case",
+                                       "why": "0% as a conservative and prudent downside case for exports"}
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    eff = next(r for r in res["gate"]["review"] if r["code"] == "plug_effect" and "terminal growth" in r["message"])
+    assert "+" in eff["message"]                      # the cut raises the value, and is said to
+
+
+def test_a_blocked_file_asks_for_the_levers_with_their_bounds(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered(capex_end=0.08)})
+    assert res["gate"]["status"] == "blocked"
+    keys = {q["key"] for q in res["questions"]}
+    assert {"ebitda_margin_end", "fixed_long_run", "terminal_growth"} <= keys
+    assert "exit_multiple" not in str([q["ask"] for q in res["questions"] if q["key"] == "confirm"])
+
+
+@pytest.mark.parametrize("code,ground,why", [
+    ("nwc_long_run", "inventory_programme", "30% because the stock market is calm and that helps us"),
+    ("exit_multiple", "higher_cost_of_capital", "2.2x is accurate and fine and correct overall"),
+])
+def test_ground_words_must_be_words_not_parts_of_words(code, ground, why):
+    from engines.sheets import scanned as SN
+    figs = {"nwc_long_run": [(30.0, 0.5)], "exit_multiple": [(2.18, 0.3)]}
+    assert code not in SN._confirmed({code: {"ground": ground, "why": why}}, figs)

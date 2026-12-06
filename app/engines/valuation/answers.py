@@ -1,0 +1,195 @@
+"""Answers to the build's questions, cleaned before they touch the model. A person types "21%" or 21 for a rate,
+665107268 for a share count asked in millions, 31/12/2026 for a date; a model can send a negative amount. Each answer
+is parsed to what the key means, units are read the way a person writes them, and an answer that cannot be right is
+set aside with the reason, so the question is asked again instead of a wrong number reaching the file or the build
+stopping.
+
+    clean, issues = clean_answers(answers, fin)     # issues: [{"key", "given", "why"}]
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+
+RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run", "ebitda_margin_end", "terminal_growth")
+AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m")
+DATES = ("valuation_date",)
+READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
+                                                 "market_price", "revenue_mix", "reason_market", "reason_methods",
+                                                 "confirm", "accept"}
+KNOWN = READ
+
+
+def _num(v):
+    """A number from 21, "21", "21%", "1,404.5", "EGP 1.4bn" (bn and m read as millions); None when there is none."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if not isinstance(v, str):
+        return None
+    s = v.strip().lower().replace(",", "")
+    m = re.search(r"-?\d+(\.\d+)?", s)
+    if not m:
+        return None
+    x = float(m.group(0))
+    if re.search(r"(?<![a-z])(bn|billion)\b|مليار", s):
+        x *= 1000
+    elif re.search(r"(?<![a-z])(thousand|k)\b|ألف|الف", s):
+        x /= 1000
+    return x
+
+
+def _rate(v):
+    x = _num(v)
+    if x is None:
+        return None
+    pct = isinstance(v, str) and "%" in v
+    if not pct and x == 1:
+        return None                      # 1 could be 100% or 1%: asked again
+    return x / 100 if pct or x > 1 else x
+
+
+def _date(v):
+    if isinstance(v, dt.date):
+        return v
+    s = str(v or "").strip()
+    for f in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d", "%d %B %Y", "%d %b %Y", "%B %d, %Y"):
+        try:
+            return dt.datetime.strptime(s[:20], f).date()
+        except ValueError:
+            continue
+    return None
+
+
+WORD = re.compile(r"[A-Za-z\u0600-\u06FF]{4,}")
+
+
+def substantive(v) -> bool:
+    """A sentence that says something: 30 characters or more, and at least four different words of four letters or
+    more (filler such as "xx yy zz" or a word repeated does not count)."""
+    if not isinstance(v, str) or len(v.strip()) < 30:
+        return False
+    words = {w.lower() for w in WORD.findall(v)}
+    return len(words) >= 4
+
+
+def _bool(v):
+    if isinstance(v, bool):
+        return v
+    t = str(v).strip().lower()
+    return True if t in ("true", "yes", "y", "1", "نعم") else False if t in ("false", "no", "n", "0", "لا") else None
+
+
+def _ni_m(fin):
+    v = fin.value("net_income", fin.years[-1])
+    return abs(v) * fin.scale / 1e6 if v else None
+
+
+def implied_shares_m(fin):
+    """Profit / basic EPS in millions: what a share count should be near (the weighted average, after appropriations)."""
+    last = fin.years[-1]
+    ni, eps = fin.value("net_income", last), fin.value("eps", last)
+    if ni and eps and eps > 0 and ni > 0:
+        return ni * fin.scale / eps / 1e6
+    return None
+
+
+def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = None) -> tuple:
+    a = dict(answers or {})
+    out, issues = {}, []
+
+    def drop(k, why):
+        issues.append({"key": k, "given": a.get(k), "why": why})
+
+    for k, v in a.items():
+        if k == "market_price":
+            x = _num(v)
+            if x is None or x <= 0:
+                drop(k, "not a share price")
+            else:
+                out[k] = x
+            continue
+        if k in ("other_income_operating", "listed"):
+            b = _bool(v)
+            if b is None:
+                drop(k, "not a yes or no")
+            else:
+                out[k] = b
+            continue
+        if k.startswith("reason_"):
+            if not substantive(v):
+                drop(k, "a reason needs a sentence that says why (several real words, 30 characters or more)")
+            else:
+                out[k] = v.strip()
+            continue
+        if k == "revenue_mix":
+            if not isinstance(v, dict):
+                drop(k, "not a split by country or region")
+                continue
+            try:
+                vals = {str(n): float(w) for n, w in v.items()}
+            except (TypeError, ValueError):
+                drop(k, "the shares are not numbers")
+                continue
+            if any(w < 0 for w in vals.values()) or sum(vals.values()) <= 0:
+                drop(k, "shares cannot be negative and must add to more than zero")
+                continue
+            tot = sum(vals.values())
+            out[k] = {n: w / tot for n, w in vals.items() if w > 0}
+            continue
+        if k == "accept":
+            out[k] = [v] if isinstance(v, str) else list(v or [])
+            continue
+        if k.startswith("_") or k == "confirm":
+            out[k] = v
+            continue
+        if k in RATES:
+            r = _rate(v)
+            if r is None:
+                drop(k, "not a rate")
+            elif not (0.0 < r < 0.8 if k == "local_yield" else 0.0 <= r <= 1.0):
+                drop(k, f"{r:.1%} is outside what this rate can be")
+            else:
+                out[k] = r
+            continue
+        if k in AMOUNTS:
+            x = _num(v)
+            if x is None:
+                drop(k, "not an amount")
+            elif x < 0:
+                drop(k, "an amount cannot be negative here (give its size)")
+            elif k == "dividends_since_m" and fin is not None and _ni_m(fin) and x > 1.5 * _ni_m(fin):
+                drop(k, f"{x:,.0f} m is more than one and a half times last year's profit ({_ni_m(fin):,.0f} m)")
+            else:
+                out[k] = x
+            continue
+        if k == "shares_outstanding_m":
+            x = _num(v)
+            if x is None or x <= 0:
+                drop(k, "not a share count")
+                continue
+            imp = implied_shares_m(fin) if fin is not None else None
+            if x > 1e5 and (imp is None or abs(x / 1e6 / imp - 1) < abs(x / imp - 1)):
+                x = x / 1e6                       # typed in shares, asked in millions
+            if imp and not 0.5 <= x / imp <= 2:
+                drop(k, f"{x:,.1f} m is far from profit / EPS ({imp:,.1f} m): check the units")
+                continue
+            if imp and not 0.85 <= x / imp <= 1.15:
+                out["_shares_check"] = (x, imp)       # close enough to use, far enough to confirm with a reason
+            out[k] = x
+            continue
+        if k in DATES:
+            d = _date(v)
+            if d is None:
+                drop(k, "not a date (use YYYY-MM-DD)")
+            elif year_end and d < year_end:
+                drop(k, f"{d} is before the last year end ({year_end}): the value cannot be dated earlier")
+            else:
+                out[k] = d.isoformat()
+            continue
+        if k in KNOWN:
+            out[k] = v
+        else:
+            drop(k, f"this build does not read {k} (it reads: {', '.join(sorted(READ))})")
+    return out, issues

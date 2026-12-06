@@ -1,0 +1,13 @@
+{
+ "note": "Egyptian rules the DCF applies. Each with its source; check them on every deal, tax law changed in July 2026 (Laws 148 to 155).",
+ "employee_profit_share": {"value": 0.10, "as_of": "2025-07-01",
+   "url": "https://www.fairlabor.org/wp-content/uploads/2025/07/Issue-Brief_Profit-Sharing-in-Egypt_Final.pdf",
+   "publisher": "Fair Labor Association, citing Companies Law No. 159 of 1981",
+   "note": "at least 10% of distributable profits to employees (joint stock, partnerships limited by shares, LLCs), capped at annual payroll; booked through equity under EAS, not deductible for tax"},
+ "oil_gas_tax": {"value": 0.4055, "as_of": "2026-01-01",
+   "url": "https://www.deloitte.com/content/dam/assets-shared/docs/services/tax/2026/dttl-tax-egypthighlights-2026.pdf",
+   "publisher": "Deloitte, Egypt tax highlights 2026", "note": "oil and gas exploration and production corporate tax"},
+ "policy_rate": {"value": 0.20, "as_of": "2026-10-29",
+   "url": "https://www.dailynewsegypt.com/2026/10/31/cbe-rate-hike-aims-to-sustain-disinflation-ensure-2027-inflation-target-is-met/",
+   "publisher": "Daily News Egypt, reporting the Central Bank of Egypt", "note": "CBE overnight deposit rate after the 100 bp hike on 29 October 2026"}
+}

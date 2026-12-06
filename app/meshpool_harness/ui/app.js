@@ -59,14 +59,36 @@ function ago(t) {
 // Paths inside the project become buttons that open the file in Meshpool.
 // A picture a reply names that is not there shows nothing: its button goes. An "error" event does not bubble, so
 // this listens in the capture phase (no inline onerror: the page allows no inline script).
-document.addEventListener("error", e => { const t = e.target; if (t && t.classList && t.classList.contains("rimg")) t.parentNode?.remove(); }, true);
+// The address of a picture that did not load is remembered (REPLY_IMG_BAD): a reply that streams is drawn again every
+// frame, and a picture removed on its error came back at the next frame, asked for the file again and flickered.
+// A Markdown picture that did not load says its name in words instead of a broken-image icon.
+const REPLY_IMG_BAD = new Set();
+document.addEventListener("error", e => {
+  const t = e.target; if (!t || !t.classList || !(t.classList.contains("rimg") || t.classList.contains("mdimg"))) return;
+  REPLY_IMG_BAD.add(t.getAttribute("src"));
+  if (t.classList.contains("rimg")) { t.parentNode?.remove(); return; }
+  const s = document.createElement("span"); s.className = "mdimgx"; s.textContent = t.alt || t.dataset.p || ""; t.replaceWith(s);
+}, true);
+const IMG_EXT_RX = /\.(png|jpe?g|gif|webp|svg)$/i;
+const unesc = s => String(s ?? "").replace(/&(amp|lt|gt|quot|#39);/g, (m, k) => ({amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'"}[k]));
+// The address of a picture in the chat's folder, through the token-checked /raw route. v= is the turn: a chart the
+// agent saved again under the same name showed the old picture in the new reply (the browser keeps a picture it has
+// drawn by its address, whatever the server says about caching).
+function rawImgSrc(root, rel) {
+  const v = typeof S !== "undefined" && S.cur ? Number(S.cur.turn) || 0 : 0;
+  return `/raw?t=${encodeURIComponent((window.MP && MP.token) || "")}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel)}&v=${v}`;
+}
 function linkFiles(html) {
   const root = String(curRoot() || "").replace(/[\\/]+$/, ""); if (!root) return html;
-  const rx = new RegExp(esc(root).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\\\/]([^\\n<\"'`)]+?\\.(?:docx|doc|xlsx|xls|pptx|ppt|odt|odp|ods|pdf|csv|tsv|md|html|htm|txt|png|jpe?g|gif|webp|svg|py|js|ts|json)(?![\\w]))", "g");
-  const img = /\.(png|jpe?g|gif|webp)$/i, tok = encodeURIComponent((window.MP && MP.token) || "");
+  // Either separator matches the folder's own: on Windows a reply writes C:/Users/... as often as C:\Users\...
+  const rootRx = esc(root).split(/[\\/]/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\\\/]");
+  const rx = new RegExp(rootRx + "[\\\\/]([^\\n<\"'`)]+?\\.(?:docx|doc|xlsx|xls|pptx|ppt|odt|odp|ods|pdf|csv|tsv|md|html|htm|txt|png|jpe?g|gif|webp|svg|py|js|ts|json)(?![\\w]))", "g");
+  const tok = (window.MP && MP.token) || "";
   // The button is the file's name (a person does not need "Meshpool outputs/2026/q3/..."): the whole path is its tooltip.
-  const link = (m, rel) => `<button class="flink" data-open="${rel}" title="Preview ${rel}">${ICON.files}${rel.split("/").pop()}</button>` +
-    (img.test(rel) && tok ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="/raw?t=${tok}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel.replace(/&amp;/g, "&"))}"></button>` : "");   // a picture the reply names is shown in the reply
+  // rel is HTML text here: it is unescaped for the address (a name with "&" or an apostrophe) and kept as is in attributes.
+  const link = (m, rel) => { rel = rel.replace(/\\/g, "/"); const src = rawImgSrc(root, unesc(rel));
+    return `<button class="flink" data-open="${rel}" title="Preview ${rel}">${ICON.files}${rel.split("/").pop()}</button>` +
+    (IMG_EXT_RX.test(rel) && tok && !REPLY_IMG_BAD.has(src) ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="${esc(src)}"></button>` : ""); };   // a picture the reply names is shown in the reply
   // Only in text between tags, and not in a link's text: a path inside an attribute (a link's address, a diagram's
   // source in data-mermaid) got a button's markup put into it, which cut the attribute short and spilled the rest of
   // the tag onto the page as text.
@@ -1720,24 +1742,38 @@ function mdRender(node, text) {
     prev[i] = {src: srcs[i], nodes, hl: Date.now()};
   }
   while (prev.length > srcs.length) { for (const n of prev.pop().nodes) n.remove(); }
+  dedupeReplyImages(root);
   return node;
 }
 function inline(s) {
   return linkBare(s.replace(/`([^`\n]+)`/g, (m, c) => `<code${c.length <= 32 && !/\s/.test(c) ? ' class="nw"' : ""}>${c}</code>`).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-    .split(/(<code\b[^>]*>[\s\S]*?<\/code>)/).map((seg, i) => i % 2 ? seg : seg.replace(/!\[([^\]]*)\]\(([^()\s]+)\)/g, (m, alt, src) => mdImg(alt, src) || m)).join("")   // not inside inline code
+    .split(/(<code\b[^>]*>[\s\S]*?<\/code>)/).map((seg, i) => i % 2 ? seg : seg.replace(MD_IMG_RX, (m, alt, a, b) => mdImg(alt, a || b) || m)).join("")   // not inside inline code
     .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
 }
 // A Markdown image of a file in the chat's folder (a chart the agent saved) shows as the image, through the same
 // token-checked /raw route as the file cards under a reply. Remote images and paths outside the folder stay as text.
+// The text is HTML here: ![alt](<a name with spaces.png>), ![alt](a name with spaces.png) and ![alt](chart.png "title")
+// are pictures too, and an address written as file:///... or with %20 for a space is read as the file's path.
+const MD_IMG_RX = /!\[([^\]\n]*)\]\((?:&lt;([^\n]+?)&gt;|([^()\n]+?))(?:\s+&quot;[^\n]*?&quot;)?\)/g;
 function mdImg(alt, src) {
   const root = typeof curRoot === "function" ? curRoot() : "";
-  let p = String(src).replace(/&amp;/g, "&").replace(/\\/g, "/").replace(/^\.\//, "");
-  if (!root || !/\.(png|jpe?g|gif|webp)$/i.test(p)) return "";
+  let p = unesc(String(src).trim()).replace(/^file:\/\/(localhost)?(?=\/)/i, "");
+  if (/%[0-9a-f]{2}/i.test(p)) { try { p = decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
+  p = p.replace(/\\/g, "/").replace(/^\/([A-Za-z]:\/)/, "$1").replace(/^\.\//, "");
+  if (!root || !IMG_EXT_RX.test(p)) return "";
   const r = root.replace(/\\/g, "/").replace(/\/$/, "");
-  if (p.startsWith(r + "/")) p = p.slice(r.length + 1);
+  if (p.startsWith(r + "/") || (/^[A-Za-z]:\//.test(r) && p.toLowerCase().startsWith(r.toLowerCase() + "/"))) p = p.slice(r.length + 1);
   if (/^[a-z][\w+.-]*:/i.test(p) || p.startsWith("/") || p.split("/").some(x => x === ".." || x.startsWith("."))) return "";
-  return `<img class="mdimg" alt="${alt}" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(p)}">`;
+  const url = rawImgSrc(root, p);
+  if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${alt || esc(p)}</span>`;     // not there: its name, not a broken icon
+  return `<img class="mdimg" alt="${alt}" data-p="${esc(p)}" loading="lazy" src="${esc(url)}">`;
+}
+// One picture once in a reply: ![chart](chart.png) and the bare path of the same file each drew it (the chart twice).
+// The Markdown picture stays; a repeat keeps only its file button.
+function dedupeReplyImages(root) {
+  const seen = new Set([...root.querySelectorAll("img.mdimg")].map(i => i.dataset.p));
+  for (const b of root.querySelectorAll(".rimgb")) { const k = b.dataset.open; b.hidden = seen.has(k); seen.add(k); }
 }
 // Plain http(s) addresses in a reply become links (only those two schemes), outside code and existing links.
 function linkBare(html) {
@@ -3505,7 +3541,13 @@ async function renderSection(sec) {
     $("#wSave").onclick = async () => { const values = {}; $$("[data-wk]", b).forEach(x => { if (x.value.trim() || x.dataset.wk === "SEARXNG_URL") values[x.dataset.wk] = x.value.trim(); }); try { await post("/api/settings", {values}); RES("wRes").className = "res ok"; RES("wRes").textContent = "Saved."; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
     $("#wTest").onclick = async () => { RES("wRes").className = "res"; RES("wRes").textContent = "Searching..."; try { const r = await post("/api/web-test"); RES("wRes").className = "res " + (r.ok ? "ok" : "bad"); RES("wRes").textContent = r.ok ? `Search works: ${r.count} results in ${r.seconds} s, first: ${r.first}` : r.error; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
   } else if (sec === "connectors") {
-    const cats = ["Connected", "Engineering", "Work and documents", "Sales and marketing", "Finance and data", "Yours"];
+    if (!S.brandIcons) fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {icons: {}}).then(j => {
+      S.brandIcons = j.icons || {};
+      document.querySelectorAll("#cnl > li").forEach(li => { const t = li.querySelector(".clogo"); if (t) t.outerHTML = connLogo({id: li.dataset.id, name: li.querySelector("b")?.textContent || ""}); });
+    }).catch(() => { S.brandIcons = {}; });
+    const cats = ["Connected", "Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings",
+      "CRM and sales", "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
+      "Automation", "Developer tools", "Cloud and databases", "Yours"];
     const redirect = `${location.origin}/oauth/callback`;
     const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };
     const clientForm = c => `<span class="ownclient" data-cf="${esc(c.id)}"><small>${esc(c.client_help || "This app only signs in apps it knows. Create an OAuth app in its developer settings with the redirect URL below, then paste its client ID (and secret, if it gives you one).")}</small>
@@ -3516,15 +3558,22 @@ async function renderSection(sec) {
       const own = c.needs_client && !c.own_client && !c.connected;
       const btn = c.connected ? `<label class="chk" title="Chats can read from it but not change anything: its create, update, delete and send tools are left out"><input type="checkbox" data-ro="${esc(c.id)}" ${c.read_only ? "checked" : ""}> Read only</label><label class="switch" title="Use in new chats"><input type="checkbox" data-on="${esc(c.id)}" ${c.enabled ? "checked" : ""} aria-label="Use ${esc(c.name)}"><span></span></label><button class="btn" data-test="${esc(c.id)}">Test</button><button class="btn" data-off="${esc(c.id)}">${c.auth === "none" ? "Turn off" : "Disconnect"}</button>`
         : c.auth === "none" ? `<button class="btn primary" data-turnon="${esc(c.id)}">Turn on</button>`
-        : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>` : "";
-      return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "")).toLowerCase())}"><span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
+        : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
+        : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>` : "";
+      return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "") + " " + (c.keywords || "")).toLowerCase())}" data-name="${esc(c.name.toLowerCase())}">${connLogo(c)}<span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
         ${c.id === "github" && !c.connected ? `<span class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${c.can_sign_in ? `<button class="btn primary" data-ghdev="1">Sign in with GitHub</button>` : ""}<button class="btn ${c.can_sign_in ? "" : "primary"}" data-ghfound="1">Use the GitHub login on this computer</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">Create a token</a></span>` : ""}
         ${c.auth === "token" && !c.connected ? `<span class="keyrow" style="margin-top:4px"><input type="password" data-tok="${esc(c.id)}" placeholder="Paste a token" autocomplete="off" spellcheck="false"><button class="btn" data-save="${esc(c.id)}">Save</button></span><small>${esc(c.token_help)}</small>` : ""}
         ${own || S.cnNeedClient === c.id ? clientForm(c) : ""}</span>${btn}</li>`;
     };
     const filter = () => {
       const q = ($("#cnq")?.value || "").trim().toLowerCase(), cat = S.cnCat || "";
-      $$("#cnl > li", b).forEach(li => { li.hidden = (q && !li.dataset.text.includes(q)) || (cat && li.dataset.cat !== cat); });
+      const lis = $$("#cnl > li", b);
+      lis.forEach(li => {
+        const sc = q ? fuzzyScore(q, li.dataset.name || "", li.dataset.text) : 1;
+        li.dataset.score = sc;
+        li.hidden = sc <= 0 || (cat && li.dataset.cat !== cat);
+      });
+      if (q) lis.sort((x, z) => z.dataset.score - x.dataset.score).forEach(li => li.parentNode.appendChild(li));   // best match first
       $$("[data-cncat]", b).forEach(x => x.classList.toggle("primary", x.dataset.cncat === cat));
     };
     const signIn = (r, id) => {                       // poll until the browser sign-in finished
@@ -3600,6 +3649,19 @@ async function renderSection(sec) {
           setTimeout(tick, (q.interval || r.interval || 5) * 1000);
         };
         setTimeout(tick, (r.interval || 5) * 1000);
+      });
+      $("[data-msdev]", b)?.addEventListener("click", async e => {
+        e.target.disabled = true; say("Starting the Microsoft sign-in...");
+        const r = await act({action: "ms365_device", id: "microsoft-365"}); e.target.disabled = false; if (!r) return;
+        RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Enter this code on Microsoft's page: <b class="ucode">${esc(r.user_code)}</b> <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page</a>`;
+        const tick = async () => {
+          if (!$("#cnl")) return;
+          let q; try { q = await post("/api/connectors", {action: "ms365_poll", id: "microsoft-365"}); } catch (err) { return; }
+          if (q.status === "done") { S.connCache = q.connectors; draw(q.connectors); say("Connected to Microsoft 365. New chats can read your mail, calendar and files.", "ok"); return; }
+          if (q.status === "failed") { say(q.error, "bad"); return; }
+          setTimeout(tick, (q.interval || 3) * 1000);
+        };
+        setTimeout(tick, 3000);
       });
       $$("[data-save]", b).forEach(x => x.onclick = async () => { const v = $(`[data-tok="${x.dataset.save}"]`, b).value.trim(); if (!v) return; const r = await act({action: "token", id: x.dataset.save, token: v}); if (r) { S.connCache = r.connectors; draw(r.connectors); const t = await act({action: "check", id: x.dataset.save}); if (t) say(t.ok ? `Connected: ${t.tools.length} tools.` : t.error, t.ok ? "ok" : "bad"); } });
       $$("[data-on]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", id: x.dataset.on, on: x.checked}); if (r) draw(r.connectors); });
@@ -3724,6 +3786,7 @@ async function renderSection(sec) {
         <h3 style="font-size:16px;margin:4px 0 4px">When meshpool asks you</h3>
         <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo and git cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
         <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
+        <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Dangerously skip all permissions</b><br><small>Agents never ask, for anything: deletes Undo and git cannot bring back, the internet, installs, paths outside the folder. For long unattended tasks on a computer you can restore.</small></span></label>
         ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
         <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
@@ -3743,6 +3806,12 @@ async function renderSection(sec) {
         try { await post("/api/settings", {values}); await loadSettings(); S.draft.mode = ""; renderBar(); draw();
               toast(v === "full" ? "Saved. New chats start in Full access; an open chat keeps its mode (change it next to the send button)." : "Saved. It applies to your chats from their next step."); }
         catch (err) { $("#permAutoRes", b).className = "res bad"; $("#permAutoRes", b).textContent = err.message; }
+      };
+      $("#permSkipAll", b).onchange = async e => {
+        const on = e.target.checked;
+        if (on && !await ask({title: "Skip all permissions?", text: "Agents will never ask before deleting, using the internet, installing software or working outside the folder. Use it only for work you can restore.", ok: "Skip all permissions"})) { e.target.checked = false; return; }
+        try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Agents no longer ask before anything." : "Agents ask again before risky actions."); }
+        catch (err) { e.target.checked = !on; toast(err.message, 5000); }
       };
       $("#permAll")?.addEventListener("click", () => draw({id: "all"}));
       $$("[data-rmp]", b).forEach(x => x.onclick = async () => { await post("/api/projects", {action: "remove", path: x.dataset.rmp}); await loadProjects(); renderSide(); draw(); });
@@ -4549,4 +4618,49 @@ async function prPreview(p, i, det) {
     fb.insertAdjacentHTML("beforeend", `<div class="prv-pvbar"><button class="linkbtn" data-diff="1">Show the diff</button></div>`);
     $("[data-diff]", fb).onclick = () => { fb.innerHTML = f.patch ? diffHTML(f.patch) : `<div class="stat" style="padding:12px">No text diff.</div>`; };
   } catch (e) { fb.innerHTML = `<div class="stat" style="padding:12px">${esc(e.message)}</div>`; }
+}
+
+// A connector's brand mark (simple-icons, CC0, in brand/connectors.json) on a tile of its colour; a letter tile
+// when there is none. The marks only identify each connector.
+function connLogo(c) {
+  const ic = (S.brandIcons || {})[c.id];
+  const mono = c.id === "microsoft-365" ? "M365" : (c.name || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2) || "?";
+  if (!ic) return `<span class="clogo mono" aria-hidden="true">${esc(mono)}</span>`;
+  return `<span class="clogo" aria-hidden="true" style="background:#${esc(ic.hex)}"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="${contrastOn(ic.hex)}" d="${esc(ic.path)}"/></svg></span>`;
+}
+function contrastOn(hex) {
+  const n = parseInt(hex, 16), r = n >> 16 & 255, g = n >> 8 & 255, bl = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * bl) > 170 ? "#111" : "#fff";
+}
+
+// Typo-tolerant search for the connector list: every word typed must match a word of the name, description, group or
+// search words, exactly, as a prefix, or within one typo (two from five letters); the name counts most. 0 = no match.
+function fuzzyScore(q, name, text) {
+  const words = text.split(/[^a-z0-9]+/).filter(Boolean), nameWords = name.split(/[^a-z0-9]+/).filter(Boolean);
+  let total = 0;
+  for (const t of q.split(/\s+/).filter(Boolean)) {
+    let best = 0;
+    for (const w of words) {
+      const s = w === t ? 3 : w.startsWith(t) ? 2.5 : (t.length >= 4 && editWithin(t, w.slice(0, t.length + 1), t.length >= 5 ? 2 : 1)) ? 1.5 : 0;
+      if (s > best) best = s;
+    }
+    if (!best) return 0;
+    if (nameWords.some(w => w === t || w.startsWith(t))) best += 3;
+    total += best;
+  }
+  return total;
+}
+function editWithin(a, b, k) {
+  if (Math.abs(a.length - b.length) > k + 1) return false;
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      rowMin = Math.min(rowMin, cur[j]);
+    }
+    if (rowMin > k) return false;
+    prev = cur;
+  }
+  return Math.min(prev[b.length], prev[Math.max(0, b.length - 1)] ?? 99) <= k;
 }

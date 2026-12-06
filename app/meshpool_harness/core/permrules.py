@@ -643,6 +643,8 @@ def _deletes_unasked_ok(cmd: str, root, cwd=None, made=None) -> bool:
     hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
     if not hits:
         return True
+    if scratch_delete_ok(cmd, root, cwd, made):
+        return True                           # only scratch: temp, this chat's own files and folders, caches
     if any(h != "rm" for h in hits) or re.search(r"(?<![\w-])rm\s+[^;&|\n]*[*?\[]", cmd):
         return False                          # rmdir, find -delete, a script's rmtree, a wildcard: ask
     if not scratch_rm(re.sub(r"(?<![\w-])rm\s+(?!-)", "rm -f ", cmd), root,
@@ -768,6 +770,126 @@ def url_argument(cmd: str) -> bool:
         if re.search(r"(?:^|\s)(?:https?|ftp|wss?)://", _scan(seg)[0]):
             return True
     return False
+
+
+# ---------- deleting scratch without a question (the way Claude Code's auto mode judges deletes) ------------------
+# Claude Code's auto mode lets routine work run and stops only for actions that destroy something the user would want
+# back. Deleting the agent's own leftovers is routine: temp files and folders, what this chat made, caches and build
+# output. Deleting anything the user already had still asks. Every target is resolved (wildcards expanded) and judged
+# on its own; a target that cannot be spelled out ($VAR, ~, backticks, a computed path) asks.
+_PY_DELETE = re.compile(r"\b(?:shutil\.rmtree|os\.(?:remove|unlink|rmdir|removedirs))\(\s*(?:r|f)?(['\"])([^'\"]+)\1\s*[,)]")
+_PATHLIB_DELETE = re.compile(r"\bPath\(\s*r?(['\"])([^'\"]+)\1\s*\)\.(?:unlink|rmdir)\(")
+_SCRATCH_TREE_LIMIT = 5000
+
+
+def _scratch_target(t: Path, r: Path, mine: set) -> bool:
+    """t is the agent's scratch: missing, strictly inside a temp folder (and not the project), a file or folder this
+    chat made, or a cache or build folder in the project."""
+    if t == r or t in r.parents or ".git" in t.parts:
+        return False
+    temps = _temp_roots()
+    in_temp = any(_within(t, tb, strict=True) for tb in temps) and not _within(t, r, strict=False)
+    if not (t.exists() or t.is_symlink()):
+        return in_temp                              # a name that is not there proves nothing, except in temp
+    if str(t) in mine:
+        return True
+    if t.is_dir() and not t.is_symlink() and _within(t, r, strict=True):
+        if _regen(t, r) or t.name in _CACHE_DIRS:
+            return True
+        n = 0                                       # a folder this chat filled: every file in it is one it made
+        for dp, dns, fns in os.walk(str(t)):
+            if ".git" in dns:
+                return False
+            for f in fns:
+                n += 1
+                if n > _SCRATCH_TREE_LIMIT or os.path.realpath(os.path.join(dp, f)) not in mine:
+                    return False
+        return n > 0
+    if _within(t, r, strict=True):
+        return _regen(t, r) or t.name in _CACHE_DIRS
+    return in_temp and not any(t == tb for tb in temps)
+
+
+def _glob_targets(paths: list) -> list | None:
+    """Wildcards expanded to what they match now. A pattern whose folder is a temp folder itself (rm -rf /tmp/*) or
+    that has no literal part in its name is not judged: None."""
+    import glob as _glob
+    temps = _temp_roots()
+    out = []
+    for t in paths:
+        if any(ch in t.name for ch in "*?["):
+            lit = re.sub(r"[*?\[\]]", "", t.name)
+            if len(lit) < 2 or Path(os.path.realpath(str(t.parent))) in temps:
+                return None
+            hits = [Path(os.path.realpath(g)) for g in _glob.glob(str(t))]
+            if not hits:
+                return None                         # matches nothing now: what it would match later is not known
+            out += hits
+        else:
+            out.append(t)
+    return out
+
+
+def scratch_delete_ok(cmd: str, root, cwd=None, made=None) -> bool:
+    """Every delete in cmd only removes scratch (_scratch_target): rm (any flags, wildcards expanded), rmdir,
+    `find <scratch folder> ... -delete`, and in a script shutil.rmtree / os.remove / Path(...).unlink with a literal
+    path. False when cmd deletes nothing judgeable or anything that is the user's."""
+    if not cmd or re.search(r"[`]|\$\(|\$\{?[A-Za-z_]", cmd) or re.search(r"(?:^|\s)~", cmd):
+        return False
+    if any(not m.group(0).lstrip().lower().startswith("rm") for m in DESTRUCTIVE.finditer(cmd)):
+        return False                                # git reset, dd, a pipe into sh: not a scratch delete
+    if re.search(r"\b(?:sudo|xargs|doas)\b", cmd):
+        return False
+    r = Path(os.path.realpath(str(root)))
+    here = Path(os.path.realpath(str(cwd))) if cwd is not None else r
+    mine = {os.path.realpath(str(m)) for m in (made or ())}
+    targets: list = []
+    hits = [m.group(0).strip(" ;&|(`\n").lower() for m in DELETES.finditer(cmd)]
+    if not hits:
+        return False
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()\n")
+        lex.whitespace = " \t\r"
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+        toks = None
+    if toks is not None:
+        seg: list = []
+        for tk in toks + [";"]:
+            if tk and set(tk) <= set(";&|<>()\n"):
+                if seg:
+                    prog = os.path.basename(seg[0])
+                    if prog == "cd" and len(seg) == 2:
+                        here = Path(os.path.realpath(os.path.join(str(here), seg[1])))
+                    elif prog in ("rm", "rmdir", "unlink"):
+                        for a in seg[1:]:
+                            if not a.startswith("-"):
+                                targets.append(Path(os.path.realpath(os.path.join(str(here), a))))
+                    elif prog == "find" and ("-delete" in seg or ("-exec" in seg and "rm" in seg)):
+                        roots = [a for a in seg[1:] if not a.startswith("-") and not a.startswith("(")][:1]
+                        if not roots:
+                            return False
+                        targets.append(Path(os.path.realpath(os.path.join(str(here), roots[0]))))
+                    elif prog in ("shred", "truncate", "srm"):
+                        return False
+                seg = []
+            else:
+                seg.append(tk)
+    for rx in (_PY_DELETE, _PATHLIB_DELETE):        # deletes inside a script (python -c, a heredoc)
+        for m in rx.finditer(cmd):
+            targets.append(Path(os.path.realpath(os.path.join(str(here), m.group(2)))))
+    script_deletes = len(re.findall(r"\bshutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b|\.unlink\s*\(|"
+                                    r"\.rmdir\s*\(|\bfs\.(?:rm|unlink|rmdir)|\.(?:rmSync|unlinkSync|rmdirSync)\s*\(", cmd))
+    literal_script = len(_PY_DELETE.findall(cmd)) + len(_PATHLIB_DELETE.findall(cmd))
+    if script_deletes > literal_script:
+        return False                                # a delete whose path the script computes: ask
+    if not targets:
+        return False
+    expanded = _glob_targets(targets)
+    if expanded is None:
+        return False
+    return all(_scratch_target(t, r, mine) for t in expanded)
 
 
 def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:

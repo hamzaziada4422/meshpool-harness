@@ -91,12 +91,14 @@ def listing(st=None) -> int:
     for r in rows:
         groups.setdefault("Connected" if r["connected"] else ("Yours" if r["custom"] else r["category"] or "Other"),
                           []).append(r)
-    for g in ["Connected", "Engineering", "Work and documents", "Sales and marketing", "Finance and data", "Yours"]:
+    for g in ["Connected", *CN.CATEGORIES, *[k for k in groups if k not in CN.CATEGORIES and k not in
+                                             ("Connected", "Yours")], "Yours"]:
         if g not in groups:
             continue
         _p(f"\n  {st.bold(g)}")
         for r in groups[g]:
-            how = {"none": "no sign-in", "token": "token", "oauth": "browser sign-in"}[r["auth"]]
+            how = {"none": "no sign-in", "token": "token", "oauth": "browser sign-in",
+                   "device": "sign-in code"}.get(r["auth"], r["auth"])
             if r["needs_client"] and not r["own_client"]:
                 how = "your own client ID"
             mark = st.green("on ") if r["connected"] and r["enabled"] else st.dim("off") if r["connected"] else "   "
@@ -218,9 +220,32 @@ def _connect(target: str, name: str, token: str, st) -> tuple[bool, str]:
         if not tok:
             return False, cid
         CN.set_token(cid, tok)
+    elif hit["auth"] == "device":
+        if not _device_sign_in(st, cid):
+            return False, cid
     elif not _browser_sign_in(st, cid):
         return False, cid
     return _report(st, cid), cid
+
+
+def _device_sign_in(st, cid: str) -> bool:
+    """Microsoft 365: show the code and the page to type it on, then wait for the sign-in to finish."""
+    import time
+    import webbrowser
+    r = CN.ms365_start()
+    _p(f"  Open {st.blue(r['url'])} and enter the code {st.bold(r['user_code'])}")
+    try:
+        webbrowser.open(r["url"])
+    except Exception:  # noqa: BLE001 - the address is printed
+        pass
+    while True:
+        q = CN.ms365_poll()
+        if q["status"] == "done":
+            return True
+        if q["status"] in ("failed", "none"):
+            _p(st.red(f"  {q.get('error') or 'The sign-in did not finish.'}"))
+            return False
+        time.sleep(q.get("interval", 3))
 
 
 def disconnect(target: str, st=None) -> int:
