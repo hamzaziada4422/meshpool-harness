@@ -45,7 +45,7 @@ not hold for the deck.
 | F2 | Approval card | Title is jargon ("Run a Python step on hello.py (2 steps: python3, python)?"). The note field placeholder is cut off ("Note for the agent (opt"). | Reading time | medium | 10b-approval-card | Phase 4 |
 | F3 | Onboarding | Two steps: key, then "Choose where meshpool can work" with three options, one of them the whole home folder. Code refused to start without a folder. | 1 extra screen, 1 decision a new user cannot judge | high | 01-first-launch | Fixed d34abdfa: one step; Code works in the meshpool folder until another is picked. |
 | F4 | Onboarding | Own OpenAI-compatible key was hidden unless MESHPOOL_SIGNINS was set. | A user without a meshpool key had no way in | high | 01-first-launch | Fixed d34abdfa |
-| F5 | Home | Starters name files the user does not have ("Make a pitch deck from these files", "Build a DCF from this annual report"). Only "Try it with sample files" works on a first launch. | A dead end on the first click | high | 03-home-work | Phase 2 |
+| F5 | Home | Starters name files the user does not have ("Make a pitch deck from these files", "Build a DCF from this annual report"). Only "Try it with sample files" works on a first launch. | A dead end on the first click | high | 03-home-work | Fixed f3461bd4: three starters, each on a bundled sample; no skill suggestions on a starter's text |
 | F6 | Home | The composer has three unlabelled icons (+, eye, lock) and three chips under it (Project, Recommended, Asks before changes). | Visual noise, guesswork | medium | 03-home-work | Phase 3 |
 | F7 | Model chip | The chip says "Recommended", the menu says "Auto (recommended)". DeepSeek V4.1 Flash is listed twice. No prices. | Confusion | medium | 04-model-picker | Phase 3 |
 | F8 | Settings | 17 sections (Account, Billing, Usage, Appearance, Your meshpool, Capabilities, Notifications, Permissions, Privacy, Plugin settings, Scheduled tasks, Slide library, Company and brand, About and updates, Advanced, Models and providers, Code). Models shows "DeepSeek V4.1 Flash · DeepSeek 1" and "· DeepSeek 2". | Hunting | medium | 11-settings, 12-settings-models | Phase 3 |
@@ -78,8 +78,21 @@ shift stays under 0.007 in every interaction, menus open in under 70 ms with no 
 
 Still open for Phase 4: the scroll jump after an approval and the single-frame bounce at the second retry.
 
+## Size and cold start
+
+| | Measured |
+|---|---|
+| Installers, 0.0.28 | Mac 705 MB (Intel 754 MB), Windows 818 MB, Linux 1,120 MB |
+| Largest parts | LibreOffice (pruned), Chromium, Python, Node, the 51 MB slide library |
+| Cold start from source, Linux container | Server answers in 0.30 to 0.38 s; the composer is visible 0.12 s later (3 runs, empty data folder) |
+| Cold start of the packaged apps | Not measured here: needs the Phase 6 release gate on real machines |
+
+Lazy download of the optional parts is decision D4.
+
 ## After each phase
 
 | Phase | Journeys rerun | Result |
 |---|---|---|
 | 0 | All of the above | This page |
+| 1 | README, release page, in-app copy | No "best" or unsupported claims left; Codex's lead stated in both. In-app copy had none; casing is lowercased on display. |
+| 2 | First launch, home, Code home, quit and reopen | Key to home in 1 screen; own key offered; Code starts in the meshpool folder; three sample starters ([home-first-launch](polish/after/home-first-launch.jpg)). Open: first-task approvals (D3), packaged cold start (Phase 6). |
