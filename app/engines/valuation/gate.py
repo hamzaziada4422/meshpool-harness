@@ -73,8 +73,10 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     elif p.debt > 0 and ev < p.cash:
         R("ev_vs_cash", f"Enterprise value ({ev:,.0f}) is below cash ({p.cash:,.0f}): the operations are valued at "
                         "less than the cash they hold. Check the terminal year and the cash that is truly excess.")
-    if y["fcf"] <= 0:
-        B("terminal_fcf", f"The terminal year's free cash flow is {y['fcf']:,.0f}: a going concern that never makes "
+    tfcf = y["nopat"] * (1 - p.gt / (w + p.rs)) if p.rs is not None and w + p.rs > 0 else y["fcf"]
+    m["terminal_fcf"] = tfcf
+    if tfcf <= 0:
+        B("terminal_fcf", f"The terminal year's free cash flow is {tfcf:,.0f}: a going concern that never makes "
                           "cash. Normalise capex, working capital and the margin in the last year.")
     mult = MC.implied_exit_multiple(p)
     m["implied_exit_multiple"] = mult
@@ -93,7 +95,16 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             B("methods", msg + " One of the terminal assumptions is wrong.")
         elif gap > METHODS_REVIEW:
             R("methods", msg + " Argue which one is right.")
-    if p.gt > 0 and y["nopat"] > 0:
+    if p.rs is not None:                           # value-driver terminal value: the return on new capital is an input
+        ron = w + p.rs
+        m.update(ronic=ron, reinvestment_rate=p.gt / ron if ron > 0 else None)
+        if p.rs < -1e-9:
+            B("ronic", f"The return on new capital in perpetuity ({ron:.1%}) is below the {w:.1%} terminal WACC: "
+                       "growth destroys value forever. Set it at least at the cost of capital.")
+        elif ron > RONIC[1] * w:
+            R("ronic", f"The return on new capital in perpetuity ({ron:.1%}) is over {RONIC[1]:g}x the terminal WACC: "
+                       "an advantage that lasts forever needs a reason.")
+    elif p.gt > 0 and y["nopat"] > 0:
         rate = y["reinvestment"] / y["nopat"]
         m["reinvestment_rate"] = rate
         if rate <= 0:
@@ -128,12 +139,12 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             R("crp_exposure", "The whole home-country premium is applied because no revenue split was found; an "
                               "exporter's premium weighted by where it sells is lower.")
         rf = aset.get("risk_free")
-        if rf is not None and any(f.code == "rate_inflation_gap" for f in rf.flags):
+        if rf is not None and p.dwt <= 1e-9 and any(f.code == "rate_inflation_gap" for f in rf.flags):
             R("inflation_basis", "The discount rate carries today's inflation while terminal growth uses long-run "
                                  "inflation, so the terminal value is discounted at today's rate in perpetuity.")
-    if ex.get("stale_months") and ex["stale_months"] > 9:
-        R("valuation_date", f"The latest statements are {ex['stale_months']} months old and the value is not rolled "
-                            "forward to today.")
+    if ex.get("stale_months") and ex["stale_months"] > 21:
+        R("valuation_date", f"The latest statements are {ex['stale_months']} months old; the value is rolled forward "
+                            "at most a year, and the debt and cash are a year end that old. Use newer statements.")
     s = ex.get("review_score")
     if isinstance(s, (int, float)) and s < REVIEW_PASS:
         B("review", f"The reference reviewer scored the model {s:g}/10 (pass is {REVIEW_PASS}).")

@@ -11,6 +11,11 @@ import statistics
 
 from .engine import ROUTER, Context, register
 from .fetchers import COUNTRY_NAMES, imf, industry_row
+from .fetchers import damodaran as _damodaran
+
+
+def damodaran_regions() -> dict:
+    return (_damodaran().get("regions") or {}).get("rows") or {}
 from .inputs import ebit
 from .records import Assumption, Confidence, Figure, Severity, SourceRef, Status
 from .registry import country_code
@@ -659,9 +664,65 @@ def exit_multiple(ctx: Context):
     if not figs:
         return None
     v = figs[0].value
+    adj = _risk_adjusted_multiple(ctx, v)
+    if adj:
+        va, why, ev = adj
+        return _A("exit_multiple", round(va, 4), "x", "industry_ev_ebitda_risk_adjusted",
+                  f"EV / EBITDA of Emerging Markets firms in the industry ({figs[0].note}, {v:.1f}x), scaled to this "
+                  f"company's cost of capital: {why} A cross-check on the terminal value, not the valuation itself.",
+                  figs[:1] + ev, low=round(va * 0.75, 2), high=round(va * 1.25, 2))
     return _A("exit_multiple", round(v, 4), "x", "industry_ev_ebitda",
               f"EV / EBITDA of Emerging Markets firms in the industry ({figs[0].note}): a cross-check on the Gordon "
               "terminal value, not the valuation itself.", figs[:1], low=round(v * 0.75, 2), high=round(v * 1.25, 2))
+
+
+EM_REGIONS = ("Africa", "Asia", "Caribbean", "Central and South America", "Eastern Europe", "Middle East")
+ADJ_BAND = (0.4, 1.6)        # the scaling never moves the reference multiple by more than this
+
+
+def _risk_adjusted_multiple(ctx: Context, ref: float):
+    """The industry multiple is an average Emerging Markets firm's price: a dollar multiple at that firm's cost of
+    capital. A multiple capitalises cash flow at (cost of capital - growth), so it is scaled by the ratio of the
+    average firm's dollar spread to this company's, both in dollars (the company's terminal WACC and growth carried
+    into dollars with long-run inflation, IMF). The average firm's WACC is built from the same Damodaran industry row
+    (levered beta, debt weight, cost of debt) and the GDP-weighted emerging-region country risk premium."""
+    need = {k: _done(ctx, k) for k in ("risk_free", "equity_risk_premium", "beta_unlevered", "cost_of_debt",
+                                         "debt_weight", "tax_rate", "terminal_growth")}
+    if any(v is None for v in need.values()):
+        return None
+    mc = money_country(ctx)
+    us, inf_l, inf_u = (ctx.fetch("risk_free_usd"), ctx.fetch("inflation", country=mc),
+                        ctx.fetch("inflation", country="US"))
+    if not (us and inf_u and (inf_l or mc == "US")):
+        return None
+    _, row = industry_row(ctx.company.industry)
+    regs = damodaran_regions()
+    rows = [regs[r] for r in EM_REGIONS if r in regs]
+    if not row or not rows or not all(k in row for k in ("beta", "dv", "kd")):
+        return None
+    em_crp = sum(r["crp"] * r["gdp_m"] for r in rows) / sum(r["gdp_m"] for r in rows)
+    t, erp = need["tax_rate"].at(0), need["equity_risk_premium"].at(0)
+    w_ref = (1 - row["dv"]) * (us[0].value + row["beta"] * erp + em_crp) + row["dv"] * row["kd"] * (1 - t)
+    rf, rt = need["risk_free"].at(0), (_done(ctx, "terminal_risk_free") or need["risk_free"]).at(0)
+    crp = _done(ctx, "country_risk_premium")
+    dw, bu, kd = need["debt_weight"].at(0), need["beta_unlevered"].at(0), need["cost_of_debt"].at(0)
+    bl = bu * (1 + (1 - t) * dw / (1 - dw))
+    w = (1 - dw) * (rf + bl * erp + (crp.at(0) if crp else 0.0)) + dw * kd * (1 - t)
+    wt = w - ((1 - dw) + dw * (1 - t)) * (rf - min(rt, rf))
+    k = (1 + inf_u[0].value) / (1 + (inf_l[0].value if inf_l else inf_u[0].value))
+    w_usd, g_usd = (1 + wt) * k - 1, (1 + need["terminal_growth"].at(0)) * k - 1
+    if w_usd <= g_usd or w_ref <= g_usd:
+        return None
+    f = (w_ref - g_usd) / (w_usd - g_usd)
+    f = min(ADJ_BAND[1], max(ADJ_BAND[0], f))
+    if abs(f - 1) < 0.02:
+        return None
+    why = (f"the average firm's dollar WACC is {_pc(w_ref)} (beta {row['beta']:.2f}, {_pc(row['dv'])} debt at "
+           f"{_pc(row['kd'])}, emerging-region country risk {_pc(em_crp)}) against this company's {_pc(w_usd)} in "
+           f"dollars, with growth of {_pc(g_usd)} in dollars, so the multiple is scaled by "
+           f"({_pc(w_ref)} - {_pc(g_usd)}) / ({_pc(w_usd)} - {_pc(g_usd)}) = {f:.2f}"
+           + (" (held within the band)." if f in ADJ_BAND else "."))
+    return ref * f, why, [us[0], inf_u[0]] + (inf_l[:1] if inf_l else [])
 
 
 # ---------------------------------------------------------------------------------------------- banks and insurers

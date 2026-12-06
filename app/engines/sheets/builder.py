@@ -688,7 +688,9 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     line("nwc", "Investment in working capital ($m, negative)", f"=-({{revenue}}-{rb})*{N['nwc_pct']}",
          f"=-({{revenue}}-{{revenue@prev}})*{N['nwc_pct']}")
     line("fcf", "Unlevered free cash flow ($m)", "={ebitda}+{tax}+{capex}+{nwc}", None, "usd", total=True)
-    line("dp", "Discount period (years, mid-year convention)", f"={{t}}-{N['mid_year']}/2", None, "num")
+    stub = f"-{N['stub']}" if N.get("stub") else ""          # years from the last year end to the valuation date
+    line("dp", "Discount period (years from the valuation date, mid-year convention)",
+         f"={{t}}-{N['mid_year']}/2{stub}", None, "num")
     line("df", "Discount factor (x)", f"=1/(1+{P('wacc')})^{{dp}}", None, "0.0000;(0.0000)")
     line("pv", "PV of free cash flow ($m)", "={fcf}*{df}")
 
@@ -743,13 +745,25 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     r += 1
     g = single("g", "Terminal growth rate (%)", f"={N['g']}", "pct")
     fcfn = single("fcf_n", "Final-year free cash flow ($m)", f"={L}{rows['fcf']}")
-    tn = single("t_n", "Final discount period (years, end of year)", f"={L}{rows['t']}", "num")
+    stub = f"-{N['stub']}" if N.get("stub") else ""
+    tn = single("t_n", "Final discount period (years from the valuation date, end of year)", f"={L}{rows['t']}{stub}",
+                "num")
     # the Gordon value continues the forecast's cash flow timing, so it is discounted with the final year's discount
     # period (N - 0.5 under the mid-year convention); an exit multiple is a price at year end and stays at N
     tng = single("t_n_gordon", "Gordon terminal value discount period (years, final-year convention)",
                  f"={L}{rows['dp']}", "num")
-    tv = single("tv", "Terminal value, Gordon growth ($m; #N/A unless growth is below WACC)",
-                f"=IF({TW}<={g},NA(),{fcfn}*(1+{g})/({TW}-{g}))")
+    VD = bool(N.get("ronic_spread")) and "ebit" in rows and "tax" in rows   # value driver: NOPAT x (1 - g / RONIC)
+    if VD:
+        ron = single("ronic", "Return on new capital in perpetuity (%): terminal WACC plus the spread",
+                     f"={TW}+{N['ronic_spread']}", "pct", name="ronic")
+        nopn = single("nopat_n", "Final-year NOPAT ($m): EBIT less tax on EBIT", f"={L}{rows['ebit']}+{L}{rows['tax']}")
+        single("reinv_t", "Terminal reinvestment rate (% of NOPAT): growth / return on new capital",
+               f"=IF({ron}<=0,NA(),{g}/{ron})", "pct")
+        tv = single("tv", "Terminal value, value driver ($m): NOPAT next year x (1 - g / RONIC) / (WACC - g)",
+                    f"=IF({TW}<={g},NA(),{nopn}*(1+{g})*(1-{g}/{ron})/({TW}-{g}))")
+    else:
+        tv = single("tv", "Terminal value, Gordon growth ($m; #N/A unless growth is below WACC)",
+                    f"=IF({TW}<={g},NA(),{fcfn}*(1+{g})/({TW}-{g}))")
     pvtv = single("pv_tv", "PV of terminal value ($m)", f"={tv}/(1+{P('wacc')})^{tng}")
     spv = single("sum_pv", "Sum of PV of free cash flow ($m)", f"=SUM({F0}{rows['pv']}:{L}{rows['pv']})")
     ev = single("ev", "Enterprise value ($m)", f"={spv}+{pvtv}", total=True, name="ev")
@@ -760,8 +774,13 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     evx = single("ev_exit", "Enterprise value, exit multiple ($m)", f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
                  name="ev_exit")
     single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x")
-    single("impl_g", "Implied growth from exit-multiple value (%)",
-           f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{TW}-{fcfn})/({tvx}+{fcfn}))', "pct")
+    if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
+        qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
+        single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",
+               f'=IFERROR((-{qb_}-SQRT({qb_}^2-4*{qa_}*{qc_}))/(2*{qa_}),"NM")', "pct")
+    else:
+        single("impl_g", "Implied growth from exit-multiple value (%)",
+               f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{TW}-{fcfn})/({tvx}+{fcfn}))', "pct")
 
     r += 1
     section(ws, r, "Enterprise value to equity value", width)
@@ -800,7 +819,12 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
         _f(ws, f"A{rr}", e, "pct").fill = SECTION_FILL
         for c in gcols:
             w, gg = f"$A{rr}", f"{c}${gh}"
-            ev_x = pv_x(w) + f"+${L}${fr}*(1+{gg})/({w}{step}-{gg})/(1+{w})^${L}${dpr}"
+            if VD:
+                wt_ = f"({w}{step})"
+                ev_x = pv_x(w) + (f"+{_abs(ws, nopn)}*(1+{gg})*(1-{gg}/({wt_}+{N['ronic_spread']}))/({wt_}-{gg})"
+                                  f"/(1+{w})^${L}${dpr}")
+            else:
+                ev_x = pv_x(w) + f"+${L}${fr}*(1+{gg})/({w}{step}-{gg})/(1+{w})^${L}${dpr}"
             _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,({ev_x}-{N["debt"]}+{N["cash"]}{other})'
                                f'/{N["shares"]}))', "usd2")
     centre = f"{gcols[2]}{gh + 3}"
@@ -822,7 +846,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             _f(ws, f"A{rr}", e, "pct").fill = SECTION_FILL
             for c in gcols:
                 w, m = f"$A{rr}", f"{c}${xh}"
-                ev_x = pv_x(w) + f"+${L}${er_}*{m}/(1+{w})^${L}${tr_}"
+                ev_x = pv_x(w) + f"+${L}${er_}*{m}/(1+{w})^(${L}${tr_}{stub})"
                 _f(ws, f"{c}{rr}", f'=IF({N["shares"]}=0,0,({ev_x}-{N["debt"]}+{N["cash"]}{other})/{N["shares"]})',
                    "usd2")
         out_extra = {"grid_exit": f"{_q(ws.title)}!B{xh + 1}:F{xh + 5}",

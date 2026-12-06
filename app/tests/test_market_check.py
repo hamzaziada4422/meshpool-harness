@@ -585,3 +585,20 @@ def test_the_terminal_value_is_discounted_at_the_long_run_rate_in_the_sheet_and_
     assert res["market"]["dcf_per_share"] > one["market"]["dcf_per_share"]   # a lower perpetuity rate, a higher value
     status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
     assert all(x == "OK" for x in status), status
+
+
+def test_the_value_is_rolled_forward_from_the_year_end_to_the_valuation_date(tmp_path):
+    fin = _report()
+    fye = f"{fin.years[-1]}-12-31"
+    at_end, wb0 = _build(tmp_path, market={"market_price": 4.0, "valuation_date": fye}, assumptions=USD_INPUTS)
+    later = f"{int(fin.years[-1]) + 1}-07-01"
+    rolled, wb1 = _build(tmp_path, market={"market_price": 4.0, "valuation_date": later}, assumptions=USD_INPUTS)
+    assert _named(wb0, "stub_years") == pytest.approx(0.0)
+    s = _named(wb1, "stub_years")
+    assert s == pytest.approx(182 / 365.25, abs=1e-9)
+    w = _named(wb1, "dcf_wacc")
+    assert _named(wb1, "dcf_ev") == pytest.approx(_named(wb0, "dcf_ev") * (1 + w) ** s, rel=1e-9)
+    assert _named(wb1, "mc_shadow_base") == pytest.approx(_named(wb1, "dcf_per_share"), rel=1e-9)
+    assert rolled["market"]["dcf_per_share"] == pytest.approx(_named(wb1, "dcf_per_share"), rel=1e-9)
+    status = [r[2].value for r in wb1["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status

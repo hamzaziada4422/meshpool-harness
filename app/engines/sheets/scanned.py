@@ -308,7 +308,8 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
 
 # ---------- the workbook --------------------------------------------------------------------------------------------------
 INPUT_ASSUMPTIONS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "beta_unlevered": 0.9, "cost_of_debt": 0.06,
-                     "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005}
+                     "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005,
+                     "ronic_spread": 0.0}
 
 
 def _runs(idx: list) -> list:
@@ -657,6 +658,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = []
+    A["_stub"] = stub_years(fin, market)                  # the value is rolled forward from the year end to today
     guidance_docs = [d for d in (market.pop("guidance_docs", None) or []) if d]   # presentations found with the filing
     last = fin.years[-1]
     prev = fin.years[-2] if len(fin.years) > 1 else None
@@ -906,7 +908,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                            ("beta_unlevered", "Unlevered beta", "num"), ("cost_of_debt", "Pre-tax cost of debt", "pct"),
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
                            ("exit_multiple", "Exit multiple, EV / EBITDA (x)", "x"), ("wacc_step", "WACC step in the grid", "pct"),
-                           ("g_step", "Growth step in the grid", "pct")):
+                           ("g_step", "Growth step in the grid", "pct"),
+                           ("ronic_spread", "Return on new capital in perpetuity, less the terminal WACC", "pct")):
         if name in (assumptions or {}):
             book.add(lab, A[name], fmt, name, "Given by the user")
         elif name in srcs:
@@ -917,9 +920,22 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                      else "convention", srcs[name])
         elif name in ("wacc_step", "g_step"):
             book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
+        elif name == "ronic_spread":
+            book.add(lab, A[name], fmt, name, "convention (Damodaran; McKinsey, Valuation)",
+                     "In stable growth excess returns fade to zero: new capital earns the terminal cost of capital, so "
+                     "the terminal value reinvests g / RONIC of NOPAT and growth neither adds nor destroys value. Raise "
+                     "it only for a lasting advantage, and say what it is.")
         else:
             book.add(lab, A[name], fmt, name, "assumption", "Placeholder, not from the scans: replace and cite a source.")
     book.add("Mid-year discounting (1 = on)", 1, "int", "mid_year", "convention")
+    vd, fye = _valuation_dates(fin, market)
+    book.add("Valuation date", vd, "date", "valuation_date", "Given by the user" if market.get("valuation_date")
+             else "the day the model was built", "Cash flows are discounted to this date.")
+    book.add("Last financial year end", fye, "date", "fy_end", "Statements", "The balance sheet date: debt and cash "
+             "are as at this date, and the cash generated since stays in the cash flows.")
+    book.link("Years from the year end to the valuation date (stub)", "=MAX(0,MIN(1,(valuation_date-fy_end)/365.25))",
+              "num", "stub_years", "Computed", "Every discount period is this much shorter: the value is rolled forward "
+              "from the year end to the valuation date, up to one year.")
     years = [last + i for i in range(1, forecast_years + 1)]
     gform = ("=EXP(LN(1+rev_growth)+growth_fade*(LN(1+terminal_growth)-LN(1+rev_growth))*({t}-1)"
              "/MAX(1,forecast_years-1))-1")
@@ -929,7 +945,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                       revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
                       capex=("capex_pct", "capex_pct_end"),
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
-                             "rf_terminal": "risk_free_terminal"})
+                             "rf_terminal": "risk_free_terminal", "ronic_spread": "ronic_spread", "stub": "stub_years"})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
         if isinstance(c.value, str) and "($m" in c.value:
@@ -994,6 +1010,27 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             "broker_targets": targets, "gate": gate, "questions": questions}
 
 
+def _valuation_dates(fin, market: dict) -> tuple:
+    """(valuation date, last year end): the date given (market["valuation_date"], ISO), else today; the year end of
+    the last statement year (31 December unless the statements said otherwise)."""
+    import datetime as _dt
+    end = getattr(fin, "period_end", None)
+    try:
+        fye = _dt.date.fromisoformat(str(end)[:10]) if end else _dt.date(int(str(fin.years[-1])[:4]), 12, 31)
+    except ValueError:
+        fye = _dt.date(int(str(fin.years[-1])[:4]), 12, 31)
+    try:
+        vd = _dt.date.fromisoformat(str(market.get("valuation_date"))[:10]) if market.get("valuation_date") else _dt.date.today()
+    except ValueError:
+        vd = _dt.date.today()
+    return vd, fye
+
+
+def stub_years(fin, market: dict) -> float:
+    vd, fye = _valuation_dates(fin, market)
+    return max(0.0, min(1.0, (vd - fye).days / 365.25))
+
+
 def _terminal_rate(A: dict, srcs: dict, given) -> None:
     """The terminal risk-free rate: researched (long-run inflation), else today's rate. Never above today's rate, and
     today's rate when the user gave the rate but not the terminal one, so a typed rate is used throughout."""
@@ -1044,10 +1081,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     per_exit = None
     em = A.get("exit_multiple")
     if em and p.shares and p.wacc > p.gt:
-        w, dp = p.wacc, (lambda t: t - p.mid / 2)
+        w, dp = p.wacc, (lambda t: t - p.mid / 2 - p.stub)
         pv = sum(MC._fcf(p, p.g, p.m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
         ebitda_n = MC._rev(p, p.g, p.n) * (p.m + p.dm)
-        ev_x = pv + ebitda_n * em / (1 + w) ** p.n
+        ev_x = pv + ebitda_n * em / (1 + w) ** (p.n - p.stub)
         per_exit = (ev_x - p.debt + p.cash) / p.shares
     rounds = aset.checks.get("review") or []
     score = next((r.get("overall") for r in reversed(rounds) if r.get("status") == "ok"), None)

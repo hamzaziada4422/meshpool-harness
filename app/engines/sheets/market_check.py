@@ -305,6 +305,8 @@ class Params:
     dm: float = 0.0          # EBITDA margin, last year minus first
     dcx: float = 0.0         # capex / revenue, last year minus first
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
+    rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
+    stub: float = 0.0         # years from the last year end to the valuation date (0 to 1): every period is that much shorter
 
     @property
     def wacc(self) -> float:
@@ -340,6 +342,27 @@ def _fcf(p: Params, g: float, m: float, t: int) -> float:
     return r * k - p.nwc * (r - _rev(p, g, t - 1))
 
 
+def _nopat(p: Params, g: float, m: float, t: int) -> float:
+    s = (t - 1) / max(1, p.n - 1)
+    e = _rev(p, g, t) * (m + p.dm * s - p.da)
+    return e - p.tax * max(0.0, e)
+
+
+def terminal_value(p: Params, g=None, m=None, w=None, gt=None) -> float:
+    """The terminal value at year n, undiscounted, as the sheet computes it: the value driver NOPAT(n+1) x (1 - g /
+    RONIC) / (WACC_t - g) with RONIC = WACC_t + rs (McKinsey, Damodaran), or the FCF Gordon value when rs is None."""
+    g = p.g if g is None else g
+    m = p.m if m is None else m
+    w = p.wacc if w is None else w
+    gt = p.gt if gt is None else gt
+    wt = w - p.dwt
+    if wt <= gt:
+        return math.nan
+    if p.rs is None:
+        return _fcf(p, g, m, p.n) * (1 + gt) / (wt - gt)
+    return _nopat(p, g, m, p.n) * (1 + gt) * (1 - gt / (wt + p.rs)) / (wt - gt)
+
+
 def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
     """Enterprise value with any of growth, margin, WACC or terminal growth replaced (same formulas as the sheet)."""
     g = p.g if g is None else g
@@ -349,9 +372,9 @@ def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
     wt = w - p.dwt                                # the terminal rate moves with the explicit one
     if wt <= gt or g <= -1:
         return math.nan
-    dp = lambda t: t - p.mid / 2  # noqa: E731
+    dp = lambda t: t - p.mid / 2 - p.stub  # noqa: E731
     pv = sum(_fcf(p, g, m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
-    return pv + _fcf(p, g, m, p.n) * (1 + gt) / (wt - gt) / (1 + w) ** dp(p.n)
+    return pv + terminal_value(p, g, m, w, gt) / (1 + w) ** dp(p.n)
 
 
 def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
@@ -361,13 +384,13 @@ def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
 def tv_share_of(p: Params) -> float:
     ev = ev_of(p)
     w = p.wacc
-    tv = _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (p.wacc_t - p.gt) / (1 + w) ** (p.n - p.mid / 2)
+    tv = terminal_value(p) / (1 + w) ** (p.n - p.mid / 2 - p.stub)
     return tv / ev if ev else 0.0
 
 
 def implied_exit_multiple(p: Params) -> float | None:
     ebitda_n = _rev(p, p.g, p.n) * (p.m + p.dm)
-    return None if ebitda_n <= 0 else _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (p.wacc_t - p.gt) / ebitda_n
+    return None if ebitda_n <= 0 else terminal_value(p) / ebitda_n
 
 
 def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
@@ -386,8 +409,7 @@ def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
         nopat = r * mt - r * p.da - p.tax * max(0.0, r * (mt - p.da))
         pv += (nopat - w * ic) / (1 + w) ** t
         ic += r * cx - r * p.da + p.nwc * (r - r0)
-    fcf_n = _fcf(p, p.g, p.m, p.n)
-    tv = fcf_n * (1 + p.gt) / (w - p.dwt - p.gt)
+    tv = terminal_value(p, w=w)
     return ic0 + pv + (tv - ic) / (1 + w) ** p.n
 
 
@@ -396,7 +418,7 @@ def ev_fcff_year_end(p: Params, w=None) -> float | None:
     if w - p.dwt <= p.gt:
         return None
     pv = sum(_fcf(p, p.g, p.m, t) / (1 + w) ** t for t in range(1, p.n + 1))
-    return pv + _fcf(p, p.g, p.m, p.n) * (1 + p.gt) / (w - p.dwt - p.gt) / (1 + w) ** p.n
+    return pv + terminal_value(p, w=w) / (1 + w) ** p.n
 
 
 def brackets(p: Params, var: str) -> tuple:
@@ -488,7 +510,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
-                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"))
+                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"),
+                  stub=float(A.get("_stub") or 0.0))
 
 
 def history_series(fin) -> dict:
@@ -747,6 +770,7 @@ def add_market_check(wb, ctx: dict) -> dict:
     rd["A2"].font = note_font
     B.header(rd, 3, ["Shadow DCF input", "Value", "Source"])
     r = 4
+    VDR = "dcf_ronic" in wb.defined_names          # the model's terminal value is the value driver
     links = [("rd_rb", "Revenue, last actual year (m)", "revenue_base", "usd"), ("rd_g", "Revenue growth, first forecast year", "rev_growth", "pct"),
              ("rd_fade", "Growth fades to terminal growth (1 = yes)", "growth_fade", "int"),
              ("rd_gtf", "Growth fades to (the model's terminal growth, held when terminal growth is solved)", "terminal_growth", "pct"),
@@ -759,7 +783,9 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_tax", "Tax rate", "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
              ("rd_w", "WACC", "dcf_wacc", "pct"),
              ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down)",
-              "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
+              "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"),
+             ("rd_stub", "Years from the last year end to the valuation date", "stub_years" if "stub_years" in wb.defined_names else "0", "num"),
+             ("rd_rs", "Return on new capital less terminal WACC", "ronic_spread" if VDR else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
              ("rd_debt", "Debt and non-controlling interests (m)", "total_debt+nci_claims", "usd"),
              ("rd_cash", "Cash and non-operating investments (m)", "cash+non_op_investments", "usd"),
              ("rd_sh", "Diluted shares (m)", "diluted_shares", "num")]
@@ -776,7 +802,7 @@ def add_market_check(wb, ctx: dict) -> dict:
         put(rd, f"{c}{trow}", f"=COLUMNS($B${trow}:{c}{trow})", "int")
     rd.cell(row=dprow, column=1, value="Discount period (years, mid-year convention)")
     for c in cols:
-        put(rd, f"{c}{dprow}", f"={c}{trow}-rd_mid/2", "num")
+        put(rd, f"{c}{dprow}", f"={c}{trow}-rd_mid/2-rd_stub", "num")
     T = f"{q(rd.title)}!$B${trow}:${cols[-1]}${trow}"          # sheet-qualified: the expression is also used on Market check
     DP = f"{q(rd.title)}!$B${dprow}:${cols[-1]}${dprow}"
     r = dprow + 1
@@ -801,7 +827,12 @@ def add_market_check(wb, ctx: dict) -> dict:
             return f"({mt}-rd_tax*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
         fcf = lambda t: f"({rev(t)}*{k(t)}-rd_nw*({rev(t)}-{rev(f'({t})-1')}))"  # noqa: E731
         pv = f"SUMPRODUCT({fcf(T)}/(1+{w})^{DP})"
-        tv = f"{fcf('rd_n')}*(1+{gt})/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
+        if VDR:                                                # NOPAT(n) x (1+g)(1 - g / RONIC) / (WACC_t - g)
+            mt = f"({m}+rd_dm)"
+            nop = f"{rev('rd_n')}*(({mt}-rd_da)-rd_tax*(({mt}-rd_da)+ABS({mt}-rd_da))/2)"
+            tv = f"{nop}*(1+{gt})*(1-{gt}/({w}-rd_dwt+rd_rs))/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
+        else:
+            tv = f"{fcf('rd_n')}*(1+{gt})/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
         return f"(({pv}+{tv})-rd_debt+rd_cash)/rd_sh"
     rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
     put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")
