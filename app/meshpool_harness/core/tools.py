@@ -14,6 +14,8 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness import proctree as _proctree
+
 
 OUTPUT_HEAD, OUTPUT_TAIL, OUTPUT_KILL_CHARS = 200_000, 200_000, 64_000_000
 SKIP_DIRS = frozenset({".git", ".jj", ".sl", ".hg", "node_modules", "__pycache__", ".venv", "venv", "build", "dist", "target"})   # H-11
@@ -689,8 +691,7 @@ def _confine(p) -> None:
 def _kill_tree(p) -> None:
     """End a process and everything it started: on POSIX its process group is killed even when the shell itself has
     exited already (the commands it started keep the group alive); on Windows the command's job and taskkill /T."""
-    from meshpool_harness import proctree
-    proctree.kill_tree(p)
+    _proctree.kill_tree(p)
 
 
 def _kill_all_background() -> None:
