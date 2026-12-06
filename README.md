@@ -85,7 +85,7 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 
 ## How it compares with Codex
 
-On the same model, meshpool and Codex CLI solve about the same number of tasks. Codex is ahead on the public spreadsheet and office samples and was faster in our coding runs; meshpool cost less per solved task. The table is from meshpool 0.0.16 against Codex CLI 0.171, both on DeepSeek V4.1 Flash, on the same gateway and graders. Later releases have not been measured again.
+On the same model, meshpool and Codex CLI solve about the same number of tasks, and meshpool cost less per solved task on every suite. In all, meshpool solved 344 and Codex 349 of 378 task runs, at 0.51x to 0.94x of Codex's cost per solved task. The table is from meshpool 0.0.16 against Codex CLI 0.171, both on DeepSeek V4.1 Flash, on the same gateway and graders. Later releases have not been measured again.
 
 | Suite | Tasks x runs | Solved, meshpool vs Codex | Cost per solved task vs Codex | Time vs Codex |
 |---|---|---|---|---|
@@ -97,7 +97,7 @@ On the same model, meshpool and Codex CLI solve about the same number of tasks. 
 | SpreadsheetBench (public sample) | 6 x 6 | 31 vs 35 | 0.90x | 1.07x |
 | OfficeBench (public sample) | 4 x 6 | 21 vs 24 | 0.83x | 0.87x |
 
-**Where Codex is ahead.** Codex solved more SpreadsheetBench tasks (35 vs 31) and OfficeBench tasks (24 vs 21). In an earlier single-run batch of the 52-task coding eval, Codex solved 50 and meshpool 0.0.7 solved 46, and Codex was about twice as fast ([EVAL52_FINAL.md](docs/results/v3/EVAL52_FINAL.md)). Gaps of a few tasks are within run-to-run noise, and every number comes from one model. Raw rows and method: [docs/results](docs/results) and [docs/results/MESHPOOL_RESULTS.md](docs/results/MESHPOOL_RESULTS.md).
+**Where Codex is ahead.** Codex solved more SpreadsheetBench runs (35 vs 31), OfficeBench runs (24 vs 21) and one more eval-set coding run (145 vs 144), and was faster on the eval set (1.03x) and SpreadsheetBench (1.07x). In an earlier single-run batch of the 52-task coding eval, Codex solved 50 and meshpool 0.0.7 solved 46, and Codex was about twice as fast ([EVAL52_FINAL.md](docs/results/v3/EVAL52_FINAL.md)). Gaps of a few tasks are within run-to-run noise, and every number comes from one model. Raw rows and method: [docs/results](docs/results) and [docs/results/MESHPOOL_RESULTS.md](docs/results/MESHPOOL_RESULTS.md).
 
 ## Questions people ask
 
