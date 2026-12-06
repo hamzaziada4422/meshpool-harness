@@ -155,3 +155,51 @@ def attempts_summary(att: dict, turn: int, cap: int = 600, recent: int = RECENT_
         if len(text) <= cap:
             return text
     return text[:cap - 3] + "..."
+
+
+# ---------- a fresh look on the third repeat ----------------------------------------------------------------------
+# Reasoning: after three failed attempts the chat's own context is full of the assumptions that failed. A read-only
+# sub-agent on the same model and endpoint, given only the error, the diff and the attempt record, is free of them,
+# and it sends nothing anywhere new (the stronger-model switch, MH_ESCALATE_MODEL, changes where code is sent).
+FRESH_GOAL = ("Find the root cause of this failing check. Do not edit files. Report: the most likely cause with the "
+              "evidence (file:line), the causes the previous attempts assumed and why they were wrong, and one "
+              "concrete next step.")
+FRESH_HEAD = "[meshpool] A fresh look at the failure, by a sub-agent that did not see your earlier attempts:"
+FRESH_STATUS = "Same failure three times: asking a fresh sub-agent to diagnose it"
+MAX_FRESH_PER_CHAT = 2
+
+
+def fresh_diag_enabled() -> bool:
+    return os.environ.get("MH_FRESH_DIAG", "1") != "0"
+
+
+def record_files(att: dict, sig: str) -> list:
+    """The files named in the tries of one failure, in order, without repeats."""
+    seen: list = []
+    for t in (att.get(sig) or {}).get("tries", []):
+        seen += [f for f in t.get("files", []) if f not in seen]
+    return seen
+
+
+def diff_context(root, files: list, cap: int = 6000) -> str:
+    """The diff stat plus the diff of `files`, cut to `cap` characters; "" when root is not a repository."""
+    import subprocess
+
+    def run(*args):
+        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=10)
+        return r.stdout if r.returncode == 0 else ""
+    try:
+        stat = run("diff", "--stat", "HEAD")
+        diff = run("diff", "HEAD", "--", *[str(f) for f in files[:12]]) if files else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    text = (stat.strip() + ("\n\n" + diff if diff.strip() else "")).strip()
+    return text if len(text) <= cap else text[:cap] + "\n[...]"
+
+
+def fresh_context(cmd: str, output: str, attempts: str, diff: str) -> str:
+    """What the sub-agent is given: the command, the end of the failure output, the attempt record and the diff."""
+    return (f"The failing command: {norm_cmd(cmd)}\n\nThe end of its output:\n{str(output or '')[-4000:]}"
+            + (f"\n\nWhat was tried so far (each try changed the files named, and the same failure came back):\n"
+               f"{attempts}" if attempts else "")
+            + (f"\n\nThe changes in the project now (diff):\n{diff}" if diff else ""))

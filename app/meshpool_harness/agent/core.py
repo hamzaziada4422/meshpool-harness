@@ -9220,10 +9220,35 @@ class Agent:
                     self._stuck_model = model
                     self.emit({"type": "status", "text": f"Same failure three times: switching to {model} for this task"})
                     return "\n\n" + ST.ESCALATED_NOTE
-                return "\n\n" + ST.THIRD_NOTE
+                return "\n\n" + ST.THIRD_NOTE + self._fresh_diag(cmd, out, sig)
+        except (Interrupted, KeyboardInterrupt):
+            raise
         except Exception:  # noqa: BLE001 - a note never breaks a tool call
             return ""
         return ""
+
+    def _fresh_diag(self, cmd: str, out: str, sig: str) -> str:
+        """The third repeat: one read-only sub-agent on this chat's own model, given only the error, the attempt record
+        and the diff, diagnoses the failure (delegate.run_readonly). "" when it is off, unavailable or fails: the
+        third note alone goes out. Once per turn (the caller's guard) and twice per chat. MH_FRESH_DIAG=0 is off."""
+        from meshpool_harness.agent import delegate as DG
+        from meshpool_harness.agent import stuck as ST
+        try:
+            if (not ST.fresh_diag_enabled() or self.plan or getattr(self, "_is_grader", False)
+                    or getattr(self, "_delegate_depth", 0) or not _subagents_on()
+                    or self.__dict__.get("_fresh_diag_n", 0) >= ST.MAX_FRESH_PER_CHAT):
+                return ""
+            self._fresh_diag_n = self.__dict__.get("_fresh_diag_n", 0) + 1
+            att = self.__dict__.get("_attempts") or {}
+            self.emit({"type": "status", "text": ST.FRESH_STATUS})
+            diff = "" if getattr(self.ws, "container", None) else ST.diff_context(self.root, ST.record_files(att, sig))
+            note = ST.attempts_summary({sig: att[sig]}, getattr(self, "_turn_no", 0), recent=0) if sig in att else ""
+            report = DG.run_readonly(self, ST.FRESH_GOAL, ST.fresh_context(cmd, out, note, diff))
+            return ("\n\n" + ST.FRESH_HEAD + "\n" + report.strip()[:2500]) if str(report or "").strip() else ""
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - extra context: never fail the tool call over it
+            return ""
 
     def _ci_gate(self, name: str, args: dict) -> tuple[str, str]:
         """Before a CI/CD step (push, pull request, release, publish, deploy), Open Code Review checks the change
