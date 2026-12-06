@@ -17,7 +17,7 @@ from .records import Confidence, Figure, SourceRef
 LINE_KEYS = ("revenue", "cogs", "gross_profit", "operating_income", "interest_expense", "pretax_income", "income_tax",
              "net_income", "shares", "cash", "receivables", "inventory", "payables", "ppe", "total_assets",
              "short_debt", "long_debt", "lease_liab", "total_equity", "da", "capex", "cfo", "dividends", "nci",
-             "total_liabilities")
+             "total_liabilities", "finance_income")
 
 
 @dataclass
@@ -80,12 +80,15 @@ def ebit(st: HistoricalStatements, y: int) -> tuple:
     oi = st.value("operating_income", y)
     if oi is not None:
         return oi, [("operating_income", y)], ""
-    pt, ie = st.value("pretax_income", y), st.value("interest_expense", y)
+    pt, ie, fi = st.value("pretax_income", y), st.value("interest_expense", y), st.value("finance_income", y)
     if pt is None:
         return None, [], ""
+    if ie is not None and fi is not None:
+        return pt + abs(ie) - abs(fi), [("pretax_income", y), ("interest_expense", y), ("finance_income", y)], \
+            " (no operating profit line: pre-tax profit plus finance costs less finance income)"
     if ie is not None:
         return pt + abs(ie), [("pretax_income", y), ("interest_expense", y)], \
-            " (no operating profit line: pre-tax profit plus finance costs)"
+            " (no operating profit line: pre-tax profit plus finance costs; finance income not read, so included)"
     return pt, [("pretax_income", y)], " (no operating profit or finance cost line: pre-tax profit, understates EBIT)"
 
 

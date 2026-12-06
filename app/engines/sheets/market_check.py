@@ -478,7 +478,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     v = lambda k, y=last: fin.value(k, y)  # noqa: E731
     rev = v("revenue")
     da_abs = abs(v("da")) if v("da") is not None else None
-    ebitda = (v("operating_income") + da_abs) if has("ebitda") and v("operating_income") is not None and da_abs is not None else None
+    from engines.sheets.scanned import ebitda_of
+    ebitda = ebitda_of(fin, last) if has("ebitda") else None
     m = ebitda / rev if ebitda is not None else 0.2
     da = abs(da_abs) / rev if has("da") and da_abs is not None else 0.04
     cap = abs(v("capex")) / rev if has("capex") and v("capex") is not None else 0.05
@@ -494,9 +495,11 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     debt = (v("short_debt") + v("long_debt")) * sm if has("total_debt") else 0.0
     if A.get("_debt_m") is not None:              # given by the user, or estimated when the statements did not show it
         debt = float(A["_debt_m"])
-    cash = v("cash") * sm if has("cash") else 0.0
-    debt += abs(v("nci") or 0) * sm if has("nci") else 0.0          # claims: the outside shareholders' share
-    cash += sum((v(k) or 0) for k in ("associates", "fin_investments") if has(k)) * sm   # non-operating assets
+    cash = v("cash") * sm if has("cash") else float(A.get("_cash_m") or 0.0)
+    debt += abs(v("nci") or 0) * sm if has("nci") else float(A.get("_nci_m") or 0.0)   # the outside shareholders' share
+    debt += abs(v("lease_liabilities") or 0) * sm if has("lease_liabilities") else float(A.get("_leases_m") or 0.0)
+    inv = [k for k in ("associates", "fin_investments") if has(k)]
+    cash += sum((v(k) or 0) for k in inv) * sm if inv else float(A.get("_investments_m") or 0.0)   # non-operating assets
     shares_read = bool(has("shares") and v("shares"))
     sh = v("shares") * fin.share_scale / 1e6 if shares_read else 1.0
     ni = v("net_income") * sm if v("net_income") is not None else None
@@ -518,9 +521,10 @@ def history_series(fin) -> dict:
     """Revenue growth and EBITDA margin of each historical year, from the statements."""
     marg, grow = {}, {}
     for i, y in enumerate(fin.years):
-        rev, oi, da = fin.value("revenue", y), fin.value("operating_income", y), fin.value("da", y)
-        if rev and oi is not None and da is not None:
-            marg[y] = (oi + abs(da)) / rev
+        from engines.sheets.scanned import ebitda_of
+        rev, e = fin.value("revenue", y), ebitda_of(fin, y)
+        if rev and e is not None:
+            marg[y] = e / rev
         if i and rev and fin.value("revenue", fin.years[i - 1]):
             grow[y] = rev / fin.value("revenue", fin.years[i - 1]) - 1
     return {"margin": marg, "growth": grow}
@@ -786,7 +790,8 @@ def add_market_check(wb, ctx: dict) -> dict:
               "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"),
              ("rd_stub", "Years from the last year end to the valuation date", "stub_years" if "stub_years" in wb.defined_names else "0", "num"),
              ("rd_rs", "Return on new capital less terminal WACC", "ronic_spread" if VDR else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
-             ("rd_debt", "Debt and non-controlling interests (m)", "total_debt+nci_claims", "usd"),
+             ("rd_debt", "Debt, non-controlling interests and leases (m)",
+              "total_debt+nci_claims" + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd"),
              ("rd_cash", "Cash and non-operating investments (m)", "cash+non_op_investments", "usd"),
              ("rd_sh", "Diluted shares (m)", "diluted_shares", "num")]
     for nm, lab, src, fmt in links:

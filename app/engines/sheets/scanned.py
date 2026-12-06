@@ -39,6 +39,7 @@ LINES = [
     ("net_change_cash", "Net change in cash", "cf"),
     ("cash_begin", "Cash at beginning of year", "cf"), ("cash_end", "Cash at end of year", "cf"),
     ("sga", "Selling, general and administrative expenses", "pl"), ("other_income", "Other income", "pl"),
+    ("finance_income", "Finance income", "pl"),
     ("total_noncurrent_assets", "Total non-current assets", "bs"), ("intangibles", "Intangible assets and goodwill", "bs"),
     ("total_noncurrent_liabilities", "Total non-current liabilities", "bs"), ("lease_liab", "Lease liabilities", "bs"),
     ("employee_benefits", "Employee end-of-service benefits", "bs"),
@@ -47,6 +48,34 @@ LINES = [
     ("share_capital", "Share capital", "bs"), ("retained_earnings", "Retained earnings", "bs"), ("reserves", "Reserves", "bs"),
 ]
 LINE = {k: (lab, st) for k, lab, st in LINES}
+# EBITDA from the statements, the first route whose lines were read. Many Egyptian income statements have no operating
+# profit line: then pre-tax profit plus finance costs, less finance income (not operating), plus D&A.
+EBITDA_ROUTES = [
+    ("EBITDA (operating profit + depreciation and amortisation)", "={operating_income}+ABS({da})"),
+    ("EBITDA (no operating profit line: pre-tax profit + finance costs - finance income + D&A)",
+     "={pretax_income}+ABS({interest_expense})-ABS({finance_income})+ABS({da})"),
+    ("EBITDA (no operating profit line: pre-tax profit + finance costs + D&A; finance income not read, so included)",
+     "={pretax_income}+ABS({interest_expense})+ABS({da})"),
+    ("EBITDA (only pre-tax profit + D&A were read: finance costs not added back, understates EBITDA)",
+     "={pretax_income}+ABS({da})"),
+]
+
+
+def ebitda_of(fin, y):
+    """EBITDA for year y by the same route the Historicals tab uses (EBITDA_ROUTES), from the lines read for all years."""
+    have = {k for k in fin.cells}
+    for _lab, expr in EBITDA_ROUTES:
+        keys = re.findall(r"\{(\w+)\}", expr)
+        if all(k in have for k in keys):
+            vals = {k: fin.value(k, y) for k in keys}
+            if any(v is None for v in vals.values()):
+                return None
+            out = 0.0
+            for k, v in vals.items():
+                sign = -1 if f"-ABS({{{k}}})" in expr else 1
+                out += sign * abs(v) if f"ABS({{{k}}})" in expr else v
+            return out
+    return None
 _ROLE_TO_KEY: dict = {}
 FRIENDLY = {k: lab.lower() for k, lab, _ in LINES}
 FRIENDLY.update({"revenue": "revenue", "net_income": "profit for the year", "da": "depreciation and amortisation"})
@@ -517,10 +546,12 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     # derived lines
     B.section(ws, r, "Derived", len(cols) + 2)
     r += 1
-    for key, lab, expr in (("ebitda", "EBITDA (operating profit + depreciation and amortisation)", "={operating_income}+ABS({da})"),
+    eb = next(((lab, expr) for lab, expr in EBITDA_ROUTES if all(k in where for k in re.findall(r"\{(\w+)\}", expr))),
+              None)
+    for key, lab, expr in ((("ebitda",) + eb) if eb else (None, "", "{none}"),
                            ("total_debt", "Total borrowings (short-term + long-term)", "={short_debt}+{long_debt}")):
         need = re.findall(r"\{(\w+)\}", expr)
-        if not all(k in where for k in need):
+        if key is None or not all(k in where for k in need):
             continue
         ws.cell(row=r, column=1, value=lab)
         where[key] = r
@@ -691,7 +722,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
                                 ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
                                 statements_url=statements_url, revenue_mix=mix if isinstance(mix, dict) else None,
-                                given={k: v for k, v in (assumptions or {}).items() if k != "risk_free"})
+                                given={**{k: v for k, v in (assumptions or {}).items() if k != "risk_free"},
+                                       **_rf_from_answer(answers, mkt[0].country, fin.currency)})
     if seg and aset.get("country_risk_premium") is not None:
         from engines.valuation.records import Severity as _Sev
         c = aset["country_risk_premium"]
@@ -704,6 +736,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             c.flag("segments_vs_revenue", _Sev.INFO,
                    f"The segment amounts add to {seg['checks']['parts_sum']:,.0f}, {gap:.0%} away from the revenue read "
                    "from the income statement: the note may be for another year or basis; only the shares are used.")
+    rf_a = aset.get("risk_free")
+    if rf_a is not None and rf_a.method == "inflation_differential" and "risk_free" not in (assumptions or {}):
+        questions.append({"key": "local_yield", "ask": f"What is the latest yield on the 10-year {cur} government bond "
+                          "(for example 0.21 for 21%)? Today's local rate could not be read.",
+                          "used": f"{rf_a.at(0):.2%}, the US yield carried over with long-run inflation (low when "
+                                  "local yields are high)"})
     crp_a = aset.get("country_risk_premium")
     if crp_a is not None and any(f.code == "crp_exposure" for f in crp_a.flags):
         questions.append({"key": "revenue_mix", "ask": "Roughly what share of revenue is earned in each country or "
@@ -879,16 +917,37 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         questions.append({"key": "debt_m", "ask": f"What is {company or 'the company'}'s total borrowing (bank loans, "
                           f"bonds, overdrafts and leases) at the end of FY{last}, in millions of {cur}?",
                           "used": f"{est:,.0f} m ({how})"})
-    link("Cash (millions)", f"={h('cash')}*h_to_m" if h("cash") else "=0", "usd", "cash", "Historicals" if h("cash") else "not read")
-    link("Non-controlling interests (millions, book value)", f"={h('nci')}*h_to_m" if h("nci") else "=0", "usd", "nci_claims",
-         "Historicals" if h("nci") else "not read",
-         "Consolidated EBITDA includes 100% of subsidiaries, so the outside shareholders' share is subtracted. At book "
-         "value: when a subsidiary is material, value its stake at market.")
+    def bridge(label, key, expr, name, why, ask):
+        """A bridge item: the statements' line, else the user's answer, else zero with a question (never refused)."""
+        if expr:
+            link(label, expr, "usd", name, "Historicals", why)
+        elif answers.get(key) is not None:
+            A["_" + key] = float(answers[key])
+            book.add(label, A["_" + key], "usd", name, "Given by the user", why)
+        else:
+            A["_" + key] = 0.0
+            book.add(label, 0, "usd", name, "not read: zero until answered", why)
+            questions.append({"key": key, "ask": ask, "used": "0 (not in the statements read)"})
+    bridge("Cash (millions)", "cash_m", f"={h('cash')}*h_to_m" if h("cash") else "", "cash", "Cash and deposits at the "
+           "year end.", f"How much cash and short-term deposits did the company hold at the end of FY{last}, in millions "
+           f"of {cur}?")
+    bridge("Non-controlling interests (millions, book value)", "nci_m", f"={h('nci')}*h_to_m" if h("nci") else "",
+           "nci_claims", "Consolidated EBITDA includes 100% of subsidiaries, so the outside shareholders' share is "
+           "subtracted. At book value: when a subsidiary is material, value its stake at market.",
+           f"What are the non-controlling (minority) interests in equity at the end of FY{last}, in millions of {cur} "
+           "(0 if none)?")
     inv = [h(k) for k in ("associates", "fin_investments") if h(k)]
-    link("Associates and financial investments (millions)", "=(" + "+".join(inv) + ")*h_to_m" if inv else "=0", "usd",
-         "non_op_investments", "Historicals" if inv else "not read",
-         "Their income is not in operating EBITDA, so they are added to enterprise value at book (fair value where "
-         "the statements carry it).")
+    bridge("Associates and financial investments (millions)", "investments_m",
+           "=(" + "+".join(inv) + ")*h_to_m" if inv else "", "non_op_investments",
+           "Their income is not in operating EBITDA, so they are added to enterprise value at book (fair value where "
+           "the statements carry it).",
+           f"What are investments in associates and financial investments at the end of FY{last}, in millions of {cur} "
+           "(0 if none)?")
+    bridge("Lease liabilities (millions, IFRS 16)", "leases_m", f"={h('lease_liab')}*h_to_m"
+           if h("lease_liab") else "", "lease_liabilities",
+           "EBITDA is after IFRS 16, before lease costs, so the lease liabilities are a claim like debt.",
+           f"What are the lease liabilities (current plus non-current, IFRS 16) at the end of FY{last}, in millions of "
+           f"{cur} (0 if none)?")
     sh = h("shares")
     if not sh and not mkt[0].shares_m:
         questions.append({"key": "shares_outstanding_m", "ask": "How many shares does the company have outstanding, in "
@@ -945,7 +1004,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                       revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
                       capex=("capex_pct", "capex_pct_end"),
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
-                             "rf_terminal": "risk_free_terminal", "ronic_spread": "ronic_spread", "stub": "stub_years"})
+                             "rf_terminal": "risk_free_terminal", "ronic_spread": "ronic_spread", "stub": "stub_years",
+                             "leases": "lease_liabilities"})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
         if isinstance(c.value, str) and "($m" in c.value:
@@ -1008,6 +1068,22 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
             "broker_targets": targets, "gate": gate, "questions": questions}
+
+
+def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
+    """The local 10-year yield the user gave, as the risk-free rate: less the sovereign default spread (Damodaran), so
+    default risk is not counted twice once the country risk premium is added."""
+    y = answers.get("local_yield")
+    if not isinstance(y, (int, float)):
+        return {}
+    y = float(y) / 100 if y > 1 else float(y)
+    from engines.valuation import fetchers as _VF
+    try:
+        name = _VF.country_name(country)
+        row = _VF.damodaran()["countries"]["rows"].get(name) or {}
+    except Exception:  # noqa: BLE001 - no spread known: the yield stands as given
+        row = {}
+    return {"risk_free": round(y - float(row.get("default_spread") or 0.0), 6)}
 
 
 def _valuation_dates(fin, market: dict) -> tuple:

@@ -602,3 +602,18 @@ def test_the_value_is_rolled_forward_from_the_year_end_to_the_valuation_date(tmp
     assert rolled["market"]["dcf_per_share"] == pytest.approx(_named(wb1, "dcf_per_share"), rel=1e-9)
     status = [r[2].value for r in wb1["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
     assert all(x == "OK" for x in status), status
+
+
+def test_bridge_items_not_read_are_asked_and_an_answer_is_deducted(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe(), market={"country": "Egypt", "shares_outstanding_m": 665.107268})
+    keys = {q["key"] for q in res["questions"]}
+    assert {"nci_m", "investments_m", "leases_m"} <= keys
+    ans, wb2 = _build(tmp_path, fin=_orwe(), market={"country": "Egypt", "shares_outstanding_m": 665.107268,
+                                                     "answers": {"nci_m": 100.0, "investments_m": 0, "leases_m": 250.0}})
+    assert not {"nci_m", "investments_m", "leases_m"} & {q["key"] for q in ans["questions"]}
+    assert _named(wb2, "lease_liabilities") == pytest.approx(250.0)
+    eq0 = _named(wb, "dcf_equity")
+    assert _named(wb2, "dcf_equity") == pytest.approx(eq0 - 350.0, rel=1e-9)
+    assert ans["market"]["dcf_per_share"] == pytest.approx(_named(wb2, "dcf_per_share"), rel=1e-9)
+    status = [r[2].value for r in wb2["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status

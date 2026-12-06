@@ -175,6 +175,8 @@ ROLES: list[tuple[str, str]] = [
     ("operating_income", r"(^operating (profit|income)|^profit from operations|^income from operations|الربح التشغيلي|ربح التشغيل|الدخل التشغيلي|"
                          r"الدخل من العمليات|الربح من العمليات|ربح العمليات|الربح من الانشطه التشغيليه|نتيجه التشغيل)"),
     ("interest_paid", r"(interest paid|finance (costs?|charges?) paid|فوائد مدفوعه|اعباء تمويليه مدفوعه|تكاليف (التمويل|تمويل) المدفوعه|تكاليف تمويل مدفوعه)"),
+    ("finance_income", r"(^finance income|^interest income|^investment income|^income from (investments|deposits)|"
+                       r"^(ايرادات|إيرادات) (تمويل|التمويل|الفوائد|فوائد|استثمار)|^فوائد دائنه|^عوائد (استثمار|الودائع|ودائع))"),
     ("interest_expense", r"(finance (costs?|expenses?|charges?)|interest expense|تكاليف التمويل|تكلفه التمويل|مصروفات? (الفوائد|التمويل)|"
                          r"اعباء تمويليه|اعباء ماليه|اعباء التمويل|مصاريف تمويل|مصاريف الفوائد|تكاليف تمويل)"),
     ("pretax_income", r"((profit|income|loss|earnings) before (income )?(zakat|tax)|الربح قبل (الزكاه|الضريبه)|ربح السنه قبل|الدخل قبل|"
