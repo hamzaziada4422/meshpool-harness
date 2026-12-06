@@ -65,3 +65,15 @@ On 3 Dec 2026 onboarding was limited to the meshpool key. Your polish brief asks
 own OpenAI-compatible key. The branch follows the brief and keeps the ChatGPT sign-in hidden.
 
 Recommendation: keep the brief's version.
+
+## D8. The capitalised app and installer names
+
+Every name a user reads in the app is lowercase: the page lowercases older saved names ("Meshpool Work") on display.
+What stays capitalised is outside the page: the app bundle and window name (Meshpool.app, the Windows notification
+name), the installer files (Meshpool.dmg, Meshpool-Intel.dmg, Meshpool-Setup.exe, Meshpool-Linux-x64.tar.gz), the data
+folder an older install made (~/Library/Application Support/Meshpool, ~/Meshpool Projects, kept so nothing is lost),
+the HTTP User-Agent and the X-Meshpool-Token header.
+
+Recommendation: rename the bundle and the installer files to lowercase in one release, with the old download links
+redirected (the README and the auto-updater both point at them), and keep the old data folders as they are. Renaming
+breaks existing links and the updater's file lookup, so the branch leaves them unchanged.

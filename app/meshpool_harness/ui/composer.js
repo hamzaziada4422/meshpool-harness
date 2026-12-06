@@ -243,7 +243,7 @@ function renderBar() {
   const touch = matchMedia("(pointer: coarse)").matches;
   const spent = spendLine(), keys = c.busy && !touch ? `Enter adds to the task${store("escstop") === "off" ? "" : " · Esc stops"}` : "";
   const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">Goal: <b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">Clear</button></span>${keys || spent ? " · " : ""}` : "")
-    + keys + (keys && spent ? " · " : "") + spent;
+    + (keys || spent);           // while a task runs the keys, then the cost again: one short line, never cut off (F16)
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }
   const inp = $("#input"), pj = S.view === "project" ? S.pj.find(p => p.id === S.pjId) : null;
   const code = S.mode === "code" && !S.cur;
