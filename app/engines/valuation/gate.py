@@ -77,7 +77,7 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             R("model_judgement", f"The model judged {k.replace('_', ' ')}: {b.get('why', '')} Confirm it.")
         else:
             R("model_found", f"The model found {k.replace('_', ' ')} at {b.get('source', '')}: \"{b.get('quote', '')}\".")
-    if ex.get("nwc_far"):
+    if ex.get("nwc_far") and "nwc_long_run" not in conf:
         R("nwc_answer_far", "The long-run working capital given is outside 0.6 to 1.0 times the company's history: "
                             "say what will free that much capital.")
     mg = ex.get("market_gap")

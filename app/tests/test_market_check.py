@@ -1026,3 +1026,33 @@ def test_a_one_point_nudge_of_a_model_judgement_is_still_the_models(tmp_path):
     res = SN.build_dcf(_orwe_full(), _sub(tmp_path, "two") / "dcf.xlsx", market={**MKT, "answers": a})
     assert res["gate"]["status"] != "ready"
     assert any(r["code"] == "model_judgement" and "nwc long run" in r["message"] for r in res["gate"]["review"])
+
+
+# round 15: a growth cut that raises the value is not conservative; a blocked file asks for its levers
+
+def test_cutting_terminal_growth_to_raise_the_value_is_not_conservative(tmp_path):
+    a = _all_answered(terminal_growth=0.0, capex_end=0.0507)
+    a["confirm"]["terminal_growth"] = {"ground": "conservative_case",
+                                       "why": "0% as a conservative and prudent downside case for exports"}
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    eff = next(r for r in res["gate"]["review"] if r["code"] == "plug_effect" and "terminal growth" in r["message"])
+    assert "+" in eff["message"]                      # the cut raises the value, and is said to
+
+
+def test_a_blocked_file_asks_for_the_levers_with_their_bounds(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered(capex_end=0.08)})
+    assert res["gate"]["status"] == "blocked"
+    keys = {q["key"] for q in res["questions"]}
+    assert {"ebitda_margin_end", "fixed_long_run", "terminal_growth"} <= keys
+    assert "exit_multiple" not in str([q["ask"] for q in res["questions"] if q["key"] == "confirm"])
+
+
+@pytest.mark.parametrize("code,ground,why", [
+    ("nwc_long_run", "inventory_programme", "30% because the stock market is calm and that helps us"),
+    ("exit_multiple", "higher_cost_of_capital", "2.2x is accurate and fine and correct overall"),
+])
+def test_ground_words_must_be_words_not_parts_of_words(code, ground, why):
+    from engines.sheets import scanned as SN
+    figs = {"nwc_long_run": [(30.0, 0.5)], "exit_multiple": [(2.18, 0.3)]}
+    assert code not in SN._confirmed({code: {"ground": ground, "why": why}}, figs)
