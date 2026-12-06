@@ -3,14 +3,18 @@
 Steps only the owner can take (they need keys, money or hardware this repository's agents do not have). Newest first.
 Remove an item once it is done.
 
-## Slide library licensing (do this first)
+## Slide library licensing
+
+**Decision, 6 December 2026:** the owner chose to keep the slide library bundled in the app and the repo, and to
+leave the external asset mode off. Releases ship the library inside the installers as before. Step 1 below is a
+recommended follow-up, not a blocker. Step 2 applies only if think-cell's answer requires it.
 
 The built-in slide library in `app/engines/forge/data/slide-library/` (about 50 MB) is think-cell material. Its
 `NOTICE.md` says it is included with think-cell's permission, for use in meshpool only. It is not covered by the
 Apache 2.0 license. But it sits in a public Apache 2.0 repo, so anyone can download it from GitHub, from every tag,
 and from the `Meshpool-src.tar.gz` file attached to each release.
 
-### Step 1. Ask think-cell in writing
+### Step 1. Ask think-cell in writing (recommended)
 
 Ask think-cell for written confirmation of these points:
 
