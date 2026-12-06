@@ -251,22 +251,30 @@ def run_review(root, rng: dict, base: str, key: str, model: str, timeout_s: floa
     elif rng.get("commit"):
         cmd += ["--commit", rng["commit"]]
     limit = timeout_s if timeout_s is not None else float(os.environ.get("MH_OCR_WAIT_MIN", "25") or 25) * 60
-    try:
-        p = popen(cmd, cwd=str(root), env=ocr_env(base, key, model), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                  stdin=subprocess.DEVNULL)
+    from meshpool_harness import proctree
+    errf = out.with_name("stderr.txt")
+    try:                     # output to files, not pipes nobody reads while it runs: a full pipe would stall it
+        with open(os.devnull, "wb") as devnull, open(errf, "wb") as errh:
+            p = popen(cmd, cwd=str(root), env=ocr_env(base, key, model), stdout=devnull, stderr=errh,
+                      stdin=subprocess.DEVNULL, **proctree.group_kw())
     except OSError as e:
+        shutil.rmtree(out.parent, ignore_errors=True)
         return {"ok": False, "why": f"Open Code Review did not start ({e})"}
     t0 = time.time()
     while p.poll() is None:
         if should_stop and should_stop():
-            p.kill()
+            proctree.kill_tree(p)                          # npx, node and the reviewer it started
+            shutil.rmtree(out.parent, ignore_errors=True)
             return {"ok": False, "why": "stopped", "stopped": True}
         if time.time() - t0 > limit:
-            p.kill()
+            proctree.kill_tree(p)
+            shutil.rmtree(out.parent, ignore_errors=True)
             return {"ok": False, "why": f"Open Code Review took longer than {int(limit // 60)} min"}
         time.sleep(0.5)
-    err = (p.stderr.read() if p.stderr else b"") or b""
-    err = err.decode("utf-8", "replace") if isinstance(err, bytes) else str(err)
+    try:
+        err = errf.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        err = ""
     try:
         data = json.loads(out.read_text(encoding="utf-8"))
     except (OSError, ValueError):

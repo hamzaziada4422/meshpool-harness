@@ -57,3 +57,19 @@ def test_a_clone_that_times_out_leaves_no_half_copy(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="longer than 15 minutes"):
         W.github_workspace({"repo": "o/r"})
     assert seen and not seen[0].exists()             # the next try clones afresh instead of "reusing" a broken copy
+
+
+def test_docker_exec_runs_through_the_tree_killing_runner(monkeypatch):
+    """The code engine's in-container commands: on a timeout the docker client and what it started are ended."""
+    import subprocess
+    from engines.code import gates, testcmd
+    from meshpool_harness import proctree
+    seen = []
+
+    def fake(cmd, timeout=None, **kw):
+        seen.append((cmd[:2], timeout))
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    monkeypatch.setattr(proctree, "run", fake)
+    assert gates._cexec("c", "/w", "true", timeout=7) == (124, "[timed out after 7s]")
+    assert testcmd._cexec("c", "/w", "true", timeout=5) == 124
+    assert seen == [(["docker", "exec"], 7), (["docker", "exec"], 5)]
