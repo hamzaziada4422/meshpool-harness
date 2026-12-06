@@ -82,8 +82,9 @@ def rendered(url: str, timeout_ms: int = 60000) -> str:
     except Exception as e:  # noqa: BLE001
         raise Unavailable(f"no headless browser to render {url}: {e}") from e
     try:
+        from meshpool_harness.browser_use import launch_chromium   # the one place meshpool finds and starts Chromium
         with sync_playwright() as pw:
-            b = pw.chromium.launch()
+            b = launch_chromium(pw, headless=True)
             try:
                 pg = b.new_page(user_agent=UA)
                 pg.goto(url, wait_until="networkidle", timeout=timeout_ms)
