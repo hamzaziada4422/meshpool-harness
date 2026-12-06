@@ -24,7 +24,7 @@ from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter, range_boundaries
 
-from .common import evidence_id, load_rules, sha256, soffice_convert, summarize
+from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
 from meshpool_harness.core.swallowed import swallowed
@@ -270,7 +270,12 @@ def unchecked_list(failures: list) -> list:
 
 
 def recalc(path: str, out_dir: str, timeout: int = 240) -> str:
-    return str(soffice_convert(path, "xlsx:Calc MS Excel 2007 XML", out_dir, timeout))
+    """The workbook recalculated by the one LibreOffice, in out_dir. The same call as engines.sheets.qa.recalc
+    (office_runtime.recalc), so one check run that asks for both gets one conversion and one cache hit; the forge run
+    went through a plain convert before, a different cache key, so every check recalculated the workbook twice.
+    Raises office_runtime.Unavailable without a LibreOffice and ConvertFailed when it could not recalculate it."""
+    from meshpool_harness import office_runtime
+    return str(office_runtime.recalc(path, out_dir, timeout=timeout))
 
 
 def diff(before: str, after: str) -> list[dict]:

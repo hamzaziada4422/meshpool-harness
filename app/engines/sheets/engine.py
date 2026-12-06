@@ -292,7 +292,7 @@ def _passed_sentence() -> str:
     return "I recalculated it and every check passes: no errors, no typed-in numbers in formulas, and the Checks tab is OK."
 
 
-def _table_check(artifacts, ws):
+def _table_check(artifacts, ws, report=None):
     """The finish gate for a list, table or simple summary: the workbook opens and recalculates without errors and
     has the plain structure (table_issues). No Cover, Checks, input-source or model rules: those are for models."""
     from engines.sheets.qa import check
@@ -304,8 +304,10 @@ def _table_check(artifacts, ws):
         if not os.path.exists(p):
             return f"ENGINE CHECK: artifact not found: {a}"
         try:
-            issues = [i for i in check(p, allow_hardcoded=True, truth=False)["issues"]
-                      if i["check"] not in ("no_formulas", "structure")]
+            r = check(p, allow_hardcoded=True, truth=False)
+            if report is not None:
+                report["stats"] = r["stats"]
+            issues = [i for i in r["issues"] if i["check"] not in ("no_formulas", "structure")]
             issues += table_issues(p, os.environ.get("MH_SHEETS_REQUEST", ""))
         except Exception as e:  # noqa: BLE001
             return (f"ENGINE CHECK: {a} is not a valid .xlsx workbook ({type(e).__name__}: {e}). Save it with "
@@ -433,7 +435,7 @@ def _new_issues(issues: list[dict], baseline) -> list[dict]:
     return out
 
 
-def _derive_check(artifacts, ws, sources: list[str], asks: set[str]):
+def _derive_check(artifacts, ws, sources: list[str], asks: set[str], report=None):
     """The finish gate for an edit or derivation: the workbook opens and recalculates without errors and keeps the
     source's structure. No Cover, Checks, input-source or model rules: those are for models built from nothing. Errors
     the source already has are not the edit's to fix: only issues that are new or changed are reported."""
@@ -446,7 +448,10 @@ def _derive_check(artifacts, ws, sources: list[str], asks: set[str]):
         if not os.path.exists(p):
             return f"ENGINE CHECK: artifact not found: {a}"
         try:
-            issues = [i for i in check(p, allow_hardcoded=True)["issues"] if i["check"] != "no_formulas"]
+            r = check(p, allow_hardcoded=True)
+            if report is not None:
+                report["stats"] = r["stats"]
+            issues = [i for i in r["issues"] if i["check"] != "no_formulas"]
             issues = _new_issues(issues, _source_issues(sources)) if issues else issues
             issues += derive_issues(p, sources, asks)
         except Exception as e:  # noqa: BLE001
@@ -461,12 +466,13 @@ def _derive_check(artifacts, ws, sources: list[str], asks: set[str]):
 def finish_check(answer, artifacts, ws, report=None):
     """The engine's deterministic finish gate: None when every listed workbook passes, else the issues. report (a
     dict), when given, collects the forge rule statuses ("rules") and warning-level findings ("warnings"). An edit or
-    derivation of an existing workbook (_job) gets the lighter gate that keeps the source's structure."""
+    derivation of an existing workbook (_job) gets the lighter gate that keeps the source's structure. The report also
+    gets the workbook QA "stats" of the (last) workbook checked."""
     kind, sources, asks = _job()
     if kind == "derive":
-        return _derive_check(artifacts, ws, sources, asks)
+        return _derive_check(artifacts, ws, sources, asks, report)
     if kind == "table":
-        return _table_check(artifacts, ws)
+        return _table_check(artifacts, ws, report)
     from engines.sheets.qa import check
     xl = [a for a in artifacts if a.endswith((".xlsx", ".xlsm"))]
     if not xl:
@@ -480,6 +486,8 @@ def finish_check(answer, artifacts, ws, report=None):
         except Exception as e:  # noqa: BLE001 - BadZipFile (a csv or half-saved file named .xlsx), KeyError, ...
             return (f"ENGINE CHECK: {a} is not a valid .xlsx workbook ({type(e).__name__}: {e}). Save it with "
                     "openpyxl (wb.save) as a real workbook, then finish again.")
+        if report is not None:
+            report["stats"] = r["stats"]                # the checker CLI prints them: no second check run
         if "Checks" in r["stats"]["sheets"]:
             status = r["stats"].get("checks_status")    # read from check()'s recalculation: no second run
             if status not in (None, "OK") and not any(i["cell"] == "Checks!F3" for i in r["issues"]):
