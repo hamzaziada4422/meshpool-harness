@@ -666,8 +666,11 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert "nwc_long_run" not in {q["key"] for q in res["questions"]}
     assert _named(wb, "nwc_end") == pytest.approx(0.30)
     assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # issued capital / par 1, from the statements
-    assert not {"shares_outstanding_m", "dividends_since_m"} & {q["key"] for q in res["questions"]}
-    assert _named(wb, "dividends_since_fye") > 0                                 # last year's dividends, pro rata
+    assert "shares_outstanding_m" not in {q["key"] for q in res["questions"]}   # found, so not asked
+    dq = next(q for q in res["questions"] if q["key"] == "dividends_since_m")   # estimated, and said, and asked
+    assert "parent" in dq["used"]
+    paid = 1551147666 / 1e6 * (1 - 1966368620 / 20832202240)                   # the parent's share of the line
+    assert paid / 1.04 < _named(wb, "dividends_since_fye") < paid               # less the employees' profit share
     assert not {q["key"] for q in res["questions"]} & {"debt_m", "nci_m", "leases_m", "investments_m", "cash_m"}
     g = res["gate"]
     assert not [b for b in g["block"] if b["code"] != "review"], g["block"]
@@ -676,7 +679,8 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert m.get("methods_gap", 0) <= GT.METHODS_BLOCK
     assert _named(wb, "tax_rate_start") < _named(wb, "tax_rate")       # effective today, marginal in perpetuity
     assert _named(wb, "dcf_ronic") == pytest.approx(m["ronic"], rel=1e-6)     # the sheet shows what the gate judged
-    assert str(wb["Checks"]["A2"].value).startswith("Release gate (economics): READY")
+    assert wb["Checks"]["A2"].value == "Release gate (economics): " + GT.headline(res["gate"]).upper()
+    assert str(wb["Cover"]["C7"].value).startswith(GT.headline(res["gate"]))     # one verdict on both tabs
     assert str(wb["Cover"]["C7"].value)
     assert _named(wb, "tax_rate") < 0.225 + 0.10 * (1 - 0.225) - 0.01   # profit share only on the Egyptian 36%
     assert _named(wb, "nwc_pct") == pytest.approx((4534598797 + 10152672252 - 2792638925) / 26622797999, rel=1e-4)

@@ -1063,7 +1063,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
               "num", "stub_years", "Computed", "The cash flows are valued at the year end, where the debt and cash are; "
               "the equity is then rolled to the valuation date at the cost of equity, up to one year.")
     if A["_stub"] > 0:
-        dvs = _dividends_since(fin, answers, A["_stub"])
+        dvs = _dividends_since(fin, answers, A["_stub"], A.get("_profit_share"))
         A["_div_stub"] = dvs[0]
         book.add("Dividends paid since the year end (millions)", round(dvs[0], 6), "usd", "dividends_since_fye",
                  dvs[1], "Cash paid to shareholders after the balance sheet date left the company, so it comes off the "
@@ -1222,7 +1222,7 @@ def _valuation_dates(fin, market: dict) -> tuple:
     return vd, fye
 
 
-def _dividends_since(fin, answers: dict, stub: float) -> tuple:
+def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -> tuple:
     """(dividends paid since the year end, source, what the question says was used, or "" when answered)."""
     if answers.get("dividends_since_m") is not None:
         return float(answers["dividends_since_m"]), "Given by the user", ""
@@ -1231,9 +1231,18 @@ def _dividends_since(fin, answers: dict, stub: float) -> tuple:
     if d is None:
         return 0.0, "not read: zero until answered", "0 (no dividend line was read)"
     v = abs(d) * fin.scale / 1e6
-    if stub >= 0.4:                  # one annual dividend, paid after the AGM within about five months of the year end
-        return v, f"Statements: FY{last} dividends paid, taken as paid again after this year's AGM", ""
-    return 0.0, "the AGM dividend is not yet due", ""
+    if stub < 0.4:
+        return 0.0, "the AGM dividend is not yet due", "0 (this year's AGM dividend is not yet due)"
+    # the parent's ordinary dividend only: the cash flow line also carries payments to minorities (already a claim in
+    # the bridge) and, in Egypt, the employees' profit share paid with the dividend
+    nci, te = fin.value("nci", last), fin.value("total_equity", last)
+    parent = 1 - abs(nci) / abs(te) if nci and te else 1.0
+    ps = float(prof_share or 0.0)
+    v = v * parent / (1 + ps)
+    how = (f"Statements: FY{last} dividends paid {abs(d) * fin.scale / 1e6:,.0f} m, the parent's share "
+           f"({parent:.0%}, by equity){', less the employees profit share' if ps else ''}, taken as paid again after "
+           "this year's AGM")
+    return v, how, f"{v:,.0f} m ({how.split(': ', 1)[1]})"
 
 
 def stub_years(fin, market: dict) -> float:
@@ -1338,8 +1347,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     from openpyxl.styles import Font as _Font
     if "Checks" in wb.sheetnames:
         ck = wb["Checks"]
-        ck["A2"] = "Release gate (economics): " + ("NOT READY" if not g["passed"] else
-                                                  "READY, WITH POINTS TO CHECK" if g["review"] else "READY")
+        ck["A2"] = "Release gate (economics): " + GT.headline(g).upper()
         ck["A2"].font = _Font(name=B.FONT, bold=True, color="1E7B34" if g["passed"] and not g["review"] else
                               ("B54708" if g["passed"] else "B42318"))
         ck["B2"] = f"{len(g['block'])} blocking, {len(g['review'])} to review: see the Cover and the Assumption research tab"
@@ -1509,6 +1517,9 @@ def _research_source(a) -> str:
     if e.source.source_id == "statements":        # a median of several years: dated by the latest year it uses
         e = max((x for x in ev if x.source.source_id == "statements"), key=lambda x: str(x.source.as_of))
     who = e.source.publisher or e.source.source_id.replace("_", " ")
+    ss = next((f for f in a.flags if f.code == "steady_state"), None)
+    if ss is not None:                             # solved, not read: say so, and what it replaced
+        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "last-year capex ") + ")"
     how = METHOD_WORDS.get(a.method, "")
     lab = f"{who}, {e.source.as_of}" if e.source.as_of else who
     return f"{how}: {lab}" if how else lab

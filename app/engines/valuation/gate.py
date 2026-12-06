@@ -24,7 +24,7 @@ import math
 
 EXIT_MULTIPLE = (2.0, 25.0)      # EV / EBITDA the Gordon terminal value may imply (outside: block)
 EXIT_REVIEW = (3.0, 20.0)        # ... and the narrower band a reviewer expects (outside: review)
-METHODS_REVIEW, METHODS_BLOCK = 0.35, 0.60    # Gordon vs exit-multiple value per share, relative gap
+METHODS_REVIEW, METHODS_BLOCK = 0.20, 0.40    # Gordon vs exit-multiple value per share, relative gap
 RONIC = (1.0, 3.0)               # terminal return on new capital, as a multiple of WACC
 TV_SHARE = (0.35, 0.85)
 REVIEW_PASS = 7
@@ -112,7 +112,13 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         elif ron > RONIC[1] * w:
             R("ronic", f"The return on new capital in perpetuity ({ron:.1%}) is over {RONIC[1]:g}x the terminal WACC: "
                        "an advantage that lasts forever needs a reason.")
-    elif p.gt > 0 and y["nopat"] > 0:
+    elif p.gt > 0 and y["nopat"] > 0 and (fn := MC._fcf(p, p.g, p.m, p.n)) is not None and \
+            abs((fn - y["fcf"]) / y["nopat"]) > 0.10:   # the last year is not the business the perpetuity continues
+        m["reinvestment_gap"] = (fn - y["fcf"]) / y["nopat"]
+        B("reinvestment", f"The last forecast year's free cash flow ({fn:,.0f}) and the perpetuity's ({y['fcf']:,.0f}) "
+                          f"differ by {abs(fn - y['fcf']) / y['nopat']:.0%} of NOPAT: the last year is not a steady state "
+                          "(growth or working capital still moving). Let growth and working capital settle by then.")
+    if p.rs is None and p.gt > 0 and y["nopat"] > 0:
         rate = y["reinvestment"] / y["nopat"]
         m["reinvestment_rate"] = rate
         if rate <= 0:
@@ -160,9 +166,17 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         if rf is not None and p.dwt <= 1e-9 and any(f.code == "rate_inflation_gap" for f in rf.flags):
             R("inflation_basis", "The discount rate carries today's inflation while terminal growth uses long-run "
                                  "inflation, so the terminal value is discounted at today's rate in perpetuity.")
+    ss = (aset.checks.get("steady_state") if aset is not None and isinstance(getattr(aset, "checks", None), dict) else None) or {}
+    if ss.get("changed") and abs(ss.get("capex_end", 0) - ss.get("was", 0)) > 0.015:
+        R("capex_solve", f"Last-year capex was solved to {ss['capex_end']:.1%} of revenue (from {ss['was']:.1%}) so the "
+                         "terminal year reinvests what its growth needs at the cost of capital: say whether the "
+                         "business can run on that.")
     if ex.get("stale_months") and ex["stale_months"] > 21:
         R("valuation_date", f"The latest statements are {ex['stale_months']} months old; the value is rolled forward "
                             "at most a year, and the debt and cash are a year end that old. Use newer statements.")
+    elif ex.get("stale_months") and ex["stale_months"] > 6:
+        R("valuation_date", f"The balance sheet is {ex['stale_months']} months old: debt and cash are at the year end. "
+                            "Give the latest interim (quarterly) statements to bring them up to date.")
     s = ex.get("review_score")
     if isinstance(s, (int, float)) and s < REVIEW_PASS:
         B("review", f"The reference reviewer scored the model {s:g}/10 (pass is {REVIEW_PASS}).")
@@ -174,11 +188,17 @@ def _out(block, review, m) -> dict:
     return {"passed": not block, "score": score, "block": block, "review": review, "metrics": m}
 
 
+def headline(g: dict) -> str:
+    """The one verdict the Cover, the Checks tab and the reply all show."""
+    if g["passed"] and not g["review"]:
+        return "Ready"
+    asked = any(x["code"] in ("question", "rate", "short_tenor", "valuation_date") for x in g["review"])
+    return ("Not ready to send" if not g["passed"] else
+            "Draft: built with estimates, answer the questions before sending" if asked else "Ready, with points to check")
+
+
 def summary(g: dict) -> str:
     if g["passed"] and not g["review"]:
         return "Release gate: passed."
     parts = [x["message"] for x in g["block"]] + [x["message"] for x in g["review"]]
-    asked = any(x["code"] in ("question", "rate", "short_tenor") for x in g["review"])
-    head = ("Not ready to send" if not g["passed"] else
-            "Draft: built with estimates, answer the questions before sending" if asked else "Ready, with points to check")
-    return f"{head} (gate score {g['score']}/100): " + " ".join(parts[:4])
+    return f"{headline(g)} (gate score {g['score']}/100): " + " ".join(parts[:4])

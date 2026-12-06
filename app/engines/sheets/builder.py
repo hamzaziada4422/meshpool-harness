@@ -705,7 +705,9 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
         line("capex", "Capex ($m, negative)", f"=-{{revenue}}*{N['capex_pct']}")
     if N.get("nwc_end"):                    # the level moves in a straight line from today's to the long-run one
         tr = f"${F0}${rows['t']}:${L}${rows['t']}"
-        lv = lambda t: f"({N['nwc_pct']}+({N['nwc_end']}-{N['nwc_pct']})*({t})/COUNT({tr}))"  # noqa: E731
+        # reached by the year before the last, so the last year is a steady state: min(t, n - 1) as arithmetic
+        lv = lambda t: (f"({N['nwc_pct']}+({N['nwc_end']}-{N['nwc_pct']})*((({t})+COUNT({tr})-1)-ABS(({t})-COUNT({tr})+1))"  # noqa: E731
+                        f"/2/MAX(1,COUNT({tr})-1))")
         line("nwc_lvl", "Working capital / revenue (%): today's level, moving to the long-run level", "=" + lv("{t}"),
              None, "pct")
         line("nwc", "Investment in working capital ($m, negative)", f"=-({{revenue}}*{{nwc_lvl}}-{rb}*{N['nwc_pct']})",

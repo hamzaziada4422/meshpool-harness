@@ -40,6 +40,7 @@ TV_MAX = 0.75                    # terminal value share of EV above this is flag
 MIN_SPREAD = 0.03                # room wanted between WACC and terminal growth
 BETA_LOW, BETA_HIGH = 0.7, 1.3   # the beta range behind the sensible WACC band
 MULT_LOW, MULT_HIGH = 0.5, 1.5   # the band around the sector's average EV/EBITDA, as factors
+EXIT_FLOOR = 3.0                 # the release gate's usual floor (gate.EXIT_REVIEW): the two tabs give one verdict
 TAX_TOL = 0.03                   # tax rate may differ from the statutory rate by this much
 SWING = {"g": 0.03, "m": 0.03, "w": 0.02, "gt": 0.01}     # plausible swing of each input, for the attribution
 BRACKET = {"g": (-0.5, 1.0), "m": (-0.5, 0.95), "w_hi": 1.0, "gt_lo": -0.05, "w_gap": 0.005}
@@ -343,7 +344,7 @@ def _rev(p: Params, g: float, t: int) -> float:
 
 def _lvl(p: Params, t: int) -> float:
     """Working capital / revenue at the end of year t (0 = the last actual year)."""
-    return p.nwc if p.nwc_end is None else p.nwc + (p.nwc_end - p.nwc) * t / p.n
+    return p.nwc if p.nwc_end is None else p.nwc + (p.nwc_end - p.nwc) * min(t, p.n - 1) / max(1, p.n - 1)
 
 
 def _dnwc(p: Params, g: float, t: int) -> float:
@@ -645,7 +646,7 @@ def critique(p: Params, ctx: dict) -> list:
     im = implied_exit_multiple(p)
     if ind and im is not None:
         a = ind["ev_ebitda"]
-        lo, hi = a * MULT_LOW, a * MULT_HIGH
+        lo, hi = max(a * MULT_LOW, EXIT_FLOOR), a * MULT_HIGH      # never under the release gate's usual floor
         add("exit_mult", "Implied exit multiple against the sector", im, lo, hi, lo <= im <= hi,
             f"The terminal value implies {_mx(im)} EV/EBITDA at exit against {_mx(a)} for {ind['name']} "
             f"({_mx(lo)} to {_mx(hi)} band around {ind.get('basis', 'the US sector average')}, Damodaran January 2026).")
@@ -888,7 +889,7 @@ def add_market_check(wb, ctx: dict) -> dict:
             cx = f"(rd_cx+rd_dcx*(({t})-1)/{nm1})"
             tx = f"(rd_tax0+(rd_tax-rd_tax0)*(({t})-1)/{nm1})"
             return f"({mt}-{tx}*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
-        lv = lambda t: f"(rd_nw+rd_dnw*({t})/rd_n)"  # noqa: E731
+        lv = lambda t: f"(rd_nw+rd_dnw*((({t})+rd_n-1)-ABS(({t})-rd_n+1))/2/MAX(1,rd_n-1))"  # noqa: E731
         fcf = lambda t: f"({rev(t)}*{k(t)}-({lv(t)}*{rev(t)}-{lv(f'({t})-1')}*{rev(f'({t})-1')}))"  # noqa: E731
         wt = f"({w}-rd_dwt)"
         pv = f"SUMPRODUCT({fcf(T)}*EXP(-{B.disc_exp(T, w, wt, 'rd_mid', 'rd_n')}))"
@@ -1007,7 +1008,8 @@ def add_market_check(wb, ctx: dict) -> dict:
         ws.cell(row=r, column=7, value=mi.shares_source or "Given by the user")
     else:
         put(ws, f"B{r}", "=diluted_shares", "num", "mc_shares")
-        ws.cell(row=r, column=7, value="The weighted average share count from the statements; send shares_outstanding_m for the current count")
+        ws.cell(row=r, column=7, value="The share count the DCF uses (see its source on the Inputs tab); send "
+                                       "shares_outstanding_m for the current count")
     r += 1
     ws.cell(row=r, column=1, value="Status")
     put(ws, f"B{r}", f'=IF(AND(mc_shares_ok=0,OR(ISNUMBER(mc_price),ISNUMBER(mc_target))),"{NO_SHARES}",'
@@ -1086,7 +1088,10 @@ def add_market_check(wb, ctx: dict) -> dict:
     ws.cell(row=r, column=2, value=ind["name"] if ind else None)
     ws.cell(row=r, column=7, value="Matched to Damodaran's industry names" if ind else "Not given: the sector yardstick below stays empty")
     r += 1
-    yard("Sector EV / EBITDA, average (x)", ind["ev_ebitda"] if ind else nan_, "x", "mc_sector_mult", REF.INDUSTRY_SOURCE)
+    yard("Sector EV / EBITDA (x): " + ((ind or {}).get("basis") or "the US sector average"),
+         ind["ev_ebitda"] if ind else nan_, "x", "mc_sector_mult",
+         "Inputs tab (exit multiple), from Damodaran's Emerging Markets industry data" if (ind or {}).get("basis")
+         else REF.INDUSTRY_SOURCE)
     r += 1
 
     # ---- DCF against the market
@@ -1107,7 +1112,8 @@ def add_market_check(wb, ctx: dict) -> dict:
     line("Market price against the consensus target (target / price - 1)",
          '=IF(AND(ISNUMBER(mc_px),ISNUMBER(mc_tp)),mc_tp/mc_px-1,"n/a")', "pct", "mc_target_upside")
     line("Market cap (m)", '=IF(AND(ISNUMBER(mc_px),ISNUMBER(mc_shares)),mc_px*mc_shares,"n/a")', "usd", "mc_mcap", "Price x shares")
-    line("Net debt and other claims (m)", "=total_debt+nci_claims-cash-non_op_investments", "usd", "mc_net_debt",
+    line("Net debt and other claims (m)", "=total_debt+nci_claims-cash-non_op_investments"
+         + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd", "mc_net_debt",
          "Debt and non-controlling interests less cash and non-operating investments, from the model")
     line("Market enterprise value (m)", '=IF(ISNUMBER(mc_mcap),mc_mcap+mc_net_debt,"n/a")', "usd", "mc_ev", "Market cap + net debt")
     line("DCF enterprise value (m)", "=dcf_ev", "usd", "mc_dcf_ev", "From the DCF tab")
@@ -1243,10 +1249,11 @@ def add_market_check(wb, ctx: dict) -> dict:
     else:
         impl = '"n/a"'
     sec = f'{ind["name"] if ind else ""}'
-    crow("exit_mult", "Implied exit multiple against the sector", f"={impl}", '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_lo,"n/a")',
+    crow("exit_mult", "Implied exit multiple against the sector", f"={impl}",
+         f'=IF(ISNUMBER(mc_sector_mult),MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),"n/a")',
          '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_hi,"n/a")',
-         "AND(mc_impl_mult>=mc_sector_mult*mc_mult_lo,mc_impl_mult<=mc_sector_mult*mc_mult_hi)" if impl == "mc_impl_mult" else "FALSE",
-         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(mc_sector_mult*mc_mult_lo,"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around {(ind or {}).get('basis', 'the US sector average')}, Damodaran January 2026)."',
+         f"AND(mc_impl_mult>=MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),mc_impl_mult<=mc_sector_mult*mc_mult_hi)" if impl == "mc_impl_mult" else "FALSE",
+         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around {(ind or {}).get('basis', 'the US sector average')}, Damodaran January 2026)."',
          "Industry not given, so the implied exit multiple could not be set against its sector: send industry.",
          "OR(NOT(ISNUMBER(mc_sector_mult)),NOT(ISNUMBER(" + impl + ")))", "x")
     mrange = _hist_range(wb, hist, "EBITDA margin")
