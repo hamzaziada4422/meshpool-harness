@@ -87,8 +87,8 @@ def key(src: str | Path, to: str, profile_id: str, recalc: bool = False, infilte
 
 
 def folder() -> Path:
-    from meshpool_harness import config as C
-    return C.home() / "office" / "cache"
+    from meshpool_harness.office_runtime import profile
+    return profile.root() / "cache"
 
 
 def _ext(to: str) -> str:

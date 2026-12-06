@@ -93,9 +93,36 @@ def profile_id(exe: str) -> str:
     return f"v{VERSION}-{hashlib.sha256(sig.encode()).hexdigest()[:10]}"
 
 
+_ROOTS: dict = {}
+
+
+def _writable(d: Path) -> bool:
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        probe = d / f".write-{os.getpid()}"
+        probe.write_bytes(b"")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def root() -> Path:
+    """<home>/office: the profiles, the cache, the broker's files. Where that cannot be written (a command sandbox that
+    lets the agent write only its project), a private folder in the temporary directory instead, so a conversion
+    run inside the sandbox still has a profile and a cache."""
     from meshpool_harness import config as C
-    return C.home() / "office"
+    want = C.home() / "office"
+    got = _ROOTS.get(want)
+    if got is None:
+        got = want
+        if not _writable(want):
+            uid = os.getuid() if hasattr(os, "getuid") else os.environ.get("USERNAME", "user")
+            alt = Path(tempfile.gettempdir()) / f"meshpool-office-{uid}"
+            if _writable(alt):
+                got = alt
+        _ROOTS[want] = got
+    return got
 
 
 def pristine(exe: str) -> Path:

@@ -602,3 +602,23 @@ def test_without_a_job_name_the_counters_are_this_process_s(monkeypatch):
     assert OR.current_job() == f"pid-{os.getpid()}"
     monkeypatch.setenv("MH_OFFICE_JOB", "deck-7")
     assert OR.current_job() == "deck-7"
+
+
+def test_a_home_that_cannot_be_written_uses_a_private_temp_folder(tmp_path, monkeypatch):
+    """Inside a command sandbox that allows writing only the project, the in-process engine still has a profile and a
+    cache to write."""
+    from meshpool_harness.office_runtime import profile
+    home = tmp_path / "home"
+    monkeypatch.setenv("MESHPOOL_HOME", str(home))
+    monkeypatch.setattr(profile, "_ROOTS", {})
+    real = profile._writable
+    monkeypatch.setattr(profile, "_writable", lambda d: d != home / "office" and real(d))   # the sandbox's view
+    assert profile.root() != home / "office" and profile.root().name.startswith("meshpool-office-")
+    assert CA.folder().parent == profile.root()
+
+
+def test_a_writable_home_keeps_its_office_folder(tmp_path, monkeypatch):
+    from meshpool_harness.office_runtime import profile
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(profile, "_ROOTS", {})
+    assert profile.root() == tmp_path / "home" / "office" and CA.folder() == tmp_path / "home" / "office" / "cache"
