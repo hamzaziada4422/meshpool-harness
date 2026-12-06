@@ -1085,3 +1085,52 @@ def test_the_sensitivity_grid_has_no_errors_at_zero_growth(tmp_path):
     errs = [c.coordinate for ws in wb.worksheets for r in ws.iter_rows() for c in r
             if isinstance(c.value, str) and c.value.startswith("#DIV/0")]
     assert not errs, errs[:10]
+
+
+# round 17: levers measured together against the researched base, two years prove no trend, zero real growth is
+# confirmable, and the grid has no errors when the last year makes no profit
+
+def _stacked():
+    a = _all_answered(nwc_long_run=0.22, fixed_long_run=0.21, ebitda_margin_end=0.138, capex_end=0.067)
+    a["confirm"].update({
+        "nwc_long_run": {"ground": "inventory_programme", "why": "22%, as the inventory programme brings stock days "
+                                                                 "back to the pre-devaluation level"},
+        "fixed_long_run": {"ground": "assets_sold_or_leased", "why": "21%, as idle looms are sold and the warehouses "
+                                                                     "are leased back"},
+        "ebitda_margin_end": {"ground": "pricing_recovery", "why": "13.8%, the best year, as export pricing recovers"},
+        "exit_multiple": {"ground": "higher_cost_of_capital", "why": "2.5x: Egyptian funding costs sit well above the "
+                                                                     "sector average"}})
+    return a
+
+
+def test_stacking_modest_levers_does_not_slip_under_the_limit(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _stacked()})
+    assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "lever_unverified" for r in res["gate"]["review"])
+
+
+def test_two_years_of_falling_fixed_assets_prove_no_trend(tmp_path):
+    a = _all_answered(fixed_long_run=0.21)
+    a.pop("capex_end")
+    a["confirm"]["fixed_long_run"] = {"ground": "asset_light_shift", "why": "21% as the asset light shift continues"}
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_zero_real_growth_can_be_confirmed_as_conservative(tmp_path):
+    from engines.sheets import scanned as SN
+    il = SN._long_inflation("Egypt", "EGP")
+    a = _all_answered(terminal_growth=round(il, 4))
+    a["confirm"]["terminal_growth"] = {"ground": "real_growth_lower",
+                                       "why": f"{il * 100:.1f}% as real growth in volumes is assumed to stop"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    ask = str([q["ask"] for q in res["questions"] if q["key"] == "confirm"])
+    assert "Not counted, terminal_growth" not in ask
+
+
+@pytest.mark.parametrize("m", [0.05, 0.0])
+def test_the_grid_has_no_errors_when_the_last_year_makes_no_profit(tmp_path, m):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered(ebitda_margin_end=m)})
+    errs = [f"{ws.title}!{c.coordinate}" for ws in wb.worksheets for r in ws.iter_rows() for c in r
+            if isinstance(c.value, str) and c.value.startswith("#") and c.value[1:4] in ("N/A", "DIV", "VAL", "REF")]
+    assert not errs, errs[:10]

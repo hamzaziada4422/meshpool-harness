@@ -808,9 +808,9 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             # return on new capital that growth implies (g / reinvestment rate). Below the WACC, growth destroys value.
             nopn = single("nopat_n", "Final-year NOPAT ($m): EBIT less tax on EBIT", f"={L}{rows['ebit']}+{L}{rows['tax']}")
             rr = single("reinv_t", "Terminal reinvestment rate (% of NOPAT): net capex plus working capital at g",
-                        f"=IF({nopn}<=0,NA(),({nopn}-{fcfn})/{nopn})", "pct")
+                        f'=IF({nopn}<=0,"n/a",({nopn}-{fcfn})/{nopn})', "pct")
             single("ronic", "Implied return on new capital in perpetuity (%): terminal growth / reinvestment rate",
-                   f'=IF(OR(N({rr})<=0,{g}<=0),"n/a",{g}/{rr})', "pct", name="ronic")
+                   f'=IF(OR(NOT(ISNUMBER({rr})),N({rr})<=0,{g}<=0),"n/a",{g}/{rr})', "pct", name="ronic")
         tv = single("tv", "Terminal value, Gordon growth ($m; #N/A unless growth is below WACC)",
                     f"=IF({TW}<={g},NA(),{fcfn}*(1+{g})/({TW}-{g}))")
     PATH = TW != P("wacc") and "df" in rows

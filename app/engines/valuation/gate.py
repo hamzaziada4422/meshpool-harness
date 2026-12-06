@@ -288,9 +288,15 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                               "the default spread, the country premium and the tax would come from one country and the "
                               "cash flows from another. Give the country whose currency the statements are in.")
     for k_, v_ in ex.get("unverified") or []:
-        R("lever_unverified", f"{k_.replace('_', ' ')} lifts the value from {v_:,.2f} a share by more than half on a "
-                              "ground the statements cannot show: a draft until a ground the model can check holds "
-                              "(a margin earned before, fixed assets already falling, years of real decline).")
+        R("lever_unverified", f"{k_.replace('_', ' ')} lifts the value from the researched {v_:,.2f} a share by more "
+                              "than half (on its own or with the other long-run answers) on a ground the statements "
+                              "cannot show: a draft until a ground the model can check holds (a margin held for two "
+                              "years, fixed assets or working capital falling for three, years of real decline).")
+    lc = ex.get("levers_close_gap")
+    if lc:
+        R("levers_close_gap", f"The long-run answers move the value from {lc[0]:,.2f} to {lc[1]:,.2f} a share, closing "
+                              f"more than half the gap to the market price ({lc[2]:,.2f}): check the model is not being "
+                              "walked to the price.")
     if ex.get("fixed_unread"):
         R("fixed_unread", "Property, plant and equipment was not read, so the capex floor covers worn assets only, not "
                           "the fixed capital growth needs: check last-year capex against the fixed assets per unit of "

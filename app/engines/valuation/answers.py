@@ -148,7 +148,8 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             r = _rate(v)
             if r is None:
                 drop(k, "not a rate")
-            elif not (0.0 < r < 0.8 if k == "local_yield" else 0.0 <= r <= 1.0):
+            elif not (0.0 < r < 0.8 if k == "local_yield" else -0.10 <= r <= 0.5 if k == "terminal_growth"
+                      else 0.0 <= r <= 1.0):
                 drop(k, f"{r:.1%} is outside what this rate can be")
             else:
                 out[k] = r

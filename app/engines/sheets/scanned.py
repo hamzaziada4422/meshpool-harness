@@ -1587,6 +1587,33 @@ def _lever_questions(p, aset, A, ans, base) -> list:
 LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
 
 
+def _lever_value(p, A, ans, applied: set):
+    """The value per share with only these long-run levers at the user's answers and the rest at the researched
+    figures: margin, terminal growth (and the growth fade), fixed asset intensity (through the capex floor) and
+    long-run working capital. Capex at its floor moves with the floor; a capex the user gave above it stays."""
+    import copy as _c
+    from engines.sheets import market_check as MC
+    q = _c.copy(p)
+    if "ebitda_margin_end" not in applied and A.get("_margin_was") is not None:
+        q.dm = A["_margin_was"] - q.m
+    g = p.gt if ("terminal_growth" in applied or A.get("_growth_was") is None) else A["_growth_was"]
+    q.gt = g
+    if q.gtf is not None and A.get("_growth_was") is not None and "terminal_growth" not in applied:
+        q.gtf = A["_growth_was"]
+    f_user, f0 = A.get("_fixed"), A.get("_fixed0")
+    f = f_user if "fixed_long_run" in applied else (f0 if f0 is not None else f_user)
+    cur = p.capex + p.dcx
+    at_floor = abs(cur - _floor_at(p.da, f_user, p.gt)) < 1e-4 or ans.get("capex_end") is None
+    new = _floor_at(p.da, f, g)
+    q.dcx = (new if at_floor else max(cur, new)) - q.capex
+    if "nwc_long_run" not in applied:
+        q.nwc_end = None
+    try:
+        return MC.price_of(q) if q.shares else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _real_decline_years(fin, infl) -> int:
     """The longest run of years in which revenue grew less than long-run inflation (a real decline)."""
     if infl is None:
@@ -1608,7 +1635,25 @@ def _fixed_trend(fin) -> float | None:
     ys = sorted(fin.years)
     pts = [(abs(fin.value("ppe", y)) / abs(fin.value("revenue", y))) for y in ys
            if fin.value("ppe", y) and fin.value("revenue", y)]
-    return pts[-1] - pts[0] if len(pts) >= 2 else None
+    # two years prove nothing: under inflation historical-cost assets fall against revenue on their own; and the
+    # assets themselves must fall in nominal terms, not only against an inflated revenue
+    ppe = [abs(fin.value("ppe", y)) for y in ys if fin.value("ppe", y)]
+    if len(pts) < 3 or not all(b < a for a, b in zip(ppe, ppe[1:])):
+        return None if len(pts) < 3 else 0.0
+    return pts[-1] - pts[0]
+
+
+def _nwc_trend(fin) -> float | None:
+    """The change in working capital / revenue over three years or more (negative: falling every year)."""
+    ys = sorted(fin.years)
+    pts = []
+    for y in ys:
+        r, i, rc, py = (fin.value(k, y) for k in ("revenue", "inventory", "receivables", "payables"))
+        if r and i is not None and rc is not None and py is not None:
+            pts.append((abs(i) + abs(rc) - abs(py)) / abs(r))
+    if len(pts) < 3:
+        return None
+    return pts[-1] - pts[0] if all(b < a for a, b in zip(pts, pts[1:])) else 0.0
 
 
 def _long_inflation(country, currency) -> float | None:
@@ -1995,18 +2040,22 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         under = infl_ is not None and tg_ans < infl_ - 1e-4
         # a lower growth that raises the value is not conservative; under long-run inflation it is a shrinking market
         declining = _real_decline_years(fin, infl_) >= 3       # the statements show real revenue falling for years
-        facts["terminal_growth"] = {"conservative_case": not raises and not under,
-                                    "real_growth_lower": not raises and not under,
+        facts["terminal_growth"] = {"conservative_case": None if not under else False,   # zero real growth or more
+                                    "real_growth_lower": None if not under else False,   # is a judgement, not a trick
                                     "market_shrinking": (True if declining else False) if raises or under else None}
     em_given, em_a2 = ans_.get("ebitda_margin_end"), aset.get("ebitda_margin")
     if isinstance(em_given, float) and em_a2 is not None:     # a margin the company has earned before is a recovery
         hm = [f.value for f in em_a2.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
-        earned = bool(hm) and max(hm) >= em_given - 0.002
+        earned = sum(1 for x in hm if x >= em_given - 0.002) >= 2      # held for two years or more, not one good year
         facts["ebitda_margin_end"] = {"pricing_recovery": earned or None, "cost_programme": earned or None}
-    if isinstance(ans_.get("fixed_long_run"), float):         # fixed assets already falling against revenue
+    if isinstance(ans_.get("fixed_long_run"), float):         # fixed assets already falling, over three years or more
         tr = _fixed_trend(fin)
         facts["fixed_long_run"] = {"asset_light_shift": (tr < 0) if tr is not None else None,
                                    "outsourcing": (tr < 0) if tr is not None else None}
+    nt = _nwc_trend(fin)                                      # working capital already falling, three years or more
+    if isinstance(ans_.get("nwc_long_run"), float):
+        facts.setdefault("nwc_long_run", {}).update({"inventory_programme": (nt < 0) if nt is not None else None,
+                                                     "terms_renegotiated": (nt < 0) if nt is not None else None})
     not_counted: dict = {}
     confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
     # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
@@ -2066,14 +2115,28 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             q_ = _cp.copy(p)
             q_.dcx = fl0 - q_.capex
             effects["fixed_long_run"] = MC.price_of(q_)
-    unverified = []      # a lever that moves the value by more than half on a ground the model cannot check
+    # the long-run levers the user moved, measured against the researched base with all of them reverted: each on its
+    # own and all the unverified ones together, so stacking several modest ones does not slip under the limit. On a
+    # depressed base the yardstick is half the market price, so an honest lever is not trapped by a tiny denominator.
+    unverified = []
     conf_d = ans_.get("confirm") if isinstance(ans_.get("confirm"), dict) else {}
-    for k_ in ("terminal_growth", "ebitda_margin_end", "fixed_long_run"):
-        v_ = effects.get(k_)
-        if base_ps and v_ is not None and base_ps > v_ and (v_ <= 0 or base_ps / v_ - 1 > LEVER_LIMIT):
-            gr_ = (conf_d.get(k_) or {}).get("ground") if isinstance(conf_d.get(k_), dict) else None
-            if facts.get(k_, {}).get(gr_) is not True:
-                unverified.append((k_, v_))
+    lev = [k_ for k_ in ("terminal_growth", "ebitda_margin_end", "fixed_long_run", "nwc_long_run")
+           if isinstance(ans_.get(k_), float) and (k_ != "nwc_long_run" or p.nwc_end is not None)]
+    if base_ps and lev:
+        v0 = _lever_value(p, A, ans_, set())
+        ref = max(v0 or 0.0, 0.5 * (px0 or 0.0))
+        unv = [k_ for k_ in lev if facts.get(k_, {}).get(((conf_d.get(k_) or {}) if isinstance(conf_d.get(k_), dict)
+                                                             else {}).get("ground")) is not True]
+        for k_ in unv:
+            vk = _lever_value(p, A, ans_, {k_})
+            if v0 is not None and vk is not None and ref > 0 and vk / ref - 1 > LEVER_LIMIT:
+                unverified.append((k_, v0))
+        vj = _lever_value(p, A, ans_, set(unv)) if len(unv) > 1 else None
+        if vj is not None and v0 is not None and ref > 0 and vj / ref - 1 > LEVER_LIMIT:
+            unverified.extend((k_, v0) for k_ in unv if k_ not in {u[0] for u in unverified})
+        A["_lever_base"] = v0
+        if px0 and v0 and base_ps and abs(base_ps / px0 - 1) < 0.5 * abs(v0 / px0 - 1) and abs(v0 / px0 - 1) > 0.25:
+            A["_levers_close_gap"] = (v0, base_ps, px0)
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:
             to_confirm.append(f"override_{k_}")
@@ -2151,6 +2214,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "listed_no_price": not getattr(mkt[0], "price", None) and "unlisted" not in confirmed,
                                     "nwc_answered": "nwc_end" in A,
                                     "unverified": unverified,
+                                    "levers_close_gap": A.get("_levers_close_gap"),
                                     "fixed_unread": A.get("_fixed0") is None,
                                     "accepted": sorted(accepted)})
     if any(b["code"] in ("ronic", "terminal_fcf") for b in g["block"]):
