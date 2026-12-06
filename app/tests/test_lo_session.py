@@ -17,6 +17,13 @@ from meshpool_harness import office_runtime  # noqa: E402
 pytestmark = pytest.mark.timeout(600)
 
 
+@pytest.fixture(autouse=True)
+def _per_process_session(monkeypatch):
+    """These tests are about the per-process kept session: the shared LibreOffice (lo_shared.py, on by default) is
+    turned off so they reach it."""
+    monkeypatch.setenv("MH_LO_SHARED", "0")
+
+
 @pytest.fixture
 def lo(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
@@ -269,3 +276,18 @@ def test_a_broken_link_is_answered_by_one_restart_and_retry(monkeypatch):
     monkeypatch.setattr(s, "_send", fail)
     with pytest.raises(LS.ConvertError):
         s._convert("a", "b", "pdf", "", "", "", False, 5)
+
+
+def test_with_the_shared_libreoffice_no_process_starts_its_own_session(monkeypatch):
+    """The shared LibreOffice (lo_shared.py) is on by default everywhere; then no process keeps a session of its own,
+    and LibreOffice's Python is never looked for, on Linux too."""
+    from meshpool_harness import lo_session as L, lo_shared
+    monkeypatch.delenv("MH_LO_RESIDENT", raising=False)
+    monkeypatch.setenv("MH_LO_SHARED", "1")
+    monkeypatch.setattr(L.sys, "platform", "linux")
+    assert lo_shared.enabled() and L.enabled() is False
+    started = []
+    monkeypatch.setattr(L, "lo_python", lambda exe: started.append(exe) or None)
+    monkeypatch.setattr(lo_shared, "convert", lambda *a, **k: None)
+    L._SESSIONS.clear()
+    assert L.convert("/x/soffice", "/tmp/a.docx", "pdf", "/tmp") is None and started == []

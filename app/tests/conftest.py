@@ -129,6 +129,10 @@ def _offline_gateway(monkeypatch, tmp_path):
     iso.mkdir(exist_ok=True)
     monkeypatch.setenv("MESHPOOL_HOME", str(iso))
     monkeypatch.setenv("MH_SLOTS_DIR", str(tmp_path / "gateway-slots"))   # never the machine's real temp folder
+    # the shared LibreOffice (lo_shared.py) outlives a test and is shared by every process: tests that stub the
+    # one-off run or count LibreOffice starts get the per-process paths; test_lo_shared turns it on in a folder of its own
+    monkeypatch.setenv("MH_LO_SHARED", "0")
+    monkeypatch.setenv("MH_LO_SHARED_DIR", str(tmp_path / "lo-shared"))
     monkeypatch.setenv("MH_REVIEW_CALIBRATION", "0")    # reviewer tests grade raw; the calibration has its own test
     monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: "HTTP 0: offline in tests")
     yield
