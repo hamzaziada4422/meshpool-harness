@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -125,6 +126,8 @@ def _post_form(url: str, form: dict) -> tuple[int, dict]:
 def _error_words(body: dict, status: int) -> str:
     """The backend's error, in plain words. Never echoes anything the backend sent besides a known error code."""
     err = str(body.get("error") or "")
+    if not re.fullmatch(r"[a-z_]{1,40}", err):
+        err = ""
     if err == "not_invited":
         return NOT_INVITED
     if err == "access_denied":
@@ -135,7 +138,7 @@ def _error_words(body: dict, status: int) -> str:
         return STALE
     if err in ("invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope"):
         return NOT_SET_UP
-    return f"meshpool did not finish the sign-in ({err or status}). Try again, or use your meshpool API key."
+    return f"meshpool did not finish the sign-in ({err or "HTTP " + str(status)}). Try again, or use your meshpool API key."
 
 
 # ---------- saving the key ------------------------------------------------------------------------------------------
@@ -274,6 +277,14 @@ def browser_login(open_browser=None, timeout: float = 300, say=print) -> dict:
                 self.end_headers()
                 return
             q = urllib.parse.parse_qs(u.query)
+            if not owns_state(q.get("state", [""])[0]):      # a stray or forged request must not end the real sign-in
+                b = result_page(False, STALE).encode()
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+                return
             try:
                 box["r"] = finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
                 ok, msg = True, "You are signed in. You can close this tab and go back to meshpool."
@@ -328,9 +339,13 @@ def device_start() -> dict:
             _checked_url(vfull)
     except SigninError:
         raise SigninError(NOT_SET_UP) from None
+    try:
+        interval = min(60, max(1, int(body.get("interval") or 5)))
+        expires_in = min(1800, max(1, int(body.get("expires_in") or 900)))
+    except (TypeError, ValueError, OverflowError):
+        raise SigninError(NOT_SET_UP) from None
     return {"device_code": str(body["device_code"]), "user_code": str(body["user_code"]), "verification_uri": vuri,
-            "verification_uri_complete": vfull, "interval": max(1, int(body.get("interval") or 5)),
-            "expires_at": time.time() + int(body.get("expires_in") or 900)}
+            "verification_uri_complete": vfull, "interval": interval, "expires_at": time.time() + expires_in}
 
 
 def device_poll(dev: dict) -> dict:
@@ -355,6 +370,8 @@ def device_wait(dev: dict, sleep=time.sleep, on_status=None) -> dict:
         if time.time() > dev["expires_at"]:
             raise SigninError(EXPIRED)
         sleep(dev["interval"])
+        if time.time() > dev["expires_at"]:
+            raise SigninError(EXPIRED)
         r = device_poll(dev)
         if r.get("ok"):
             return r

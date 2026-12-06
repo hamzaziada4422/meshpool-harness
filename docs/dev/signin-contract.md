@@ -184,5 +184,7 @@ A `200` without `meshpool_api_key` is shown as "meshpool signed you in but sent 
    saved, together with the provider settings, to `meshpool.config`, written owner-only.
 2. If the gateway refuses the key, nothing is saved and the user sees why.
 3. The key is never written to a log, an exception message, a URL, or a reply to the app's web page. The web page only
-   ever sees `{"status": "pending" | "done" | "error", "message": ...}`.
+   ever sees `{"status": "idle" | "pending" | "done" | "error", "message": ...}`. When the status is `done` it also
+   carries `no_credit` (true or false). A save that works returns `{"ok": true}`, plus `"no_credit": true` only when
+   the account has no credit; `ok` is in that reply, not in the status.
 4. A cancelled, denied or failed sign-in leaves the settings file unchanged.
