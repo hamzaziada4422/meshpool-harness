@@ -9163,6 +9163,47 @@ class Agent:
         return ""
 
     def _ci_gate(self, name: str, args: dict) -> tuple[str, str]:
+        """Before a CI/CD step: the checks CI will run must have run here first (_ci_preflight), then Open Code Review
+        looks at the change (_ci_review). -> (text that stops the call, note for the result)."""
+        steer, pre_note = self._ci_preflight(name, args)
+        if steer:
+            return steer, ""
+        steer, note = self._ci_review(name, args)
+        if pre_note and not steer:
+            note = pre_note + ("\n" + note if note else "")
+        return steer, note
+
+    def _ci_preflight(self, name: str, args: dict) -> tuple[str, str]:
+        """MH_CI_PREFLIGHT: the first push of a changed tree is refused once, with the commands the workflow files run
+        (cicd.ci_steps), if they have not run here since the last edit: a red build is caught in seconds, not after
+        the push. meshpool never runs them itself (they come from the repository); the model does, with its normal
+        permissions. The same edit count is refused once; a second push goes ahead with a note."""
+        from meshpool_harness import cicd as CI
+        try:
+            if (os.environ.get("MH_CI_PREFLIGHT", "1") == "0" or self.plan or not isinstance(args, dict)
+                    or getattr(self, "_is_grader", False) or getattr(self, "_ci_stop", False)
+                    or self.ws.edits <= 0 or PACE.report_only(getattr(self, "_asked_text", ""))
+                    or not any(CI.ci_action(c) == "push" for c in PR.commands_of(name, args))):
+                return "", ""
+            root = self._ci_root(name, args)
+            if root is None:
+                return "", ""
+            code, branch = CI._git(root, "rev-parse", "--abbrev-ref", "HEAD")
+            steps = CI.ci_steps(root, branch if code == 0 else None)
+            if not any(s["kind"] == "check" for s in steps):
+                return "", ""
+            res = CI.ci_preflight(steps, self.ws.commands, self.ws.edits, _is_test_cmd)
+            if not res["unrun"] and not res["failed"]:
+                return "", ""
+            if getattr(self, "_preflight_seen", -1) == self.ws.edits:
+                return "", CI.ci_preflight_text(res, ahead=True)
+            self._preflight_seen = self.ws.edits
+            return CI.ci_preflight_text(res), ""
+        except Exception as e:  # noqa: BLE001 - extra safety net: never fail a push over it
+            swallowed(e, "agent.core._ci_preflight")
+            return "", ""
+
+    def _ci_review(self, name: str, args: dict) -> tuple[str, str]:
         """Before a CI/CD step (push, pull request, release, publish, deploy), Open Code Review checks the change
         (cicd.py). -> (text that stops the call, "") when it found something serious; ("", note for the result)
         otherwise. A review that cannot run never stops anything: the note says it was not reviewed."""
