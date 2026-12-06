@@ -9,6 +9,14 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Pi, Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
+**New in 0.0.29**
+- **It checks its work before it says done.** A code task that changed source files does not end with "done" until the project's tests, build or lint have run after the last edit. If the last check failed, the agent has to fix it or say plainly that it still fails. Turn it off with `MH_VERIFY_FINISH=0`.
+- **It changes course when a fix does not work.** When the same check fails the same way after an edit, the agent is told that change did not fix it and to test a different cause. On the third time it stops to write down what it tried and picks a different approach. Turn it off with `MH_STUCK_NOTE=0`.
+- **Red CI builds, closed out.** After each failed push the agent is told whether CI failed the same way (the fix did not work) or differently (the earlier failure looks fixed). After three failed pushes in a row it stops pushing and reports what fails and why. CI failures come with the failing step and the right part of its log, and a request about a red build starts from the latest run. `MH_CI_ROUNDS` sets the limit; 0 turns it off.
+- **Long commands keep running.** A slow build or a full test suite no longer blocks the reply or gets killed at the time limit: it keeps running and the agent checks back on it, and can type into a command that waits for input. Turn it off with `MH_EXEC_SESSIONS=0`.
+- **Fewer extra rounds at the end of a reply.** Reminders at the end of a reply are capped at three per reply (`MH_NUDGE_BUDGET`), so simple requests finish sooner. Checks that the work passed are never skipped.
+- **A question stays a question.** Asking it to look at, explain or report on something no longer turns into edits.
+
 **New in 0.0.28**
 - **Change your API key in one step.** In Settings, Models and providers, press Change, paste your meshpool key and press Save: the key is checked and saved together, with no test button, model list or key scheme to fill in. In a terminal, run `meshpool login` (or type `/login` in a session) and paste the key. A model, key header or scheme left by another model service no longer makes the right key look refused, and it is cleared when you switch back to meshpool.
 - **Save works for other model services again.** Saving a custom endpoint failed with "The key scheme must be bearer, basic, token or raw" after a test that had connected. Fixed.

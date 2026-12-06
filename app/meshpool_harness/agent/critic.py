@@ -52,3 +52,47 @@ def verdict(asked: str, changed: list, commands: list, edits: int, is_test) -> s
         return ("[meshpool] You changed source files after the last test run, so it does not cover them. Run the "
                 "tests again. If they cannot run, say why in one line.")
     return ""
+
+
+def enabled_verify() -> bool:
+    """MH_VERIFY_FINISH (default on): a code task that changed source ends only after a check ran (and, in core.py, the
+    last check after the change passed or its failure was explained)."""
+    return os.environ.get("MH_VERIFY_FINISH", "1") != "0"
+
+
+def has_check(root) -> bool:
+    """The project has something to run that checks code: a test folder or a test runner's config. Reads a few small
+    files, starts no process."""
+    from pathlib import Path
+    r = Path(str(root))
+
+    def text(name):
+        try:
+            return (r / name).read_text(encoding="utf-8", errors="replace")[:200000]
+        except OSError:
+            return ""
+    try:
+        if any((r / d).is_dir() for d in ("tests", "test")) or (r / "pytest.ini").is_file():
+            return True
+        if any((r / f).is_file() for f in ("Cargo.toml", "go.mod")):
+            return True
+        if "[tool.pytest" in text("pyproject.toml") or "[tool:pytest]" in text("setup.cfg"):
+            return True
+        if re.search(r'"test"\s*:', text("package.json")):
+            return True
+        if re.search(r"^test\s*:", text("Makefile"), re.M):
+            return True
+    except OSError:
+        return False
+    return False
+
+
+def unchecked_verdict(changed: list, commands: list, edits: int, is_test, root) -> str:
+    """Source files changed, the project has a runnable check, and nothing that checks ran after the last edit
+    (a failed check is core.py's own "last check failed" nudge). Else ""."""
+    if not changed or not any(_source(f) for f in changed) or not has_check(root):
+        return ""
+    if any(is_test(str(c.get("cmd", ""))) and c.get("after_edit", -1) >= edits for c in commands):
+        return ""
+    return ("[meshpool] You changed source files and have not run anything that checks them. Run the project's tests "
+            "(or its build or lint) now. If they cannot run here, say why in one line.")
