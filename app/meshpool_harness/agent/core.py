@@ -8741,6 +8741,32 @@ class Agent:
                 return skill
         return ""
 
+    def _judged_safe(self, name, args, group, cmds, wd, wd_ok, risky, destr) -> bool:
+        """MH_COMMAND_JUDGE (off by default, agent/cmd_judge.py): a command that would ask gets one short model call,
+        and runs without a card when every part is in the judge's scope and it answers safe. Only ever turns a
+        question into a yes: it is reached after every deny, ask rule, guard and destructive check, never when nobody
+        could answer the card, never in "Ask before every command and change", never for a sub-agent."""
+        try:
+            from meshpool_harness.agent import cmd_judge as CJ
+            if not (group == "bash" and cmds and wd_ok and not risky and not destr and self.approve
+                    and self.mode in ("ask", "edits") and _sandbox_auto_on() and CJ.enabled()
+                    and getattr(self, "_delegate_depth", 0) == 0 and not _destructive(args, self.root)):
+                return False
+            root = os.path.realpath(str(self.root))
+            if wd is not None and os.path.commonpath([root, os.path.realpath(str(wd))]) != root:
+                return False                   # a workdir outside the folder: the user decides
+            cache = self.ws.__dict__.setdefault("cmd_judge_cache", {})
+            ok, reason = CJ.judge(list(cmds), root, lambda s, u: self._aux_complete(
+                s, u, {}, max_tokens=CJ.MAX_TOKENS, source="command-judge"), cache)
+            if ok:
+                self.emit({"type": "status", "text": "Ran without asking: the safety check found this command "
+                                                     "harmless" + (f" ({reason})" if reason else "") + "."})
+                self._trace_note("command_judge", "; ".join(cmds)[:200])
+            return ok
+        except Exception as e:  # noqa: BLE001 - the check never breaks a turn; the card is shown as before
+            swallowed(e, "agent.core._judged_safe")
+            return False
+
     def _permit(self, name: str, args: dict, _part: bool = False) -> tuple[bool, str]:
         if name == "delegate_task":
             return True, ""                    # its sub-agents' own actions are checked against this chat's mode
@@ -8903,6 +8929,8 @@ class Agent:
         elif group in self.always and risky != "destructive" and not _destructive(args, self.root) and not destr \
                 and not orisk:
             return True, ""                    # a chat grant never covers a destructive command (OSS-18)
+        if self._judged_safe(name, args, group, cmds, wd, wd_ok, risky, destr):
+            return True, ""                    # MH_COMMAND_JUDGE: a second opinion turned this question into a yes
         if not self.approve:
             return False, "No one is available to approve this. Run with --auto to allow changes."
         if risky == "destructive":             # the command itself, as the other command cards show it
