@@ -766,6 +766,16 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         else:
             market["valuation_date"] = vd_ok.isoformat()
     A["_answers"] = answers
+    ind_given = str(market.get("industry") or answers.get("industry") or "").strip()
+    from engines.valuation import fetchers as _VFm
+    if ind_given and not _VFm.industry_matched(ind_given):
+        close_ = _VFm.industry_close(ind_given)
+        questions_pre_ind = [{"key": "industry", "ask": f"The industry \"{ind_given}\" matches none of Damodaran's "
+                              "industries, so the whole market's figures were used. Which is it"
+                              + (f" (closest: {', '.join(close_)})" if close_ else "") + "?",
+                              "used": "the whole market's figures: a draft until given"}]
+    else:
+        questions_pre_ind = []
     if not str(market.get("industry") or "").strip() and answers.get("industry") is None:
         questions_pre = [{"key": "industry", "ask": "What industry is the company in (for example Furn/Home "
                           "Furnishings)? It sets the beta, the debt weight and the margin the forecast moves toward.",
@@ -782,7 +792,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
-                         "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers] + questions_pre
+                         "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers] + questions_pre \
+        + questions_pre_ind
     if answers.get("other_income_operating") is True and "other_income" in fin.cells:
         oi_, rv_ = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
         A["_oi_share"] = abs(oi_) / abs(rv_) if oi_ and rv_ else None      # what it adds to the margin, measured
@@ -1714,15 +1725,16 @@ def _lever_value(p, A, ans, applied: set):
             q.n = int(pre["n"])
     if "ebitda_margin_end" not in applied and A.get("_margin_was") is not None:
         q.dm = A["_margin_was"] - q.m
-    g = p.gt if ("terminal_growth" in applied or A.get("_growth_was") is None) else A["_growth_was"]
+    g_base = prv["terminal_growth"] if ("review" not in applied and "terminal_growth" in prv) else p.gt
+    g = g_base if ("terminal_growth" in applied or A.get("_growth_was") is None) else A["_growth_was"]
     q.gt = g
-    if q.gtf is not None and A.get("_growth_was") is not None and "terminal_growth" not in applied:
-        q.gtf = A["_growth_was"]
+    if q.gtf is not None and (g != p.gt):
+        q.gtf = g                               # the growth fade moves with the terminal growth it fades to
     f_user, f0 = A.get("_fixed"), A.get("_fixed0")
     f = f_user if "fixed_long_run" in applied else (f0 if f0 is not None else f_user)
     cur = p.capex + p.dcx
-    at_floor = abs(cur - _floor_at(p.da, f_user, p.gt)) < 1e-4 or ans.get("capex_end") is None
-    new = _floor_at(p.da, f, g)
+    at_floor = abs(cur - _floor_at(p.da, f_user, p.gt)) < 1e-4     # capex actually at its floor, however it got there
+    new = _floor_at(q.da, f, g)
     q.dcx = (new if at_floor else max(cur, new)) - q.capex
     if "nwc_long_run" not in applied:
         q.nwc_end = None
@@ -2436,11 +2448,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
                 flag(unv)                       # from a researched value at or below zero, no unverified answer helps
         A["_lever_base"] = v0
-        if user_lev and px0 and v0 and base_ps and abs(base_ps / px0 - 1) < 0.5 * abs(v0 / px0 - 1) and \
-                abs(v0 / px0 - 1) > 0.25:
+        fr = (base_ps - v0) / (px0 - v0) if user_lev and px0 and v0 and base_ps and abs(px0 - v0) > 1e-9 and \
+            abs(v0 / px0 - 1) > 0.25 else None  # the signed share of the gap to the price closed, overshoot included
+        if fr is not None and fr > 0.5:
             A["_levers_close_gap"] = (v0, base_ps, px0)
-            if unv and abs(base_ps / px0 - 1) < 0.25 * abs(v0 / px0 - 1):
-                A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price
+            if unv and fr > 0.75:
+                A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price, or past
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:
             to_confirm.append(f"override_{k_}")

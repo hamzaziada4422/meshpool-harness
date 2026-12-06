@@ -1608,3 +1608,41 @@ def test_the_reviewer_cannot_cut_the_combined_tax_rate(tmp_path, monkeypatch):
 def test_answers_that_walk_the_value_onto_the_price_keep_a_draft(tmp_path):
     r = _synth_run(tmp_path, investments_m=2000.0, cash_m=1200.0)
     assert r["gate"]["status"] != "ready"
+
+
+# round 31: an unrecognised industry is asked; the reviewer's growth cut is undone when measured; the gap test is
+# monotone
+
+@pytest.mark.parametrize("ind", ["Furniture", "zzz"])
+def test_an_unrecognised_industry_is_asked_and_keeps_a_draft(tmp_path, ind):
+    r = _synth_run(tmp_path, industry=ind)
+    assert r["gate"]["status"] != "ready"
+    assert any(q["key"] == "industry" and "matches none" in q["ask"] for q in r["questions"])
+
+
+def test_the_reviewers_growth_cut_is_undone_when_measured(tmp_path, monkeypatch):
+    seen = {}
+    orig = SN._lever_value
+
+    def spy(p, A, ans, applied):
+        v = orig(p, A, ans, applied)
+        seen[frozenset(applied)] = (v, A.get("_pre_review"))
+        return v
+    monkeypatch.setattr(SN, "_lever_value", spy)
+    honest = _synth_run(_sub(tmp_path, "h"))
+    _with_reviewer(monkeypatch, lambda aset, ev: [{"key": "terminal_growth", "value": 0.048, "problem": "lower growth",
+                                                   "evidence": [e for e, (k, _) in ev.items() if k == "terminal_growth"]}])
+    seen.clear()
+    r = _synth_run(_sub(tmp_path, "r"))
+    pre = [pr for (v, pr) in seen.values() if pr]
+    if pre:                                     # the reviewer moved growth: the base without it is the honest value
+        base = [v for k, (v, pr) in seen.items() if "review" not in k and "industry" in k or not k]
+        hv = honest["market"]["dcf_per_share"]
+        assert any(abs(b / hv - 1) < 1e-3 for b in base if b is not None), (base, hv)
+    assert r["gate"]["status"] in ("ready", "draft", "blocked")
+
+
+@pytest.mark.parametrize("inv", [2300.0, 2500.0, 2700.0])
+def test_pushing_harder_past_the_price_does_not_escape_the_gap_test(tmp_path, inv):
+    r = _synth_run(tmp_path, fin=_synth(drift=0.1), investments_m=inv)
+    assert r["gate"]["status"] != "ready"

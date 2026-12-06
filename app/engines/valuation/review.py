@@ -114,7 +114,7 @@ def review(aset: AssumptionSet, preview: dict | None, client, models: list | Non
 
 
 RATE_KEYS = ("risk_free", "terminal_risk_free", "equity_risk_premium", "beta_unlevered", "beta_levered",
-             "country_risk_premium", "debt_weight", "cost_of_debt")
+             "country_risk_premium", "debt_weight", "cost_of_debt", "exit_multiple")
 
 
 def rework(aset: AssumptionSet, rv: dict) -> list:

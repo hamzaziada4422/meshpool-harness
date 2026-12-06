@@ -143,6 +143,18 @@ def country_name(country: str) -> str:
     return COUNTRY_NAMES.get(c, (country or "").strip().title())
 
 
+def industry_matched(industry: str) -> bool:
+    """Whether a free-text industry matches one of Damodaran's industries (not the Total Market fallback)."""
+    name, _ = industry_row(industry)
+    return bool((industry or "").strip()) and not name.startswith("Total Market")
+
+
+def industry_close(industry: str, n: int = 3) -> list:
+    rows = damodaran()["em_industries"]["rows"]
+    names = [x for x in rows if not x.startswith("Total Market")]
+    return difflib.get_close_matches(industry or "", names, n=n, cutoff=0.3)
+
+
 def industry_row(industry: str) -> tuple:
     """(Damodaran Emerging Markets industry name, its row) for a free-text industry; ('Total Market', row) when
     nothing matches closely. The match is reported, so a wrong mapping is visible."""
