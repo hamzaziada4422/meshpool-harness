@@ -1029,6 +1029,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                           "millions? The enterprise and equity values stand without it; the value per share needs it.",
                           "used": "1 (so the value per share is the equity value until the count is given)"})
     if est_sh and not mkt[0].shares_m:                # issued capital over par: the period-end count, ahead of the average
+        questions.append({"key": "shares_outstanding_m", "ask": "How many shares are outstanding today, in millions, "
+                          "net of treasury shares and with options or convertibles in the money? The statements give "
+                          "issued capital, not treasury shares or dilution.",
+                          "used": f"{est_sh[0]:,.1f} m (issued capital / par value, from the statements)"})
         book.add("Shares (millions): issued capital / par value, at the year end", round(est_sh[0], 6), "num",
                  "diluted_shares", "Statements", est_sh[1])
     elif mkt[0].shares_m:                               # a count the user gave (period-end, diluted) wins over the average
@@ -1552,12 +1556,21 @@ def _research_source(a) -> str:
     e = ev[0]
     if a.key == "terminal_growth" and "risk-free" in (a.reason or "").split(".")[0]:
         e = ev[-1]                                 # capped by the rate: the rate's source binds, not the IMF's
-    if e.source.source_id == "statements":        # a median of several years: dated by the latest year it uses
-        e = max((x for x in ev if x.source.source_id == "statements"), key=lambda x: str(x.source.as_of))
+    if e.source.source_id == "statements":        # several years: say which, not only the latest
+        st = [x for x in ev if x.source.source_id == "statements"]
+        yrs = sorted({str(x.source.as_of)[:4] for x in st if str(x.source.as_of)[:4].isdigit()})
+        e = max(st, key=lambda x: str(x.source.as_of))
+        if len(yrs) > 1 and a.method not in ("history_level_latest",):
+            how = METHOD_WORDS.get(a.method, "")
+            return (f"{how}: " if how else "") + f"statements, median of FY{yrs[0]}-FY{yrs[-1]}"
+    if a.method == "statutory_plus_profit_share":
+        corp = next((x for x in ev if x.source.source_id != "egypt_rules"), e)
+        return (f"statutory tax ({corp.source.publisher or corp.source.source_id}, {corp.source.as_of}) plus the "
+                "employee profit share (Companies Law 159 of 1981)")
     who = e.source.publisher or e.source.source_id.replace("_", " ")
     ss = next((f for f in a.flags if f.code == "steady_state"), None)
     if ss is not None:                             # solved, not read: say so, and what it replaced
-        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "last-year capex ") + ")"
+        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")"
     how = METHOD_WORDS.get(a.method, "")
     lab = f"{who}, {e.source.as_of}" if e.source.as_of else who
     return f"{how}: {lab}" if how else lab

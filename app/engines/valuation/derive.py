@@ -484,7 +484,8 @@ def tax_rate(ctx: Context):
         return None
     eff = _recent(ctx.history.get("effective_tax") or [])
     reason = (f"The statutory corporate rate ({_pc(figs[0].value)}, {figs[0].note}): it is the marginal rate that "
-              "applies in the long run and to the interest tax shield.")
+              "applies in the long run and to the interest tax shield. Profit is taxed where it is booked: export sales "
+              "made from the home country pay its tax, so the rate is not blended by where revenue is earned.")
     if eff:
         reason += f" The effective rate over the last {len(eff)} year(s) was a median of {_pc(_median(eff))}."
     st = figs[0]
