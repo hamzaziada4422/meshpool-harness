@@ -27,6 +27,10 @@ REBUILD_WINDOW_S = 45 * 60
 SIMILAR = 0.6                          # word-set overlap at which a new request counts as the same one again
 _LOCK = threading.RLock()              # JOBS is shared by threads (parallel tool calls in one turn)
 _PROCS: set = set()                    # engine processes running now: each leads its own process group
+KEEP_DONE_S = 3600                     # a finished job's record (its engine output, report, files) is kept this long
+_DELIVERED: dict = {}                  # scope -> {path: True}: files earlier jobs of a chat delivered (_own_earlier),
+_DELIVERED_SCOPES = 500                # kept after their job's record is dropped; this many chats, the latest
+_DELIVERED_PATHS = 1000                # and this many files per chat
 
 
 def kill_jobs() -> None:
@@ -149,6 +153,7 @@ def new_job(engine: str, request: str, paths: list[str], root: Path, scope: str 
         if paths:
             cmd += ["--files", *paths]
         now = time.time()
+        _prune(now)
         recent = [x for x in JOBS.values() if x["engine"] == engine and x.get("scope", "") == scope
                   and now - x["started"] < REBUILD_WINDOW_S]
         JOBS[jid] = {"engine": engine, "cmd": cmd, "out": out, "root": Path(root), "started": now,
@@ -156,6 +161,36 @@ def new_job(engine: str, request: str, paths: list[str], root: Path, scope: str 
                      "event": threading.Event(), "inputs": {Path(x).name for x in paths or []},
                      "env_extra": dict(env_extra or {})}
         return jid
+
+
+def _prune(now: float) -> None:
+    """Drop the records of jobs that finished more than KEEP_DONE_S ago (the app runs for days, and each record holds
+    the engine's whole output). Kept: running jobs, every job inside the rebuild window (shorter than KEEP_DONE_S),
+    and the latest job of each chat and engine (a memo follows the brand of the chat's last deck, _chat_brief). The files a dropped job
+    delivered are remembered, so a later revision still replaces them (_own_earlier). Called under _LOCK."""
+    latest: dict = {}
+    for i, j in JOBS.items():
+        k = (j.get("scope", ""), j.get("engine"))
+        if k not in latest or j.get("started", 0) >= JOBS[latest[k]].get("started", 0):
+            latest[k] = i
+    keep = set(latest.values())
+    for i, j in list(JOBS.items()):
+        done = j.get("done")
+        if not done or i in keep or now - done < KEEP_DONE_S:        # (the rebuild window is shorter than this)
+            continue
+        paths = [p for p, sha in (j.get("delivered_sha") or {}).items() if sha]
+        if paths:
+            scope = j.get("scope", "")
+            mine = _DELIVERED.pop(scope, {})              # popped and put back: the chat is now the latest
+            for p in paths:
+                mine.pop(p, None)
+                mine[p] = True
+            while len(mine) > _DELIVERED_PATHS:
+                mine.pop(next(iter(mine)))
+            _DELIVERED[scope] = mine
+            while len(_DELIVERED) > _DELIVERED_SCOPES:
+                _DELIVERED.pop(next(iter(_DELIVERED)))
+        del JOBS[i]
 
 
 def _inputs(paths) -> list:
@@ -247,7 +282,7 @@ def _own_earlier(dest: Path, scope: str) -> bool:
         for p, sha in (x.get("delivered_sha") or {}).items():
             if Path(p) == want and sha:
                 return True
-    return False
+    return any(Path(p) == want for p in list(_DELIVERED.get(scope, ())))     # jobs whose record was dropped (_prune)
 
 
 def _free(p: Path) -> Path:

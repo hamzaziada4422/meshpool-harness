@@ -100,6 +100,7 @@ CATEGORIES: dict[str, tuple[str, list[str]]] = {
 IDS = list(CATEGORIES)
 
 _CACHE: dict[str, dict] = {}
+CACHE_MAX = 2000                       # classifications remembered; the least recently used go first
 _LOCK = threading.Lock()
 
 
@@ -281,7 +282,9 @@ def classify(text: str, files=None, workdir: str | None = None, kind: str = "cod
     model = model or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
     key = hashlib.sha1("\0".join([text or "", sig, model, "local" if local else ""]).encode()).hexdigest()
     with _LOCK:
-        hit = _CACHE.get(key)
+        hit = _CACHE.pop(key, None)
+        if hit is not None:
+            _CACHE[key] = hit                        # put back last: the most recently used
     if hit:
         return {**out, **hit, "usage": {}, "cached": True}
     got = None
@@ -302,7 +305,10 @@ def classify(text: str, files=None, workdir: str | None = None, kind: str = "cod
     if got is None:
         return out                                   # fell back to stage 1
     with _LOCK:
+        _CACHE.pop(key, None)
         _CACHE[key] = {k: v for k, v in got.items() if k != "usage"}
+        while len(_CACHE) > CACHE_MAX:
+            _CACHE.pop(next(iter(_CACHE)))
     return {**out, **got}
 
 

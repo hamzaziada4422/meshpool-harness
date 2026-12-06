@@ -12,7 +12,7 @@ Checks what a user would hit first, with no network and no paid calls:
       model, offline), a notebook run with the bundled kernel, a chart, HEIC support,
   3c. browser use: the app's own Chromium starts hidden (it ships without the headless shell) and the browser tool
       opens, reads, types into, clicks and screenshots a page served on 127.0.0.1; the look review's browser renders it,
-  3d. the Terminal panel's shell: a pseudo-terminal (ptyprocess on Mac and Linux, pywinpty on Windows) starts the
+  3d. the Terminal panel's shell: a pseudo-terminal (os.openpty on Mac and Linux, pywinpty on Windows) starts the
       shell, a marker it echoes is read back, a resize is taken, and Stop ends the shell and its children,
   4. the app's server starts, and a Meshpool Code chat gets an answer from a stand-in model (testkit/mock_llm.py).
 Exits non-zero on the first failure, so the release is not published.
@@ -272,7 +272,7 @@ def terminal_pty(proj: Path):
     step("terminal (pseudo-terminal)")
     from meshpool_harness.ui import pty_term as PT
     kind = PT.backend()
-    want = "pywinpty" if os.name == "nt" else "ptyprocess"
+    want = "pywinpty" if os.name == "nt" else "openpty"
     if kind != want:
         raise SystemExit(f"smoke: FAILED, the terminal library is missing ({want}): the panel would fall back to one "
                          "command at a time")
@@ -331,7 +331,7 @@ def main():
     import importlib
     for mod in ("meshpool_harness", "pptx", "docx", "openpyxl", "reportlab", "pypdf", "pypdfium2", "pdfminer",
                 "PIL", "lxml", "yaml", "pandas", "playwright", "prompt_toolkit",
-                "winpty" if os.name == "nt" else "ptyprocess"):
+                "winpty" if os.name == "nt" else "termios"):
         importlib.import_module(mod)
     import meshpool_harness as MH
     if MH.__version__ != a.version:

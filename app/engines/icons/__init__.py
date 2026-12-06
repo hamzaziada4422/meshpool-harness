@@ -155,6 +155,7 @@ SETS = {
                "kind": "outline", "primary": True},
 }
 DEFAULT_SET = "lucide"          # what the slides and forge engines draw with
+CACHE_SETS = 2 * len(SETS) + 8  # entries kept by the per-set and per-bundle caches: every set fits, but never unbounded
 KINDS = {"outline": "outline", "line": "outline", "stroke": "outline", "regular": "outline", "filled": "filled",
          "fill": "filled", "solid": "filled", "glyph": "filled", "duotone": "duotone", "two-tone": "duotone"}
 
@@ -374,7 +375,7 @@ def _meanings() -> dict:
     return {}
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=CACHE_SETS)
 def _bundle(file: str) -> dict:
     """A bundled family: {"variants": {style: {name: svg}}, "tags": {name: {"c", "t"}}, "version"}."""
     with gzip.open(file, "rb") as f:
@@ -390,7 +391,7 @@ def _icons(set: str) -> dict:
         return {}
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=CACHE_SETS)
 def _tags(set: str) -> dict:
     info = SETS[set]
     if "tags" in info:
@@ -419,7 +420,7 @@ def _cache_path(set: str, name: str, root: Path | None = None) -> Path:
     return (root or _cache_root()) / f"{set}-{SETS[set]['version']}" / f"{name}.svg"
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=CACHE_SETS)
 def index(set: str | None = None) -> tuple[dict, ...]:
     """Every icon of one set (or all sets): name, set, category, tags and the SVG path. For a bundled set the path is
     where path() writes the SVG on first use."""
@@ -468,7 +469,7 @@ def search_sets(style: str | None = None) -> list[str]:
     return out
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=CACHE_SETS)
 def _prepared(set: str) -> tuple:
     """Per icon: (row, name words, tag words, category words), computed once per set."""
     out = []

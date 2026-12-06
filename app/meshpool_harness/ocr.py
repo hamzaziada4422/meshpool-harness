@@ -26,6 +26,7 @@ EXTRA = {"arabic": "arabic", "ar": "arabic", "fa": "arabic", "ur": "arabic", "pe
          "thai": "th", "th": "th", "greek": "el", "el": "el", "eslav": "eslav"}
 _ENGINES: dict[str, object] = {}
 _LOCK = threading.Lock()
+_RUN_LOCKS: dict = {}                  # one per engine: a RapidOCR engine (ONNX Runtime sessions) is never run by two threads
 
 
 def threads() -> int:
@@ -128,10 +129,21 @@ def _engine(script: str, cls: bool = True):
         return e
 
 
+def infer(script: str, img, cls: bool = True):
+    """Read img with the shared engine for (script, cls), one thread at a time per engine. Pages are read by up to six
+    threads at once and the engines are shared: RapidOCR keeps per-call state on the engine object, and running one
+    from several threads at once can crash in native code. Different engines still run side by side."""
+    e = _engine(script, cls)
+    with _LOCK:
+        lk = _RUN_LOCKS.setdefault((script, cls), threading.Lock())
+    with lk:
+        return e(img)
+
+
 def _run(script: str, img) -> tuple[list[str], float, list]:
     from meshpool_harness import lowpri
     with lowpri.background():                  # below normal priority: the laptop stays usable while a scan is read
-        r = _engine(script)(img)
+        r = infer(script, img)
     txts = list(r.txts or [])
     scores = list(r.scores or [])
     boxes = list(r.boxes) if r.boxes is not None else []

@@ -717,4 +717,26 @@ def restart(on_quit=()) -> None:
     t = threading.Thread(target=run_hooks, daemon=True)
     t.start()
     t.join(QUIT_DEADLINE)
+    run_exit_cleanup()
     os._exit(0)
+
+
+EXIT_CLEANUP_DEADLINE = 15           # seconds the atexit handlers get before an update's os._exit
+
+
+def run_exit_cleanup(deadline: float | None = None) -> bool:
+    """What a normal exit runs and os._exit skips: the atexit handlers, which end the MCP servers, office jobs,
+    LibreOffice, background commands and agent logins this process started, and flush usage records. An update
+    closes the app with os._exit (so no thread or a hung hook keeps the old process), which left those children
+    running. Bounded: a handler that hangs does not keep the old process. True when they all finished in time."""
+    import atexit
+
+    def go():
+        try:
+            atexit._run_exitfuncs()
+        except Exception:  # noqa: BLE001
+            pass
+    t = threading.Thread(target=go, daemon=True, name="exit-cleanup")
+    t.start()
+    t.join(EXIT_CLEANUP_DEADLINE if deadline is None else deadline)
+    return not t.is_alive()
