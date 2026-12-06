@@ -1221,6 +1221,18 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.BLOCK, "Release gate: " + x["message"]))
     for x in g["review"]:
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.REVIEW, "Release gate: " + x["message"]))
+    from engines.sheets import builder as B
+    # a block fails the Checks tab's master check, so the file cannot say "All checks OK" while the gate says no
+    B.add_check(wb, f"Release gate: no economic block ({len(g['block'])} blocking, {len(g['review'])} to review; "
+                    "reasons on the Assumption research tab and the Cover)", f"={len(g['block'])}")
+    if "Cover" in wb.sheetnames:
+        from openpyxl.styles import Alignment, Font
+        c = wb["Cover"]
+        c["B7"] = "Release gate"
+        c["C7"] = GT.summary(g)
+        c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
+        c["C7"].font = Font(name=B.FONT, bold=True, color="1E7B34" if g["passed"] and not g["review"] else
+                            ("B54708" if g["passed"] else "B42318"))
     return g
 
 
