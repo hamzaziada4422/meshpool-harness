@@ -5269,6 +5269,10 @@ class Agent:
                             g["office_checks"].add("orphan")
                             self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
+                    back = Agent._gate_send_back(self, g)    # meshpool's own final check failed: back to the model
+                    if back:
+                        self.messages.append({"role": "user", "content": back})
+                        continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
                     if (route is not None and route.family == "code" and not self.plan and not cx
@@ -6876,6 +6880,72 @@ class Agent:
         except OSError:
             pass
         return sorted(out)
+
+    def _gate_send_back(self, g: dict) -> str:
+        """Before a turn that made or changed a deck, workbook or document ends, meshpool runs the same final check the
+        receipt reports (integrity.final_gate). A failure goes back to the model with every problem by slide, up to
+        MH_GATE_ROUNDS times (default 2), instead of reaching the user as "Not verified": three decks asked for in the
+        app shipped that way (titles over the limit, seven bullets, a slide repeating another). It stops when the model
+        changed nothing since it was told. MH_GATE_ROUNDS=0 or MH_FINISH_CHECK=0 turns it off."""
+        if os.environ.get("MH_FINISH_CHECK", "1") == "0" or getattr(self, "_is_grader", False):
+            return ""
+        try:
+            limit = max(0, int(os.environ.get("MH_GATE_ROUNDS") or 2))
+        except ValueError:
+            limit = 2
+        sent = g.setdefault("gate_sent", [])
+        if len(sent) >= limit:
+            return ""
+        root = str(getattr(self, "root", "") or "")
+        files = [f if os.path.isabs(str(f)) else os.path.join(root, str(f))
+                 for f in sorted(getattr(getattr(self, "ws", None), "turn_files", None) or set())]
+        try:
+            files += Agent._office_made_by_script(self, files)
+        except Exception as e:  # noqa: BLE001 - the send-back never breaks a turn
+            swallowed(e, "agent.gate_send_back")
+        office = list(dict.fromkeys(f for f in files if str(f).lower().endswith(Agent._GATE_EXT)
+                                    and not os.path.basename(f).startswith("~$") and os.path.isfile(f)))
+        # only what this turn made, or what an engine built: a user's own deck with nine bullets on slide 7 is not
+        # rewritten because they asked for one word on slide 2 (the receipt still reports its check)
+        new = {os.path.abspath(str(c)) for c in getattr(getattr(self, "ws", None), "turn_new", None) or set()}
+        try:
+            from meshpool_harness.agent.office_jobs import engine_made
+            chat = str(getattr(getattr(self, "mcp", None), "chat", "") or "")
+            office = [f for f in office if os.path.abspath(f) in new or engine_made(f, chat)]
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.gate_send_back")
+            office = [f for f in office if os.path.abspath(f) in new]
+        bad, cache = [], self.__dict__.setdefault("_gate_cache", {})
+        for f in office[:6]:
+            try:
+                st = os.stat(f)
+                key = (f, st.st_mtime_ns, st.st_size)
+                if key not in cache:
+                    from engines.forge.integrity import final_gate
+                    cache[key] = final_gate(f)
+            except Exception as e:  # noqa: BLE001
+                swallowed(e, "agent.gate_send_back")
+                continue
+            if cache[key].get("status") == "fail":
+                bad.append((key, cache[key]))
+        if not bad:
+            return ""
+        stamp = tuple(k for k, _ in bad)
+        if sent and sent[-1] == stamp:          # nothing changed since the model was told: the receipt says what is left
+            return ""
+        sent.append(stamp)
+        lines = []
+        for _, r in bad:
+            probs = r.get("problems") or [r.get("why", "")]
+            lines.append(f"{r['file']}:\n" + "\n".join(f"  - {p}" for p in probs if p))
+        deck = any(str(r["file"]).lower().endswith(".pptx") for _, r in bad)
+        how = ("For a deck the slides engine made, call revise_slides on it with those slide numbers and the problems "
+               "above as the request, then check_deck. " if deck else "")
+        return (f"[meshpool] meshpool's own final check failed on what you made (check {len(sent)} of {limit}), so "
+                "the job is not finished. Fix every problem below now, and do not tell the user it is done while any "
+                "remain.\n" + "\n".join(lines) + "\n" + how
+                + "For a workbook or document, fix the file and check it again. If a problem truly cannot be fixed, "
+                  "say which one and why in one line of your reply.")
 
     def _final_gate_line(self, files: list, check: str) -> str:
         """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,

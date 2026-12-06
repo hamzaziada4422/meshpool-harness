@@ -3914,6 +3914,56 @@ slide JSON.
             swallowed(_swx, "forge.build.layout_look")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
+    # close-out: the panel rewrites, the quality gate and figure tracing all run after the last full repair round, and
+    # nothing sent what they broke back to the writer. Three decks asked for in the app (bank, cold chain, retail)
+    # shipped with titles over the limit, seven bullets and a slide that repeats another (P10, P11, P15), which the
+    # harness's final check (integrity.final_gate) then reported to the user as failed. The same errors go back to the
+    # writer here, a bounded number of times; a rewrite that leaves a slide with more errors is undone.
+    def gate_errors(res_):
+        out_: dict[int, list[str]] = {}
+        for f in res_.get("failures") or []:
+            if f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content" \
+                    and str(f.get("slide") or "").isdigit() and 0 < int(f["slide"]) <= len(slides) \
+                    and not is_fixed(int(f["slide"]) - 1):
+                out_.setdefault(int(f["slide"]), []).append(f"[{f['rule']}] {f['message']}")
+        return out_
+    co_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_CLOSEOUT_ROUNDS") or 2)))
+    ge, co_ran = gate_errors(res), False
+    for k in range(co_max):
+        if not ge:
+            break
+        before, n_before = _copy.deepcopy(slides), sum(len(v) for v in ge.values())
+        # the writer was told "cut to 130" and came back with 131: these already survived earlier rounds, so it is
+        # asked for a clear margin under each limit, keeping what the slide argues and shows
+        repair({n: list(v) + ["[final pass] these checks still fail after earlier rewrites. Land clearly inside every "
+                              "limit (about 15% under a word, line or bullet limit), keep the slide's argument, its "
+                              "exhibit and every source"] for n, v in ge.items()}, f"closeout{k}")
+        co_ran = True
+        r, res = draw()
+        ge2 = gate_errors(res)
+        if len(slides) == len(before):
+            worse = [n for n in range(1, len(slides) + 1) if len(ge2.get(n, [])) > len(ge.get(n, []))]
+            if worse:                                        # the deck only moves forward
+                for n in worse:
+                    slides[n - 1] = _copy.deepcopy(before[n - 1])
+                r, res = draw()
+                ge2 = gate_errors(res)
+        if sum(len(v) for v in ge2.values()) > n_before:     # worse overall (a new repeat across slides): undo it all
+            slides[:] = _copy.deepcopy(before)
+            r, res = draw()
+            ge2 = gate_errors(res)
+        rounds.append({"round": f"closeout{k}", "rules": res["rules"], "gate_errors": sum(len(v) for v in ge2.values()),
+                       "before": n_before})
+        if sum(len(v) for v in ge2.values()) >= n_before:   # no progress: stop paying for rewrites
+            ge = ge2
+            break
+        ge = ge2
+    if co_ran:                                               # what is left is measured on the deck as it now stands
+        fails = collect(r, res)
+        if trace_rep and not trace_rep.get("done", True):
+            for x in trace_rep["missing"]:
+                fails.setdefault(x["slide"], []).append(
+                    f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
     left = {n: list(v) for n, v in fails.items()}
     for tag_, check_ in (("[restated]", restated_figures), ("[exhibit]", lone_exhibits)):   # the slides as shipped:
         for n, msgs in check_(slides).items():              # a late step (tracing, a kept version) can change them
