@@ -695,23 +695,10 @@ def _confine(p) -> None:
 
 
 def _kill_tree(p) -> None:
-    """End a process and everything it started."""
-    import signal
-    if os.name == "nt":
-        from meshpool_harness import winjob
-        winjob.terminate(p)                  # the command's job: everything it started, even after its shell is gone
-    if p.poll() is not None:
-        return
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=0x08000000)
-        else:
-            os.killpg(p.pid, signal.SIGKILL)
-    except Exception:  # noqa: BLE001
-        try:
-            p.kill()
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "core.tools._kill_tree")
+    """End a process and everything it started: on POSIX its process group is killed even when the shell itself has
+    exited already (the commands it started keep the group alive); on Windows the command's job and taskkill /T."""
+    from meshpool_harness import proctree
+    proctree.kill_tree(p)
 
 
 def _kill_sessions(sessions: dict) -> None:
