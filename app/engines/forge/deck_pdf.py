@@ -19,52 +19,16 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import functools
-import hashlib
-import io
 import shutil
 import tempfile
 import threading
-import zipfile
 from pathlib import Path
 
-SKIP = frozenset({"docProps/core.xml"})
-_NESTED = (".xlsx", ".xlsm", ".docx", ".pptx", ".odt", ".ods", ".odp")
-
-
-def _zip_digest(h, z: zipfile.ZipFile, depth: int) -> None:
-    for info in sorted(z.infolist(), key=lambda i: i.filename):
-        if info.filename in SKIP or info.is_dir():
-            continue
-        data = z.read(info)
-        h.update(info.filename.encode("utf-8", "replace") + b"\0")
-        if depth < 2 and info.filename.lower().endswith(_NESTED) and data[:2] == b"PK":
-            try:
-                with zipfile.ZipFile(io.BytesIO(data)) as inner:
-                    h.update(b"zip\0")
-                    _zip_digest(h, inner, depth + 1)
-                    h.update(b"\0")
-                    continue
-            except (zipfile.BadZipFile, RuntimeError, ValueError, NotImplementedError):
-                pass
-        h.update(data)
-        h.update(b"\0")
-
-
 def version_key(path: str | Path) -> str:
-    """SHA-256 of what the deck says: its members without docProps/core.xml, embedded packages compared the same way;
-    a file that is not a zip, by its bytes."""
-    h = hashlib.sha256()
-    try:
-        with zipfile.ZipFile(path) as z:
-            h.update(b"zip\0")
-            _zip_digest(h, z, 0)
-            return h.hexdigest()
-    except (zipfile.BadZipFile, OSError, RuntimeError, ValueError, NotImplementedError):
-        h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+    """What the deck says, without the save times python-pptx writes into its core.xml and its chart workbooks'
+    (the runtime cache's own hash, so a version here is a version there)."""
+    from meshpool_harness.office_runtime import cache
+    return cache.content_hash(path)
 
 
 class _Session:

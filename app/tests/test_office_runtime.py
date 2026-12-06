@@ -274,6 +274,31 @@ def test_the_cache_key_is_the_content_without_the_save_time(tmp_path):
     assert CA.key(a, "xlsx", "v1", recalc=True) != CA.key(a, "xlsx", "v1")
 
 
+def test_a_chart_workbook_saved_again_inside_a_deck_does_not_change_the_key(tmp_path):
+    """python-pptx writes the save time into each embedded chart workbook's core.xml too: a deck with charts saved
+    again with the same content is the same file, and a real change inside the workbook is not."""
+    import io
+    import zipfile
+
+    def book(when: str, value: str) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("docProps/core.xml", f"<modified>{when}</modified>")
+            z.writestr("xl/worksheets/sheet1.xml", f"<v>{value}</v>")
+        return buf.getvalue()
+
+    def deck(path, when: str, value: str):
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("docProps/core.xml", f"<modified>{when}</modified>")
+            z.writestr("ppt/slides/slide1.xml", "<p/>")
+            z.writestr("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx", book(when, value))
+        return path
+    a = deck(tmp_path / "a.pptx", "2026-12-06T10:00:00", "42")
+    b = deck(tmp_path / "b.pptx", "2026-12-06T10:00:07", "42")
+    c = deck(tmp_path / "c.pptx", "2026-12-06T10:00:07", "43")
+    assert a.read_bytes() != b.read_bytes()
+    assert CA.content_hash(a) == CA.content_hash(b) != CA.content_hash(c)
+
 def test_the_same_deck_rendered_again_is_not_converted_again(lo_any, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_OFFICE_JOB", "job-1")
     a = _docx(tmp_path / "a.docx", "same")
