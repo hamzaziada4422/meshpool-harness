@@ -3963,6 +3963,11 @@ slide JSON.
         (out / "design.json").write_text(json.dumps(dz, indent=1, default=str))
         qa["design"] = dz
     (out / "qa.json").write_text(json.dumps(qa, indent=1, default=str))
+    try:                                                     # the job's LibreOffice counters (MH_OFFICE_JOB): launches,
+        from meshpool_harness import office_runtime as _OR   # conversions, cache hits, queue and conversion time
+        _OR.write_qa(out / "qa.json")
+    except Exception as _swx:  # noqa: BLE001 - counters never fail a build
+        swallowed(_swx, "forge.build.office_qa")
     from .validate_pptx import unchecked_list as _unchecked_list
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
