@@ -3,6 +3,7 @@ import os
 import sys
 
 os.environ.setdefault("MH_FAILURES_LOG", "off")
+os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
 os.environ.setdefault("MH_GRADER", "0")            # the independent grader has its own tests (test_grader.py); off elsewhere
 os.environ.setdefault("MH_LEARN", "0")
