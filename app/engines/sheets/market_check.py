@@ -551,14 +551,14 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     debt = (v("short_debt") + v("long_debt")) * sm if has("total_debt") else 0.0
     if A.get("_debt_m") is not None:              # given by the user, or estimated when the statements did not show it
         debt = float(A["_debt_m"])
-    cash = v("cash") * sm if has("cash") else float(A.get("_cash_m") or 0.0)
-    nci_b = abs(v("nci") or 0) * sm if has("nci") else float(A.get("_nci_m") or 0.0)   # the outside shareholders' share
+    cash = v("cash") * sm if has("cash") and not A.get("_ovcash_m") else float(A.get("_cash_m") or 0.0)
+    nci_b = abs(v("nci") or 0) * sm if has("nci") and not A.get("_ovnci_m") else float(A.get("_nci_m") or 0.0)
     if not A.get("_nci_share"):
         debt += nci_b                             # at book, a claim like debt; else their share of the equity value
     if not A.get("_leases_in_ebitda"):          # IFRS 16: a claim only when EBITDA is before the lease cost
-        debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") else float(A.get("_leases_m") or 0.0)
+        debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") and not A.get("_ovleases_m") else float(A.get("_leases_m") or 0.0)
     inv = [k for k in ("associates", "fin_investments") if has(k)]
-    cash += sum((v(k) or 0) for k in inv) * sm if inv else float(A.get("_investments_m") or 0.0)   # non-operating assets
+    cash += sum((v(k) or 0) for k in inv) * sm if inv and not A.get("_ovinvestments_m") else float(A.get("_investments_m") or 0.0)
     shares_read = bool(has("shares") and v("shares"))
     sh = v("shares") * fin.share_scale / 1e6 if shares_read else 1.0
     if A.get("_shares_m"):                        # the year-end count from issued capital: the sheet uses it

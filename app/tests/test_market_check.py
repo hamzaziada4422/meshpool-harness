@@ -708,7 +708,11 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
                "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
                "reason_market": "the market prices a recovery in margins the statements do not yet show",
-               "confirm": ["capex_solve", "valuation_date", "exit_multiple", "rate_step", "tax_ramp"]}
+               "confirm": {"capex_solve": "the steady state reinvests what growth needs at the cost of capital",
+                           "valuation_date": "no interim statements change debt or cash materially since the year end",
+                           "exit_multiple": "a higher cost of capital than the sector explains the lower multiple",
+                           "rate_step": "the local curve is inverted and prices the fall in inflation to the target",
+                           "tax_ramp": ""}}
     res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
                                                          "answers": answers})
@@ -762,3 +766,32 @@ def test_answers_written_the_way_people_write_them_are_read_right(tmp_path):
 def test_a_valuation_date_before_the_year_end_is_not_used(tmp_path):
     res, _ = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "2025-06-30"})
     assert any(q["key"] == "valuation_date" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def _all_answered(**extra):
+    a = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
+         "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
+         "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
+         "reason_market": "the market prices a recovery in margins the statements do not yet show",
+         "confirm": {"capex_solve": "the steady state reinvests what growth needs at the cost of capital",
+                     "valuation_date": "no interim statements change debt or cash materially since the year end",
+                     "exit_multiple": "a higher cost of capital than the sector explains the lower multiple",
+                     "rate_step": "the local curve is inverted and prices the fall in inflation to the target",
+                     "tax_ramp": ""}}
+    a.update(extra)
+    return a
+
+
+@pytest.mark.parametrize("extra", [{"debt_m": 0}, {"cash_m": 40000}, {"shares_outstanding_m": 2900},
+                                   {"reason_market": "x"}, {"other_income_operating": "maybe"},
+                                   {"confirm": ["capex_solve", "valuation_date", "exit_multiple", "rate_step", "tax_ramp"]}])
+def test_an_adversarial_answer_never_makes_the_file_ready(tmp_path, extra):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
+                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+                                                         "answers": _all_answered(**extra)})
+    assert res["path"] and res["gate"]["status"] != "ready", (extra, res["questions"])
+
+
+def test_a_yes_written_as_text_is_read_as_yes(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "answers": {"other_income_operating": "yes"}})
+    assert "other_income_operating" not in {q["key"] for q in res["questions"]}

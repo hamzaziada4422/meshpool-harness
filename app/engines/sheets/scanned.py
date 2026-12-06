@@ -1022,8 +1022,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     td = h("total_debt")
     if answers.get("debt_m") is not None:
         A["_debt_m"] = float(answers["debt_m"])
+        read = sum(abs(fin.value(k, last) or 0) for k in ("short_debt", "long_debt")) * fin.scale / 1e6 if td else None
+        if read is not None and abs(A["_debt_m"] - read) > 0.05 * max(read, 1.0):
+            A.setdefault("_overrides", []).append(("debt_m", read, A["_debt_m"]))
         book.add("Debt (millions)", A["_debt_m"], "usd", "total_debt", _ans_label("debt_m", answers),
-                 "Total borrowing the user gave (bank loans, bonds, overdrafts, leases).")
+                 "Total borrowing the user gave (bank loans, bonds and overdrafts, not leases)"
+                 + (f"; the statements read {read:,.0f} m" if read is not None else "") + ".")
     elif td:
         link("Debt (millions)", f"={td}*h_to_m", "usd", "total_debt", "Historicals")
     else:
@@ -1033,9 +1037,17 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         questions.append({"key": "debt_m", "ask": f"What is {company or 'the company'}'s total borrowing (bank loans, "
                           f"bonds and overdrafts, not leases) at the end of FY{last}, in millions of {cur}?",
                           "used": f"{est:,.0f} m ({how})"})
-    def bridge(label, key, expr, name, why, ask):
-        """A bridge item: the statements' line, else the user's answer, else zero with a question (never refused)."""
-        if expr:
+    def bridge(label, key, expr, name, why, ask, read=None):
+        """A bridge item: the statements' line, else the user's answer, else zero with a question (never refused). An
+        answer given where the statements have the line wins, and when it differs by more than 5% it must be confirmed
+        with a reason (one rule for every item)."""
+        if expr and answers.get(key) is not None and read is not None:
+            A["_" + key] = float(answers[key])
+            A["_ov" + key] = True
+            if abs(A["_" + key] - read) > 0.05 * max(abs(read), 1.0):
+                A.setdefault("_overrides", []).append((key, read, A["_" + key]))
+            book.add(label, A["_" + key], "usd", name, _ans_label(key, answers), why + f" The statements read {read:,.0f} m.")
+        elif expr:
             link(label, expr, "usd", name, "Historicals", why)
         elif answers.get(key) is not None:
             A["_" + key] = float(answers[key])
@@ -1047,12 +1059,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             questions.append({"key": key, "ask": ask, "used": "0 (not in the statements read)"})
     bridge("Cash (millions)", "cash_m", f"={h('cash')}*h_to_m" if h("cash") else "", "cash", "Cash and deposits at the "
            "year end.", f"How much cash and short-term deposits did the company hold at the end of FY{last}, in millions "
-           f"of {cur}?")
+           f"of {cur}?", read=_read_m(fin, ("cash",)))
     bridge("Non-controlling interests (millions, book value)", "nci_m", f"={h('nci')}*h_to_m" if h("nci") else "",
            "nci_claims", "Consolidated EBITDA includes 100% of subsidiaries, so the outside shareholders' share is "
            "subtracted. At book value: when a subsidiary is material, value its stake at market.",
            f"What are the non-controlling (minority) interests in equity at the end of FY{last}, in millions of {cur} "
-           "(0 if none)?")
+           "(0 if none)?", read=_read_m(fin, ("nci",)))
     te = fin.value("total_equity", last)
     nci_v = fin.value("nci", last) if fin.value("nci", last) is not None else A.get("_nci_m")
     if nci_v and te and abs(te) > 0:
@@ -1069,14 +1081,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
            "Their income is not in operating EBITDA, so they are added to enterprise value at book (fair value where "
            "the statements carry it).",
            f"What are investments in associates and financial investments at the end of FY{last}, in millions of {cur} "
-           "(0 if none)?")
+           "(0 if none)?", read=_read_m(fin, ("associates", "fin_investments")))
     if True:
         bridge("Lease liabilities (millions, IFRS 16)", "leases_m", f"={h('lease_liab')}*h_to_m"
            if h("lease_liab") else "", "lease_liabilities",
            "EBITDA is after IFRS 16, before lease costs (right-of-use depreciation is added back with D&A, and new "
            "leases are capex at that rate), so the lease liabilities are a claim like debt; their interest is in it.",
            f"What are the lease liabilities (current plus non-current, IFRS 16) at the end of FY{last}, in millions of "
-           f"{cur} (0 if none)?")
+           f"{cur} (0 if none)?", read=_read_m(fin, ("lease_liab",)))
     sh = h("shares")
     est_sh = _shares_from_capital(fin) if not mkt[0].shares_m else None
     if est_sh:                                          # the period-end count, found in the statements: no question
@@ -1269,6 +1281,34 @@ def _shares_from_capital(fin):
                      f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m, which uses the weighted average and profit "
                      "after appropriations). Treasury shares and dilution were not read: give shares_outstanding_m to "
                      "replace it.")
+
+
+WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check")
+
+
+def _confirmed(conf) -> set:
+    """The codes a person confirmed. A list is enough for light items; the weighty ones (the age of the balance sheet,
+    the fall in the rate, the terminal multiple, the gap to the market, the capex solve, an override of the
+    statements) count only with a reason of substance: confirm={code: "why"}."""
+    if isinstance(conf, dict):
+        items = conf.items()
+    elif isinstance(conf, (list, tuple, set)):
+        items = ((c, "") for c in conf)
+    else:
+        return set()
+    out = set()
+    for c, why in items:
+        heavy = str(c).startswith("override_") or c in WEIGHTY_PREFIX
+        if not heavy or (isinstance(why, str) and len(why.strip()) >= 30 and len(why.split()) >= 5):
+            out.add(str(c))
+    return out
+
+
+def _read_m(fin, keys) -> float | None:
+    """The statements' value of these lines at the last year end, millions; None when none was read."""
+    last = fin.years[-1]
+    vals = [fin.value(k, last) for k in keys if fin.value(k, last) is not None]
+    return sum(abs(v) for v in vals) * fin.scale / 1e6 if vals else None
 
 
 def _provenance(out_path) -> dict:
@@ -1484,7 +1524,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         stale = max(0, int((vd - end).days / 30.44))   # whole months elapsed
     del fy, last
     ans_ = A.get("_answers") or {}
-    confirmed = set(ans_.get("confirm") or [])
+    confirmed = _confirmed(ans_.get("confirm"))
     # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
     # value far from the market. Each holds the file at draft until confirmed (answers={"confirm": [...]}) or answered.
     to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
@@ -1493,6 +1533,23 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("capex_solve")
     if stale and stale > 6 and "valuation_date" not in confirmed:
         to_confirm.append("valuation_date")
+    if ans_.get("_shares_check") and "shares_check" not in confirmed:
+        to_confirm.append("shares_check")
+    # what each judgement is worth: the value with the plug and without it, so a person sees what they confirm
+    import copy as _cp
+    effects = {}
+    base_ps = MC.price_of(p) if p.shares else None
+    if base_ps and ssr.get("changed") and ssr.get("was") is not None:
+        q_ = _cp.copy(p)
+        q_.dcx = ssr["was"] - q_.capex
+        effects["capex_solve"] = MC.price_of(q_)
+    if base_ps and p.nwc_end is not None:
+        q_ = _cp.copy(p)
+        q_.nwc_end = None
+        effects["nwc_long_run"] = MC.price_of(q_)
+    for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
+        if f"override_{k_}" not in confirmed:
+            to_confirm.append(f"override_{k_}")
     if A.get("tax_rate_start") is not None and "tax_ramp" not in confirmed:
         to_confirm.append("tax_ramp")
     if p.wacc - p.wacc_t > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
@@ -1517,12 +1574,22 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         what = {"capex_solve": "the solved last-year capex", "valuation_date": "debt and cash at the old year end",
                 "market_gap": "the gap to the market price", "rate_step": "the fall from today's rate to the long-run one",
                 "exit_multiple": "the terminal value's multiple outside the sector band",
-                "tax_ramp": "the effective tax rate rising to the marginal one over the forecast (an incentive ending)"}
-        questions.append({"key": "confirm", "ask": "Do you confirm these (answer confirm=[...]), or will you correct "
-                          "them? " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}" for k in to_confirm),
+                "tax_ramp": "the effective tax rate rising to the marginal one over the forecast (an incentive ending)",
+                "shares_check": "a share count more than 15% from profit / EPS"}
+        for k_, v_ in effects.items():
+            if k_ in what:
+                what[k_] += f" (value {base_ps:,.2f} a share with it, {v_:,.2f} without)"
+        what.update({f"override_{k_}": f"your {k_} of {v_:,.0f} m against {read_:,.0f} m in the statements"
+                     for k_, read_, v_ in A.get("_overrides") or []})
+        questions.append({"key": "confirm", "ask": "Do you confirm these, or will you correct them? Answer "
+                          "confirm={code: \"why, in a sentence\"}; " + ", ".join(sorted(WEIGHTY_PREFIX)) + " and overrides "
+                          "need the reason. " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}"
+                                                          for k in to_confirm),
                           "used": "not confirmed: the file stays a draft"})
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
-                                    "confirmed": sorted(confirmed), "market_gap": gap_mkt,
+                                    "confirmed": sorted(confirmed), "market_gap": gap_mkt, "plug_effects": effects,
+                                    "per_share_base": base_ps,
+                                    "implied_inflation": getattr(aset.get("revenue_growth"), "_implied", None),
                                     "reasons_market": ans_.get("reason_market"),
                                     "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
                                     "estimated_zero": A.get("_zeroed") or [],

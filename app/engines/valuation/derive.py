@@ -576,6 +576,7 @@ def revenue_growth(ctx: Context):
         return a
     g0 = _median(hist)
     infl = _implied_inflation(ctx)
+    implied = infl[0] if infl else None
     note, extra = "", []
     if infl and g0 < infl[0]:                       # the years are discounted at today's rate: growth carries today's prices
         note = (f" The forecast years are discounted at today's local rate, which carries {_pc(infl[0])} inflation a "
@@ -588,6 +589,7 @@ def revenue_growth(ctx: Context):
            f"Year 1 growth is the median of the last {len(hist)} reported year(s); it then fades to terminal "
            f"growth ({_pc(gt)}) by year {n}, because growth reverts to the economy's rate (McKinsey) and the last year "
            "must be a steady state." + note, hist + tg.evidence[:1] + extra, low=min(path), high=max(path))
+    a._implied = implied                              # the inflation today's rate prices in, for the gate's check
     ng = getattr(tg, "_nominal_gdp", gt)
     if g0 > 2 * max(ng, 0.01) and g0 - ng > 0.05:
         a.flag("growth_above_economy", Severity.REVIEW,

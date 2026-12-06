@@ -233,6 +233,15 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     if p.tax0 is not None and "tax_ramp" not in conf:
         R("tax_ramp_open", f"The tax rate rises from {p.tax0:.1%} (effective) to {p.tax:.1%} (marginal) over the forecast: "
                            "the incentive behind the low rate is assumed to end. Confirm it, or say until when it lasts.")
+    pi1 = ex.get("implied_inflation")
+    if pi1 is not None and p.dwt > 1e-9 and p.g < pi1 - 0.005:
+        R("inflation_basis_open", f"Year 1 revenue growth ({p.g:.1%}) is below the inflation today's rate prices in "
+                                  f"({pi1:.1%}): the cash flows and the rate carry different inflation.")
+    base, eff = ex.get("per_share_base"), ex.get("plug_effects") or {}
+    for k, v in eff.items():
+        if base and v is not None:
+            R("plug_effect", f"{k.replace('_', ' ')} moves the value from {v:,.2f} to {base:,.2f} a share "
+                             f"({base / v - 1:+.0%}).")
     step = p.wacc - p.wacc_t
     m["rate_step"] = step
     if step > RATE_STEP_REVIEW:
@@ -258,7 +267,7 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
 
 DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
                "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
-               "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open")
+               "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open")
 RATE_STEP_REVIEW, RATE_STEP_DRAFT = 0.03, 0.06   # today's WACC less the terminal WACC
 MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)
 MARKET_EXTREME = 0.75            # this far, or a value at or below zero: an input is wrong, and nothing clears it   # estimates stand: a draft until answered

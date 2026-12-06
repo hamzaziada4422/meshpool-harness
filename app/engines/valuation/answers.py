@@ -56,6 +56,18 @@ def _date(v):
     return None
 
 
+def _bool(v):
+    if isinstance(v, bool):
+        return v
+    t = str(v).strip().lower()
+    return True if t in ("true", "yes", "y", "1", "نعم") else False if t in ("false", "no", "n", "0", "لا") else None
+
+
+def _ni_m(fin):
+    v = fin.value("net_income", fin.years[-1])
+    return abs(v) * fin.scale / 1e6 if v else None
+
+
 def implied_shares_m(fin):
     """Profit / basic EPS in millions: what a share count should be near (the weighted average, after appropriations)."""
     last = fin.years[-1]
@@ -73,8 +85,20 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         issues.append({"key": k, "given": a.get(k), "why": why})
 
     for k, v in a.items():
-        if k.startswith("_") or k in ("confirm", "accept", "revenue_mix") or k.startswith("reason_") \
-                or k == "other_income_operating":
+        if k == "other_income_operating":
+            b = _bool(v)
+            if b is None:
+                drop(k, "not a yes or no")
+            else:
+                out[k] = b
+            continue
+        if k.startswith("reason_"):
+            if not isinstance(v, str) or len(v.strip()) < 30 or len(v.split()) < 5:
+                drop(k, "a reason needs a sentence that says why (30 characters or more)")
+            else:
+                out[k] = v.strip()
+            continue
+        if k.startswith("_") or k in ("confirm", "accept", "revenue_mix"):
             out[k] = v
             continue
         if k in RATES:
@@ -92,6 +116,8 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
                 drop(k, "not an amount")
             elif x < 0:
                 drop(k, "an amount cannot be negative here (give its size)")
+            elif k == "dividends_since_m" and fin is not None and _ni_m(fin) and x > 1.5 * _ni_m(fin):
+                drop(k, f"{x:,.0f} m is more than one and a half times last year's profit ({_ni_m(fin):,.0f} m)")
             else:
                 out[k] = x
             continue
@@ -103,9 +129,11 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             imp = implied_shares_m(fin) if fin is not None else None
             if x > 1e5 and (imp is None or abs(x / 1e6 / imp - 1) < abs(x / imp - 1)):
                 x = x / 1e6                       # typed in shares, asked in millions
-            if imp and not 0.2 <= x / imp <= 5:
+            if imp and not 0.5 <= x / imp <= 2:
                 drop(k, f"{x:,.1f} m is far from profit / EPS ({imp:,.1f} m): check the units")
                 continue
+            if imp and not 0.85 <= x / imp <= 1.15:
+                out["_shares_check"] = (x, imp)       # close enough to use, far enough to confirm with a reason
             out[k] = x
             continue
         if k in DATES:
