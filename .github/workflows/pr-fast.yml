@@ -37,7 +37,7 @@ jobs:
     # The suite takes about 20 minutes on one 4-core runner, so it runs in 4 parts at once (testkit/pr_shard.py splits
     # the files the same way every time), each part in parallel on its runner's cores.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20                  # a part takes about 10; the room lets a hung test fail by name (--timeout below)
     env:
       PLAYWRIGHT_BROWSERS_PATH: /home/runner/pw-browsers
       MH_ALLOW_SYSTEM_SOFFICE: "1"          # the tests run from a source checkout, so they use the apt LibreOffice
@@ -76,6 +76,6 @@ jobs:
       - name: Tests, part ${{ matrix.part }} of 4, in parallel
         working-directory: app
         # -rfE lists each failure and error by name; --durations lists the slowest, to keep each part short;
-        # --timeout fails a test that hangs by its name (the slowest real one takes under 3 minutes) instead of
+        # --timeout fails a test that hangs by its name (the slowest real one takes under 3 minutes: 300 s is 1.8 times that) instead of
         # letting the whole part run into the job limit with no name
-        run: python -m pytest -q -p no:cacheprovider -n auto -rfE --durations=15 --timeout=360 $(python ../testkit/pr_shard.py 4 ${{ matrix.part }})
+        run: python -m pytest -q -p no:cacheprovider -n auto -rfE --durations=15 --timeout=300 $(python ../testkit/pr_shard.py 4 ${{ matrix.part }})
