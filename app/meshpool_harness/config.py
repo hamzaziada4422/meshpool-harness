@@ -35,6 +35,10 @@ FIELDS = [
     ("MESHPOOL_API_KEY", "API key", "", "Your meshpool key (or any OpenAI-compatible key)."),
     ("MESHPOOL_BASE_URL", "Endpoint", "https://llm.meshpool.ai/v1", "OpenAI-compatible base URL."),
     ("MH_MODEL", "Model", "deepseek-v4.1-flash", "Any model id the endpoint serves."),
+    ("MH_TEAMS_FAST_MODEL", "Teams: the Fast model", "", "Only with MH_PROFILE=teams. The model behind Fast in the "
+     "model menu. Empty: deepseek-v4.1-flash, or the default model when the endpoint does not serve it."),
+    ("MH_TEAMS_BEST_MODEL", "Teams: the Best model", "", "Only with MH_PROFILE=teams. The model behind Best in the "
+     "model menu. Empty: the default model."),
     ("MH_AUTH_HEADER", "Key header", "", "Optional. The header that carries the key when it is not Authorization: "
      "Bearer: api-key (Azure OpenAI), x-api-key, Authorization. Empty picks the right one for the endpoint."),
     ("MH_AUTH_SCHEME", "Key scheme", "", "Optional. How the key is sent: bearer, basic, token or raw (the key alone)."),

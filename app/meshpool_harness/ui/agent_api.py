@@ -2727,6 +2727,12 @@ class Session:
                 said = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
             attached = {x.strip() for t in said for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", t)
                         for x in line.split(", ")}
+            if not reset and any(k not in attached for k in made):
+                try:                               # the time from the first launch to the first file (local log)
+                    from meshpool_harness.ui import firstrun_api as FR
+                    FR.note_first_file()
+                except Exception:  # noqa: BLE001
+                    pass
             return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset)
         except Exception:  # noqa: BLE001
             return ""

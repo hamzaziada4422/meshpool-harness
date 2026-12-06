@@ -8,6 +8,46 @@ const MODE_NAME = {ask: "Asks before changes", edits: "Edits files freely", auto
 // U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
 const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, installs or leaves the folder", edits: "Edits files freely: changes files here without asking; other risky steps still ask", auto: "Works on its own: keeps going until done. Asks before a delete it can't undo or if a rule says to."};
 
+/* ---------- product profile: MH_PROFILE=teams (server product.py, /api/settings "profile"). The developer profile
+   changes nothing here. Teams: no Code tab, no agent picker (Auto), Fast or Best, plain permission words. ---------- */
+const prof = () => S.settings?.profile || {name: "developer"};
+const teamsModels = () => prof().models || null;
+function applyProfile() {
+  const p = prof();
+  $("#app")?.classList.toggle("profile-teams", p.name === "teams");
+  if (p.hide_code_mode) {
+    const b = $("#modeCode"); if (b) b.style.display = "none";
+    if (S.mode === "code") { S.mode = "chat"; store("appmode", "chat"); syncMode(); }
+  }
+  if (p.plain_permission_labels) {
+    for (const k of ["ask", "edits", "auto"]) {
+      const name = T("composer.teams_mode_" + k), tip = T("composer.teams_mode_" + k + "_tip");
+      MODE_NAME[k] = name; MODE_TIP[k] = `${name}: ${tip}`;
+      if (typeof MODES === "object" && MODES[k]) MODES[k] = [name, tip];
+    }
+  }
+  if (p.hide_agent_picker && !S.cur && S.draft) S.draft.harness = "meshpool-auto";
+}
+// the Code tab stays shut in a profile without it, whatever asks for it (a shortcut, an old saved mode)
+if (typeof setAppMode3 === "function") { const _sam3 = setAppMode3; setAppMode3 = function (m) { return _sam3(m === "code" && prof().hide_code_mode ? "chat" : m); }; }
+// Fast and Best: the model each names (empty: the default model; one the endpoint does not serve: the default model)
+function teamsModelId(tier) {
+  const M = S.models || {}, want = (teamsModels() || {})[tier] || "";
+  if (want && (!(M.models || []).length || M.models.some(m => m.id === want))) return want;
+  return M.default || want;
+}
+function teamsTier(c = cfg()) {
+  const mid = c.model || (S.models || {}).default || "", st = store("teams_tier");
+  if (st && teamsModelId(st) === mid) return st;
+  return ["best", "fast"].find(t => teamsModelId(t) === mid) || "";
+}
+async function pickTier(t) {
+  store("teams_tier", t);
+  await pickModel(teamsModelId(t));
+  if (!effortAuto(cfg())) await setEffort("auto");
+  renderBar();
+}
+
 /* ---------- a searchable list in a popover: project, environment and repository selectors ---------- */
 // groups: [{label, items: [{id, label, desc, icon, check, note, fn}]}], footer: same item shape. Arrow keys, Enter, Esc.
 function listPop({anchor, groups, footer = [], placeholder = T('composer.search'), search = true, width = 300, tools = "", empty = T('composer.nothing_matches'), note = ""}) {
@@ -90,7 +130,7 @@ function styleMenu(anchor) {
 
 /* ---------- harness: Auto (recommended) or one of the available agents ---------- */
 // The default for new chats is kept on this computer; a chat keeps the harness it started with.
-const modeHarness = () => store("harness_default") || "meshpool-auto";
+const modeHarness = () => (prof().hide_agent_picker ? "" : store("harness_default")) || "meshpool-auto";
 const harnessChoices = () => S.harnesses.filter(h => !h.error && !h.hidden && h.available !== false && h.id !== "meshpool-auto");
 function harnessShort() { const c = cfg().harness; return c === "meshpool-auto" || !c ? "Auto" : (c.startsWith("meshpool") ? "meshpool" : harness(c).name); }
 function pickHarness(id) {
@@ -144,6 +184,13 @@ async function pickAuto() {
 }
 function modelMenu(anchor) {
   const c = cfg(), M = S.models || {models: [], groups: []}, auto = modelIsAuto(c);
+  if (teamsModels()) {                               // teams profile: two choices, no agent and no model list
+    const tier = teamsTier(c);
+    return ctxMenu({type: "click", currentTarget: anchor}, [
+      {head: S.cur ? T('composer.model_this_chat') : T('composer.model_new_chats')},
+      ...["fast", "best"].map((t, i) => ({label: T("composer.teams_" + t), desc: T("composer.teams_" + t + "_desc"), checked: tier === t ? true : undefined, key: String(i + 1), fn: () => pickTier(t)})),
+    ], {cls: "modelmenu teamsmenu", up: true});
+  }
   const rows = modelsForMenu().map((m, i) => ({label: modelName(m.id) + (provOf(m.id) === "chatgpt" ? " · ChatGPT" : ""), desc: provOf(m.id) === "chatgpt" ? T('composer.through_your_chatgpt_signin') : (m.caps || []).join(", ") || (m.id === M.default ? T('composer.your_default_model') : ""), checked: !auto && m.id === c.model ? true : undefined, key: String(i + 1), fn: () => pickModel(m.id)}));
   // The agent and the effort are for the few who want them: both under one T('composer.advanced') entry. Chat mode calls the agent
   // choice T('composer.other_agents') (no "Harness").
@@ -187,8 +234,9 @@ function renderSel() {
   const mid = c.model || (S.models || {}).default || "";
   const auto = modelIsAuto(c);                       // Auto chosen: the chip says "Auto"; the model is in the tooltip
   const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
-  const label = auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
-  const mtip = auto && !code && !devOn() ? `Recommended: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : auto ? `Auto: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
+  const tier = teamsModels() ? teamsTier(c) : "";
+  const label = tier ? T("composer.teams_" + tier) : auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
+  const mtip = tier ? T("composer.teams_" + tier + "_desc") : auto && !code && !devOn() ? `Recommended: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : auto ? `Auto: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || MODE_NAME.ask;   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
@@ -196,7 +244,7 @@ function renderSel() {
   if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="${T('composer.the_project_the_next_chat')}" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
   else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="${T('composer.the_folder_it_works_in')}" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : T('composer.choose_a_folder')}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="${T('composer.the_repository_it_works_on')}" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
   else left = `<span class="disc">${T('composer.answers_can_be_wrong_check')}</span>`;
-  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
+  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat || tier ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;

@@ -1,0 +1,9 @@
+{
+ "_about": "Product profile 'teams' (MH_PROFILE=teams, or \"profile\": \"teams\" in the machine policy file). Read by meshpool_harness/product.py. Not a model profile: profiles.py reads only *.yaml here.",
+ "hide_code_mode": true,
+ "hide_agent_picker": true,
+ "model_choices": ["fast", "best"],
+ "blocked_harnesses": ["codex", "opencode", "openhands", "claude-agent"],
+ "ecc": false,
+ "plain_permission_labels": true
+}

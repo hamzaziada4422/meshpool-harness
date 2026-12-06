@@ -4397,6 +4397,7 @@ async function restartApp(bootBefore) {
     .observe($("#col"), {childList: true});
   try { await Promise.all([loadSettings(), loadProjects(), loadHarnesses(), loadSkills(), loadPj()]); }
   catch (e) { $("#col").innerHTML = `<div class="hero"><h1>meshpool could not start</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
+  applyProfile();                                      // MH_PROFILE=teams: no Code tab, Auto only, Fast or Best (composer.js)
   await loadThreads();
   await loadPj();
   loadAccount(); loadCaps(); loadConnectors(); loadStyles().then(() => renderBar());

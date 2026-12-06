@@ -324,6 +324,8 @@ def expand_mentions(text: str) -> str:
 def load_all(include_disabled: bool = True) -> list[dict]:
     ensure_defaults()
     off = _disabled()
+    from meshpool_harness import product
+    ecc_off = product.ecc_off()                       # teams profile: ECC developer skills are off (product.py)
     out = []
     base = folder()
     try:
@@ -354,7 +356,7 @@ def load_all(include_disabled: bool = True) -> list[dict]:
                           "name and description.", bad_yaml, loaded=True)
         else:
             _PROBLEMS.pop(f, None)
-        row["enabled"] = row["id"] not in off
+        row["enabled"] = row["id"] not in off and not (ecc_off and str(row["id"]).startswith("ecc-"))
         if include_disabled or row["enabled"]:
             out.append(row)
     return out

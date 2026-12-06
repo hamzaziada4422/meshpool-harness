@@ -229,6 +229,7 @@ def get_settings() -> dict:
     from meshpool_harness import providers as PV
     from meshpool_harness import settings_api as SA
     fields = SA.values()
+    from meshpool_harness import product as PROD
     from meshpool_harness.ui import desktop as Dk
     return {"path": str(C.config_path()), "fields": fields, "system": C.system_check(probe=False),
             "desktop": DESKTOP, "home": str(C.home()), "cli": Dk.cli_status(),
@@ -238,7 +239,8 @@ def get_settings() -> dict:
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
             "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
-            "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on()}
+            "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on(),
+            "profile": PROD.view()}
 
 
 def _pricing_note():
@@ -1907,6 +1909,11 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
             print(INST.already_running_text(held))
             return 1
     RUNS.mkdir(parents=True, exist_ok=True)
+    try:                                            # the first launch's time, for the time to the first file (local only)
+        from meshpool_harness.ui import firstrun_api as FR
+        FR.mark_launch()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
