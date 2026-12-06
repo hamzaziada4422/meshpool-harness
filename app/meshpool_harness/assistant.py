@@ -1197,8 +1197,9 @@ def run_subtasks(items: list, folder: str = "", max_parallel: int = 0, max_steps
     rows = rows[:12]
     root = str(parent.get("root") or "") or folder or os.environ.get("MESHPOOL_PROJECT") or ""
     has_project = bool(root) and Path(root).is_dir()
+    scratch = ""
     if not has_project:                                      # no project: an empty folder, never the home folder
-        root = tempfile.mkdtemp(prefix="meshpool-sub-")
+        root = scratch = tempfile.mkdtemp(prefix="meshpool-sub-")   # (read-only sub-agents: removed at the end)
     # Edits only where the parent chat itself may edit without asking (sub-agents cannot ask), and in a project.
     edit = cfg["access"] == "edit" and has_project and parent.get("mode") in ("edits", "auto")
     tools = EDIT_TOOLS if edit else READ_TOOLS
@@ -1291,6 +1292,8 @@ def run_subtasks(items: list, folder: str = "", max_parallel: int = 0, max_steps
             res = list(ex.map(one, rows))
     finally:
         halted["done"] = True
+        if scratch:
+            shutil.rmtree(scratch, ignore_errors=True)
         if copies:                                           # in task order; an error leaves unapplied work on branches
             from meshpool_harness import worktrees as WT
             for i, r in enumerate(rows):
