@@ -59,14 +59,36 @@ function ago(t) {
 // Paths inside the project become buttons that open the file in Meshpool.
 // A picture a reply names that is not there shows nothing: its button goes. An "error" event does not bubble, so
 // this listens in the capture phase (no inline onerror: the page allows no inline script).
-document.addEventListener("error", e => { const t = e.target; if (t && t.classList && t.classList.contains("rimg")) t.parentNode?.remove(); }, true);
+// The address of a picture that did not load is remembered (REPLY_IMG_BAD): a reply that streams is drawn again every
+// frame, and a picture removed on its error came back at the next frame, asked for the file again and flickered.
+// A Markdown picture that did not load says its name in words instead of a broken-image icon.
+const REPLY_IMG_BAD = new Set();
+document.addEventListener("error", e => {
+  const t = e.target; if (!t || !t.classList || !(t.classList.contains("rimg") || t.classList.contains("mdimg"))) return;
+  REPLY_IMG_BAD.add(t.getAttribute("src"));
+  if (t.classList.contains("rimg")) { t.parentNode?.remove(); return; }
+  const s = document.createElement("span"); s.className = "mdimgx"; s.textContent = t.alt || t.dataset.p || ""; t.replaceWith(s);
+}, true);
+const IMG_EXT_RX = /\.(png|jpe?g|gif|webp|svg)$/i;
+const unesc = s => String(s ?? "").replace(/&(amp|lt|gt|quot|#39);/g, (m, k) => ({amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'"}[k]));
+// The address of a picture in the chat's folder, through the token-checked /raw route. v= is the turn: a chart the
+// agent saved again under the same name showed the old picture in the new reply (the browser keeps a picture it has
+// drawn by its address, whatever the server says about caching).
+function rawImgSrc(root, rel) {
+  const v = typeof S !== "undefined" && S.cur ? Number(S.cur.turn) || 0 : 0;
+  return `/raw?t=${encodeURIComponent((window.MP && MP.token) || "")}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel)}&v=${v}`;
+}
 function linkFiles(html) {
   const root = String(curRoot() || "").replace(/[\\/]+$/, ""); if (!root) return html;
-  const rx = new RegExp(esc(root).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[\\\\/]([^\\n<\"'`)]+?\\.(?:docx|doc|xlsx|xls|pptx|ppt|odt|odp|ods|pdf|csv|tsv|md|html|htm|txt|png|jpe?g|gif|webp|svg|py|js|ts|json)(?![\\w]))", "g");
-  const img = /\.(png|jpe?g|gif|webp)$/i, tok = encodeURIComponent((window.MP && MP.token) || "");
+  // Either separator matches the folder's own: on Windows a reply writes C:/Users/... as often as C:\Users\...
+  const rootRx = esc(root).split(/[\\/]/).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\\\/]");
+  const rx = new RegExp(rootRx + "[\\\\/]([^\\n<\"'`)]+?\\.(?:docx|doc|xlsx|xls|pptx|ppt|odt|odp|ods|pdf|csv|tsv|md|html|htm|txt|png|jpe?g|gif|webp|svg|py|js|ts|json)(?![\\w]))", "g");
+  const tok = (window.MP && MP.token) || "";
   // The button is the file's name (a person does not need "Meshpool outputs/2026/q3/..."): the whole path is its tooltip.
-  const link = (m, rel) => `<button class="flink" data-open="${rel}" title="Preview ${rel}">${ICON.files}${rel.split("/").pop()}</button>` +
-    (img.test(rel) && tok ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="/raw?t=${tok}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(rel.replace(/&amp;/g, "&"))}"></button>` : "");   // a picture the reply names is shown in the reply
+  // rel is HTML text here: it is unescaped for the address (a name with "&" or an apostrophe) and kept as is in attributes.
+  const link = (m, rel) => { rel = rel.replace(/\\/g, "/"); const src = rawImgSrc(root, unesc(rel));
+    return `<button class="flink" data-open="${rel}" title="Preview ${rel}">${ICON.files}${rel.split("/").pop()}</button>` +
+    (IMG_EXT_RX.test(rel) && tok && !REPLY_IMG_BAD.has(src) ? `<button class="flink rimgb" data-open="${rel}" title="Open ${rel}"><img class="rimg" loading="lazy" alt="${rel}" src="${esc(src)}"></button>` : ""); };   // a picture the reply names is shown in the reply
   // Only in text between tags, and not in a link's text: a path inside an attribute (a link's address, a diagram's
   // source in data-mermaid) got a button's markup put into it, which cut the attribute short and spilled the rest of
   // the tag onto the page as text.
@@ -1720,24 +1742,38 @@ function mdRender(node, text) {
     prev[i] = {src: srcs[i], nodes, hl: Date.now()};
   }
   while (prev.length > srcs.length) { for (const n of prev.pop().nodes) n.remove(); }
+  dedupeReplyImages(root);
   return node;
 }
 function inline(s) {
   return linkBare(s.replace(/`([^`\n]+)`/g, (m, c) => `<code${c.length <= 32 && !/\s/.test(c) ? ' class="nw"' : ""}>${c}</code>`).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-    .split(/(<code\b[^>]*>[\s\S]*?<\/code>)/).map((seg, i) => i % 2 ? seg : seg.replace(/!\[([^\]]*)\]\(([^()\s]+)\)/g, (m, alt, src) => mdImg(alt, src) || m)).join("")   // not inside inline code
+    .split(/(<code\b[^>]*>[\s\S]*?<\/code>)/).map((seg, i) => i % 2 ? seg : seg.replace(MD_IMG_RX, (m, alt, a, b) => mdImg(alt, a || b) || m)).join("")   // not inside inline code
     .replace(/\[([^\]]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>'));
 }
 // A Markdown image of a file in the chat's folder (a chart the agent saved) shows as the image, through the same
 // token-checked /raw route as the file cards under a reply. Remote images and paths outside the folder stay as text.
+// The text is HTML here: ![alt](<a name with spaces.png>), ![alt](a name with spaces.png) and ![alt](chart.png "title")
+// are pictures too, and an address written as file:///... or with %20 for a space is read as the file's path.
+const MD_IMG_RX = /!\[([^\]\n]*)\]\((?:&lt;([^\n]+?)&gt;|([^()\n]+?))(?:\s+&quot;[^\n]*?&quot;)?\)/g;
 function mdImg(alt, src) {
   const root = typeof curRoot === "function" ? curRoot() : "";
-  let p = String(src).replace(/&amp;/g, "&").replace(/\\/g, "/").replace(/^\.\//, "");
-  if (!root || !/\.(png|jpe?g|gif|webp)$/i.test(p)) return "";
+  let p = unesc(String(src).trim()).replace(/^file:\/\/(localhost)?(?=\/)/i, "");
+  if (/%[0-9a-f]{2}/i.test(p)) { try { p = decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
+  p = p.replace(/\\/g, "/").replace(/^\/([A-Za-z]:\/)/, "$1").replace(/^\.\//, "");
+  if (!root || !IMG_EXT_RX.test(p)) return "";
   const r = root.replace(/\\/g, "/").replace(/\/$/, "");
-  if (p.startsWith(r + "/")) p = p.slice(r.length + 1);
+  if (p.startsWith(r + "/") || (/^[A-Za-z]:\//.test(r) && p.toLowerCase().startsWith(r.toLowerCase() + "/"))) p = p.slice(r.length + 1);
   if (/^[a-z][\w+.-]*:/i.test(p) || p.startsWith("/") || p.split("/").some(x => x === ".." || x.startsWith("."))) return "";
-  return `<img class="mdimg" alt="${alt}" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&root=${encodeURIComponent(root)}&path=${encodeURIComponent(p)}">`;
+  const url = rawImgSrc(root, p);
+  if (REPLY_IMG_BAD.has(url)) return `<span class="mdimgx">${alt || esc(p)}</span>`;     // not there: its name, not a broken icon
+  return `<img class="mdimg" alt="${alt}" data-p="${esc(p)}" loading="lazy" src="${esc(url)}">`;
+}
+// One picture once in a reply: ![chart](chart.png) and the bare path of the same file each drew it (the chart twice).
+// The Markdown picture stays; a repeat keeps only its file button.
+function dedupeReplyImages(root) {
+  const seen = new Set([...root.querySelectorAll("img.mdimg")].map(i => i.dataset.p));
+  for (const b of root.querySelectorAll(".rimgb")) { const k = b.dataset.open; b.hidden = seen.has(k); seen.add(k); }
 }
 // Plain http(s) addresses in a reply become links (only those two schemes), outside code and existing links.
 function linkBare(html) {

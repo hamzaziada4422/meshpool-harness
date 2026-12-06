@@ -35,6 +35,9 @@ function pvType(path) {
 // cannot send the x-meshpool-chat header.
 const pvQuery = (root, path) => `root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}` +
   (typeof S !== "undefined" && S.cur && S.cur.id ? `&chat=${encodeURIComponent(S.cur.id)}` : "");
+// The turn, for the address of a picture under a reply: a chart saved again under the same name showed the old
+// picture under the new reply (the browser reuses a picture it has drawn by its address).
+const pvImgVer = () => (typeof S !== "undefined" && S.cur ? Number(S.cur.turn) || 0 : 0);
 const pvPage = (root, path, n, w, v) => `/api/preview?${pvQuery(root, path)}&page=${n}&w=${w}&v=${v || 0}&t=${encodeURIComponent(MP.token)}`;
 
 function pvEnsure() {
@@ -541,7 +544,7 @@ function pvTurnCards(cur, foot, turn) {
   row.innerHTML = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop();
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
     const where = own ? (att.has(p) || att.has(nm) ? "Copy of your file, in this chat" : "In this chat") : "";
-    return `<span class="pvwrap"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}">${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}">` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}</span>`; }).join("")
+    return `<span class="pvwrap"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}">${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}</span>`; }).join("")
     + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "");
   $$(".pvcard", row).forEach(b => {
     // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
@@ -561,7 +564,12 @@ function pvBigImages(row, root, paths) {
   let mu = row.previousElementSibling; while (mu && !mu.classList?.contains("msg-user")) mu = mu.previousElementSibling;
   const asked = mu && typeof userText === "function" ? PV_ASKED_RX.test(userText(mu)) : false;
   const main = imgs.length > 0 && imgs.length === paths.length;
-  const named = new Set($$(".rimg", row.parentElement || document).map(i => i.getAttribute("alt")));
+  // A picture this turn's reply already shows, as a bare path (.rimg) or as ![alt](path) (.mdimg), is not drawn again.
+  // Only this turn's replies count: an earlier reply that showed chart.png hid the new chart.png this turn saved.
+  const named = new Set();
+  for (let n = mu ? mu.nextElementSibling : row.parentElement?.firstElementChild; n && n !== row; n = n.nextElementSibling) {
+    $$(".rimg", n).forEach(i => named.add(i.getAttribute("alt"))); $$("img.mdimg", n).forEach(i => named.add(i.dataset.p));
+  }
   const list = imgs.filter(p => !named.has(p)).slice(0, 3);
   const big = new Set(imgs.filter(p => named.has(p)));                    // drawn large by the reply's own text
   if (!(asked || main) || !list.length) { if (old) old.remove(); return big; }
@@ -569,7 +577,7 @@ function pvBigImages(row, root, paths) {
   const k = list.join("|");
   if (old && old.dataset.k === k) return big;                             // already drawn: leave the loaded pictures alone
   const box = old || document.createElement("div"); box.className = "pvbigs"; box.dataset.root = root; box.dataset.k = k;
-  box.innerHTML = list.map(p => `<button type="button" class="pvbig wait" data-pvbig="${esc(p)}" title="Open ${esc(p.split("/").pop())}"><img alt="${esc(p.split("/").pop())}" loading="lazy" decoding="async" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}"></button>`).join("");
+  box.innerHTML = list.map(p => `<button type="button" class="pvbig wait" data-pvbig="${esc(p)}" title="Open ${esc(p.split("/").pop())}"><img alt="${esc(p.split("/").pop())}" loading="lazy" decoding="async" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}"></button>`).join("");
   $$("img", box).forEach(im => { const b = im.parentNode; im.onload = () => b.classList.remove("wait"); im.onerror = () => { PV_BAD.add(root + "\n" + b.dataset.pvbig); b.remove(); if (row._redraw) row._redraw(); }; });   // its card comes back
   if (!old) row.after(box);
   return big;
