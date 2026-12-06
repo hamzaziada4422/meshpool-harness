@@ -2024,7 +2024,7 @@ class Session:
 
     def _engine_failure(self, ev0: int | None = None) -> str:
         """The error that ended this turn of an outside engine (Codex, Pi, Hermes) before it did any work: it could not
-        start, or the AI service answered its first call with an HTTP 4xx or 5xx, or nothing answered. "" when the turn
+        start, or the model service answered its first call with an HTTP 4xx or 5xx, or nothing answered. "" when the turn
         did something (a step, a reply), was stopped, or did not fail that way."""
         if self.harness.get("type") not in ("acp", "pi"):
             return ""

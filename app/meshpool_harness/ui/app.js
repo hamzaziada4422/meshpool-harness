@@ -1626,12 +1626,12 @@ function workTick(cur) {
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
   const t = String(ev.text || ""), h = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^localhost\b|^\[|:\d+$/i.test(String(ev.host || "").trim()) ? "" : String(ev.host || "").trim();   // an address and port mean nothing to the reader (qa1-013)
-  if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
-  const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
+  if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The model service");
+  const lead = h ? `Can't reach ${h}.` : "The model service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);
   if (m) return `${lead} Check your internet connection. Trying again in ${m[1]} s.`;   // whose fault it is (F11)
   if (/Another chat/.test(t)) return `${lead} Another chat is already checking it; this one carries on when it is back.`;
-  return t.replace(/The model endpoint isn't answering[^.]*\./, lead).replace(/\bmodel endpoint\b/g, "AI service");
+  return t.replace(/The model endpoint isn't answering[^.]*\./, lead).replace(/\bmodel endpoint\b/g, "model service");
 }
 // The outage line's actions: Retry now (check the service at once, not after the wait), Stop, and Open Settings to
 // switch to another provider.

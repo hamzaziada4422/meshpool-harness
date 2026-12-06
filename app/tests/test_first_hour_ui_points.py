@@ -1,5 +1,5 @@
 """First-hour run of the released 0.0.18 app, the small UI points: the "Connect GitHub" card on a folder that is not a
-Git repository; the terminal used first making the app skip onboarding and add ~/work as a project; "The AI service is
+Git repository; the terminal used first making the app skip onboarding and add ~/work as a project; "The model service is
 answering again" in a new chat that never saw the outage; a chat title left as the request was typed.
 
 The browser tests drive the real app (python -m meshpool_harness ui) in Chromium, after a real terminal run
@@ -204,7 +204,7 @@ def test_answering_again_shows_only_in_the_chat_that_saw_the_outage(app):
             texts = pg.evaluate("""() => { applyEv({type: 'status', down: true, text: "The model endpoint isn't answering (timed out). Checking again in 10 s.", i: 0});
                 applyEv({type: 'status', down: false, text: 'The model endpoint is answering again. Picking up where it left off.', i: 1});
                 return [...document.querySelectorAll('#col .note')].map(e => e.textContent); }""")
-            assert any("The AI service is answering again" in t for t in texts), texts
+            assert any("The model service is answering again" in t for t in texts), texts
             assert pg.errors == [], pg.errors
         finally:
             pg.browser_.close()

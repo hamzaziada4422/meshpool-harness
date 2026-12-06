@@ -427,7 +427,7 @@ def is_raw(text: str) -> bool:
 
 
 def engine_failed(text: str) -> bool:
-    """An outside engine's error that means the work never started: the AI service answered with an HTTP 4xx or 5xx,
+    """An outside engine's error that means the work never started: the model service answered with an HTTP 4xx or 5xx,
     or nothing answered (connection refused, a reset, a name that does not resolve)."""
     t = str(text or "")
     code = _code_of(t)
@@ -451,26 +451,26 @@ def outside(raw: str) -> tuple[str, str]:
     code = _code_of(t)
     low = t.lower()
     if code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
-        plain = "The AI service did not accept the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
+        plain = "The model service did not accept the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
     elif code == 402 or re.search(r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)", low):
         plain = out_of_credit()
     elif code == 429 or re.search(r"rate.?limit|too many requests|quota", low):
-        plain = "The AI service is limiting requests right now. Wait a minute, then send your message again."
+        plain = "The model service is limiting requests right now. Wait a minute, then send your message again."
     elif code == 404:
-        plain = ("The AI service did not recognize the request. Check the model and the endpoint address in Settings, "
+        plain = ("The model service did not recognize the request. Check the model and the endpoint address in Settings, "
                  "or pick another model.")
     elif code is not None and code >= 500:
-        plain = "The AI service had a problem on its side. Try again in a moment."
+        plain = "The model service had a problem on its side. Try again in a moment."
     elif code is not None and code >= 400:
-        plain = ("The AI service refused the request. Check the model in Settings or pick another one, then send your "
+        plain = ("The model service refused the request. Check the model in Settings or pick another one, then send your "
                  "message again.")
     elif _REFUSED.search(t):
-        plain = ("The AI service is not answering. Check that it is running and its address in Settings, then send "
+        plain = ("The model service is not answering. Check that it is running and its address in Settings, then send "
                  "your message again.")
     elif _CUT.search(t):
-        plain = "The connection to the AI service was cut off. Send your message again."
+        plain = "The connection to the model service was cut off. Send your message again."
     elif _SLOW.search(t):
-        plain = "The AI service did not answer in time. Try again in a moment."
+        plain = "The model service did not answer in time. Try again in a moment."
     else:
         plain = "Something went wrong while working on this. Send your message again; the details are below."
     return plain, (scrub(t) if plain == out_of_credit() else _redact(t))

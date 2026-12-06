@@ -257,7 +257,7 @@ def test_copy4_friendly_error_never_shows_python_words():
         assert detail, c
     assert E.friendly_error(ModuleNotFoundError("No module named 'engines'")) == (
         "This feature is missing from this install. Reinstall meshpool.", "ModuleNotFoundError: No module named 'engines'")
-    assert E.friendly_error("The AI service is busy. Try again.") == ("The AI service is busy. Try again.", "")
+    assert E.friendly_error("The model service is busy. Try again.") == ("The model service is busy. Try again.", "")
     from meshpool_harness.core import errtext as ET
     plain, raw = ET.outside('unacceptable character #x0000: special characters are not allowed')
     assert plain == E.BAD_FILE and "#x0000" in raw
