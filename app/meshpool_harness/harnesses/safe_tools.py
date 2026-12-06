@@ -14,6 +14,8 @@ SAFE_MCP = frozenset({
     "mcp__meshpool_office__check_workbook", "mcp__meshpool_office__measure_office_file",
     "mcp__meshpool_office__check_document", "mcp__meshpool_office__find_icon",
     "mcp__meshpool_office__slide_layouts",
+    # edit helpers that only measure or read back (recalc_values recalculates a copy in a temporary folder)
+    "mcp__meshpool_office__fit_text", "mcp__meshpool_office__place_on_grid", "mcp__meshpool_office__recalc_values",
     # they draw in their own headless browser and only write pictures into Meshpool outputs
     "mcp__browser__ui_audit", "mcp__browser__ui_smoke", "mcp__browser__view_output",
 })

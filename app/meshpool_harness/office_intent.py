@@ -92,8 +92,45 @@ def engines_wanted(text: str) -> bool:
     user describes without naming the file ("Make a 10-slide pitch deck for investors"). Frozen round on 1c0b6df5,
     Office-7: pptx_chart ("Make deck.pptx, 4 to 6 slides ...") ran the slides engine for 33 and 84 calls, $0.27 of
     the arm's $0.39, where Codex built the deck by hand for $0.02; xlsx_budget ("make budget.xlsx: a 12-month
-    budget") took 26 and 18 calls against Codex's 10 and 5. Both grade the same when built by hand."""
-    return styled_deliverable(text) and not names_output(text)
+    budget") took 26 and 18 calls against Codex's 10 and 5. Both grade the same when built by hand.
+    A new financial model (DCF, LBO, three-statement, valuation or operating model) goes to the engines even when
+    the file is named: the sheets engine lays out inputs, formulas and links in their colours with the checks a model
+    needs, which a hand-written openpyxl script leaves out (a budget is not a model here)."""
+    return styled_deliverable(text) and (not names_output(text) or financial_model(text))
+
+
+_FIN = re.compile(r"\b(?:financial|three[- ]statement|3[- ]statement|dcf|lbo|valuation|operating|merger|integrated)"
+                  r"\s+models?\b|\bdcfs?\b|\blbos?\b|\b(?:three|3)[- ]statements?\b", re.I)
+
+
+def financial_model(text: str) -> bool:
+    """The message asks for a new financial model: "Build model.xlsx: a 3-statement model", "Make a DCF for Acme".
+    financial_model("make budget.xlsx: a 12-month budget") -> False."""
+    t = str(text or "").split(SEP)[0]
+    return styled_deliverable(t) and bool(_FIN.search(_FILE.sub(" ", t)))
+
+
+def engine_route(text: str) -> str:
+    """The engine tool a new deliverable goes to: "make_deck" for a new deck or slide, "make_spreadsheet" for a new
+    financial model, "" otherwise (an edit of a file the user has, a document, a small table)."""
+    t = str(text or "").split(SEP)[0]
+    if not styled_deliverable(t):
+        return ""
+    if financial_model(t):
+        return "make_spreadsheet"
+    bare = _FILE.sub(" ", t)
+    if _ONE_SLIDE.search(bare) or re.search(r"\b(?:make|create|build|prepare|draft|design|produce|generate|assemble|"
+                                            r"put together|give me|need|want|into)\b(?:\W+[\w&'-]+){0,6}?\W+"
+                                            r"(?:(?:pitch |slide |board |investor |sales )?decks?|presentations?|"
+                                            r"slides|slideshows?|power ?points?|pptx|ppts?)\b", bare, re.I):
+        return "make_deck"
+    return ""
+
+
+# Where tools and notes are put together (capabilities.note, which already names make_deck and make_spreadsheet and
+# says to ignore it for a change to a file, and the office MCP tool descriptions): the routing rule. Short: the note
+# rides with every office message and stays under 700 characters (test_ws20_layer).
+ROUTE_RULE = "Never hand-build a new deck or model with python-pptx or openpyxl."
 
 
 _STMT = re.compile(r"\b(?:financial\s+)?statements?\b|\bfinancials\b|\bbalance\s+sheet\b|\bincome\s+statement\b|"

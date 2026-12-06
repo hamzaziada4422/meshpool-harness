@@ -128,6 +128,17 @@ def test_agent_facing_text_never_sends_the_agent_to_soffice_in_a_shell():
     assert not bad, f"point agents to the convert_document tool instead: {bad}"
 
 
+def test_an_unedited_convert_files_skill_that_named_soffice_is_replaced_on_update():
+    """The installed skills are copies: one the user never edited, holding the text that sent the agent to `soffice
+    --convert-to`, is refreshed to the shipped one (skills.REFRESHED_DEFAULTS)."""
+    import hashlib
+    from meshpool_harness import skills as SK
+    shipped = (APP / "defaults" / "skills" / "convert-files" / "SKILL.md").read_bytes()
+    old = SK.REFRESHED_DEFAULTS["convert-files"]
+    assert "ba7330fc12e26f273fc704f4be16a1e6acaf182212de2819f9652514549310c2" in old
+    assert hashlib.sha256(shipped).hexdigest() not in old
+
+
 def test_an_old_binary_office_file_is_sent_to_convert_document(tmp_path):
     from meshpool_harness import docread
     f = tmp_path / "old.ppt"
