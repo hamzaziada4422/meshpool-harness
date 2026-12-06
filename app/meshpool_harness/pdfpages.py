@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from meshpool_harness import pdfium_lock as PL
+
 LONG_SIDE = 2200                 # pixels, the cap
 MIN_LONG = 1600                  # never send a page smaller than this to a reader: resolution decides accuracy
 SCAN_COVER = 0.6                 # one picture over this share of the page, with little text: a scan
@@ -71,15 +73,24 @@ def layer_problem(text: str) -> str:
 
 
 def _page_info(doc, i: int) -> PageInfo:
-    import pypdfium2.raw as raw
     page = doc[i]
+    try:
+        return _page_info_of(page, i)
+    finally:
+        page.close()                              # the page (and its text page) closes before the document
+
+
+def _page_info_of(page, i: int) -> PageInfo:
+    import pypdfium2.raw as raw
     pi = PageInfo(index=i)
     try:
         w, h = page.get_size()
         tp = page.get_textpage()
-        pi.text = (tp.get_text_range() or "").strip()
+        try:
+            pi.text = (tp.get_text_range() or "").strip()
+        finally:
+            tp.close()
         pi.chars = len(re.sub(r"\s", "", pi.text))
-        tp.close()
     except Exception:  # noqa: BLE001
         w, h, pi.text, pi.chars = 612.0, 792.0, "", 0
     best = 0.0
@@ -108,7 +119,6 @@ def _page_info(doc, i: int) -> PageInfo:
             except Exception:  # noqa: BLE001
                 continue
     pi.cover = round(best, 3)
-    page.close()
     bad = layer_problem(pi.text)
     if best >= SCAN_COVER and (pi.chars < 200 or (invisible and not visible)):
         pi.kind = "scan"
@@ -125,9 +135,7 @@ def _page_info(doc, i: int) -> PageInfo:
 
 
 def classify(path: str | Path, pages: list[int] | None = None) -> list[PageInfo]:
-    import pypdfium2 as pdfium
-    doc = pdfium.PdfDocument(str(path))
-    try:
+    with PL.document(path) as doc:                  # one open document, under the app-wide PDFium lock
         idx = pages if pages is not None else range(len(doc))
         out = []
         for i in idx:
@@ -136,8 +144,6 @@ def classify(path: str | Path, pages: list[int] | None = None) -> list[PageInfo]
             except Exception:  # noqa: BLE001 - one bad page does not stop the rest
                 out.append(PageInfo(index=i, kind="scan", reason="the page could not be opened as text"))
         return out
-    finally:
-        doc.close()
 
 
 def summary_line(infos: list[PageInfo]) -> str:
@@ -160,28 +166,29 @@ def summary_line(infos: list[PageInfo]) -> str:
 
 # ---------- rendering --------------------------------------------------------------------------------------------------
 
-_PDFIUM = __import__("threading").RLock()
+_PDFIUM = PL.LOCK                                   # the app-wide PDFium lock (reentrant)
+
+
+def _render_page(doc, index: int, dpi: int, long_side: int):
+    page = doc[index]
+    try:
+        w, h = page.get_size()
+        scale = dpi / 72
+        long_px = max(w, h) * scale
+        if long_px > long_side:
+            scale *= long_side / long_px
+        elif long_px < MIN_LONG:
+            scale *= MIN_LONG / long_px
+        return PL.page_image(page, scale=scale, mode="L", grayscale=True)
+    finally:
+        page.close()
 
 
 def render(path: str | Path, index: int, dpi: int = 300, long_side: int = LONG_SIDE, crop=None):
     """One page as a grayscale PIL image: 300 dpi, long side capped to `long_side`, never below MIN_LONG. `crop` is
     (left, top, right, bottom) in 0..1 of the page: that part only, still at full page resolution."""
-    import pypdfium2 as pdfium
-    with _PDFIUM:                                   # pdfium is not safe to call from several threads at once
-        doc = pdfium.PdfDocument(str(path))
-        try:
-            page = doc[index]
-            w, h = page.get_size()
-            scale = dpi / 72
-            long_px = max(w, h) * scale
-            if long_px > long_side:
-                scale *= long_side / long_px
-            elif long_px < MIN_LONG:
-                scale *= MIN_LONG / long_px
-            img = page.render(scale=scale, grayscale=True).to_pil().convert("L")
-            page.close()
-        finally:
-            doc.close()
+    with PL.document(path) as doc:                  # pdfium is not safe to call from several threads at once
+        img = _render_page(doc, index, dpi, long_side)
     if crop:
         W, H = img.size
         img = img.crop((int(crop[0] * W), int(crop[1] * H), int(crop[2] * W), int(crop[3] * H)))

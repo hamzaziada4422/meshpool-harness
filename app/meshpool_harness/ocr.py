@@ -265,25 +265,33 @@ def render_scale(width_pt: float, height_pt: float, dpi: int = 200) -> float:
 def pdf_page_images(path: str | Path, pages: list[int], dpi: int = 200):
     """Each page as an image, one at a time (so a long scan is never held in memory all at once): rendered with PDFium
     (works for any scan, any encoding), else the page's largest embedded image."""
+    from meshpool_harness import pdfium_lock as PL
     try:
         import pypdfium2 as pdfium
-        doc = pdfium.PdfDocument(str(path))
+        with PL.LOCK:                     # PDFium is not thread-safe: every call under the app-wide lock
+            doc = pdfium.PdfDocument(str(path))
     except Exception:  # noqa: BLE001
         doc = None
     if doc is not None:
         try:
             for i in pages:
-                if 0 <= i < len(doc):
-                    try:
-                        pg = doc[i]
-                        w_pt, h_pt = pg.get_size()
-                        img = pg.render(scale=render_scale(w_pt, h_pt, dpi)).to_pil()
-                        pg.close()
-                    except Exception:  # noqa: BLE001 - one bad page does not stop the rest
-                        continue
+                img = None
+                with PL.LOCK:             # not held across the yield: the reader works on the image unlocked
+                    if 0 <= i < len(doc):
+                        try:
+                            pg = doc[i]
+                            try:
+                                w_pt, h_pt = pg.get_size()
+                                img = PL.page_image(pg, scale=render_scale(w_pt, h_pt, dpi), mode="")
+                            finally:
+                                pg.close()
+                        except Exception:  # noqa: BLE001 - one bad page does not stop the rest
+                            img = None
+                if img is not None:
                     yield (i, img)
         finally:
-            doc.close()
+            with PL.LOCK:
+                doc.close()
         return
     from pypdf import PdfReader
     r = PdfReader(str(path))

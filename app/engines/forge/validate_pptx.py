@@ -227,20 +227,21 @@ def _template_geometry(path: str, m: dict):
 
 def _pdf_spans(pdf: str) -> list[tuple[float, list[tuple[str, tuple]]]]:
     """(page width pt, [(text, (x0, top, x1, bottom))]) per page, via pypdfium2 (BSD/Apache; already bundled)."""
-    import pypdfium2 as pdfium
+    from meshpool_harness import pdfium_lock as PL
     out = []
-    doc = pdfium.PdfDocument(pdf)
-    for page in doc:
-        w, h = page.get_size()
-        tp = page.get_textpage()
-        spans = []
-        for i in range(tp.count_rects()):
-            l, b, r, t = tp.get_rect(i)
-            txt = tp.get_text_bounded(l, b, r, t).strip()
-            if txt:
-                spans.append((txt, (l, h - t, r, h - b)))
-        out.append((w, spans))
-    doc.close()
+    with PL.document(pdf) as doc:                   # PDFium under the app-wide lock; pages closed before the doc
+        for page in doc:
+            w, h = page.get_size()
+            tp = page.get_textpage()
+            spans = []
+            for i in range(tp.count_rects()):
+                l, b, r, t = tp.get_rect(i)
+                txt = tp.get_text_bounded(l, b, r, t).strip()
+                if txt:
+                    spans.append((txt, (l, h - t, r, h - b)))
+            tp.close()
+            page.close()
+            out.append((w, spans))
     return out
 
 
@@ -520,11 +521,20 @@ def _proportions(path: str, R: dict, failures: list):
 
 def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
     """P20: no large empty block in a content slide's body (measured on the render)."""
-    from .whitespace import bottom_blank, page_empty, where
     import pypdfium2 as pdfium
+    from meshpool_harness import pdfium_lock as PL
+    with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
+        doc = pdfium.PdfDocument(pdf_path)
+        try:
+            _dead_space_doc(doc, m, R, failures, stats)
+        finally:
+            doc.close()
+
+
+def _dead_space_doc(doc, m: dict, R: dict, failures: list, stats: dict):
+    from .whitespace import bottom_blank, page_empty, where
     Wd = R["whitespace"]
     W, H = m["slide_size_in"]
-    doc = pdfium.PdfDocument(pdf_path)
     worst, thin = [], []
     exempt = set(Wd["exempt_archetypes"])
     for i, s in enumerate(m["slides"]):
@@ -533,7 +543,8 @@ def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
         if not s.get("archetype") and _looks_divider(s):
             continue
         charts = [(sh["x"], sh["y"], sh["w"], sh["h"]) for sh in s["shapes"] if sh["role"] == "chart" and sh["x"] is not None]
-        e = page_empty(doc[i], W, H, Wd["body_top"], Wd["body_bottom"], filled=charts)
+        pg = doc[i]                                 # one page object per slide, closed before the document
+        e = page_empty(pg, W, H, Wd["body_top"], Wd["body_bottom"], filled=charts)
         worst.append(round(e["share"], 2))
         limit = (Wd.get("max_empty_share_by_density") or {}).get(s.get("density"), Wd["max_empty_share"])
         if e["share"] > limit:
@@ -548,7 +559,7 @@ def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
         lop = Wd.get("max_column_blank")
         if lop and s.get("archetype"):
             from .whitespace import strip_ends
-            ends = strip_ends(doc[i], W, H, Wd.get("body_top_in", 1.55), Wd.get("foot_rule_in", 7.02) - 0.45)
+            ends = strip_ends(pg, W, H, Wd.get("body_top_in", 1.55), Wd.get("foot_rule_in", 7.02) - 0.45)
             if min(ends) <= 0.15 and max(ends) >= lop and max(ends) < 1.0:
                 k = ends.index(max(ends))
                 failures.append(F("P20", "lopsided", f"Slide {s['n']}: the {('left', 'middle', 'right')[k]} third of "
@@ -560,7 +571,7 @@ def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
         if thin_lim and s.get("archetype") and s.get("archetype") not in set(Wd.get("bottom_exempt") or []):
             names = {sh.get("name") for sh in s["shapes"]}
             panel = next((sh for sh in s["shapes"] if sh.get("name") == "ov_ArgumentPanel" and sh.get("x")), None)
-            b = bottom_blank(doc[i], W, H, Wd.get("body_top_in", 1.55), Wd.get("foot_rule_in", 7.02),
+            b = bottom_blank(pg, W, H, Wd.get("body_top_in", 1.55), Wd.get("foot_rule_in", 7.02),
                              notes="Footnotes" in names, right_in=(panel["x"] - 0.05) if panel else None)
             thin.append(round(float(b["share"]), 2))
             if b["share"] > thin_lim:
@@ -569,9 +580,9 @@ def _dead_space(pdf_path: str, m: dict, R: dict, failures: list, stats: dict):
                                   "Add a real part from evidence the deck has not used (a chart, a stats row, an "
                                   "implication callout), or merge this slide with its neighbour. Never pad.",
                                   slide=s["n"], measured=round(float(b["share"]), 2), limit=thin_lim))
+        pg.close()
     stats["empty_share_by_slide"] = worst
     stats["bottom_blank_by_slide"] = thin
-    doc.close()
 
 
 def _opens_cleanly(path, failures):

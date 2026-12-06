@@ -429,6 +429,7 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
     in out_dir or a temporary folder, never in the app. Returns {file stem: thumbnail path}."""
     from .common import _profile_fonts, find_soffice
     import pypdfium2 as pdfium
+    from meshpool_harness import pdfium_lock as PL
     soffice = find_soffice()
     if not soffice or not files:
         return {}
@@ -465,12 +466,16 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
                 if not pdf.exists():
                     continue
                 try:
-                    doc = pdfium.PdfDocument(str(pdf))
-                    try:
-                        pg = doc[0]
-                        im = pg.render(scale=width / pg.get_width()).to_pil().convert("RGB")
-                    finally:
-                        doc.close()
+                    with PL.LOCK:                          # PDFium is not thread-safe: the app-wide lock
+                        doc = pdfium.PdfDocument(str(pdf))
+                        try:
+                            pg = doc[0]
+                            try:
+                                im = PL.page_image(pg, scale=width / pg.get_width())
+                            finally:
+                                pg.close()
+                        finally:
+                            doc.close()
                 except Exception:                          # noqa: BLE001 - a broken PDF is a missing thumbnail
                     continue
                 t = out_dir / (f.stem + ".webp")

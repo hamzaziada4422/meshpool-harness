@@ -236,23 +236,25 @@ def note(path, figs: list) -> str:
 
 # ---------- pictures of the pages -------------------------------------------------------------------------------------
 def _render_pdf(pdf: Path, pages: list[int], width: int = WIDTH) -> dict[int, bytes]:
-    import pypdfium2 as pdfium
-    out: dict[int, bytes] = {}
-    doc = pdfium.PdfDocument(str(pdf))
-    try:
+    from meshpool_harness import pdfium_lock as PL
+    imgs = {}
+    with PL.document(pdf) as doc:                   # PDFium under the app-wide lock; pages closed before the doc
         for n in pages:
             if not 1 <= n <= len(doc):
                 continue
             try:
                 pg = doc[n - 1]
-                im = pg.render(scale=width / max(1.0, pg.get_width())).to_pil().convert("RGB")
-                buf = io.BytesIO()
-                im.save(buf, "PNG", optimize=True)
-                out[n] = buf.getvalue()
+                try:
+                    imgs[n] = PL.page_image(pg, scale=width / max(1.0, pg.get_width()))
+                finally:
+                    pg.close()
             except Exception:  # noqa: BLE001 - one bad page does not stop the rest
                 continue
-    finally:
-        doc.close()
+    out: dict[int, bytes] = {}
+    for n, im in imgs.items():                      # PNG encoding needs no lock
+        buf = io.BytesIO()
+        im.save(buf, "PNG", optimize=True)
+        out[n] = buf.getvalue()
     return out
 
 

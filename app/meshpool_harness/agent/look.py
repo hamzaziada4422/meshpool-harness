@@ -991,18 +991,23 @@ def changed_pages(path, texts: list[str], request: str = "", limit: int = MAX_LO
 
 
 def _pdf_texts(pdf: Path) -> list[str]:
-    import pypdfium2 as pdfium
-    doc = pdfium.PdfDocument(str(pdf))
-    try:
+    from meshpool_harness import pdfium_lock as PL
+    with PL.document(pdf) as doc:                   # PDFium under the app-wide lock; pages closed before the doc
         out = []
         for i in range(len(doc)):
             try:
-                out.append(doc[i].get_textpage().get_text_range())
+                pg = doc[i]
+                try:
+                    tp = pg.get_textpage()
+                    try:
+                        out.append(tp.get_text_range())
+                    finally:
+                        tp.close()
+                finally:
+                    pg.close()
             except Exception:  # noqa: BLE001
                 out.append("")
         return out
-    finally:
-        doc.close()
 
 
 def pages_phrase(shown: list[int], total: int) -> str:
