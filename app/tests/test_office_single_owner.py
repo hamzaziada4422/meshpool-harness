@@ -97,3 +97,36 @@ def test_the_guard_sees_the_ways_a_launch_is_written(tmp_path, monkeypatch):
     finally:
         ROOTS, REPO = old
     assert set(found) == {"app/engines/a.py", "app/engines/b.py", "app/engines/c.py", "app/engines/d.py"}
+
+
+# ---------------------------------------------------------------- agent-facing text points to convert_document
+SHELL_SOFFICE = re.compile(r"\b(?:soffice|libreoffice)(?:\.exe)?\s+-{1,2}(?:headless|convert-to|cat)\b|"
+                           r"LibreOffice headless", re.I)
+
+
+def _agent_text():
+    """Prompts, tool descriptions and tool results (string constants outside docstrings) and the skills the agents
+    read."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_rescore3_behaviour import _strings_sent_to_the_model
+    for p, s in _strings_sent_to_the_model():
+        rel = p.relative_to(REPO).as_posix()
+        if rel.startswith(OWNER) or rel.endswith("soffice_cli.py"):
+            continue                       # the runtime and the agents' soffice describe their own command line
+        yield rel, s
+    for md in sorted((APP / "defaults").rglob("*.md")):
+        yield md.relative_to(REPO).as_posix(), md.read_text(encoding="utf-8", errors="replace")
+
+
+def test_agent_facing_text_never_sends_the_agent_to_soffice_in_a_shell():
+    bad = [(rel, SHELL_SOFFICE.search(s).group(0)) for rel, s in _agent_text() if SHELL_SOFFICE.search(s)]
+    assert not bad, f"point agents to the convert_document tool instead: {bad}"
+
+
+def test_an_old_binary_office_file_is_sent_to_convert_document(tmp_path):
+    from meshpool_harness import docread
+    f = tmp_path / "old.ppt"
+    f.write_bytes(b"\xd0\xcf\x11\xe0" + b"\0" * 600)
+    out = docread.extract(f)
+    assert "convert_document" in out and '"pptx"' in out and "soffice" not in out

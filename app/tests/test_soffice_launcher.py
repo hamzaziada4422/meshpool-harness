@@ -62,7 +62,7 @@ def test_the_launcher_converts_on_the_one_libreoffice(tmp_path, monkeypatch, cap
     assert S.main(["soffice", "--cat", "m.xlsx"]) == 0 and capsys.readouterr().out == "a,b\n"
     n = len(seen)
     assert S.main(["soffice", "a.docx"]) == 2 and len(seen) == n           # opening a window: refused, nothing runs
-    assert "runs conversions only" in capsys.readouterr().err
+    assert "only converts files" in capsys.readouterr().err
 
 
 def test_the_launcher_with_the_real_libreoffice(tmp_path, monkeypatch, capsys):

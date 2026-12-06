@@ -190,7 +190,7 @@ def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "
         return (SEP + f"[meshpool] The user asks for {labels(caps)}. Write "
                 + ("these files" if len(caps) > 1 else "this file")
                 + f" yourself ({how}) in the project folder under the exact name the user gave, check it once "
-                "(reopen it; recalculate through LibreOffice headless only when computed values are asked for) "
+                "(reopen it; recalculate with convert_document to xlsx only when computed values are asked for) "
                 "and say where it is. Do not answer that "
                 "you cannot, or hand over code to paste. For open details pick sensible defaults and say which. Fix "
                 "real defects only." + pic + " If the message does not ask for a new file, ignore this note.")

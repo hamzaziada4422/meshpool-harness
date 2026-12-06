@@ -457,6 +457,12 @@ def test_convert_document_goes_through_the_one_libreoffice(tmp_path, monkeypatch
     pdf.write_bytes(b"%PDF-1.4")
     OM.convert_document("scan.pdf", "docx")
     assert seen[-1] == ("scan.pdf", "docx", "writer_pdf_import")
+    recalcs = []
+    monkeypatch.setattr(OR, "convert", lambda s, to, o, **kw: recalcs.append(kw.get("recalc")) or convert(s, to, o, **kw))
+    _xlsx(tmp_path / "m.xlsx")
+    OM.convert_document("m.xlsx", "xlsx")                  # a workbook to a workbook: computed values asked for
+    OM.convert_document("m.xlsx", "pdf")
+    assert recalcs == [True, False]
 
     def fails(*a, **k):
         raise OR.ConvertFailed("LibreOffice could not convert a.docx: LibreOffice did not finish within 300 s")

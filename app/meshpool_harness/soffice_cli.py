@@ -35,8 +35,8 @@ START_FLAGS = {"headless", "invisible", "norestore", "nologo", "nodefault", "nol
                "minimized", "nocrashreport", "quickstart=no"}
 SHEETS = {".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".fods", ".csv"}
 SHEET_TARGETS = {"xlsx", "xlsm", "xls", "ods", "fods", "csv"}
-ONLY = ("meshpool's soffice runs conversions only: `soffice --headless --convert-to <format> [--outdir <folder>] "
-        "<files>` or `soffice --cat <file>`; it opens no window and runs no macro or print job")
+ONLY = ("this soffice only converts files (--convert-to, --cat) on meshpool's LibreOffice; it opens no window and "
+        "runs no macro or print job")
 
 
 def quiet(text: str) -> str:
@@ -119,7 +119,7 @@ def main(argv: list[str]) -> int:
     from meshpool_harness import office_runtime
     cmd = parse(list(argv[1:]))
     if cmd is None:
-        print(f"soffice: {ONLY}. To convert a file, use that command or the convert_document tool.", file=sys.stderr)
+        print(f"soffice: {ONLY}. To convert a file, use the convert_document tool.", file=sys.stderr)
         return 2
     if cmd["mode"] == "help":
         print(ONLY + ".")

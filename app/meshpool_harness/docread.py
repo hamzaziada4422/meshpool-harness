@@ -153,8 +153,8 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
           ".odt": _odf, ".ods": _odf, ".odp": _odf, ".rtf": _rtf, ".ipynb": _ipynb, ".eml": _eml,
           ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg, ".zip": _zip}.get(ext)
     if ext in (".doc", ".ppt"):
-        return (f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert it "
-                f"with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.")
+        return (f"{p.name} is an old binary Office file ({ext}). Convert it with the convert_document tool "
+                f"(to: \"{ext[1:]}x\"), or save it as {ext}x in Word or PowerPoint, then read that.")
     if ext in {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".mp4", ".mov", ".mkv", ".avi", ".webm"}:
         return (f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). meshpool does not transcribe "
                 "media yet; ask for a transcript file, or describe what you need from it.")

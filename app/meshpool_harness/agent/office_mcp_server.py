@@ -1542,6 +1542,7 @@ def _soffice() -> str | None:
     return office_runtime.find_soffice()
 
 
+_SHEET_EXTS = (".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".csv")
 _CONVERT_NEXT = ("Run convert_document once more: LibreOffice is often slow the first time. If it fails again, tell "
                  "the user plainly that the file was not converted and why.")
 
@@ -1579,7 +1580,10 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     import tempfile
     with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp:
         try:
-            made = office_runtime.convert(src, to, tmp, timeout=CONVERT_TIMEOUT, infilter=infilter, exe=exe)
+            # a workbook to a workbook format is the agent asking for computed values: every formula recalculated
+            recalc = src.suffix.lower() in _SHEET_EXTS and to.split(":", 1)[0] in ("xlsx", "xlsm", "xls", "ods", "csv")
+            made = office_runtime.convert(src, to, tmp, timeout=CONVERT_TIMEOUT, infilter=infilter, recalc=recalc,
+                                          exe=exe)
         except office_runtime.Unavailable as e:
             return (f"Converting Office files needs meshpool's LibreOffice, which is not available: {e}. Or build "
                     "the file directly with make_pdf, make_document, make_deck or make_spreadsheet."), True
