@@ -58,17 +58,20 @@ def test_hidden_notes_after_the_separator_do_not_count():
 
 
 @pytest.mark.parametrize("text,want", [
-    ("Make deck.pptx, 4 to 6 slides presenting quarterly.csv to leadership. Include a real PowerPoint chart.", False),
+    ("Make deck.pptx, 4 to 6 slides presenting quarterly.csv to leadership. Include a real PowerPoint chart.", True),
     ("Using assumptions.csv for our small cafe, make budget.xlsx: a 12-month budget with an Assumptions sheet", False),
     ("Make report.pdf, a one or two page sales report from sales.csv", False),
-    ("Create a pitch deck and save it as pitch.pptx", False),
+    ("Create a pitch deck and save it as pitch.pptx", True),
+    ("Make a 12-slide board deck from retail_financials.xlsx. Save it as board_review.pptx.", True),
+    ("Add a chart of revenue to slide 3 of deck.pptx", False),
     ("Make a 10-slide pitch deck for investors", True),
     ("Turn notes.docx into a presentation", True),
     ("Build a DCF model for Apple", True),
     ("Sort score.xlsx by midterm1 into sorted_score.xlsx", False),
 ])
 def test_engines_only_for_an_open_ended_deliverable(text, want):
-    """A named output file is a concrete file the agent builds itself, as Codex does (Office-7 pptx_chart and
-    xlsx_budget: the engines cost 33-84 and 18-26 calls where a hand build passed in 5-12)."""
+    """A named workbook or PDF is a concrete file the agent builds itself, as Codex does (Office-7 xlsx_budget: the
+    engines cost 18-26 calls where a hand build passed in 5-10). A new deck always goes to the slides engine, file
+    name or not: built by hand in the desktop app it shipped with text over its boxes and no final check."""
     from meshpool_harness.office_intent import engines_wanted
     assert engines_wanted(text) is want
