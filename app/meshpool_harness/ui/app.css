@@ -349,6 +349,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .pop .ph input:focus{border-color:var(--focus)}
 .pop .pl{overflow:auto;padding:4px}
 .pop .grp{padding:8px 8px 4px;font-size:var(--fs-xs);font-weight:500;color:var(--ink-3)}
+.pop .grp.sub{padding:4px 8px;font-weight:400;text-transform:none}
 .opt{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;border-radius:var(--r-s);padding:8px;color:var(--ink)}
 .opt.act{background:var(--hover)}
 .opt .od{display:block;font-size:var(--fs-xs);color:var(--ink-3);white-space:normal}

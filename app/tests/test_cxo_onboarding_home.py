@@ -246,9 +246,12 @@ def test_u_ob9_onboarding_ends_on_the_folder_step_and_import_is_one_optional_lin
 
 
 def test_u_h1_composer_icons_show_their_name_on_hover_and_on_keyboard_focus(app, page):  # noqa: F811
-    page.evaluate("() => { S.mode = 'chat'; newThread(); }")
+    # Polish 2026-12: the composer keeps + and send; memory moved into the + menu and the lock shows only while
+    # Incognito is on.
+    page.evaluate("() => { S.mode = 'chat'; newThread(); S.draft.incognito = true; renderBar(); }")
     page.wait_for_selector("#attBtn")
-    for sel in ("#attBtn", "#xrayBtn", "#incogBtn"):
+    assert page.locator("#xrayBtn").count() == 0
+    for sel in ("#attBtn", "#incogBtn"):
         tip = page.get_attribute(sel, "data-tip")
         assert tip and page.get_attribute(sel, "aria-label"), sel
         page.hover(sel)
@@ -262,15 +265,15 @@ def test_u_h1_composer_icons_show_their_name_on_hover_and_on_keyboard_focus(app,
         page.keyboard.press("Tab")
         page.wait_for_timeout(80)
         cur = page.evaluate("() => [document.activeElement.id, document.querySelector('.tip')?.textContent || '']")
-        if cur[0] in ("attBtn", "xrayBtn", "incogBtn"):
+        if cur[0] in ("attBtn", "incogBtn"):
             seen[cur[0]] = cur[1]
-    for i in ("attBtn", "xrayBtn", "incogBtn"):
+    for i in ("attBtn", "incogBtn"):
         assert seen.get(i, "").startswith(page.get_attribute("#" + i, "data-tip")), seen
     assert page.errors == [], page.errors
 
 
 def test_u_h2_model_and_permission_buttons_look_like_controls(app, page):  # noqa: F811
-    page.evaluate("() => { S.mode = 'chat'; newThread(); }")
+    page.evaluate("() => { S.mode = 'code'; syncMode?.(); newThread(); }")     # the access chip is on Code's composer
     page.wait_for_selector("#mPill")
     for sel in ("#mPill", "#aPill"):
         assert page.locator(f"{sel} svg").count() == 1, sel                    # a chevron
@@ -311,8 +314,8 @@ def test_u_m1_the_model_menu_is_auto_then_one_list_then_advanced(app, page):  # 
     page.click("#mPill")
     page.wait_for_selector("#ctx")
     rows = page.evaluate("() => [...document.querySelectorAll('#ctx > *')].map(e => e.className.includes('mhead') ? '#' + e.textContent : e.className.includes('msep') ? '-' : (e.querySelector('.ml')?.firstChild?.textContent || '') + (e.getAttribute('aria-checked') === 'true' ? '*' : ''))")
-    assert rows == ["#Model · new chats", "Auto (recommended)*", "#Choose a model", "DeepSeek V4.1 Flash", "Qwen3 Coder",
-                    "All models", "-", "Advanced"], rows
+    assert rows == ["#Model · new chats", "Recommended*", "#Choose a model", "DeepSeek V4.1 Flash", "Qwen3 Coder",
+                    "All models", "-", "Access", "Advanced"], rows
     txt = page.inner_text("#ctx")
     for gone in ("From your meshpool endpoint", "More models", "Effort", "Other agents"):
         assert gone not in txt, (gone, txt)
@@ -325,7 +328,7 @@ def test_u_m1_the_model_menu_is_auto_then_one_list_then_advanced(app, page):  # 
     page.wait_for_selector("#ctx")
     checked = page.evaluate("() => [...document.querySelectorAll('#ctx [aria-checked=true] .ml')].map(e => e.firstChild.textContent)")
     assert checked == ["DeepSeek V4.1 Flash"], checked                          # Auto is no longer what runs
-    page.click("#ctx .mi:has-text('Auto (recommended)')")
+    page.click("#ctx .mi:has-text('Recommended')")
     assert page.evaluate("() => [cfg().effort || 'auto', modelIsAuto()]") == ["auto", True]
     page.click("#mPill")
     page.wait_for_selector("#ctx")

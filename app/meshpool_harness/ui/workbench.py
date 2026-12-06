@@ -3,6 +3,7 @@ browser, Git, a terminal, and usage totals. server.py exposes them as /api/... r
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -18,6 +19,8 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness.core import http as _mhttp
+
+log = logging.getLogger(__name__)
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -144,7 +147,28 @@ _VENDORS = {"openai": "OpenAI", "anthropic": "Anthropic", "google": "Google", "d
             "zhipu": "Zhipu", "minimax": "MiniMax", "amazon": "Amazon", "cohere": "Cohere", "nvidia": "NVIDIA"}
 
 
+# Ids the endpoint lists that are not chat models (images, speech, embeddings): left out of the chat model list.
+_NOT_CHAT = re.compile(r"(^|/)(gpt-image|dall-e|whisper|tts-|text-embedding|embed|omni-moderation|text-moderation|"
+                       r"flux|sdxl|stable-diffusion|imagen|veo|sora)", re.I)
+
+
+def _good_for(mid: str) -> str:
+    """One short "good for" line for the picker, from model_hints.json "good_for" (first matching pattern)."""
+    try:
+        rows = json.loads((C.APP / "defaults" / "model_hints.json").read_text(encoding="utf-8")).get("good_for") or []
+    except (OSError, ValueError) as e:
+        log.debug("model hints unreadable: %s", e)
+        return ""
+    bare = mid.rsplit("/", 1)[-1]
+    for r in rows:
+        if isinstance(r, dict) and re.search(r.get("match", "$^"), bare, re.I):
+            return str(r.get("text") or "")
+    return ""
+
+
 def _provider_of(mid: str, owned: str) -> str:
+    if mid.lower().startswith("meshpool"):
+        return "meshpool"                            # meshpool's own fast, balanced and max: not OpenAI's
     if "/" in mid:
         v = mid.split("/", 1)[0]
         return _VENDORS.get(v.lower(), v)
@@ -189,9 +213,10 @@ def models(refresh: bool = False) -> dict:
             with _EP.urlopen(req, timeout=20) as r:
                 data = json.loads(r.read().decode("utf-8"))
             items = data.get("data") if isinstance(data, dict) else data
+            from meshpool_harness.core import usage as _U
             for it in items or []:
                 mid = it.get("id") if isinstance(it, dict) else str(it)
-                if not mid:
+                if not mid or _NOT_CHAT.search(mid):
                     continue
                 caps = []
                 meta = it if isinstance(it, dict) else {}
@@ -207,6 +232,16 @@ def models(refresh: bool = False) -> dict:
                              "provider": _provider_of(mid, meta.get("owned_by", "")),
                              "context": meta.get("context_length") or meta.get("context_window")
                              or meta.get("max_input_tokens"), "caps": caps})
+                pr = _U.price_for(mid, base)
+                if pr.get("in") is not None and pr.get("out") is not None:
+                    rows[-1]["price"] = {"in": pr["in"], "out": pr["out"]}
+                gf = _good_for(mid)
+                if gf:
+                    rows[-1]["good_for"] = gf
+            # The same model under a bare id and a vendor-prefixed one ("deepseek-v4.1-flash" and
+            # "deepseek/deepseek-v4.1-flash") is one row: the bare id stays.
+            bare_ids = {r["id"].lower() for r in rows if "/" not in r["id"]}
+            rows = [r for r in rows if "/" not in r["id"] or r["id"].rsplit("/", 1)[-1].lower() not in bare_ids]
             rows.sort(key=lambda r: (r["provider"].lower(), r["id"].lower()))
             if _PV.is_azure(base) and "/openai/v1" not in base:      # Azure lists base models, not your deployments
                 rows = []

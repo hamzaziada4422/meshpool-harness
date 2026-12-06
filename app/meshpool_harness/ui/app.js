@@ -1124,6 +1124,12 @@ async function pickModel(id) {
   }
   setModel(id);
 }
+/* "$0.27 in, $1.08 out per 1M tokens": the price models() found for the model on this endpoint, or "" when unknown. */
+function priceLine(p) {
+  if (!p || p.in == null || p.out == null) return "";
+  const f = v => "$" + (v < 0.1 ? Number(v).toFixed(3) : Number(v).toFixed(2)).replace(/(\.\d\d)0$/, "$1");
+  return `${f(p.in)} in, ${f(p.out)} out per 1M tokens`;
+}
 function modelPop(anchor) {
   const c = cfg(); const h = harness(c.harness);
   const M = S.models || {models: [], favorites: [], groups: []};
@@ -1141,7 +1147,8 @@ function modelPop(anchor) {
     const shown = (TABS.find(t => t[0] === tab) || TABS[0])[2];
     const q = $("#mq").value.trim().toLowerCase();
     const hit = m => !q || m.id.toLowerCase().includes(q) || modelName(m.id).toLowerCase().includes(q) || (m.provider || "").toLowerCase().includes(q);
-    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">default</span>` : ""}${(m.caps || []).map(x => ` <span class="cap">${esc(x)}</span>`).join("")}${note ? `<span class="od">${esc(note)}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
+    const sub = (m, note) => note || [m.good_for, priceLine(m.price)].filter(Boolean).join(" · ");
+    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">recommended</span>` : ""}${sub(m, note) ? `<span class="od">${esc(sub(m, note))}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
     let html = "";
     if (own.length) html += `<div class="grp">${esc(h.name)} on ${esc(h.runs_on || "its account")}</div>` + own.filter(m => !q || (m.name || m.id).toLowerCase().includes(q)).map(m => `<button class="opt" data-own="${esc(m.id)}"><span class="ol">${esc(m.name)}</span>${m.id === c.model || bareModel(c.model) === m.id ? `<span class="on">${ICON.check}</span>` : ""}</button>`).join("");
     const favs = M.models.filter(m => M.favorites.includes(m.id) && hit(m) && shown.includes(provOf(m.id)));
@@ -1153,7 +1160,10 @@ function modelPop(anchor) {
       if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">${g.id === "chatgpt" ? "Sign in with ChatGPT" : "Add a key"}<span class="od">${esc(g.id === "chatgpt" ? "Opens the official sign-in. If you already use Codex on this computer, it is picked up by itself." : g.setup)}</span></span></button>`; continue; }
       const rows = g.models.filter(hit);
       if (g.error && !q) html += `<div class="pe">${esc(g.error)}</div>`;
-      html += rows.map(m => row(m, note)).join("");
+      // one heading per maker when the list has more than one (meshpool, DeepSeek, OpenAI...)
+      const makers = new Set(rows.map(m => m.provider || ""));
+      let last = null;
+      html += rows.map(m => { const head = makers.size > 1 && m.provider !== last ? `<div class="grp sub">${esc(m.provider || "Other")}</div>` : ""; last = m.provider; return head + row(m, note); }).join("");
     }
     if (!html) html = `<div class="pe">No models match.</div>`;
     $("#ml").innerHTML = html; p._place();

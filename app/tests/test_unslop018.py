@@ -591,10 +591,12 @@ def test_home_has_no_greeting_new_is_not_selected_and_composer_buttons_are_label
     pg.wait_for_timeout(400)
     got = pg.evaluate("""() => ({h1: document.querySelector('.hero h1').textContent.trim(),
         newOn: document.querySelector('#newThread').classList.contains('on'),
-        labels: ['#mPill', '#aPill', '#xrayBtn', '#incogBtn'].map(s => { const b = document.querySelector(s);
+        labels: ['#mPill', '#attBtn'].map(s => { const b = document.querySelector(s);
             return b ? [b.getAttribute('aria-label') || '', b.dataset.tip || ''] : null; }),
+        gone: ['#aPill', '#xrayBtn', '#incogBtn'].filter(s => document.querySelector(s)),
         weights: [...document.querySelectorAll('body *')].filter(e => e.offsetParent && +getComputedStyle(e).fontWeight >= 700).length})""")
     assert got["h1"] == "New chat" and not got["newOn"], got
     assert all(lab and lab[0] and lab[1] for lab in got["labels"]), got["labels"]
+    assert got["gone"] == [], got["gone"]           # polish 2026-12: Work's composer is +, send and the model chip
     assert got["weights"] == 0, got
     assert pg.errors == [], pg.errors

@@ -52,7 +52,7 @@ def test_the_hero_links_keep_the_full_stop_beside_them(page):
 
 
 def test_a_checked_menu_item_grows_with_its_description(page):
-    page.evaluate("() => { S.mode = 'chat'; syncMode?.(); newThread(); }")
+    page.evaluate("() => { S.mode = 'code'; syncMode?.(); newThread(); }")      # the access chip is on Code's composer
     page.click("#aPill")
     page.wait_for_selector("#ctx .mi")
     page.wait_for_timeout(300)

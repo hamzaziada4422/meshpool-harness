@@ -7,11 +7,11 @@
 /* ---------- composer: X-ray and incognito ---------- */
 const inc010 = () => !!(S.cur ? S.cur.view?.incognito : S.draft.incognito);
 window.cbar010 = function () {
-  const xr = `<button class="pill icon" id="xrayBtn" data-tip="See what meshpool remembers and will use in this chat" data-tip-pos="above" aria-haspopup="dialog" aria-label="See what meshpool remembers and will use in this chat">${ICON.eye}</button>`;
+  // the memory view and Incognito are in the + menu; a chip shows only while Incognito is on (polish brief, Phase 3)
   const ic = S.cur
     ? (inc010() ? `<span class="pill incog-pill" tabindex="0" role="note" aria-label="Incognito: meshpool does not remember anything from this chat" data-tip="Incognito: meshpool does not remember anything from this chat" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
-    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
-  return xr + ic;
+    : !S.draft.incognito ? "" : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
+  return ic;
 };
 window.cbar010bind = function () {
   const x = $("#xrayBtn"), i = $("#incogBtn");                       // onclick: renderBar keeps these buttons

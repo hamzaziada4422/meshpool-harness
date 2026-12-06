@@ -77,6 +77,8 @@ def _tip(page) -> str:
 def test_every_composer_button_names_itself_on_hover_and_on_keyboard_focus(page):
     """U3: the composer's icon buttons had only an aria-label. Each one shows its name in a tooltip, by mouse and by
     keyboard, and the tooltip is fully inside the window."""
+    page.evaluate("() => { S.mode = 'code'; syncMode?.(); newThread(); }")      # Code's composer has the access chip
+    page.wait_for_selector("#aPill")
     ids = page.evaluate("""() => [...document.querySelectorAll('#cbar button, #selrow button')]
         .filter(b => b.offsetParent && !b.disabled).map(b => b.id).filter(Boolean)""")
     assert {"attBtn", "sendBtn", "mPill", "aPill"} <= set(ids), ids
@@ -107,6 +109,7 @@ def test_every_composer_button_names_itself_on_hover_and_on_keyboard_focus(page)
 # ---------------------------------------------------------------------------------------------------------------- U5
 def test_full_access_says_what_it_allows(page):
     """U5: the amber "Full access" chip gave no hint of what it lets the agent do."""
+    page.evaluate("() => { S.mode = 'code'; syncMode?.(); newThread(); }")      # the chip stays on Code's composer
     page.evaluate("() => { setMode('auto'); renderBar(); }")
     tip = page.evaluate("() => document.querySelector('#aPill').dataset.tip")
     assert tip.startswith("Works on its own: keeps going until done"), tip
@@ -216,9 +219,9 @@ def test_after_the_key_check_onboarding_says_what_the_key_has_spent(page):
         {"ok": True, "base_url": "", "spend": {"spent": 33.6471, "budget": None}})))
     page.fill("#oKey", "mp-test-key")
     page.click("#oGo")
-    page.wait_for_selector("#oKeyOk")
-    assert page.evaluate("() => document.querySelector('#oKeyOk').textContent").startswith(
-        "Key accepted. It has spent $33.65 so far."), page.evaluate("() => document.querySelector('#oKeyOk').textContent")
+    # Onboarding is one step (polish 2026-12): the line shows as a note on the home screen once the key is accepted.
+    page.wait_for_function("() => (document.querySelector('#toasts')?.textContent || '').includes('Key accepted')")
+    assert "Key accepted. It has spent $33.65 so far." in page.inner_text("#toasts"), page.inner_text("#toasts")
     assert page.evaluate("() => keySpendLine({spent: 10, budget: 10})").startswith("Key accepted, but it has used all of its $10.00 limit")
     page.evaluate("() => document.querySelector('#onb')?.remove()")
 
