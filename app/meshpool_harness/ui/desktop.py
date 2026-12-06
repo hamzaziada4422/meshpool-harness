@@ -142,6 +142,29 @@ def scrub_app_log(log: Path) -> None:
         pass
 
 
+_CRASH: list = []
+
+
+def _crash_log() -> None:
+    """A native crash (a segfault, or an AppKit exception that aborts) ends the app with no Python error, so the app
+    just closed and the log said nothing. faulthandler writes every thread's Python stack to crash.log in the data
+    folder at that moment, so the next report names the line."""
+    try:
+        import faulthandler
+        log = C.runs_dir() / "crash.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        if log.is_file() and log.stat().st_size > 1_000_000:          # a start line per launch: kept small
+            log.write_text(log.read_text(encoding="utf-8", errors="replace")[-200_000:], encoding="utf-8")
+        f = open(log, "a", encoding="utf-8")   # noqa: SIM115 - open until the process ends
+        import time as _t
+        f.write(f"\n--- app started {_t.strftime('%Y-%m-%d %H:%M:%S')} pid {os.getpid()}\n")
+        f.flush()
+        faulthandler.enable(file=f, all_threads=True)
+        _CRASH.append(f)
+    except Exception:  # noqa: BLE001 - never the reason the app does not open
+        pass
+
+
 def _log_to_file() -> None:
     """An app started from Finder or the Start menu has no console. Keep a log in the data folder, each line with
     its time."""
@@ -392,6 +415,7 @@ def run() -> int:
     _hide_child_consoles()
     C.ensure_home()
     _log_to_file()
+    _crash_log()
     if sys.platform == "darwin":
         _mac_environment()
     C.load_into_env()
@@ -742,15 +766,41 @@ def _mac_notify(title: str, body: str) -> bool:
     bundle = NSBundle.mainBundle()
     if not bundle or str(bundle.bundleIdentifier() or "") != MAC_BUNDLE_ID:
         return False
-    center = NSUserNotificationCenter.defaultUserNotificationCenter()
-    if center is None:
+
+    def post():
+        # Each chat calls this from its own thread when a long turn ends, an approval or a question comes up. The
+        # notification centre is AppKit-side and not safe off the main thread: with two or more chats, two threads
+        # posted at once and the app died with no Python error (a native crash). It now runs on the main thread,
+        # one at a time, in its own autorelease pool.
+        with _MAC_NOTE_LOCK:
+            try:
+                import objc
+                pool = objc.autorelease_pool()
+            except Exception:  # noqa: BLE001
+                import contextlib
+                pool = contextlib.nullcontext()
+            with pool:
+                center = NSUserNotificationCenter.defaultUserNotificationCenter()
+                if center is None:
+                    return
+                n = NSUserNotification.alloc().init()
+                n.setTitle_(title)
+                if body:
+                    n.setInformativeText_(body)
+                center.deliverNotification_(n)
+
+    if threading.current_thread() is threading.main_thread():
+        post()
+        return True
+    try:
+        from PyObjCTools import AppHelper
+    except Exception:  # noqa: BLE001 - nothing to hand it to: no notification, never a call off the main thread
         return False
-    n = NSUserNotification.alloc().init()
-    n.setTitle_(title)
-    if body:
-        n.setInformativeText_(body)
-    center.deliverNotification_(n)
+    AppHelper.callAfter(post)                      # queued on the main run loop (the window's), never run here
     return True
+
+
+_MAC_NOTE_LOCK = threading.Lock()
 
 
 WIN_AUMID = "Meshpool.Desktop"          # the app window's AppUserModelID (SetCurrentProcessExplicitAppUserModelID)
