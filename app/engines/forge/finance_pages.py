@@ -19,11 +19,19 @@ FIRM_SRC = "Meshpool model"
 
 
 def _recalc(path: str):
-    from engines.sheets.qa import recalc_values
-    try:
-        return recalc_values(path), load_workbook(path)
-    except RuntimeError:                                   # no LibreOffice: cached values (may be empty)
-        return load_workbook(path, data_only=True), load_workbook(path)
+    """(values, formulas) of the model. Without a LibreOffice, or when it could not recalculate the model, the pages
+    use the values saved in the file (may be empty) and that is recorded as not checked, never run another way."""
+    from engines.sheets.qa import values_or_why
+    v, why = values_or_why(path)
+    if v is None:
+        try:
+            from meshpool_harness import checks
+            checks.not_checked("model_values", "a fresh recalculation of the model behind the valuation pages "
+                               "(the values saved in the file were used)", why, Path(path).name)
+        except Exception:  # noqa: BLE001, S110 - the record never stops the pages
+            pass
+        v = load_workbook(path, data_only=True)
+    return v, load_workbook(path)
 
 
 def _names(wb) -> dict[str, tuple[str, str]]:

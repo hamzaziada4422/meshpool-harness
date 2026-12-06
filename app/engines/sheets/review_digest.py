@@ -81,12 +81,14 @@ def _title(ws) -> str:
 
 def _values_book(path: str):
     """(recalculated workbook with values, note). Falls back to the cached values in the file."""
+    from engines.sheets.qa import values_or_why
     try:
-        from engines.sheets.qa import recalc_values
-        return recalc_values(path), "values recalculated in LibreOffice"
-    except Exception as e:  # noqa: BLE001 - no LibreOffice or a failed conversion: cached values, said plainly
-        return load_workbook(path, data_only=True), f"values are the file's cached values (recalculation failed: " \
-                                                   f"{type(e).__name__})"
+        wv, why = values_or_why(path)
+    except Exception as e:  # noqa: BLE001 - an unreadable recalculated copy: cached values, said plainly
+        wv, why = None, f"{type(e).__name__}: {e}"
+    if wv is not None:
+        return wv, "values recalculated in LibreOffice"
+    return load_workbook(path, data_only=True), f"values are the file's cached values, not recalculated ({why})"
 
 
 def _names(wb) -> dict[str, tuple[str, str]]:
