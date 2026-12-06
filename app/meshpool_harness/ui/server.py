@@ -222,7 +222,7 @@ def get_settings() -> dict:
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
             "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
-            "pricing_note": _pricing_note(), "policy": _policy_view()}
+            "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on()}
 
 
 def _pricing_note():
@@ -239,6 +239,32 @@ def _policy_view() -> dict:
         return POL.describe()
     except Exception:  # noqa: BLE001 - never break the settings
         return {"active": False, "locked": []}
+
+
+def _signin_on() -> bool:
+    from meshpool_harness.core import meshpool_signin as MS
+    return MS.enabled()
+
+
+def signin_action(b: dict) -> tuple[int, dict]:
+    """POST /api/signin: start a browser sign-in (its redirect is this server's /oauth/callback), read its status, or
+    cancel it. The reply never carries the key."""
+    from meshpool_harness.core import meshpool_signin as MS
+    if not MS.enabled():
+        return 403, {"ok": False, "error": MS.OFF}
+    act = str(b.get("action") or "")
+    try:
+        if act == "start":
+            url = MS.begin(f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback")
+            return 200, {"ok": True, "url": url, "inapp": _open_web(url)}
+        if act == "status":
+            return 200, {"ok": True, **MS.status()}
+        if act == "cancel":
+            MS.cancel()
+            return 200, {"ok": True}
+    except MS.SigninError as e:
+        return 200, {"ok": False, "detail": str(e)}
+    return 400, {"ok": False, "error": "Unknown sign-in action."}
 
 
 def _storage_notice():
@@ -807,7 +833,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "vendor" / m.group(1)).read_bytes(), ct, {"Cache-Control": "max-age=86400"})
         if u.path == "/oauth/callback":          # the browser comes back here after signing in to a connector
             from meshpool_harness import mcp_apps as CN
+            from meshpool_harness.core import meshpool_signin as MS
             q = parse_qs(u.query)
+            if MS.owns_state(q.get("state", [""])[0]):     # Sign in with meshpool (MH_MESHPOOL_SIGNIN), not a connector
+                try:
+                    MS.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
+                    ok, msg = True, "You are signed in. You can close this tab and go back to meshpool."
+                except MS.SigninError as e:
+                    ok, msg = False, str(e)
+                return self._send(200 if ok else 400, MS.result_page(ok, msg).encode("utf-8"),
+                                  "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
             try:
                 name = CN.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
                 msg, ok = f"{name} is connected. You can close this tab and go back to meshpool.", True
@@ -1204,6 +1239,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, get_settings())
             if u.path == "/api/onboard":
                 return self._send(200, onboard(self._json() or {}))
+            if u.path == "/api/signin":                  # Sign in with meshpool: refused unless MH_MESHPOOL_SIGNIN=1
+                return self._send(*signin_action(self._json() or {}))
             if u.path == "/api/test":
                 return self._send(200, test_connection((self._json() or {}).get("values")))
             if u.path == "/api/update/check":

@@ -3933,6 +3933,36 @@ function showOnboarding() {
       await finish();
     } catch (e) { res.className = "res bad"; res.textContent = e.message; $("#oGo").disabled = false; }
   };
+  onbSignin(o, finish);
+}
+
+/* Sign in with meshpool (MH_MESHPOOL_SIGNIN): first in setup, with "Use an API key instead" below it. The flag off,
+   nothing here runs. The key never reaches the page: /api/signin answers only with a status. */
+function onbSignin(o, done) {
+  if (!S.settings?.meshpool_signin) return;
+  const keyBox = $("#oKeyBox", o), go = $(".onb-go", o);
+  if (!keyBox || !go) return;
+  const box = document.createElement("div"); box.id = "oMpSignin";
+  box.innerHTML = `<button class="bigbtn" id="oMpSign" type="button">Sign in with meshpool</button>
+    <p class="credit" id="oMpMsg" role="status"></p>
+    <p class="credit"><a href="#" id="oMpKey">Use an API key instead</a></p>`;
+  keyBox.before(box); keyBox.hidden = true; go.hidden = true;
+  const msg = $("#oMpMsg", box), btn = $("#oMpSign", box);
+  let tries = 0;
+  const say = (t, bad) => { msg.textContent = t || ""; msg.className = "credit" + (bad ? " bad" : ""); };
+  $("#oMpKey", box).onclick = e => { e.preventDefault(); box.hidden = true; keyBox.hidden = false; go.hidden = false; post("/api/signin", {action: "cancel"}).catch(() => {}); $("#oKey")?.focus(); };
+  const poll = async () => {
+    if (box.hidden || !document.body.contains(box)) return;
+    let r; try { r = await post("/api/signin", {action: "status"}); } catch (e) { r = {status: "pending"}; }
+    if (r.status === "done") { say("You are signed in."); await done(); return; }
+    if (r.status === "error") { say(r.message, true); btn.disabled = false; return; }
+    if (++tries < 300) setTimeout(poll, 2000); else { say("The sign-in took too long. Try again.", true); btn.disabled = false; }
+  };
+  btn.onclick = async () => {
+    btn.disabled = true; tries = 0; say("Finish signing in on the page that opened.");
+    try { const r = await post("/api/signin", {action: "start"}); if (!r.ok) { say(r.detail, true); btn.disabled = false; return; } } catch (e) { say(e.message, true); btn.disabled = false; return; }
+    setTimeout(poll, 2000);
+  };
 }
 
 /* Bring your context: what ChatGPT, Claude or Gemini already knows about you, by prompt or by data export, and

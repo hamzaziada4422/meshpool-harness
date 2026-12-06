@@ -753,6 +753,10 @@ def _main(argv=None):
             return 0
         _config.ensure_home() if os.environ.get("MESHPOOL_HOME") else None
         _config.load_into_env()
+        from meshpool_harness import cli_app
+        rc = cli_app.login_signin(argv[1:])         # Sign in with meshpool, when it is turned on (MH_MESHPOOL_SIGNIN)
+        if rc is not None:
+            return rc
         from meshpool_harness.agent import onboard
         from meshpool_harness.agent.tui import Style, _enable_ansi
         return 0 if onboard.login_key(Style(_enable_ansi())) else 1
