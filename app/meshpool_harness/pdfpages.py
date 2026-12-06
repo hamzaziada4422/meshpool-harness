@@ -184,11 +184,30 @@ def _render_page(doc, index: int, dpi: int, long_side: int):
         page.close()
 
 
-def render(path: str | Path, index: int, dpi: int = 300, long_side: int = LONG_SIDE, crop=None):
+@__import__("contextlib").contextmanager
+def opened(path: str | Path):
+    """The PDF opened once for a whole call (many pages, several threads): pass it to render(doc=...). Each PDFium
+    call takes the app-wide lock; the lock is not held in between, so other threads keep working."""
+    import pypdfium2 as pdfium
+    with PL.LOCK:
+        doc = pdfium.PdfDocument(str(path))
+    try:
+        yield doc
+    finally:
+        with PL.LOCK:
+            doc.close()
+
+
+def render(path: str | Path, index: int, dpi: int = 300, long_side: int = LONG_SIDE, crop=None, doc=None):
     """One page as a grayscale PIL image: 300 dpi, long side capped to `long_side`, never below MIN_LONG. `crop` is
-    (left, top, right, bottom) in 0..1 of the page: that part only, still at full page resolution."""
-    with PL.document(path) as doc:                  # pdfium is not safe to call from several threads at once
-        img = _render_page(doc, index, dpi, long_side)
+    (left, top, right, bottom) in 0..1 of the page: that part only, still at full page resolution. `doc`: the document
+    from opened(), so a call that renders many pages opens the file once."""
+    if doc is not None:
+        with PL.LOCK:
+            img = _render_page(doc, index, dpi, long_side)
+    else:
+        with PL.document(path) as d:                # pdfium is not safe to call from several threads at once
+            img = _render_page(d, index, dpi, long_side)
     if crop:
         W, H = img.size
         img = img.crop((int(crop[0] * W), int(crop[1] * H), int(crop[2] * W), int(crop[3] * H)))
