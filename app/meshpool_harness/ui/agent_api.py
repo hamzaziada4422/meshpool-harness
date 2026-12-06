@@ -4908,6 +4908,11 @@ def close_all():
         kill_all_soffice()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        from meshpool_harness import lo_shared                 # the LibreOffice every process shares: the app is closing
+        lo_shared.stop()
+    except Exception:  # noqa: BLE001
+        pass
     with LOCK:
         for s in list(LIVE.values()):
             try:
