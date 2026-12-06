@@ -77,3 +77,14 @@ the HTTP User-Agent and the X-Meshpool-Token header.
 Recommendation: rename the bundle and the installer files to lowercase in one release, with the old download links
 redirected (the README and the auto-updater both point at them), and keep the old data folders as they are. Renaming
 breaks existing links and the updater's file lookup, so the branch leaves them unchanged.
+
+## D9. Helper scripts left beside the user's files (F15)
+
+On a real spreadsheet task the model wrote inspect_xlsx.py next to the workbook, and the turn listed it as a changed
+file. The model is already told to put check scripts in $TMPDIR. A rule that hides or moves files would act on the
+user's folder and could hide real work.
+
+Recommendation: in Work chats only, list a new .py, .sh or .js file the turn created in the folder under "Helper
+files" (collapsed) instead of with the results, and offer Delete helper files. Nothing is moved or deleted without
+the click. The amber "2 to look at" on a one-slide summary needs a real run to see which checks fired; I left it for
+the next run with a key.
