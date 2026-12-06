@@ -302,3 +302,24 @@ def test_without_libreoffice_office_files_say_so(proj, monkeypatch):
     monkeypatch.setattr("meshpool_harness.office_runtime.find_soffice", lambda: None)
     m = P.meta(str(proj), "x.pptx")
     assert m["state"] == "error" and "LibreOffice" in m["error"]
+
+
+def test_iwork_files_get_the_no_preview_note_and_never_reach_libreoffice(proj, monkeypatch):
+    """The bundled LibreOffice has no iWork importer (packaging/lo_prune.py removes etonyek), and converting a Keynote,
+    Pages or Numbers file can abort it: they get the no-preview note, and no conversion is started."""
+    import zipfile
+
+    def no(*a, **k):
+        raise AssertionError("an iWork file was sent to LibreOffice")
+    monkeypatch.setattr(P, "_office_state", no)
+    monkeypatch.setattr(P, "_convert_job", no)
+    for name in ("talk.key", "letter.pages", "budget.numbers"):
+        with zipfile.ZipFile(proj / name, "w") as z:            # iWork files are packages, like a .docx
+            z.writestr("Index/Document.iwa", b"\0\1binary")
+        m = P.meta(str(proj), name)
+        assert m["kind"] == "none" and "no preview" in m["note"], m
+        with pytest.raises(ValueError, match="no pages"):
+            P.page_png(str(proj), name, 0)
+    lo_prune = (Path(__file__).resolve().parents[2] / "packaging" / "lo_prune.py").read_text(encoding="utf-8")
+    assert '"etonyek*"' in lo_prune                 # if the importer is ever kept, iWork previews can come back
+    assert not P.IWORK & P.OFFICE
