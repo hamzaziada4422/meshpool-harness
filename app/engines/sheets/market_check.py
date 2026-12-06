@@ -307,13 +307,18 @@ class Params:
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
     rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
     tax0: float | None = None  # first-year tax rate (effective), moving linearly to tax (marginal) by year n
-    stub: float = 0.0         # years from the last year end to the valuation date (0 to 1): every period is that much shorter
+    stub: float = 0.0         # years from the last year end to the valuation date (0 to 1): equity is rolled forward
+    div: float = 0.0          # dividends paid since the last year end, millions (they left the company)
 
     @property
     def wacc(self) -> float:
         bl = self.bu * (1 + (1 - self.tax) * self.dw / (1 - self.dw))
         ke = self.rf + bl * self.erp
         return (1 - self.dw) * ke + self.dw * self.kd * (1 - self.tax)
+
+    @property
+    def ke(self) -> float:
+        return self.rf + self.bu * (1 + (1 - self.tax) * self.dw / (1 - self.dw)) * self.erp
 
     @property
     def dwt(self) -> float:
@@ -379,19 +384,24 @@ def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
     wt = w - p.dwt                                # the terminal rate moves with the explicit one
     if wt <= gt or g <= -1:
         return math.nan
-    dp = lambda t: t - p.mid / 2 - p.stub  # noqa: E731
+    dp = lambda t: t - p.mid / 2  # noqa: E731
     pv = sum(_fcf(p, g, m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
     return pv + terminal_value(p, g, m, w, gt) / (1 + w) ** dp(p.n)
 
 
 def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
-    return (ev_of(p, g, m, w, gt) - p.debt + p.cash) / p.shares if p.shares else 0.0
+    return roll_equity(p, ev_of(p, g, m, w, gt) - p.debt + p.cash) / p.shares if p.shares else 0.0
+
+
+def roll_equity(p: Params, eq: float) -> float:
+    """Equity at the last year end rolled to the valuation date at the cost of equity, less dividends paid since."""
+    return eq * (1 + p.ke) ** p.stub - p.div if p.stub else eq
 
 
 def tv_share_of(p: Params) -> float:
     ev = ev_of(p)
     w = p.wacc
-    tv = terminal_value(p) / (1 + w) ** (p.n - p.mid / 2 - p.stub)
+    tv = terminal_value(p) / (1 + w) ** (p.n - p.mid / 2)
     return tv / ev if ev else 0.0
 
 
@@ -521,7 +531,7 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
                   dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"),
-                  stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"))
+                  stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0))
 
 
 def history_series(fin) -> dict:
@@ -782,7 +792,7 @@ def add_market_check(wb, ctx: dict) -> dict:
     rd["A2"].font = note_font
     B.header(rd, 3, ["Shadow DCF input", "Value", "Source"])
     r = 4
-    VDR = "dcf_ronic" in wb.defined_names          # the model's terminal value is the value driver
+    VDR = "ronic_spread" in wb.defined_names       # the model's terminal value is the value driver (a RONIC given)
     links = [("rd_rb", "Revenue, last actual year (m)", "revenue_base", "usd"), ("rd_g", "Revenue growth, first forecast year", "rev_growth", "pct"),
              ("rd_fade", "Growth fades to terminal growth (1 = yes)", "growth_fade", "int"),
              ("rd_gtf", "Growth fades to (the model's terminal growth, held when terminal growth is solved)", "terminal_growth", "pct"),
@@ -798,7 +808,8 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_w", "WACC", "dcf_wacc", "pct"),
              ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down)",
               "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"),
-             ("rd_stub", "Years from the last year end to the valuation date", "stub_years" if "stub_years" in wb.defined_names else "0", "num"),
+             ("rd_roll", "Roll-forward of equity to the valuation date (x)", "dcf_roll" if "dcf_roll" in wb.defined_names else "1", "num"),
+             ("rd_div", "Dividends paid since the year end (m)", "dividends_since_fye" if "dividends_since_fye" in wb.defined_names else "0", "usd"),
              ("rd_rs", "Return on new capital less terminal WACC", "ronic_spread" if VDR else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
              ("rd_debt", "Debt, non-controlling interests and leases (m)",
               "total_debt+nci_claims" + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd"),
@@ -817,7 +828,7 @@ def add_market_check(wb, ctx: dict) -> dict:
         put(rd, f"{c}{trow}", f"=COLUMNS($B${trow}:{c}{trow})", "int")
     rd.cell(row=dprow, column=1, value="Discount period (years, mid-year convention)")
     for c in cols:
-        put(rd, f"{c}{dprow}", f"={c}{trow}-rd_mid/2-rd_stub", "num")
+        put(rd, f"{c}{dprow}", f"={c}{trow}-rd_mid/2", "num")
     T = f"{q(rd.title)}!$B${trow}:${cols[-1]}${trow}"          # sheet-qualified: the expression is also used on Market check
     DP = f"{q(rd.title)}!$B${dprow}:${cols[-1]}${dprow}"
     r = dprow + 1
@@ -849,7 +860,7 @@ def add_market_check(wb, ctx: dict) -> dict:
             tv = f"{nop}*(1+{gt})*(1-{gt}/({w}-rd_dwt+rd_rs))/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
         else:
             tv = f"{fcf('rd_n')}*(1+{gt})/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
-        return f"(({pv}+{tv})-rd_debt+rd_cash)/rd_sh"
+        return f"((({pv}+{tv})-rd_debt+rd_cash)*rd_roll-rd_div)/rd_sh"
     rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
     put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")
     rd.cell(row=r, column=3, value="Must equal the DCF's value per share (a check on the Checks tab)")

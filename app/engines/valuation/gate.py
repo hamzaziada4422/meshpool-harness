@@ -98,6 +98,14 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     if p.rs is not None:                           # value-driver terminal value: the return on new capital is an input
         ron = w + p.rs
         m.update(ronic=ron, reinvestment_rate=p.gt / ron if ron > 0 else None)
+        if y["nopat"] > 0 and ron > 0:             # the perpetuity must reinvest what the last forecast year does
+            gap = y["reinvestment"] / y["nopat"] - p.gt / ron
+            m["reinvestment_gap"] = gap
+            if abs(gap) > 0.10:
+                B("reinvestment", f"The last forecast year reinvests {y['reinvestment'] / y['nopat']:.0%} of NOPAT "
+                                  f"but the terminal value assumes {p.gt / ron:.0%} (g / RONIC): the forecast and the "
+                                  "perpetuity describe different businesses. Fade working capital or capex so they "
+                                  "agree, or derive the return on new capital from the last year.")
         if p.rs < -1e-9:
             B("ronic", f"The return on new capital in perpetuity ({ron:.1%}) is below the {w:.1%} terminal WACC: "
                        "growth destroys value forever. Set it at least at the cost of capital.")

@@ -597,8 +597,10 @@ def test_the_value_is_rolled_forward_from_the_year_end_to_the_valuation_date(tmp
     assert _named(wb0, "stub_years") == pytest.approx(0.0)
     s = _named(wb1, "stub_years")
     assert s == pytest.approx(182 / 365.25, abs=1e-9)
-    w = _named(wb1, "dcf_wacc")
-    assert _named(wb1, "dcf_ev") == pytest.approx(_named(wb0, "dcf_ev") * (1 + w) ** s, rel=1e-9)
+    ke = _named(wb1, "dcf_ke")                 # valued at the year end, the equity rolled forward at the cost of equity
+    assert _named(wb1, "dcf_ev") == pytest.approx(_named(wb0, "dcf_ev"), rel=1e-9)
+    div = _named(wb1, "dividends_since_fye") if "dividends_since_fye" in wb1.defined_names else 0.0
+    assert _named(wb1, "dcf_equity_vd") == pytest.approx(_named(wb0, "dcf_equity") * (1 + ke) ** s - div, rel=1e-9)
     assert _named(wb1, "mc_shadow_base") == pytest.approx(_named(wb1, "dcf_per_share"), rel=1e-9)
     assert rolled["market"]["dcf_per_share"] == pytest.approx(_named(wb1, "dcf_per_share"), rel=1e-9)
     status = [r[2].value for r in wb1["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
@@ -659,7 +661,11 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert GT.EXIT_MULTIPLE[0] <= m["implied_exit_multiple"] <= GT.EXIT_MULTIPLE[1]
     assert m.get("methods_gap", 0) <= GT.METHODS_BLOCK
     assert _named(wb, "tax_rate_start") < _named(wb, "tax_rate")       # effective today, marginal in perpetuity
-    assert m["ronic"] >= m["wacc_terminal"] - 1e-9
+    assert _named(wb, "dcf_ronic") == pytest.approx(m["ronic"], rel=1e-6)     # the sheet shows what the gate judged
+    assert str(wb["Checks"]["A2"].value).startswith("Release gate (economics): READY")
+    assert str(wb["Cover"]["C7"].value)
+    assert _named(wb, "tax_rate") < 0.225 + 0.10 * (1 - 0.225) - 0.01   # profit share only on the Egyptian 36%
+    assert _named(wb, "nwc_pct") == pytest.approx((4534598797 + 10152672252 - 2792638925) / 26622797999, rel=1e-4)
     assert GT.TV_SHARE[0] <= m["tv_share"] <= GT.TV_SHARE[1]
     assert _named(wb, "lease_liabilities") == pytest.approx((443662340 + 182414674) / 1e6)
     assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)

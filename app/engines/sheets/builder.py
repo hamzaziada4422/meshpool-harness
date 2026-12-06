@@ -695,9 +695,8 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     line("nwc", "Investment in working capital ($m, negative)", f"=-({{revenue}}-{rb})*{N['nwc_pct']}",
          f"=-({{revenue}}-{{revenue@prev}})*{N['nwc_pct']}")
     line("fcf", "Unlevered free cash flow ($m)", "={ebitda}+{tax}+{capex}+{nwc}", None, "usd", total=True)
-    stub = f"-{N['stub']}" if N.get("stub") else ""          # years from the last year end to the valuation date
-    line("dp", "Discount period (years from the valuation date, mid-year convention)",
-         f"={{t}}-{N['mid_year']}/2{stub}", None, "num")
+    line("dp", "Discount period (years from the last year end, mid-year convention)",
+         f"={{t}}-{N['mid_year']}/2", None, "num")
     line("df", "Discount factor (x)", f"=1/(1+{P('wacc')})^{{dp}}", None, "0.0000;(0.0000)")
     line("pv", "PV of free cash flow ($m)", "={fcf}*{df}")
 
@@ -736,7 +735,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     bl = single("beta_l", "Relevered beta (x)", f"={bu}*(1+(1-{N['tax']})*{dw}/(1-{dw}))", "0.00;(0.00)")
     erp = single("erp", "Equity risk premium (%)", f"={N['erp']}", "pct")
     ke_expr = f"={rf}+{bl}*{erp}" + (f"+{N['size_premium']}" if N.get("size_premium") else "")
-    ke = single("ke", "Cost of equity (%)", ke_expr, "pct")
+    ke = single("ke", "Cost of equity (%)", ke_expr, "pct", name="ke")
     kd = single("kd", "Pre-tax cost of debt (%)", f"={N['kd']}", "pct")
     kdat = single("kd_at", "After-tax cost of debt (%)", f"={kd}*(1-{N['tax']})", "pct")
     single("wacc", "WACC (%)", f"=(1-{dw})*{ke}+{dw}*{kdat}", "pct", total=True, name="wacc")
@@ -752,9 +751,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     r += 1
     g = single("g", "Terminal growth rate (%)", f"={N['g']}", "pct")
     fcfn = single("fcf_n", "Final-year free cash flow ($m)", f"={L}{rows['fcf']}")
-    stub = f"-{N['stub']}" if N.get("stub") else ""
-    tn = single("t_n", "Final discount period (years from the valuation date, end of year)", f"={L}{rows['t']}{stub}",
-                "num")
+    tn = single("t_n", "Final discount period (years, end of year)", f"={L}{rows['t']}", "num")
     # the Gordon value continues the forecast's cash flow timing, so it is discounted with the final year's discount
     # period (N - 0.5 under the mid-year convention); an exit multiple is a price at year end and stays at N
     tng = single("t_n_gordon", "Gordon terminal value discount period (years, final-year convention)",
@@ -769,6 +766,14 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
         tv = single("tv", "Terminal value, value driver ($m): NOPAT next year x (1 - g / RONIC) / (WACC - g)",
                     f"=IF({TW}<={g},NA(),{nopn}*(1+{g})*(1-{g}/{ron})/({TW}-{g}))")
     else:
+        if N.get("show_ronic") and all(k in rows for k in ("ebit", "tax", "capex", "da", "nwc")):
+            # the terminal value continues the last year's own economics: what it reinvests out of NOPAT, and the
+            # return on new capital that growth implies (g / reinvestment rate). Below the WACC, growth destroys value.
+            nopn = single("nopat_n", "Final-year NOPAT ($m): EBIT less tax on EBIT", f"={L}{rows['ebit']}+{L}{rows['tax']}")
+            rr = single("reinv_t", "Final-year reinvestment rate (% of NOPAT): net capex plus working capital",
+                        f"=IF({nopn}<=0,NA(),(-{L}{rows['capex']}+{L}{rows['da']}-{L}{rows['nwc']})/{nopn})", "pct")
+            single("ronic", "Implied return on new capital in perpetuity (%): terminal growth / reinvestment rate",
+                   f'=IF(N({rr})<=0,"n/a",{g}/{rr})', "pct", name="ronic")
         tv = single("tv", "Terminal value, Gordon growth ($m; #N/A unless growth is below WACC)",
                     f"=IF({TW}<={g},NA(),{fcfn}*(1+{g})/({TW}-{g}))")
     pvtv = single("pv_tv", "PV of terminal value ($m)", f"={tv}/(1+{P('wacc')})^{tng}")
@@ -784,7 +789,8 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
         qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
         single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",
-               f'=IFERROR((-{qb_}-SQRT({qb_}^2-4*{qa_}*{qc_}))/(2*{qa_}),"NM")', "pct")
+               f'=IFERROR(IF(ABS({N["ronic_spread"]})<1E-9,{tvx}*{TW}/{nopn}-1,'
+               f'(-{qb_}-SQRT({qb_}^2-4*{qa_}*{qc_}))/(2*{qa_})),"NM")', "pct")
     else:
         single("impl_g", "Implied growth from exit-multiple value (%)",
                f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{TW}-{fcfn})/({tvx}+{fcfn}))', "pct")
@@ -802,10 +808,25 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             single(f"b_{key}", lab, f"={'-' if sign < 0 else ''}{N[key]}")
             claims += f"{'-' if sign < 0 else '+'}{N[key]}"
     eq = single("equity", "Equity value ($m)", f"=SUM(B{b0}:B{r - 1})", total=True, name="equity")
+    # valued at the last year end, where the debt and cash are; rolled to the valuation date at the cost of equity,
+    # less the dividends paid since (they left the company), so the claims and the cash flows share one date
+    roll, divx, eqv = "1", "0", eq
+    if N.get("stub"):
+        rl = single("roll", "Roll-forward to the valuation date (x): (1 + cost of equity) ^ years since the year end",
+                    f"=(1+{P('ke')})^{N['stub']}", "0.0000;(0.0000)", name="roll")
+        roll = _abs(ws, rl)
+        if N.get("div_stub"):
+            dv = single("div_stub", "Less: dividends paid since the year end ($m)", f"=-{N['div_stub']}")
+            divx = f"(-{_abs(ws, dv)})"
+            eqv = single("equity_vd", "Equity value at the valuation date ($m)", f"={eq}*{rl}+{dv}", total=True,
+                         name="equity_vd")
+        else:
+            eqv = single("equity_vd", "Equity value at the valuation date ($m)", f"={eq}*{rl}", total=True,
+                         name="equity_vd")
     sh = single("shares", "Diluted shares (m)", f"={N['shares']}", "num")
-    single("per_share", "Value per share ($)", f"=IF({sh}=0,0,{eq}/{sh})", "usd2", total=True, name="per_share")
+    single("per_share", "Value per share ($)", f"=IF({sh}=0,0,{eqv}/{sh})", "usd2", total=True, name="per_share")
     single("per_share_exit", "Value per share, exit multiple ($)",
-           f"=IF({sh}=0,0,({evx}-{N['debt']}+{N['cash']}{claims})/{sh})", "usd2", name="per_share_exit")
+           f"=IF({sh}=0,0,(({evx}-{N['debt']}+{N['cash']}{claims})*{roll}-{divx})/{sh})", "usd2", name="per_share_exit")
 
     r += 1
     section(ws, r, "Sensitivity: value per share ($), WACC (rows) x terminal growth (columns)", width)
@@ -832,8 +853,8 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                                   f"/(1+{w})^${L}${dpr}")
             else:
                 ev_x = pv_x(w) + f"+${L}${fr}*(1+{gg})/({w}{step}-{gg})/(1+{w})^${L}${dpr}"
-            _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,({ev_x}-{N["debt"]}+{N["cash"]}{other})'
-                               f'/{N["shares"]}))', "usd2")
+            _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})'
+                               f'*{roll}-{divx})/{N["shares"]}))', "usd2")
     centre = f"{gcols[2]}{gh + 3}"
     r = gh + 6
     out_extra = {}
@@ -853,9 +874,9 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             _f(ws, f"A{rr}", e, "pct").fill = SECTION_FILL
             for c in gcols:
                 w, m = f"$A{rr}", f"{c}${xh}"
-                ev_x = pv_x(w) + f"+${L}${er_}*{m}/(1+{w})^(${L}${tr_}{stub})"
-                _f(ws, f"{c}{rr}", f'=IF({N["shares"]}=0,0,({ev_x}-{N["debt"]}+{N["cash"]}{other})/{N["shares"]})',
-                   "usd2")
+                ev_x = pv_x(w) + f"+${L}${er_}*{m}/(1+{w})^${L}${tr_}"
+                _f(ws, f"{c}{rr}", f'=IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})*{roll}-{divx})'
+                                   f'/{N["shares"]})', "usd2")
         out_extra = {"grid_exit": f"{_q(ws.title)}!B{xh + 1}:F{xh + 5}",
                      "grid_exit_centre": f"{_q(ws.title)}!{gcols[2]}{xh + 3}"}
         if "Checks" in wb.sheetnames:

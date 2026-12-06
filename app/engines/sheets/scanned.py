@@ -337,8 +337,7 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
 
 # ---------- the workbook --------------------------------------------------------------------------------------------------
 INPUT_ASSUMPTIONS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "beta_unlevered": 0.9, "cost_of_debt": 0.06,
-                     "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005,
-                     "ronic_spread": 0.0}
+                     "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005}
 
 
 def _runs(idx: list) -> list:
@@ -988,6 +987,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                            ("exit_multiple", "Exit multiple, EV / EBITDA (x)", "x"), ("wacc_step", "WACC step in the grid", "pct"),
                            ("g_step", "Growth step in the grid", "pct"),
                            ("ronic_spread", "Return on new capital in perpetuity, less the terminal WACC", "pct")):
+        if name == "ronic_spread" and name not in A:
+            continue                                   # given only: the default terminal value follows the last year
         if name in (assumptions or {}):
             book.add(lab, A[name], fmt, name, "Given by the user")
         elif name in srcs:
@@ -999,7 +1000,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         elif name in ("wacc_step", "g_step"):
             book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
         elif name == "ronic_spread":
-            book.add(lab, A[name], fmt, name, "convention (Damodaran; McKinsey, Valuation)",
+            book.add(lab, A[name], fmt, name, "Given by the user",
                      "In stable growth excess returns fade to zero: new capital earns the terminal cost of capital, so "
                      "the terminal value reinvests g / RONIC of NOPAT and growth neither adds nor destroys value. Raise "
                      "it only for a lasting advantage, and say what it is.")
@@ -1012,8 +1013,17 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     book.add("Last financial year end", fye, "date", "fy_end", "Statements", "The balance sheet date: debt and cash "
              "are as at this date, and the cash generated since stays in the cash flows.")
     book.link("Years from the year end to the valuation date (stub)", "=MAX(0,MIN(1,(valuation_date-fy_end)/365.25))",
-              "num", "stub_years", "Computed", "Every discount period is this much shorter: the value is rolled forward "
-              "from the year end to the valuation date, up to one year.")
+              "num", "stub_years", "Computed", "The cash flows are valued at the year end, where the debt and cash are; "
+              "the equity is then rolled to the valuation date at the cost of equity, up to one year.")
+    if A["_stub"] > 0:
+        dvs = _dividends_since(fin, answers, A["_stub"])
+        A["_div_stub"] = dvs[0]
+        book.add("Dividends paid since the year end (millions)", round(dvs[0], 6), "usd", "dividends_since_fye",
+                 dvs[1], "Cash paid to shareholders after the balance sheet date left the company, so it comes off the "
+                 "rolled-forward equity.")
+        if dvs[2]:
+            questions.append({"key": "dividends_since_m", "ask": f"How much has the company paid in dividends since "
+                              f"{_valuation_dates(fin, market)[1]:%d %B %Y}, in millions of {cur}?", "used": dvs[2]})
     years = [last + i for i in range(1, forecast_years + 1)]
     gform = ("=EXP(LN(1+rev_growth)+growth_fade*(LN(1+terminal_growth)-LN(1+rev_growth))*({t}-1)"
              "/MAX(1,forecast_years-1))-1")
@@ -1023,7 +1033,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                       revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
                       capex=("capex_pct", "capex_pct_end"),
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
-                             "rf_terminal": "risk_free_terminal", "ronic_spread": "ronic_spread", "stub": "stub_years",
+                             "rf_terminal": "risk_free_terminal", "stub": "stub_years", "show_ronic": True,
+                             **({"div_stub": "dividends_since_fye"} if A["_stub"] > 0 else {}),
+                             **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),
                              "leases": "lease_liabilities",
                              **({"tax_start": "tax_rate_start"} if "tax_rate_start" in A else {})})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
@@ -1045,12 +1057,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
              "Historicals" if ta else "not read")
         r0 = dcf.max_row + 2
         B.section(dcf, r0, "Distress-weighted value (Damodaran): going concern x survival + distress sale x failure", 6)
+        eqn = "dcf_equity_vd" if "dcf_equity_vd" in wb.defined_names else "dcf_equity"   # at the valuation date
         rows = [("Distress sale value of the firm", "=cash+distress_sale_fraction*(total_assets_m-cash)", "usd",
                  "distress_firm_value"),
                 ("Equity left after lenders, lessors and minorities in a distress sale (never above the going concern)",
-                 "=MIN(dcf_equity,MAX(0,distress_firm_value-total_debt-nci_claims-lease_liabilities))", "usd",
+                 f"=MIN({eqn},MAX(0,distress_firm_value-total_debt-nci_claims-lease_liabilities))", "usd",
                  "distress_equity"),
-                ("Equity value, weighted for distress", "=dcf_equity*(1-distress_prob)+distress_equity*distress_prob",
+                ("Equity value, weighted for distress", f"={eqn}*(1-distress_prob)+distress_equity*distress_prob",
                  "usd", "dcf_equity_distress"),
                 ("Value per share, weighted for distress", "=dcf_equity_distress/diluted_shares", "usd2",
                  "dcf_per_share_distress")]
@@ -1137,6 +1150,18 @@ def _valuation_dates(fin, market: dict) -> tuple:
     return vd, fye
 
 
+def _dividends_since(fin, answers: dict, stub: float) -> tuple:
+    """(dividends paid since the year end, source, what the question says was used, or "" when answered)."""
+    if answers.get("dividends_since_m") is not None:
+        return float(answers["dividends_since_m"]), "Given by the user", ""
+    last = fin.years[-1]
+    d = fin.value("dividends", last)
+    if d is None:
+        return 0.0, "not read: zero until answered", "0 (no dividend line was read)"
+    v = abs(d) * fin.scale / 1e6 * min(1.0, stub)
+    return v, f"estimate: FY{last} dividends paid x {stub:.2f} years", f"{v:,.0f} m (last year's dividends, pro rata)"
+
+
 def stub_years(fin, market: dict) -> float:
     vd, fye = _valuation_dates(fin, market)
     return max(0.0, min(1.0, (vd - fye).days / 365.25))
@@ -1192,11 +1217,11 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     per_exit = None
     em = A.get("exit_multiple")
     if em and p.shares and p.wacc > p.gt:
-        w, dp = p.wacc, (lambda t: t - p.mid / 2 - p.stub)
+        w, dp = p.wacc, (lambda t: t - p.mid / 2)
         pv = sum(MC._fcf(p, p.g, p.m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
         ebitda_n = MC._rev(p, p.g, p.n) * (p.m + p.dm)
-        ev_x = pv + ebitda_n * em / (1 + w) ** (p.n - p.stub)
-        per_exit = (ev_x - p.debt + p.cash) / p.shares
+        ev_x = pv + ebitda_n * em / (1 + w) ** p.n
+        per_exit = MC.roll_equity(p, ev_x - p.debt + p.cash) / p.shares
     rounds = aset.checks.get("review") or []
     score = next((r.get("overall") for r in reversed(rounds) if r.get("status") == "ok"), None)
     import datetime as _dt
@@ -1222,9 +1247,16 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     for x in g["review"]:
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.REVIEW, "Release gate: " + x["message"]))
     from engines.sheets import builder as B
-    # a block fails the Checks tab's master check, so the file cannot say "All checks OK" while the gate says no
-    B.add_check(wb, f"Release gate: no economic block ({len(g['block'])} blocking, {len(g['review'])} to review; "
-                    "reasons on the Assumption research tab and the Cover)", f"={len(g['block'])}")
+    # the gate's verdict at the top of the Checks tab, beside "All checks" (which proves the arithmetic), and on the
+    # Cover: the file cannot read as ready while the gate says no (owner's choice: a banner, not a check row)
+    from openpyxl.styles import Font as _Font
+    if "Checks" in wb.sheetnames:
+        ck = wb["Checks"]
+        ck["A2"] = "Release gate (economics): " + ("NOT READY" if not g["passed"] else
+                                                  "READY, WITH POINTS TO CHECK" if g["review"] else "READY")
+        ck["A2"].font = _Font(name=B.FONT, bold=True, color="1E7B34" if g["passed"] and not g["review"] else
+                              ("B54708" if g["passed"] else "B42318"))
+        ck["B2"] = f"{len(g['block'])} blocking, {len(g['review'])} to review: see the Cover and the Assumption research tab"
     if "Cover" in wb.sheetnames:
         from openpyxl.styles import Alignment, Font
         c = wb["Cover"]

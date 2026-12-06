@@ -311,6 +311,18 @@ def country_risk_premium(ctx: Context):
 HOME_WORDS = ("local", "domestic", "home", "محلي")
 
 
+def _home_share(ctx: Context) -> float:
+    """The share of revenue earned in the home country, from the revenue split; 1 when no split is known."""
+    mix = ctx.company.revenue_mix or {}
+    tot = sum(v for v in mix.values() if v > 0)
+    if not tot:
+        return 1.0
+    cc = country_code(ctx.company.country)
+    names = {n.lower() for n in (ctx.company.country or "", COUNTRY_NAMES.get(cc, ""), cc) if n}
+    h = sum(v for k, v in mix.items() if k.strip().lower() in HOME_WORDS or k.strip().lower() in names)
+    return max(0.0, min(1.0, h / tot))
+
+
 def _weighted_crp(ctx: Context, home: Figure, mix: dict):
     """Damodaran's operation-weighted country risk premium: each country's premium weighted by the share of revenue
     earned there. A market the data cannot place keeps the home premium, flagged."""
@@ -486,12 +498,18 @@ def tax_rate(ctx: Context):
     if country_code(ctx.company.country) == "EG" and ctx.route.get("path") != "financial":
         share = ctx.fetch("employee_profit_share")
         if share:
-            ps = share[0].value
+            ps0 = share[0].value
+            home = _home_share(ctx)                # the law binds the Egyptian entities: their share of the business
+            ps = ps0 * home
             value = st.value + ps * (1 - st.value)
             ev = [st, share[0]] + eff
-            reason += (f" Egyptian companies also pay at least {_pc(ps)} of distributable profit to employees ({share[0].note}); "
+            reason += (f" Egyptian companies also pay at least {_pc(ps0)} of distributable profit to employees ({share[0].note}); "
                        f"Egyptian standards book it through equity, so it is taken here as a combined rate on operating "
-                       f"profit: {_pc(st.value)} + {_pc(ps)} x (1 - {_pc(st.value)}) = {_pc(value)}.")
+                       f"profit"
+                       + (f", on the {home:.0%} of revenue earned in Egypt (the law binds the Egyptian entities; the "
+                          f"split stands in for where profit is made)" if home < 1 else "")
+                       + f": {_pc(st.value)} + {_pc(ps)} x (1 - {_pc(st.value)}) = {_pc(value)}. It is capped at payroll, "
+                         "which the statements read do not give, so the cap is not applied.")
     a = _A("tax_rate", round(value, 6), "pct", "statutory" if not ps else "statutory_plus_profit_share", reason, ev)
     a._profit_share = ps
     a._statutory = value
@@ -552,17 +570,40 @@ def revenue_growth(ctx: Context):
         a.flag("no_growth_history", Severity.REVIEW, "No revenue growth history: give guidance or more years.")
         return a
     g0 = _median(hist)
+    infl = _implied_inflation(ctx)
+    note, extra = "", []
+    if infl and g0 < infl[0]:                       # the years are discounted at today's rate: growth carries today's prices
+        note = (f" The forecast years are discounted at today's local rate, which carries {_pc(infl[0])} inflation a "
+                f"year ({infl[1]}), so year 1 growth is lifted from {_pc(g0)} to that rate: revenue at least keeps pace "
+                "with prices (for an exporter, the currency's expected fall), and the premium fades with growth.")
+        extra = infl[2]
+        g0 = infl[0]
     path = _fade(g0, gt, n)
-    a = _A("revenue_growth", path, "pct", "history_fade_to_terminal",
-           f"Year 1 growth is the median of the last {len(hist)} reported year(s) ({_pc(g0)}); it then fades to terminal "
+    a = _A("revenue_growth", path, "pct", "history_fade_to_terminal" if not note else "inflation_floor_fade",
+           f"Year 1 growth is the median of the last {len(hist)} reported year(s); it then fades to terminal "
            f"growth ({_pc(gt)}) by year {n}, because growth reverts to the economy's rate (McKinsey) and the last year "
-           "must be a steady state.", hist + tg.evidence[:1], low=min(path), high=max(path))
+           "must be a steady state." + note, hist + tg.evidence[:1] + extra, low=min(path), high=max(path))
     ng = getattr(tg, "_nominal_gdp", gt)
     if g0 > 2 * max(ng, 0.01) and g0 - ng > 0.05:
         a.flag("growth_above_economy", Severity.REVIEW,
                f"Recent growth ({_pc(g0)}) is more than twice long-run nominal GDP growth ({_pc(ng)}); in a high "
                "inflation or devaluation year much of it is price, not volume. Check management guidance.")
     return a
+
+
+def _implied_inflation(ctx: Context):
+    """(inflation a year the local bond prices in, how, evidence) when the forecast is discounted at today's local rate
+    and the perpetuity at the long-run one: (1 + local rate less default spread) / (1 + US rate) x (1 + US inflation) - 1,
+    the Fisher relation the terminal rate uses, read the other way. None otherwise."""
+    rf, rt = _done(ctx, "risk_free"), _done(ctx, "terminal_risk_free")
+    if rf is None or rt is None or rf.method != "local_bond_less_default_spread" or rt.at(0) >= rf.at(0) - 1e-9:
+        return None
+    us, inf_u = ctx.fetch("risk_free_usd"), ctx.fetch("inflation", country="US")
+    if not (us and inf_u):
+        return None
+    v = (1 + rf.at(0)) / (1 + us[0].value) * (1 + inf_u[0].value) - 1
+    return (round(v, 6), f"(1 + {_pc(rf.at(0))}) / (1 + {_pc(us[0].value)} US) x (1 + {_pc(inf_u[0].value)} US inflation) - 1",
+            [us[0], inf_u[0]])
 
 
 @register("ebitda_margin")
@@ -643,11 +684,18 @@ def capex_pct_revenue(ctx: Context):
 def nwc_pct_revenue(ctx: Context):
     hist = _recent(ctx.history.get("nwc_pct_revenue") or [])
     if hist:
-        v = _median(hist)
-        return _A("nwc_pct_revenue", round(v, 6), "pct", "history_level_median",
-                  f"Trade working capital (receivables plus inventory less payables) as a share of revenue: the median "
-                  f"level of the last {len(hist)} year(s) ({_pc(v)}). The cash flow is this share of each year's "
-                  "change in revenue.", hist, low=min(h.value for h in hist), high=max(h.value for h in hist))
+        last = max(hist, key=lambda h: str(h.source.as_of))
+        v, med = last.value, _median(hist)
+        a = _A("nwc_pct_revenue", round(v, 6), "pct", "history_level_latest",
+               f"Trade working capital (receivables plus inventory less payables) as a share of revenue: the latest "
+               f"level ({_pc(v)}, {last.note}), the business as it stands"
+               + (f"; the median of the last {len(hist)} years is {_pc(med)}" if len(hist) > 1 else "")
+               + ". The cash flow is this share of each year's change in revenue, so in perpetuity growth ties it up.",
+               hist, low=min(h.value for h in hist), high=max(h.value for h in hist))
+        if len(hist) > 1 and abs(v - med) > 0.10:
+            a.flag("nwc_moved", Severity.REVIEW, f"Working capital moved from a median {_pc(med)} to {_pc(v)} of revenue; "
+                                                 "check which level is sustainable.")
+        return a
     ind = ctx.fetch("industry_reinvestment", industry=ctx.company.industry, field="nwc_sales")
     if not ind:
         return None
