@@ -39,7 +39,7 @@ def test_u_ob1_links_go_to_sign_up_and_pricing_and_never_to_chat_meshpool_ai():
     assert f'const MP_SIGNUP = "{SIGNUP}"' in APP_JS and f'MP_PRICING = "{PRICING}"' in APP_JS
     i = APP_JS.index('id="oCredit"')
     line = APP_JS[i:APP_JS.index("</p>", i)]
-    assert "${MP_SIGNUP}" in line and "${MP_PRICING}" in line and "Sign up at meshpool.ai" in line, line
+    assert "${MP_SIGNUP}" in line and "${MP_PRICING}" in line and "onb.sign_up_at_meshpoolai" in line, line
     assert OB.KEY_URL == SIGNUP
     for p in PKG.rglob("*"):
         if p.suffix in (".py", ".js", ".html", ".json", ".md") and p.is_file():

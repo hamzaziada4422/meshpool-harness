@@ -3832,8 +3832,8 @@ async function renderSection(sec) {
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
 const PROVIDERS = () => [["meshpool", "meshpool API key", "Recommended. " + (S.settings?.pricing_note || "Every model on one key, below provider list prices.")],
-  ["custom", "Another API key", "A key from OpenAI or another model service."],
-  ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
+  ["custom", T('onb.another_api_key'), T('onb.a_key_from_openai_or')],
+  ["chatgpt", T('onb.chatgpt_subscription'), T('onb.your_chatgpt_plus_pro_or')]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
 // Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
 // sign-ins are switched on (MESHPOOL_SIGNINS=1) or this setup already uses them (providers.signins_on).
@@ -3847,17 +3847,17 @@ function showOnboarding() {
   const o = document.createElement("div"); o.className = "onb"; o.id = "onb";
   o.innerHTML = `<div class="onb-card" id="onbKey"><div class="onb-body">
     <img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(1)}<h1>${onbProviders().length > 1 ? "Choose what meshpool runs on" : "Connect your meshpool account"}</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
-    <div class="scope prov" role="radiogroup" aria-label="What meshpool runs on"${onbProviders().length > 1 ? "" : " hidden"}>${onbProviders().map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
+    ${onbSteps(1)}<h1>${onbProviders().length > 1 ? T('onb.choose_what_meshpool_runs_on') : T('onb.connect_your_meshpool_account')}</h1><p>${T('onb.it_stays_on_this_computer')}</p>
+    <div class="scope prov" role="radiogroup" aria-label="${T('onb.what_meshpool_runs_on')}"${onbProviders().length > 1 ? "" : " hidden"}>${onbProviders().map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
     <div id="oKeyBox">
-      <p class="credit" id="oCredit">No key yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">Sign up at meshpool.ai</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
-      <label class="field" id="oBaseF" style="max-width:none" hidden><span>Provider address (base URL)</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
+      <p class="credit" id="oCredit">${T('onb.no_key_yet')}<a href="${MP_SIGNUP}" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">${T('onb.pricing')}</a></p>
+      <label class="field" id="oBaseF" style="max-width:none" hidden><span>${T('onb.provider_address_base_url')}</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
       <label class="field" id="oModelF" style="max-width:none" hidden><span>Model</span><input id="oModel" spellcheck="false" placeholder="gpt-4.1-mini"></label>
-      <label class="field" style="max-width:none"><span>API key</span><span class="keyrow"><input id="oKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="oShow" type="button">Show</button></span></label>
+      <label class="field" style="max-width:none"><span>${T('onb.api_key')}</span><span class="keyrow"><input id="oKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('onb.paste_your_key')}"><button class="btn" id="oShow" type="button">Show</button></span></label>
     </div>
-    <div id="oSubBox" hidden><p class="credit" id="oSubTxt"></p><button class="btn primary" id="oSign">Sign in</button></div>
+    <div id="oSubBox" hidden><p class="credit" id="oSubTxt"></p><button class="btn primary" id="oSign">${T('onb.sign_in')}</button></div>
     <div class="res" id="oRes"></div></div>
-    <div class="onb-go"><button class="bigbtn" id="oGo">Continue</button></div></div>
+    <div class="onb-go"><button class="bigbtn" id="oGo">${T('onb.continue')}</button></div></div>
     <div class="onb-card" id="onbPerm" hidden></div>`;
   document.body.appendChild(o);
   let prov = "meshpool";
@@ -3867,7 +3867,7 @@ function showOnboarding() {
     const h = sub(); const name = SIGNIN[prov]?.name || "";
     const what = " meshpool code, meshpool work, Pi, Hermes and Codex all run on it.";
     $("#oSign").hidden = !h || h.signed_in || h.available === false;
-    $("#oSubTxt").textContent = !h ? "Loading…" : h.available === false ? (h.unsupported ? `Signing in with ${name} needs Codex, which is not part of the meshpool app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
+    $("#oSubTxt").textContent = !h ? T('onb.loading') : h.available === false ? (h.unsupported ? `Signing in with ${name} needs Codex, which is not part of the meshpool app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
       : (h.signed_in ? `You are signed in to ${name} on this computer. Usage comes out of your plan.` : `Sign in with your ${name} account. Usage comes out of your plan, not an API key.`) + what;
     $("#oGo").disabled = !(h && h.signed_in);
   };
@@ -3894,34 +3894,34 @@ function showOnboarding() {
     const id = SIGNIN[prov].harness;
     try { const r = await post("/api/harness-login", {id}); signing = !!r.ok; res.className = "res " + (r.ok ? "" : "bad"); res.textContent = r.message; } catch (e) { res.className = "res bad"; res.textContent = e.message; return; }
     const t0 = Date.now();
-    const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = "Signed in."; return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
+    const tick = async () => { if (!$("#oSubBox") || SIGNIN[prov]?.harness !== id) return; await loadHarnesses(); drawSub(); if (sub()?.signed_in) { res.className = "res ok"; res.textContent = T('onb.signed_in'); return; } if (Date.now() - t0 < 600000) setTimeout(tick, 3000); };
     setTimeout(tick, 3000);
   };
   let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
   const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").hidden = true; permStep(o, {keyOk: prov === "meshpool", spend, noCredit}); };
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
-      if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = "Sign in first."; return; }
+      if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = T('onb.sign_in_first'); return; }
       $("#oGo").disabled = true;
       try { await post("/api/provider", {provider: prov}); store("harness_code", null); store("harness_cowork", null); await finish(); } catch (e) { res.className = "res bad"; res.textContent = e.message; $("#oGo").disabled = false; }
       return;
     }
     const key = $("#oKey").value.trim();
-    if (!key) { res.className = "res bad"; res.textContent = "Paste your API key first."; $("#oKey").focus(); return; }
+    if (!key) { res.className = "res bad"; res.textContent = T('onb.paste_your_api_key_first'); $("#oKey").focus(); return; }
     const values = {MESHPOOL_API_KEY: key, MESHPOOL_BASE_URL: ""};
     if (prov === "custom") {
       const base = $("#oBase").value.trim(), model = $("#oModel").value.trim();
-      if (!base || !model) { res.className = "res bad"; res.textContent = "Fill in the provider address and a model it serves."; (base ? $("#oModel") : $("#oBase")).focus(); return; }
+      if (!base || !model) { res.className = "res bad"; res.textContent = T('onb.fill_in_the_provider_address'); (base ? $("#oModel") : $("#oBase")).focus(); return; }
       values.MESHPOOL_BASE_URL = base; values.MH_MODEL = model;
     }
-    $("#oGo").disabled = true; res.className = "res"; res.textContent = "Checking your key…";
+    $("#oGo").disabled = true; res.className = "res"; res.textContent = T('onb.checking_your_key');
     try {
       const r = await post("/api/onboard", {provider: prov, key, base_url: values.MESHPOOL_BASE_URL, model: values.MH_MODEL || ""});   // one request: checks the key, and only a key that works is saved, with the provider
       if (!r.ok) {
         res.className = "res bad"; res.textContent = connMsg(r.detail);
         if (r.no_credit) res.className = "res warn";
         // U4: a key with no credit left: say where to add it
-        if (r.no_credit && prov === "meshpool") res.insertAdjacentHTML("beforeend", ` <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a>`);
+        if (r.no_credit && prov === "meshpool") res.insertAdjacentHTML("beforeend", ` <a id="oTopUp" href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('onb.add_credit_at_meshpoolai')}</a>`);
         $("#oGo").disabled = false; return; }
       spend = r.spend || null; noCredit = !!r.no_credit && prov === "meshpool";
       if (noCredit && !warned) {       // the key is saved and works: say the account is empty, and let Continue go on
@@ -3974,34 +3974,34 @@ async function contextPanel(box, opts = {}) {
   try { local = await api("/api/import-chats"); } catch (e) { local = {}; }
   const srcs = opts.noLocal ? [] : Object.entries(local).filter(([, v]) => v.found);     // onboarding has the tick box for these chats: one control
   const n = x => Number(x || 0).toLocaleString();
-  box.innerHTML = `<h3 class="onb-h">Bring your chats and memory</h3>
-    <p class="muted">It all stays on this computer.</p>
+  box.innerHTML = `<h3 class="onb-h">${T('onb.bring_your_chats_and_memory')}</h3>
+    <p class="muted">${T('onb.it_all_stays_on_this')}</p>
     <ol class="ctx-steps">
-      <li><b>Bring in chats from ChatGPT or Claude (export file)</b>
+      <li><b>${T('onb.bring_in_chats_from_chatgpt')}</b>
         <div class="ctx-acts">${links.map(l => `<button class="btn" data-ext="${esc(l.url)}">Get your ${esc(l.name)} export</button>`).join("")}</div>
-        <div class="dropzone" id="ctxDrop" tabindex="0" role="button">Then drop the export file here<input type="file" id="ctxZip" accept=".zip" hidden></div></li>
-      ${srcs.length ? `<li><b>On this computer</b>
+        <div class="dropzone" id="ctxDrop" tabindex="0" role="button">${T('onb.then_drop_the_export_file')}<input type="file" id="ctxZip" accept=".zip" hidden></div></li>
+      ${srcs.length ? `<li><b>${T('onb.on_this_computer')}</b>
         ${srcs.map(([k, v]) => `<span class="ctx-src"><span>${esc(v.name)} <small class="muted">${n(v.found)} session${v.found === 1 ? "" : "s"}</small></span><button class="btn" data-local="${esc(k)}" ${v.imported >= v.found ? "disabled" : ""}>${v.imported >= v.found ? "Imported" : "Import"}</button></span>`).join("")}</li>` : ""}
-      <li><b>What an assistant knows about you</b>
+      <li><b>${T('onb.what_an_assistant_knows_about')}</b>
         <div class="ctx-acts"><button class="btn" id="ctxCopy">1. Copy this prompt</button></div>
         <textarea id="ctxText" rows="3" placeholder="2. Paste its answer here"></textarea>
         <div class="ctx-acts end"><button class="btn primary" id="ctxGo">3. Add to memory</button></div></li>
-      <li><details><summary><b>A custom GPT's instructions</b></summary>
+      <li><details><summary><b>${T('onb.a_custom_gpts_instructions')}</b></summary>
         <input id="ctxName" placeholder="Name" spellcheck="false">
-        <textarea id="ctxIns" rows="4" placeholder="Paste the instructions"></textarea>
-        <div class="ctx-acts end"><button class="btn primary" id="ctxSkill">Save as a skill</button></div></details></li>
+        <textarea id="ctxIns" rows="4" placeholder="${T('onb.paste_the_instructions')}"></textarea>
+        <div class="ctx-acts end"><button class="btn primary" id="ctxSkill">${T('onb.save_as_a_skill')}</button></div></details></li>
     </ol><div class="res" id="ctxRes"></div>`;
   $$("[data-ext]", box).forEach(x => { x.onclick = () => openExternal(x.dataset.ext); });
   const res = (t, bad, ok) => { const r = $("#ctxRes", box); r.className = "res" + (bad ? " bad" : ok ? " ok" : ""); r.textContent = t; };
   const refresh = async () => { try { if (typeof loadThreads === "function") await loadThreads(); } catch (e) { /* the list refreshes later */ } };
-  $("#ctxCopy", box).onclick = async () => { try { await navigator.clipboard.writeText(prompt); res("Copied. Paste it into your assistant, then paste the answer here."); } catch (e) { $("#ctxText", box).value = prompt; res("Copy the text in the box, then replace it with the answer."); } };
+  $("#ctxCopy", box).onclick = async () => { try { await navigator.clipboard.writeText(prompt); res(T('onb.copied_paste_it_into_your')); } catch (e) { $("#ctxText", box).value = prompt; res(T('onb.copy_the_text_in_the')); } };
   $("#ctxGo", box).onclick = async () => {
-    const text = $("#ctxText", box).value.trim(); if (!text) return res("Paste the answer first.", true);
-    try { const r = await post("/api/import-context", {text}); res(`${r.memory} to review in Memory, ${r.instructions} instructions saved.` + (r.skipped?.length ? ` ${r.skipped.length} skipped.` : ""), false, true); if (r.memory) toast("Review what it found.", 9000, {label: "Open Memory", fn: () => { try { closeSettings(); } catch (e) { /* onboarding */ } goPage("memory"); }}); } catch (e) { res(e.message, true); }
+    const text = $("#ctxText", box).value.trim(); if (!text) return res(T('onb.paste_the_answer_first'), true);
+    try { const r = await post("/api/import-context", {text}); res(`${r.memory} to review in Memory, ${r.instructions} instructions saved.` + (r.skipped?.length ? ` ${r.skipped.length} skipped.` : ""), false, true); if (r.memory) toast(T('onb.review_what_it_found'), 9000, {label: T('onb.open_memory'), fn: () => { try { closeSettings(); } catch (e) { /* onboarding */ } goPage("memory"); }}); } catch (e) { res(e.message, true); }
   };
   const upload = async f => {
     if (!f) return;
-    if (!/\.zip$/i.test(f.name)) return res("Choose the export file you downloaded from ChatGPT or Claude, without opening it.", true);
+    if (!/\.zip$/i.test(f.name)) return res(T('onb.choose_the_export_file_you'), true);
     res(`Importing ${f.name}…`);
     try {
       const r = await api("/api/import-file?chats=1&context=1", {method: "POST", body: f, headers: {"Content-Type": "application/zip"}});
@@ -4026,7 +4026,7 @@ async function contextPanel(box, opts = {}) {
     } catch (e) { x.disabled = false; res(e.message, true); }
   });
   $("#ctxSkill", box).onclick = async () => {
-    const instructions = $("#ctxIns", box).value.trim(); if (!instructions) return res("Paste the instructions first.", true);
+    const instructions = $("#ctxIns", box).value.trim(); if (!instructions) return res(T('onb.paste_the_instructions_first'), true);
     try { const r = await post("/api/import-context", {name: $("#ctxName", box).value.trim(), instructions}); res(`Saved the skill ${r.skill}.`, false, true); } catch (e) { res(e.message, true); }
   };
 }
@@ -4035,7 +4035,7 @@ async function contextPanel(box, opts = {}) {
    Nothing in a plugin runs at install; its MCP servers stay off until the user turns each one on. */
 async function drawPlugins(b, close) {
   let d;
-  try { d = await api("/api/plugins"); } catch (e) { b.innerHTML = `${close}<h3>Plugin bundles</h3><div class="res bad">${esc(e.message)}</div>`; return; }
+  try { d = await api("/api/plugins"); } catch (e) { b.innerHTML = `${close}<h3>${T('onb.plugin_bundles')}</h3><div class="res bad">${esc(e.message)}</div>`; return; }
   const say = (text, bad) => { RES("plRes").className = "res " + (bad ? "bad" : "ok"); RES("plRes").textContent = text; };
   const act = async body => { try { const r = await post("/api/plugins", body); await loadSkills(); render(r); return r; } catch (e) { say(e.message, true); return null; } };
   const installed = r => { if (!r?.installed?.length) return; const p = r.installed; const sv = p.reduce((n, x) => n + x.servers.length, 0); say(`Installed ${p.map(x => x.name).join(", ")}: ${p.reduce((n, x) => n + x.skills.length, 0)} skills${sv ? `, ${sv} MCP server${sv === 1 ? "" : "s"} (off until you turn them on)` : ""}.` + p.flatMap(x => x.notes).map(n => " " + n).join("")); };
@@ -4044,17 +4044,17 @@ async function drawPlugins(b, close) {
   const plugin = p => `<li><label class="switch"><input type="checkbox" data-pi="${esc(p.name)}" ${p.enabled ? "checked" : ""} aria-label="Use ${esc(p.name)}"><span></span></label><span class="tg"><b>${esc(p.name)}</b>${p.version ? ` <span class="badge modified">${esc(p.version)}</span>` : ""}<small>${esc(p.description)}</small>${p.skills.length ? `<small>Skills: ${p.skills.map(s => "$" + esc(s)).join(", ")}</small>` : ""}${(p.server_status || []).map(server).join("")}<small>From ${esc(p.source)}</small></span><button class="iconbtn" data-pr="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">${ICON.x}</button></li>`;
   const render = v => {
     d = v;
-    b.innerHTML = `${close}<h3>Plugin bundles</h3><p class="lead">A plugin bundles skills, MCP servers and instructions for one kind of work, in the plugin format coding agents share. Nothing in a plugin runs when you install it, and its MCP servers stay off until you turn them on.</p>
-      <h3 style="font-size:16px;margin:16px 0 4px">Built in</h3><ul class="rows2">${d.catalog.map(group).join("")}</ul>
-      <h3 style="font-size:16px;margin:16px 0 4px">Installed</h3><ul class="rows2">${d.plugins.map(plugin).join("") || `<li class="pnote">No plugins installed yet.</li>`}</ul>
-      <div class="keyrow"><input id="plSrc" placeholder="Folder, .zip, git URL or marketplace.json" spellcheck="false"><button class="btn primary" id="plAdd">Install</button></div>
-      <div class="dropzone" id="plDrop" style="margin-top:8px" tabindex="0" role="button">Or drop a plugin .zip or a marketplace.json here<input type="file" id="plFile" accept=".zip,.json" hidden></div><div class="res" id="plRes"></div>`;
+    b.innerHTML = `${close}<h3>Plugin bundles</h3><p class="lead">${T('onb.a_plugin_bundles_skills_mcp')}</p>
+      <h3 style="font-size:16px;margin:16px 0 4px">${T('onb.built_in')}</h3><ul class="rows2">${d.catalog.map(group).join("")}</ul>
+      <h3 style="font-size:16px;margin:16px 0 4px">${T('onb.installed')}</h3><ul class="rows2">${d.plugins.map(plugin).join("") || `<li class="pnote">${T('onb.no_plugins_installed_yet')}</li>`}</ul>
+      <div class="keyrow"><input id="plSrc" placeholder="${T('onb.folder_zip_git_url_or')}" spellcheck="false"><button class="btn primary" id="plAdd">${T('onb.install')}</button></div>
+      <div class="dropzone" id="plDrop" style="margin-top:8px" tabindex="0" role="button">${T('onb.or_drop_a_plugin_zip')}<input type="file" id="plFile" accept=".zip,.json" hidden></div><div class="res" id="plRes"></div>`;
     $(".mclose", b)?.addEventListener("click", () => $(".scrim").remove());
     $$("[data-pb]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", name: x.dataset.pb, on: x.checked}); if (r?.note) say(r.note); });
     $$("[data-pi]", b).forEach(x => x.onchange = () => act({action: "enable", name: x.dataset.pi, on: x.checked}));
-    $$("[data-pr]", b).forEach(x => x.onclick = async () => { if (await ask({title: "Remove this plugin?", text: "Its skills, MCP servers and files are removed. Skills you had before stay.", ok: "Remove plugin", danger: true})) act({action: "remove", name: x.dataset.pr}); });
+    $$("[data-pr]", b).forEach(x => x.onclick = async () => { if (await ask({title: T('onb.remove_this_plugin'), text: T('onb.its_skills_mcp_servers_and'), ok: T('onb.remove_plugin'), danger: true})) act({action: "remove", name: x.dataset.pr}); });
     $$("[data-ps]", b).forEach(x => x.onchange = async () => {
-      if (x.checked && !await ask({title: "Turn on this server?", text: `It runs on this computer: ${x.dataset.cmd}`, ok: "Turn on"})) { x.checked = false; return; }
+      if (x.checked && !await ask({title: T('onb.turn_on_this_server'), text: `It runs on this computer: ${x.dataset.cmd}`, ok: T('onb.turn_on')})) { x.checked = false; return; }
       try { await post("/api/mcp", {name: x.dataset.ps, enabled: x.checked}); } catch (e) { say(e.message, true); x.checked = !x.checked; }
     });
     $("#plAdd").onclick = async () => { const src = $("#plSrc").value.trim(); if (!src) { $("#plSrc").focus(); return; } say("Installing..."); installed(await act({action: "install", source: src})); };
@@ -4075,15 +4075,15 @@ async function drawMcpLibrary(b) {
   const say = (text, bad) => { RES("mlRes").className = "res " + (bad ? "bad" : "ok"); RES("mlRes").textContent = text; };
   const secret = n => /KEY|TOKEN|SECRET|PASSWORD|URI|STRING/.test(n);
   const fields = e => e.settings.map(s => `<label class="field" style="margin-top:4px"><span>${esc(s.name)}</span><input data-ms="${esc(s.name)}" type="${secret(s.name) ? "password" : "text"}" placeholder="${esc(s.hint)}" autocomplete="off" spellcheck="false"></label>`).join("");
-  const button = e => e.transport === "connector" || e.transport === "oauth" ? (e.enabled ? "" : `<button class="btn" data-ma="${esc(e.id)}">Connect</button>`)
-    : !e.added ? `<button class="btn" data-ma="${esc(e.id)}">Add</button>` : e.enabled ? "" : `<button class="btn primary" data-mo="${esc(e.id)}">${e.settings.length ? "Save and turn on" : "Turn on"}</button>`;
-  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${dev && e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${dev ? `${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}` : e.settings.length ? "Needs a key or sign-in from you" : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
+  const button = e => e.transport === "connector" || e.transport === "oauth" ? (e.enabled ? "" : `<button class="btn" data-ma="${esc(e.id)}">${T('onb.connect')}</button>`)
+    : !e.added ? `<button class="btn" data-ma="${esc(e.id)}">Add</button>` : e.enabled ? "" : `<button class="btn primary" data-mo="${esc(e.id)}">${e.settings.length ? T('onb.save_and_turn_on') : "Turn on"}</button>`;
+  const row = e => `<li data-me="${esc(e.id)}"><span class="tg"><b>${esc(e.name)}</b> ${e.enabled ? `<span class="badge added">On</span>` : e.added ? `<span class="badge modified">Added, off</span>` : ""}<small>${esc(e.description)}</small>${dev && e.target ? `<code>${esc(e.target)}</code>` : ""}<small>${dev ? `${esc(e.license)} · <a href="${esc(e.docs)}" target="_blank" rel="noopener">Docs</a>${e.settings.length ? ` · Needs ${e.settings.map(s => esc(s.name)).join(", ")}` : ""}` : e.settings.length ? T('onb.needs_a_key_or_signin') : ""}</small>${e.added && !e.enabled && e.settings.length && e.transport !== "connector" ? fields(e) : ""}</span>${button(e)}</li>`;
   const dev = devOn();
   const order = ["finance", "files", "data", "research", "productivity", "design", "dev"];
   const cats = [...d.categories].filter(c => dev || c !== "dev").sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const draw = () => {
     const cat = S.mcpLibCat || "";
-    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">More tools</h3><p class="lead" style="font-size:13px">${dev ? "Well-known MCP servers, checked to exist. " : ""}Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
+    box.innerHTML = `<h3 style="font-size:16px;margin:16px 0 4px">${T('onb.more_tools')}</h3><p class="lead" style="font-size:13px">${dev ? "Well-known MCP servers, checked to exist. " : ""}Adding one puts it in the list above, switched off. Fill in its settings, then turn it on. Keys stay on this computer.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${["", ...cats].map(c => `<button class="btn${c === cat ? " primary" : ""}" data-mc="${c}">${c ? c[0].toUpperCase() + c.slice(1) : "All"}</button>`).join("")}</div>
       <ul class="rows2">${d.library.filter(e => (dev || e.category !== "dev") && (!cat || e.category === cat)).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category)).map(row).join("")}</ul><div class="res" id="mlRes"></div>`;
     $$("[data-mc]", box).forEach(x => x.onclick = () => { S.mcpLibCat = x.dataset.mc; draw(); });
@@ -4145,11 +4145,11 @@ async function importPanel(box, onDone) {
    its feature needs it (folders when an agent opens them, Screen Recording and Accessibility when computer use starts,
    Automation when an agent controls another app), and Settings, Permissions lists them (U-OB7). Importing from other
    apps is one optional link, not a step (U-OB9). opts.keyOk: a meshpool key was just accepted (U-OB3). */
-const SCOPE_LATER = "Add your own folders any time from the sidebar.";
+const SCOPE_LATER = T('onb.add_your_own_folders_any');
 // U4: after the key check, what the gateway said about the key: what it has spent and its limit, when it said
 const keyEmpty = sp => !!(sp && sp.budget != null && sp.spent != null && sp.spent >= sp.budget);
 function keySpendLine(sp) {
-  if (!sp || (sp.spent == null && sp.budget == null)) return "Key accepted.";
+  if (!sp || (sp.spent == null && sp.budget == null)) return T('onb.key_accepted');
   if (keyEmpty(sp)) return `Key accepted, but it has used all of its ${fmtCost(sp.budget)} limit. Calls will fail until you add credit.`;
   const spent = sp.spent != null ? `It has spent ${fmtCost(sp.spent)} so far` : "";
   return `Key accepted. ${spent}${sp.budget != null ? `${spent ? ", of" : "Its limit is"} ${fmtCost(sp.budget)}${spent ? " allowed" : ""}` : ""}.`;
@@ -4166,23 +4166,23 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(2)}<h1>Choose where meshpool can work</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
-    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">Your key works, but your account has no credit left. <a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? "Add credit at meshpool.ai" : "Add credit or manage your account at meshpool.ai"}</a></p>` : ""}
-    <div class="scope rows" role="radiogroup" aria-label="Where meshpool can work">
-      ${opt("later", "Start without a folder", "Each chat keeps its files in a folder of its own. You can open them from Progress, at the top of the chat.")}
-      ${opt("pick", "Folders I choose", "Add one or more folders now.")}
-      ${opt("home", "My whole home folder", "Documents, Desktop, Downloads and everything else in your user folder.", `<small class="risk">Agents can read and change all of it.</small>`)}
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
+    ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
+    <div class="scope rows" role="radiogroup" aria-label=T('onb.where_meshpool_can_work')>
+      ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
+      ${opt("pick", T('onb.folders_i_choose'), T('onb.add_one_or_more_folders'))}
+      ${opt("home", T('onb.my_whole_home_folder'), T('onb.documents_desktop_downloads_and_everything'), `<small class="risk">${T('onb.agents_can_read_and_change')}</small>`)}
     </div><div class="res" id="oScope"></div>
-    <div id="oPermH" hidden><h3 class="onb-h">What meshpool can do</h3>
+    <div id="oPermH" hidden><h3 class="onb-h">${T('onb.what_meshpool_can_do')}</h3>
     <ul class="rows2" id="oPerms"></ul></div>
-    ${mac ? `<p class="credit" id="oPermLater">Your Mac asks for each permission the first time a feature needs it, such as screen access for computer use. You can see them all in Settings, Permissions.</p>` : ""}</div>
-    <div class="onb-go"><button class="bigbtn" id="oDone">Start using meshpool</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">Back</button>` : ""}<button class="linkbtn" id="oImp">Import (optional)</button></div>`;
+    ${mac ? `<p class="credit" id="oPermLater">${T('onb.your_mac_asks_for_each')}</p>` : ""}</div>
+    <div class="onb-go"><button class="bigbtn" id="oDone">${T('onb.start_using_meshpool')}</button><span class="sp"></span>${$("#onbKey", o) ? `<button class="linkbtn" id="oBack">Back</button>` : ""}<button class="linkbtn" id="oImp">${T('onb.import_optional')}</button></div>`;
   const draw = async () => {           // Windows and Linux: what is set up, to read; nothing is asked for here
     if (mac) return;
     try {
       const r = await post("/api/permissions", {});
       const rows = r.rows.filter(x => x.id !== "automation");
-      $("#oPerms", card).innerHTML = rows.map(x => `<li><span class="tg"><b>${esc(x.name)}</b><small>${esc(x.why)}</small></span>${x.ok ? `<span class="badge added">Allowed</span>` : `<span class="badge">Not found</span>`}</li>`).join("") || (r.note ? `<li class="pnote">${esc(r.note)}</li>` : "");
+      $("#oPerms", card).innerHTML = rows.map(x => `<li><span class="tg"><b>${esc(x.name)}</b><small>${esc(x.why)}</small></span>${x.ok ? `<span class="badge added">${T('onb.allowed')}</span>` : `<span class="badge">${T('onb.not_found')}</span>`}</li>`).join("") || (r.note ? `<li class="pnote">${esc(r.note)}</li>` : "");
       $("#oPermH", card).hidden = !rows.length && !r.note;
     } catch (e) { /* the step still works without the list */ }
   };
@@ -4195,7 +4195,7 @@ function permStep(host, opts = {}) {
         if (p) { newThread(); }
         const m = mine();
         mark(m.length ? "pick" : was);      // a closed picker leaves the earlier choice selected
-        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? `Added ${m.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : m[0].name}. Add more any time with Add a folder in the sidebar.` : "No folder added yet.";
+        res.className = m.length ? "res ok" : "res"; res.textContent = m.length ? `Added ${m.map(q => q.name).join(", ")}. New chats work in ${p ? p.name : m[0].name}. Add more any time with Add a folder in the sidebar.` : T('onb.no_folder_added_yet');
       }
       else if (x.dataset.scope === "home") {
         const r = await post("/api/projects", {action: "home"}); S.projects = r.projects; renderSide(); newThread(r.picked); mark("home"); res.className = "res ok"; res.textContent = "meshpool can work anywhere in your home folder. It asks before deleting files, using the internet or installing anything.";
@@ -4225,7 +4225,7 @@ function setupStep(o, prev) {
   prev?.remove();
   const card = document.createElement("div"); card.className = "onb-card"; card.id = "onbSetup"; o.appendChild(card);
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    <h1>Import (optional)</h1><p>Nothing from other apps is copied unless you tick it.</p>
+    <h1>Import (optional)</h1><p>${T('onb.nothing_from_other_apps_is')}</p>
     <div id="oImport"></div>
     <div id="oContext"></div>
     <label class="switchrow" id="oLocalRow" hidden><input type="checkbox" id="oLocal"> <span id="oLocalTxt"></span></label></div>
@@ -4240,7 +4240,7 @@ function setupStep(o, prev) {
     const box = $("#oImport", card);
     const srcs = Object.entries(found).filter(([, v]) => v.default).map(([k]) => k);
     if (srcs.length && $("#oLocal", card)?.checked && !$("#oLocalRow", card).hidden) { try { const r = await post("/api/import-chats", {sources: srcs}); if (r.imported) toast(`${r.imported.toLocaleString()} chat${r.imported === 1 ? "" : "s"} imported.`, 9000, {label: "Open", fn: () => openThread(r.ids[0])}); await loadThreads(); } catch (e) { /* the page can import later */ } }
-    if (box?._import && !box.dataset.done && $$("[data-key]", box).some(x => x.checked)) { $("#oFinish", card).disabled = true; $("#oFinish", card).textContent = "Importing…"; await box._import(); }
+    if (box?._import && !box.dataset.done && $$("[data-key]", box).some(x => x.checked)) { $("#oFinish", card).disabled = true; $("#oFinish", card).textContent = T('onb.importing'); await box._import(); }
     endOnboarding(o);
   };
 }

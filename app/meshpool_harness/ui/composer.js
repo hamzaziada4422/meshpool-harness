@@ -10,7 +10,7 @@ const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, 
 
 /* ---------- a searchable list in a popover: project, environment and repository selectors ---------- */
 // groups: [{label, items: [{id, label, desc, icon, check, note, fn}]}], footer: same item shape. Arrow keys, Enter, Esc.
-function listPop({anchor, groups, footer = [], placeholder = "Search", search = true, width = 300, tools = "", empty = "Nothing matches.", note = ""}) {
+function listPop({anchor, groups, footer = [], placeholder = T('composer.search'), search = true, width = 300, tools = "", empty = T('composer.nothing_matches'), note = ""}) {
   closeCtx();
   const p = openPop(anchor, `<div class="lp">${search ? `<div class="lp-s">${ICON.search}<input class="lp-q" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" autocomplete="off" spellcheck="false">${tools}</div>` : ""}<div class="lp-l" role="listbox"></div>${note ? `<div class="lp-n">${note}</div>` : ""}<div class="lp-f"></div></div>`, {width});
   p.classList.add("listpop");
@@ -57,16 +57,16 @@ function plusMenu(anchor) {
   const skills = (S.skills || []).filter(s => s.enabled).slice(0, 14).map(s => ({label: "$" + s.name, desc: clip(s.description || "", 60), fn: () => { const inp = $("#input"); inp.value = `$${s.name} ` + inp.value; inp.focus(); inp.dispatchEvent(new Event("input")); }}));
   const conns = (S.connCache || []).filter(x => x.connected && x.enabled).map(x => ({label: x.name, checked: true, fn: () => goPage("plugins")}));
   ctxMenu({type: "click", currentTarget: anchor}, [
-    {label: "Upload or add files", icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
-    {label: "Plan first", icon: ICON.list, checked: !!c.plan, desc: "Write a plan and wait for your OK", fn: () => setPlan(!cfg().plan)},
-    {label: "Memory", icon: ICON.brain, checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? "Memory is on for new chats" : "Memory is off for new chats"); } catch (e) { toast(e.message); } }},
+    {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
+    {label: T('composer.plan_first'), icon: ICON.list, checked: !!c.plan, desc: T('composer.write_a_plan_and_wait'), fn: () => setPlan(!cfg().plan)},
+    {label: "Memory", icon: ICON.brain, checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? T('composer.memory_is_on_for_new') : T('composer.memory_is_off_for_new')); } catch (e) { toast(e.message); } }},
     {label: "Style", icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
     {label: "No internet for this chat", icon: ICON.lock, checked: noNetNow() ? true : undefined, desc: "No web search, web pages or online apps", fn: toggleNoNet},
     {sep: true},
-    {label: "Skills", icon: ICON.skill, sub: skills.length ? skills : [{label: "No skills yet", fn: () => openSettings("skills")}]},
-    {label: "Plugins", icon: ICON.plug, sub: [...conns, ...(conns.length ? [{sep: true}] : []), {label: "Manage plugins", icon: ICON.gear, fn: () => goPage("plugins")}]},
+    {label: "Skills", icon: ICON.skill, sub: skills.length ? skills : [{label: T('composer.no_skills_yet'), fn: () => openSettings("skills")}]},
+    {label: "Plugins", icon: ICON.plug, sub: [...conns, ...(conns.length ? [{sep: true}] : []), {label: T('composer.manage_plugins'), icon: ICON.gear, fn: () => goPage("plugins")}]},
     ...(typeof wtMenuItem === "function" ? wtMenuItem() : []),
-    ...(!S.cur && S.view !== "project" ? [{sep: true}, {label: S.draft.project ? "Change folder" : "Work in a folder", icon: ICON.folder, desc: S.draft.project ? projName(S.draft.project) : "", fn: chooseDraftFolder}, ...(S.draft.project ? [{label: "Don’t use a folder", icon: ICON.x, fn: () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); }}] : [])] : []),
+    ...(!S.cur && S.view !== "project" ? [{sep: true}, {label: S.draft.project ? T('composer.change_folder') : T('composer.work_in_a_folder'), icon: ICON.folder, desc: S.draft.project ? projName(S.draft.project) : "", fn: chooseDraftFolder}, ...(S.draft.project ? [{label: T('composer.dont_use_a_folder'), icon: ICON.x, fn: () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); }}] : [])] : []),
   ], {cls: "plusmenu", up: true});
 }
 
@@ -82,10 +82,10 @@ async function setStyle(id) {
 function styleMenuItems() {
   const cur = styleId();
   return [...(S.styles?.styles || [{id: "normal", name: "Normal"}]).map(x => ({label: x.name, desc: x.desc || clip(x.instruction || "", 60), checked: x.id === cur ? true : undefined, fn: () => setStyle(x.id)})),
-    {sep: true}, {label: "Manage styles", icon: ICON.gear, fn: () => openSettings("styles")}];
+    {sep: true}, {label: T('composer.manage_styles'), icon: ICON.gear, fn: () => openSettings("styles")}];
 }
 function styleMenu(anchor) {
-  ctxMenu({type: "click", currentTarget: anchor}, [{head: S.cur ? "Style · this chat" : "Style · new chats"}, ...styleMenuItems()], {cls: "stylemenu", up: true});
+  ctxMenu({type: "click", currentTarget: anchor}, [{head: S.cur ? T('composer.style_this_chat') : T('composer.style_new_chats')}, ...styleMenuItems()], {cls: "stylemenu", up: true});
 }
 
 /* ---------- harness: Auto (recommended) or one of the available agents ---------- */
@@ -100,7 +100,7 @@ function pickHarness(id) {
 function harnessMenuItems() {
   const c = cfg().harness, auto = !S.cur ? c === "meshpool-auto" : !!S.cur.auto;
   return [{label: "Auto (recommended)", desc: "meshpool picks the agent that suits each request", checked: auto ? true : undefined, fn: () => pickHarness("meshpool-auto")},
-    ...harnessChoices().map(h => ({label: h.name, desc: h.ready === false ? "Needs setup" : (h.tagline || h.description || ""), checked: !auto && h.id === c ? true : undefined, fn: () => {
+    ...harnessChoices().map(h => ({label: h.name, desc: h.ready === false ? T('composer.needs_setup') : (h.tagline || h.description || ""), checked: !auto && h.id === c ? true : undefined, fn: () => {
       if (h.ready === false) return openSettings(h.login ? "harnesses" : "general");
       pickHarness(h.id); }}))];
 }
@@ -109,7 +109,7 @@ function harnessMenuItems() {
 function permMenu(anchor) {
   const c = cfg();
   ctxMenu({type: "click", currentTarget: anchor}, [
-    {head: "How much meshpool does without asking"},
+    {head: T('composer.how_much_meshpool_does_without')},
     ...Object.entries(MODES).map(([k, [lb, d]]) => ({label: lb, desc: d, checked: k === c.mode ? true : undefined, fn: () => setMode(k)})),
   ], {cls: "permmenu", up: true});
 }
@@ -144,17 +144,17 @@ async function pickAuto() {
 }
 function modelMenu(anchor) {
   const c = cfg(), M = S.models || {models: [], groups: []}, auto = modelIsAuto(c);
-  const rows = modelsForMenu().map((m, i) => ({label: modelName(m.id) + (provOf(m.id) === "chatgpt" ? " · ChatGPT" : ""), desc: provOf(m.id) === "chatgpt" ? "Through your ChatGPT sign-in" : (m.caps || []).join(", ") || (m.id === M.default ? "Your default model" : ""), checked: !auto && m.id === c.model ? true : undefined, key: String(i + 1), fn: () => pickModel(m.id)}));
-  // The agent and the effort are for the few who want them: both under one "Advanced" entry. Chat mode calls the agent
-  // choice "Other agents" (no "Harness").
+  const rows = modelsForMenu().map((m, i) => ({label: modelName(m.id) + (provOf(m.id) === "chatgpt" ? " · ChatGPT" : ""), desc: provOf(m.id) === "chatgpt" ? T('composer.through_your_chatgpt_signin') : (m.caps || []).join(", ") || (m.id === M.default ? T('composer.your_default_model') : ""), checked: !auto && m.id === c.model ? true : undefined, key: String(i + 1), fn: () => pickModel(m.id)}));
+  // The agent and the effort are for the few who want them: both under one T('composer.advanced') entry. Chat mode calls the agent
+  // choice T('composer.other_agents') (no "Harness").
   const chatUi = S.cur ? chatMode() : S.mode !== "code";
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
-    {head: S.cur ? "Model · this chat" : "Model · new chats"},
+    {head: S.cur ? T('composer.model_this_chat') : T('composer.model_new_chats')},
     ...(M.default ? [{label: "Auto (recommended)", desc: "Your default model, with the agent that suits each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
-    {head: "Choose a model"},
-    ...(rows.length ? rows : [{label: "No models yet", desc: "Add a key in Settings to see models", fn: () => openSettings("general")}]),
-    {label: "All models", more: true, fn: () => modelPop(anchor)},
+    {head: T('composer.choose_a_model')},
+    ...(rows.length ? rows : [{label: T('composer.no_models_yet'), desc: T('composer.add_a_key_in_settings'), fn: () => openSettings("general")}]),
+    {label: T('composer.all_models'), more: true, fn: () => modelPop(anchor)},
     {sep: true},
     {label: "Advanced", sub: [{label: "Effort", note: EFFORT_NAME[c.effort || ""] || "Auto", sub: effortMenuItems(c)}, agent]},
   ], {cls: "modelmenu", up: true});
@@ -179,7 +179,7 @@ async function loadToday() {
 }
 
 /* ---------- the row under the composer ---------- */
-// The home title names the context: the project the next chat goes into, else "New chat". No greeting.
+// The home title names the context: the project the next chat goes into, else T('composer.new_chat'). No greeting.
 const heroTitle = () => (S.pj || []).find(p => p.id === S.draft?.pid)?.name || "New chat";
 function renderSel() {
   const c = cfg(), code = S.mode === "code", home = !S.cur && S.view === "chat";
@@ -193,14 +193,14 @@ function renderSel() {
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
   let left = "";
-  if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="The project the next chat goes into" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
-  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="The folder it works in" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "Choose a folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="The repository it works on" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
-  else left = `<span class="disc">Answers can be wrong. Check what matters.</span>`;
+  if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="${T('composer.the_project_the_next_chat')}" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
+  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="${T('composer.the_folder_it_works_in')}" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : T('composer.choose_a_folder')}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="${T('composer.the_repository_it_works_on')}" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
+  else left = `<span class="disc">${T('composer.answers_can_be_wrong_check')}</span>`;
   const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;
-    setHTML(rn, risk ? `${ICON.warn}<span>${esc(HOME_FULL_WARN)}</span><button class="linkbtn" id="riskAsk">Ask me first instead</button>` : "", true);
+    setHTML(rn, risk ? `${ICON.warn}<span>${esc(HOME_FULL_WARN)}</span><button class="linkbtn" id="riskAsk">${T('composer.ask_me_first_instead')}</button>` : "", true);
     const ra = $("#riskAsk"); if (ra) ra.onclick = () => setMode("ask");
   }
   if (setHTML($("#selrow"), html, true)) {
@@ -213,13 +213,13 @@ function renderBar() {
   const c = cfg();
   $("#app").classList.toggle("planning", !!c.plan);
   const barHTML = `
-    <button class="pill icon" id="attBtn" aria-haspopup="menu" data-tip="Add files, turn on Plan first, and more" data-kbd="${MOD}U" data-tip-pos="above" aria-label="Add files, turn on Plan first, and more">${ICON.plus}</button>
-    ${c.plan ? `<button class="pill planchip" id="planChip" data-tip="Plan first is on. Click to turn it off." aria-label="Plan first is on">${ICON.list}<span>Plan first</span></button>` : ""}
+    <button class="pill icon" id="attBtn" aria-haspopup="menu" data-tip="${T('composer.add_files_turn_on_plan')}" data-kbd="${MOD}U" data-tip-pos="above" aria-label="${T('composer.add_files_turn_on_plan')}">${ICON.plus}</button>
+    ${c.plan ? `<button class="pill planchip" id="planChip" data-tip="${T('composer.plan_first_is_on_click')}" aria-label="${T('composer.plan_first_is_on')}">${ICON.list}<span>${T('composer.plan_first')}</span></button>` : ""}
     ${styleId() !== "normal" ? `<button class="pill stylechip" id="styleChip" aria-haspopup="menu" data-tip="Writing style: ${esc(styleOf(styleId()).name)}. Click to change." data-tip-pos="above" aria-label="Writing style: ${esc(styleOf(styleId()).name)}">${ICON.pencil}<span class="lbl">${esc(clip(styleOf(styleId()).name, 24))}</span></button>` : ""}
     ${window.cbar010 ? cbar010() : ""}
     <span class="sp"></span>
-    ${c.busy ? `<button class="send stop ${S.stopping ? "stopping" : ""}" id="stopBtn" data-tip="Stop" data-kbd="Esc" aria-label="Stop">${S.stopping ? `<span class="spbody"></span>` : ICON.stop}</button><button class="intr" id="intrBtn" data-tip="Stop what it is doing and send this instead" data-kbd="${MOD}Enter" ${S.stopping || !$("#input")?.value.trim() ? "disabled" : ""}>Send now</button>` : ""}
-    <button class="send ${c.busy ? "add" : ""}" id="sendBtn" data-tip="${c.busy ? "Add to the task" : "Send"}" data-kbd="Enter" aria-label="${c.busy ? "Add to the task" : "Send"}">${ICON.send}</button>`;
+    ${c.busy ? `<button class="send stop ${S.stopping ? "stopping" : ""}" id="stopBtn" data-tip="Stop" data-kbd="Esc" aria-label="Stop">${S.stopping ? `<span class="spbody"></span>` : ICON.stop}</button><button class="intr" id="intrBtn" data-tip="${T('composer.stop_what_it_is_doing')}" data-kbd="${MOD}Enter" ${S.stopping || !$("#input")?.value.trim() ? "disabled" : ""}>${T('composer.send_now')}</button>` : ""}
+    <button class="send ${c.busy ? "add" : ""}" id="sendBtn" data-tip="${c.busy ? T('composer.add_to_the_task') : "Send"}" data-kbd="Enter" aria-label="${c.busy ? T('composer.add_to_the_task') : "Send"}">${ICON.send}</button>`;
   if (setHTML($("#cbar"), barHTML, true)) {       // rebuilt only when something in it changed; focus and hover survive a run
     $("#attBtn").onclick = e => plusMenu(e.currentTarget);
     const on = (id, fn) => { const b = $("#" + id); if (b) b.onclick = fn; };    // onclick: a kept button is bound once
@@ -228,18 +228,18 @@ function renderBar() {
     on("styleChip", e => styleMenu(e.currentTarget));
     on("sendBtn", () => sendNow(false));
     on("stopBtn", stopNow);
-    on("intrBtn", () => { if ($("#input").value.trim() || S.attachments.length) sendNow(true); else { $("#input").focus(); toast("Type what to do instead, then press Send now."); } });
+    on("intrBtn", () => { if ($("#input").value.trim() || S.attachments.length) sendNow(true); else { $("#input").focus(); toast(T('composer.type_what_to_do_instead')); } });
   }
   renderSel();
   const goal = S.cur?.view?.goal;
   const touch = matchMedia("(pointer: coarse)").matches;
   const spent = spendLine(), keys = c.busy && !touch ? `Enter adds to the task${store("escstop") === "off" ? "" : " · Esc stops"}` : "";
-  const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">Goal: <b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">Clear</button></span>${keys || spent ? " · " : ""}` : "")
+  const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">${T('composer.goal')}<b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">${T('composer.clear')}</button></span>${keys || spent ? " · " : ""}` : "")
     + keys + (keys && spent ? " · " : "") + spent;
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }
   const inp = $("#input"), pj = S.view === "project" ? S.pj.find(p => p.id === S.pjId) : null;
   const code = S.mode === "code" && !S.cur;
-  const ph = c.busy ? "Reply" : S.cur ? "Reply" : pj ? `Start a chat in ${pj.name}` : code ? "Describe a task or ask a question" : "What would you like to do?";
+  const ph = c.busy ? "Reply" : S.cur ? "Reply" : pj ? `Start a chat in ${pj.name}` : code ? T('composer.describe_a_task_or_ask') : T('composer.what_would_you_like_to');
   if (inp.placeholder !== ph && !inp.disabled) inp.placeholder = ph;
 }
 
@@ -247,35 +247,35 @@ function renderBar() {
 function projectSelector(anchor) {
   const draw = () => {
     const pins = S.pj.filter(p => p.pinned), rest = S.pj.filter(p => !p.pinned).slice(0, 30);
-    // the page's heading names the project too: "No project" left "Q4work" over a chat with no project (first-hour run)
+    // the page's heading names the project too: T('composer.no_project') left "Q4work" over a chat with no project (first-hour run)
     const it = p => ({label: p.name, icon: ICON.stack, check: p.id === S.draft.pid, fn: () => { S.draft.pid = p.id; renderBar(); renderTop(); renderHero(); }});
     return [...(S.draft.pid ? [{label: "", items: [{label: "No project", icon: ICON.x, fn: () => { S.draft.pid = ""; renderBar(); renderTop(); renderHero(); }}]}] : []), ...(pins.length ? [{label: "Pinned", items: pins.map(it)}] : []), ...(rest.length ? [{label: pins.length ? "Recent" : "Projects", items: rest.map(it)}] : [])];
   };
-  listPop({anchor, groups: draw, placeholder: "Search projects", width: 300, empty: "No projects yet.",
-    tools: `<button class="iconbtn" id="lpPjAll" data-tip="All projects" aria-label="All projects">${ICON.grid}</button>`,
-    footer: [{label: "New project", icon: ICON.plus, always: true, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) { S.draft.pid = pid; renderBar(); } }}]});
+  listPop({anchor, groups: draw, placeholder: T('composer.search_projects'), width: 300, empty: T('composer.no_projects_yet'),
+    tools: `<button class="iconbtn" id="lpPjAll" data-tip="${T('composer.all_projects')}" aria-label="${T('composer.all_projects')}">${ICON.grid}</button>`,
+    footer: [{label: T('composer.new_project'), icon: ICON.plus, always: true, fn: async () => { const pid = await newProjectFlow({stay: true}); if (pid) { S.draft.pid = pid; renderBar(); } }}]});
   $("#lpPjAll")?.addEventListener("click", () => { closePop(); goPage("projects"); });
 }
 function envSelector(anchor) {
   const local = S.projects.filter(p => !p.managed && p.exists !== false), gh = S.projects.filter(p => p.managed);
   const use = p => () => { S.draft.project = p.path; renderBar(); renderTop(); renderHero(); };
-  listPop({anchor, placeholder: "Search folders", width: 320,
+  listPop({anchor, placeholder: T('composer.search_folders'), width: 320,
     groups: () => [
-      {label: "Local folder", items: [{label: "Choose a folder…", icon: ICON.folderopen, desc: "A folder on this computer", fn: chooseDraftFolder}, ...local.slice(0, 8).map(p => ({label: p.name, icon: ICON.monitor, desc: shortPath(p.path), check: p.path === S.draft.project, fn: use(p)}))]},
-      {label: "GitHub workspace", items: [{label: "Work on a GitHub repository…", icon: ICON.pr, desc: "meshpool keeps its own copy", fn: () => openGithubPicker({title: "Work on a GitHub repository", cta: "Use repository", onReady: r => { S.draft.project = r.path; renderBar(); renderTop(); renderHero(); toast(`${r.name} on ${r.branch} is ready`); }})}, ...gh.map(p => ({label: p.name, icon: ICON.cloud, check: p.path === S.draft.project, fn: use(p)}))]},
+      {label: T('composer.local_folder'), items: [{label: T('composer.choose_a_folder_2'), icon: ICON.folderopen, desc: T('composer.a_folder_on_this_computer'), fn: chooseDraftFolder}, ...local.slice(0, 8).map(p => ({label: p.name, icon: ICON.monitor, desc: shortPath(p.path), check: p.path === S.draft.project, fn: use(p)}))]},
+      {label: T('composer.github_workspace'), items: [{label: T('composer.work_on_a_github_repository'), icon: ICON.pr, desc: "meshpool keeps its own copy", fn: () => openGithubPicker({title: T('composer.work_on_a_github_repository_2'), cta: T('composer.use_repository'), onReady: r => { S.draft.project = r.path; renderBar(); renderTop(); renderHero(); toast(`${r.name} on ${r.branch} is ready`); }})}, ...gh.map(p => ({label: p.name, icon: ICON.cloud, check: p.path === S.draft.project, fn: use(p)}))]},
     ],
-    footer: [{label: "Manage folders", icon: ICON.gear, always: true, fn: () => openSettings("permissions")}]});
+    footer: [{label: T('composer.manage_folders'), icon: ICON.gear, always: true, fn: () => openSettings("permissions")}]});
 }
 function repoSelector(anchor) {
   let repos = null, qT = null, p;
   const load = async q => {
-    try { repos = (await api("/api/github/repos?q=" + encodeURIComponent(q || ""))).repos; } catch (e) { repos = []; p.note = e.message; $(".lp-n", p) && ($(".lp-n", p).innerHTML = `${esc(e.message)} ${/Connect GitHub/.test(e.message) ? `<button class="linkbtn" id="lpConn">Connect GitHub</button>` : ""}`); $("#lpConn", p)?.addEventListener("click", () => { closePop(); openSettings("connectors"); }); }
+    try { repos = (await api("/api/github/repos?q=" + encodeURIComponent(q || ""))).repos; } catch (e) { repos = []; p.note = e.message; $(".lp-n", p) && ($(".lp-n", p).innerHTML = `${esc(e.message)} ${/Connect GitHub/.test(e.message) ? `<button class="linkbtn" id="lpConn">${T('composer.connect_github')}</button>` : ""}`); $("#lpConn", p)?.addEventListener("click", () => { closePop(); openSettings("connectors"); }); }
     p.redraw();
   };
-  p = listPop({anchor, placeholder: "Search repositories", width: 340, empty: "No repositories found.",
+  p = listPop({anchor, placeholder: T('composer.search_repositories'), width: 340, empty: T('composer.no_repositories_found'),
     note: `Don’t see yours? <button class="linkbtn" id="lpGh">Connect GitHub</button>`,
-    tools: `<button class="iconbtn" id="lpRef" data-tip="Refresh" aria-label="Refresh">${ICON.refresh}</button><button class="iconbtn" id="lpSet" data-tip="Connector settings" aria-label="Connector settings">${ICON.gear}</button>`,
-    groups: () => [{label: "", items: [{label: "No repository", icon: ICON.x, check: !isMgd(S.draft.project), fn: () => { if (isMgd(S.draft.project)) S.draft.project = ""; renderBar(); renderTop(); renderHero(); }}]}, {label: "Repositories", items: (repos === null ? [{label: "Loading repositories…", disabled: true}] : repos.length ? [] : [{label: "No repositories found", disabled: true}]).concat((repos || []).map(r => ({label: r.full_name, desc: r.description || "", note: r.private ? "private" : "", fn: async () => {
+    tools: `<button class="iconbtn" id="lpRef" data-tip="${T('composer.refresh')}" aria-label="${T('composer.refresh')}">${ICON.refresh}</button><button class="iconbtn" id="lpSet" data-tip="${T('composer.connector_settings')}" aria-label="${T('composer.connector_settings')}">${ICON.gear}</button>`,
+    groups: () => [{label: "", items: [{label: T('composer.no_repository'), icon: ICON.x, check: !isMgd(S.draft.project), fn: () => { if (isMgd(S.draft.project)) S.draft.project = ""; renderBar(); renderTop(); renderHero(); }}]}, {label: T('composer.repositories'), items: (repos === null ? [{label: T('composer.loading_repositories'), disabled: true}] : repos.length ? [] : [{label: T('composer.no_repositories_found_2'), disabled: true}]).concat((repos || []).map(r => ({label: r.full_name, desc: r.description || "", note: r.private ? "private" : "", fn: async () => {
       try { toast(`Getting ${r.full_name} ready…`); const b = await api("/api/github/branches?repo=" + encodeURIComponent(r.full_name)); const w = await post("/api/github/workspace", {repo: r.full_name, branch: b.default, create: false, base: b.default}); await loadProjects(); S.draft.project = w.path; renderBar(); renderTop(); renderHero(); toast(`${w.name} on ${w.branch} is ready`); } catch (e) { toast(e.message, 5000); }
     }})))}]});
   $("#lpRef", p)?.addEventListener("click", () => load($(".lp-q", p).value));
@@ -291,10 +291,10 @@ function repoSelector(anchor) {
 const chatCount = () => (S.threads || []).filter(t => !t.terminal).length;
 const CARDS = () => [
   {id: "key", show: S.settings && !S.settings.has_key && !S.settings.ready, title: "Add your " + lowBrand(S.settings?.key_name || "meshpool") + " key", text: "meshpool needs a key to talk to a model. It takes a minute.", cta: "Add key", fn: () => openSettings("general")},
-  {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: "Connect GitHub", text: "Let meshpool work on your repositories and pull requests.", cta: "Connect", fn: () => openSettings("connectors")},
-  {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: "Keep related work together", text: "A project gives its chats shared instructions, files and memory.", cta: "New project", fn: () => newProjectFlow()},
+  {id: "github", show: draftIsRepo() && (S.connCache || []).some(c => /github/i.test(c.id || c.name) && !c.connected), title: T('composer.connect_github'), text: T('composer.let_meshpool_work_on_your'), cta: T('onb.connect'), fn: () => openSettings("connectors")},
+  {id: "project", show: !!S.settings?.ready && !(S.pj || []).length && chatCount() >= 3, title: T('composer.keep_related_work_together'), text: T('composer.a_project_gives_its_chats'), cta: "New project", fn: () => newProjectFlow()},
   // phase 2: no slide library yet. Shown in Chat (not the Code tab) after the first chat, until dismissed or opened
-  {id: "slidelib", show: S.mode !== "code" && chatCount() >= 1 && slideLibEmpty(),   title: "Use your own slide templates", text: S.libBuiltin ? "meshpool comes with a slide library. Add your own templates in Settings, Slide library, and new decks use them too." : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: "Open Slide library", fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
+  {id: "slidelib", show: S.mode !== "code" && chatCount() >= 1 && slideLibEmpty(),   title: T('composer.use_your_own_slide_templates'), text: S.libBuiltin ? "meshpool comes with a slide library. Add your own templates in Settings, Slide library, and new decks use them too." : "Add your slide templates in Settings, Slide library. New decks then use your layouts where they fit.", cta: T('composer.open_slide_library'), fn: () => { store("cards_off", [...(store("cards_off") || []), "slidelib"]); openSettings("library"); }},
 ];
 // Whether the slide library is empty (asked once per page; the hero is drawn again when the answer comes)
 function slideLibEmpty() {
@@ -320,17 +320,17 @@ function renderHero() {
   const col = $("#col"); if (!col || S.view !== "chat" || S.cur) return;
   const dismissed = store("cards_off") || [];
   const card = CARDS().find(c => c.show && !dismissed.includes(c.id));
-  const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.spark || ICON.bolt}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="Dismiss">${ICON.x}</button></div>` : "";
+  const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.spark || ICON.bolt}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>` : "";
   const f = S.draft.project;
   if (S.mode === "code") {
     const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat010.js)
     col.innerHTML = `<div class="hero code"><div class="chome"><img class="mlogo-mark" src="/brand/mark.png" alt="" width="40" height="40">
-      ${w.length ? `<div class="waitcard" role="list">${w.map(t => `<button class="wrow" role="listitem" data-open="${esc(t.id)}"><span class="wl">Waiting</span><span class="wt">${esc(t.title)}</span></button>`).join("")}</div>` : `<h1>Start a coding session</h1><p class="sub">${f ? `Working in <b>${esc(projName(f))}</b>.` : "Choose a folder or a repository below, then describe the task."}</p>`}</div>
+      ${w.length ? `<div class="waitcard" role="list">${w.map(t => `<button class="wrow" role="listitem" data-open="${esc(t.id)}"><span class="wl">${T('composer.waiting')}</span><span class="wt">${esc(t.title)}</span></button>`).join("")}</div>` : `<h1>${T('composer.start_a_coding_session')}</h1><p class="sub">${f ? `Working in <b>${esc(projName(f))}</b>.` : T('composer.choose_a_folder_or_a')}</p>`}</div>
     </div>`;
     $$(".wrow", col).forEach(b => b.onclick = () => openThread(b.dataset.open));
     return;
   }
-  col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1>${f ? `<p class="sub">Working in <button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">Don’t use a folder</button></p>` : ""}
+  col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1>${f ? `<p class="sub">${T('composer.working_in')}<button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">${T('composer.dont_use_a_folder')}</button></p>` : ""}
     ${cardHTML}<div class="starters">${STARTERS.map(([a, b]) => `<button data-s="${esc(b)}">${esc(a)}</button>`).join("")}</div></div>`;
   $("#heroProj")?.addEventListener("click", chooseDraftFolder);
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });

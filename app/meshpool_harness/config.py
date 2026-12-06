@@ -67,6 +67,8 @@ FIELDS = [
     ("MH_COMMIT_TRAILER", "Line at the end of the agent's commits", "", "For example Co-Authored-By: meshpool "
      "<noreply@example.com>. The agent ends its own commit messages and pull request descriptions with it. Empty: "
      "nothing is added."),
+    ("MH_UI_LANG", "Interface language", "en", "en for English or ar for Arabic (right to left). Arabic is a draft that a native "
+     "speaker has not reviewed yet. Applies when the page is reloaded."),
     ("MH_STATUSLINE", "Terminal status line command", "", "A command whose first line of output shows at the "
      "bottom of the terminal, refreshed every few seconds. It gets the session (folder, model, mode, tokens, cost) "
      "as JSON on standard input."),

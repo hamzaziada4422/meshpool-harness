@@ -84,11 +84,11 @@ b,strong,th,h1,h2,h3,h4,h5,h6{font-weight:600}   /* never the 700 a browser give
 .app{display:grid;grid-template-columns:var(--sw,264px) minmax(0,1fr) auto;grid-template-rows:100vh;height:100vh;overflow:hidden;position:relative}
 .app>.side{grid-column:1}.app>.main{grid-column:2}.app>.panel{grid-column:3}
 .app.noside,.app.autoside{--sw:0px}
-.app.noside .side,.app.autoside .side{visibility:hidden;border-right-color:transparent;transition:visibility 0s var(--t-med),border-color var(--t-med) var(--ease)}
+.app.noside .side,.app.autoside .side{visibility:hidden;border-inline-end-color:transparent;transition:visibility 0s var(--t-med),border-color var(--t-med) var(--ease)}
 
 
 /* ---------- sidebar ---------- */
-.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.side{background:var(--side);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;min-width:0;overflow:hidden}
 .side-in{width:264px;height:100%;display:flex;flex-direction:column;min-height:0}
 .side-top{padding:12px 12px 8px;display:flex;flex-direction:column;gap:8px}
 .brandrow{display:flex;align-items:center;gap:8px;padding:4px 4px 8px}
@@ -166,7 +166,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-ai{margin:8px 0 12px;line-height:1.65;word-break:break-word}
 .msg-ai p{margin:0 0 12px}
 .msg-ai h1,.msg-ai h2,.msg-ai h3{font:600 var(--fs-l)/1.4 var(--body);margin:16px 0 8px}
-.msg-ai ul,.msg-ai ol{margin:0 0 12px;padding-left:24px}
+.msg-ai ul,.msg-ai ol{margin:0 0 12px;padding-inline-start:24px}
 .msg-ai li{margin:2px 0}
 .msg-ai code{font-size:.9em;background:var(--fill);padding:2px 4px;border-radius:4px}
 .msg-ai code.nw{white-space:nowrap}   /* a short token (2025-12, a file name) never breaks in the middle */
@@ -175,8 +175,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-ai pre:last-child{margin-bottom:0}
 .msg-ai pre code{display:block;background:none;padding:0;font-size:inherit}
 .msg-ai table{border-collapse:collapse;margin:8px 0 12px;font-size:var(--fs-s)}
-.msg-ai th,.msg-ai td{border:1px solid var(--line);padding:8px 12px;text-align:left}
-.msg-ai blockquote{margin:8px 0;padding-left:12px;border-left:2px solid var(--line);color:var(--ink-2)}
+.msg-ai th,.msg-ai td{border:1px solid var(--line);padding:8px 12px;text-align:start}
+.msg-ai blockquote{margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid var(--line);color:var(--ink-2)}
 
 /* steps: a quiet list under a one-line summary, no box */
 .work{margin:4px 0 8px}
@@ -329,7 +329,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .send{width:32px;height:32px;border-radius:var(--r-m);border:0;background:var(--ink);color:var(--bg);display:grid;place-items:center;flex:none}
 .send:hover{background:var(--ink-2)}
 .send:disabled{background:var(--sel);color:var(--ink-3);cursor:not-allowed;filter:none}
-.send.stop{background:var(--ink);color:var(--bg);margin-right:4px}
+.send.stop{background:var(--ink);color:var(--bg);margin-inline-end:4px}
 .send.add{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
 .send.add:hover{background:var(--hover);filter:none}
 .send svg{width:16px;height:16px}
@@ -917,7 +917,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .th .pi{display:inline-grid;color:var(--ink-3);flex:none}
 .th.pr .tt{font-weight:500}
 .th .end{flex:none;position:relative;width:40px;height:24px}
-.th .end .tm,.th .end .more{position:absolute;right:0;top:50%;transform:translateY(-50%);transition:opacity var(--t-fast) var(--ease)}
+.th .end .tm,.th .end .more{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);transition:opacity var(--t-fast) var(--ease)}
 .th .end .more{opacity:0;pointer-events:none;display:inline-grid}
 .th:hover .end .tm,.th:focus-within .end .tm,.th.on .end .tm{opacity:0}
 .th:hover .end .more,.th:focus-within .end .more,.th.on .end .more,.th .end .more:focus-visible{opacity:1;pointer-events:auto}
@@ -953,7 +953,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 
 /* composer chips */
 .pill.icon{padding:8px;position:relative}
-.pill .mark{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--pool)}
+.pill .mark{position:absolute;top:4px;inset-inline-end:4px;width:6px;height:6px;border-radius:50%;background:var(--pool)}
 .pill.on{background:none;color:var(--pool-text)}
 .pill.icon svg{width:16px;height:16px}
 .opt[role="menuitemradio"],.opt[role="menuitemcheckbox"]{align-items:flex-start}
@@ -1030,7 +1030,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .subtabs button:hover{color:var(--ink)}
 .subtabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
 .th .end .tm{pointer-events:none}
-.th .end .tm{white-space:nowrap;text-align:right}
+.th .end .tm{white-space:nowrap;text-align:end}
 
 /* Writing styles */
 .stact{display:flex;gap:8px;align-items:center;flex:none;flex-wrap:wrap}
@@ -1217,10 +1217,10 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .brw-stage img{display:block;width:100%;height:auto;cursor:default;user-select:none}
 .brw-foot{flex:none;padding:8px 12px;font-size:var(--fs-s);color:var(--ink-3);border-top:1px solid var(--line-2)}
 
-.ver010{display:inline-flex;align-items:center;gap:2px;margin-right:4px;font-size:var(--fs-xs);color:var(--ink-3)}.msg-ai.oldver{opacity:.85;border-left:2px solid var(--line-2);padding-left:12px}
+.ver010{display:inline-flex;align-items:center;gap:2px;margin-inline-end:4px;font-size:var(--fs-xs);color:var(--ink-3)}.msg-ai.oldver{opacity:.85;border-inline-start:2px solid var(--line-2);padding-inline-start:12px}
 .msg-user.steer.taken .b{opacity:.6}
 .msg-user.steer.taken .stx{text-decoration:line-through}
-.msg-user.steer [data-takeback],#queuedChip [data-takeback]{font-size:var(--fs-xs);margin-left:4px}
+.msg-user.steer [data-takeback],#queuedChip [data-takeback]{font-size:var(--fs-xs);margin-inline-start:4px}
 :root[data-thinking="hide"] .think{display:none}
 :root[data-codecolor="off"] [class^="tk-"],:root[data-codecolor="off"] [class*=" tk-"]{color:inherit;font-style:inherit}
 pre.live{max-height:180px;overflow:auto;opacity:.85}

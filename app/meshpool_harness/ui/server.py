@@ -174,6 +174,22 @@ def _key_ok(key: str, cookie: bool = False) -> bool:
 
 
 UI_VER = secrets.token_hex(4)
+
+
+def ui_lang() -> str:
+    """The interface language: MH_UI_LANG from the saved settings, else the environment. en or ar; anything else is en."""
+    v = str(C.read().get("MH_UI_LANG") or os.environ.get("MH_UI_LANG") or "en").strip().lower()
+    return v if v in ("en", "ar") else "en"
+
+
+def i18n_script() -> str:
+    """ui/i18n.js with window.MP_STRINGS = {lang, en, cur} in front of it, so t() works before any other script runs."""
+    import json as _json
+    lang = ui_lang()
+    en = _json.loads((HERE / "strings" / "en.json").read_text(encoding="utf-8"))
+    cur = en if lang == "en" else _json.loads((HERE / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+    data = _json.dumps({"lang": lang, "en": en, "cur": cur}, ensure_ascii=False).replace("</", "<\\/")
+    return "window.MP_STRINGS = " + data + ";\n" + (HERE / "i18n.js").read_text(encoding="utf-8")
 DESKTOP = False
 LAST_PING = [time.time()]
 HTTPD = [None]
@@ -815,7 +831,9 @@ class Handler(BaseHTTPRequestHandler):
                                        b"from its app icon, or with the link the app printed when it started.</p>",
                                   "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
             nonce = secrets.token_urlsafe(16)
+            lang = ui_lang()
             html = (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_NONCE__", nonce) \
+                .replace("__MESHPOOL_LANG__", lang).replace("__MESHPOOL_DIR__", "rtl" if lang == "ar" else "ltr") \
                 .replace("__MESHPOOL_TOKEN__", TOKEN) \
                 .replace("__MESHPOOL_DESKTOP__", "true" if DESKTOP else "false").replace("__MESHPOOL_VER__", UI_VER) \
                 .replace("__MESHPOOL_PAGE__", PAGE)
@@ -823,6 +841,11 @@ class Handler(BaseHTTPRequestHandler):
             if keyed:
                 extra["Set-Cookie"] = f"mp_s={SESSION}; HttpOnly; SameSite=Strict; Path=/"
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra)
+        if u.path == "/ui/i18n.js":          # the chosen language's strings ride in front of the helper: no extra request, no inline script
+            return self._send(200, i18n_script().encode("utf-8"), "text/javascript; charset=utf-8", {"Cache-Control": "no-store"})
+        m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
+        if m:
+            return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
         m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings2\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat010\.js|goal\.js|home010\.js|worktree\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
