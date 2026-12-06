@@ -17,8 +17,9 @@ one key." The branch keeps it unchanged.
 The picker shows no prices. app/defaults/prices.json has provider list prices per 1M tokens; the meshpool endpoint
 lists models without prices.
 
-Recommendation: show the list price per 1M tokens (input and output) with a note "list price; your meshpool rate may
-be lower", until the endpoint returns meshpool's own rates.
+Recommendation: show the price per 1M tokens (input and output). The branch now does this from app/defaults/prices.json:
+on llm.meshpool.ai it shows meshpool's published rate card, elsewhere the provider's list price, and nothing when
+neither is known. Open question: whether to label list prices as such on other endpoints.
 
 ## D3. Approvals on a first task
 
