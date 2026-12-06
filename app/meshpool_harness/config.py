@@ -52,6 +52,14 @@ FIELDS = [
      "OTEL_EXPORTER_OTLP_ENDPOINT also works."),
     ("MH_OTEL_CONTENT", "OpenTelemetry: include text", "0", "1 adds prompt, reply and tool-argument text (cut to 2 KB) "
      "to the exported spans. Off by default."),
+    ("MH_SUPPORT_ENDPOINT", "Private support address", "", "Optional. An https address your organization gave you. "
+     "When set, Report this sends a private report there (after you see and confirm everything in it) instead of "
+     "opening a public GitHub issue. Empty: GitHub, as before."),
+    ("MH_CRASH_REPORTS", "Send crash reports", "0", "1 sends a short report when something breaks, and one health "
+     "summary a day, to the address below: version, system, feature names, error codes and model speed. Never your "
+     "messages, file names, file contents or replies. Off by default; nothing is sent without an address."),
+    ("MH_CRASH_ENDPOINT", "Crash report address", "", "An https address that receives crash reports and health "
+     "summaries."),
     ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "ask",
      " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
@@ -158,6 +166,7 @@ FIELDS = [
      "for the touched files, and give failures back to the agent once."),
     ("MH_ACP_IDLE_S", "Agent idle limit (seconds)", "300", "A connected coding agent that sends nothing for this long during a turn is stopped and restarted."),
 ]
+FIELD_DEFAULTS = {f[0]: f[2] for f in FIELDS}
 SECRET = {"MESHPOOL_API_KEY", "GITHUB_TOKEN", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY",
           "INSTANTLY_API_KEY", "MH_ORG_MEMORY_KEY"}
 
@@ -383,11 +392,42 @@ def read_text(path: Path) -> str:
 
 
 def read(path: Path | None = None) -> dict:
+    """The settings file's values. With no path (the live settings), a machine-wide policy (policy.py) shows in place
+    of what the user saved."""
+    live = path is None
     path = path or config_path()
     out = {}
-    if not path.exists():
-        return out
-    return _parse(read_text(path))
+    if path.exists():
+        out = _parse(read_text(path))
+    return _with_policy(out) if live else out
+
+
+def _with_policy(vals: dict) -> dict:
+    """vals with the policy's fixed settings put in, and a default model the policy does not allow replaced."""
+    try:
+        from meshpool_harness import policy as POL
+        fixed = POL.overrides()
+        allowed = POL.get("allowed_models")
+        if not fixed and not allowed:
+            return vals
+        vals = dict(vals, **fixed)
+        if allowed and vals.get("MH_MODEL") and not POL.model_allowed(vals["MH_MODEL"]):
+            vals["MH_MODEL"] = POL.first_model()
+        elif allowed and not vals.get("MH_MODEL") and not POL.model_allowed(FIELD_DEFAULTS.get("MH_MODEL", "")):
+            vals["MH_MODEL"] = POL.first_model()
+    except Exception:  # noqa: BLE001 - a policy problem never hides the user's settings
+        pass
+    return vals
+
+
+def _drop_locked(values: dict) -> dict:
+    """values without the settings a machine-wide policy fixes: saving one never changes what is in force."""
+    try:
+        from meshpool_harness import policy as POL
+        lock = POL.locked()
+    except Exception:  # noqa: BLE001
+        lock = set()
+    return {k: v for k, v in values.items() if k not in lock} if lock else values
 
 
 def _parse(text: str) -> dict:
@@ -427,8 +467,14 @@ def tips_on() -> bool:
 
 
 def normalize_mode(v, default: str | None = "ask") -> str | None:
-    """ask / edits / auto from any accepted spelling; `default` for anything else (plan is not an access level)."""
-    return MODE_ALIASES.get(str(v or "").strip().lower(), default)
+    """ask / edits / auto from any accepted spelling; `default` for anything else (plan is not an access level).
+    Never higher than a machine-wide policy's max_permission_mode allows (policy.py)."""
+    m = MODE_ALIASES.get(str(v or "").strip().lower(), default)
+    try:
+        from meshpool_harness import policy as POL
+        return POL.clamp_mode(m)
+    except Exception:  # noqa: BLE001 - the policy module itself failed: fail closed
+        return "ask" if m in ("edits", "auto") else m
 
 
 def permission_mode() -> str:
@@ -468,6 +514,8 @@ def write(values: dict, path: Path | None = None) -> Path:
     """Update keys in place, keeping comments and unknown keys. One writer at a time, and the file is replaced in one
     step: two saves at once (two favourite stars clicked quickly) used to lose the API key."""
     path = path or config_path()
+    if _is_live(path):
+        values = _drop_locked(values)
     with _WRITE_LOCK, _file_lock(path.with_name(path.name + ".lock")):
         out = _write(values, path)
     _settle_endpoint(values, path)
@@ -481,6 +529,8 @@ def update(fn, path: Path | None = None) -> Path:
     with _WRITE_LOCK, _file_lock(path.with_name(path.name + ".lock")):
         cur = _parse(decode_settings(path.read_bytes())[0].replace("\ufeff", "")) if path.exists() else {}
         changes = fn(cur) or {}
+        if _is_live(path):
+            changes = _drop_locked(changes)
         out = _write(changes, path) if changes else path
     _settle_endpoint(changes, path)
     return out
@@ -688,6 +738,14 @@ def load_into_env(override: bool = False) -> dict:
         if override or k not in os.environ:
             os.environ[k] = v
             _INJECTED.add(k)
+    try:                                      # a machine-wide policy wins over the shell too (policy.py)
+        from meshpool_harness import policy as _POL
+        for k, v in _POL.overrides().items():
+            os.environ[k] = v
+            _INJECTED.add(k)
+            SHELL.pop(k, None)
+    except Exception:  # noqa: BLE001
+        pass
     from meshpool_harness import bundled
     bundled.use_bundled_tools()               # packaged app: its own Node and Git come first on PATH (idempotent)
     try:

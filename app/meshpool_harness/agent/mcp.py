@@ -157,7 +157,9 @@ def edit_config(fn, path: Path | None = None, create: bool = True, whole: bool =
         if isinstance(other, dict):                # repair a file an older version gave a second key
             servers.update({k: v for k, v in other.items() if k not in servers})
             del cfg["servers"]
+        was = json.loads(json.dumps(servers))
         out = fn(servers, cfg) if whole else fn(servers)
+        policy_check(was, servers)
         if not had and not cfg.get(key):
             cfg.pop(key, None)
             if not path.exists():
@@ -166,6 +168,26 @@ def edit_config(fn, path: Path | None = None, create: bool = True, whole: bool =
             return out
         write_text_atomic(path, json.dumps(cfg, indent=2) + "\n")
         return out
+
+
+def policy_check(before: dict, after: dict) -> None:
+    """While a machine-wide policy turns connectors off (policy.py), no server is added or switched on, except the
+    built-in ones meshpool ships in defaults/mcp.json. Raises ValueError."""
+    from meshpool_harness import policy as POL
+    if POL.connectors_allowed():
+        return
+    try:
+        builtin = set(json.loads((C.APP / "defaults" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"])
+    except (OSError, ValueError, KeyError):
+        builtin = set()
+
+    def on(s):
+        return isinstance(s, dict) and not s.get("disabled")
+    for name, spec in (after or {}).items():
+        if name in builtin or not on(spec):
+            continue
+        if not on((before or {}).get(name)):
+            raise ValueError("Your organization does not allow new connectors on this computer.")
 
 
 _PLACEHOLDER_TOKEN = re.compile(r"^(x+|\*+|\.+|-+|none|null|todo|changeme|change[-_ ]?me|your[-_ ]?\w*|"

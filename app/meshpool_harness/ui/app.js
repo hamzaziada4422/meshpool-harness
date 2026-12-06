@@ -336,12 +336,28 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
 /* Beta: anything that breaks can be reported in one click, with what a fix needs and nothing from the chat itself. */
 const ISSUES = "https://github.com/hamzaziada4422/meshpool-harness/issues/new";
 async function reportProblem(what = "") {
+  let sup = null; try { sup = await post("/api/support/status", {}); } catch (e) { sup = null; }
+  if (sup?.enabled) return reportPrivately(what);       // the organization's own support address (ui/support_api.py)
   if (!S.version) { try { S.version = (await api("/api/about")).version; } catch (e) { S.version = "unknown"; } }
   const v = S.cur?.view || {};
   const q = new URLSearchParams({template: "bug_report.yml", title: "[Beta] " + (clip(String(what).replace(/\s+/g, " "), 70) || "Problem report"),
     version: S.version, os: navigator.userAgentData?.platform || navigator.platform || "", agent: [v.harness?.name, v.model].filter(Boolean).join(", "),
     error: String(what).slice(0, 1500)});
   openExternal(`${ISSUES}?${q}`);
+}
+// A private report: the user writes a note, sees the whole report exactly as it will be sent, and only Send sends it.
+async function reportPrivately(what = "") {
+  const note = await ask({title: "Report this", text: "Say what went wrong. The report goes to your organization's support team.", value: "", ok: "Next", allowEmpty: true});
+  if (note === null) return;
+  let pv; try { pv = await post("/api/support/preview", {note, step: String(what || "")}); } catch (e) { toast(e.message); return; }
+  if (!pv?.enabled) return;
+  const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
+  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-label="Check the report"><h3>Check the report</h3><p>${esc("This is everything that is sent to " + (pv.host || "your support team") + ". Keys and passwords are hidden. Nothing is sent until you choose Send.")}</p><pre id="supPrev" style="max-height:50vh;overflow:auto;white-space:pre-wrap;font-size:12px">${esc(JSON.stringify(pv.payload, null, 2))}</pre><div class="row"><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">Send</button></div></div>`;
+  document.body.appendChild(sc);
+  const yes = await new Promise(res => { $$("[data-a]", sc).forEach(b => b.onclick = () => res(b.dataset.a === "1")); sc.addEventListener("keydown", e => { if (e.key === "Escape") res(false); }); $("[data-a='1']", sc).focus(); });
+  sc.remove();
+  if (!yes) return;
+  try { await post("/api/support/send", {id: pv.id}); toast("Report sent. Thank you."); } catch (e) { toast(e.message); }
 }
 // A link that is not a web address never opens, whatever put it on the page. The page's Content-Security-Policy
 // refuses such addresses too; this keeps the click from doing anything at all.

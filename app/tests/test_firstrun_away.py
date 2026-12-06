@@ -104,3 +104,16 @@ def test_the_option_is_stored_and_updatable():
     A.update_task(t["id"], only_on_change=False)
     assert A.tasks()[0]["only_on_change"] is False
     assert A.add_task("Z", "W", "daily")["only_on_change"] is False
+
+
+def test_allowed_fails_closed_when_the_check_breaks(tmp_path, monkeypatch):
+    """A folder is never allowed because the check itself raised (it used to come back allowed)."""
+    d = tmp_path / "user" / "somewhere"
+    d.mkdir(parents=True)
+    from meshpool_harness.ui import workbench as W
+
+    def boom():
+        raise RuntimeError("projects file unreadable")
+    monkeypatch.setattr(W, "projects", boom)
+    assert FR._allowed(str(d)) is None
+    assert FR._allowed(str(d), picked=True) is None

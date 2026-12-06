@@ -4861,6 +4861,13 @@ def mcp_save(body: dict) -> dict:
             json.loads(body["text"])
         except ValueError as e:
             raise ValueError(f"Not valid JSON: {e}")
+        new = json.loads(body["text"])                # a machine-wide policy may turn new connectors off
+        new = (new.get("mcpServers") or new.get("servers") or {}) if isinstance(new, dict) else {}
+        try:
+            was = M.load_config(path)
+        except (OSError, ValueError):
+            was = {}
+        M.policy_check(was, new if isinstance(new, dict) else {})
         M.write_text_atomic(path, body["text"].rstrip() + "\n")
     elif "name" in body:
         if body.get("enabled"):                       # an imported server is switched on only once it starts (F-17)

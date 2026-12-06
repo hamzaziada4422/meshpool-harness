@@ -47,8 +47,8 @@ def _allowed(folder: str, picked: bool = False) -> Path | None:
                     return p
             except ValueError:
                 pass
-    except Exception:  # noqa: BLE001
-        return p
+    except Exception:  # noqa: BLE001 - cannot tell: not allowed (fail closed)
+        return None
     return None
 
 

@@ -243,6 +243,9 @@ def settings() -> dict:
     d.update({k: bool(saved[k]) for k in d if k in saved})
     if os.environ.get("MESHPOOL_AUTO_UPDATE", "").lower() in ("0", "off", "false", "no"):
         d["auto_download"] = False
+    from meshpool_harness import policy as POL
+    if POL.update_channel() == "off":                       # a machine-wide policy: IT ships the updates
+        d["auto_download"] = False
     return d
 
 
@@ -1195,7 +1198,8 @@ def _next_wait(now: float | None = None) -> float:
 def start_background(busy=None, first_delay: float = 15.0) -> None:
     """Check shortly after start and every 6 hours (after a failed check, every 15 minutes; a failed download waits for
     its own back-off). Not for a git checkout."""
-    if _CFG["started"] or U.kind() == "dev" or os.environ.get("MESHPOOL_NO_UPDATE"):
+    from meshpool_harness import policy as POL
+    if _CFG["started"] or U.kind() == "dev" or os.environ.get("MESHPOOL_NO_UPDATE") or POL.update_channel() == "off":
         return
     _CFG["started"] = True
     if busy:
