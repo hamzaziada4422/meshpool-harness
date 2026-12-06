@@ -1007,6 +1007,16 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
            "subtracted. At book value: when a subsidiary is material, value its stake at market.",
            f"What are the non-controlling (minority) interests in equity at the end of FY{last}, in millions of {cur} "
            "(0 if none)?")
+    te = fin.value("total_equity", last)
+    nci_v = fin.value("nci", last) if fin.value("nci", last) is not None else A.get("_nci_m")
+    if nci_v and te and abs(te) > 0:
+        nb = abs(nci_v) * (fin.scale / 1e6 if fin.value("nci", last) is not None else 1.0)
+        A["_nci_share"] = round(min(0.9, nb / (abs(te) * fin.scale / 1e6)), 12)
+        book.add("Minorities' share of the equity value (their book share of total equity)", A["_nci_share"], "pct",
+                 "nci_share", "Statements", f"Non-controlling interests {nb:,.0f} m over total equity "
+                 f"{abs(te) * fin.scale / 1e6:,.0f} m at the end of FY{last}. The minorities are valued at this share "
+                 "of the DCF's equity, not at book, so the claim moves with the value; book value stays above for the "
+                 "distress test.")
     inv = [h(k) for k in ("associates", "fin_investments") if h(k)]
     bridge("Associates and financial investments (millions)", "investments_m",
            "=(" + "+".join(inv) + ")*h_to_m" if inv else "", "non_op_investments",
@@ -1100,6 +1110,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                       revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
                       capex=("capex_pct", "capex_pct_end"),
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
+                             **({"nci_share": "nci_share"} if A.get("_nci_share") else {}),
                              "rf_terminal": "risk_free_terminal", "stub": "stub_years", "show_ronic": True,
                              **({"div_stub": "dividends_since_fye"} if A["_stub"] > 0 else {}),
                              **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),

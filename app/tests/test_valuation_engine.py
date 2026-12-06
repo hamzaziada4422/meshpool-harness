@@ -453,7 +453,9 @@ def test_the_bridge_subtracts_minorities_and_adds_investments(tmp_path):
     base = SN.build_dcf(T_orwe(), tmp_path / "b.xlsx", market={"market_price": 27.5, "shares_outstanding_m": 665.107268,
                                                                "country": "Egypt", "industry": "Furn/Home Furnishings"})
     q = base["market"]["ctx"]["params"]
-    assert p.debt - q.debt == pytest.approx(1966.368620) and p.cash - q.cash == pytest.approx(1010.593966)
+    # minorities: their book share of total equity, applied to the DCF's equity (owner's decision), book kept on record
+    assert p.nci_b == pytest.approx(1966.368620) and p.nci_s == pytest.approx(1966.368620 / 20832.202240, rel=1e-6)
+    assert p.debt == pytest.approx(q.debt) and p.cash - q.cash == pytest.approx(1010.593966)
     try:
         wb = qa.recalc_values(res["path"])
     except Exception as e:  # noqa: BLE001

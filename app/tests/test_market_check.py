@@ -616,8 +616,10 @@ def test_bridge_items_not_read_are_asked_and_an_answer_is_deducted(tmp_path):
                                                      "answers": {"nci_m": 100.0, "investments_m": 0, "leases_m": 250.0}})
     assert not {"nci_m", "investments_m", "leases_m"} & {q["key"] for q in ans["questions"]}
     assert _named(wb2, "lease_liabilities") == pytest.approx(250.0)
-    eq0 = _named(wb, "dcf_equity")
-    assert _named(wb2, "dcf_equity") == pytest.approx(eq0 - 350.0, rel=1e-9)
+    eq0 = _named(wb, "dcf_equity")             # leases a claim at book; minorities their share of the equity value
+    s = _named(wb2, "nci_share")
+    assert s == pytest.approx(100.0 / (20832202240 / 1e6), rel=1e-6)
+    assert _named(wb2, "dcf_equity") == pytest.approx((eq0 - 250.0) * (1 - s), rel=1e-9)
     assert ans["market"]["dcf_per_share"] == pytest.approx(_named(wb2, "dcf_per_share"), rel=1e-9)
     status = [r[2].value for r in wb2["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
     assert all(x == "OK" for x in status), status

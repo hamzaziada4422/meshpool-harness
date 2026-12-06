@@ -307,6 +307,8 @@ class Params:
     dcx: float = 0.0         # capex / revenue, last year minus first
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
     rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
+    nci_s: float = 0.0        # minorities' share of the equity value (their book share); 0: deducted in debt at book
+    nci_b: float = 0.0        # minorities at book, millions (the market's enterprise value counts them)
     tsh: float | None = None  # the tax rate interest saves (corporate rate); None: tax
     nwc_end: float | None = None  # working capital level by year n (moving in a line from nwc); None: held at nwc
     tax0: float | None = None  # first-year tax rate (effective), moving linearly to tax (marginal) by year n
@@ -429,7 +431,9 @@ def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
 
 
 def roll_equity(p: Params, eq: float) -> float:
-    """Equity at the last year end rolled to the valuation date at the cost of equity, less dividends paid since."""
+    """Equity before minorities at the last year end: the parent's share, rolled to the valuation date at the cost of
+    equity, less dividends paid since."""
+    eq = eq * (1 - p.nci_s)
     return eq * (1 + p.ke) ** p.stub - p.div if p.stub else eq
 
 
@@ -548,7 +552,9 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     if A.get("_debt_m") is not None:              # given by the user, or estimated when the statements did not show it
         debt = float(A["_debt_m"])
     cash = v("cash") * sm if has("cash") else float(A.get("_cash_m") or 0.0)
-    debt += abs(v("nci") or 0) * sm if has("nci") else float(A.get("_nci_m") or 0.0)   # the outside shareholders' share
+    nci_b = abs(v("nci") or 0) * sm if has("nci") else float(A.get("_nci_m") or 0.0)   # the outside shareholders' share
+    if not A.get("_nci_share"):
+        debt += nci_b                             # at book, a claim like debt; else their share of the equity value
     debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") else float(A.get("_leases_m") or 0.0)
     inv = [k for k in ("associates", "fin_investments") if has(k)]
     cash += sum((v(k) or 0) for k in inv) * sm if inv else float(A.get("_investments_m") or 0.0)   # non-operating assets
@@ -569,7 +575,7 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
                   dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
                   stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0),
-                  tsh=A.get("tax_shield_rate"))
+                  tsh=A.get("tax_shield_rate"), nci_s=float(A.get("_nci_share") or 0.0), nci_b=nci_b)
 
 
 def history_series(fin) -> dict:
@@ -704,7 +710,7 @@ def summary(ctx: dict) -> dict:
     if px:
         s["gap_price"] = dcf / px - 1
         s["market_cap"] = px * shares
-        s["market_ev"] = s["market_cap"] + p.debt - p.cash
+        s["market_ev"] = s["market_cap"] + p.debt + (p.nci_b if p.nci_s else 0.0) - p.cash
     if tp:
         s["gap_target"] = dcf / tp - 1
     gp, gt = s["gap_price"], s["gap_target"]
@@ -854,7 +860,9 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_div", "Dividends paid since the year end (m)", "dividends_since_fye" if "dividends_since_fye" in wb.defined_names else "0", "usd"),
              ("rd_rs", "Return on new capital less terminal WACC", "ronic_spread" if VDR else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
              ("rd_debt", "Debt, non-controlling interests and leases (m)",
-              "total_debt+nci_claims" + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd"),
+              "total_debt" + ("" if "nci_share" in wb.defined_names else "+nci_claims")
+              + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd"),
+             ("rd_ncis", "Minorities' share of the equity value", "nci_share" if "nci_share" in wb.defined_names else "0", "pct"),
              ("rd_cash", "Cash and non-operating investments (m)", "cash+non_op_investments", "usd"),
              ("rd_sh", "Diluted shares (m)", "diluted_shares", "num")]
     for nm, lab, src, fmt in links:
@@ -905,7 +913,7 @@ def add_market_check(wb, ctx: dict) -> dict:
             tv = f"{nop}*(1+{gt})*(1-{gt}/({w}-rd_dwt+rd_rs))/({w}-rd_dwt-{gt})*{dfn}"
         else:
             tv = f"({rev('rd_n')}*{k('rd_n')}-(rd_nw+rd_dnw)*{rev('rd_n')}*{gt}/(1+{gt}))*(1+{gt})/({w}-rd_dwt-{gt})*{dfn}"
-        return f"((({pv}+{tv})-rd_debt+rd_cash)*rd_roll-rd_div)/rd_sh"
+        return f"((({pv}+{tv})-rd_debt+rd_cash)*(1-rd_ncis)*rd_roll-rd_div)/rd_sh"
     rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
     put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")
     rd.cell(row=r, column=3, value="Must equal the DCF's value per share (a check on the Checks tab)")
