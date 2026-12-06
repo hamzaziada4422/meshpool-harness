@@ -634,7 +634,7 @@ def claude_state() -> dict:
                signed_in=st["ok"] and st["method"] == "claude.ai", account=st["email"] if st["ok"] else None,
                claude_plan=st["plan"] if st["ok"] else None)
     if not st["ok"]:
-        out["setup"] = "Sign in with Claude: Settings, Models and providers."
+        out["setup"] = "Sign in with Claude: Settings, Account and models."
         out["setup_reason"] = st["reason"]
     run = login_progress("claude")
     if run:

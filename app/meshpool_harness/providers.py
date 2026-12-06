@@ -364,7 +364,7 @@ def key_problem(k: str | None) -> str:
         return (f"The API key in {var}, set in your shell's environment, contains characters a key never has ("
                 + " ".join(repr(c) for c in bad[:4]) + f"). Fix or remove {var} where your shell sets it.")
     return ("The API key contains characters a key never has (" + " ".join(repr(c) for c in bad[:4]) + "). Paste it "
-            "again in Settings, Models and providers (or run meshpool login), straight from your provider.")
+            "again in Settings, Account and models (or run meshpool login), straight from your provider.")
 
 
 def _shell_key_var(k: str) -> str:

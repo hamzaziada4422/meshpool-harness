@@ -1508,7 +1508,7 @@ class ACPAgent:
             if _auth_failure(final):
                 # Some harnesses (Hermes) reply with the raw HTTP error as plain text. Say what to do instead.
                 self._emit({"type": "error", "text": "The endpoint rejected the API key. Change it in Settings, "
-                                                     "Models and providers, or run meshpool login in a terminal, "
+                                                     "Account and models, or run meshpool login in a terminal, "
                                                      "then send your message again."})
             if stop == "cancelled" or self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})

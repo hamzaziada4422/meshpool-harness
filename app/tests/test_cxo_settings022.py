@@ -58,10 +58,10 @@ def test_model_lists_never_show_the_raw_provider_prefixed_id():
 # ------------------------------------------------------------------------------------------------ U-S5, U-N1, U-N2
 def test_one_home_for_plugins_scheduled_tasks_and_files():
     """U-S5, U-N1, U-N2: two pages called Plugins, two Scheduled entry points with different layouts, and "Your
-    work" next to Artifacts. Settings' Plugins page is "Plugin settings" (its bundle tab "Plugin bundles"), Settings'
-    Scheduled tasks opens the sidebar page, and Your work is Recap, which points to Artifacts for files."""
+    work" next to Artifacts. Settings' Plugins page is "Connectors and tools" (its bundle tab "Plugin bundles"),
+    Settings' Scheduled tasks opens the sidebar page, and Your work is Recap, which points to Artifacts for files."""
     s2, a, pages, shell = JS["settings2.js"], JS["app.js"], JS["pages.js"], JS["shell.js"]
-    assert '["plugins", "Plugin settings", "plug"' in s2 and 'plugins: "Plugin bundles"' in s2
+    assert '["plugins", "Connectors and tools", "plug"' in s2 and 'plugins: "Plugin bundles"' in s2
     assert "const SET_PAGES = {scheduled: \"scheduled\"}" in s2
     assert 'sec === "scheduled"' not in a                     # the Settings copy of the page is gone
     assert '["cron", "Custom (cron)"]' in pages and 'id="tkCron"' in pages and 'id="tkKind"' in pages and 'id="tkFolder"' in pages
@@ -198,10 +198,11 @@ def test_billing_about_and_model_names_in_the_app(page):
 def test_one_home_each_for_plugins_scheduled_and_recap(page):
     page.evaluate("() => openSettings()")
     nav = page.evaluate("() => Object.fromEntries([...document.querySelectorAll('.mnav [data-g]')].map(b => [b.dataset.g, b.textContent.trim()]))")
-    assert nav["plugins"] == "Plugin settings" and nav["scheduled"] == "Scheduled tasks"
+    assert nav["plugins"] == "Connectors and tools" and nav["scheduled"] == "Scheduled tasks"
     page.click(".mnav [data-g='plugins']")
     page.wait_for_selector("#subtabs [data-sub='plugins']")
     assert page.inner_text("#subtabs [data-sub='plugins']") == "Plugin bundles"
+    page.click("#madv summary")                               # Scheduled tasks is under Advanced (polish 2026-12)
     page.click(".mnav [data-g='scheduled']")                  # opens the one Scheduled page, Settings closes
     page.wait_for_function("() => !document.querySelector('.modal') && S.view === 'page' && S.page === 'scheduled'")
     page.wait_for_selector(".gh h1:has-text('Scheduled tasks')")
@@ -214,7 +215,12 @@ def test_one_home_each_for_plugins_scheduled_and_recap(page):
     assert page.is_visible("#tkCron") and page.is_visible("#tkKind") and page.is_visible("#tkFolder")
     page.click(".dlg [data-a='0']")
     side = page.evaluate("() => [...document.querySelectorAll('.nav [data-nv]')].map(b => b.textContent.trim())")
-    assert "Recap" in side and "Your work" not in side and side.count("Plugins") == 1, side
+    assert "Your work" not in side and side.count("Plugins") <= 1, side
+    page.click(".nav [data-nv='more']")                       # Recap and Plugins are under More (polish 2026-12)
+    page.wait_for_selector("#ctx .mi")
+    more = page.inner_text("#ctx")
+    assert "Recap" in more and "Your work" not in more and (side + [more]).count("Plugins") <= 1, more
+    page.keyboard.press("Escape")
     data = {"empty": False, "range": 3, "totals": {"chats": 1, "turns": 1, "deliverables": 1}, "usage": {"tokens": 1, "measured_turns": 1, "note": "n"},
             "topics": [], "kinds": [], "agents": [], "models": [{"name": "anthropic/claude-haiku-4.5", "chats": 1}], "when": {"hour": [0] * 24, "busiest_hour": None, "busiest_weekday": ""},
             "gallery": [{"name": "Deck.pptx", "path": "Deck.pptx", "root": page.app["work"], "type": "Slides", "updated": 1, "title": "t"}],

@@ -10,7 +10,7 @@ FILES = ["app.js", "shell.js", "composer.js", "pages.js", "settings2.js", "proje
 NAME = re.compile(r"claude|anthropic", re.I)
 # "ChatGPT or Claude": the chat import names the two services whose export files it reads (Settings, Import), so the
 # user knows which file to choose; round 3 asked for the names (test_round3_020).
-# The Claude Code sign-in rows (Settings, Models and providers; the Agents page) say in plain text that they run Claude
+# The Claude Code sign-in rows (Settings, Account and models; the Agents page) say in plain text that they run Claude
 # Code, as Anthropic's naming rule asks, and use the claude-agent id and the lgClaude/claudeSignin/CLAUDE_TERMS helpers.
 ALLOWED = re.compile(r"claude_code|kind === \"claude\"|ANTHROPIC_API_KEY|Claude Code is installed|ChatGPT or Claude|"
                      r"claude-agent|CLAUDE_TERMS|claudeSigninLine|claudeRow|lgClaude|Sign out of Claude Code|"
