@@ -80,15 +80,15 @@ file and unpack it over the old folder.
 
 ## 4. First launch
 
-1. **Choose how meshpool runs its models.** Paste a meshpool API key (get one at [meshpool.ai](https://meshpool.ai)), use another OpenAI-compatible key, or sign in with your ChatGPT plan. meshpool checks the key before it saves it.
+1. **Connect your meshpool account.** Paste your meshpool API key (get one at [meshpool.ai](https://meshpool.ai)). meshpool checks the key before it saves it.
 
-   ![meshpool's first screen: choose meshpool API key, Another API key or ChatGPT subscription, then paste the key](setup/first-launch-key.png)
-2. **Choose a folder** for meshpool to work in. It reads and writes only there unless you allow more, and files it makes go into a **Meshpool outputs** folder inside it.
+   ![meshpool's first screen: Connect your meshpool account, with a box to paste the API key](setup/first-launch-key.png)
+2. **Choose where meshpool can work.** You can start without a folder, add folders you choose, or allow your whole home folder. It reads and writes only in the places you allow.
 
-   ![meshpool's second screen: choose where meshpool can work, from folders you choose, your home folder or the meshpool projects folder](setup/first-launch-folder.png)
+   ![meshpool's second screen: choose where meshpool can work, with no folder, folders you choose, or your whole home folder](setup/first-launch-folder.png)
 3. Ask for something, for example "Build a 10-slide board deck from sales.xlsx" or "Summarise this PDF into a one-page memo".
 
-   ![The meshpool main window, ready for a request, with suggestions and the message box](setup/main-window.png)
+   ![The meshpool main window, ready for a request, with sample suggestions and the message box](setup/main-window.png)
 
 ## 5. Updates
 
