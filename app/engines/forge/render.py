@@ -1749,6 +1749,17 @@ def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> lis
     return placed
 
 
+def _words_of(o) -> str:
+    """Every string in a slide spec (title, points, so-whats, part texts), for checks on what the slide says."""
+    if isinstance(o, str):
+        return o
+    if isinstance(o, dict):
+        return " ".join(_words_of(v) for k, v in o.items() if k not in ("prov", "id", "node", "archetype"))
+    if isinstance(o, list):
+        return " ".join(_words_of(v) for v in o)
+    return ""
+
+
 def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     """The total change over the bridge, think-cell's difference arrow: a leg up from the start total, a run over
     every bar and label between, a leg down with its head onto the end total, and the change in a white pill on the
@@ -1772,6 +1783,8 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     j0, j1 = min(j0, j1), max(j0, j1)
     a, b = G["run"][j0], G["run"][j1]
     fmt = str(d.get("format") or "pct").lower()
+    if str(c.get("unit") or "").strip() == "%" and fmt in ("pct", "multiple"):
+        fmt = "abs"                                       # a change of a rate is in points, not a % of a %
     lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""))
     tops = [G["y"](max(G["run"][j], G["run"][j - 1] if j else 0)) for j in range(j0, j1 + 1)]
     tops += [y0 for x0, y0, x1, y1 in labels if G["cx"](j0) - G["half"] <= (x0 + x1) / 2 <= G["cx"](j1) + G["half"]]
@@ -5704,6 +5717,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         chart_ = s.get("chart") if isinstance(s.get("chart"), dict) else {}
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
                                                                                           # drawn on the slide cite
+        ctx.slide_words = _words_of({k: v for k, v in s.items() if k not in ("chart", "notes")})
         global BODY_B
         body_b0 = BODY_B
         if src_.get("text") and s.get("footnotes"):         # a note that only repeats the source line goes: slide 7

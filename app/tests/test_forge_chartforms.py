@@ -231,7 +231,9 @@ def test_clustered_and_bar_forms_take_deltas_and_value_lines(tmp_path):
          "series": [{"name": "2024", "values": [38, 41, 35, 44]}, {"name": "2025", "values": [41, 44, 38, 47]}],
          "deltas": [{"from": "North", "to": "West", "series": "2025"}], "value_line": {"value": 45,
                                                                                     "label": "Target 45%"}}
-    r, prs, out = _render([_slide(c)], tmp_path)
+    # a gap between two categories of a grouped chart is drawn when the slide makes that point (Edita: "-4,970.2"
+    # between two segments the slide never compared)
+    r, prs, out = _render([_slide(c, takeaway={"text": "West leads North by 6 points", "prov": ["F1"]})], tmp_path)
     txt = {sh.name: sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame}
     assert txt["ov_DeltaLabel"] == "+6 pp" and txt["ov_ValueLabel"] == "Target 45%"
     assert [f for f in VC.check(str(out)) if f["rule"] in ("P23", "P31")] == []

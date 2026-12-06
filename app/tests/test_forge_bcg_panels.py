@@ -456,3 +456,23 @@ def test_the_evidence_points_to_its_so_what(tmp_path, monkeypatch):
     # a stray mark. The stack now leaves the pointer 0.12 in of air on each side, and the checks hold it.
     from engines.forge.visual_check import check
     assert not [f for f in check(str(tmp_path / "deck.pptx")) if f["rule"] == "P31" and f["status"] == "fail"]
+
+
+def test_difference_arrows_compare_like_with_like(tmp_path):
+    """Live Edita deck: "-4,970.2" from Cakes' FY2025 bar to Bakery's on a FY2024-vs-FY2025 chart, and "+684%"
+    between biscuits' 8.2% growth and rusks' 64.3%. The first is left out; the second is a gap in points."""
+    seg = {"archetype": "grid", "layout": "full", "source": SRC, "title": "Cakes and bakery carried FY2025 growth",
+           "parts": [{"type": "chart", "heading": "Revenue by segment, EGP mn", "chart": {
+               "kind": "bar", "categories": ["Cakes", "Bakery", "Wafers"], "unit": "EGP mn", "decimals": 1,
+               "series": [{"name": "FY2024", "values": [8272.2, 4657.4, 1734.8]},
+                          {"name": "FY2025", "values": [10855.6, 5885.4, 2018.6]}],
+               "deltas": [{"from": "Cakes", "to": "Bakery", "series": "FY2025", "format": "abs"}]}}]}
+    rate = {"archetype": "grid", "layout": "full", "source": SRC, "title": "Rusks grew fastest in 4Q2025",
+            "parts": [{"type": "chart", "heading": "4Q2025 revenue growth, %", "chart": {
+                "kind": "bar", "categories": ["Rusks", "Bakery", "Biscuits"], "unit": "%", "decimals": 1,
+                "series": [{"name": "Growth", "values": [64.3, 58.0, 8.2]}],
+                "deltas": [{"from": "Biscuits", "to": "Rusks", "format": "pct"}]}}]}
+    _, prs, _ = _deck([seg, rate], tmp_path)
+    texts = [[sh.text_frame.text for sh in sl.shapes if sh.has_text_frame] for sl in prs.slides]
+    assert not any("4,970" in t for t in texts[0]), texts[0]
+    assert not any("684" in t for t in texts[1]) and any("56.1 pp" in t for t in texts[1]), texts[1]

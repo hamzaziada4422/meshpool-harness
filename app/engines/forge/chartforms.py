@@ -584,6 +584,22 @@ def cagr_label(g: float, style: str, dec: int) -> str:
     return f"CAGR {'+' if pct >= 0 else ''}{pct:.{dec}f}%"
 
 
+def _slide_says(words: str, label: str) -> bool:
+    """Does the slide's text state the figure in a difference label ("+6 pp" in "West leads North by 6 points")?"""
+    m = re.search(r"\d[\d,]*(?:\.\d+)?", label or "")
+    if not m:
+        return True
+    want = float(m.group(0).replace(",", ""))
+    for t in re.findall(r"\d[\d,]*(?:\.\d+)?", words or ""):
+        try:
+            v = float(t.replace(",", ""))
+        except ValueError:
+            continue
+        if abs(v - want) <= max(0.051, 0.005 * want) or round(v) == round(want):
+            return True
+    return False
+
+
 def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str) -> str:
     if fmt == "multiple" and a:
         q = b / a
@@ -637,7 +653,19 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             P.notes.append("a difference arrow points at a value the chart does not have")
             continue
         fmt = str(d.get("format") or ("abs" if unit.strip() == "%" else "pct")).lower()
+        if unit.strip() == "%" and fmt in ("pct", "multiple"):
+            # Edita: "+684%" between biscuits' 8.2% growth and rusks' 64.3%: a change of a rate is in points
+            fmt = "abs"
         lab = R._txt(d.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit)
+        said = getattr(ctx, "slide_words", None)
+        if G.ns >= 2 and not G.stacked and not all(R._PERIOD.match(cv) for cv in cats) and said is not None \
+                and not d.get("label") and not _slide_says(said, lab):
+            # Edita FY2025: "-4,970.2" from Cakes' FY2025 bar to Bakery's on a chart whose story is each segment's
+            # change from FY2024: a gap between two categories of a grouped chart is drawn only when the slide makes
+            # that point (its figure is in the words)
+            P.notes.append(f"a difference arrow from {d.get('from')!r} to {d.get('to')!r} ({lab}) was left out: the "
+                           "slide's words do not make that comparison")
+            continue
         _plan_elbow(P, G, obs, j0, j1, which, lab, size, prov, dashed=bool(d.get("implied")), arrow=True)
     for br in [b_ for b_ in _as_list(c.get("brackets")) if isinstance(b_, dict)]:
         j0, j1 = _cat_index(cats, br.get("from")), _cat_index(cats, br.get("to"))
