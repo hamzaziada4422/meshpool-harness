@@ -1706,7 +1706,8 @@ TOOLS = {
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
                   "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass figures you found with"
-                  " their sources, and the user's figures in the user's own units. TAM, SAM and SOM nest, in one unit. 2 to 6 minutes.",
+                  " their sources, and the user's figures in the user's own units. TAM, SAM and SOM nest, in one unit. 2 to 6 minutes."
+                  " Use it for every new deck or slide, never python-pptx code.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
@@ -1714,7 +1715,8 @@ TOOLS = {
                    "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
                   ["request"]),
     "make_spreadsheet": (make_spreadsheet, "Build a new .xlsx with live formulas (model, budget, tracker). Not for "
-                         "changing a file that exists: use edit_office_file. 2 to 6 minutes.",
+                         "changing a file that exists: use edit_office_file. 2 to 6 minutes. Use it for every new "
+                         "financial model (DCF, LBO, three-statement), never openpyxl code.",
                          {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. model.xlsx"}}, ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),

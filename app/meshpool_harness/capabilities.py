@@ -171,6 +171,13 @@ def one_slide_note(asked: str) -> str:
             "cover, agenda or closing slide.")
 
 
+def _route_rule(asked: str = "") -> str:
+    """office_intent.ROUTE_RULE, and the engine tool this very request goes to when it is a new deck or model."""
+    from meshpool_harness.office_intent import ROUTE_RULE, engine_route
+    tool = engine_route(asked)
+    return ROUTE_RULE + (f" For this request that is {tool}." if tool else "")
+
+
 def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "") -> str:
     """The hidden note that goes with a message asking for a file: the agent can make it, with which tools, and must
     not answer that it cannot. direct: the agent writes the file itself (office direct), so the note names the
@@ -202,6 +209,7 @@ def note(caps, harness: dict | None = None, direct: bool = False, asked: str = "
             "the recommended defaults (make_deck: brief_ok=true; make_deck and make_spreadsheet: save_as with the "
             "user's file name) and say which; ask at most one question, only if "
             "it changes the whole file. Fix real defects only; rebuild at most once." + pic
+            + (" " + _route_rule(asked) if {"presentation", "spreadsheet"} & set(caps) else "")
             + (one_slide_note(asked) if "presentation" in caps else "") + " If the message does "
             "not ask for a new file, ignore this note.")
 
