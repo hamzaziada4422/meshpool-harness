@@ -147,6 +147,7 @@
  "MH_NODE": "Path of Node.js used in a source checkout. Default: node found on the search path.",
  "MH_NO_INTERNET": "Set by meshpool for child processes of a chat with the internet off: 1 makes the process work offline.",
  "MH_NO_JOB": "1 keeps meshpool out of the kill-on-close job that ends its processes when it closes.",
+ "MH_NUDGE_BUDGET": "Soft end-of-turn nudges one turn may spend (wording and go-on nudges; default 3). 0 means no limit.",
  "MH_OCR_BIN": "Path of an installed Open Code Review ocr program, used instead of running it through npx.",
  "MH_OCR_BLOCK": "Lowest review finding severity that stops a push, pull request or deploy (default high: critical and high).",
  "MH_OCR_EFFORT": "low, medium or high: effort passed to Open Code Review before CI and deploy commands.",
@@ -234,6 +235,7 @@
  "MH_STEP_NOTE": "Lean lane: tool steps before the agent is told where it stands, and at twice that to finish. 0 (default) is off.",
  "MH_STEP_WRAP": "Lean lane: tool steps before tools go off and the agent must answer. 0 (default) is off.",
  "MH_STREAM_IDLE_S": "Seconds a streamed reply may go quiet before it is stopped (default 60, 120 for ChatGPT).",
+ "MH_STUCK_NOTE": "0: no note on a check that fails the same way after an edit. By default the tool result says the edit missed the cause.",
  "MH_STUCK_PATTERNS": "0 turns off refusals for calls that continue a known stuck pattern.",
  "MH_STUCK_STEPS": "Steps with no progress in a code chat before the next reply has tools off (default 36).",
  "MH_STYLE_TIMEOUT": "Seconds to wait for the model call that writes a style's instructions (default 12).",
@@ -259,6 +261,7 @@
  "MH_USAGE_SOURCE": "Label for where usage came from in usage records (chat, engine...). Set by meshpool for child processes.",
  "MH_USAGE_TASK": "Set by meshpool for child processes: the task id their usage is counted under.",
  "MH_USER_WORDS_FILE": "Set by meshpool for child processes: path of a file with what the user typed, read by the deck engine.",
+ "MH_VERIFY_FINISH": "0: a code task that changed source may end without a check. By default it ends only after a check ran after the last edit and passed, or its failure was explained.",
  "MH_VISION": "0: the model is treated as unable to take images, so no pictures are sent.",
  "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
  "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks."
