@@ -1509,3 +1509,37 @@ def test_a_hidden_key_from_the_caller_is_dropped():
     from engines.valuation import answers as ANS
     out, _ = ANS.clean_answers({"_shares_check": None, "_by_model": {}, "confirm": {}})
     assert "_shares_check" not in out and "_by_model" in out
+
+
+# round 28: the reviewer cannot move the discount rate or raise terminal growth; a file's share count is held too
+
+def test_the_reviewer_cannot_move_the_rate_or_raise_terminal_growth():
+    from engines.valuation import review as RV
+    from engines.valuation.records import Assumption, AssumptionSet, CompanyProfile, Figure, SourceRef
+    f = lambda v: Figure(value=v, unit="ratio", source=SourceRef("x"))  # noqa: E731
+    aset = AssumptionSet(company=CompanyProfile(name="Test Co"))
+    aset.assumptions["beta_unlevered"] = Assumption("beta_unlevered", 0.9, unit="ratio", method="m", reason="r",
+                                        evidence=[f(0.4), f(1.2)])
+    aset.assumptions["terminal_growth"] = Assumption("terminal_growth", 0.08, unit="pct", method="m", reason="r",
+                                         evidence=[Figure(value=0.05, unit="pct", source=SourceRef("x")),
+                                                   Figure(value=0.12, unit="pct", source=SourceRef("x"))])
+    _, ev = RV.material(aset)
+    ids = {k: [e for e, (kk, _) in ev.items() if kk == k] for k in ("beta_unlevered", "terminal_growth")}
+    rv = {"status": "ok", "issues": [
+        {"key": "beta_unlevered", "value": 0.4, "evidence": ids["beta_unlevered"], "problem": "lower beta"},
+        {"key": "terminal_growth", "value": 0.12, "evidence": ids["terminal_growth"], "problem": "higher growth"}]}
+    assert RV.rework(aset, rv) == []
+    assert aset["beta_unlevered"].value == 0.9 and aset["terminal_growth"].value == 0.08
+
+
+def test_a_share_count_from_the_market_file_with_no_anchor_is_held(tmp_path):
+    import json as _json
+    fin = _synth()
+    fin.cells.pop("eps")
+    fin.cells.pop("share_capital")
+    mf = tmp_path / "market.json"
+    mf.write_text(_json.dumps({"shares_outstanding_m": 200}), encoding="utf-8")
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Furn/Home Furnishings",
+                                                           "valuation_date": "2026-03-31", "market_price": 16.0,
+                                                           "market_file": str(mf)})
+    assert res["gate"]["status"] != "ready"

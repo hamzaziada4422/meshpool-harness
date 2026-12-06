@@ -703,7 +703,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     public ticker's price (and the Treasury yield) be looked up. The workbook always gets the Market check tab; without a
     price it says so and asks for one. The result carries res["market"], the same numbers in Python."""
     from engines.sheets import builder as B
-    A = {**INPUT_ASSUMPTIONS, **(assumptions or {})}
+    A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
     if not fin.years:
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
     market = dict(market or {})
@@ -2249,7 +2249,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
     if ans_.get("_shares_check") and "shares_check" not in confirmed:
         to_confirm.append("shares_check")
-    if not sr_c and not _shares_from_capital(fin) and ans_.get("shares_outstanding_m") and \
+    if not sr_c and not _shares_from_capital(fin) and p.shares and p.shares != 1.0 and \
             "shares_outstanding_m" not in (ans_.get("_by_model") or {}):
         A["_shares_unanchored"] = True          # nothing in the statements to check the count against
     f0_, fl_ = A.get("_fixed0"), ans_.get("fixed_long_run")

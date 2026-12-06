@@ -113,6 +113,10 @@ def review(aset: AssumptionSet, preview: dict | None, client, models: list | Non
     return {"status": "not_run", "why": last or "no reply", "issues": []}
 
 
+RATE_KEYS = ("risk_free", "terminal_risk_free", "equity_risk_premium", "beta_unlevered", "beta_levered",
+             "country_risk_premium", "debt_weight", "cost_of_debt")
+
+
 def rework(aset: AssumptionSet, rv: dict) -> list:
     """Apply the reviewer's issues within the guard rails. Returns the keys whose value changed."""
     if rv.get("status") != "ok":
@@ -124,8 +128,14 @@ def rework(aset: AssumptionSet, rv: dict) -> list:
         a = aset.get(key) if isinstance(key, str) else None
         sev = {"block": Severity.REVIEW, "review": Severity.REVIEW}.get(str(i.get("severity")), Severity.INFO)
         msg = f"Reviewer: {i.get('problem')}" + (f" Fix: {i['fix']}" if i.get("fix") else "")
-        cited = [ev[e][1] for e in i.get("evidence") or [] if e in ev and isinstance(ev[e][1].value, (int, float))]
+        # evidence counts only from the assumption's own figures, in its own unit; the discount rate's inputs are
+        # never moved in review, and terminal growth only downward (it is capped where it was derived)
+        cited = [ev[e][1] for e in i.get("evidence") or [] if e in ev and ev[e][0] == key
+                 and isinstance(ev[e][1].value, (int, float)) and getattr(ev[e][1], "unit", None) == getattr(a, "unit", None)]
         val = i.get("value")
+        if key in RATE_KEYS or (key == "terminal_growth" and isinstance(val, (int, float)) and a is not None
+                                and not isinstance(a.value, list) and val > a.value):
+            cited = []
         if a is not None and a.status != Status.USER and isinstance(val, (int, float)) and cited and \
                 not isinstance(a.value, list):
             lo, hi = min(c.value for c in cited), max(c.value for c in cited)
