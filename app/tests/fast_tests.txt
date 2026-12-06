@@ -3,13 +3,11 @@
 # without LibreOffice or Chromium. One file name per line.
 test_app_safety.py
 test_approvals_019.py
-test_attachments_first_message.py
 test_audit021_endpoint_outage.py
 test_audit021_failed_steps.py
 test_audit021_hidden_context.py
 test_audit021_mcp_lifecycle.py
 test_audit021_mock_llm.py
-test_audit021_ui.py
 test_audit023_core.py
 test_chat_import.py
 test_chat_rewind.py
@@ -81,16 +79,8 @@ test_textcalls_review018.py
 test_textcalls_xml.py
 test_trust.py
 test_ui_brand.py
-test_ui_edit_turns.py
 test_ui_launch_key.py
-test_ui_new_chat.py
-test_ui_review_0020.py
 test_ui_review_turns.py
-test_ui_undo_attach.py
-test_ui_undo_rewind.py
-test_ui_update_panel.py
-test_ui_worktree.py
-test_ui_ws21.py
 test_unanswerable_prompts.py
 test_update_inplace.py
 test_update_state.py
@@ -105,3 +95,4 @@ test_ws08_code_memory.py
 test_ws08_onboarding.py
 test_ws20_cli_route.py
 test_ws23_cli_commands.py
+test_fast_list.py
