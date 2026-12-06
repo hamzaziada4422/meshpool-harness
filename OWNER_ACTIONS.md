@@ -122,3 +122,40 @@ Everything made from the library stays inside the library folder or inside the a
 (`labels.sqlite`), derived layouts, chart presets and icons. Do not copy any of it into other folders of the repo,
 into tests, docs or examples. Caches the app writes at run time go to the user's data folder
 (`slide-library-cache`, `slide-library-asset`), never into the repo.
+
+## Slide library: other decisions for the owner
+
+### Optional: label the uncertain layouts with a vision model (about US$0.03)
+
+Every layout is labelled in code. 64 usable layouts could not be placed with certainty by the rules and keep their
+ingest category. To label them with the cheapest vision model, set a key and run:
+
+```
+cd app && MH_VISION_API_KEY=... python ../testkit/library_label.py --vision
+```
+
+The script prints its estimate first (8 contact sheets, about US$0.03) and stops if it is above what is left of the
+US$5 budget. Results are cached in the library folder, so a rerun makes no call. No model call was made in this work.
+
+### Optional: ship a slimmer library
+
+`docs/deck-engine/library-report.md` lists what a slimmer asset could drop: 214 unusable layouts (23.4 MB), 164
+undrawn PNG and EMF icons (0.7 MB) and 2 denied layouts. Together that takes the library from 53 MB to about 29 MB.
+Nothing was deleted. Decide together with the licensing question above.
+
+### Optional: trace the PNG icons
+
+152 of the 153 PNG library icons are simple one-colour shapes. With `potrace` installed they could be traced to SVG
+and drawn as shapes. It is not installed in the build environment, so nothing was converted.
+
+### No original decks needed
+
+All 498 rejected per-slide files are accounted for: 497 are slides of decks the library already holds, and 1 is not
+a slide file. You do not need to send any original deck.
+
+### Left out on purpose
+
+- Table styles from the library. 7 of its 8 tables carry no fills, only lines; the eighth has a light header tint.
+  The engine's own tables already do this with checked number alignment, so nothing was taken over.
+- Gantt layouts. The picker fills words, never positions, so a library gantt would keep the template's bars at the
+  wrong dates. The engine draws its own gantt.

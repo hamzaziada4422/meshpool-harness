@@ -9,6 +9,14 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Pi, Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
+**Slide library (unreleased)**
+- **More slides drawn from the slide library.** Two to four text blocks side by side, roadmap timelines and agendas can now be drawn from library layouts, and layouts whose words sit in groups can be read. Each library slide is still measured against meshpool's own drawing and is used only when it is at least as good.
+- **A stricter check on library slides.** A library slide is no longer used when it breaks a density rule that meshpool's own slide keeps.
+- **Better icon matches.** The library's 299 icons are tagged by meaning, so a library icon is found for half of common slide meanings (was 11%). A deck keeps to one icon family.
+- **Chart styles for more chart kinds.** 13 of 24 chart kinds take the library's colours and gaps.
+- **Share one library across a company.** `meshpool library export` and `meshpool library import` move your own library, and `MH_SHARED_LIBRARY` points every user at one shared library. The built-in library is never exported.
+- **The built-in library as a download.** With `MH_LIBRARY_ASSET_URL` set, the app downloads the library, checks it and uses it. Off by default.
+
 **New in 0.0.29**
 - **It checks its work before it says done.** A code task that changed source files does not end with "done" until the project's tests, build or lint have run after the last edit. If the last check failed, the agent has to fix it or say plainly that it still fails. Turn it off with `MH_VERIFY_FINISH=0`.
 - **It changes course when a fix does not work.** When the same check fails the same way after an edit, the agent is told that change did not fix it and to test a different cause. On the third time it stops to write down what it tried and picks a different approach. Turn it off with `MH_STUCK_NOTE=0`.
