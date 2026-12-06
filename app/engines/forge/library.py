@@ -588,9 +588,46 @@ TYPES = {"barChart": "bar", "bar3DChart": "bar", "lineChart": "line", "line3DCha
 KIND_SPEC = {"column": ("bar", "clustered", "col"), "bar": ("bar", "clustered", "bar"),
              "stacked_column": ("bar", "stacked", "col"), "stacked_bar": ("bar", "stacked", "bar"),
              "line": ("line", "standard", None), "stacked_area": ("area", "stacked", None)}
-# Not here, on purpose (checked in Dec 2026 against chartforms.py): pie and doughnut slices are coloured one by one around
-# a focus slice with a label colour chosen per slice, and the presets only carry a colour order; scatter and bubble
-# are one series whose points are focus, muted or plain by meaning, not by series; and Forge draws no radar chart.
+# Every chart kind Forge draws (chartforms.CHART_KINDS, chartextra.EXTRA_KINDS, render's INTERNAL_KINDS) has an entry in
+# STYLE_BORROW: the library style type whose colour slots and gap it borrows, how much it borrows, or "native" (why).
+#   mode "full"  colour slots and gap (and stacked overlap)      mode "gap"  gap only, the kind keeps its own colours
+#   kind                borrows              mode    why
+#   column              itself               full    clustered column styles (4 in the built-in library)
+#   bar                 column               full    the library has no clustered bar style: colours and gap carry over
+#   stacked_column/bar  itself               full    stacked bar styles (20 and 14 in the built-in library)
+#   line                itself               full    line styles
+#   stacked_area        itself               full    stacked area styles
+#   pct_stacked_column  stacked_column       full    100% stacked is the stacked style
+#   pct_stacked_bar     stacked_bar          full    100% stacked is the stacked style
+#   area                stacked_area         full    one series fills like a stacked area
+#   pct_stacked_area    stacked_area         full    100% stacked is the stacked style
+#   diverging_bar       column               gap     gains and losses keep their two meaning colours
+#   combo               column               gap     the line series and the bar series keep their roles
+#   waterfall           stacked_column       gap     the invisible base series and up/down colours are fixed
+#   histogram, tornado, marimekko, scatter, bubble, pie, doughnut, dot_plot, box_summary, range, stats: native only
+# Native only on purpose (checked in Dec 2026 against chartforms.py): pie and doughnut slices are coloured one by one
+# around a focus slice with a label colour chosen per slice, and the presets only carry a colour order; scatter and
+# bubble are one series whose points are focus, muted or plain by meaning, not by series; a histogram's bars touch
+# (gap 8) and a tornado's two halves must share one gap; marimekko, dot plot, box summary, range and stats are drawn
+# shapes with no chart part to style; and Forge draws no radar chart.
+STYLE_BORROW = {
+    "column": ("column", "full"), "bar": ("column", "full"),
+    "stacked_column": ("stacked_column", "full"), "stacked_bar": ("stacked_bar", "full"),
+    "line": ("line", "full"), "stacked_area": ("stacked_area", "full"),
+    "pct_stacked_column": ("stacked_column", "full"), "pct_stacked_bar": ("stacked_bar", "full"),
+    "area": ("stacked_area", "full"), "pct_stacked_area": ("stacked_area", "full"),
+    "diverging_bar": ("column", "gap"), "combo": ("column", "gap"), "waterfall": ("stacked_column", "gap"),
+    "histogram": (None, "native"), "tornado": (None, "native"), "marimekko": (None, "native"),
+    "scatter": (None, "native"), "bubble": (None, "native"), "pie": (None, "native"),
+    "doughnut": (None, "native"), "dot_plot": (None, "native"), "box_summary": (None, "native"),
+    "range": (None, "native"), "stats": (None, "native"),
+}
+
+
+def style_source(kind: str) -> tuple[str | None, str]:
+    """(the library style kind a chart kind borrows, the mode): ("column", "full"), ("stacked_column", "gap"),
+    or (None, "native"). An unknown kind is native only."""
+    return STYLE_BORROW.get(kind, (None, "native"))
 
 
 def _c(t):
@@ -775,11 +812,22 @@ def colour_role(c: str | None) -> str | None:
     return None
 
 
-def style_chart(sl, gf, kind: str, n_series: int) -> bool:
+def style_chart(sl, gf, kind: str, n_series: int, only: str | None = None) -> bool:
     """Style a native chart Forge drew with the deck's numbers after the library's preset for its kind: series
     colours (as theme slots, never the same slot twice, never the page colour), gap width and overlap. The values,
     number format and labels stay the deck's own. Segment labels inside stacked bars take the text colour that reads
-    on their fill. True when a preset was applied."""
+    on their fill. True when a preset was applied.
+
+    A kind without its own style type borrows the closest one (STYLE_BORROW): 100% stacked takes the stacked style,
+    an area the stacked area style, a combo, bridge or diverging bar only the gap. Native-only kinds return False.
+    `only="gap"` limits any kind to the gap (a chart whose colours mean something)."""
+    base, mode = style_source(kind)
+    if base is None:
+        return False
+    kind = base                                            # from here on: the library style kind
+    gap_only = mode == "gap" or only == "gap"
+    if gap_only:
+        n_series = 1                                       # no colours are borrowed: any preset's gap will do
     from pptx.enum.dml import MSO_THEME_COLOR as TC
     from .component import _lum, _ratio, target_theme
     theme = target_theme(sl)
@@ -816,11 +864,11 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
             # charts use). A preset gap from a dense chart would leave fat bars and empty space (P20), so it may widen
             # the gap but never narrow it there.
             plot.gap_width = max(g, own) if own and own >= 150 else g
-        if kind.startswith("stacked") and "area" not in kind:
+        if kind.startswith("stacked") and "area" not in kind and not gap_only:
             plot.overlap = 100
     except Exception as _swx:                                      # noqa: BLE001
         swallowed(_swx, "forge.library.style_chart")
-    if n_series < 2 or not roles:                          # one series: the engine's focus colours stay; a preset
+    if gap_only or n_series < 2 or not roles:              # one series: the engine's focus colours stay; a preset
         return True                                        # whose colours do not read in this theme: the engine's
     for i, s in enumerate(plot.series):
         if i >= len(roles):
