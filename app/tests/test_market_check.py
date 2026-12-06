@@ -721,6 +721,8 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
                                              "well above the emerging market sector average"},
                            "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation "
                                          "falling toward seven percent by 2028"},
+                           "nwc_long_run": {"ground": "inventory_programme", "why": "30%, as the inventory "
+                                            "programme brings stock days back to the pre-devaluation level"},
                            "tax_ramp": True}}
     res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
@@ -791,6 +793,8 @@ def _all_answered(**extra):
                                        "above the emerging market sector average"},
                      "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation falling "
                                    "toward seven percent by 2028"},
+                     "nwc_long_run": {"ground": "inventory_programme", "why": "30%, as the inventory programme "
+                                      "brings stock days back to the pre-devaluation level"},
                      "tax_ramp": True}}
     a.update(extra)
     return a
@@ -877,9 +881,10 @@ def test_the_models_values_stay_the_models_under_a_new_file_name(tmp_path):
     a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
     _build(_sub(tmp_path, "one"), fin=_orwe_full(), market={**MKT, "answers": copy.deepcopy(a)})
     a.pop("_by_model")
+    a["confirm"].pop("nwc_long_run")
     res, wb = _build(_sub(tmp_path, "two"), fin=_orwe_full(), market={**MKT, "answers": a})
     assert res["gate"]["status"] != "ready"
-    assert "nwc_long_run" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    assert any(r["code"] == "model_judgement" and "nwc long run" in r["message"] for r in res["gate"]["review"])
 
 
 def test_a_missing_country_is_the_reporting_currencys_and_a_wrong_one_blocks(tmp_path):
@@ -943,11 +948,13 @@ def test_the_ledger_reads_the_statements_not_the_name_or_the_spelling(tmp_path, 
     SN.build_dcf(_orwe_full(), _sub(tmp_path, "one") / "dcf.xlsx", market={**MKT, "answers": copy.deepcopy(a)},
                  company="Oriental Weavers Carpet")
     a.pop("_by_model")
+    a["confirm"].pop("nwc_long_run")
     if "nwc_long_run" in change:
         a["nwc_long_run"] = change["nwc_long_run"]
     res = SN.build_dcf(_orwe_full(), _sub(tmp_path, "two") / "dcf.xlsx", market={**MKT, "answers": a},
                        company=change.get("company", "Oriental Weavers Carpet"))
     assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "model_judgement" and "nwc long run" in r["message"] for r in res["gate"]["review"])
 
 
 def test_unlisted_must_be_argued_and_a_price_contradicts_it(tmp_path):
@@ -964,4 +971,58 @@ def test_working_capital_answered_without_accepting_value_destruction_is_a_draft
     a.pop("accept")
     res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
     assert res["gate"]["status"] != "ready"
-    assert res["gate"]["metrics"].get("per_share_ronic_wacc")        # the value with growth adding nothing, shown
+    mt = res["gate"]["metrics"]                  # the value with growth adding nothing, shown, labelled when inconsistent
+    assert mt.get("per_share_ronic_wacc") or mt.get("per_share_ronic_wacc_inconsistent")
+
+
+# round 14: the levers can be answered, and argued; working capital is weighty; a nudge is still the model's
+
+def test_working_capital_well_under_today_needs_its_argument(tmp_path):
+    a = _all_answered()
+    a["confirm"].pop("nwc_long_run")
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert "nwc_long_run" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+
+
+def test_a_margin_recovery_is_the_argued_route_and_its_effect_is_shown(tmp_path):
+    base, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered()})
+    assert base["gate"]["status"] != "ready"
+    a = _all_answered(ebitda_margin_end=0.135, capex_end=None)
+    a.pop("capex_end")
+    res, wb = _build(_sub(tmp_path, "m"), fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert _named(wb, "ebitda_margin_end") == pytest.approx(0.135)
+    assert "ebitda_margin_end" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    assert any(r["code"] == "plug_effect" and "ebitda margin end" in r["message"] for r in res["gate"]["review"])
+    assert res["gate"]["status"] != "ready"
+    a["confirm"]["ebitda_margin_end"] = {"ground": "pricing_recovery", "why": "13.5% as export pricing recovers "
+                                                                              "to the levels before the devaluation"}
+    res2, _ = _build(_sub(tmp_path, "m2"), fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert "ebitda_margin_end" not in str([q for q in res2["questions"] if q["key"] == "confirm"])
+    a["ebitda_margin_end"] = 0.40                                      # above the best year and the industry: set aside
+    res3, _ = _build(_sub(tmp_path, "m3"), fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert any(q["key"] == "ebitda_margin_end" and "was not used" in q["ask"] for q in res3["questions"])
+
+
+def test_an_unknown_answer_key_is_said_not_dropped(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": {"ronic_spread": 0}})
+    assert any(q["key"] == "ronic_spread" and "does not read" in q["ask"] for q in res["questions"])
+
+
+def test_a_ground_the_model_contradicts_or_a_bare_figure_confirms_nothing(tmp_path):
+    a = _all_answered()
+    a["confirm"]["exit_multiple"] = {"ground": "smaller_than_peers", "why": "2.2x is correct and fine, trust me please"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_a_one_point_nudge_of_a_model_judgement_is_still_the_models(tmp_path):
+    from engines.sheets import scanned as SN
+    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    SN.build_dcf(_orwe_full(), _sub(tmp_path, "one") / "dcf.xlsx", market={**MKT, "answers": copy.deepcopy(a)})
+    a.pop("_by_model")
+    a["confirm"].pop("nwc_long_run")
+    a["nwc_long_run"] = 0.29
+    res = SN.build_dcf(_orwe_full(), _sub(tmp_path, "two") / "dcf.xlsx", market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "model_judgement" and "nwc long run" in r["message"] for r in res["gate"]["review"])

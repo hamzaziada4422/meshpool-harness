@@ -11,9 +11,13 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run")
+RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run", "ebitda_margin_end", "terminal_growth")
 AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m")
 DATES = ("valuation_date",)
+READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
+                                                 "market_price", "revenue_mix", "reason_market", "reason_methods",
+                                                 "confirm", "accept"}
+KNOWN = READ
 
 
 def _num(v):
@@ -41,6 +45,8 @@ def _rate(v):
     if x is None:
         return None
     pct = isinstance(v, str) and "%" in v
+    if not pct and x == 1:
+        return None                      # 1 could be 100% or 1%: asked again
     return x / 100 if pct or x > 1 else x
 
 
@@ -132,7 +138,10 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             tot = sum(vals.values())
             out[k] = {n: w / tot for n, w in vals.items() if w > 0}
             continue
-        if k.startswith("_") or k in ("confirm", "accept"):
+        if k == "accept":
+            out[k] = [v] if isinstance(v, str) else list(v or [])
+            continue
+        if k.startswith("_") or k == "confirm":
             out[k] = v
             continue
         if k in RATES:
@@ -179,5 +188,8 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             else:
                 out[k] = d.isoformat()
             continue
-        out[k] = v
+        if k in KNOWN:
+            out[k] = v
+        else:
+            drop(k, f"this build does not read {k} (it reads: {', '.join(sorted(READ))})")
     return out, issues

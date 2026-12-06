@@ -195,7 +195,15 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                     alt = MC.price_of(q_) if p.shares else None
                 except Exception:  # noqa: BLE001
                     alt = None
-                if alt is not None:
+                ss_ = (aset.checks.get("steady_state") if aset is not None and isinstance(getattr(aset, "checks", None), dict)
+                       else None) or {}
+                if alt is not None and (ss_.get("at_floor") or rate > p.gt / w + 0.10):
+                    m["per_share_ronic_wacc_inconsistent"] = alt
+                    R("ronic_alternative", f"A terminal value with growth adding no value (NOPAT / WACC, {alt:,.2f} a "
+                                           f"share) is not an answer here: it reinvests {p.gt / w:.0%} of NOPAT where "
+                                           f"the fixed capital and working capital growth needs take {rate:.0%}. Lower "
+                                           "the capital each unit of revenue needs, or terminal growth, to use it.")
+                elif alt is not None:
                     m["per_share_ronic_wacc"] = alt
                     R("ronic_alternative", f"With growth adding no value (return on new capital equal to the WACC, "
                                            f"terminal value NOPAT / WACC) the value is {alt:,.2f} a share: the standard "
@@ -255,12 +263,13 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                                   f"({pi1:.1%}): the cash flows and the rate carry different inflation.")
     base, eff = ex.get("per_share_base"), ex.get("plug_effects") or {}
     for k, v in eff.items():
-        if base and v and v > 0 and base / v - 1 > PLUG_LIMIT and k not in (ex.get("supplied") or []):
-            R("plug_open", f"{k.replace('_', ' ')} adds {base / v - 1:.0%} to the value and was solved, not given: give "
-                           "the input itself (for the capex solve, capex_end as a share of revenue) to make it final.")
+        if base and v is not None and base > v and (v <= 0 or base / v - 1 > PLUG_LIMIT) and k not in (ex.get("supplied") or []):
+            R("plug_open", f"{k.replace('_', ' ')} lifts the value from {v:,.2f} to {base:,.2f} a share and was "
+                           "solved, not given: give the input itself (for the capex solve, capex_end as a share of "
+                           "revenue) to make it final.")
         if base and v is not None:
-            R("plug_effect", f"{k.replace('_', ' ')} moves the value from {v:,.2f} to {base:,.2f} a share "
-                             f"({base / v - 1:+.0%}).")
+            R("plug_effect", f"{k.replace('_', ' ')} moves the value from {v:,.2f} to {base:,.2f} a share ("
+                             + (f"{base / v - 1:+.0%}" if v > 0 else f"{base - v:+,.2f} a share") + ").")
     step = p.wacc - p.wacc_t
     m["rate_step"] = step
     if step > RATE_STEP_BLOCK:

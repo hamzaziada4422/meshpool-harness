@@ -724,7 +724,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
     # whatever the file or the company is called: the model's values for these statements are kept on this device, so
     # the same value (within 2%, however it is written) sent without its record is still the model's
+    import time as _time
     for k, rec in (_ledger_read().get(_ledger_key(company, fin)) or {}).items():
+        if _time.time() - float(rec.get("at") or 0) > LEDGER_DAYS * 86400:
+            continue                                     # a judgement this old is no longer the model's last word
         if k in answers and k not in answers.get("_by_model", {}) and _near(answers.get(k), rec.get("value")):
             answers.setdefault("_by_model", {})[k] = dict(rec.get("record") or {"how": "found"})
     if answers.get("listed") is False and (market.get("ticker") or market.get("market_price") or answers.get("market_price")):
@@ -875,6 +878,34 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
         aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
     from engines.valuation import derive as _DV
+    em_a, em_v = aset.get("ebitda_margin"), answers.get("ebitda_margin_end")
+    if isinstance(em_v, float) and em_a is not None:     # the user's long-run margin: within what the company or its
+        hist_m = [f.value for f in em_a.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
+        hi_m = max(hist_m + [getattr(em_a, "_industry", None) or 0.0])   # industry has earned
+        if hist_m and em_v > hi_m + 1e-6:
+            questions.append({"key": "ebitda_margin_end", "ask": f"The answer given for ebitda_margin_end ({em_v:.1%}) "
+                              f"was not used: it is above the company's best year and the industry margin ({hi_m:.1%}). "
+                              "What is it?", "used": f"the researched {em_a.path[-1]:.1%}"})
+            answers.pop("ebitda_margin_end")
+        else:
+            A["_margin_was"] = em_a.path[-1]
+            em_a.value = _DV._ramp(em_a.path[0], em_v, forecast_years)
+            em_a.low, em_a.high = min(em_a.value), max(em_a.value)
+            em_a.status = _DV.Status.USER
+            em_a.reason += f" The last forecast year's margin is the user's: {em_v:.1%}."
+    tg_a, tg_v = aset.get("terminal_growth"), answers.get("terminal_growth")
+    if isinstance(tg_v, float) and tg_a is not None:
+        cap_g = tg_a.at(0)
+        if tg_v > cap_g + 1e-6:
+            questions.append({"key": "terminal_growth", "ask": f"The answer given for terminal_growth ({tg_v:.1%}) was "
+                              f"not used: it is above the cap ({cap_g:.1%}, long-run nominal GDP and the rate). What is "
+                              "it?", "used": f"the cap, {cap_g:.1%}"})
+            answers.pop("terminal_growth")
+        else:
+            A["_growth_was"] = cap_g
+            tg_a.value, tg_a.low, tg_a.high = tg_v, tg_v, tg_v
+            tg_a.status = _DV.Status.USER
+            tg_a.reason += f" The user's terminal growth: {tg_v:.1%} (the cap was {cap_g:.1%})."
     fixed0 = _fixed_intensity(fin)                      # fixed assets per unit of revenue today, for the capex floor
     fixed, fl = fixed0, answers.get("fixed_long_run")
     if isinstance(fl, float):
@@ -1334,7 +1365,8 @@ def _shares_from_capital(fin):
 
 
 WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check",
-                  "dividends_zero", "fixed_long_run", "unlisted")
+                  "dividends_zero", "fixed_long_run", "unlisted", "nwc_long_run", "ebitda_margin_end",
+                  "terminal_growth")
 
 
 GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
@@ -1345,6 +1377,9 @@ GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
     "capex_solve": ("maintenance_only", "asset_light", "capacity_in_place"),
     "fixed_long_run": ("outsourcing", "assets_sold_or_leased", "asset_light_shift"),
     "unlisted": ("private_company", "delisted", "listing_suspended"),
+    "nwc_long_run": ("inventory_programme", "terms_renegotiated", "mix_shift"),
+    "ebitda_margin_end": ("cost_programme", "pricing_recovery", "mix_shift", "management_guidance"),
+    "terminal_growth": ("real_growth_lower", "market_shrinking", "conservative_case"),
     "shares_check": ("treasury_shares", "dilution", "period_end_versus_average"),
     "dividends_zero": ("no_dividend_declared", "dividend_cancelled"),
     "override": ("statements_misread", "later_figure", "restated"),
@@ -1358,6 +1393,8 @@ _NUM = re.compile(r"-?\d+(?:[.,]\d+)?")
 UNITS = {"rate_step": r"\s*(%|per ?cent|points?|pts?|pp|percentage points?)",
          "exit_multiple": r"\s*(x|times)\b", "valuation_date": r"\s*months?\b",
          "market_gap": r"\s*(%|per ?cent)", "capex_solve": r"\s*(%|per ?cent)", "fixed_long_run": r"\s*(%|per ?cent)",
+         "nwc_long_run": r"\s*(%|per ?cent)", "ebitda_margin_end": r"\s*(%|per ?cent)",
+         "terminal_growth": r"\s*(%|per ?cent)",
          "shares_check": r"\s*(m\b|mn\b|million|%|per ?cent)"}
 _NUMU = re.compile(r"(?<![\w.])(-?\d+(?:[.,]\d+)?)")
 
@@ -1378,13 +1415,33 @@ def _cites(why: str, targets, unit: str | None = None, others=()) -> bool:
             continue
         if unit and not re.match(unit, txt[h.end():], re.I):
             continue
-        if any(abs(n - v) <= max(0.15 * abs(v), tol) for v, tol in targets) and \
-                not any(abs(n - v) <= max(0.15 * abs(v), tol) for v, tol in others):
+        err = lambda ts: min((abs(n - v) / max(0.15 * abs(v), tol, 1e-9) for v, tol in ts), default=9.0)  # noqa: E731
+        if err(targets) <= 1 and err(targets) <= err(others):
             return True
     return False
 
 
-def _confirmed(conf, figures: dict | None = None, judged=()) -> set:
+GROUND_WORDS = {   # a ground counts only with a sentence about it
+    "no_material_change": r"interim|quarter|month|half.year|h1|q[1-4]", "interim_checked": r"interim|quarter|month|q[1-4]",
+    "curve_inverted": r"curve|yield", "policy_easing": r"cut|easing|policy|central bank", "inflation_target": r"inflation",
+    "higher_cost_of_capital": r"cost of capital|funding|wacc|rate|risk", "lower_returns": r"return|margin",
+    "smaller_than_peers": r"small|peer|size", "slower_growth": r"growth",
+    "market_prices_recovery": r"recover", "market_overvalues": r"overval|expensive|sentiment|bubble",
+    "information_not_in_statements": r"announc|disclos|news|contract|deal|not in the statements",
+    "maintenance_only": r"maint|replac|worn", "asset_light": r"lease|outsourc|asset", "capacity_in_place": r"capacity|utili[sz]",
+    "treasury_shares": r"treasury|buy.?back", "dilution": r"option|convertib|dilut", "period_end_versus_average": r"average|period",
+    "no_dividend_declared": r"dividend|agm|declar", "dividend_cancelled": r"dividend|cancel",
+    "statements_misread": r"read|page|note|statement", "later_figure": r"later|interim|quarter|update", "restated": r"restat",
+    "outsourcing": r"outsourc|contract", "assets_sold_or_leased": r"sold|sale|lease", "asset_light_shift": r"asset|lease|light",
+    "private_company": r"private|unlisted|not listed", "delisted": r"delist", "listing_suspended": r"suspend",
+    "inventory_programme": r"inventor|stock", "terms_renegotiated": r"terms|days|supplier|customer|receivab|payab",
+    "mix_shift": r"mix|segment|export|product", "cost_programme": r"cost|efficien|saving", "pricing_recovery": r"pric",
+    "management_guidance": r"guid|management|target", "real_growth_lower": r"real|volume|population|growth",
+    "market_shrinking": r"declin|shrink|matur", "conservative_case": r"conservativ|prudent|downside",
+    "agree_with_reasoning": r"agree|because|reason", "own_analysis": r"analys|our|my|we", }
+
+
+def _confirmed(conf, figures: dict | None = None, judged=(), facts: dict | None = None) -> set:
     """The codes a person confirmed. A list is enough for light items. The weighty ones (the age of the balance sheet,
     the fall in the rate, the terminal multiple, the gap to the market, the capex solve, an override of the
     statements, the model's judgements) count only as confirm={code: {"ground": one of GROUNDS, "why": a sentence}},
@@ -1404,8 +1461,13 @@ def _confirmed(conf, figures: dict | None = None, judged=()) -> set:
         if not heavy:
             out.add(c)
             continue
-        g = GROUNDS.get("override" if c.startswith("override_") else "judgement" if c in judged else c, ())
+        g = GROUNDS.get("override" if c.startswith("override_") else c, ()) + (GROUNDS["judgement"] if c in judged else ())
         if not (isinstance(why, dict) and why.get("ground") in g and substantive(why.get("why"))):
+            continue
+        gr = why["ground"]
+        if (facts or {}).get(c, {}).get(gr) is False:      # the model says the ground does not hold here
+            continue
+        if GROUND_WORDS.get(gr) and not re.search(GROUND_WORDS[gr], str(why.get("why")), re.I):
             continue
         if figures.get(c):
             unit = UNITS.get(c) or (r"\s*(%|per ?cent)" if c in judged else None)
@@ -1419,7 +1481,8 @@ def _confirmed(conf, figures: dict | None = None, judged=()) -> set:
 def _figure_text(c: str, figures: dict) -> str:
     t = figures.get(c)
     u = {"rate_step": " points", "exit_multiple": "x", "valuation_date": " months", "market_gap": "%",
-         "capex_solve": "%", "fixed_long_run": "%"}.get(c, "")
+         "capex_solve": "%", "fixed_long_run": "%", "nwc_long_run": "%", "ebitda_margin_end": "%",
+         "terminal_growth": "%"}.get(c, "")
     return f" [name {t[0][0]:g}{u} in the why]" if t else ""
 
 
@@ -1442,6 +1505,11 @@ def _yield_floor(country, currency):
     lo = max(infl + 0.01, sp + 0.02)
     return lo, (f"a 10-year yield under {lo:.1%} would put the risk-free rate below long-run inflation ({infl:.1%}) "
                 f"once the {sp:.1%} default spread is taken off")
+
+
+def _floor_at(da, fixed, g) -> float:
+    fx = fixed * g / (1 + g) if fixed and fixed > 0 else 0.0
+    return max(da * (1 + g), da + fx)
 
 
 def _capex_floor(aset, fixed) -> float | None:
@@ -1507,6 +1575,9 @@ def _provenance(out_path) -> dict:
         return {}
 
 
+LEDGER_DAYS = 90
+
+
 def _ledger_file() -> Path:
     from meshpool_harness import config as _C
     return _C.home() / "valuation" / "model_values.json"
@@ -1522,10 +1593,12 @@ def _ledger_key(company: str, fin) -> str:
 
 
 def _near(a, b) -> bool:
+    """The same value as the model's, however written: within 2.5 points for a rate, 2% for an amount."""
     try:
-        return abs(float(a) - float(b)) <= 0.02 * max(abs(float(b)), 1e-9)
+        a, b = float(a), float(b)
     except (TypeError, ValueError):
         return a == b
+    return abs(a - b) <= (0.025 if abs(b) <= 1 else 0.02 * abs(b))
 
 
 def _ledger_read() -> dict:
@@ -1548,7 +1621,8 @@ def _ledger_save(key: str, answers: dict) -> None:
     cur = d.setdefault(key, {})
     for k, rec in bm.items():
         if k in answers and not k.startswith("_"):
-            cur[k] = {"value": answers.get(k), "record": rec}
+            if not (cur.get(k) and _near(cur[k].get("value"), answers.get(k))):
+                cur[k] = {"value": answers.get(k), "record": rec, "at": __import__("time").time()}
     try:
         f = _ledger_file()
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -1767,8 +1841,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]}
     if ssr0.get("changed"):
         figures["capex_solve"] = [(round(ssr0["capex_end"] * 100, 2), 0.3)]
-    if isinstance(ans_.get("fixed_long_run"), float):
-        figures["fixed_long_run"] = [(round(ans_["fixed_long_run"] * 100, 1), 1.0)]
+    for k_ in ("fixed_long_run", "nwc_long_run", "ebitda_margin_end", "terminal_growth"):
+        if isinstance(ans_.get(k_), float):
+            figures[k_] = [(round(ans_[k_] * 100, 1), 0.5)]
     if mx0 is not None:
         figures["exit_multiple"] = [(round(mx0, 2), 0.3)]
     if stale:
@@ -1784,7 +1859,13 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         v_ = ans_.get(k_)
         if isinstance(v_, (int, float)) and not isinstance(v_, bool):
             figures[k_] = [(round(v_ * 100, 2), 1.0)] if abs(v_) <= 1 else [(round(v_, 2), 0.0)]
-    confirmed = _confirmed(ans_.get("confirm"), figures, judged)
+    # grounds the model can check: a cost of capital above the sector's shows as a risk-adjusted multiple under the
+    # sector's; maintenance-only capex sits at D&A grown by terminal growth
+    em_adj, em_raw = A.get("exit_multiple"), A.get("_ind_mult")
+    facts = {"exit_multiple": {"higher_cost_of_capital": (em_adj < em_raw) if em_adj and em_raw else None}}
+    if ssr0.get("changed"):
+        facts["capex_solve"] = {"maintenance_only": ssr0["capex_end"] <= p.da * (1 + p.gt) + 0.005}
+    confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts)
     # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
     # value far from the market. Each holds the file at draft until confirmed (answers={"confirm": [...]}) or answered.
     to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
@@ -1803,6 +1884,15 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("fixed_long_run")     # fewer fixed assets per unit of revenue for ever: argued, with its figure
     if ans_.get("listed") is False and "unlisted" not in confirmed:
         to_confirm.append("unlisted")
+    nw0 = p.nwc                                         # working capital today; the long-run level well under it frees
+    if p.nwc_end is not None and p.nwc_end < nw0 - 0.05 and "nwc_long_run" not in confirmed:   # capital: argued
+        to_confirm.append("nwc_long_run")
+    if A.get("_margin_was") is not None and ans_.get("ebitda_margin_end", 0) > A["_margin_was"] + 0.005 \
+            and "ebitda_margin_end" not in confirmed:
+        to_confirm.append("ebitda_margin_end")
+    if A.get("_growth_was") is not None and ans_.get("terminal_growth", 1) < A["_growth_was"] - 0.005 \
+            and "terminal_growth" not in confirmed:
+        to_confirm.append("terminal_growth")
     # what each judgement is worth: the value with the plug and without it, so a person sees what they confirm
     import copy as _cp
     effects = {}
@@ -1815,6 +1905,17 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         q_ = _cp.copy(p)
         q_.nwc_end = None
         effects["nwc_long_run"] = MC.price_of(q_)
+    if base_ps and A.get("_margin_was") is not None:
+        q_ = _cp.copy(p)
+        q_.dm = A["_margin_was"] - q_.m
+        effects["ebitda_margin_end"] = MC.price_of(q_)
+    if base_ps and A.get("_growth_was") is not None:
+        q_ = _cp.copy(p)
+        q_.gt = A["_growth_was"]
+        fl_g = _floor_at(p.da, A.get("_fixed"), q_.gt)
+        if (p.capex + p.dcx) <= _floor_at(p.da, A.get("_fixed"), p.gt) + 1e-6:
+            q_.dcx = fl_g - q_.capex              # capex at its floor moves with growth
+        effects["terminal_growth"] = MC.price_of(q_)
     if base_ps and isinstance(ans_.get("fixed_long_run"), float) and A.get("_fixed0"):
         fl0 = _capex_floor(aset, A["_fixed0"])        # the value with today's fixed assets per unit of revenue
         if fl0 and fl0 > p.capex + p.dcx:
@@ -1857,7 +1958,13 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                 "dividends_zero": "no dividend since the year end, though one was paid last year",
                 "fixed_long_run": f"fixed assets falling from {(f0_ or 0):.0%} of revenue today to "
                                   f"{(fl_ or 0) if isinstance(fl_, float) else 0:.0%} in the long run",
-                "unlisted": "the company is not listed, so the value has no market cross-check"}
+                "unlisted": "the company is not listed, so the value has no market cross-check",
+                "nwc_long_run": f"working capital falling from {p.nwc:.0%} of revenue today to "
+                                f"{(p.nwc_end or 0):.0%} in the long run",
+                "ebitda_margin_end": f"the long-run EBITDA margin at {ans_.get('ebitda_margin_end') or 0:.1%} against "
+                                     f"the researched {A.get('_margin_was') or 0:.1%}",
+                "terminal_growth": f"terminal growth at {ans_.get('terminal_growth') or 0:.1%} against the cap of "
+                                   f"{A.get('_growth_was') or 0:.1%}"}
         for k_, v_ in effects.items():
             if k_ in what:
                 what[k_] += f" (value {base_ps:,.2f} a share with it, {v_:,.2f} without)"
@@ -1866,7 +1973,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         questions.append({"key": "confirm", "ask": "Do you confirm these, or will you correct them? Answer "
                           "confirm={code: true} for light items, and for weighty ones confirm={code: {\"ground\": ..., "
                           "\"why\": \"a sentence\"}} with a ground from: "
-                          + "; ".join(f"{k}: {', '.join(GROUNDS.get('override' if k.startswith('override_') else 'judgement' if k in judged else k, ()))}"
+                          + "; ".join(f"{k}: {', '.join(GROUNDS.get('override' if k.startswith('override_') else k, ()) + (GROUNDS['judgement'] if k in judged else ()))}"
                                       for k in to_confirm if k.startswith("override_") or k in WEIGHTY_PREFIX or k in judged)
                           + ". The why must name the figure it confirms. Items: "
                           + "; ".join(f"{k}: {what.get(k, 'judged by the model' if k in judged else 'found by the model')}"
@@ -1874,7 +1981,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                           "used": "not confirmed: the file stays a draft"})
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
                                     "confirmed": sorted(confirmed), "market_gap": gap_mkt, "plug_effects": effects,
-                                    "supplied": [k for k in ("capex_end", "nwc_long_run") if ans_.get(k) is not None]
+                                    "supplied": [k for k in ("capex_end", "nwc_long_run", "fixed_long_run",
+                                                             "ebitda_margin_end", "terminal_growth") if ans_.get(k) is not None]
                                                 + (["capex_solve"] if ans_.get("capex_end") is not None else []),
                                     "per_share_base": base_ps,
                                     "implied_inflation": getattr(aset.get("revenue_growth"), "_implied", None),
