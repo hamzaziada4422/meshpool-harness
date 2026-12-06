@@ -4871,6 +4871,7 @@ class Agent:
         self._ci_stop = False                        # MH_CI_ROUNDS failed CI rounds in a row: no push until the next turn
         self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
+        self._flake_seen, self._flake_n = set(), 0   # agent/flaky.py: failure signatures seen, re-runs done this turn
 
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
                                  # stop a turn that goes round in circles); MH_MAX_STEPS sets one
@@ -7227,6 +7228,7 @@ class Agent:
         if e0 is None:
             return None
         before = [c for c in ws.commands[c0:] if c.get("after_edit", -1) <= e0 and _is_test_cmd(c["cmd"])
+                  and c.get("kind") != "flake-rerun"
                   and _test_summary(c["cmd"], c.get("tail", ""))]
         return set(_fails_of(before[-1])) if before else None
 
@@ -9134,6 +9136,47 @@ class Agent:
                 return None
         return self.root
 
+    def _flake_note(self, last: dict, out: str, then) -> str:
+        """agent/flaky.py: the first failure of a check in a turn is run again once, only the failed tests, to tell a
+        flaky test from a real failure. -> the note for the result, plus then(last, out) (the stuck note) unless the
+        tests passed again: a flake is not a failure to be stuck on. MH_FLAKE_CHECK=0 turns it off."""
+        from meshpool_harness.agent import flaky as FL
+        from meshpool_harness.agent import stuck as ST
+        try:
+            cmd = str(last.get("cmd", ""))
+            if (not FL.enabled() or last.get("code") in (0, None, 124) or not _is_test_cmd(cmd) or self.plan
+                    or last.get("kind") == FL.KIND or PACE.report_only(getattr(self, "_asked_text", ""))
+                    or getattr(self, "_is_grader", False) or self._flake_n >= FL.MAX_RERUNS):
+                return then(last, out)
+            sig = ST.failure_sig(cmd, out)
+            ids = FL.failed_ids(cmd, out)
+            rerun = FL.rerun_cmd(cmd, ids) if sig and ids and sig not in self._flake_seen else None
+            if sig:
+                self._flake_seen.add(sig)
+            if not rerun:
+                return then(last, out)
+            before = FL.passed_before(self.ws.commands, last, self.ws.edits)
+            self._flake_n += 1
+            self.emit({"type": "status", "text": "Re-running the failed tests once to check for a flaky test"})
+            kept, edits0 = len(self.ws.commands), self.ws.edits
+            again, code = self.ws._run(rerun, FL.timeout_s(last), FL.KIND, cwd=last.get("cwd") or None)
+            for c in self.ws.commands[kept:]:
+                c["after_edit"] = -1                     # a subset run is never the check that covers an edit
+            self.ws.edits = edits0
+            verdict = FL.classify(cmd, ids, code, again)
+            if verdict == "flaky":
+                return "\n\n" + FL.FLAKY_NOTE.format(ids=", ".join(ids)) + (FL.PASSED_BEFORE if before else "")
+            note = {"same": FL.SAME_NOTE, "different": FL.DIFF_NOTE}.get(verdict, "")
+            if verdict == "different":
+                note = "\n\n" + str(again)[-1500:] + "\n\n" + note
+            elif note:
+                note = "\n\n" + note
+            return note + (("\n\n" + FL.PASSED_BEFORE.strip()) if note and before else "") + then(last, out)
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - a note never breaks a tool call
+            return then(last, out)
+
     def _stuck_note(self, last: dict, out: str) -> str:
         """agent/stuck.py: a check that fails the same way after an edit says the edit missed the cause. The note rides
         on the tool result (no extra model round). MH_STUCK_NOTE=0 turns it off."""
@@ -9296,7 +9339,16 @@ class Agent:
             raise
         except Exception as e:  # noqa: BLE001 - CI status is extra: never fail the push over it
             return f"\n\n[meshpool] Could not read GitHub Actions: {e}"
-        return ("\n\n" + res + self._ci_compare(res)) if res else ""
+        return ("\n\n" + res + self._ci_compare(res) + self._ci_local_note(res)) if res else ""
+
+    def _ci_local_note(self, res: str) -> str:
+        """cicd.local_pass_note: the tests CI failed on pass here, so say the failure may be CI's environment."""
+        from meshpool_harness import cicd as CI
+        try:
+            note = CI.local_pass_note(res, self.ws.commands, self.ws.edits, _is_test_cmd)
+        except Exception:  # noqa: BLE001 - extra context never fails a push
+            return ""
+        return "\n\n" + note if note else ""
 
     @staticmethod
     def _ci_stop_text(limit: int) -> str:
@@ -9732,7 +9784,7 @@ class Agent:
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:
-            out += self._stuck_note(self.ws.commands[-1], out)
+            out += self._flake_note(self.ws.commands[-1], out, self._stuck_note)
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:
