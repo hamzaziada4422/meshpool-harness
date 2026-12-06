@@ -29,13 +29,10 @@ import copy
 import os
 import io
 import re
-import zipfile
-from pathlib import Path
 
 from lxml import etree
 from pptx import Presentation
 from pptx.oxml.ns import qn
-from pptx.util import Inches
 
 from . import kb
 from . import parts as P
@@ -1678,7 +1675,6 @@ def a_library(ctx, s, sl, n):
         boxes = [(x0, y0, w0, h0 - band - P.GAP), (x0, y0 + h0 - band, w0, band)]
     else:
         boxes = P.regions("main_side" if side else "full", R.BODY_Y + 0.05, bottom)
-    before = len(sl.shapes._spTree)
     ok = place(sl, item, boxes[0], s.get("slots"), s, ctx, n)
     if not ok:
         why = s.pop("_library_why", "the layout could not be drawn")

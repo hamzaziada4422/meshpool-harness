@@ -29,6 +29,14 @@ posix = pytest.mark.skipif(os.name == "nt", reason="fake programs are shell scri
 pytestmark = [posix, pytest.mark.timeout(300)]
 
 
+@pytest.fixture(autouse=True)
+def _per_process_session(monkeypatch):
+    """These tests are about the per-process kept session: the shared LibreOffice (lo_shared.py, on by default) is
+    turned off so they reach it."""
+    monkeypatch.setenv("MH_LO_SHARED", "0")
+
+
+
 def _script(path: Path, body: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("#!/bin/sh\n" + textwrap.dedent(body))

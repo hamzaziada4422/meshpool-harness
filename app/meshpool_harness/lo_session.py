@@ -51,11 +51,13 @@ WORKER = Path(__file__).with_name("lo_worker.py")
 
 
 def enabled() -> bool:
-    """The kept session (and so LibreOffice's Python) is used: MH_LO_RESIDENT=1 or 0 when set, else Linux only."""
+    """The per-process kept session (and so LibreOffice's Python) is used: MH_LO_RESIDENT=1 or 0 when set; else
+    Linux only, and only when the shared LibreOffice (lo_shared.py, one for every process) is turned off."""
     v = os.environ.get("MH_LO_RESIDENT", "").strip()
     if v in ("0", "1"):
         return v == "1"
-    return sys.platform.startswith("linux")
+    from meshpool_harness import lo_shared
+    return sys.platform.startswith("linux") and not lo_shared.enabled()
 
 
 def idle_s() -> float:
@@ -173,6 +175,8 @@ class Session:
             [self.exe, f"-env:UserInstallation={self.profile.as_uri()}", "--headless", "--invisible", "--norestore",
              "--nologo", "--nodefault", "--nolockcheck", f"--accept=pipe,name={pipe};urp;StarOffice.ComponentContext"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, **_group_kw())
+        from meshpool_harness.lo_run import trace
+        trace("session", None, self.office.pid)
         self.worker = subprocess.Popen([self.py, str(WORKER), pipe, str(wait)], stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                        bufsize=1, env=env, **_group_kw())
@@ -332,7 +336,13 @@ def session(exe: str) -> Session | None:
 def convert(exe: str, src: str, to: str, out_dir: str, timeout: float = 240, recalc: bool = False,
             infilter: str = "") -> Path | None:
     """Convert src the way `soffice --convert-to <to> --outdir <out_dir>` would, in the kept LibreOffice. Returns the
-    file it wrote, or None when the session is not available or failed; the caller then runs the one-off command."""
+    file it wrote, or None when the session is not available or failed; the caller then runs the one-off command.
+    The shared LibreOffice (lo_shared.py: one for every meshpool process) is asked first."""
+    from meshpool_harness import lo_shared
+    if lo_shared.enabled():
+        made = lo_shared.convert(exe, src, to, out_dir, timeout, infilter)
+        if made is not None or not enabled():
+            return made
     s = session(exe)
     if s is None:
         return None

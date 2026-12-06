@@ -59,6 +59,55 @@ def timeout_s() -> float:
         return TIMEOUT_S
 
 
+PLAIN = ("--headless", "--norestore", "--nologo", "--invisible", "--nodefault", "--nolockcheck", "--calc", "--writer",
+         "--impress", "--draw")
+
+
+def plain_conversion(args: list[str]) -> tuple[str, str, list[str]] | None:
+    """(format, out folder, files) when the command only converts files (`--convert-to fmt [--outdir d] files`, with
+    the harmless switches in PLAIN and --infilter), else None."""
+    to, out, files, i = "", ".", [], 0
+    while i < len(args):
+        a = args[i].replace("-convert-to", "--convert-to", 1) if args[i].startswith("-convert-to") else args[i]
+        if a in PLAIN or a.lstrip("-") in (p.lstrip("-") for p in PLAIN) or a.startswith("--infilter="):
+            pass
+        elif a in ("--convert-to", "--outdir", "-outdir") and i + 1 < len(args):
+            to, out = (args[i + 1], out) if a == "--convert-to" else (to, args[i + 1])
+            i += 1
+        elif a.startswith("--convert-to="):
+            to = a.split("=", 1)[1]
+        elif a.startswith("-"):
+            return None
+        else:
+            files.append(a)
+        i += 1
+    return (to, out, files) if to and files else None
+
+
+def shared_run(exe: str, args: list[str]) -> bool:
+    """A plain conversion in meshpool's shared LibreOffice (lo_shared.py), so an agent's soffice starts nothing new.
+    True when every file was written; else nothing is said and the one-off run does the work (and says what failed)."""
+    import time
+    from meshpool_harness import lo_shared
+    plan = plain_conversion(args)
+    if plan is None or os.environ.get("UserInstallation"):
+        return False                                   # anything else, or a sandboxed command: the one-off run
+    to, out, files = plan
+    ext = to.split(":", 1)[0]
+    made = [Path(out) / (Path(f).stem + "." + ext) for f in files]
+    t0 = time.time()
+    if not lo_shared.run(exe, ["--headless", *args], os.getcwd(), timeout_s()):
+        return False
+    try:
+        if not all(m.is_file() and m.stat().st_mtime >= t0 - 2 for m in made):
+            return False
+    except OSError:
+        return False
+    for f, m in zip(files, made):
+        print(f"convert {Path(f).resolve()} -> {m.resolve()}")
+    return True
+
+
 def main(argv: list[str]) -> int:
     if str(APP) not in sys.path:
         sys.path.insert(0, str(APP))
@@ -68,6 +117,8 @@ def main(argv: list[str]) -> int:
         print(f"soffice: {office_runtime.unavailable_reason() or 'LibreOffice is not available'}", file=sys.stderr)
         return 1
     args = list(argv[1:])
+    if shared_run(exe, args):
+        return 0
     # the sandbox gives each command a writable profile of its own (core/sandbox.py, UserInstallation): keep it
     own = None if os.environ.get("UserInstallation") else tempfile.mkdtemp(prefix="meshpool-soffice-")
     try:

@@ -177,7 +177,6 @@ def _currency(text: str) -> str:
 
 def financials_from_pages(path: str, pages: list) -> Financials:
     """Map read pages (scanread.PageData) to standard lines by year."""
-    from meshpool_harness import scanread as SR
     cells: dict = {}
     years: set = set()
     fin = Financials(path=path, years=[], cells=cells, pages=list(pages))

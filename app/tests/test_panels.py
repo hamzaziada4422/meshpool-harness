@@ -105,10 +105,10 @@ def test_panel_look_is_the_default_and_uses_the_brand_dark_band(tmp_path):
     assert PT.DEFAULT_LOOK == "panel" and "panel" in PT.LOOKS
     out = tmp_path / "p.pptx"
     s = {"archetype": "grid", "layout": "halves", "title": "Two panels, one argument", "source": SRC,
-         "parts": [{"type": "chart", "heading": "First", "chart": {"kind": "column", "categories": ["2024", "2025"],
-                                                                     "series": [{"name": "Revenue ($M)", "values": [274, 301]}]}},
+         "parts": [{"type": "chart", "heading": "First", "chart": {"kind": "column", "categories": ["2023", "2024", "2025"],
+                                                                     "series": [{"name": "Revenue ($M)", "values": [250, 274, 301]}]}},
                    {"type": "text", "heading": "Second", "lead": "Another", "bullets": ["three", "four"]}]}
-    render([s], str(out), fix_labels=False)
+    render([s], str(out), fix_labels=False)       # (three years: two would be drawn as a stat, which has no card)
     sl = Presentation(str(out)).slides[0]
     tabs = [sh for sh in sl.shapes if sh.name.startswith("Tab")]
     cards = [sh for sh in sl.shapes if sh.name.startswith("Card")]

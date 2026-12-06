@@ -28,7 +28,6 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness.docread import ole_kind
-from meshpool_harness.ui import workbench as W
 
 MAX_PAGES = 60              # pages offered for one file
 MAX_WIDTH = 1600            # px of a full page image

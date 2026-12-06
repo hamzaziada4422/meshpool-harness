@@ -9,11 +9,19 @@
 #
 # It installs into ~/.meshpool-cli and puts the `meshpool` command on your PATH. It uses your Python 3.10 or later
 # if you have one; otherwise it downloads a private copy of Python into ~/.meshpool-cli (nothing system-wide changes).
-# Settings: MESHPOOL_REF (branch or tag), MESHPOOL_DIR, MESHPOOL_BIN, MESHPOOL_NO_SETUP=1 (do not start setup),
+# It installs the latest release, checked against the release's SHA256SUMS.txt before anything is copied.
+# Settings: MESHPOOL_REF (a branch or tag, for testing: that code as it is now, not checked against a checksum),
+# MESHPOOL_DIR, MESHPOOL_BIN, MESHPOOL_NO_SETUP=1 (do not start setup),
 # MESHPOOL_SRC (install from a local checkout instead of downloading).
 set -eu
 
 REPO="hamzaziada4422/meshpool-harness"
+# Where releases are published. Only the installer's own tests change it (they point it at a local fake release).
+RELEASES="${MESHPOOL_RELEASE_BASE:-https://github.com/$REPO/releases}"
+case "$RELEASES" in
+  https://*) ;;
+  *) [ "${MESHPOOL_INSTALL_TEST:-}" = "1" ] || { echo "  x MESHPOOL_RELEASE_BASE must start with https://" >&2; exit 1; } ;;
+esac
 PBS="https://github.com/astral-sh/python-build-standalone/releases/download/20241016"
 PBS_PY="cpython-3.12.7+20241016"
 
@@ -75,6 +83,48 @@ sha256() {
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1; else sha256sum "$1" | cut -d' ' -f1; fi
 }
 
+# check_sum NAME FILE SUMS: FILE must match the line for NAME in SUMS (a SHA256SUMS.txt). A mismatch means the file is
+# not the one meshpool built, so stop before anything is installed.
+check_sum() {
+  WANT="$(awk -v n="$1" '{ f = $2; sub(/^\*/, "", f) } f == n { print $1; exit }' "$3")"
+  [ -n "$WANT" ] || die "$1 is not listed in SHA256SUMS.txt. Nothing was installed."
+  GOT="$(sha256 "$2")"
+  if [ "$WANT" != "$GOT" ]; then
+    die "The download does not match its checksum, so it was not installed.
+     expected $WANT
+     got      $GOT
+     Try again, and if it keeps happening tell us at https://github.com/$REPO/issues"
+  fi
+}
+
+# The tag of the latest release (vX.Y.Z): its latest.txt, or for a release made before latest.txt existed, where
+# /releases/latest redirects to (.../releases/tag/vX.Y.Z).
+latest_tag() {
+  t="$(curl -fsSL "$RELEASES/latest/download/latest.txt" 2>/dev/null | tr -d ' \r\n')" || t=""
+  if [ -z "$t" ]; then
+    t="$(curl -fsSIL -o /dev/null -w '%{url_effective}' "$RELEASES/latest" 2>/dev/null)" || t=""
+    t="${t%/}"; t="${t##*/}"
+  fi
+  case "$t" in v[0-9]*) ;; *) return 1 ;; esac
+  case "$t" in *[!A-Za-z0-9._-]*) return 1 ;; esac
+  echo "$t"
+}
+
+# Downloads the latest release's source archive into $TMP/src.tgz and checks it against that release's SHA256SUMS.txt.
+release_source() {
+  step "Finding the latest release..."
+  TAG="$(latest_tag)" || die "Could not find the latest meshpool release. Check your internet connection."
+  BASE="$RELEASES/download/$TAG"
+  step "Downloading meshpool ($TAG)..."
+  curl -fsSL "$BASE/Meshpool-src.tar.gz" -o "$TMP/src.tgz" ||
+    die "Could not download meshpool $TAG. Check your internet connection."
+  step "Checking the download..."
+  curl -fsSL "$BASE/SHA256SUMS.txt" -o "$TMP/SHA256SUMS.txt" ||
+    die "Could not download SHA256SUMS.txt, so the download cannot be checked. Nothing was installed."
+  check_sum Meshpool-src.tar.gz "$TMP/src.tgz" "$TMP/SHA256SUMS.txt"
+  ok "Checksum matches"
+}
+
 # ---------- the app, for macOS -----------------------------------------------------------------------------------
 # Installs the meshpool app itself, the same one the download button gives you. It is fetched with curl, which does
 # not set the "downloaded from the internet" mark that makes macOS show the "cannot be verified" warning, so the app
@@ -94,7 +144,7 @@ app_mac() {
   say "  ${DIM}Installing the meshpool app. This takes a minute.${OFF}"
   say ""
 
-  BASE="https://github.com/$REPO/releases/latest/download"
+  BASE="$RELEASES/latest/download"
   step "Downloading $NAME..."
   curl -fL --progress-bar "$BASE/$NAME" -o "$TMP/$NAME" || die "Could not download $NAME. Check your internet connection."
   ok "$NAME"
@@ -103,15 +153,7 @@ app_mac() {
   step "Checking the download..."
   curl -fsSL "$BASE/SHA256SUMS.txt" -o "$TMP/SHA256SUMS.txt" ||
     die "Could not download SHA256SUMS.txt, so the download cannot be checked. Nothing was installed."
-  WANT="$(grep -E "[[:space:]]\*?$NAME\$" "$TMP/SHA256SUMS.txt" | awk '{print $1}' | head -1)"
-  [ -n "$WANT" ] || die "$NAME is not listed in SHA256SUMS.txt. Nothing was installed."
-  GOT="$(sha256 "$TMP/$NAME")"
-  if [ "$WANT" != "$GOT" ]; then
-    die "The download does not match its checksum, so it was not installed.
-     expected $WANT
-     got      $GOT
-     Try again, and if it keeps happening tell us at https://github.com/$REPO/issues"
-  fi
+  check_sum "$NAME" "$TMP/$NAME" "$TMP/SHA256SUMS.txt"
   ok "Checksum matches"
 
   step "Opening the disk image..."
@@ -219,7 +261,7 @@ ready() {   # a key, or a signed-in subscription chosen at setup
 
 # ---------- install ----------------------------------------------------------------------------------------------
 main() {
-  REF="${MESHPOOL_REF:-main}"
+  REF="${MESHPOOL_REF:-}"
   DIR="${MESHPOOL_DIR:-$HOME/.meshpool-cli}"
   BIN="$(pick_bin)"
   ADDED=""
@@ -257,11 +299,18 @@ main() {
   if [ -n "${MESHPOOL_SRC:-}" ]; then          # a local checkout, for testing this installer
     SRC="$MESHPOOL_SRC"
   else
-    step "Downloading meshpool ($REF)..."
-    curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$REF" -o "$TMP/src.tgz" ||
-      die "Could not download Meshpool. Check your internet connection."
-    tar xzf "$TMP/src.tgz" -C "$TMP"
-    SRC="$(find "$TMP" -maxdepth 1 -type d -name 'meshpool-harness-*' | head -1)"
+    if [ -n "$REF" ]; then                     # a branch or tag, for testing: not a release, so no checksum
+      step "Downloading meshpool ($REF)..."
+      say "  ${DIM}MESHPOOL_REF is set: this is $REF as it is now, not a release, so it is not checked against a checksum.${OFF}"
+      curl -fsSL "https://codeload.github.com/$REPO/tar.gz/$REF" -o "$TMP/src.tgz" ||
+        die "Could not download meshpool ($REF). Check your internet connection."
+    else                                       # the latest release, checked against its SHA256SUMS.txt
+      release_source
+    fi
+    mkdir -p "$TMP/src"
+    tar xzf "$TMP/src.tgz" -C "$TMP/src" || die "The download could not be unpacked. Run this again."
+    # meshpool-harness/ in a release archive, meshpool-harness-<ref>/ from a branch or tag
+    SRC="$(find "$TMP/src" -mindepth 1 -maxdepth 1 -type d -name 'meshpool-harness*' | head -1)"
   fi
   [ -n "$SRC" ] || die "The download was incomplete. Run this again."
   rm -rf "$DIR/app.new" && cp -R "$SRC/app" "$DIR/app.new"

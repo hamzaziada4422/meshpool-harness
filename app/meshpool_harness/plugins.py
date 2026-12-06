@@ -127,12 +127,18 @@ def _builtin_skills(group: dict) -> list[str]:
                   if (d / "SKILL.md").is_file() and d.name not in kit)
 
 
+ECC_IDS = ("ecc", "ecc-agents")                  # off and not offered in the teams profile (product.py)
+
+
 def catalog() -> list[dict]:
     """The built-in plugins: each with a description, licence, the skills it enables and whether it is on."""
+    from meshpool_harness import product
     SK.ensure_defaults()
     off = SK._disabled()
     out = []
     for g in BUILTIN:
+        if g["id"] in ECC_IDS and product.ecc_off():
+            continue
         if g.get("agents"):
             out.append(_agents_row(g))
             continue
@@ -164,6 +170,9 @@ def enable_builtin(pid: str, on: bool = True) -> dict:
     g = next((x for x in BUILTIN if x["id"] == pid), None)
     if not g:
         raise ValueError(f"No built-in plugin named {pid}.")
+    from meshpool_harness import product
+    if on and pid in ECC_IDS and product.ecc_off():
+        raise ValueError(f"{g['name']} is not offered in this version of meshpool.")
     if g.get("agents"):
         from meshpool_harness.agent import subagents as SA
         if on:

@@ -437,6 +437,10 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
     done: dict[str, Path] = {}
 
     def convert(batch, tmp, limit):
+        from meshpool_harness import lo_shared          # the shared LibreOffice first: nothing new is started
+        if lo_shared.run(soffice, ["--headless", "--convert-to", "pdf", "--outdir", tmp] + [str(f) for f in batch],
+                         tmp, limit) and all((Path(tmp) / (Path(f).stem + ".pdf")).is_file() for f in batch):
+            return
         prof = Path(tmp) / "profile"
         if not prof.exists():
             _profile_fonts(prof)

@@ -365,13 +365,22 @@ def p_chevrons(ctx, sl, n, part, box, look, i, s, card):
             dtb = _tbox(sl, sx, y, colw, dh, f"ov_ChevDate{i}_{j + 1}")
             _put(ctx, n, s, dtb, dates[j], colw, dh, f"the date of phase {j + 1} of part {i}", MSO_ANCHOR.BOTTOM,
                  (0.0, 0.0, 0.0, 0.02))
-        kind = MSO_SHAPE.PENTAGON if j == 0 else MSO_SHAPE.CHEVRON
-        shp = P._shape(sl, kind, sx, y + dh, sw, ch, f"ov_Chev{i}_{j + 1}", fill=TC.ACCENT_1 if hl == j else DARK)
-        shp.adjustments[0] = min(1.0, d / min(sw, ch))
-        _put(ctx, n, s, shp, labs[j], sw, ch, f"the label of phase {j + 1} of part {i}",
-             margins=(0.1 if j == 0 else d + 0.04, 0.03, d + 0.02, 0.03))
-        body = P._shape(sl, MSO_SHAPE.RECTANGLE, sx, y + dh + ch + 0.1, colw, body_h, f"ov_ChevBody{i}_{j + 1}",
-                        fill=WHITE, line=BORDER, weight=0.75)
+        if R.tiles():
+            kind = MSO_SHAPE.PENTAGON if j == 0 else MSO_SHAPE.CHEVRON
+            shp = P._shape(sl, kind, sx, y + dh, sw, ch, f"ov_Chev{i}_{j + 1}", fill=TC.ACCENT_1 if hl == j else DARK)
+            shp.adjustments[0] = min(1.0, d / min(sw, ch))
+            _put(ctx, n, s, shp, labs[j], sw, ch, f"the label of phase {j + 1} of part {i}",
+                 margins=(0.1 if j == 0 else d + 0.04, 0.03, d + 0.02, 0.03))
+            body = P._shape(sl, MSO_SHAPE.RECTANGLE, sx, y + dh + ch + 0.1, colw, body_h, f"ov_ChevBody{i}_{j + 1}",
+                            fill=WHITE, line=BORDER, weight=0.75)
+        else:                                      # a rule over each phase, its name in bold under it, no boxes
+            on = hl == j
+            _line(sl, sx, y + dh, sx + colw, y + dh, TC.ACCENT_1 if on else DARK, 2.0 if on else 1.0,
+                  name=f"ov_ChevRule{i}_{j + 1}")
+            lab = [dict(b, color=TC.ACCENT_1 if on else TC.TEXT_1) for b in labs[j]]
+            _put(ctx, n, s, _tbox(sl, sx, y + dh + 0.06, colw, ch, f"ov_Chev{i}_{j + 1}"), lab, colw, ch,
+                 f"the label of phase {j + 1} of part {i}", MSO_ANCHOR.TOP, (0.0, 0.03, 0.0, 0.03))
+            body = _tbox(sl, sx, y + dh + ch + 0.1, colw, body_h, f"ov_ChevBody{i}_{j + 1}")
         if bul[j]:
             blk = R._grow(bul[j], colw - 0.2, body_h - 0.2, 2) if body_h > 0 else bul[j]
             _put(ctx, n, s, body, blk, colw, body_h, f"phase {j + 1} of part {i}", MSO_ANCHOR.TOP,
@@ -438,14 +447,16 @@ def p_badge_list(ctx, sl, n, part, box, look, i, s, card):
         c_, r_ = divmod(j, rows)                  # fill column by column: 1-4 down the left, 5-8 down the right
         cx, ry = x + c_ * (cw + cgap), y + r_ * rh
         cy = ry + rh / 2
-        badge = P._shape(sl, MSO_SHAPE.OVAL, cx, cy - d / 2, d, d, f"ov_Badge{i}_{j + 1}", fill=DARK)
+        badge = (P._shape(sl, MSO_SHAPE.OVAL, cx, cy - d / 2, d, d, f"ov_Badge{i}_{j + 1}", fill=DARK) if R.tiles()
+                 else _tbox(sl, cx, cy - d / 2, d, d, f"ov_Badge{i}_{j + 1}"))
         drawn = None
         if icons and it.get("icon"):
-            drawn = R.draw_icon(sl, str(it["icon"]), cx + d * 0.2, cy - d * 0.3, d * 0.6, WHITE,
-                                P._txt(it.get("title")), f"ov_BadgeIcon{i}_{j + 1}")
+            drawn = R.draw_icon(sl, str(it["icon"]), cx + d * 0.2, cy - d * 0.3, d * 0.6,
+                                WHITE if R.tiles() else TC.ACCENT_1, P._txt(it.get("title")), f"ov_BadgeIcon{i}_{j + 1}")
         if drawn is None:
             P._in_shape(badge, [{"text": str(j + 1), "size": max(10, round(d * 72 * 0.42)), "bold": True,
-                                 "numbers": False, "heading": True, "color": WHITE, "align": PP_ALIGN.CENTER}],
+                                 "numbers": False, "heading": True, "color": WHITE if R.tiles() else TC.ACCENT_1,
+                                 "align": PP_ALIGN.CENTER}],
                         ctx, n, (0, 0, 0, 0), MSO_ANCHOR.MIDDLE)
         tb = _tbox(sl, cx + d + 0.2, ry + 0.04, tw, rh - 0.08, f"ov_BadgeText{i}_{j + 1}")
         _put(ctx, n, s, tb, _bd_blocks(it, z), tw, rh - 0.08, f"point {j + 1} of part {i}", MSO_ANCHOR.MIDDLE,

@@ -149,7 +149,7 @@ def main() -> int:
     env.update(MESHPOOL_HOME=str(home), MH_KEEP_AWAKE="0", MH_TELEMETRY="0", NO_COLOR="",
                SHELL=shutil.which("zsh") or shutil.which("bash") or "/bin/sh")
     if a.slow_rc:
-        (zd / ".zshrc").write_text("sleep 30\n", encoding="utf-8")
+        (zd / ".zshrc").write_text("sleep 31.7\n", encoding="utf-8")
         env.update(ZDOTDIR=str(zd), MH_LOGIN_ENV_S="2")
     t0, errs = time.time(), []
     try:
@@ -160,7 +160,7 @@ def main() -> int:
     finally:
         if not a.keep:
             shutil.rmtree(tmp, ignore_errors=True)
-        os.system("pkill -f 'sleep 30' >/dev/null 2>&1")      # the slow .zshrc's job, if one was left
+        os.system("pkill -f 'sleep 31.7' >/dev/null 2>&1")      # the slow .zshrc's job, if one was left
     for e in errs:
         print("FAIL " + e, flush=True)
     print(f"cli smoke: {'PASSED' if not errs else 'FAILED'} ({shutil.which('zsh') and 'zsh' or 'bash'}, "

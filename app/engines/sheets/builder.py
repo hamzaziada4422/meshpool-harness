@@ -605,7 +605,6 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     factor, PV), WACC build-up (relevered beta, CAPM), terminal value by Gordon growth with the exit-multiple
     cross-check, EV -> equity -> value per share, a 5x5 WACC x g grid of value per share, and a check that the
     grid centre equals the base case. Names: <prefix>wacc, ev, ev_exit, tv_share, equity, per_share, per_share_exit."""
-    wb = ws.parent
     N = {**DCF_NAMES, **(names or {})}
     labels = [y if isinstance(y, str) else f"{y}E" for y in years]
     if len(labels) < 2:

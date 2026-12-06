@@ -16,28 +16,39 @@ async function fresh010(my) {
   const chosen = !!S.draft.project;
   if (!chosen && (store("firstrun_done") || (S.threads || []).length > 2)) return;
   const box = $(".starters"); if (!box) return;
+  if (!chosen) firstCards(box);
   let r = {starters: [], files: 0};
   try { r = await api("/api/firstrun/scan?folder=" + encodeURIComponent(S.draft.project || "") + (chosen ? "&picked=1" : "")); } catch (e) { r = {starters: [], files: 0}; }
   if (my !== hero010Token || !$(".starters")) return;
   if (r.starters.length) {
     $(".starters").innerHTML = r.starters.map(s => `<button data-s="${esc(s.prompt)}" title="meshpool has only seen the file's name, not what is inside">${esc(s.prompt.replace(/\.$/, ""))}</button>`).join("") + `<button data-fr="more">Something else</button>`;
-  } else if (!r.files && !chosen) {
-    $(".starters").insertAdjacentHTML("afterbegin", `<button data-fr="samples" class="primary">Try it with sample files</button>`);
   }
   $(".starters").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.fr === "samples") {
-      e.stopPropagation(); b.disabled = true; b.textContent = "Getting the samples ready…";
-      try { const s = await post("/api/firstrun/samples", {}); S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
-        // a paid request: put the sentence in the message box and let the user press Send
-        const inp = $("#input"); inp.value = s.prompt; inp.focus(); inp.dispatchEvent(new Event("input")); b.remove();
-        toast("The sample files are ready. Press Send to try it."); }
-      catch (err) { toast(err.message); b.disabled = false; b.textContent = "Try it with sample files"; }
-      return;
-    }
     if (b.dataset.fr === "more") { e.stopPropagation(); $(".starters").innerHTML = STARTERS.map(([a, c]) => `<button data-s="${esc(c)}">${esc(a)}</button>`).join(""); return; }
     if (b.dataset.s) { store("firstrun_done", true); e.stopPropagation(); const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); if (typeof deckStarterHint === "function") deckStarterHint(b.dataset.s); }
   }, true);
+}
+/* The first thing a new user sees once a key or sign-in works: one large "Try it on a sample" card, which copies the
+   bundled samples and runs SAMPLE_PROMPT (firstrun_api.py) at once, and one "Use my own files" card. The starters stay
+   below them. Gone once the user has started something (firstrun_done) or has a few chats. */
+function firstCards(box) {
+  if (!S.settings?.ready || $(".firstcards")) return;
+  const el = document.createElement("section"); el.className = "firstcards"; el.setAttribute("aria-label", T("composer.first_cards_label"));
+  el.innerHTML = `<button class="fcard big" id="fcSample"><b>${T("composer.try_it_on_a_sample")}</b><span>${T("composer.try_it_on_a_sample_desc")}</span></button>
+    <button class="fcard" id="fcOwn"><b>${T("composer.use_my_own_files")}</b><span>${T("composer.use_my_own_files_desc")}</span></button>`;
+  box.before(el);
+  $("#fcSample", el).onclick = async () => {
+    const b = $("#fcSample", el); b.disabled = true; $("b", b).textContent = T("composer.getting_the_samples_ready");
+    try {
+      const s = await post("/api/firstrun/samples", {});
+      S.draft.project = s.folder; store("firstrun_done", true); renderTop(); renderBar();
+      const inp = $("#input"); inp.value = s.prompt; inp.dispatchEvent(new Event("input"));
+      el.remove();
+      await sendNow(false);                          // the user asked for it with this click: it runs now
+    } catch (err) { toast(err.message); b.disabled = false; $("b", b).textContent = T("composer.try_it_on_a_sample"); }
+  };
+  $("#fcOwn", el).onclick = () => chooseDraftFolder();   // its files' names then give the starters below
 }
 async function away010(my) {
   let a; try { a = await api("/api/away"); } catch (e) { return; }

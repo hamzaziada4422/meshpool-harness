@@ -2,6 +2,7 @@
 flag on a downloaded app, one-off runs in a process group of their own, and failures said in plain words."""
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -107,6 +108,50 @@ def blocked_reason(exe: str) -> str:
     return _GATE.get(exe, "") if exe else ""
 
 
+# ---------------------------------------------------------------- launch ledger
+# MH_LO_TRACE=<file>: every LibreOffice start (a one-off run here, a kept session's start in lo_session) adds one JSON
+# line with the process, its role and the caller that asked for it, so a run's launches can be counted by caller
+# (testkit/lo_launches.py). Off unless set; a failure to write never stops the run.
+_SKIP = ("lo_run.py", "lo_session.py", "lo_shared.py", "soffice_cli.py", f"forge{os.sep}common.py", "contextlib.py",
+         "threading.py")
+
+
+def _caller() -> str:
+    import traceback
+    frames = [f for f in traceback.extract_stack()[:-3] if not f.filename.endswith(_SKIP)]
+    out = []
+    for f in reversed(frames):
+        parts = Path(f.filename).parts
+        mod = "/".join(parts[-2:]) if len(parts) > 1 else f.filename
+        out.append(f"{mod.removesuffix('.py')}:{f.name}")
+        if len(out) == 2:
+            break
+    return " < ".join(out) or "?"
+
+
+def _role() -> str:
+    argv = [Path(sys.argv[0]).stem] + sys.argv[1:] if sys.argv else ["?"]
+    if "--engine" in argv:
+        i = argv.index("--engine")
+        return f"engine:{argv[i + 1] if i + 1 < len(argv) else '?'}"
+    return " ".join(argv)[:60]
+
+
+def trace(kind: str, cmd=None, pid: int | None = None) -> None:
+    path = os.environ.get("MH_LO_TRACE", "")
+    if not path:
+        return
+    try:
+        rec = {"t": round(__import__("time").time(), 3), "kind": kind, "pid": os.getpid(), "child": pid,
+               "role": _role(), "caller": _caller(),
+               "to": next((str(cmd[i + 1]) for i, a in enumerate(cmd or []) if a == "--convert-to"
+                           and i + 1 < len(cmd)), "")}
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec) + "\n")
+    except Exception:  # noqa: BLE001, S110 - the ledger is for measurement only
+        pass
+
+
 # ---------------------------------------------------------------- one-off runs
 _LIVE: set = set()          # one-off runs in flight: killed with everything they started at exit (kill_live)
 _WARM: set = set()          # programs that started and finished once in this process
@@ -149,6 +194,7 @@ def mark_warm(exe: str) -> None:
 def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     pr = subprocess.Popen([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
+    trace("oneoff", [str(c) for c in cmd], pr.pid)
     _LIVE.add(pr)
     try:
         out, err = pr.communicate(timeout=timeout)

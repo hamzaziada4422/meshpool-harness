@@ -283,6 +283,12 @@ def _strip_style(shape):
         shape._element.remove(st)
 
 
+def tiles() -> bool:
+    """Number tiles (filled discs and squares with a number in them) and chevron bands: off unless MH_TILES=1. The
+    owner's review of app decks: they read as a generated template, not a deck a person made."""
+    return os.environ.get("MH_TILES", "0") == "1"
+
+
 def chevron_arrow(sl, cx, cy, length, depth, direction="down", name="ov_Chevron", color=TC.ACCENT_1, angle=None):
     """BCG's pointer: a wide, flat chevron with a hollow back ("V"), centred on (cx, cy). length runs across the
     direction it points, depth along it. A shape, never a typed character (user review, with the BCG deck as the
@@ -319,7 +325,12 @@ def head_chevron(sl, x0, y0, x1, y1, color=TC.ACCENT_1, size=0.17, name="ov_Head
 
 def circled_chevron(sl, cx, cy, d, name="ov_Chevron", color=TC.ACCENT_1):
     """BCG's sideways pointer: a filled disc with a white chevron in it, centred on (cx, cy) (a bare thin chevron
-    read as a typed character: user review)."""
+    read as a typed character: user review). With tiles off: a plain arrow in the accent colour, no disc."""
+    if not tiles():
+        tb = _box(sl, cx - d / 2 - 0.05, cy - d / 2, d + 0.1, d, name, MSO_ANCHOR.MIDDLE)
+        _write(tb, [{"text": "\u2192", "size": max(12, round(d * 72 * 0.8)), "numbers": False, "color": color,
+                     "align": PP_ALIGN.CENTER}])
+        return tb
     disc = _fill(sl, cx - d / 2, cy - d / 2, d, d, color, name, MSO_SHAPE.OVAL)
     chevron_arrow(sl, cx + d * 0.04, cy, d * 0.5, d * 0.3, "right", "ov_PointerMark", TC.BACKGROUND_1)
     return disc
@@ -695,7 +706,7 @@ def _font(role: str, bold: bool = False):
 def _need(blocks, w, safety: float = 0.98) -> float:
     """Height the blocks need at their set sizes (Arial metrics via Liberation Sans). Rows ruled underneath measure
     with safety 0.94: the renderer can set a line about 5% wider than measured, and a wrap there crosses the rule."""
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     reg, bold = _font("body"), _font("body", True)
     h = 0.05
     for b in blocks:
@@ -762,7 +773,7 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
 
 def _title_size(text: str, width: float, lines_max: int = 2):
     """25 pt, then 22, then 20: the largest size at which the title fits in two lines (Georgia Bold metrics)."""
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f = _font("head", True)
     for size in (T["title"], 22, 20):
         if wrap_lines(text, width - 0.2, size, f, 0.97) <= lines_max:
@@ -1431,7 +1442,7 @@ def _place(p, i, size, focus, cx, cy, r, circles, occupied, leaders, cost):
 
 
 def _need_w(text, size, bold=False) -> float:
-    from .common import font_file, text_width_in
+    from .common import text_width_in
     f = _font("body", bold)
     return text_width_in(re.sub(r"\*\*|\^\w+", "", text), size, f)
 
@@ -2052,7 +2063,6 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
         else:                                             # inside a stacked segment: the colour that reads on its fill
-            from .chartforms import ink as _ink
             s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
@@ -2212,7 +2222,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     cx = lambda j: px + band * (j + 0.5)                  # noqa: E731
     yv = lambda v: py + ph * (1 - v / M)                  # noqa: E731
     prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]   # derived from the chart's sourced data
-    for j, m in sorted(marks.items()):                    # the number of the point that explains this bar, at
+    for j, m in (sorted(marks.items()) if tiles() else ()):   # the number of the point that explains this bar, at
         d_ = min(0.3, band * 0.45)                        # the bar's foot, inside it: the reader goes from the
         if yv(0) - yv(vals[j]) >= d_ + 0.16 and j not in tcat:   # point "01" to the bar marked 1 (consulting
             ov = _fill(sl, cx(j) - d_ / 2, yv(0) - d_ - 0.08, d_, d_, TC.BACKGROUND_1, f"ov_BarMark{j + 1}",
@@ -2689,7 +2699,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     hdr = 2 if groups else 1
     nrows = hdr + len(rows)
     size_ = t.get("size") or T["cell"]
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f_reg, f_bold = _font("body"), _font("body", True)
     lf = _line_factor(f_reg)                                      # 1.15 for Arial; taller faces (Segoe UI) more
     pad_r = 0.045
@@ -3024,7 +3034,6 @@ def _table_gaps(t: dict, s: dict) -> dict:
     na = lambda c: _is_na(c)                               # noqa: E731
     keyval = len(cols) <= 4 and any(_VALUE_HEAD.match(c) for c in cols[1:2])
     note = lambda m: NT.qa(s, m)  # noqa: E731
-    hl = set(t.get("highlight_rows") or [])
     keep, gone = [], []
     for i, r in enumerate(rows):
         vals = r[1:len(cols)]
@@ -3581,7 +3590,7 @@ def a_cover(ctx, s, sl, n):
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     mets = [] if secs else mets                            # the sections list owns the right half when it is there
     x, w = LEFT, (colx24(14) if secs else colx24(15 if mets else 17)) - LEFT   # the title keeps the left
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f = _font("head", True)
     size = next((z for z in ((52, 48, 44, 40, 36, 32, 28) if COVER_DARK and secs else
                              (44, 40, 36, 32, 28) if COVER_DARK else (36, 32, 28))
@@ -5155,10 +5164,16 @@ def a_agenda(ctx, s, sl, n):
         if cur and on:
             _fill(sl, LEFT - 0.15, y + 0.04, RIGHT - LEFT + 0.3, rh - 0.08, TC.BACKGROUND_2, f"ov_Current{i + 1}")
         cy = y + (rh - d) / 2
-        disc = _fill(sl, LEFT, cy, d, d, TC.ACCENT_1 if on else TC.ACCENT_5, f"ov_AgendaNo{i + 1}", MSO_SHAPE.OVAL)
-        _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
-                            "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
-                    ctx, n, (LEFT, cy, d, d), MSO_ANCHOR.MIDDLE)
+        if tiles():
+            disc = _fill(sl, LEFT, cy, d, d, TC.ACCENT_1 if on else TC.ACCENT_5, f"ov_AgendaNo{i + 1}",
+                         MSO_SHAPE.OVAL)
+            _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
+                                "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
+                        ctx, n, (LEFT, cy, d, d), MSO_ANCHOR.MIDDLE)
+        else:                                              # the number as type in the accent, no disc under it
+            _write(_box(sl, LEFT, y, d + 0.3, rh, f"ov_AgendaNo{i + 1}", MSO_ANCHOR.MIDDLE),
+                   [{"text": no.zfill(2) if no.isdigit() else no, "size": name_sz, "bold": True, "heading": True,
+                     "numbers": False, "color": TC.ACCENT_1 if on else TC.ACCENT_5}], ctx, n)
         if icons:
             ic = next((icon_name(c) for c in (sec.get("icon"), sec["title"], sec.get("detail"))
                        if c and icon_name(c) != "circle-dot"), "circle-dot")

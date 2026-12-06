@@ -12,16 +12,16 @@ UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 
 
 def test_onboarding_text_matches_the_app():
-    js = (UI / "app.js").read_text(encoding="utf-8")
+    js = (UI / "app.js").read_text(encoding="utf-8") + (UI / "strings" / "en.json").read_text(encoding="utf-8")   # strings moved to ui/strings/en.json
     assert "Tasks start in your Meshpool Projects folder" not in js
     assert "Start in Meshpool Projects" not in js
     assert "Start without a folder" in js
     # 0.0.18 design pass: the chosen card's text is no longer repeated under it; the line under it adds what is new
-    assert js.count("Each chat keeps its files in its own private folder. You can open them from Progress, at the top of the chat.") == 1
+    assert js.count("Each chat keeps its files in a folder of its own. You can open them from Progress, at the top of the chat.") == 1
     assert "Open it from the chat's Files panel" not in js
     assert "Each chat keeps its files in its own folder; open it" not in js
     assert js.count('"Add your own folders any time from the sidebar."') == 1       # the preselected "Folders I choose" has its own line
-    assert 'opt("later", "Start without a folder"' in js        # the cards are drawn by opt(id, ...) since the CXO pass (U-OB5)
+    assert "opt(\"later\", T('onb.start_without_a_folder')" in js        # the cards are drawn by opt(id, ...) since the CXO pass (U-OB5)
 
 
 class _Session:

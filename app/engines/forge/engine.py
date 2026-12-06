@@ -1063,7 +1063,6 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                     continue
                 p_["footnotes"] = list(p_.get("footnotes") or []) + [
                     "Illustrative: built on stated and assumed inputs, not company guidance"]
-    nfin = len(fixed)
     expect = None
     try:                    # chart pages computed from the user's own csv/xlsx (the pivot the request asks for), P22
         from engines.forge import data_pages

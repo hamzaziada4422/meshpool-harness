@@ -85,7 +85,7 @@ def test_C_21_install_ps1_app_switch():
 
 # ---- C-23 (already fixed): every third-party import in app/ is declared ----------------------------------------------
 # Imports that may be missing on purpose: each must only ever be imported lazily (in a function or a try block).
-OPTIONAL = {"AppKit", "Foundation", "Quartz", "mss", "webview", "fastembed", "pbixray", "rapidocr", "pymupdf", "defusedxml",
+OPTIONAL = {"AppKit", "Foundation", "Quartz", "objc", "PyObjCTools", "mss", "webview", "fastembed", "pbixray", "rapidocr", "pymupdf", "defusedxml",
             "certifi", "eval", "ddgs", "pillow_heif", "onnxruntime",
             "cv2",                                # cv2: OpenCV, Windows and Linux builds only (packaging/requirements-ocr.txt)
             "zstandard", "compression"}           # slide library asset: zstd from the optional package or Python 3.14's stdlib

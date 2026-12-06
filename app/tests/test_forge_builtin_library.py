@@ -182,9 +182,11 @@ def test_a_missing_built_in_folder_means_no_library_not_an_error(tmp_path, monke
     assert LIB.remove()["why"] == "There is no slide library."
 
 
-def test_the_library_step_draws_from_the_built_in_library_and_keeps_its_checks():
-    """A five-step process has a fitting built-in layout that passes every check: it is drawn from it. The funnel's
-    best built-in layouts fail the checks the native funnel passes, so the native slide stays."""
+def test_the_library_step_draws_from_the_built_in_library_and_keeps_its_checks(monkeypatch):
+    """A five-step process drawn as chevrons (MH_TILES=1) has a fitting built-in layout that passes every check: it is
+    drawn from it. The funnel's best built-in layouts fail the checks the native funnel passes, so the native slide
+    stays. (Since the default native steps are plain columns, see the next test.)"""
+    monkeypatch.setenv("MH_TILES", "1")
     assert LP.on()
     steps = lambda n: _process(n, title="Launch runs in five steps from pilot to scale")      # noqa: E731
     funnel = {"archetype": "funnel", "title": "The serviceable market is a third of the total", "source": SRC,
@@ -195,6 +197,17 @@ def test_the_library_step_draws_from_the_built_in_library_and_keeps_its_checks()
     out = LP.prefer([steps(4), steps(5), funnel])
     assert out[1]["archetype"] == "library" and out[2]["archetype"] == "funnel"
     assert any(why for _, _, why in LP.LAST)                   # what lost, and why, is recorded
+
+
+def test_plain_native_steps_stay_when_the_library_breaks_a_cap_they_keep(monkeypatch):
+    """Default native process steps (plain columns, no chevrons) keep the density caps; a built-in layout that breaks
+    one loses to them, and why is recorded."""
+    monkeypatch.delenv("MH_TILES", raising=False)
+    steps = _process(5, title="Launch runs in five steps from pilot to scale")
+    LP.LAST.clear()
+    out = LP.prefer([steps])
+    assert out[0]["archetype"] != "library"
+    assert any("density cap" in " ".join(why) for _, _, why in LP.LAST)
 
 
 def test_the_check_still_decides_nothing_in_the_data_folder_is_needed(tmp_path):

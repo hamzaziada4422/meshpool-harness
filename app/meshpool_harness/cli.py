@@ -226,7 +226,6 @@ def _agent_parser():
                                                       "lines (MH_ and MESHPOOL_ keys)")
     ap.add_argument("--disable-slash-commands", action="store_true", help="no custom commands, server prompts or "
                                                                            "skills for this run")
-    from meshpool_harness import __version__
     ap.add_argument("--subagent", metavar="NAME", help="work as one of your saved sub-agents (its instructions, tools and model)")
     return ap
 
@@ -559,6 +558,11 @@ def _main(argv=None):
                 print(f"meshpool: --settings: {e}", file=sys.stderr)
                 return 2
         if a.model:
+            from meshpool_harness import policy as POL
+            if not POL.model_allowed(a.model):
+                print(f"meshpool: your organization does not allow the model {a.model}. "
+                      f"Allowed: {', '.join(POL.get('allowed_models') or [])}.", file=sys.stderr)
+                return 2
             os.environ["MH_MODEL"] = a.model
         if a.strict_mcp_config:
             os.environ["MH_STRICT_MCP"] = "1"
@@ -754,6 +758,10 @@ def _main(argv=None):
             return 0
         _config.ensure_home() if os.environ.get("MESHPOOL_HOME") else None
         _config.load_into_env()
+        from meshpool_harness import cli_app
+        rc = cli_app.login_signin(argv[1:])         # Sign in with meshpool, when it is turned on (MH_MESHPOOL_SIGNIN)
+        if rc is not None:
+            return rc
         from meshpool_harness.agent import onboard
         from meshpool_harness.agent.tui import Style, _enable_ansi
         return 0 if onboard.login_key(Style(_enable_ansi())) else 1
@@ -761,7 +769,7 @@ def _main(argv=None):
         from meshpool_harness import cli_app
         return cli_app.main(argv)
     if argv[0] == "mcp":
-        from meshpool_harness.agent.mcp import Manager, config_file
+        from meshpool_harness.agent.mcp import Manager
         from meshpool_harness.agent.tui import Terminal, _mcp_status
         print("Starting MCP servers...")
         m = Manager(roots=[os.getcwd()]).start()

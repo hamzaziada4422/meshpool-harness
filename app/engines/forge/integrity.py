@@ -176,6 +176,16 @@ def sealing(fn):
     return run
 
 
+def _problems(fails: list, limit: int = 12) -> list[str]:
+    """Each failure in plain words with its rule and slide, the way the model is told to fix it."""
+    out = []
+    for f in fails[:limit]:
+        msg = str(f.get("message", "")).strip()[:240]
+        where = f"Slide {f['slide']}: " if f.get("slide") and not msg.lower().startswith("slide") else ""
+        out.append(f"{where}{msg} ({f.get('rule')})")
+    return out
+
+
 def final_gate(path: str | Path) -> dict:
     """The harness's own check of a finished file: built-in rules only, on a copy in a private folder, with only the
     check files an engine signed (copied beside it under the same names, so the signatures still hold). Returns
@@ -206,7 +216,8 @@ def final_gate(path: str | Path) -> dict:
             if r["ok"]:
                 return {"file": p.name, "status": "pass", "why": ""}
             return {"file": p.name, "status": "fail",
-                    "why": f"{len(r['problems'])} problem(s) that could stop it opening cleanly"}
+                    "why": f"{len(r['problems'])} problem(s) that could stop it opening cleanly",
+                    "problems": [str(x)[:200] for x in r["problems"][:12]]}
         if ext == ".pptx":
             from .validate_pptx import validate
             res = validate(str(d), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),
@@ -221,13 +232,15 @@ def final_gate(path: str | Path) -> dict:
             from .trace import not_finished, read_report
             nf = not_finished(read_report(p))
             if nf and any(f.get("rule") == "P13" for f in fails):
-                return {"file": p.name, "status": "fail", "why": nf, "not_finished": True}
+                return {"file": p.name, "status": "fail", "why": nf, "not_finished": True,
+                        "problems": _problems(fails)}
         except Exception as _e:  # noqa: BLE001
             pass
         rules = sorted({f["rule"] for f in fails})
         return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''} ({', '.join(rules[:6])}): "
-                       + str(fails[0].get("message", ""))[:160]}
+                       + str(fails[0].get("message", ""))[:160],
+                "problems": _problems(fails)}
     unchecked = [f for f in res.get("failures", []) if f.get("status") == "not_run" and f.get("unchecked")]
     if unchecked:
         return {"file": p.name, "status": "not_run", "why": str(unchecked[0].get("message", ""))[:160]}

@@ -23,7 +23,7 @@ MAX_SIDE = 2400                     # a larger picture is scaled down first: str
 
 def _load(path):
     import numpy as np
-    from PIL import Image, ImageFilter
+    from PIL import Image
     im = Image.open(path)
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
