@@ -392,6 +392,8 @@ def run() -> int:
     _hide_child_consoles()
     C.ensure_home()
     _log_to_file()
+    from meshpool_harness.logfiles import install_crash_handlers
+    install_crash_handlers(C.runs_dir())      # a native crash leaves every thread's stack in runs/crash.log
     if sys.platform == "darwin":
         _mac_environment()
     C.load_into_env()
