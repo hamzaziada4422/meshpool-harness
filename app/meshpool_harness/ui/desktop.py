@@ -392,6 +392,8 @@ def run() -> int:
     _hide_child_consoles()
     C.ensure_home()
     _log_to_file()
+    from meshpool_harness.logfiles import install_crash_handlers
+    install_crash_handlers(C.runs_dir())      # a native crash leaves every thread's stack in runs/crash.log
     if sys.platform == "darwin":
         _mac_environment()
     C.load_into_env()
@@ -742,15 +744,46 @@ def _mac_notify(title: str, body: str) -> bool:
     bundle = NSBundle.mainBundle()
     if not bundle or str(bundle.bundleIdentifier() or "") != MAC_BUNDLE_ID:
         return False
-    center = NSUserNotificationCenter.defaultUserNotificationCenter()
-    if center is None:
+
+    def deliver():                         # on the main thread; an exception here must never reach the run loop
+        try:
+            center = NSUserNotificationCenter.defaultUserNotificationCenter()
+            if center is None:
+                return
+            n = NSUserNotification.alloc().init()
+            n.setTitle_(title)
+            if body:
+                n.setInformativeText_(body)
+            center.deliverNotification_(n)
+        except Exception as e:  # noqa: BLE001
+            print(f"Notification failed: {type(e).__name__}: {e}")
+    return _on_main_thread(deliver)
+
+
+def _on_main_thread(fn) -> bool:
+    """Run fn on the Cocoa main thread: at once when this is it, else queued on its run loop and returned from
+    straight away. notify() is called from agent threads (an approval, a question, a finished task), and touching
+    Foundation's notification centre or AppKit off the main thread can crash the app natively. False when nothing
+    could take it."""
+    try:
+        from Foundation import NSThread
+        if NSThread.isMainThread():
+            fn()
+            return True
+    except Exception:  # noqa: BLE001 - no NSThread: queue it below all the same
+        pass
+    try:
+        from PyObjCTools import AppHelper           # pyobjc-framework-Cocoa, which pywebview needs on macOS
+        AppHelper.callAfter(fn)
+        return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from Foundation import NSOperationQueue
+        NSOperationQueue.mainQueue().addOperationWithBlock_(fn)
+        return True
+    except Exception:  # noqa: BLE001
         return False
-    n = NSUserNotification.alloc().init()
-    n.setTitle_(title)
-    if body:
-        n.setInformativeText_(body)
-    center.deliverNotification_(n)
-    return True
 
 
 WIN_AUMID = "Meshpool.Desktop"          # the app window's AppUserModelID (SetCurrentProcessExplicitAppUserModelID)

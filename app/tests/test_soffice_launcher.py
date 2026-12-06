@@ -54,11 +54,16 @@ def test_the_launcher_runs_libreoffice_cleanly_and_tidies_up(tmp_path, monkeypat
     assert f"-env:UserInstallation={Path(made[0]).as_uri()}" in text and "--headless" in text
     assert "home: none path: none" in text
     assert made and not Path(made[0]).exists()                          # the profile is removed
-    # in the sandbox (it sets UserInstallation for each command) the sandbox's profile is kept
-    monkeypatch.setenv("UserInstallation", "file:///sandbox/profile")
+    # in the sandbox (it sets UserInstallation to a folder it made writable) the profile is made inside that folder
+    # and passed on the command line: LibreOffice never sees the variable (soffice_env drops it), so leaving it to
+    # the variable started LibreOffice on the default profile, which the sandbox forbids writing (it crashed)
+    box = tmp_path / "sandbox-profile"
+    monkeypatch.setenv("UserInstallation", box.as_uri())
     made.clear()
     assert S.main(["soffice", "--convert-to", "pdf", "a.docx"]) == 3
-    assert not made and "-env:UserInstallation" not in log.read_text()
+    assert made and Path(made[0]).parent == box
+    assert f"-env:UserInstallation={Path(made[0]).as_uri()}" in log.read_text()
+    assert not Path(made[0]).exists()
 
 
 def test_harmless_libreoffice_noise_is_left_out():

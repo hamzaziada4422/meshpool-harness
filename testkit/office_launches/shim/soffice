@@ -1,0 +1,5 @@
+#!/bin/bash
+# Stand-in soffice that logs every launch (time, pid, parent, arguments), then runs the real LibreOffice.
+LOG=${MH_SHIM_LOG:-/tmp/office-launches.log}
+printf '%s\tpid=%s\tppid=%s\tparent=%s\targs=%s\n' "$(date +%s.%N)" "$$" "$PPID" "$(tr '\0' ' ' </proc/$PPID/cmdline 2>/dev/null | cut -c1-160)" "$*" >> "$LOG"
+exec "${MH_REAL_SOFFICE:-/usr/lib/libreoffice/program/soffice}" "$@"

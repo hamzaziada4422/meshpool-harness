@@ -2952,7 +2952,7 @@ async function panelFiles(body) {
    and its own commands keep their permission and approval rules. The page asks for new output in a loop: the server
    waits up to half a second for some, so an idle shell costs two requests a second, and one every 2 s while the tab
    is not on screen. The panel's size decides the shell's columns and rows, also while the panel is dragged wider.
-   Without ptyprocess (Mac, Linux) or pywinpty (Windows), panelTerm keeps the one-command mode. */
+   Without a pseudo-terminal (os.openpty on Mac and Linux, pywinpty on Windows), panelTerm keeps the one-command mode. */
 const PTY = {};                 // chat and folder -> {id, term, fit, since, alive, ...}
 let ptyAssetsP = null;
 function ptyAssets() {

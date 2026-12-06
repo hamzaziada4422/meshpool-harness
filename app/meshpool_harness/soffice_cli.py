@@ -52,6 +52,25 @@ def build(exe: str, args: list[str], profile: str | None) -> list[str]:
     return out + list(args)
 
 
+def _profile_base() -> str | None:
+    """The folder the sandbox made writable for LibreOffice profiles (UserInstallation, a file: URL or a path), or None
+    for the system temporary folder."""
+    v = os.environ.get("UserInstallation", "").strip()
+    if not v:
+        return None
+    if v.startswith("file:"):
+        from urllib.parse import unquote, urlparse
+        u = urlparse(v)
+        v = unquote(u.path)
+        if os.name == "nt" and v.startswith("/") and len(v) > 2 and v[2] == ":":
+            v = v[1:]
+    try:
+        Path(v).mkdir(parents=True, exist_ok=True)
+        return v if os.access(v, os.W_OK) else None
+    except OSError:
+        return None
+
+
 def timeout_s() -> float:
     try:
         return max(30.0, float(os.environ.get("MH_SOFFICE_TIMEOUT", TIMEOUT_S)))
@@ -68,15 +87,18 @@ def main(argv: list[str]) -> int:
         print(f"soffice: {office_runtime.unavailable_reason() or 'LibreOffice is not available'}", file=sys.stderr)
         return 1
     args = list(argv[1:])
-    # the sandbox gives each command a writable profile of its own (core/sandbox.py, UserInstallation): keep it
-    own = None if os.environ.get("UserInstallation") else tempfile.mkdtemp(prefix="meshpool-soffice-")
+    # Every command gets a profile of its own, passed with -env:UserInstallation. In the sandbox it is made inside
+    # the folder the sandbox made writable (core/sandbox.py sets UserInstallation to it): soffice_env() drops that
+    # variable, so relying on it put LibreOffice on the default profile, which the sandbox forbids writing (it
+    # crashed), and parallel commands would share one profile, which LibreOffice locks.
+    base = _profile_base()
+    own = tempfile.mkdtemp(prefix="meshpool-soffice-", dir=base)
     try:
-        if own:
-            try:
-                from engines.forge.common import _profile_fonts
-                _profile_fonts(Path(own))
-            except Exception:  # noqa: BLE001 - fonts are a nicety; the conversion runs without them
-                pass
+        try:
+            from meshpool_harness.office_runtime import profile as P
+            P.write_files(Path(own))
+        except Exception:  # noqa: BLE001 - fonts are a nicety; the conversion runs without them
+            pass
         try:
             r = lo_run.run_soffice(build(exe, args, own), timeout_s())
         except subprocess.TimeoutExpired:
@@ -94,8 +116,7 @@ def main(argv: list[str]) -> int:
             print(f"soffice: {lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}", file=sys.stderr)
         return r.returncode
     finally:
-        if own:
-            shutil.rmtree(own, ignore_errors=True)
+        shutil.rmtree(own, ignore_errors=True)
 
 
 if __name__ == "__main__":

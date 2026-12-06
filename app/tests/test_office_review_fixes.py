@@ -235,7 +235,10 @@ def test_recalc_timeout_ends_soffice_bin_too(tmp_path, monkeypatch):
     exe = _fake_soffice(tmp_path, f"sleep 300 &\necho $! > {pidfile}\nsleep 300\n")   # soffice starts soffice.bin
     monkeypatch.setattr(office_runtime, "find_soffice", lambda: exe)
     monkeypatch.setattr(qa, "RECALC_TIMEOUT_S", 1)
-    with pytest.raises(subprocess.TimeoutExpired):
+    (tmp_path / "in.xlsx").write_bytes(b"PK\x03\x04 stand-in")
+    # the runtime kills the hung tree, starts again once and gives up with the reason (a CalledProcessError, which
+    # qa.check reports as "could not recalculate"); before, the one-off run raised TimeoutExpired itself
+    with pytest.raises(subprocess.CalledProcessError, match="did not finish within 1 s"):
         qa.recalc(str(tmp_path / "in.xlsx"), str(tmp_path / "out"))
     bin_pid = int(pidfile.read_text())
     assert _wait_for(lambda: not _alive(bin_pid), 10)

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness.ui import desktop as D  # noqa: E402
 
 
-def _fake_foundation(monkeypatch, bundle_id):
+def _fake_foundation(monkeypatch, bundle_id, main=True):
     sent = []
 
     class Note:
@@ -42,8 +42,14 @@ def _fake_foundation(monkeypatch, bundle_id):
         def mainBundle():
             return types.SimpleNamespace(bundleIdentifier=lambda: bundle_id)
 
+    class Thread:
+        @staticmethod
+        def isMainThread():
+            return main
+
     mod = types.ModuleType("Foundation")
     mod.NSBundle, mod.NSUserNotification, mod.NSUserNotificationCenter = Bundle, Note, Center
+    mod.NSThread = Thread
     monkeypatch.setitem(sys.modules, "Foundation", mod)
     return sent
 
@@ -62,6 +68,48 @@ def test_inside_meshpool_app_the_notification_is_meshpools_own(monkeypatch):
     D.notify("Done: Q3 report", "The report is saved as q3.docx.")
     assert sent == [("Done: Q3 report", "The report is saved as q3.docx.")]
     assert ran == []                                   # no osascript, no other program
+
+
+def test_from_an_agent_thread_the_notification_is_posted_on_the_main_thread(monkeypatch):
+    """Agent threads call notify() (approval, question, task done). The notification centre is touched only on the
+    Cocoa main thread: the call is queued there (PyObjCTools.AppHelper.callAfter) and notify() returns at once."""
+    sent = _fake_foundation(monkeypatch, "ai.meshpool.desktop", main=False)
+    ran = _no_subprocess(monkeypatch)
+    queued = []
+    tools = types.ModuleType("PyObjCTools")
+    tools.AppHelper = types.SimpleNamespace(callAfter=lambda fn, *a, **k: queued.append((fn, a, k)))
+    monkeypatch.setitem(sys.modules, "PyObjCTools", tools)
+    monkeypatch.setattr(D.sys, "platform", "darwin")
+    import threading
+    th = threading.Thread(target=D.notify, args=("Done: Q3 report", "Saved q3.docx"))
+    th.start()
+    th.join(5)
+    assert sent == [] and len(queued) == 1                 # nothing touched the centre off the main thread
+    fn, a, k = queued[0]
+    fn(*a, **k)                                            # what the main thread's run loop does
+    assert sent == [("Done: Q3 report", "Saved q3.docx")] and ran == []
+
+
+def test_without_apphelper_it_goes_to_the_main_operation_queue(monkeypatch):
+    sent = _fake_foundation(monkeypatch, "ai.meshpool.desktop", main=False)
+    monkeypatch.setitem(sys.modules, "PyObjCTools", None)
+    blocks = []
+    sys.modules["Foundation"].NSOperationQueue = types.SimpleNamespace(
+        mainQueue=lambda: types.SimpleNamespace(addOperationWithBlock_=blocks.append))
+    assert D._mac_notify("Done: task", "reply") is True
+    assert sent == [] and len(blocks) == 1
+    blocks[0]()
+    assert sent == [("Done: task", "reply")]
+
+
+def test_a_failure_on_the_main_thread_never_raises_into_the_run_loop(monkeypatch):
+    _fake_foundation(monkeypatch, "ai.meshpool.desktop", main=True)
+
+    def boom():
+        raise RuntimeError("centre gone")
+    monkeypatch.setattr(sys.modules["Foundation"].NSUserNotificationCenter, "defaultUserNotificationCenter",
+                        staticmethod(boom))
+    assert D._mac_notify("Done: task", "reply") is True    # delivered nothing, raised nothing
 
 
 def test_outside_meshpool_app_nothing_is_shown_in_another_apps_name(monkeypatch):

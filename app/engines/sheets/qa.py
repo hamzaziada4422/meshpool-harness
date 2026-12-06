@@ -6,7 +6,6 @@ import re
 import shutil
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -21,41 +20,19 @@ RECALC_TIMEOUT_S = 180
 def recalc(xlsx_path: str, out_dir: str | None = None) -> str:
     """Round-trip through LibreOffice headless so every formula gets a computed cached value. Without out_dir the copy
     goes to a scratch folder the caller removes (recalc_values does it for you); it is also removed at exit."""
-    from engines.forge.common import convert_cached, convert_keep, convert_key
-    from meshpool_harness.office_runtime import Unavailable, find_soffice
-    soffice = find_soffice()
-    if not soffice:
-        raise Unavailable()                          # says why: not installed, or a system copy Meshpool does not use
+    from meshpool_harness import office_runtime
+    if not office_runtime.find_soffice():
+        raise office_runtime.Unavailable()           # says why: not installed, or a system copy Meshpool does not use
     if out_dir:
         out = Path(out_dir)
     else:
         out = Path(tempfile.mkdtemp(prefix="recalc_"))
         atexit.register(shutil.rmtree, str(out), True)      # the converted copy is scratch: do not leave it in /tmp
     out.mkdir(parents=True, exist_ok=True)
-    dest = out / (Path(xlsx_path).stem + ".xlsx")             # converted to .xlsx, whatever it came in as (.xlsm)
-    # the finish gate and the review digest recalculate the same unchanged file: the same bytes are not run again
-    key = convert_key(xlsx_path, "xlsx:Calc MS Excel 2007 XML", soffice, "calc")
-    if convert_cached(key, dest):
-        return str(dest)
-    from meshpool_harness import lo_session                  # the kept LibreOffice: no new process per workbook
-    made = lo_session.convert(soffice, xlsx_path, "xlsx:Calc MS Excel 2007 XML", str(out), RECALC_TIMEOUT_S,
-                              recalc=True)
-    if made is not None and made.exists():
-        convert_keep(key, made)
-        return str(made)
-    t0 = time.time()
-    from meshpool_harness.lo_run import RunFailed, run_soffice
-    with tempfile.TemporaryDirectory() as profile:
-        # its own process group, killed whole on a timeout (soffice.bin outlives a plain kill of soffice), in the
-        # clean environment, a slow first start tried once more
-        r = run_soffice([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--calc",
-                         "--norestore", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(out), xlsx_path],
-                        RECALC_TIMEOUT_S)
-    if r.returncode:
-        raise RunFailed(r, soffice)
-    if dest.exists() and dest.stat().st_mtime >= t0 - 2:     # this run wrote it
-        convert_keep(key, dest)
-    return str(dest)
+    # the one LibreOffice (office_runtime): its profile recalculates on load on every platform, the same unchanged
+    # workbook asked for again (finish gate, review digest) comes from its cache. Converted to .xlsx, whatever it came
+    # in as (.xlsm).
+    return str(office_runtime.recalc(xlsx_path, out, timeout=RECALC_TIMEOUT_S))
 
 
 def recalc_values(xlsx_path: str):

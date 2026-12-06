@@ -802,6 +802,8 @@ def _main(argv=None):
         if not a.request:
             ap.error(f"{a.cmd}: the request is required")
     if a.cmd == "ui":
+        from meshpool_harness.logfiles import install_crash_handlers
+        install_crash_handlers(_config.runs_dir())    # a native crash leaves every thread's stack in runs/crash.log
         from meshpool_harness.ui.server import serve
         return serve(a.port, open_browser=not a.no_browser)
     if a.cmd == "check":

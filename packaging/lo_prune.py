@@ -50,7 +50,7 @@ BASE = ["abplo", "biblo", "dbahsqllo", "dbalo", "sdbtlo", "dbaselo", "dbaxmllo",
 MATH = ["smlo", "smdlo"]
 JAVA = ["javaloaderlo", "javavmlo", "java_uno", "juh", "juhx", "officebean"]
 PYTHON = ["pythonloaderlo"]       # Python macros only. LibreOffice's Python and pyuno stay: the kept LibreOffice
-#                                    session (meshpool_harness/lo_session.py) drives it through them
+#                                    session (meshpool_harness/office_runtime/session.py) drives it through them
 FOREIGN = ["hwplo", "lwpftlo", "wpft*lo", "writerperfectlo", "mwaw*", "etonyek*", "wps*", "wpd*", "wpg*", "revenge*",
            "librevenge*", "odfgen*", "staroffice*", "libstaroffice*", "xsltfilterlo", "t602filterlo",
            "OGLTranslo", "PresentationMinimizerlo", "solverlo", "lpsolve55", "CoinMP*", "Cbc*", "Clp*", "Cgl*", "Osi*",
@@ -132,7 +132,7 @@ RULES: list[tuple] = [
     ("Base, Math and desktop configuration", "{S}/registry/kde*.xcd"),
     ("Base, Math and desktop configuration", "{S}/registry/ogltrans.xcd"),
     # Python macros and the scripts that use them. LibreOffice's Python, pyuno and uno.py stay: meshpool's kept
-    # LibreOffice session (meshpool_harness/lo_session.py, lo_worker.py) drives the converter through them
+    # LibreOffice session (meshpool_harness/office_runtime/session.py, lo_worker.py) drives the converter through them
     ("Python macros", "{P}/*.pyi"), ("Python macros", "{P}/__pycache__"), ("Python macros", "{P}/pythonloader.*"),
     ("Python macros", "{P}/wizards"), ("Python macros", "{exe:pythonw}"),
     # modules of LibreOffice's Python that the session worker never imports and that need system libraries a bare

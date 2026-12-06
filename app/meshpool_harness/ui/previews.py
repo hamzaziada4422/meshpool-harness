@@ -40,7 +40,10 @@ KEEP_DIRS = 150             # cached files kept (oldest are dropped)
 SHEET_MAX_BYTES = 40_000_000
 
 OFFICE = {".pptx", ".ppt", ".pptm", ".ppsx", ".pps", ".potx", ".odp", ".docx", ".doc", ".docm", ".dotx", ".odt", ".rtf",
-          ".xls", ".xlsb", ".ods", ".key", ".pages", ".numbers"}
+          ".xls", ".xlsb", ".ods"}
+# Keynote, Pages and Numbers: the bundled LibreOffice has no importer for them (packaging/lo_prune.py removes etonyek,
+# its iWork filter), and asking it to convert one can abort it. They get the no-preview note, never a conversion.
+IWORK = {".key", ".pages", ".numbers"}
 SHEET = {".xlsx", ".xlsm", ".csv", ".tsv"}
 IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
 AUDIO = {".mp3", ".wav", ".m4a", ".ogg", ".oga", ".aac", ".flac"}
@@ -60,6 +63,8 @@ def kind_of(p: Path) -> str:
         return "pdf"
     if ext in OFFICE:
         return "office"
+    if ext in IWORK:
+        return "none"
     if ext in SHEET:
         return "sheet"
     if ext in IMAGE:

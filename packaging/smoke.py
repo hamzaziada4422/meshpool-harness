@@ -12,7 +12,7 @@ Checks what a user would hit first, with no network and no paid calls:
       model, offline), a notebook run with the bundled kernel, a chart, HEIC support,
   3c. browser use: the app's own Chromium starts hidden (it ships without the headless shell) and the browser tool
       opens, reads, types into, clicks and screenshots a page served on 127.0.0.1; the look review's browser renders it,
-  3d. the Terminal panel's shell: a pseudo-terminal (ptyprocess on Mac and Linux, pywinpty on Windows) starts the
+  3d. the Terminal panel's shell: a pseudo-terminal (os.openpty on Mac and Linux, pywinpty on Windows) starts the
       shell, a marker it echoes is read back, a resize is taken, and Stop ends the shell and its children,
   4. the app's server starts, and a Meshpool Code chat gets an answer from a stand-in model (testkit/mock_llm.py).
 Exits non-zero on the first failure, so the release is not published.
@@ -272,7 +272,7 @@ def terminal_pty(proj: Path):
     step("terminal (pseudo-terminal)")
     from meshpool_harness.ui import pty_term as PT
     kind = PT.backend()
-    want = "pywinpty" if os.name == "nt" else "ptyprocess"
+    want = "pywinpty" if os.name == "nt" else "openpty"
     if kind != want:
         raise SystemExit(f"smoke: FAILED, the terminal library is missing ({want}): the panel would fall back to one "
                          "command at a time")
@@ -331,7 +331,7 @@ def main():
     import importlib
     for mod in ("meshpool_harness", "pptx", "docx", "openpyxl", "reportlab", "pypdf", "pypdfium2", "pdfminer",
                 "PIL", "lxml", "yaml", "pandas", "playwright", "prompt_toolkit",
-                "winpty" if os.name == "nt" else "ptyprocess"):
+                "winpty" if os.name == "nt" else "termios"):
         importlib.import_module(mod)
     import meshpool_harness as MH
     if MH.__version__ != a.version:
@@ -366,12 +366,12 @@ def main():
     browser(proj)
     terminal_pty(proj)
 
-    step("kept LibreOffice session")
-    # One LibreOffice for many conversions (meshpool_harness/lo_session.py), on Linux. It needs LibreOffice's own Python
-    # with uno next to the bundled copy; without it every conversion quietly falls back to a fresh LibreOffice, so the
-    # release must fail here instead. On a Mac and on Windows the session is off: LibreOffice's Python crashed on a
-    # Mac and macOS showed a crash window each time (Dec 2026), so there every conversion must work without ever
-    # starting it.
+    step("the one LibreOffice (office broker)")
+    # Every conversion goes through meshpool_harness/office_runtime: a broker process started on first use owns the
+    # only LibreOffice. On Linux it keeps LibreOffice running and drives it from LibreOffice's own Python (uno), which
+    # must sit next to the bundled copy. On a Mac and on Windows that Python is never started (it crashed on a Mac and
+    # macOS showed a crash window each time, Dec 2026): there the broker runs one conversion at a time on its
+    # pre-started profile. Either way: two files, one LibreOffice start, and the broker gone when asked to stop.
     from meshpool_harness import lo_session, office_runtime
     from engines.forge.common import soffice_convert
     exe = office_runtime.find_soffice()
@@ -381,19 +381,24 @@ def main():
     if kept and not lo_session.lo_python(exe):
         raise SystemExit(f"smoke: FAILED, LibreOffice's own Python with uno is missing next to {exe}")
     os.environ["MH_CONVERT_CACHE"] = "0"
+    os.environ["MH_OFFICE_BROKER"] = "1"
     for i in range(2):
         pdf = soffice_convert(str(proj / "smoke.docx"), "pdf", str(tmp / f"lo{i}"))
         if pdf.read_bytes()[:4] != b"%PDF":
             raise SystemExit("smoke: FAILED, LibreOffice did not write a PDF")
-    st = lo_session.stats().get(exe) or {}
-    if kept and (st.get("starts") != 1 or st.get("jobs") != 2):
-        raise SystemExit(f"smoke: FAILED, the kept LibreOffice session did not do the work: {st}")
-    if not kept and lo_session.stats():
-        raise SystemExit(f"smoke: FAILED, LibreOffice's Python was started where it must not be: {lo_session.stats()}")
-    lo_session.close_all()
+    st = office_runtime.status()
+    eng = ((st.get("broker") or {}).get("engines") or [{}])[0]
+    if office_runtime._LOCAL or not st.get("broker"):
+        raise SystemExit(f"smoke: FAILED, the office broker did not do the work: {st}")
+    if eng.get("conversions") != 2 or eng.get("launches") != 1:
+        raise SystemExit(f"smoke: FAILED, two files should take one LibreOffice start: {eng}")
+    if eng.get("driver") != ("uno" if kept else "oneoff"):
+        raise SystemExit(f"smoke: FAILED, the office broker used the wrong driver here: {eng}")
+    if not office_runtime.stop_broker():
+        raise SystemExit("smoke: FAILED, the office broker did not stop when asked")
     os.environ.pop("MH_CONVERT_CACHE")
-    step("kept LibreOffice converted 2 files with 1 start" if kept else
-         "2 files converted with the one-off soffice command, LibreOffice's Python never started")
+    step("office broker converted 2 files with 1 LibreOffice start" + ("" if kept else
+         ", LibreOffice's Python never started"))
 
     step("server and a chat")
     mport, uport = free_port(), free_port()

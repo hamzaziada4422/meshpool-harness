@@ -200,26 +200,24 @@ def test_lower_process_raises_the_nice_value():
 
 # ---- LibreOffice profiles are reused, not made again for every check ---------------------------------------------
 
-def test_one_off_conversions_reuse_their_profile(monkeypatch):
+def test_one_off_conversions_reuse_their_profile(monkeypatch, tmp_path):
+    """The profile is made and started once (office_runtime/profile.py), not per check: a new profile means copying
+    the fonts and LibreOffice building its settings again, hundreds of new files antivirus scans on a business laptop.
+    Each runner works on a copy, so a run that failed or was killed never damages the one the others start from."""
+    from meshpool_harness.office_runtime import profile as P, proc
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    exe = tmp_path / "soffice"
+    exe.write_text("x")
+    (tmp_path / "soffice.bin").write_text("x")             # looks like a LibreOffice install, not a stand-in
+    inits = []
+    monkeypatch.setattr(proc, "run_soffice", lambda cmd, timeout: inits.append(cmd))
+    a = P.pristine(str(exe))
+    assert P.pristine(str(exe)) == a and len(inits) == 1 and "--terminate_after_init" in inits[0]
+    c, d = P.working_copy(str(exe)), P.working_copy(str(exe))
+    assert c != d and (c / "user" / "fonts").is_dir() and len(inits) == 1
     import shutil
-    from engines.forge import common as CM
-    made = []
-    monkeypatch.setattr(CM, "_profile_fonts", lambda p: (Path(p).mkdir(parents=True, exist_ok=True), made.append(str(p))))
-    slots = CM._ProfileSlots()
-    with slots() as a:
-        pass
-    with slots() as b:
-        pass
-    assert a == b and len(made) == 1                       # the second run reuses the first run's profile
-    with slots() as c, slots() as d:                       # two at once: two profiles (LibreOffice locks a profile)
-        assert c != d
-    with pytest.raises(RuntimeError):
-        with slots() as e:
-            raise RuntimeError("timed out")
-    assert not Path(e).exists()                            # a run that failed gives its profile up
-    with slots() as f:
-        assert f != e
-    shutil.rmtree(slots._root, ignore_errors=True)
+    shutil.rmtree(c)
+    shutil.rmtree(d)
 
 
 # ---- the Windows build ships bytecode (its launcher never writes any) --------------------------------------------

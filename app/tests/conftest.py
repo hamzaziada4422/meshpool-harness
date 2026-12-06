@@ -113,6 +113,7 @@ def _offline_gateway(monkeypatch, tmp_path):
     monkeypatch.setenv("MESHPOOL_HOME", str(iso))
     monkeypatch.setenv("MH_SLOTS_DIR", str(tmp_path / "gateway-slots"))   # never the machine's real temp folder
     monkeypatch.setenv("MH_REVIEW_CALIBRATION", "0")    # reviewer tests grade raw; the calibration has its own test
+    monkeypatch.setenv("MH_OFFICE_BROKER", "0")         # one LibreOffice per test process; tests/test_office_runtime.py runs the broker
     monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: "HTTP 0: offline in tests")
     yield
     os.environ.clear()                  # e.g. MH_API_WIRE=anthropic from one test sent later agents down the wrong wire

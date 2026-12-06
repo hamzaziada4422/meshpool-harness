@@ -149,19 +149,20 @@ def test_the_checker_cli_rejects_both_failures(tmp_path, capsys):
 # ---------- the reason values were not recalculated ------------------------------------------------------------------
 def _no_bundled(monkeypatch, system: str | None, packaged: bool = False):
     monkeypatch.delenv("MH_SOFFICE", raising=False)
-    monkeypatch.delenv("MH_ALLOW_SYSTEM_SOFFICE", raising=False)
+    monkeypatch.delenv("SOFFICE", raising=False)
     monkeypatch.setattr(OR, "_bundled_exe", lambda: None)
     monkeypatch.setattr(OR, "_system_copy", lambda: system)
     monkeypatch.setattr(OR, "is_packaged", lambda: packaged)
 
 
 def test_a_system_libreoffice_meshpool_does_not_use_is_not_called_missing(monkeypatch):
+    # a source checkout uses the system copy (decision D2); only the packaged app leaves it alone, and says so
     _no_bundled(monkeypatch, "/usr/bin/soffice")
+    assert OR.unavailable_reason() == "" and OR.find_soffice() == "/usr/bin/soffice"
+    _no_bundled(monkeypatch, "/usr/bin/soffice", packaged=True)
     why = OR.unavailable_reason()
     assert "not installed" not in why and "bundled LibreOffice is not available" in why
-    assert "MH_ALLOW_SYSTEM_SOFFICE=1" in why
-    _no_bundled(monkeypatch, "/usr/bin/soffice", packaged=True)
-    assert "does not use the LibreOffice installed on this computer" in OR.unavailable_reason()
+    assert "does not use the LibreOffice installed on this computer" in why
 
 
 def test_not_installed_only_when_there_is_no_soffice_at_all(monkeypatch):
@@ -172,7 +173,7 @@ def test_not_installed_only_when_there_is_no_soffice_at_all(monkeypatch):
 
 
 def test_the_raised_error_carries_the_real_reason_and_is_still_recognised(monkeypatch):
-    _no_bundled(monkeypatch, "/usr/bin/soffice")
+    _no_bundled(monkeypatch, "/usr/bin/soffice", packaged=True)
     e = OR.Unavailable()
     assert "not installed" not in str(e) and OR.is_unavailable(e)
     assert OR.is_unavailable(RuntimeError("LibreOffice not installed"))           # older text still recognised
@@ -196,7 +197,8 @@ def test_checker_cli_names_the_real_reason(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(E, "finish_check", lambda *a, **k: None)
     monkeypatch.setattr(OR, "_bundled_exe", lambda: None)
     monkeypatch.delenv("MH_SOFFICE", raising=False)
-    monkeypatch.delenv("MH_ALLOW_SYSTEM_SOFFICE", raising=False)       # a system copy exists but is not used
+    monkeypatch.delenv("SOFFICE", raising=False)
+    monkeypatch.setattr(OR, "is_packaged", lambda: True)               # a system copy exists but the app never uses it
     assert CLI.main([p]) == 0
     out = capsys.readouterr().out
     assert "not installed" not in out
@@ -205,7 +207,7 @@ def test_checker_cli_names_the_real_reason(tmp_path, monkeypatch, capsys):
 
 def test_forge_qa_summary_names_the_real_reason(tmp_path, monkeypatch):
     from engines.forge import tools as FT
-    _no_bundled(monkeypatch, "/usr/bin/soffice")
+    _no_bundled(monkeypatch, "/usr/bin/soffice", packaged=True)
     line = FT.qa_summary([_plain_book(tmp_path)])
     assert "not installed" not in line
     assert "values not recalculated (meshpool's bundled LibreOffice is not available" in line
