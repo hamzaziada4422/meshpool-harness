@@ -53,7 +53,7 @@ def _overlap(a: Item, b: Item) -> float:
 def _run(script: str, img, cls: bool = True) -> list[Item]:
     from meshpool_harness import ocr
     try:
-        r = ocr._engine(script, cls)(img)
+        r = ocr.infer(script, img, cls)
     except FileNotFoundError:
         return []
     out = []
