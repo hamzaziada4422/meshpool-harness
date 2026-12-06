@@ -138,7 +138,8 @@ def _error_words(body: dict, status: int) -> str:
         return STALE
     if err in ("invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope"):
         return NOT_SET_UP
-    return f"meshpool did not finish the sign-in ({err or "HTTP " + str(status)}). Try again, or use your meshpool API key."
+    detail = err or ("HTTP " + str(status))
+    return f"meshpool did not finish the sign-in ({detail}). Try again, or use your meshpool API key."
 
 
 # ---------- saving the key ------------------------------------------------------------------------------------------

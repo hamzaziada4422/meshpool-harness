@@ -161,11 +161,18 @@ def mark_launch(now: float | None = None) -> float:
 
 
 _FIRST_DONE: set = set()
+_FIRST_LOCK = __import__("threading").Lock()
 
 
 def note_first_file(now: float | None = None) -> dict | None:
     """Called when a turn delivers a file. The first time on this data folder, append one event with the seconds since
-    the first launch to the local event log and return it; every later call does nothing."""
+    the first launch to the local event log and return it; every later call does nothing. Two chats that deliver at
+    the same moment write one event (the lock)."""
+    with _FIRST_LOCK:
+        return _note_first_file(now)
+
+
+def _note_first_file(now: float | None = None) -> dict | None:
     import json
     f = _launch_file()
     key = str(f)
