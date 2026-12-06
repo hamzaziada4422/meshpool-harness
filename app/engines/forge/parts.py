@@ -620,6 +620,8 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
     ch = min(h, max(1.1, need(bump) + 0.5))               # chevrons as tall as their text needs
     # chevrons only where they fill the region: in a tall region they left most of it empty (forge-kb eval, P20 on
     # the process parts of 3 dev decks); there the stacked steps below take the height instead
+    if not R.tiles():                                     # columns under a rule: the step in bold, its text below
+        return _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump)
     if w / k >= 1.25 and w > h * 0.9 and fits and (ch >= 0.6 * h or w >= 1.8 * h):   # wide: chevrons, text inside
         y += (h - ch) * 0.35
         for j, st in enumerate(steps):
@@ -657,6 +659,39 @@ def p_process(ctx, sl, n, part, box, look, i, s, card):
             _in_shape(body, tb, ctx, n, (0.02, 0.02, 0.02, 0.02), MSO_ANCHOR.MIDDLE)
         if j < k - 1:
             R._rule(sl, tx, ry + rh + g / 2, tw, TC.ACCENT_5, 0.5, f"ov_StepRule{i}_{j + 1}")
+
+
+def _steps_plain(ctx, sl, n, steps, hl, x, y, w, h, i, s, bump):
+    """Process steps with no chevrons or badges: side by side when the region is wide enough, each a column with a
+    rule over it (accent and heavier on the highlighted step), else stacked rows with hairlines between."""
+    k = max(1, len(steps))
+    blocks = lambda st, z, on: ([{"text": _txt(st.get("title")), "size": R.bump(12) + z, "bold": True,  # noqa: E731
+                                  "numbers": False, "color": TC.ACCENT_1 if on else TC.TEXT_1}]
+                                + ([{"text": _txt(st["text"]), "size": R.bump(11) + z, "space_before": 4,
+                                     "prov": st.get("prov")}] if st.get("text") else []))
+    g = 0.25
+    cw = (w - g * (k - 1)) / k
+    words = [wd for st in steps for wd in re.findall(r"\S+", _txt(st.get("title")) + " " + _txt(st.get("text")))]
+    if w >= 1.5 * h and cw >= 1.2 and all(R._need_w(wd, R.bump(12), True) * 1.15 <= cw for wd in words):
+        # side by side only in a wide region: in a near-square one short columns left most of it empty (P20)
+        z = next((z for z in (6, 5, 4, 3, 2, 1) if max(R._need(blocks(st, z, False), cw) for st in steps)
+                  <= 0.55 * (h - 0.14)), 0)               # one type size for every step, as large as the region takes
+        for j, st in enumerate(steps):
+            sx = x + j * (cw + g)
+            on = hl == j
+            R._rule(sl, sx, y, cw, TC.ACCENT_1 if on else TC.TEXT_2, 2.0 if on else 1.0, f"ov_StepRule{i}_{j + 1}")
+            bl = _fit_trim(blocks(st, z, on), cw, h - 0.14, s, f"step {j + 1} of part {i}", ctx, n)
+            R._write(R._box(sl, sx, y + 0.1, cw, h - 0.1, f"ov_Step{i}_{j + 1}"), bl, ctx, n)
+        return
+    gap = 0.08
+    rh = (h - gap * (k - 1)) / k
+    z = next((z for z in (4, 3, 2, 1) if max(R._need(blocks(st, z, False), w) for st in steps) <= 0.8 * rh), 0)
+    for j, st in enumerate(steps):
+        ry = y + j * (rh + gap)
+        bl = _fit_trim(blocks(st, z, hl == j), w, rh - 0.04, s, f"step {j + 1} of part {i}", ctx, n)
+        R._write(R._box(sl, x, ry, w, rh, f"ov_Step{i}_{j + 1}", MSO_ANCHOR.MIDDLE), bl, ctx, n)
+        if j < k - 1:
+            R._rule(sl, x, ry + rh + gap / 2, w, TC.ACCENT_5, 0.5, f"ov_StepRule{i}_{j + 1}")
 
 
 TL_STEPS = (4, 2, 0)                                    # type steps a horizontal timeline takes, largest first

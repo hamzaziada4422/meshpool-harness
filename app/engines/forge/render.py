@@ -283,6 +283,12 @@ def _strip_style(shape):
         shape._element.remove(st)
 
 
+def tiles() -> bool:
+    """Number tiles (filled discs and squares with a number in them) and chevron bands: off unless MH_TILES=1. The
+    owner's review of app decks: they read as a generated template, not a deck a person made."""
+    return os.environ.get("MH_TILES", "0") == "1"
+
+
 def chevron_arrow(sl, cx, cy, length, depth, direction="down", name="ov_Chevron", color=TC.ACCENT_1, angle=None):
     """BCG's pointer: a wide, flat chevron with a hollow back ("V"), centred on (cx, cy). length runs across the
     direction it points, depth along it. A shape, never a typed character (user review, with the BCG deck as the
@@ -319,7 +325,12 @@ def head_chevron(sl, x0, y0, x1, y1, color=TC.ACCENT_1, size=0.17, name="ov_Head
 
 def circled_chevron(sl, cx, cy, d, name="ov_Chevron", color=TC.ACCENT_1):
     """BCG's sideways pointer: a filled disc with a white chevron in it, centred on (cx, cy) (a bare thin chevron
-    read as a typed character: user review)."""
+    read as a typed character: user review). With tiles off: a plain arrow in the accent colour, no disc."""
+    if not tiles():
+        tb = _box(sl, cx - d / 2 - 0.05, cy - d / 2, d + 0.1, d, name, MSO_ANCHOR.MIDDLE)
+        _write(tb, [{"text": "\u2192", "size": max(12, round(d * 72 * 0.8)), "numbers": False, "color": color,
+                     "align": PP_ALIGN.CENTER}])
+        return tb
     disc = _fill(sl, cx - d / 2, cy - d / 2, d, d, color, name, MSO_SHAPE.OVAL)
     chevron_arrow(sl, cx + d * 0.04, cy, d * 0.5, d * 0.3, "right", "ov_PointerMark", TC.BACKGROUND_1)
     return disc
@@ -2166,7 +2177,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     cx = lambda j: px + band * (j + 0.5)                  # noqa: E731
     yv = lambda v: py + ph * (1 - v / M)                  # noqa: E731
     prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]   # derived from the chart's sourced data
-    for j, m in sorted(marks.items()):                    # the number of the point that explains this bar, at
+    for j, m in (sorted(marks.items()) if tiles() else ()):   # the number of the point that explains this bar, at
         d_ = min(0.3, band * 0.45)                        # the bar's foot, inside it: the reader goes from the
         if yv(0) - yv(vals[j]) >= d_ + 0.16 and j not in tcat:   # point "01" to the bar marked 1 (consulting
             ov = _fill(sl, cx(j) - d_ / 2, yv(0) - d_ - 0.08, d_, d_, TC.BACKGROUND_1, f"ov_BarMark{j + 1}",
@@ -5109,10 +5120,16 @@ def a_agenda(ctx, s, sl, n):
         if cur and on:
             _fill(sl, LEFT - 0.15, y + 0.04, RIGHT - LEFT + 0.3, rh - 0.08, TC.BACKGROUND_2, f"ov_Current{i + 1}")
         cy = y + (rh - d) / 2
-        disc = _fill(sl, LEFT, cy, d, d, TC.ACCENT_1 if on else TC.ACCENT_5, f"ov_AgendaNo{i + 1}", MSO_SHAPE.OVAL)
-        _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
-                            "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
-                    ctx, n, (LEFT, cy, d, d), MSO_ANCHOR.MIDDLE)
+        if tiles():
+            disc = _fill(sl, LEFT, cy, d, d, TC.ACCENT_1 if on else TC.ACCENT_5, f"ov_AgendaNo{i + 1}",
+                         MSO_SHAPE.OVAL)
+            _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
+                                "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
+                        ctx, n, (LEFT, cy, d, d), MSO_ANCHOR.MIDDLE)
+        else:                                              # the number as type in the accent, no disc under it
+            _write(_box(sl, LEFT, y, d + 0.3, rh, f"ov_AgendaNo{i + 1}", MSO_ANCHOR.MIDDLE),
+                   [{"text": no.zfill(2) if no.isdigit() else no, "size": name_sz, "bold": True, "heading": True,
+                     "numbers": False, "color": TC.ACCENT_1 if on else TC.ACCENT_5}], ctx, n)
         if icons:
             ic = next((icon_name(c) for c in (sec.get("icon"), sec["title"], sec.get("detail"))
                        if c and icon_name(c) != "circle-dot"), "circle-dot")
