@@ -25,6 +25,15 @@ import math
 EXIT_MULTIPLE = (2.0, 25.0)      # EV / EBITDA the Gordon terminal value may imply (outside: block)
 EXIT_REVIEW = (3.0, 20.0)        # ... and the narrower band a reviewer expects (outside: review)
 METHODS_REVIEW, METHODS_BLOCK = 0.20, 0.40    # Gordon vs exit-multiple value per share, relative gap
+METHODS_HARD = 0.30              # ... and from here a block when the multiple is outside the sector band too, unless argued
+
+
+def sector_band(sector) -> tuple:
+    """(low, high, what) the terminal value's EV / EBITDA is held to: half to one and a half times the sector's (the
+    market check's band), never under the usual floor; the usual band when there is no sector multiple."""
+    if sector:
+        return max(EXIT_REVIEW[0], 0.5 * sector), 1.5 * sector, f"half to one and a half times the sector's {sector:.1f}x"
+    return EXIT_REVIEW[0], EXIT_REVIEW[1], "the usual band"
 RONIC = (1.0, 3.0)               # terminal return on new capital, as a multiple of WACC
 TV_SHARE = (0.35, 0.85)
 REVIEW_PASS = 7
@@ -58,6 +67,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         B("inputs", "No researched value for " + ", ".join(ex["missing"]) + "; a placeholder would ship.")
     for q in ex.get("questions") or []:
         R("question", f"Estimated until answered: {q['ask']} (used {q['used']}).")
+    for lab in ex.get("estimated_zero") or []:
+        R("estimated_zero", f"{lab} was not in the statements read and went in as zero until answered.")
     for lab in ex.get("bridge_unread") or []:
         B("bridge", f"{lab} was not read from the statements, so it went in as zero. Read it or give it before the "
                     "value per share can be trusted.")
@@ -80,19 +91,27 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                           "cash. Normalise capex, working capital and the margin in the last year.")
     mult = MC.implied_exit_multiple(p)
     m["implied_exit_multiple"] = mult
+    band = sector_band(ex.get("sector_multiple"))
     if mult is not None and not (EXIT_MULTIPLE[0] <= mult <= EXIT_MULTIPLE[1]):
         B("exit_multiple", f"The terminal value implies {mult:.1f}x EBITDA, outside {EXIT_MULTIPLE[0]:g}x to "
                            f"{EXIT_MULTIPLE[1]:g}x; no buyer would pay that for a steady-state business.")
-    elif mult is not None and not (EXIT_REVIEW[0] <= mult <= EXIT_REVIEW[1]):
-        R("exit_multiple", f"The terminal value implies {mult:.1f}x EBITDA, outside the usual {EXIT_REVIEW[0]:g}x to "
-                           f"{EXIT_REVIEW[1]:g}x: say why (a high discount rate, a mature or a scarce business).")
+    elif mult is not None and not (band[0] <= mult <= band[1]):
+        R("exit_multiple", f"The terminal value implies {mult:.1f}x EBITDA, outside {band[0]:.1f}x to {band[1]:.1f}x "
+                           f"({band[2]}): say why (a high discount rate, a mature or a scarce business).")
     ps, px = ex.get("per_share"), ex.get("per_share_exit")
     if ps and px and ps > 0 and px > 0:
         gap = abs(ps / px - 1)
         m["methods_gap"] = gap
         msg = (f"The Gordon value ({ps:,.2f} a share) and the exit-multiple value ({px:,.2f}) differ by {gap:.0%}.")
+        outside = mult is not None and not (band[0] <= mult <= band[1])
+        reason = (ex.get("reasons") or {}).get("methods")
         if gap > METHODS_BLOCK:
             B("methods", msg + " One of the terminal assumptions is wrong.")
+        elif gap > METHODS_HARD and outside and not reason:
+            B("methods", msg + f" The terminal value's {mult:.1f}x EBITDA is also outside the sector's band: answer "
+                               "why the value should stand, or change the terminal assumptions.")
+        elif gap > METHODS_HARD and outside:
+            R("methods", msg + f" The user's reason: {reason}")
         elif gap > METHODS_REVIEW:
             R("methods", msg + " Argue which one is right.")
     if p.rs is not None:                           # value-driver terminal value: the return on new capital is an input
@@ -167,6 +186,16 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             R("inflation_basis", "The discount rate carries today's inflation while terminal growth uses long-run "
                                  "inflation, so the terminal value is discounted at today's rate in perpetuity.")
     ss = (aset.checks.get("steady_state") if aset is not None and isinstance(getattr(aset, "checks", None), dict) else None) or {}
+    if ss.get("changed") and ss.get("was") is not None and y["nopat"] > 0 and p.gt > 0:
+        before = y["reinvestment"] + y["revenue"] * (ss["was"] - ss["capex_end"])   # what the forecast had reinvested
+        if before > 0:
+            rb = p.gt / (before / y["nopat"])
+            m["ronic_before_solve"] = rb
+            if rb < w * 0.98 or rb > RONIC[1] * w:
+                R("ronic_before_solve", f"Before the steady-state solve the last year reinvested {before / y['nopat']:.0%} "
+                                        f"of NOPAT, a {rb:.1%} return on new capital against the {w:.1%} terminal WACC: "
+                                        "the researched forecast and the perpetuity disagreed, and capex was moved to "
+                                        "close it.")
     if ss.get("changed") and abs(ss.get("capex_end", 0) - ss.get("was", 0)) > 0.015:
         R("capex_solve", f"Last-year capex was solved to {ss['capex_end']:.1%} of revenue (from {ss['was']:.1%}) so the "
                          "terminal year reinvests what its growth needs at the cost of capital: say whether the "
@@ -183,18 +212,23 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     return _out(block, review, m)
 
 
+DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero")   # estimates stand: a draft until answered
+
+
 def _out(block, review, m) -> dict:
     score = max(0, 100 - 25 * len(block) - 8 * len(review))
-    return {"passed": not block, "score": score, "block": block, "review": review, "metrics": m}
+    status = "blocked" if block else "draft" if any(x["code"] in DRAFT_CODES for x in review) else "ready"
+    return {"passed": not block, "status": status, "score": score, "block": block, "review": review, "metrics": m}
 
 
 def headline(g: dict) -> str:
-    """The one verdict the Cover, the Checks tab and the reply all show."""
-    if g["passed"] and not g["review"]:
-        return "Ready"
-    asked = any(x["code"] in ("question", "rate", "short_tenor", "valuation_date") for x in g["review"])
-    return ("Not ready to send" if not g["passed"] else
-            "Draft: built with estimates, answer the questions before sending" if asked else "Ready, with points to check")
+    """The one verdict the Cover, the Checks tab and the reply all show, from the gate's single status."""
+    st = g.get("status") or ("blocked" if not g["passed"] else "ready")
+    if st == "blocked":
+        return "Not ready to send"
+    if st == "draft":
+        return "Draft: built with estimates, answer the questions before sending"
+    return "Ready, with points to check" if g["review"] else "Ready"
 
 
 def summary(g: dict) -> str:

@@ -663,7 +663,10 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert any(b["code"] == "ronic" for b in first["gate"]["block"])
     assert "nwc_long_run" in {q["key"] for q in first["questions"]}
     market["answers"]["nwc_long_run"] = 0.30                     # the user's answer: the level the model moves to
+    market["answers"]["reason_methods"] = ("ORWE's cost of capital is above the Emerging Markets sector's, so its "
+                                           "multiple is lower")
     res, wb = _build(tmp_path, fin=_orwe_full(), market=market)
+    assert res["gate"]["status"] in ("draft", "ready")
     assert "nwc_long_run" not in {q["key"] for q in res["questions"]}
     assert _named(wb, "nwc_end") == pytest.approx(0.30)
     assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # issued capital / par 1, from the statements
@@ -691,3 +694,27 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert res["market"]["dcf_per_share"] == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
     status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
     assert all(x == "OK" for x in status), status
+
+
+
+def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_on_the_given_rate(tmp_path):
+    answers = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
+               "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
+               "reason_methods": "a higher cost of capital than the sector's"}
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
+                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+                                                         "answers": answers})
+    assert res["questions"] == [], res["questions"]
+    assert res["gate"]["status"] == "ready", res["gate"]
+    assert wb["Checks"]["A2"].value.startswith("Release gate (economics): READY")
+    band = next(c for c in res["market"]["critique"] if c["key"] == "wacc_band")
+    assert band["status"] == "OK", band["line"]                       # the band is on the yield given, like the WACC
+    assert _named(wb, "mc_rf_local") == pytest.approx(res["market"]["ctx"]["rf_local_obs"], rel=1e-9)
+
+
+def test_a_bridge_line_not_read_makes_the_verdict_a_draft_not_a_refusal(tmp_path):
+    fin = _orwe_full()
+    fin.cells.pop("lease_liab")
+    res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "answers": {"shares_outstanding_m": 665.107268}})
+    assert res["path"] and res["gate"]["status"] in ("draft", "blocked")
+    assert any(r["code"] == "estimated_zero" and "Lease" in r["message"] for r in res["gate"]["review"])

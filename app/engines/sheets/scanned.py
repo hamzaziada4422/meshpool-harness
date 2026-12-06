@@ -838,6 +838,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         A["_rf_obs"] = rf_a0.at(0)                 # an observed rate: the market check's band stands on it
         A["_rf_obs_note"] = "Today's local government bond yield less the sovereign default spread, as read"
     if answers.get("local_yield") is not None and rf_a0 is not None:
+        A["_rf_obs"] = rf_a0.at(0)                 # the user's yield less the default spread: the band stands on it
+        A["_rf_obs_note"] = "The 10-year yield the user gave, less the sovereign default spread"
         rf_a0.reason = (f"The 10-year {cur} government bond yield the user gave ({_rf_pct(answers['local_yield'])}), less "
                         "the sovereign default spread (Damodaran) so default risk is not counted twice once the country "
                         "risk premium is added.")
@@ -994,6 +996,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             book.add(label, A["_" + key], "usd", name, "Given by the user", why)
         else:
             A["_" + key] = 0.0
+            A.setdefault("_zeroed", []).append(label.split(" (")[0])
             book.add(label, 0, "usd", name, "not read: zero until answered", why)
             questions.append({"key": key, "ask": ask, "used": "0 (not in the statements read)"})
     bridge("Cash (millions)", "cash_m", f"={h('cash')}*h_to_m" if h("cash") else "", "cash", "Cash and deposits at the "
@@ -1315,6 +1318,21 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if getattr(mkt[0], "shares_m", None):          # check computes them
         p.shares = mkt[0].shares_m
     unread = []                                    # estimated or asked: reviews with the question, never a refusal
+    em = A.get("exit_multiple")
+    if em and p.shares and p.wacc_t > p.gt and not (A.get("_answers") or {}).get("reason_methods"):
+        mult, band = MC.implied_exit_multiple(p), GT.sector_band(A.get("_ind_mult"))
+        px_, pe_ = MC.price_of(p), None
+        w0 = p.wacc
+        pv0 = sum(MC._fcf(p, p.g, p.m, t) * _m.exp(-MC.disc_exp(p, t, w0)) for t in range(1, p.n + 1))
+        ev_x0 = pv0 + MC._rev(p, p.g, p.n) * (p.m + p.dm) * em * _m.exp(-MC.disc_exp(p, p.n, w0, year_end=True))
+        pe_ = MC.roll_equity(p, ev_x0 - p.debt + p.cash) / p.shares
+        if mult is not None and px_ > 0 and pe_ > 0 and abs(px_ / pe_ - 1) > GT.METHODS_HARD \
+                and not (band[0] <= mult <= band[1]):
+            questions.append({"key": "reason_methods", "ask": f"The DCF's terminal value implies {mult:.1f}x EBITDA "
+                              f"against {band[2]}, and the exit-multiple value per share ({pe_:,.2f}) is "
+                              f"{abs(px_ / pe_ - 1):.0%} away from the DCF's ({px_:,.2f}). Why should the DCF value "
+                              "stand (for example a higher cost of capital than the sector's, or lower returns)? One "
+                              "sentence; it goes into the file.", "used": "no reason given: the gate blocks"})
     accepted = set((A.get("_answers") or {}).get("accept") or [])
     y = GT._year_n(p)                              # growth that destroys value in perpetuity: ask, do not guess
     if p.rs is None and y["nopat"] > 0 and y["reinvestment"] > 0 and "nwc_end" not in A and "ronic" not in accepted:
@@ -1352,6 +1370,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     del fy, last
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
                                     "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
+                                    "estimated_zero": A.get("_zeroed") or [],
+                                    "sector_multiple": A.get("_ind_mult"),
+                                    "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
                                     "accepted": sorted(accepted) + (["ronic"] if "nwc_end" in A else [])})
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
@@ -1367,8 +1388,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if "Checks" in wb.sheetnames:
         ck = wb["Checks"]
         ck["A2"] = "Release gate (economics): " + GT.headline(g).upper()
-        ck["A2"].font = _Font(name=B.FONT, bold=True, color="1E7B34" if g["passed"] and not g["review"] else
-                              ("B54708" if g["passed"] else "B42318"))
+        ck["A2"].font = _Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
         ck["B2"] = f"{len(g['block'])} blocking, {len(g['review'])} to review: see the Cover and the Assumption research tab"
     if "Cover" in wb.sheetnames:
         from openpyxl.styles import Alignment, Font
@@ -1376,8 +1396,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         c["B7"] = "Release gate"
         c["C7"] = GT.summary(g)
         c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
-        c["C7"].font = Font(name=B.FONT, bold=True, color="1E7B34" if g["passed"] and not g["review"] else
-                            ("B54708" if g["passed"] else "B42318"))
+        c["C7"].font = Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
     return g
 
 
