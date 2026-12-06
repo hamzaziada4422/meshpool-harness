@@ -93,7 +93,7 @@ def test_pages_carry_the_workbook_numbers(books):
 def named_val(path, name):
     from openpyxl import load_workbook
     from engines.sheets import qa
-    wb = load_workbook(qa.recalc(str(path)), data_only=True)
+    wb = qa.recalc_values(str(path))
     sh, _, c = str(wb.defined_names[name].attr_text).rpartition("!")
     return wb[sh.strip("'")][c.replace("$", "")].value
 

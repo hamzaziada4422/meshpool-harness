@@ -1,9 +1,7 @@
 """Workbook QA: LibreOffice recalculation, error scan, circular refs, hardcoded numbers, structure."""
 from __future__ import annotations
 
-import atexit
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -17,32 +15,25 @@ FINANCE_SHEETS = re.compile(r"comps|precedent|dcf|valuation", re.I)
 RECALC_TIMEOUT_S = 180
 
 
-def recalc(xlsx_path: str, out_dir: str | None = None) -> str:
-    """Round-trip through LibreOffice headless so every formula gets a computed cached value. Without out_dir the copy
-    goes to a scratch folder the caller removes (recalc_values does it for you); it is also removed at exit."""
+def recalc(xlsx_path: str, out_dir: str) -> str:
+    """Round-trip through LibreOffice so every formula gets a computed cached value; the copy goes to out_dir, which
+    the caller owns (recalc_values reads it and removes it at once). The one LibreOffice (office_runtime) does it: its
+    profile recalculates on load on every platform, and the same unchanged workbook asked for again (the forge rules,
+    the finish gate, the review digest) comes from its cache. Converted to .xlsx, whatever it came in as (.xlsm).
+    Raises office_runtime.Unavailable without a LibreOffice and ConvertFailed when it could not recalculate it."""
     from meshpool_harness import office_runtime
     if not office_runtime.find_soffice():
         raise office_runtime.Unavailable()           # says why: not installed, or a system copy Meshpool does not use
-    if out_dir:
-        out = Path(out_dir)
-    else:
-        out = Path(tempfile.mkdtemp(prefix="recalc_"))
-        atexit.register(shutil.rmtree, str(out), True)      # the converted copy is scratch: do not leave it in /tmp
+    out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    # the one LibreOffice (office_runtime): its profile recalculates on load on every platform, the same unchanged
-    # workbook asked for again (finish gate, review digest) comes from its cache. Converted to .xlsx, whatever it came
-    # in as (.xlsm).
     return str(office_runtime.recalc(xlsx_path, out, timeout=RECALC_TIMEOUT_S))
 
 
 def recalc_values(xlsx_path: str):
-    """The workbook with values (data_only) after a LibreOffice recalculation. The recalculated copy is removed as
-    soon as it is read, so a killed run leaves no scratch folder behind."""
-    out = tempfile.mkdtemp(prefix="recalc_")
-    try:
+    """The workbook with values (data_only) after a LibreOffice recalculation. The recalculated copy is read whole
+    and its scratch folder removed before this returns, so nothing is left behind, not even by a killed run later."""
+    with tempfile.TemporaryDirectory(prefix="recalc_") as out:
         return load_workbook(recalc(xlsx_path, out), data_only=True)
-    finally:
-        shutil.rmtree(out, True)
 
 
 MAX_SCAN_ROWS = 20000
