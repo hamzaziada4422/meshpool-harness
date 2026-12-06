@@ -440,3 +440,58 @@ def test_triage_ranks_what_hurts_most_installs_first(tmp_path, monkeypatch):
     r = subprocess.run([sys.executable, str(TESTKIT / "incident_triage.py"), str(tmp_path), "--json"],
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and json.loads(r.stdout)[0]["component"] in ("libreoffice", "ui")
+
+
+# ---------------------------------------------------------------- the shared LibreOffice (lo_shared.py)
+def test_shared_libreoffice_that_never_answers_is_recorded(log, tmp_path, monkeypatch):
+    from meshpool_harness import lo_shared as SH
+    monkeypatch.setattr(SH, "_connect", lambda d, timeout=5.0: None)
+    monkeypatch.setattr(SH, "_start", lambda exe, d: None)
+    monkeypatch.setattr(SH, "_wait_connect", lambda d, wait: None)
+    monkeypatch.setattr(SH, "_kill", lambda d: None)
+    d = tmp_path / "shared"
+    d.mkdir()
+    assert SH._send("/x/soffice", d, str(tmp_path), ["--convert-to", "pdf"], 5) is False
+    assert (d / "broken").exists()
+    assert rows(log)[0]["code"] == "shared-start" and rows(log)[0]["recovered"] is False
+
+
+def test_shared_libreoffice_lost_once_reconnects_and_is_recorded(log, tmp_path, monkeypatch):
+    from meshpool_harness import lo_shared as SH
+
+    class Conn:
+        def close(self):
+            pass
+    n = []
+
+    def hand(conn, cwd, args, timeout):
+        n.append(1)
+        if len(n) == 1:
+            raise ConnectionResetError("pipe closed")
+    monkeypatch.setattr(SH, "_connect", lambda d, timeout=5.0: Conn())
+    monkeypatch.setattr(SH, "_wait_connect", lambda d, wait: Conn())
+    monkeypatch.setattr(SH, "_hand_over", hand)
+    assert SH._send("/x/soffice", tmp_path, str(tmp_path), [], 5) is True
+    (r,) = rows(log)
+    assert (r["code"], r["recovered"], r["exc"]) == ("shared-lost", True, "ConnectionResetError")
+
+
+def test_shared_libreoffice_turns_itself_off_after_failing_three_times(log, monkeypatch):
+    from meshpool_harness import lo_shared as SH
+    monkeypatch.delenv("MH_LO_SHARED", raising=False)
+    monkeypatch.setattr(SH, "_OFF_SAID", [])
+    assert not SH.tripped()
+    for code in ("shared-start", "shared-stuck", "shared-lost"):
+        IN.record("libreoffice", code)
+    assert SH.tripped() and SH.tripped()
+    assert [r["code"] for r in rows(log)].count("shared-off") == 1
+    monkeypatch.setenv("MH_LO_SHARED", "1")
+    assert not SH.tripped()
+
+
+def test_support_report_carries_the_digest_only(log, monkeypatch):
+    from meshpool_harness.ui import support_api as SP
+    IN.record("mcp", "start", "github", msg="spawn npx ENOENT at /Users/sam/x", recovered=False)
+    (g,) = SP.build("it broke")["incidents"]
+    assert g["component"] == "mcp" and g["count"] == 1 and set(g) <= set(SP.INCIDENT_FIELDS)
+    assert "/Users" not in json.dumps(g)

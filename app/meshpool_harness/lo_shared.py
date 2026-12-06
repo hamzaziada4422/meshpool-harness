@@ -428,6 +428,7 @@ def _wait_connect(d: Path, wait: float):
 def _send(exe: str, d: Path, cwd: str, args: list[str], timeout: float) -> bool:
     """Hand one command to the shared LibreOffice, starting it when none runs. True when LibreOffice says it is
     done. Called with the lock held."""
+    from meshpool_harness import incidents as IN
     conn = _connect(d)
     if conn is None:
         if _alive(_state(d).get("owner")):
@@ -439,25 +440,59 @@ def _send(exe: str, d: Path, cwd: str, args: list[str], timeout: float) -> bool:
         if conn is None:
             _kill(d)
             (d / "broken").touch()
+            IN.record("libreoffice", "shared-start", "start", msg=f"no pipe after {int(wait)} s", recovered=False,
+                      action=f"one-off conversions for {int(RETRY_S // 60)} minutes")
             return False
         _STARTED.add(exe)
+    lost = None
     for attempt in (1, 2):
         try:
             _hand_over(conn, cwd, args, timeout)
+            if lost is not None:
+                IN.record("libreoffice", "shared-lost", "convert", lost, recovered=True,
+                          action="connected again and handed the job over")
             return True
-        except TimeoutError:
+        except TimeoutError as e:
             _kill(d)                                   # stuck on this file: the next conversion starts afresh
+            IN.record("libreoffice", "shared-stuck", "convert", e, recovered=False,
+                      action="stopped it; this file converts one-off")
             return False
-        except (OSError, ConnectionError):
+        except (OSError, ConnectionError) as e:
+            lost = lost or e
             if attempt == 2:
+                IN.record("libreoffice", "shared-lost", "convert", e, recovered=False,
+                          action="this file converts one-off")
                 return False
         finally:
             conn.close()
         # a new profile: LibreOffice sets it up and restarts itself once, closing the pipe meanwhile
         conn = _wait_connect(d, START_S)
         if conn is None:
+            IN.record("libreoffice", "shared-lost", "convert", lost, recovered=False,
+                      action="this file converts one-off")
             return False
     return False
+
+
+BREAK_LIMIT = 3
+BREAK_WINDOW_S = 86400.0
+_OFF_SAID: list = []
+
+
+def tripped() -> bool:
+    """Self-healing from the incident log: the shared LibreOffice failed BREAK_LIMIT times in a day on this computer
+    (any meshpool process), so every conversion is the one-off run until those failures are a day old.
+    MH_LO_SHARED=1 set by hand keeps it on regardless."""
+    if os.environ.get("MH_LO_SHARED", "").strip() == "1":
+        return False
+    from meshpool_harness import incidents as IN
+    if not IN.tripped("libreoffice", ("shared-start", "shared-stuck", "shared-lost"), BREAK_LIMIT, BREAK_WINDOW_S):
+        return False
+    if not _OFF_SAID:
+        _OFF_SAID.append(True)
+        IN.record("libreoffice", "shared-off", "breaker", recovered=True,
+                  action="one-off conversions until the failures are a day old")
+    return True
 
 
 def run(exe: str, args: list[str], cwd: str, timeout: float = 240) -> bool | None:
@@ -467,7 +502,7 @@ def run(exe: str, args: list[str], cwd: str, timeout: float = 240) -> bool | Non
     if not enabled() or not exe or not real_office(exe):
         return None
     d = _dir(exe)
-    if _broken(d):
+    if _broken(d) or tripped():
         return None
     try:
         d.mkdir(parents=True, exist_ok=True)

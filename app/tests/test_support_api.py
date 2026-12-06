@@ -51,7 +51,7 @@ def test_preview_is_redacted_and_send_sends_exactly_it(env, monkeypatch):
     st, pv = SP.handle_post("/api/support/preview", {"note": f"it broke, my key is {KEY}", "step": "Saving the deck"})
     assert st == 200 and pv["enabled"] and pv["host"] == "support.example.com"
     p = pv["payload"]
-    assert set(p) == {"note", "version", "os", "step", "log"}
+    assert set(p) == {"note", "version", "os", "step", "log", "incidents"}
     assert p["step"] == "Saving the deck" and "it broke" in p["note"]
     assert len(p["log"]) == 200 and p["log"][0] == "line 104"
     blob = json.dumps(p)

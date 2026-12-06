@@ -31,6 +31,7 @@ test_fix_uiserver_misc.py
 test_fix_uiserver_pass2.py
 test_guard_false_refusals.py
 test_guards_repeat_failure.py
+test_incidents.py
 test_installer_rename_retry.py
 test_ledger017_packaging.py
 test_ledger017_uiserver.py

@@ -68,6 +68,14 @@ HINTS = {
                                        "hangs the kept LibreOffice"),
     ("libreoffice", "session-off"): ("turns the kept LibreOffice off for a day", "the kept session broke three "
                                      "times in a day on this computer"),
+    ("libreoffice", "shared-start"): ("uses one-off conversions for a while", "the shared LibreOffice's pipe "
+                                      "never answered (a profile LibreOffice could not set up, or a blocked start)"),
+    ("libreoffice", "shared-stuck"): ("stops the shared LibreOffice; this file converts one-off", "a file that "
+                                      "hangs LibreOffice"),
+    ("libreoffice", "shared-lost"): ("connects again once, else this file converts one-off", "the shared "
+                                     "LibreOffice quit or restarted while a job was handed over"),
+    ("libreoffice", "shared-off"): ("turns the shared LibreOffice off for a day", "it failed three times in a day "
+                                    "on this computer"),
     ("mcp", "died"): ("restarts the server and sends the request again", "the server process crashed or exited"),
     ("mcp", "session-lost"): ("starts a new session once", "the server forgot the session (HTTP 404) or closed "
                               "its event stream"),
