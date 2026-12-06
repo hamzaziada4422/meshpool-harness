@@ -136,7 +136,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_CONTEXT_WINDOW` |  | `agent/tui_render.py`, `core/context.py` | Context window size in tokens, used instead of what the endpoint reports or the model name suggests. |
 | `MH_CORE_PROMPT_FILE` | empty | `agent/core.py` | A/B switch: a whole replacement lean prompt |
 | `MH_CYCLE_NOTE` | `0` | `agent/core.py` | After this many edits each followed by a failing check, the agent is told to find the root cause. 0 (default) is off. |
-| `MH_DEBUG` |  | `cli.py`, `core/swallowed.py` | 1 keeps full tracebacks in the terminal and writes swallowed errors to the app log. |
+| `MH_DEBUG` |  | `cli.py`, `core/swallowed.py`, `diagnostics.py` | 1 keeps full tracebacks in the terminal and writes swallowed errors to the app log. |
 | `MH_DECK_PREVIEW` | `1` | `agent/office_jobs.py` | 0 turns off the slide thumbnails shown for a deck a slides job made. |
 | `MH_DELETE_GRACE_S` | `8` | `ui/agent_api.py` | MH_DELETE_GRACE_S=0: no Undo window, gone at once |
 | `MH_DENY` | empty | `agent/core.py`, `cli.py` | Comma-separated tools the agent may not use. Set by --disallowed-tools. |
@@ -306,7 +306,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_RECHECK_MAX_S` | `10` | `core/tools.py` | A check that took longer than this many seconds is not re-run after edits (default 10). 0: no limit. |
 | `MH_RECOVER_INTERACTIVE_MIN` |  | `agent/core.py` | Minutes a chat someone is in waits for an unreachable endpoint (default 3, 15 in Full access). |
 | `MH_RECOVER_MIN` |  | `agent/core.py`, `core/gateway.py` | Minutes one model call may wait for an unreachable endpoint, for every run (default 30 unattended). 0: no wait. |
-| `MH_REDACT` |  | `redact.py` | 0 turns off hiding of keys, tokens and passwords in what the chat shows. What the model reads is never changed. |
+| `MH_REDACT` |  | `diagnostics.py`, `redact.py` | 0 turns off hiding of keys, tokens and passwords in what the chat shows. What the model reads is never changed. |
 | `MH_REFUSED_NUDGE` | `2` | `agent/core.py` | Refused tool calls in a row before the agent is told plainly to change course (default 2). 0: off. |
 | `MH_REFUSED_WRAP` | `6` | `agent/core.py` | Refused tool calls in a row before the next reply has tools off and must answer (default 6). 0: off. |
 | `MH_RENDER_IDLE_S` | `120` | `agent/browser_mcp_server.py` | the shared renderer's idle close |
