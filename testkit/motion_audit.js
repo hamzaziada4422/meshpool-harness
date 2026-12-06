@@ -62,7 +62,7 @@ const collect = p => p.evaluate(() => {
   await p.fill("#input", "");
   await step("04-open-model-menu", () => p.click("#mPill"), 900);
   await step("05-close-menu-esc", () => p.keyboard.press("Escape"), 700);
-  await step("06-open-agent-menu", () => p.click("#aPill"), 900);
+  if (await p.locator("#aPill").isVisible().catch(() => false)) await step("06-open-agent-menu", () => p.click("#aPill"), 900);   // Code only since polish 2026-12
   await p.keyboard.press("Escape");
   await step("07-open-settings", () => p.evaluate(() => openSettings()), 1200);
   await step("08-settings-switch-section", () => p.evaluate(() => openSettings("models")), 1500);

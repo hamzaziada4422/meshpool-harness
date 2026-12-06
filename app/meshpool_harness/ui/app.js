@@ -1720,7 +1720,20 @@ function setupScroll() {
     jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
+  // While a turn runs, the column never gets shorter under a reader at the end: an approval card closing and the
+  // working line giving way to the reply took up to 200 px for a moment, and the page jumped up and back (polish F19).
+  // The old height is held as blank room below the last line until the new content fills it, or 2 s at most.
+  const hold = {h: 0, cur: null, t: 0};
+  const natural = () => { const last = col.lastElementChild; return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top : 0; };
+  const release = () => { clearTimeout(hold.t); hold.t = 0; col.style.minHeight = ""; hold.h = col.offsetHeight; };
+  const recheck = (n = 0) => { hold.t = setTimeout(() => { if (natural() >= hold.h - 1 || n >= 6 || hold.cur !== S.cur) release(); else recheck(n + 1); }, 300); };
+  const keep = () => {
+    const h = col.offsetHeight;
+    if (hold.cur !== S.cur) { release(); hold.cur = S.cur; hold.h = h; return; }
+    if (!col.style.minHeight && h < hold.h - 1 && S.pinned && S.cur?.busy && !S.settling) { col.style.minHeight = hold.h + "px"; recheck(); return; }
+    if (!col.style.minHeight) hold.h = h;
+  };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   wakeFrame();
 }
 
