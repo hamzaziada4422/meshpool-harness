@@ -409,7 +409,10 @@ def test_no_so_what_box_has_a_bar_down_its_left(tmp_path):
             assert not (sh.width < 0.12 * 914400 and sh.height > 0.3 * 914400 and sh.shape_type == 1), sh.name
 
 
-def test_points_mark_the_bars_they_explain(tmp_path):
+def test_points_mark_the_bars_they_explain(tmp_path, monkeypatch):
+    """With number tiles on (MH_TILES=1) each bar carries the number of the point about it; by default the discs are
+    not drawn (owner review: number tiles read as a generated template)."""
+    monkeypatch.setenv("MH_TILES", "1")
     s = {"archetype": "exhibit_argument", "title": "Berlin and Munich rents sit 13-20% below London",
          "chart": {"kind": "column", "categories": ["London", "Munich", "Berlin"],
                    "series": [{"name": "Rent", "values": [120, 104, 96]}], "unit": "£k", "decimals": 0},
@@ -422,17 +425,29 @@ def test_points_mark_the_bars_they_explain(tmp_path):
     _, prs, _ = _deck([s], tmp_path)                                         # passing mention
     marks = {sh.name: sh.text_frame.text for sh in prs.slides[0].shapes if sh.name.startswith("ov_BarMark")}
     assert marks == {"ov_BarMark1": "3", "ov_BarMark2": "2", "ov_BarMark3": "1"}
+    monkeypatch.delenv("MH_TILES")
+    (tmp_path / "off").mkdir()
+    _, prs, _ = _deck([s], tmp_path / "off")
+    assert not [sh for sh in prs.slides[0].shapes if sh.name.startswith("ov_BarMark")]
     same = dict(s, blocks=[{"label": "Both", "text": "London and Munich and Berlin all matter."},
                            {"label": "Other", "text": "Something else."}])
     assert R.chart_marks(same["chart"], same["blocks"]) == {}                # one number on every bar says nothing
 
 
-def test_the_evidence_points_to_its_so_what(tmp_path):
+def test_the_evidence_points_to_its_so_what(tmp_path, monkeypatch):
+    """Off by default (a chevron on every slide read as a generated deck, user review Dec 2026); when switched on it
+    sits between the exhibit and its so-what with air on each side."""
     grid = {"archetype": "grid", "title": "Renewal prices rose 22% against 9% for new quotes", "layout": "halves_v",
             "parts": [{"type": "chart", "heading": "Price change, %", "chart": {
                 "kind": "column", "categories": ["Renewal", "New quotes"], "series": [{"name": "Change", "values": [22, 9]}],
                 "unit": "%", "decimals": 0}},
                 {"type": "callout", "heading": "So what", "text": "**Reprice renewals**, not service."}], "source": SRC}
+    (tmp_path / "off").mkdir()
+    (tmp_path / "on").mkdir()
+    _, prs, _ = _deck([grid], tmp_path / "off")
+    assert not any(sh.name.startswith("ov_FlowPointer") for sh in prs.slides[0].shapes)
+    monkeypatch.setenv("MH_FLOW_POINTER", "1")
+    tmp_path = tmp_path / "on"
     _, prs, _ = _deck([grid], tmp_path)
     shapes = {sh.name: sh for sh in prs.slides[0].shapes}
     ptr, call = shapes["ov_FlowPointer"], next(v for k, v in shapes.items() if k.startswith("Callout"))

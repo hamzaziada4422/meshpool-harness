@@ -25,6 +25,7 @@ from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE
 from engines.forge.render import _PERIOD, ARCHETYPES, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
+from engines.forge import fit as FT  # noqa: E402
 from engines.forge import vizgraph as VG  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
@@ -2866,8 +2867,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier")
             facts.extend(dossier["facts"])
+            from engines.research.dossier import sec_filer     # SEC and US quotes only for US-listed subjects
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
-                           or [] if isinstance(c, dict)]
+                           or [] if isinstance(c, dict) and sec_filer(c)]
     calls = 0
     findings = ""
     if dossier:
@@ -3354,6 +3356,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                 for k in ("section", "section_no", "tracker"):
                     s_.pop(k, None)
 
+    _last_v: dict = {}                      # what the last draw checked against, for the fit step's re-checks
+
     def draw():
         _stage("drawing and checking the slides")
         try:                                  # one value per figure across the deck, fixed in code where mechanical
@@ -3380,6 +3384,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             follow_ = {"template": template, "rules": house_rules} if strict else None
             res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes}, render=True,
                            density=density, follow=follow_)
+            _last_v.update(qbrief=qbrief, prov=prov, follow=follow_)
             if asked and res["rules"].get("P28") == "fail":   # the request's brand did not hold: fixed in this job,
                 done = RQ.enforce(str(pptx), asked)            # then checked again
                 if done:
@@ -3889,7 +3894,8 @@ slide JSON.
 
     def trace_research(qs_):
         got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
-                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace")
+                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace",
+                             names=subjects if dossier is not None else None)
         research_log.append(dict(got, step="figure tracing"))
         return got["facts"]
     r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules, draw=draw,
@@ -3911,6 +3917,86 @@ slide JSON.
             swallowed(_swx, "forge.build.layout_look")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
+    # close-out: the panel rewrites, the quality gate and figure tracing all run after the last full repair round, and
+    # nothing sent what they broke back to the writer. Three decks asked for in the app (bank, cold chain, retail)
+    # shipped with titles over the limit, seven bullets and a slide that repeats another (P10, P11, P15), which the
+    # harness's final check (integrity.final_gate) then reported to the user as failed. The same errors go back to the
+    # writer here, a bounded number of times; a rewrite that leaves a slide with more errors is undone.
+    def gate_errors(res_):
+        out_: dict[int, list[str]] = {}
+        for f in res_.get("failures") or []:
+            if f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content" \
+                    and str(f.get("slide") or "").isdigit() and 0 < int(f["slide"]) <= len(slides) \
+                    and not is_fixed(int(f["slide"]) - 1):
+                out_.setdefault(int(f["slide"]), []).append(f"[{f['rule']}] {f['message']}")
+        return out_
+    co_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_CLOSEOUT_ROUNDS") or 2)))
+    ge, co_ran = gate_errors(res), False
+    for k in range(co_max):
+        if not ge:
+            break
+        before, n_before = _copy.deepcopy(slides), sum(len(v) for v in ge.values())
+        # the writer was told "cut to 130" and came back with 131: these already survived earlier rounds, so it is
+        # asked for a clear margin under each limit, keeping what the slide argues and shows
+        repair({n: list(v) + ["[final pass] these checks still fail after earlier rewrites. Land clearly inside every "
+                              "limit (about 15% under a word, line or bullet limit), keep the slide's argument, its "
+                              "exhibit and every source"] for n, v in ge.items()}, f"closeout{k}")
+        co_ran = True
+        r, res = draw()
+        ge2 = gate_errors(res)
+        if len(slides) == len(before):
+            worse = [n for n in range(1, len(slides) + 1) if len(ge2.get(n, [])) > len(ge.get(n, []))]
+            if worse:                                        # the deck only moves forward
+                for n in worse:
+                    slides[n - 1] = _copy.deepcopy(before[n - 1])
+                r, res = draw()
+                ge2 = gate_errors(res)
+        if sum(len(v) for v in ge2.values()) > n_before:     # worse overall (a new repeat across slides): undo it all
+            slides[:] = _copy.deepcopy(before)
+            r, res = draw()
+            ge2 = gate_errors(res)
+        rounds.append({"round": f"closeout{k}", "rules": res["rules"], "gate_errors": sum(len(v) for v in ge2.values()),
+                       "before": n_before})
+        if sum(len(v) for v in ge2.values()) >= n_before:   # no progress: stop paying for rewrites
+            ge = ge2
+            break
+        ge = ge2
+    if co_ran:                                               # what is left is measured on the deck as it now stands
+        fails = collect(r, res)
+        if trace_rep and not trace_rep.get("done", True):
+            for x in trace_rep["missing"]:
+                fails.setdefault(x["slide"], []).append(
+                    f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
+    # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
+    # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
+    fit_max = 0 if os.environ.get("MH_FIT", "1") == "0" else 3
+    fit_ran = False
+    for k in range(fit_max):
+        todo = FT.fixable(res, skip=lambda i: i < len(slides) and bool(slides[i].get("fixed")))   # the user's own pages
+        if not todo or not _last_v:
+            break
+        try:
+            done_ = FT.apply(str(pptx), todo, rules)
+        except Exception as _swx:  # noqa: BLE001 - a fit that cannot run leaves the deck as checked
+            swallowed(_swx, "forge.build.fit")
+            break
+        if not done_:
+            break
+        fit_ran = True
+        _stage("fitting the text to the slides")
+        res = validate(str(pptx), rules, brief=_last_v["qbrief"], provenance=_last_v["prov"],
+                       storyline={"nodes": nodes}, render=True, density=density, follow=_last_v["follow"])
+        content_check(res, pptx)
+        rounds.append({"round": f"fit{k}", "rules": res["rules"], "fixed": done_,
+                       "left": len(FT.fixable(res))})
+        r.setdefault("remarks", []).extend(f"fitted: {d}" for d in done_)
+    if fit_ran:                                              # what is left is measured on the fitted deck
+        fails = collect(r, res)
+        if trace_rep and not trace_rep.get("done", True):
+            for x in trace_rep["missing"]:
+                fails.setdefault(x["slide"], []).append(
+                    f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
     left = {n: list(v) for n, v in fails.items()}
     for tag_, check_ in (("[restated]", restated_figures), ("[exhibit]", lone_exhibits)):   # the slides as shipped:
         for n, msgs in check_(slides).items():              # a late step (tracing, a kept version) can change them
