@@ -133,9 +133,11 @@ def rework(aset: AssumptionSet, rv: dict) -> list:
         cited = [ev[e][1] for e in i.get("evidence") or [] if e in ev and ev[e][0] == key
                  and isinstance(ev[e][1].value, (int, float)) and getattr(ev[e][1], "unit", None) == getattr(a, "unit", None)]
         val = i.get("value")
-        if key in RATE_KEYS or (key == "terminal_growth" and isinstance(val, (int, float)) and a is not None
-                                and not isinstance(a.value, list) and val > a.value):
-            cited = []
+        if key in RATE_KEYS or (key in ("terminal_growth",) and isinstance(val, (int, float)) and a is not None
+                                and not isinstance(a.value, list) and val > a.value) or \
+                (key == "tax_rate" and isinstance(val, (int, float)) and a is not None
+                 and not isinstance(a.value, list) and val < a.value):
+            cited = []                      # tax is a combined rate (statutory and profit share): never cut in review
         if a is not None and a.status != Status.USER and isinstance(val, (int, float)) and cited and \
                 not isinstance(a.value, list):
             lo, hi = min(c.value for c in cited), max(c.value for c in cited)

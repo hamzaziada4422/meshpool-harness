@@ -293,6 +293,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                               "cannot show: a draft until a ground the model can check holds (a margin held for two "
                               "years, fixed assets or working capital falling for three, years of real decline).")
     lc = ex.get("levers_close_gap")
+    if lc and ex.get("levers_close_gap_open"):
+        R("levers_close_gap_open", "Answers the statements cannot show closed most of the gap to the market price: "
+                                   "a draft until they are backed.")
     if lc:
         R("levers_close_gap", f"The long-run answers move the value from {lc[0]:,.2f} to {lc[1]:,.2f} a share, closing "
                               f"more than half the gap to the market price ({lc[2]:,.2f}): check the model is not being "
@@ -338,7 +341,8 @@ DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_rea
                "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
                "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open", "plug_open",
                "market_price_open", "ronic_open", "lever_unverified",
-               "financial_ungated", "shares_unanchored", "inputs_given")
+               "financial_ungated", "shares_unanchored", "inputs_given",
+               "levers_close_gap_open")
 RATE_STEP_REVIEW, RATE_STEP_DRAFT, RATE_STEP_BLOCK = 0.03, 0.06, 0.10   # today's WACC less the terminal WACC
 PLUG_LIMIT = 0.25                # a solved input adding more than this to the value keeps the file a draft until given
 MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)

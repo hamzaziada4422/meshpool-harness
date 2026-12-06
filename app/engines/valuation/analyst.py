@@ -175,7 +175,9 @@ def apply(aset: AssumptionSet, decision: dict, years: int) -> dict:
     wv = _num(ch.get("nwc"))
     if w is not None and w.status not in (Status.USER, Status.MISSING) and wv is not None:
         hist = [e.value for e in w.evidence if isinstance(e.value, float)]
-        if -0.5 < wv < 1.5 and (not hist or min(hist) - 0.1 <= wv <= max(hist) + 0.1 or cited(ch.get("nwc"))):
+        sh = [e.value for e in w.evidence if isinstance(e.value, float) and e.source.source_id == "statements"]
+        floor_ok = not sh or wv >= 0.6 * min(sh) - 1e-9        # the same floor a typed answer meets, cited or not
+        if -0.5 < wv < 1.5 and floor_ok and (not hist or min(hist) - 0.1 <= wv <= max(hist) + 0.1 or cited(ch.get("nwc"))):
             w.value, w.method, w.reason = round(wv, 6), "analyst", why(ch.get("nwc"))
             out["applied"].append(("nwc", wv, w.reason))
         else:

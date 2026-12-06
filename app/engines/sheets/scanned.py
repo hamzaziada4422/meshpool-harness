@@ -992,8 +992,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
+        pre_rv = {k: aset[k].value for k in REVIEW_KEYS if aset.get(k) is not None and not isinstance(aset[k].value, list)}
         RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
                        client, yardsticks=getattr(aset, "_yardsticks", None))
+        moved = {k: v for k, v in pre_rv.items() if aset.get(k) is not None and aset[k].value != v}
+        if moved:
+            A["_pre_review"] = moved                # the reviewer's moves, measured against the values before it
     from engines.valuation import derive as _DV
     ss = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the terminal year reinvests what growth needs
     if ss and ss.get("changed"):
@@ -1652,6 +1656,7 @@ def _lever_questions(p, aset, A, ans, base) -> list:
     return out
 
 
+REVIEW_KEYS = ("tax_rate", "terminal_growth", "da_pct_revenue", "nwc_pct_revenue")
 LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
 INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
 YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
@@ -1685,6 +1690,16 @@ def _lever_value(p, A, ans, applied: set):
     import copy as _c
     from engines.sheets import market_check as MC
     q = _c.copy(p)
+    prv = A.get("_pre_review") or {}
+    if prv and "review" not in applied:        # the reviewer's moves undone
+        if "tax_rate" in prv:
+            q.tax = prv["tax_rate"]
+        if "terminal_growth" in prv:
+            q.gt = prv["terminal_growth"]
+        if "da_pct_revenue" in prv:
+            q.da = prv["da_pct_revenue"]
+        if "nwc_pct_revenue" in prv:
+            q.nwc = prv["nwc_pct_revenue"]
     pre = A.get("_pre_analyst")
     if pre and "analyst" not in applied:       # the analyst's choices undone: the forecast as researched
         if pre.get("g") is not None:
@@ -2369,6 +2384,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     lev += [f"answer_{k_}" for k_, v_ in A.get("_bridge_answered") or []]
     if A.get("_pre_analyst"):
         lev.append("analyst")                   # the analyst model's choices, steered by the brief: measured
+    if A.get("_pre_review"):
+        lev.append("review")                    # the reviewer model's moves: measured the same way
     lev += [f"override_{k_}" for k_, read_, v_ in A.get("_overrides") or []
             if k_ in ("debt_m", "leases_m", "cash_m", "investments_m")]
     sr_ = _shares_from_capital(fin)
@@ -2422,6 +2439,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         if user_lev and px0 and v0 and base_ps and abs(base_ps / px0 - 1) < 0.5 * abs(v0 / px0 - 1) and \
                 abs(v0 / px0 - 1) > 0.25:
             A["_levers_close_gap"] = (v0, base_ps, px0)
+            if unv and abs(base_ps / px0 - 1) < 0.25 * abs(v0 / px0 - 1):
+                A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:
             to_confirm.append(f"override_{k_}")
@@ -2505,6 +2524,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "shares_unanchored": bool(A.get("_shares_unanchored")),
                                     "given_keys": A.get("_given_keys") or [],
                                     "levers_close_gap": A.get("_levers_close_gap"),
+                                    "levers_close_gap_open": bool(A.get("_levers_close_gap_open")),
                                     "fixed_unread": A.get("_fixed0") is None,
                                     "accepted": sorted(accepted)})
     if any(b["code"] in ("ronic", "terminal_fcf") for b in g["block"]):

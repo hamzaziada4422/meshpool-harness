@@ -1486,7 +1486,7 @@ def test_the_analysts_choices_are_measured_against_the_forecast_before_it(tmp_pa
         c = lambda v, r: {"value": v, "reason": r}  # noqa: E731
         return {"status": "ok", "headline": "an aggressive view", "choices": {
             "years": c(10, "a long runway"), "growth_y1": c(0.17, "growth will be strong"),
-            "nwc": c(0.05, "working capital will fall"),
+            "nwc": c(0.09, "working capital will fall to the floor"),
             "capex_start": c(0.045, "capex near depreciation"), "capex_end": c(0.045, "capex near depreciation")}}
     monkeypatch.setattr(AN, "decide", decide)
     r = _synth_run(tmp_path)
@@ -1582,3 +1582,29 @@ def test_no_stack_of_generic_answers_reaches_ready_far_above_the_honest_value(tm
     r = _synth_run(_sub(tmp_path, "s"), fin=_synth(drift=drift), industry=ind, **kw)
     if r["gate"]["status"] == "ready":
         assert r["market"]["dcf_per_share"] <= 1.5 * honest["market"]["dcf_per_share"], (kw, r["market"]["dcf_per_share"])
+
+
+# round 30: the reviewer cannot cut the combined tax rate, and whatever it moves is measured
+
+def _with_reviewer(monkeypatch, issues_for):
+    from engines.valuation import review as RV
+    monkeypatch.setattr(SN, "_review_on", lambda: True)
+    monkeypatch.setattr(SN, "_review_client", lambda: object())
+
+    def fake(aset, preview, client, models=None):
+        _, ev = RV.material(aset)
+        return {"status": "ok", "overall": 9, "headline": "", "issues": issues_for(aset, ev)}
+    monkeypatch.setattr(RV, "review", fake)
+
+
+def test_the_reviewer_cannot_cut_the_combined_tax_rate(tmp_path, monkeypatch):
+    honest = _synth_run(_sub(tmp_path, "h"))
+    _with_reviewer(monkeypatch, lambda aset, ev: [{"key": "tax_rate", "value": 0.10, "problem": "lower tax",
+                                                   "evidence": [e for e, (k, _) in ev.items() if k == "tax_rate"]}])
+    r = _synth_run(_sub(tmp_path, "r"))
+    assert r["market"]["dcf_per_share"] == pytest.approx(honest["market"]["dcf_per_share"], rel=1e-6)
+
+
+def test_answers_that_walk_the_value_onto_the_price_keep_a_draft(tmp_path):
+    r = _synth_run(tmp_path, investments_m=2000.0, cash_m=1200.0)
+    assert r["gate"]["status"] != "ready"
