@@ -13,6 +13,10 @@ on:
         type: choice
         options: [windows, mac, linux, both, linux-publish, probe, installer-test, notes, mac-arm64-publish]
         default: windows
+      library_asset:
+        description: "Also attach the built-in slide library as a separate download (slide-library-<version>.tar.zst and .tar.gz, each with a .sha256 file) for the external library asset mode (MH_LIBRARY_ASSET_URL; see OWNER_ACTIONS.md). Full publish runs only."
+        type: boolean
+        default: false
       skip_arm64_smoke:
         description: "Publish without starting the Apple silicon app on an Apple silicon machine (when GitHub has none). The release page then says it was built and checked on an Intel Mac only."
         type: boolean
@@ -830,6 +834,23 @@ jobs:
           mkdir -p check && gh release download "$TAG" --dir check --pattern 'SHA256SUMS.txt' --pattern 'Meshpool-src.tar.gz'
           (cd check && grep Meshpool-src.tar.gz SHA256SUMS.txt | sha256sum -c -)
           gh release edit "$TAG" --draft=false --latest
+      - name: Attach the slide library asset
+        # Off unless the run asks for it. The archives are not in SHA256SUMS.txt: the app checks each against its own
+        # .sha256 file (app/meshpool_harness/library_asset.py). The .tar.gz is for apps without a zstd decoder.
+        if: inputs.library_asset == true
+        run: |
+          set -euo pipefail
+          VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
+          TAG="v$VER"
+          A="slide-library-$VER"
+          mkdir -p lib
+          tar -C app/engines/forge/data --sort=name --owner=0 --group=0 --numeric-owner --mtime='2020-01-01 00:00Z' -cf "lib/$A.tar" slide-library
+          zstd -q -19 -T0 -o "lib/$A.tar.zst" "lib/$A.tar"
+          gzip -9 -n -c "lib/$A.tar" > "lib/$A.tar.gz"
+          (cd lib && sha256sum "$A.tar.zst" > "$A.tar.zst.sha256" && sha256sum "$A.tar.gz" > "$A.tar.gz.sha256")
+          gh release upload "$TAG" "lib/$A.tar.zst" "lib/$A.tar.zst.sha256" "lib/$A.tar.gz" "lib/$A.tar.gz.sha256" --clobber
+          mkdir -p libcheck && gh release download "$TAG" --dir libcheck --pattern "$A.tar.*"
+          (cd libcheck && sha256sum -c "$A.tar.zst.sha256" && sha256sum -c "$A.tar.gz.sha256")
 
   mac-arm64-attach:
     # Puts the native Apple silicon app into the current public release when that release went out with the Intel app

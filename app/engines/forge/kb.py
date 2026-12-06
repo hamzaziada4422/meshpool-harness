@@ -15,7 +15,8 @@ Where it is. Two libraries are read together, the user's first:
   2. the built-in library that ships with meshpool, engines/forge/data/slide-library (think-cell material, included
      with its permission; see its NOTICE.md). It is read-only and always there: nothing writes inside it, and its
      thumbnails and caches go to the data folder. When MESHPOOL_KB is set it is the only library, as before.
-     MESHPOOL_BUILTIN_KB=off turns the built-in library off; another path replaces it (tests).
+     MESHPOOL_BUILTIN_KB=off turns the built-in library off; another path replaces it (tests). With
+     MH_LIBRARY_ASSET_URL set, a downloaded copy replaces it once installed (meshpool_harness/library_asset.py).
 Every item says where it comes from in its "origin" ("yours" or "built-in"). When no library holds an item, every call
 returns an empty result and Forge behaves exactly as without it; the log says once that the knowledge base is off.
 Items cut from the user's own uploads (group `examples_uploaded`) are left out of every result unless a call asks.
@@ -132,8 +133,18 @@ def builtin_root() -> Path | None:
     v = os.environ.get("MESHPOOL_BUILTIN_KB", "").strip()
     if v.lower() in ("off", "0", "no", "none"):
         return None
-    r = Path(v).expanduser() if v else BUILTIN_DIR
+    r = Path(v).expanduser() if v else (_asset_root() or BUILTIN_DIR)
     return r if (r / "library" / "components.db").is_file() and _has_items(r) else None
+
+
+def _asset_root() -> Path | None:
+    """The built-in library downloaded in the external asset mode (MH_LIBRARY_ASSET_URL), when it is installed and
+    verified; None otherwise, and the folder bundled with the app is used (meshpool_harness/library_asset.py)."""
+    try:
+        from meshpool_harness import library_asset as LA
+        return LA.installed_root()
+    except Exception:                                      # noqa: BLE001 - the engine runs without the app too
+        return None
 
 
 def roots() -> list[tuple[str, Path]]:
