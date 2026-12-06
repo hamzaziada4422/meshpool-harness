@@ -94,11 +94,11 @@ def lo_python(exe: str) -> str | None:
         return None
     if key in _PY:
         return _PY[key]
-    from meshpool_harness.lo_run import soffice_env
+    from meshpool_harness.office_runtime.proc import soffice_env
     here = Path(exe).resolve().parent
     cands = [os.environ.get("MH_LO_PYTHON", ""), str(here / "python.exe"), str(here / "python"),
              str(here.parent / "Resources" / "python")]
-    if not str(here).startswith(str(Path(__file__).resolve().parents[1])):   # a system copy, not the bundled one
+    if not str(here).startswith(str(Path(__file__).resolve().parents[2])):   # a system copy, not the bundled one
         cands += ["/usr/bin/python3", shutil.which("python3") or "", sys.executable]   # Linux: python3-uno
     found, slow = None, False
     for c in dict.fromkeys(x for x in cands if x):
@@ -128,8 +128,9 @@ class ConvertError(RuntimeError):
 
 
 class Session:
-    def __init__(self, exe: str, py: str):
+    def __init__(self, exe: str, py: str, profile_dir: str | Path | None = None):
         self.exe, self.py = exe, py
+        self.profile_dir = Path(profile_dir) if profile_dir else None   # a fresh copy of the pristine profile here
         self.lock = threading.Lock()
         self.office = self.worker = None
         self.profile: Path | None = None
@@ -152,7 +153,7 @@ class Session:
     def _start(self) -> None:
         """Start LibreOffice and the worker. The first start in this process may be slow (macOS checks a newly
         installed app): it waits COLD_START_S, and when LibreOffice did not answer in time it is tried once more."""
-        from meshpool_harness import lo_run
+        from meshpool_harness.office_runtime import proc as lo_run
         cold = self.starts == 0 and not lo_run.is_warm(self.exe)
         try:
             self._start_once(COLD_START_S if cold else START_S)
@@ -163,11 +164,14 @@ class Session:
         lo_run.mark_warm(self.exe)
 
     def _start_once(self, wait: float) -> None:
-        from engines.forge.common import _profile_fonts
-        from meshpool_harness.lo_run import soffice_env
+        from meshpool_harness.office_runtime import profile as P
+        from meshpool_harness.office_runtime.proc import soffice_env
         env = soffice_env()
-        self.profile = Path(tempfile.mkdtemp(prefix="meshpool-lo-"))
-        _profile_fonts(self.profile)
+        if self.profile_dir is not None:
+            self.profile = P.working_copy(self.exe, self.profile_dir)   # started once already: no first-start restart
+        else:
+            self.profile = Path(tempfile.mkdtemp(prefix="meshpool-lo-"))
+            P.write_files(self.profile)
         pipe = f"meshpool_{os.getpid()}_{uuid.uuid4().hex[:12]}"
         self.office = subprocess.Popen(
             [self.exe, f"-env:UserInstallation={self.profile.as_uri()}", "--headless", "--invisible", "--norestore",
@@ -191,7 +195,7 @@ class Session:
         self.starts += 1
 
     def _stop(self) -> None:
-        from engines.forge.common import _kill_tree
+        from meshpool_harness.office_runtime.proc import kill_tree as _kill_tree
         w, o, prof = self.worker, self.office, self.profile
         self.worker = self.office = self.profile = None
         if w is not None:
@@ -331,35 +335,37 @@ def session(exe: str) -> Session | None:
 
 def convert(exe: str, src: str, to: str, out_dir: str, timeout: float = 240, recalc: bool = False,
             infilter: str = "") -> Path | None:
-    """Convert src the way `soffice --convert-to <to> --outdir <out_dir>` would, in the kept LibreOffice. Returns the
-    file it wrote, or None when the session is not available or failed; the caller then runs the one-off command."""
-    s = session(exe)
-    if s is None:
-        return None
-    ext, filt, options = (str(to).split(":", 2) + ["", ""])[:3]
-    out = Path(out_dir) / (Path(src).stem + "." + ext)
-    part = out.with_name(f"{out.stem}.meshpool-{os.getpid()}-{uuid.uuid4().hex[:6]}.{ext}")   # never over src
+    """The old entry point: convert src as `soffice --convert-to <to> --outdir <out_dir>` would, now through
+    office_runtime.convert (the one LibreOffice, its queue and cache, on every platform). Returns the file written,
+    or None when it failed; the caller's own fallback then runs. exe is the one office_runtime resolves."""
+    from meshpool_harness import office_runtime
     try:
-        Path(out_dir).mkdir(parents=True, exist_ok=True)
-        s.convert(os.path.abspath(src), os.path.abspath(part), ext, filt, options, infilter, recalc, timeout)
-        if not part.is_file():
-            return None
-        os.replace(part, out)
-        return out
-    except Exception:  # noqa: BLE001 - the one-off run is the fallback
-        try:
-            part.unlink(missing_ok=True)
-        except OSError:
-            pass
+        return office_runtime.convert(src, to, out_dir, timeout=timeout, recalc=recalc, infilter=infilter,
+                                      exe=exe or None)
+    except Exception:  # noqa: BLE001 - the caller reports the failure its own way
         return None
 
 
 def stats() -> dict:
-    return {exe: {"starts": s.starts, "jobs": s.jobs, "running": s.alive()} for exe, s in _SESSIONS.items()}
+    """{exe: {starts, jobs, running}} for the LibreOffice this process runs itself (office_runtime's own engines)."""
+    from meshpool_harness import office_runtime
+    out = {exe: {"starts": s.starts, "jobs": s.jobs, "running": s.alive()} for exe, s in _SESSIONS.items()}
+    for exe, e in office_runtime._LOCAL.items():
+        out[exe] = {"starts": e.launches, "jobs": e.conversions, "running": bool(e.uno and e.uno.running()),
+                    "driver": e.driver().name}
+    return out
+
+
+def _engine_sessions() -> list:
+    try:
+        from meshpool_harness import office_runtime
+        return [e.uno.session for e in list(office_runtime._LOCAL.values()) if e.uno is not None]
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def close_all() -> None:
-    for s in list(_SESSIONS.values()):
+    for s in list(_SESSIONS.values()) + _engine_sessions():
         try:
             s.close()
         except Exception:  # noqa: BLE001
@@ -369,7 +375,7 @@ def close_all() -> None:
 def kill_all() -> None:
     """Stop every kept LibreOffice now, without waiting for a conversion in progress (the app is closing). A
     conversion that starts one after this is not orphaned: its worker ends LibreOffice once the app's pipe closes."""
-    for s in list(_SESSIONS.values()):
+    for s in list(_SESSIONS.values()) + _engine_sessions():
         try:
             s._stop()
         except Exception:  # noqa: BLE001

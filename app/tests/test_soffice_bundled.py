@@ -1,4 +1,4 @@
-"""The LibreOffice resolver: the packaged app uses only its own copy; developers opt in to the system one."""
+"""The LibreOffice resolver: the packaged app uses only its own copy; a source checkout falls back to the system one."""
 import sys
 from pathlib import Path
 
@@ -30,7 +30,7 @@ def env(tmp_path, monkeypatch):
     system.parent.mkdir()
     system.write_text("x")
     monkeypatch.setattr(o, "_system_copy", lambda: str(system))
-    for v in ("MH_SOFFICE", "MH_ALLOW_SYSTEM_SOFFICE"):
+    for v in ("MH_SOFFICE", "SOFFICE", "MH_ALLOW_SYSTEM_SOFFICE"):
         monkeypatch.delenv(v, raising=False)
     return {"key": key, "bundled": bundled, "system": str(system), "tmp": tmp_path}
 
@@ -67,13 +67,25 @@ def test_mh_soffice_pointing_nowhere_is_ignored(env, monkeypatch):
     assert o.resolve()[0] == exe
 
 
-def test_source_checkout_needs_the_opt_in_for_the_system_copy(env, monkeypatch):
+def test_source_checkout_uses_the_system_copy_without_an_opt_in(env, monkeypatch):
+    # decision D2 (docs/dev/office-audit-dec-2026.md): outside the packaged app a system LibreOffice is used as it is
     monkeypatch.setattr(o, "is_packaged", lambda: False)
-    assert o.resolve() == (None, "")
-    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
-    path, source = o.resolve()
-    assert path == env["system"] and "system" in source
+    assert o.resolve() == (env["system"], "system")
+    exe = _fake_exe(env["bundled"], env["key"])
+    assert o.resolve() == (exe, "bundled")                          # the bundled copy still comes first
 
+
+def test_soffice_is_an_alias_of_mh_soffice(env, monkeypatch):
+    monkeypatch.setattr(o, "is_packaged", lambda: True)
+    _fake_exe(env["bundled"], env["key"])
+    a, b = env["tmp"] / "a" / "soffice", env["tmp"] / "b" / "soffice"
+    for p in (a, b):
+        p.parent.mkdir()
+        p.write_text("x")
+    monkeypatch.setenv("SOFFICE", str(a))
+    assert o.resolve() == (str(a), "SOFFICE")
+    monkeypatch.setenv("MH_SOFFICE", str(b))
+    assert o.resolve() == (str(b), "MH_SOFFICE")                    # MH_SOFFICE first when both are set
 
 
 def test_wrappers_follow_the_resolver(env, monkeypatch):

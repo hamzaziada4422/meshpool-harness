@@ -42,11 +42,12 @@ def test_p04_a_hung_libreoffice_is_killed_with_everything_it_started(tmp_path, m
     fake = tmp_path / "soffice"
     fake.write_text(f"#!/bin/sh\nsleep 300 &\necho $! > {pidfile}\nsleep 300\n")
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setattr(FC, "find_soffice", lambda: str(fake))
+    from meshpool_harness import office_runtime
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: str(fake))   # the runtime resolves it, not forge
     src = tmp_path / "x.docx"
     src.write_bytes(b"junk")
     t0 = time.time()
-    with pytest.raises(subprocess.TimeoutExpired):
+    with pytest.raises(RuntimeError, match="did not finish within 1 s"):     # killed, started once more, given up
         FC.soffice_convert(str(src), "pdf", str(tmp_path / "out"), timeout=1)
     assert time.time() - t0 < 20
     pid = int(pidfile.read_text())
@@ -61,12 +62,13 @@ def test_p04_a_hung_libreoffice_is_killed_with_everything_it_started(tmp_path, m
 def test_p04_kill_all_soffice_stops_runs_in_flight(tmp_path):
     import threading
     from engines.forge import common as FC
+    from meshpool_harness.office_runtime import proc
     pidfile = tmp_path / "p.pid"
     fake = tmp_path / "run.sh"
     fake.write_text(f"#!/bin/sh\necho $$ > {pidfile}\nsleep 300\n")
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     res = []
-    th = threading.Thread(target=lambda: res.append(FC._run_tree([str(fake)], timeout=120)), daemon=True)
+    th = threading.Thread(target=lambda: res.append(proc._run_once([str(fake)], timeout=120)), daemon=True)
     th.start()
     for _ in range(50):
         if pidfile.exists() and pidfile.read_text().strip():

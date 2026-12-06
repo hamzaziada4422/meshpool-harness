@@ -2,16 +2,12 @@
 font metrics. Nothing here calls a model."""
 from __future__ import annotations
 
-import contextlib
 import copy
 import hashlib
 import os
 import re
 import shutil
 import subprocess
-import tempfile
-import threading
-import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -186,126 +182,35 @@ def font_substitutes() -> dict:
 
 
 def _profile_fonts(profile: Path) -> None:
-    """The throwaway profile carries the bundled fonts and a substitution table, so LibreOffice draws Segoe UI with
-    Selawik (same metrics) on every computer. Without it a machine lacking Segoe UI falls back to a wider face and
-    the render check reports overflows that PowerPoint never shows."""
-    try:
-        here = Path(__file__).resolve().parent / "fonts"
-        fonts = profile / "user" / "fonts"
-        fonts.mkdir(parents=True, exist_ok=True)
-        for f in here.glob("*.ttf"):
-            shutil.copy2(f, fonts / f.name)
-        pairs = "".join(
-            f'<item oor:path="/org.openoffice.Office.Common/Font/Substitution/FontPairs"><node oor:name="_{i}" '
-            f'oor:op="replace"><prop oor:name="Always" oor:op="fuse"><value>true</value></prop>'
-            f'<prop oor:name="OnScreenOnly" oor:op="fuse"><value>false</value></prop>'
-            f'<prop oor:name="ReplaceFont" oor:op="fuse"><value>{a}</value></prop>'
-            f'<prop oor:name="SubstituteFont" oor:op="fuse"><value>{b}</value></prop></node></item>'
-            for i, (a, b) in enumerate(font_substitutes().items()))
-        (profile / "user" / "registrymodifications.xcu").write_text(
-            '<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" '
-            'xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
-            '<item oor:path="/org.openoffice.Office.Common/Font/Substitution"><prop oor:name="Replacement" '
-            'oor:op="fuse"><value>true</value></prop></item>' + pairs +
-            # recalculate every formula on load: by default LibreOffice keeps the values cached in an xlsx, so a
-            # workbook whose inputs were edited elsewhere was checked against stale results (0 = always)
-            '<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" '
-            'oor:op="fuse"><value>0</value></prop></item>'
-            '<item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="ODFRecalcMode" '
-            'oor:op="fuse"><value>0</value></prop></item></oor:items>', encoding="utf-8")
-    except OSError:                                        # the conversion still runs, with the system's fonts
-        pass
-
-
-_LIVE: set = set()          # LibreOffice runs in flight (P-04: killed with their whole process tree on timeout and at exit)
+    """The fonts and settings of a LibreOffice profile (meshpool_harness/office_runtime/profile.py owns them)."""
+    from meshpool_harness.office_runtime import profile as P
+    P.write_files(Path(profile))
 
 
 def _kill_tree(proc) -> None:
-    import signal
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=15)
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        proc.kill()
-    except OSError:
-        pass
+    from meshpool_harness.office_runtime import proc as R
+    R.kill_tree(proc)
 
 
 def kill_all_soffice() -> None:
-    """Stop every LibreOffice run this process started, with everything it started, and the kept one."""
-    for pr in list(_LIVE):
-        _kill_tree(pr)
+    """Stop every LibreOffice this process runs (one-off runs in flight and its own engine), with everything they
+    started. The shared broker is left alone: other processes use it (office_runtime.stop_broker ends it)."""
     try:
-        from meshpool_harness import lo_run, lo_session
-        lo_run.kill_live()
-        lo_session.kill_all()
+        from meshpool_harness import office_runtime
+        from meshpool_harness.office_runtime import proc as R, session as S
+        R.kill_live()
+        S.kill_all()
+        office_runtime.shutdown()
     except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
         pass
 
 
-import atexit as _atexit
-_atexit.register(kill_all_soffice)
-
-
-def _run_tree(cmd: list, timeout: int):
-    """subprocess.run(capture_output, text) that runs the command in its own process group (a job on Windows) and kills
-    the whole tree when the timeout passes: soffice starts a second process that plain kill() leaves running."""
-    kw: dict = {"start_new_session": True} if os.name != "nt" else {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
-    pr = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kw)
-    _LIVE.add(pr)
-    try:
-        out, err = pr.communicate(timeout=timeout)
-    except BaseException:
-        _kill_tree(pr)
-        try:
-            pr.communicate(timeout=5)
-        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
-            pass
-        raise
-    finally:
-        _LIVE.discard(pr)
-    return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
-
-
-# ------------------------------------------------------------------ conversion cache
-# One deck build renders the same .pptx to PDF for the validator and again for the reviewers' page images; a workbook
-# is recalculated by QA, by the workbook rules and again for the review digest. Each run is a fresh LibreOffice with a
-# new profile (one to two CPU seconds). A conversion is kept for CONVERT_TTL_S, keyed by the source's bytes (sha256),
-# its name, the target format, the kind of run and the soffice executable (path, mtime, size): the same input gives
-# the same file back without starting LibreOffice. Callers always get their own copy. MH_CONVERT_CACHE=0 turns it off.
-CONVERT_TTL_S = 600
-CONVERT_KEEP = 24
-
-
-def _convert_dir() -> Path:
-    from meshpool_harness import config as C
-    return C.home() / "cache" / "soffice"
-
-
-def convert_key(src: str, to: str, exe: str, kind: str) -> str | None:
-    if os.environ.get("MH_CONVERT_CACHE", "1") == "0":
-        return None
-    try:
-        h = hashlib.sha256()
-        with open(src, "rb") as fh:
-            for block in iter(lambda: fh.read(1 << 20), b""):
-                h.update(block)
-        st = os.stat(exe)
-        sig = repr((h.hexdigest(), Path(src).name, to, kind, os.path.realpath(exe), st.st_mtime_ns, st.st_size))
-    except OSError:
-        return None
-    return hashlib.sha256(sig.encode("utf-8")).hexdigest()[:40]
-
-
 def replace_file(tmp, out, same: bool = True) -> None:
     """os.replace(tmp, out) for a file several builds may write at once. Windows refuses ("access denied") while
-    another build is replacing or reading the same file. same=True (a cache keyed by its content): the bytes are the
+    another build is replacing or reading the same file. same=True (a file keyed by its content): the bytes are the
     same either way, so once the other copy is in place, take that. same=False (a file the user gets): keep trying,
     and raise if it stays locked, so an older copy is never passed off as the new one."""
+    import time
     for i in range(6):
         try:
             os.replace(tmp, out)
@@ -318,133 +223,15 @@ def replace_file(tmp, out, same: bool = True) -> None:
     os.replace(tmp, out)
 
 
-def convert_cached(key: str | None, dest: Path) -> bool:
-    """Copy a kept conversion to dest. False when there is none (or it is older than CONVERT_TTL_S)."""
-    if not key:
-        return False
-    f = _convert_dir() / key
-    try:
-        if time.time() - f.stat().st_mtime > CONVERT_TTL_S:
-            return False
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dest.with_name(dest.name + f".{os.getpid()}.part")
-        shutil.copyfile(f, tmp)
-        replace_file(tmp, dest, same=False)
-    except OSError:
-        return False
-    return True
-
-
-def convert_keep(key: str | None, made: Path) -> None:
-    """Keep a finished conversion (written whole, then moved in) and drop the oldest past CONVERT_KEEP."""
-    if not key:
-        return
-    try:
-        d = _convert_dir()
-        d.mkdir(parents=True, exist_ok=True)
-        tmp = d / f"{key}.{os.getpid()}.part"
-        shutil.copyfile(made, tmp)
-        replace_file(tmp, d / key)
-        kept = sorted((f for f in d.iterdir() if not f.name.endswith(".part")), key=lambda f: f.stat().st_mtime)
-        old = time.time() - CONVERT_TTL_S
-        for f in kept[:-CONVERT_KEEP] + [f for f in kept[-CONVERT_KEEP:] if f.stat().st_mtime < old]:
-            f.unlink(missing_ok=True)                    # past the limit, or expired: nothing stays longer than needed
-    except OSError:
-        pass
-
-
-class _ProfileSlots:
-    """Throwaway LibreOffice profiles owned by this process, handed out one run at a time and kept for the next run.
-    A run that fails or times out gives its profile up (it is deleted), so a half-written one is never reused. Two runs
-    at once get two profiles (LibreOffice locks a profile), at most MAX kept; more runs than that use a new one each."""
-    MAX = 3
-
-    def __init__(self):
-        self._free: list[str] = []
-        self._lock = threading.Lock()
-        self._made = 0
-        self._root: str | None = None
-
-    def _dir(self) -> str:
-        if self._root is None:
-            self._root = tempfile.mkdtemp(prefix="meshpool-lo-slots-")
-            _atexit.register(shutil.rmtree, self._root, True)
-        return self._root
-
-    @contextlib.contextmanager
-    def __call__(self):
-        with self._lock:
-            prof = self._free.pop() if self._free else None
-            if prof is None and self._made < self.MAX:
-                self._made += 1
-                prof = os.path.join(self._dir(), f"slot-{self._made}-{self._made_total()}")
-        if prof is None:                                   # every slot is busy: a one-off profile, as before
-            with tempfile.TemporaryDirectory() as one:
-                _profile_fonts(Path(one))
-                yield one
-            return
-        if not Path(prof).exists():
-            _profile_fonts(Path(prof))
-        try:
-            yield prof
-        except BaseException:                              # a run that raised (timeout...) may have left it half written
-            self.discard(prof)
-            raise
-        finally:
-            with self._lock:
-                if Path(prof).exists():
-                    self._free.append(prof)
-                else:
-                    self._made -= 1
-
-    def _made_total(self) -> int:
-        self._n = getattr(self, "_n", 0) + 1
-        return self._n
-
-    def discard(self, prof) -> None:
-        shutil.rmtree(prof, ignore_errors=True)
-
-
-profile_slot = _ProfileSlots()
-
-
 def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path:
-    """Headless convert. The same input converted again within CONVERT_TTL_S comes from the conversion cache (see
-    above); anything else goes to the kept LibreOffice (meshpool_harness.lo_session), and only when that is not
-    available to a one-off run with a throwaway profile, so parallel runs never share a lock."""
+    """Headless convert, through the one LibreOffice (meshpool_harness.office_runtime): its queue, its cache keyed by
+    content, its pre-started profile with the bundled fonts. Raises office_runtime.Unavailable without a LibreOffice
+    and RuntimeError with the reason when the conversion failed."""
     from meshpool_harness import office_runtime
-    exe = find_soffice()
-    if not exe:
-        raise office_runtime.Unavailable()
-    Path(out_dir).mkdir(parents=True, exist_ok=True)
-    ext = to.split(":")[0]
-    out = Path(out_dir) / (Path(src).stem + "." + ext)
-    key = convert_key(src, to, exe, "forge-fonts")           # read before the run: out may be src itself
-    if convert_cached(key, out):
-        return out
-    from meshpool_harness import lo_session                  # the kept LibreOffice: no new process per conversion
-    made = lo_session.convert(exe, src, to, out_dir, timeout)
-    if made is not None and made.exists():
-        convert_keep(key, made)
-        return made
-    t0 = time.time()
-    # A profile that is made once and reused (profile_slot) instead of a new one per run: a new profile means copying
-    # the bundled fonts and letting LibreOffice build its settings and font list again, hundreds of new files that
-    # antivirus scans on a business laptop, for every one of the dozens of checks a deck goes through.
-    with profile_slot() as profile:
-        # the clean environment (no PYTHONHOME of the app's own Python), its own process group, a slow first start
-        # tried once more (lo_run.run_soffice)
-        from meshpool_harness import lo_run
-        r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--norestore",
-                                "--nologo", "--nodefault", "--convert-to", to, "--outdir", str(out_dir), str(src)], timeout)
-        if r.returncode != 0 and not out.exists():
-            profile_slot.discard(profile)                  # a run that failed may have left its profile half written
-    if not out.exists():
-        raise RuntimeError(f"LibreOffice could not convert {Path(src).name}: "
-                           f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")
-    if r.returncode == 0 and out.stat().st_mtime >= t0 - 2:   # this run wrote it (not a file left from before)
-        convert_keep(key, out)
-    return out
+    try:
+        return office_runtime.convert(src, to, out_dir, timeout=timeout)
+    except office_runtime.ConvertFailed as e:
+        raise RuntimeError(str(e)) from None
 
 
 # ------------------------------------------------------------------ fonts

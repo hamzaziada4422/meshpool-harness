@@ -138,7 +138,8 @@ def test_a_slow_first_start_is_tried_once_more(mac_lo, tmp_path):
     src.write_bytes(b"doc")
     made = LS.convert(mac_lo["exe"], str(src), "pdf", str(tmp_path / "out"))
     assert made is not None and mac_lo["starts"]() == 2
-    assert LS._SESSIONS[mac_lo["exe"]].broken_until == 0.0
+    from meshpool_harness import office_runtime as OR
+    assert OR._LOCAL[mac_lo["exe"]].uno_off_until == 0.0      # the kept LibreOffice was not given up
 
 
 def test_a_session_whose_link_broke_is_replaced_at_once(mac_lo, tmp_path):
@@ -157,7 +158,7 @@ def test_a_check_that_ran_out_of_time_is_not_remembered_as_no_python(tmp_path, m
     """LibreOffice's Python on its first start (macOS checks it) took longer than the check allowed; the answer
     "no Python" was then kept for the life of the app and the kept session never started."""
     root = tmp_path / "Meshpool.app" / "Contents" / "Resources" / "app"            # the bundled copy: no system Python
-    monkeypatch.setattr(LS, "__file__", str(root / "meshpool_harness" / "lo_session.py"))
+    monkeypatch.setattr(LS, "__file__", str(root / "meshpool_harness" / "office_runtime" / "session.py"))
     app = root / "vendor" / "libreoffice" / "LibreOffice.app" / "Contents"
     (app / "Info.plist").parent.mkdir(parents=True)
     (app / "Info.plist").write_text("<plist/>")
@@ -223,10 +224,12 @@ def test_a_cold_first_run_that_runs_out_of_time_is_tried_once_more(one_off, tmp_
     src.write_bytes(b"deck")
     assert soffice_convert(str(src), "pdf", str(tmp_path / "out"), timeout=2).exists()
     assert one_off.runs() == 2
-    mark.unlink()                                   # warm now: a run out of time is not tried again
-    with pytest.raises(subprocess.TimeoutExpired):
+    one_off("sleep 60\n")                          # now a LibreOffice that hangs every time
+    # a hang after that: the runtime kills the tree, starts once more, and then gives up with the reason (it used
+    # to give up at once once warm; the runtime's rule is one restart and one more try for every hang or crash)
+    with pytest.raises(RuntimeError, match="did not finish within 1 s"):
         soffice_convert(str(src), "pdf", str(tmp_path / "out2"), timeout=1)
-    assert one_off.runs() == 3
+    assert one_off.runs() == 4
 
 
 def test_a_goal_render_never_hands_its_job_to_the_users_libreoffice(one_off, tmp_path, monkeypatch):
@@ -386,8 +389,8 @@ def test_every_libreoffice_start_in_the_app_uses_the_clean_environment():
     app = Path(__file__).resolve().parents[1]
     bad = []
     for f in list((app / "meshpool_harness").rglob("*.py")) + list((app / "engines").rglob("*.py")):
-        if f.name in ("lo_run.py", "lo_session.py"):
-            continue
+        if f.name in ("lo_run.py", "lo_session.py") or "office_runtime" in f.parts:
+            continue                                     # the owner: tests/test_office_runtime.py covers it
         text = f.read_text(encoding="utf-8", errors="replace")
         for m in re.finditer(r"subprocess\.(?:run|Popen|call|check_output)\(([^)]{0,300})", text):
             call = m.group(1)

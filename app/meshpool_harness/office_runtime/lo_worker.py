@@ -7,10 +7,15 @@ Request:  {"id": 1, "src": "/a/b.pptx", "out": "/c/b.pdf", "ext": "pdf", "filter
 Reply:    {"id": 1, "ok": true} or {"id": 1, "ok": false, "error": "..."}
 The first line it writes is {"ready": true} once it is connected, or {"ready": false, "error": "..."}.
 """
-import json
 import os
 import sys
-import time
+
+# run as a script from meshpool's office_runtime folder: that folder must not shadow LibreOffice's own modules
+if sys.path and os.path.abspath(sys.path[0] or ".") == os.path.dirname(os.path.abspath(__file__)):
+    del sys.path[0]
+
+import json  # noqa: E402
+import time  # noqa: E402
 
 # (document service, target extension) -> export filter, the choice soffice --convert-to makes
 SERVICES = (("com.sun.star.presentation.PresentationDocument", "impress"),
