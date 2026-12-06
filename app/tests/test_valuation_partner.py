@@ -12,10 +12,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from engines.valuation import partner as PT  # noqa: E402
 
+import datetime as _dt  # noqa: E402
+YR = _dt.date.today().year
+
 
 class Client:
     """Answers the plan with research for the local yield and a judgement on working capital; extracts the yield."""
-    def __init__(self, nwc=0.30, quote="The 10-year Egyptian government bond yield was 21.4% on 1 December 2026."):
+    def __init__(self, nwc=0.30, quote=f"The 10-year Egyptian government bond yield was 21.4% on 1 December {YR}."):
         self.nwc, self.quote, self.calls = nwc, quote, []
 
     def chat(self, model, messages, task_id="", **kw):
@@ -26,11 +29,11 @@ class Client:
                                                     "sales in a year; its best recent level and the peers' point lower."}},
                     "note": "find today's rate, and set the working capital level the business has shown it can reach"}
         else:
-            body = {"value": 21.4, "quote": self.quote, "date": "2026-12-01"}
+            body = {"value": 21.4, "quote": self.quote, "date": f"1 December {YR}"}
         return {"choices": [{"message": {"content": json.dumps(body)}}]}
 
 
-PAGE = "Markets: The 10-year Egyptian government bond yield was 21.4% on 1 December 2026. Bills were steady."
+PAGE = f"Markets: The 10-year Egyptian government bond yield was 21.4% on 1 December {YR}. Bills were steady."
 
 
 def _web(page=PAGE):

@@ -79,6 +79,12 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         R("nwc_answer_far", "The long-run working capital given is outside 0.6 to 1.0 times the company's history: "
                             "say what will free that much capital.")
     mg = ex.get("market_gap")
+    ps0 = ex.get("per_share")
+    if (ps0 is not None and ps0 <= 0) or (mg is not None and abs(mg) > MARKET_EXTREME):
+        B("market_extreme", "The value per share is " + (f"{ps0:,.2f}" if ps0 is not None else "n/a") +
+                            (f", {mg:+.0%} from the market price" if mg is not None else "") +
+                            ": an input is almost certainly wrong (units, sign, a claim counted twice). No reason "
+                            "clears this; correct the input.")
     if mg is not None and abs(mg) > MARKET_GAP:
         if ex.get("reasons_market"):
             R("market_gap_reasoned", f"The value is {mg:+.0%} from the market price; the reason given: {ex['reasons_market']}")
@@ -224,6 +230,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         R("capex_solve", f"Last-year capex was solved to {ss['capex_end']:.1%} of revenue (from {ss['was']:.1%}) so the "
                          "terminal year reinvests what its growth needs at the cost of capital: say whether the "
                          "business can run on that.")
+    if p.tax0 is not None and "tax_ramp" not in conf:
+        R("tax_ramp_open", f"The tax rate rises from {p.tax0:.1%} (effective) to {p.tax:.1%} (marginal) over the forecast: "
+                           "the incentive behind the low rate is assumed to end. Confirm it, or say until when it lasts.")
     step = p.wacc - p.wacc_t
     m["rate_step"] = step
     if step > RATE_STEP_REVIEW:
@@ -249,9 +258,10 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
 
 DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
                "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
-               "rate_step_open", "valuation_date_old")
+               "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open")
 RATE_STEP_REVIEW, RATE_STEP_DRAFT = 0.03, 0.06   # today's WACC less the terminal WACC
-MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)   # estimates stand: a draft until answered
+MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)
+MARKET_EXTREME = 0.75            # this far, or a value at or below zero: an input is wrong, and nothing clears it   # estimates stand: a draft until answered
 
 
 def _out(block, review, m) -> dict:

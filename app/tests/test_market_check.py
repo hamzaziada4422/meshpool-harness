@@ -708,7 +708,7 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
                "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
                "reason_market": "the market prices a recovery in margins the statements do not yet show",
-               "confirm": ["capex_solve", "valuation_date", "exit_multiple", "rate_step"]}
+               "confirm": ["capex_solve", "valuation_date", "exit_multiple", "rate_step", "tax_ramp"]}
     res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
                                                          "answers": answers})
@@ -738,3 +738,27 @@ def test_any_local_yield_given_builds_and_a_big_step_down_is_on_the_record(tmp_p
     if step > 0.06:
         assert res["gate"]["status"] != "ready" and "rate_step" in next(q for q in res["questions"]
                                                                         if q["key"] == "confirm")["ask"]
+
+
+@pytest.mark.parametrize("bad", [{"debt_m": -5000}, {"dividends_since_m": -1100}, {"local_yield": "not sure"},
+                                 {"shares_outstanding_m": 3}, {"nwc_long_run": 150}])
+def test_an_answer_that_cannot_be_right_is_set_aside_and_asked_again_never_a_crash(tmp_path, bad):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "2026-12-04",
+                                                         "answers": dict(bad)})
+    k = next(iter(bad))
+    assert res["path"] and any(q["key"] == k and "was not used" in q["ask"] for q in res["questions"]), res["questions"]
+    assert res["gate"]["status"] != "ready"
+
+
+def test_answers_written_the_way_people_write_them_are_read_right(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "04/12/2026",
+                                                         "answers": {"local_yield": "21%", "shares_outstanding_m": 665107268,
+                                                                     "dividends_since_m": "EGP 1.1bn"}})
+    assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # shares typed in units, read in millions
+    assert _named(wb, "dividends_since_fye") == pytest.approx(1100.0)
+    assert res["questions"] and not any("was not used" in q["ask"] for q in res["questions"])
+
+
+def test_a_valuation_date_before_the_year_end_is_not_used(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "2025-06-30"})
+    assert any(q["key"] == "valuation_date" and "was not used" in q["ask"] for q in res["questions"])

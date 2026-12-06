@@ -129,7 +129,10 @@ def research(key: str, query: str, client, company: str, search=None, fetch=None
             continue
         if not verified({"value": v, "quote": got["quote"]}, text, pct=False):
             continue
-        if not _right_kind(key, got["quote"], url, place, str(got.get("date") or ""), v):
+        dte = str(got.get("date") or "")
+        if key == "local_yield" and (not dte or re.sub(r"\s+", " ", dte).lower() not in re.sub(r"\s+", " ", text).lower()):
+            continue                                 # the date must be the page's own, not the model's
+        if not _right_kind(key, got["quote"], url, place, dte, v):
             continue
         val = v / 100 if unit == "pct" and v > 1 else v
         if not lo <= val <= hi:

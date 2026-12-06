@@ -708,12 +708,31 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    from engines.valuation import answers as _AN
+    prov = _provenance(out_path)                      # what the model found or judged, and the gap a reason was for
+    bm = dict(prov.get("by_model") or {})
+    bm.update(answers.get("_by_model") or {})
+    # a value the model gave stays the model's, even when an answer is resent without its record (same value)
+    answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
+    _fye = _valuation_dates(fin, {})[1]
+    answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    vd_raw = market.get("valuation_date")
+    if vd_raw:
+        vd_ok = _AN._date(vd_raw)
+        if vd_ok is None or vd_ok < _fye:
+            bad_answers.append({"key": "valuation_date", "given": vd_raw, "why": "not a date on or after the last year "
+                                f"end ({_fye})" if vd_ok is None or vd_ok < _fye else ""})
+            market.pop("valuation_date", None)
+        else:
+            market["valuation_date"] = vd_ok.isoformat()
     A["_answers"] = answers
+    A["_prov"] = prov
     if isinstance(answers.get("revenue_mix"), dict) and not mix:
         mix = answers["revenue_mix"]
     if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
-    questions: list = []
+    questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
+                         "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers]
     if answers.get("other_income_operating") is True and "other_income" in fin.cells:
         import copy as _copy                      # the user says it recurs (export subsidies): it stays in EBITDA
         fin = _copy.copy(fin)
@@ -868,11 +887,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if R.get(src) is not None and not isinstance(R[src], list):
             A[k] = R[src]
     if "exit_multiple" in srcs and "exit_multiple" not in (assumptions or {}):
-        A["_ind_mult"] = A["exit_multiple"]
         em_a = aset.get("exit_multiple")
-        A["_ind_mult_basis"] = ("the Emerging Markets industry multiple scaled to this company's cost of capital"
-                                if em_a is not None and em_a.method.endswith("risk_adjusted")
-                                else "the Emerging Markets industry average")
+        raw = next((e.value for e in (em_a.evidence if em_a else []) if e.unit == "x"), None)
+        A["_ind_mult"] = raw or A["exit_multiple"]          # the band and the market check: the sector's own multiple
+        A["_ind_mult_scaled"] = A["exit_multiple"]
+        A["_ind_mult_basis"] = "the Emerging Markets industry average (Damodaran)"
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -907,14 +926,17 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         book.add("EBITDA margin", 0.2, "pct", "ebitda_margin", "assumption", "EBITDA could not be built from the scans.")
     da = h("da") or h("da_pl")
     has_da = "da_pct_revenue" in R
-    link("Depreciation and amortisation / revenue" + (", last historical year" if has_da else ""),
-         f"=ABS({da})/{rev}" if da else "=0.04", "pct", "da_pct_hist" if has_da else "da_pct",
-         "Historicals" if da else "assumption")
+    rou = h("rou_da")                  # IFRS 16: right-of-use depreciation is D&A, and new leases capex at that rate
+    link("Depreciation and amortisation / revenue" + (", last historical year" if has_da else "")
+         + (" (right-of-use included)" if rou else ""),
+         (f"=(ABS({da})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if da else "=0.04", "pct",
+         "da_pct_hist" if has_da else "da_pct", "Historicals" if da else "assumption")
     cap = h("capex")
     has_cx = "capex_pct_revenue" in R
-    link("Capital expenditure / revenue" + (", last historical year" if has_cx else ""),
-         f"=ABS({cap})/{rev}" if cap else "=0.05", "pct", "capex_pct_hist" if has_cx else "capex_pct",
-         "Historicals" if cap else "assumption")
+    link("Capital expenditure / revenue" + (", last historical year" if has_cx else "")
+         + (" (new leases at right-of-use depreciation included)" if rou else ""),
+         (f"=(ABS({cap})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if cap else "=0.05", "pct",
+         "capex_pct_hist" if has_cx else "capex_pct", "Historicals" if cap else "assumption")
     has_nw = "nwc_pct_revenue" in R
     if not has_nw:
         nwc = [h(k) for k in ("receivables", "inventory", "payables")]
@@ -991,7 +1013,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if eff and eff[0] < R["tax_rate"] - 0.02:          # today's effective rate, moving to the marginal rate
             A["tax_rate_start"] = round(eff[0], 6)
             book.add("Tax rate, first forecast year (effective, moving to the marginal rate)", A["tax_rate_start"], "pct",
-                     "tax_rate_start", "Statements", f"Income tax / pre-tax profit, {eff[1]}. The rate moves in a "
+                     "tax_rate_start", "judgement: the effective rate from the statements, the incentive behind it "
+                     "assumed to end over the forecast", f"Income tax / pre-tax profit, {eff[1]}. The rate moves in a "
                      "straight line to the marginal rate by the last forecast year, which also prices the debt tax "
                      "shield and the terminal value: an incentive is not assumed to last forever (Damodaran).")
     A["_forecast"] = fc
@@ -1008,7 +1031,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         A["_debt_m"] = est
         book.add("Debt (millions)", round(est, 6), "usd", "total_debt", "estimate (not in the statements read)", how)
         questions.append({"key": "debt_m", "ask": f"What is {company or 'the company'}'s total borrowing (bank loans, "
-                          f"bonds, overdrafts and leases) at the end of FY{last}, in millions of {cur}?",
+                          f"bonds and overdrafts, not leases) at the end of FY{last}, in millions of {cur}?",
                           "used": f"{est:,.0f} m ({how})"})
     def bridge(label, key, expr, name, why, ask):
         """A bridge item: the statements' line, else the user's answer, else zero with a question (never refused)."""
@@ -1201,6 +1224,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         distress = {"probability": pd_, "going_concern_per_share": mc["dcf_per_share"],
                     "distress_equity_m": de, "per_share": w / pp.shares if pp.shares else None}
         aset.checks["distress"] = distress
+    _save_provenance(out_path, A.get("_answers") or {}, A.get("_gap_mkt"))
     p = mc["ctx"]["params"]
     eva, fcff = MC.ev_excess_return(p, ic0=0.0), MC.ev_fcff_year_end(p)
     if eva is not None and fcff:
@@ -1245,6 +1269,38 @@ def _shares_from_capital(fin):
                      f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m, which uses the weighted average and profit "
                      "after appropriations). Treasury shares and dilution were not read: give shares_outstanding_m to "
                      "replace it.")
+
+
+def _provenance(out_path) -> dict:
+    """The provenance kept beside the workbook: what the model found or judged (with the values), and the gap to the
+    market each reason was written for. Read on every rebuild, so it does not depend on the caller sending it back."""
+    import json as _json
+    f = Path(str(out_path) + ".provenance.json")
+    try:
+        return _json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_provenance(out_path, answers: dict, gap) -> None:
+    import json as _json
+    bm = answers.get("_by_model") or {}
+    d = {"by_model": bm, "values": {k: answers.get(k) for k in bm},
+         "reason_market": answers.get("reason_market"), "gap_for_reason": gap}
+    old = _provenance(out_path)
+    if old.get("reason_market") == answers.get("reason_market") and old.get("gap_for_reason") is not None:
+        d["gap_for_reason"] = old["gap_for_reason"]          # the gap the reason was first written for
+    try:
+        Path(str(out_path) + ".provenance.json").write_text(_json.dumps(d, default=str), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _same(a, b) -> bool:
+    try:
+        return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(b)))
+    except (TypeError, ValueError):
+        return a == b
 
 
 def _display_name(company: str, fin) -> str:
@@ -1351,7 +1407,10 @@ def _debt_workaround(fin, R: dict) -> tuple:
     m = fin.scale / 1e6
     ie, kd = fin.value("interest_expense", last), R.get("cost_of_debt")
     if ie and kd:
-        return abs(ie) * m / kd, (f"finance costs {abs(ie) * m:,.0f} m over the {kd:.1%} researched cost of debt")
+        lease = abs(fin.value("lease_liab", last) or 0) * m * kd      # the leases' share of finance costs, taken out
+        ie_b = max(0.0, abs(ie) * m - lease)
+        return ie_b / kd, (f"finance costs {abs(ie) * m:,.0f} m" + (f" less {lease:,.0f} m on leases" if lease else "")
+                           + f" over the {kd:.1%} researched cost of debt")
     tl, pay, ta = (fin.value(k, last) for k in ("total_liabilities", "payables", "total_assets"))
     if tl:
         v = max(0.0, (tl - abs(pay or 0)) * m)
@@ -1434,6 +1493,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("capex_solve")
     if stale and stale > 6 and "valuation_date" not in confirmed:
         to_confirm.append("valuation_date")
+    if A.get("tax_rate_start") is not None and "tax_ramp" not in confirmed:
+        to_confirm.append("tax_ramp")
     if p.wacc - p.wacc_t > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
         to_confirm.append("rate_step")
     if (mx := MC.implied_exit_multiple(p)) is not None and "exit_multiple" not in confirmed:
@@ -1442,6 +1503,11 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             to_confirm.append("exit_multiple")
     px_mkt = getattr(mkt[0], "price", None)
     gap_mkt = (MC.price_of(p) / px_mkt - 1) if px_mkt and p.shares and MC.price_of(p) else None
+    pv_ = A.get("_prov") or {}
+    if ans_.get("reason_market") and pv_.get("reason_market") == ans_.get("reason_market") and \
+            pv_.get("gap_for_reason") is not None and gap_mkt is not None and abs(gap_mkt - pv_["gap_for_reason"]) > 0.10:
+        ans_ = {**ans_, "reason_market": None}      # the gap moved by more than 10 points: the reason is asked again
+    A["_gap_mkt"] = gap_mkt
     if gap_mkt is not None and abs(gap_mkt) > GT.MARKET_GAP and not ans_.get("reason_market") and "market_gap" not in confirmed:
         to_confirm.append("market_gap")
         questions.append({"key": "reason_market", "ask": f"The DCF value ({MC.price_of(p):,.2f}) is {gap_mkt:+.0%} from the "
@@ -1450,7 +1516,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if to_confirm:
         what = {"capex_solve": "the solved last-year capex", "valuation_date": "debt and cash at the old year end",
                 "market_gap": "the gap to the market price", "rate_step": "the fall from today's rate to the long-run one",
-                "exit_multiple": "the terminal value's multiple outside the sector band"}
+                "exit_multiple": "the terminal value's multiple outside the sector band",
+                "tax_ramp": "the effective tax rate rising to the marginal one over the forecast (an incentive ending)"}
         questions.append({"key": "confirm", "ask": "Do you confirm these (answer confirm=[...]), or will you correct "
                           "them? " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}" for k in to_confirm),
                           "used": "not confirmed: the file stays a draft"})
@@ -1485,7 +1552,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         from openpyxl.styles import Alignment, Font
         c = wb["Cover"]
         c["B7"] = "Release gate"
-        c["C7"] = GT.summary(g)
+        c["C7"] = GT.headline(g) + (": " + " ".join(x["message"] for x in (g["block"] + g["review"])[:3])
+                                    if g["block"] or g["review"] else "")
         c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
         c["C7"].font = Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
     return g
