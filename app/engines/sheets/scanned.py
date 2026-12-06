@@ -897,7 +897,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     tg_a, tg_v = aset.get("terminal_growth"), answers.get("terminal_growth")
     if isinstance(tg_v, float) and tg_a is not None:
         cap_g = tg_a.at(0)
-        if tg_v > cap_g + 1e-6:
+        il_ = A.get("_infl_long")
+        if il_ is not None and tg_v < il_ - 0.02 - 1e-9:
+            questions.append({"key": "terminal_growth", "ask": f"The answer given for terminal_growth ({tg_v:.1%}) was "
+                              f"not used: it is more than two points under long-run inflation ({il_:.1%}), a real "
+                              "decline every year for ever. What is it?", "used": f"the cap, {cap_g:.1%}"})
+            answers.pop("terminal_growth")
+        elif tg_v > cap_g + 1e-6:
             questions.append({"key": "terminal_growth", "ask": f"The answer given for terminal_growth ({tg_v:.1%}) was "
                               f"not used: it is above the cap ({cap_g:.1%}, long-run nominal GDP and the rate). What is "
                               "it?", "used": f"the cap, {cap_g:.1%}"})
@@ -1450,12 +1456,13 @@ for _k, _v in (("higher_cost_of_capital", r"\b(?:cost of capital|funding|wacc|ra
     GROUND_WORDS[_k] = _v
 
 
-def _confirmed(conf, figures: dict | None = None, judged=(), facts: dict | None = None) -> set:
+def _confirmed(conf, figures: dict | None = None, judged=(), facts: dict | None = None,
+               why_not: dict | None = None) -> set:
     """The codes a person confirmed. A list is enough for light items. The weighty ones (the age of the balance sheet,
     the fall in the rate, the terminal multiple, the gap to the market, the capex solve, an override of the
     statements, the model's judgements) count only as confirm={code: {"ground": one of GROUNDS, "why": a sentence}},
     and the sentence must name the figure confirmed (figures[code]), so a confirmation is tied to its size: when the
-    figure moves, the old sentence no longer confirms it."""
+    figure moves, the old sentence no longer confirms it. why_not, when given, collects why each was not counted."""
     if isinstance(conf, dict):
         items = conf.items()
     elif isinstance(conf, (list, tuple, set)):
@@ -1464,6 +1471,7 @@ def _confirmed(conf, figures: dict | None = None, judged=(), facts: dict | None 
         return set()
     from engines.valuation.answers import substantive
     figures, out = figures or {}, set()
+    wn = why_not if why_not is not None else {}
     for c, why in items:
         c = str(c)
         heavy = c.startswith("override_") or c in WEIGHTY_PREFIX or c in judged
@@ -1471,17 +1479,24 @@ def _confirmed(conf, figures: dict | None = None, judged=(), facts: dict | None 
             out.add(c)
             continue
         g = GROUNDS.get("override" if c.startswith("override_") else c, ()) + (GROUNDS["judgement"] if c in judged else ())
-        if not (isinstance(why, dict) and why.get("ground") in g and substantive(why.get("why"))):
+        if not isinstance(why, dict) or why.get("ground") not in g:
+            wn[c] = "it needs {\"ground\": one of " + ", ".join(g) + ", \"why\": a sentence}"
+            continue
+        if not substantive(why.get("why")):
+            wn[c] = "the sentence is too short to say why (at least four different words of four letters or more)"
             continue
         gr = why["ground"]
         if (facts or {}).get(c, {}).get(gr) is False:      # the model says the ground does not hold here
+            wn[c] = f"the model's own figures contradict {gr} here"
             continue
         if GROUND_WORDS.get(gr) and not re.search(GROUND_WORDS[gr], str(why.get("why")), re.I):
+            wn[c] = f"the sentence does not speak to {gr.replace('_', ' ')}"
             continue
         if figures.get(c):
             unit = UNITS.get(c) or (r"\s*(%|per ?cent)" if c in judged else None)
             others = [t for k, ts in figures.items() if k != c and UNITS.get(k) == UNITS.get(c) for t in ts]
             if not _cites(why.get("why"), figures[c], unit, others):
+                wn[c] = "the sentence does not name the figure with its unit" + _figure_text(c, figures)
                 continue
         out.add(c)
     return out
@@ -1541,7 +1556,7 @@ def _lever_questions(p, aset, A, ans, base) -> list:
             v = val(q)
             out.append({"key": "ebitda_margin_end", "ask": f"What long-run EBITDA margin can the business earn? The "
                         f"forecast ends at {em.path[-1]:.1%}; at most {hi:.1%} (its best year or the industry), which "
-                        f"would give {v:,.2f} a share" + (f" against {base:,.2f}" if base else "") + ". Say why with "
+                        f"would give about {v:,.2f} a share" + (f" against {base:,.2f}" if base else "") + ". Say why with "
                         "the figure (cost programme, pricing recovery, mix).", "used": f"{em.path[-1]:.1%}"})
     f0 = A.get("_fixed0")
     if f0 and "fixed_long_run" not in ans:
@@ -1550,8 +1565,10 @@ def _lever_questions(p, aset, A, ans, base) -> list:
         q.dcx = max(_floor_at(p.da, lo, p.gt), cur if cur > _floor_at(p.da, A.get("_fixed"), p.gt) + 1e-4 else 0) - q.capex
         v = val(q)
         out.append({"key": "fixed_long_run", "ask": f"Fixed assets are {f0:.0%} of revenue today. What will they be in "
-                    f"the long run? At least {lo:.0%}, which would give {v:,.2f} a share. Say how (outsourcing, assets "
-                    "sold or leased) with the figure.", "used": f"{f0:.0%}"})
+                    f"the long run? At least {lo:.0%}, which would give about {v:,.2f} a share"
+                    + (", with capex_end lowered to match (the capex you gave governs now)"
+                       if cur > _floor_at(p.da, A.get("_fixed"), p.gt) + 1e-4 else "")
+                    + ". Say how (outsourcing, assets sold or leased) with the figure.", "used": f"{f0:.0%}"})
     il = A.get("_infl_long")
     if il is not None and "terminal_growth" not in ans and p.gt > il + 0.001:
         q = _c.copy(p)
@@ -1562,9 +1579,36 @@ def _lever_questions(p, aset, A, ans, base) -> list:
             _floor_at(p.da, A.get("_fixed"), p.gt) + 1e-4 else q.dcx
         v = val(q)
         out.append({"key": "terminal_growth", "ask": f"What terminal growth should the perpetuity use? It is "
-                    f"{p.gt:.1%}; with no real growth it is long-run inflation, {il:.1%}, which would give {v:,.2f} a "
-                    "share. Lower than that is a shrinking market and needs saying so.", "used": f"{p.gt:.1%}"})
+                    f"{p.gt:.1%}; with no real growth it is long-run inflation, {il:.1%}, which would give about {v:,.2f} "
+                    "a share.", "used": f"{p.gt:.1%}"})
     return out
+
+
+LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
+
+
+def _real_decline_years(fin, infl) -> int:
+    """The longest run of years in which revenue grew less than long-run inflation (a real decline)."""
+    if infl is None:
+        return 0
+    ys = sorted(fin.years)
+    run = best = 0
+    for a, b in zip(ys, ys[1:]):
+        ra, rb = fin.value("revenue", a), fin.value("revenue", b)
+        if ra and rb and rb / ra - 1 < infl:
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    return best
+
+
+def _fixed_trend(fin) -> float | None:
+    """The change in fixed assets / revenue over the years read (negative: falling)."""
+    ys = sorted(fin.years)
+    pts = [(abs(fin.value("ppe", y)) / abs(fin.value("revenue", y))) for y in ys
+           if fin.value("ppe", y) and fin.value("revenue", y)]
+    return pts[-1] - pts[0] if len(pts) >= 2 else None
 
 
 def _long_inflation(country, currency) -> float | None:
@@ -1950,9 +1994,21 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         infl_ = A.get("_infl_long")
         under = infl_ is not None and tg_ans < infl_ - 1e-4
         # a lower growth that raises the value is not conservative; under long-run inflation it is a shrinking market
+        declining = _real_decline_years(fin, infl_) >= 3       # the statements show real revenue falling for years
         facts["terminal_growth"] = {"conservative_case": not raises and not under,
-                                    "real_growth_lower": not raises and not under}
-    confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts)
+                                    "real_growth_lower": not raises and not under,
+                                    "market_shrinking": (True if declining else False) if raises or under else None}
+    em_given, em_a2 = ans_.get("ebitda_margin_end"), aset.get("ebitda_margin")
+    if isinstance(em_given, float) and em_a2 is not None:     # a margin the company has earned before is a recovery
+        hm = [f.value for f in em_a2.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
+        earned = bool(hm) and max(hm) >= em_given - 0.002
+        facts["ebitda_margin_end"] = {"pricing_recovery": earned or None, "cost_programme": earned or None}
+    if isinstance(ans_.get("fixed_long_run"), float):         # fixed assets already falling against revenue
+        tr = _fixed_trend(fin)
+        facts["fixed_long_run"] = {"asset_light_shift": (tr < 0) if tr is not None else None,
+                                   "outsourcing": (tr < 0) if tr is not None else None}
+    not_counted: dict = {}
+    confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
     # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
     # value far from the market. Each holds the file at draft until confirmed (answers={"confirm": [...]}) or answered.
     to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
@@ -2010,6 +2066,14 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             q_ = _cp.copy(p)
             q_.dcx = fl0 - q_.capex
             effects["fixed_long_run"] = MC.price_of(q_)
+    unverified = []      # a lever that moves the value by more than half on a ground the model cannot check
+    conf_d = ans_.get("confirm") if isinstance(ans_.get("confirm"), dict) else {}
+    for k_ in ("terminal_growth", "ebitda_margin_end", "fixed_long_run"):
+        v_ = effects.get(k_)
+        if base_ps and v_ is not None and base_ps > v_ and (v_ <= 0 or base_ps / v_ - 1 > LEVER_LIMIT):
+            gr_ = (conf_d.get(k_) or {}).get("ground") if isinstance(conf_d.get(k_), dict) else None
+            if facts.get(k_, {}).get(gr_) is not True:
+                unverified.append((k_, v_))
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:
             to_confirm.append(f"override_{k_}")
@@ -2065,7 +2129,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                       for k in to_confirm if k.startswith("override_") or k in WEIGHTY_PREFIX or k in judged)
                           + ". The why must name the figure it confirms. Items: "
                           + "; ".join(f"{k}: {what.get(k, 'judged by the model' if k in judged else 'found by the model')}"
-                                      f"{_figure_text(k, figures)}" for k in to_confirm),
+                                      f"{_figure_text(k, figures)}" for k in to_confirm)
+                          + ("".join(f" Not counted, {k}: {v}." for k, v in not_counted.items() if k in to_confirm)),
                           "used": "not confirmed: the file stays a draft"})
     lever_q = _lever_questions(p, aset, A, ans_, base_ps)
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
@@ -2085,6 +2150,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "country_mismatch": A.get("_country_mismatch"),
                                     "listed_no_price": not getattr(mkt[0], "price", None) and "unlisted" not in confirmed,
                                     "nwc_answered": "nwc_end" in A,
+                                    "unverified": unverified,
                                     "fixed_unread": A.get("_fixed0") is None,
                                     "accepted": sorted(accepted)})
     if any(b["code"] in ("ronic", "terminal_fcf") for b in g["block"]):

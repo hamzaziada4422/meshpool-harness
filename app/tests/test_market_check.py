@@ -1031,9 +1031,9 @@ def test_a_one_point_nudge_of_a_model_judgement_is_still_the_models(tmp_path):
 # round 15: a growth cut that raises the value is not conservative; a blocked file asks for its levers
 
 def test_cutting_terminal_growth_to_raise_the_value_is_not_conservative(tmp_path):
-    a = _all_answered(terminal_growth=0.0, capex_end=0.0507)
+    a = _all_answered(terminal_growth=0.045, capex_end=0.0507)
     a["confirm"]["terminal_growth"] = {"ground": "conservative_case",
-                                       "why": "0% as a conservative and prudent downside case for exports"}
+                                       "why": "4.5% as a conservative and prudent downside case for exports"}
     res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
     assert res["gate"]["status"] != "ready"
     eff = next(r for r in res["gate"]["review"] if r["code"] == "plug_effect" and "terminal growth" in r["message"])
@@ -1056,3 +1056,32 @@ def test_ground_words_must_be_words_not_parts_of_words(code, ground, why):
     from engines.sheets import scanned as SN
     figs = {"nwc_long_run": [(30.0, 0.5)], "exit_multiple": [(2.18, 0.3)]}
     assert code not in SN._confirmed({code: {"ground": ground, "why": why}}, figs)
+
+
+# round 16: a shrinking market needs years of real decline; a big lever needs a ground the model can verify
+
+@pytest.mark.parametrize("tg,why", [(0.0, "0% because the carpet market is shrinking over time"),
+                                    (0.045, "4.5% because the carpet market is shrinking and declining")])
+def test_a_growth_cut_argued_as_shrinking_without_the_history_is_never_ready(tmp_path, tg, why):
+    a = _all_answered(terminal_growth=tg)
+    a.pop("capex_end")
+    a["confirm"]["terminal_growth"] = {"ground": "market_shrinking", "why": why}
+    a["confirm"]["exit_multiple"] = {"ground": "higher_cost_of_capital", "why": "2.2x as Egyptian funding costs are high"}
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_a_confirmation_not_counted_says_why(tmp_path):
+    a = _all_answered()
+    a["confirm"]["exit_multiple"] = {"ground": "higher_cost_of_capital", "why": "2.2x funding"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    ask = next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    assert "Not counted, exit_multiple: the sentence is too short" in ask
+
+
+def test_the_sensitivity_grid_has_no_errors_at_zero_growth(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered()},
+                     assumptions={"terminal_growth": 0.0})
+    errs = [c.coordinate for ws in wb.worksheets for r in ws.iter_rows() for c in r
+            if isinstance(c.value, str) and c.value.startswith("#DIV/0")]
+    assert not errs, errs[:10]

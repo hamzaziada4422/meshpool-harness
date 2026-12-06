@@ -810,7 +810,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             rr = single("reinv_t", "Terminal reinvestment rate (% of NOPAT): net capex plus working capital at g",
                         f"=IF({nopn}<=0,NA(),({nopn}-{fcfn})/{nopn})", "pct")
             single("ronic", "Implied return on new capital in perpetuity (%): terminal growth / reinvestment rate",
-                   f'=IF(N({rr})<=0,"n/a",{g}/{rr})', "pct", name="ronic")
+                   f'=IF(OR(N({rr})<=0,{g}<=0),"n/a",{g}/{rr})', "pct", name="ronic")
         tv = single("tv", "Terminal value, Gordon growth ($m; #N/A unless growth is below WACC)",
                     f"=IF({TW}<={g},NA(),{fcfn}*(1+{g})/({TW}-{g}))")
     PATH = TW != P("wacc") and "df" in rows
@@ -921,7 +921,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                 if N.get("show_ronic") and "ronic" in rows:
                     # growth varies at the last year's return on new capital, so reinvestment moves with growth
                     rc, nc = _abs(ws, f"B{rows['ronic']}"), _abs(ws, f"B{rows['nopat_n']}")
-                    tv_g = f"IF(ISNUMBER({rc}),{nc}*(1+{gg})*(1-{gg}/{rc}),{tf}*(1+{gg}))"
+                    tv_g = f"IF(AND(ISNUMBER({rc}),N({rc})>0),{nc}*(1+{gg})*(1-{gg}/{rc}),{tf}*(1+{gg}))"
                     ev_x = pv_x(w) + f"+{tv_g}/({w}{step}-{gg})*{dfn(w)}"
                 else:
                     ev_x = pv_x(w) + f"+{tf}*(1+{gg})/({w}{step}-{gg})*{dfn(w)}"
