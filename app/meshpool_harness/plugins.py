@@ -290,9 +290,11 @@ def _is_git(src: str) -> bool:
 
 def _clone(url: str, into: Path, ref: str = "") -> Path:
     """Shallow clone without hooks or submodules; nothing in the repository runs."""
-    if shutil.which("git") is None:
+    from meshpool_harness import bundled
+    git = bundled.git_exe()                    # the app's own Git (never the macOS developer-tools prompt)
+    if git is None:
         raise ValueError("Installing from a git URL needs git. Download the plugin as a .zip instead.")
-    cmd = ["git", "clone", "--depth", "1", "--no-tags", "--template=", "-c", "core.hooksPath=" + os.devnull]
+    cmd = [git, "clone", "--depth", "1", "--no-tags", "--template=", "-c", "core.hooksPath=" + os.devnull]
     cmd += (["--branch", ref] if ref else []) + ["--", url, str(into)]
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1")
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=180, env=env)

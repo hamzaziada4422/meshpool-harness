@@ -78,16 +78,27 @@ def issue_repro(issue: str, host_root: str, container: str, cdir: str) -> str:
 TEST_FILE = re.compile(r"(^|/)(tests?/.*\.py|test_[^/]*\.py|[^/]*_test\.py)$")
 
 
+def _host_git(host_root, *args, timeout: float = 60) -> str:
+    """stdout of a git call on the host checkout ("" when git is missing, fails or hangs past `timeout`)."""
+    from meshpool_harness import bundled
+    try:
+        r = subprocess.run([bundled.git_exe() or "git", *args], cwd=host_root, capture_output=True, text=True,
+                           timeout=timeout, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout or ""
+
+
 def _changed_sources(host_root: str) -> list[str]:
-    r = subprocess.run(["git", "diff", "--name-only", "HEAD"], cwd=host_root, capture_output=True, text=True)
-    return [f for f in r.stdout.splitlines() if f.endswith(".py") and not TEST_FILE.search(f) and not f.startswith(".run")]
+    out = _host_git(host_root, "diff", "--name-only", "HEAD")
+    return [f for f in out.splitlines() if f.endswith(".py") and not TEST_FILE.search(f) and not f.startswith(".run")]
 
 
 def _related_tests(host_root: str, sources: list[str], limit: int = 4) -> list[str]:
     root = Path(host_root)
     mods = {Path(s).stem for s in sources if Path(s).stem != "__init__"}
     mods |= {Path(s).parent.name for s in sources if Path(s).stem == "__init__"}
-    tracked = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True).stdout.splitlines()
+    tracked = _host_git(root, "ls-files").splitlines()
     tests = [t for t in tracked if TEST_FILE.search(t)]
     scored = []
     for t in tests:
@@ -158,7 +169,7 @@ def nearest_test(issue: str, host_root: str, max_lines: int = 40) -> str:
     if not ids:
         return ""
     root = Path(host_root)
-    tracked = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True).stdout.splitlines()
+    tracked = _host_git(root, "ls-files").splitlines()
     best = (0, None, None)
     for t in (x for x in tracked if TEST_FILE.search(x) and x.endswith(".py")):
         try:
@@ -178,12 +189,10 @@ def nearest_test(issue: str, host_root: str, max_lines: int = 40) -> str:
 
 def scope_gate(host_root: str, issue: str, max_src_lines: int = 60) -> str | None:
     """Reject an over-engineered diff once: docs/changelog edits, or many changed source lines. Zero model tokens."""
-    r = subprocess.run(["git", "diff", "--numstat", "HEAD", "--", ".", ":!.run", ":!.junie"], cwd=host_root,
-                       capture_output=True, text=True)
-    new = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", "--", ".", ":!.run", ":!.junie"],
-                         cwd=host_root, capture_output=True, text=True).stdout.split()
+    numstat = _host_git(host_root, "diff", "--numstat", "HEAD", "--", ".", ":!.run", ":!.junie")
+    new = _host_git(host_root, "ls-files", "--others", "--exclude-standard", "--", ".", ":!.run", ":!.junie").split()
     rows, docs, total = [], [], 0
-    for line in r.stdout.splitlines():
+    for line in numstat.splitlines():
         p = line.split("\t")
         if len(p) != 3 or not p[0].isdigit():
             continue
@@ -214,8 +223,7 @@ def scope_gate(host_root: str, issue: str, max_src_lines: int = 60) -> str | Non
 def related_sites(host_root: str, limit: int = 8) -> str | None:
     """Before finishing: other places that use or define the functions the diff changed (Phase 1: competitors fixed
     every related call site, we often fixed one). Zero model tokens; shown once."""
-    diff = subprocess.run(["git", "diff", "-U0", "HEAD", "--", ".", ":!.run", ":!.junie"], cwd=host_root,
-                          capture_output=True, text=True).stdout
+    diff = _host_git(host_root, "diff", "-U0", "HEAD", "--", ".", ":!.run", ":!.junie")
     names, changed = set(), set()
     cur = None
     for line in diff.splitlines():
@@ -236,8 +244,7 @@ def related_sites(host_root: str, limit: int = 8) -> str | None:
         return None
     hits = []
     for n in sorted(names)[:6]:
-        r = subprocess.run(["git", "grep", "-n", "-w", n, "--", "*.py"], cwd=host_root, capture_output=True, text=True)
-        for l in r.stdout.splitlines():
+        for l in _host_git(host_root, "grep", "-n", "-w", n, "--", "*.py").splitlines():
             f = l.split(":", 1)[0]
             if f not in changed and not TEST_FILE.search(f):
                 hits.append(l[:160])

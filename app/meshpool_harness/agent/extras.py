@@ -314,8 +314,8 @@ def _hook_cmd(h: dict):
     if sh == "powershell":
         exe = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
         return [exe, "-NoProfile", "-NonInteractive", "-Command", cmd], False
-    if sh == "bash" and os.name != "nt" and shutil.which("bash"):
-        return [shutil.which("bash"), "-c", cmd], False
+    if sh == "bash" and os.name != "nt" and C.find_bash():
+        return [C.find_bash(), "-c", cmd], False
     if os.name == "nt" and sh in ("", "bash") and not (isinstance(h.get("windows"), str) and h.get("windows")):
         bash = C.find_bash()                  # hooks are written for bash (echo '...', cat > file): Git Bash, not cmd
         if bash:

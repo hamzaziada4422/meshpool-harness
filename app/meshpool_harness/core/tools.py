@@ -1435,14 +1435,16 @@ class Workspace:
         """The files git ignores (.gitignore, .git/info/exclude, the global excludes), so search skips build output,
         caches and dependencies the way other agents do. Empty when this is not a git repo, git is missing, or the
         folder being searched is itself ignored (the user pointed at it on purpose)."""
-        if not files or os.environ.get("MH_SEARCH_IGNORED") == "1" or not shutil.which("git"):
+        from meshpool_harness import bundled
+        git = bundled.git_exe()  # the app's own Git (never the macOS developer-tools prompt)
+        if not files or os.environ.get("MH_SEARCH_IGNORED") == "1" or not git:
             return set()
         try:                     # no "is this a repo" call first: outside one, check-ignore itself fails (128)
             if base is not None and base != self.root and subprocess.run(
-                    ["git", "-C", str(self.root), "check-ignore", "-q", str(base)], capture_output=True,
+                    [git, "-C", str(self.root), "check-ignore", "-q", str(base)], capture_output=True,
                     timeout=10).returncode != 1:
                 return set()     # 0: the folder searched is itself ignored; 128: not a repo
-            r = subprocess.run(["git", "-C", str(self.root), "check-ignore", "--stdin", "-z"],
+            r = subprocess.run([git, "-C", str(self.root), "check-ignore", "--stdin", "-z"],
                                input="\0".join(str(f) for f in files) + "\0", capture_output=True, text=True, timeout=30)
             if r.returncode not in (0, 1):
                 return set()
@@ -1665,7 +1667,8 @@ class Workspace:
             except json.JSONDecodeError as e:
                 return where(e.lineno, e.colno, e.msg)
         if suf in (".js", ".mjs", ".cjs"):
-            node = shutil.which("node")
+            from meshpool_harness import bundled
+            node = bundled.node_exe()             # the bundled Node (in a source checkout MH_NODE or PATH)
             if not node:
                 return None
             # An edit checks the text before and after, and the next edit's "before" is this edit's "after": each

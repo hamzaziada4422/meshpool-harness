@@ -1344,7 +1344,7 @@ def _env_snapshot(root: Path) -> str:
     except OSError:
         pass
     try:
-        sh = C.find_bash() if os.name == "nt" else shutil.which("bash")
+        sh = C.find_bash()                      # Git Bash on Windows, MH_BASH when set, else PATH's bash
     except Exception:  # noqa: BLE001
         sh = None
     import platform
