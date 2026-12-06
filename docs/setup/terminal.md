@@ -37,6 +37,16 @@
 
 `/review` reviews the current changes and reports findings, most severe first, without editing anything. `/review quick` looks only at the changed lines and reports at most 5 findings; `/review deep` also reads the callers and tests and reports up to 25; the default reports up to 10. `--max N` sets the cap, and anything after it says what to review. `/simplify` makes the changed code simpler without changing what it does. A command file of your own with the same name wins. Both work in the app too.
 
+## Git, pull requests and CI
+
+The desktop app's Git, pull request and CI panels are slash commands in a terminal session. They work on the folder meshpool was started in and do the same thing as the panels (they call the same code).
+
+- `/git` shows the branch, how far it is ahead of or behind its upstream, the changed files (S marks staged ones) and the last commits. `/git stage PATH...` and `/git unstage PATH...` (or `all`) stage files. `/git commit MESSAGE` commits everything in the folder; `/git commit --staged MESSAGE` commits only what is staged. `/git push`, `/git pull` (fast-forward only), `/git switch BRANCH`, and `/git branch NAME` to create a branch and switch to it.
+- `/pr` lists the open pull requests with a check mark for each one's checks. `/pr 12` shows one in full: checks, reviews and changed files; `/pr diff 12 [PATH]` prints its diff. `/pr open [--draft] [TITLE]` pushes the branch and opens a pull request. `/pr merge 12 [squash|merge|rebase]` merges only when the pull request is open, not a draft, its checks pass and GitHub says it can merge, as in the app. `/pr ready 12` and `/pr comment 12 TEXT`.
+- `/ci` shows this branch's pull request, its checks, the latest workflow runs and deployments. `/ci rerun` reruns the failed jobs of the newest failed run (or give a run id).
+
+Reading works for public repositories without a sign-in. Changing anything on GitHub needs GitHub connected (`/connect github` or Settings, Connectors).
+
 ## Checking your setup
 
 `meshpool doctor` (or `/doctor` in a session) reads meshpool's settings file, hooks, saved rules, MCP server lists, skills, sub-agents and instruction files, for you and for the current folder, and lists what is broken or ignored. It changes nothing. It exits with 1 when it finds an error.

@@ -17,14 +17,25 @@ The chat shows which agent Auto picked and why, for example: "Benchmark quality 
 
 The routing table is `app/defaults/routing.json`. The numbers come from [BENCHMARKS.md](BENCHMARKS.md). A copy saved as `routing.json` in the Meshpool data folder overrides it on one computer.
 
-Per category, `scores` is the quality from 0 to 100 (the solve rate where measured). `cost_usd` and `seconds` are the cost and time per solved task; take them from one run where every agent ran at the same time, or leave an agent out. Update `source` to say where the numbers came from.
+Per category, `scores` is the quality from 0 to 100: the measured solve rate. `cost_usd` and `seconds` are the cost per solved task and the median time per run; take them from one run where every agent ran at the same time, or leave an agent out. `evidence` gives each agent's runs solved, the 95% interval and the files behind it.
+
+Every number is measured. There are no estimates: an agent that was not run on a category has no score there, and a category that nobody measured is marked `unmeasured` with no scores, so Auto uses the chat mode's default agent and says "No benchmark yet". research, gtm and general are unmeasured today.
+
+Do not edit the numbers by hand. Add the run to `testkit/routing_evidence.json` (raw `results.jsonl` rows under `docs/results`, or a report line that must stay in its file), then:
+
+```sh
+python testkit/routing_evidence.py --write   # rebuild scores, cost_usd, seconds and evidence
+python testkit/routing_evidence.py --check   # what app/tests/test_routing_evidence.py runs
+```
+
+At least 10 runs per agent and category (`min_n`). Update `source` to say what changed.
 
 ```json
 "data": {
   "keywords": ["excel", "spreadsheet", "forecast"],
-  "scores": {"meshpool-work": 84, "hermes": 74},
-  "cost_usd": {"meshpool-work": 0.012},
-  "seconds": {"meshpool-work": 111}
+  "scores": {"codex": 88, "meshpool-work": 85},
+  "cost_usd": {"meshpool-work": 0.001, "codex": 0.00201},
+  "seconds": {"meshpool-work": 12.7, "codex": 17.4}
 }
 ```
 
