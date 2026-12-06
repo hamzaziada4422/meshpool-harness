@@ -433,7 +433,9 @@ def configured_model(explicit: str | None = None) -> str:
             saved = (_read().get("MH_MODEL") or "").strip()
         except OSError:                          # an unreadable settings file must not stop an engine
             saved = ""
-    return (explicit or "").strip() or (os.environ.get("MH_MODEL") or "").strip() or saved or DEFAULT_MODEL
+    m = (explicit or "").strip() or (os.environ.get("MH_MODEL") or "").strip() or saved or DEFAULT_MODEL
+    from meshpool_harness import policy as POL   # allowed_models: startup must not fail, so the first allowed one
+    return POL.enforce_model(m, substitute=True)
 
 
 RETIRED = ("claude", "anthropic", "google", "gemini")   # providers of older builds; their saved model ids mean nothing now

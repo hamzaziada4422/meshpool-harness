@@ -2,9 +2,10 @@
 
 Where it is read from:
   macOS    /Library/Application Support/meshpool/policy.json
-  Windows  %ProgramData%\\meshpool\\policy.json
+  Windows  <ProgramData>\\meshpool\\policy.json (ProgramData from SHGetKnownFolderPath, never the environment)
   Linux    /etc/meshpool/policy.json
-MESHPOOL_POLICY names another path (tests, or a pilot group).
+The machine path is fixed: a user cannot move it. MESHPOOL_POLICY names another path only for tests, when
+MESHPOOL_POLICY_TEST=1 is also set AND no machine file exists, so it can never switch an installed policy off.
 
 A missing file means no policy: nothing changes. A file that cannot be read, is not a JSON object, has a value of the
 wrong type or an unknown max_permission_mode is logged and replaced by the safest choices: no Full access (new chats
@@ -41,18 +42,48 @@ KEYS = tuple(SETTING)
 SAFE = {"max_permission_mode": "ask", "connectors_enabled": False}
 
 
+def _windows_program_data() -> str:
+    """The ProgramData folder as Windows reports it (FOLDERID_ProgramData). Not %ProgramData%: a user can set that."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
+                        ("Data4", ctypes.c_ubyte * 8)]
+        # FOLDERID_ProgramData {62AB5D82-FDC1-4DC3-A9DD-070D1D495D97}
+        fid = GUID(0x62AB5D82, 0xFDC1, 0x4DC3, (ctypes.c_ubyte * 8)(0xA9, 0xDD, 0x07, 0x0D, 0x1D, 0x49, 0x5D, 0x97))
+        out = ctypes.c_wchar_p()
+        shell32, ole32 = ctypes.windll.shell32, ctypes.windll.ole32
+        if shell32.SHGetKnownFolderPath(ctypes.byref(fid), 0, None, ctypes.byref(out)) == 0 and out.value:
+            v = out.value
+            ole32.CoTaskMemFree(out)
+            return v
+    except Exception:  # noqa: BLE001 - not Windows, or the call failed: the fixed default below
+        pass
+    return r"C:\ProgramData"
+
+
 def default_path() -> Path:
     if sys.platform == "darwin":
         return Path("/Library/Application Support/meshpool/policy.json")
     if os.name == "nt":
-        return Path(os.environ.get("ProgramData") or os.environ.get("PROGRAMDATA") or r"C:\ProgramData") \
-            / "meshpool" / "policy.json"
+        return Path(_windows_program_data()) / "meshpool" / "policy.json"
     return Path("/etc/meshpool/policy.json")
 
 
 def path() -> Path:
+    """The machine file. The test override applies only with MESHPOOL_POLICY_TEST=1 and no machine file present."""
+    machine = default_path()
     p = os.environ.get("MESHPOOL_POLICY", "").strip()
-    return Path(p).expanduser() if p else default_path()
+    if p and os.environ.get("MESHPOOL_POLICY_TEST") == "1":
+        try:
+            present = os.path.lexists(machine)
+        except OSError:
+            present = True
+        if not present:
+            return Path(p).expanduser()
+    return machine
 
 
 class Policy:
@@ -229,6 +260,22 @@ def model_allowed(model: str) -> bool:
 def first_model() -> str:
     allow = get("allowed_models") or []
     return allow[0] if allow else ""
+
+
+class ModelNotAllowed(ValueError):
+    pass
+
+
+def enforce_model(model: str, substitute: bool = False) -> str:
+    """The model to use. A model the policy does not allow raises ModelNotAllowed (a plain-English message), or,
+    with substitute=True (startup paths where raising would stop the app), becomes the first allowed model."""
+    if not model or model_allowed(model):
+        return model
+    if substitute:
+        LOG.warning("meshpool policy: model %r is not allowed; using %r", model, first_model())
+        return first_model()
+    raise ModelNotAllowed(f"Your organization does not allow the model {str(model)[:80]}. "
+                          "Pick one of the models in the list.")
 
 
 def connectors_allowed() -> bool:

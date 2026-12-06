@@ -90,8 +90,9 @@ PROJECT_FILES = (".mcp.json", ".meshpool/mcp.json")
 def project_servers(root) -> dict:
     """MCP servers a project lists in .mcp.json (the shared format) or .meshpool/mcp.json. They start programs, so
     they are used only when the user trusts the folder (trust.py). The user's own servers win on a name clash."""
+    from meshpool_harness import policy as POL
     from meshpool_harness import trust as TR
-    if not root or not TR.is_trusted(root):
+    if not root or not TR.is_trusted(root) or not POL.connectors_allowed():   # policy: no project servers at all
         return {}
     out: dict = {}
     for rel in PROJECT_FILES:
@@ -170,6 +171,29 @@ def edit_config(fn, path: Path | None = None, create: bool = True, whole: bool =
         return out
 
 
+def _shipped() -> dict:
+    """The built-in servers meshpool ships (defaults/mcp.json) that run its own code: no remote (url) ones."""
+    try:
+        got = json.loads((C.APP / "defaults" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+    except (OSError, ValueError, KeyError):
+        return {}
+    return {k: v for k, v in got.items() if isinstance(v, dict) and not v.get("url")}
+
+
+def builtin_only(servers: dict) -> dict:
+    """While a policy turns connectors off (or is invalid: fail closed), only the built-in servers, each run from
+    meshpool's own definition (a hand-edited command or url under a built-in name is not used). Its on/off is kept."""
+    from meshpool_harness import policy as POL
+    if POL.connectors_allowed():
+        return servers
+    ship = _shipped()
+    out = {}
+    for name, spec in (servers or {}).items():
+        if name in ship and isinstance(spec, dict):
+            out[name] = dict(ship[name], disabled=bool(spec.get("disabled")))
+    return out
+
+
 def policy_check(before: dict, after: dict) -> None:
     """While a machine-wide policy turns connectors off (policy.py), no server is added or switched on, except the
     built-in ones meshpool ships in defaults/mcp.json. Raises ValueError."""
@@ -220,7 +244,7 @@ def active_config(path: Path | None = None) -> dict:
                 cfg[name] = spec
     except Exception:  # noqa: BLE001  a connector problem must never block the other servers
         pass
-    return cfg
+    return builtin_only(cfg)
 
 
 # ---------- health: remember which servers failed, so one broken server does not slow every new thread ----------
@@ -1768,6 +1792,7 @@ class Manager:
         cfg = {**project_servers(self.roots[0]), **cfg, **self.extra}
         if os.environ.get("MH_STRICT_MCP") == "1":      # --strict-mcp-config: this run's servers and meshpool's own
             cfg = dict(self.extra)
+        cfg = builtin_only(cfg)                         # policy: connectors off means built-in servers only
         log_dir = C.runs_dir() / "mcp-logs"
         raise_file_limit()
         os.environ["MESHPOOL_PROJECT"] = str(Path(self.roots[0]).resolve())   # usable as ${MESHPOOL_PROJECT}
@@ -1857,6 +1882,11 @@ class Manager:
 
     def add(self, name: str, spec: dict, timeout: float = 60) -> "Server":
         """Start one more server in a running session (after /connect) and make its tools available at once."""
+        allowed = builtin_only({name: spec})
+        if name not in allowed:
+            raise ValueError("Your organization does not allow new connectors on this computer.")
+        if allowed[name] is not spec:                   # policy: the shipped definition, not a hand-edited one
+            spec = {k: v for k, v in allowed[name].items() if k != "disabled"}
         old = self.servers.pop(name, None)
         if old:
             old.close()

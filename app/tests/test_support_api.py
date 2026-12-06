@@ -21,6 +21,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.delenv("MH_RUNS_DIR", raising=False)
     monkeypatch.delenv("MH_SUPPORT_ENDPOINT", raising=False)
     monkeypatch.setenv("MESHPOOL_POLICY", str(tmp_path / "none.json"))
+    monkeypatch.setenv("MESHPOOL_POLICY_TEST", "1")              # the override is honoured only in tests
     POL.reload()
     lines = [f"line {i}" for i in range(300)]
     lines += [f"MESHPOOL_API_KEY={KEY}", "Authorization: Bearer abcdefghijklmnop123456",

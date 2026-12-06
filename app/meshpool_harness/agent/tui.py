@@ -1612,6 +1612,8 @@ class Session(SharedCommands):
         if self.s is not None:
             self.s.set_mode(mode)                          # also remembered with the chat, as in the app
             mode = self.s.mode
+        from meshpool_harness import policy as POL
+        mode = POL.clamp_mode(mode)                        # never above the organization's limit
         self.agent.mode = mode
         self.term.mode = mode
         if hasattr(self.agent, "apply_mode"):             # Codex & co. have their own modes: switch them too
@@ -1741,14 +1743,17 @@ class Session(SharedCommands):
 
     def cmd_auto(self, arg):
         t, st = self.term, self.term.st
+        asked = C.MODE_ALIASES.get(arg.strip().lower()) if arg else None   # before the policy's limit
         arg = C.normalize_mode(arg, None) if arg else ""
         if arg is None or (arg and arg not in t.modes):
             return t.p(st.amber("  Modes: " + ", ".join({"ask": "ask", "edits": "accept-edits", "auto": "full-access"}[m] for m in t.modes)))
-        mode = arg or ("ask" if t.mode == "auto" else "auto")
-        self.set_mode(mode)
+        want = asked or arg or ("ask" if t.mode == "auto" else "auto")
+        self.set_mode(arg or want)
+        mode = t.mode if t.mode in ("ask", "edits", "auto") else (arg or want)   # what it is now, after the limit
         t.p(st.dim("  " + {"ask": "Edits and commands are asked first.",
                             "edits": "File edits are allowed; commands are still asked.",
-                            "auto": "Edits and commands are allowed without asking."}[mode]))
+                            "auto": "Edits and commands are allowed without asking."}[mode]
+                   + (" Your organization does not allow more." if mode != want else "")))
 
     def cmd_add_dir(self, arg):
         t, st = self.term, self.term.st

@@ -2807,7 +2807,8 @@ class Session:
         self.emit({"type": "status", "route": r.to_dict(), "text": f"Harness: {r.label} (picked by you)."})
 
     def set_model(self, model: str, check: bool = False):
-        model = (model or "").strip()
+        from meshpool_harness import policy as POL
+        model = POL.enforce_model((model or "").strip(), substitute=not check)
         from meshpool_harness import providers as PV
         sup = self.harness.get("providers") or []
         own = {m.get("id") for m in (getattr(self.agent, "available_models", None) or []) if isinstance(m, dict)}
@@ -3866,6 +3867,8 @@ def create(body: dict) -> dict:
 
 
 def _create(body: dict, made: list) -> dict:
+    from meshpool_harness import policy as POL
+    POL.enforce_model(str(body.get("model") or ""))   # a new chat on a model the policy forbids: refused (ValueError)
     from meshpool_harness import project_store as PS
     from meshpool_harness.ui.desktop import default_project
     wd = (body.get("workdir") or "").strip().strip('"')

@@ -14,6 +14,7 @@ def env(tmp_path, monkeypatch):
     for k in ("MH_CRASH_REPORTS", "MH_CRASH_ENDPOINT", "MH_OTEL"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("MESHPOOL_POLICY", str(tmp_path / "policy.json"))
+    monkeypatch.setenv("MESHPOOL_POLICY_TEST", "1")              # the override is honoured only in tests
     POL.reload()
     sent = []
     monkeypatch.setattr(T, "_send_crash", lambda doc: sent.append(T.sanitize(doc)))
@@ -86,3 +87,14 @@ def test_server_errors_are_the_crash_hook(env, monkeypatch):
     from meshpool_harness import errors as E
     body = E.unexpected_body(KeyError("secret-name"))
     assert body["error"] and env and env[0]["error_code"] == "KeyError" and env[0]["feature"] == "server"
+
+
+def test_health_drops_connector_tool_names(env, monkeypatch):
+    monkeypatch.setenv("MH_CRASH_REPORTS", "1")
+    monkeypatch.setenv("MH_CRASH_ENDPOINT", "https://crash.example/c")
+    for name in ("mcp__x__y", "mcp__acme__send_invoice", "acme_crm_lookup", "read_file"):
+        T.note_feature(name)                                          # even without the listener's mcp flag
+    fn = T._health_listener()
+    fn({"type": "tool_start", "name": "mcp__x__y"})
+    assert T._HEALTH["features"] == {"read_file"}
+    assert T.sanitize({"event": "health", "features": ["mcp__x__y", "read_file"]})["features"] == ["read_file"]

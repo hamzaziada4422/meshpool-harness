@@ -4323,14 +4323,15 @@ class Agent:
         return [n for n in names if n not in drop] if drop else names
 
     def current_model(self) -> str:
+        from meshpool_harness import policy as POL     # allowed_models: a model the policy forbids is never called
         if getattr(self, "_stuck_model", ""):
-            return self._stuck_model           # same failure three times this turn (agent/stuck.py), until it ends
+            return POL.enforce_model(self._stuck_model, substitute=True)   # same failure three times this turn (agent/stuck.py)
         if self.model:
-            return self.model
+            return POL.enforce_model(self.model, substitute=True)
         fast = os.environ.get("MH_MODEL_FAST", "").strip()
-        if fast and getattr(self, "lane", "task") == "chat":
+        if fast and getattr(self, "lane", "task") == "chat" and POL.model_allowed(fast):
             return fast                        # a quick message on the fast tier; the user's own pick always wins
-        return os.environ.get("MH_MODEL") or DEFAULT_MODEL
+        return POL.enforce_model(os.environ.get("MH_MODEL") or DEFAULT_MODEL, substitute=True)
 
     # ---------- public -----------------------------------------------------------------------------------------
     def stop(self):
@@ -8943,6 +8944,8 @@ class Agent:
             return False
 
     def _permit(self, name: str, args: dict, _part: bool = False) -> tuple[bool, str]:
+        from meshpool_harness import policy as POL     # a policy installed while the chat is open caps it here too
+        self.mode = POL.clamp_mode(self.mode)
         if name == "delegate_task":
             return True, ""                    # its sub-agents' own actions are checked against this chat's mode
         held = self._check_guard(name, args) if not _part else ""
