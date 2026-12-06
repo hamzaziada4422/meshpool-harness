@@ -257,8 +257,8 @@ async function memExport(kind) {
 
 /* "Your work" page: the module is yourwork.js; this is the shell glue. */
 window.pageYourWork = function () {
-  shell0(`<div id="mwBox"></div>`);
-  if (window.MeshYourWork) window.MeshYourWork.render($("#mwBox"));
+  // the module draws its own page frame (.gal mw) straight into the column, like the other pages: not inside a second one
+  if (window.MeshYourWork && $("#col")) window.MeshYourWork.render($("#col"));
 };
 /* A suggestion on the "Your work" page (or a card) acts here: the same actions the insight cards use. */
 document.addEventListener("meshpool:work-action", e => { const a = e.detail && e.detail.action; if (a && window.runInsightAction) window.runInsightAction(a, e.detail); });
