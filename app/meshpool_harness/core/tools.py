@@ -781,7 +781,7 @@ SCHEMAS = {
                 {"command": S, "timeout_s": I}, ["command"]),
     "bash_start": _fn("bash_start", "Start a long-running command in the background (a dev server, a watcher, a slow "
                                     "build) and return at once with an id. Read what it prints with bash_output and end "
-                                    "it with bash_stop. It keeps running between turns until stopped or Meshpool closes.",
+                                    "it with bash_stop. It keeps running between turns until stopped or meshpool closes.",
                       {"command": S, "name": S}, ["command"]),
     "bash_output": _fn("bash_output", "Read the new output of a background command started with bash_start, and say "
                                       "whether it is still running (or its exit code). `wait_s` waits up to that many "
@@ -2793,7 +2793,7 @@ class Workspace:
         out = str(out)
         if len(out) > 4000:
             out = out[:1500] + "\n[...]\n" + out[-2000:]
-        return (f"\n\n[Meshpool re-ran your last check after this edit: `{c['cmd'][:200]}`]\n{out}\n"
+        return (f"\n\n[meshpool re-ran your last check after this edit: `{c['cmd'][:200]}`]\n{out}\n"
                 "(Do not run that check again yourself unless you change it.)")
 
     def all_output(self) -> str:

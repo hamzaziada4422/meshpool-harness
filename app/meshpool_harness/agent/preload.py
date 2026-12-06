@@ -156,7 +156,7 @@ def build(root, request: str = "", budget: int | None = None, seen=None) -> str:
     large = len(files) > MAX_LIST or sum(_size(p) for p in files) > 4 * budget
     env = [x for x in (_python(), _git(root)) if x]
     out = ["<workspace>",
-           "Meshpool read the project for you before your first turn: its files, the git state and the full text of "
+           "meshpool read the project for you before your first turn: its files, the git state and the full text of "
            "the files below. They are current; do not list or cat them again.",
            "Files:\n" + "\n".join(listing)]
     if env:

@@ -157,7 +157,7 @@ def test_recheck_runs_in_the_shell_calls_workdir(tmp_path):
     ws.shell(["bash", "-lc", "python3 -c 'import a; print(\"x is\", a.x)'"], workdir="sub")
     assert ws.commands[-1]["cwd"] == str(proj / "sub")
     out = ws.apply_patch("*** Begin Patch\n*** Update File: sub/a.py\n@@\n-x = 1\n+x = 5\n*** End Patch")
-    assert "Meshpool re-ran your last check" in out and "x is 5" in out and "ModuleNotFoundError" not in out
+    assert "meshpool re-ran your last check" in out and "x is 5" in out and "ModuleNotFoundError" not in out
 
 
 # 9 -------------------------------------------------------------------------------------------------------------

@@ -109,7 +109,7 @@ def run_subtasks(tasks: list, max_parallel: int = 0) -> str:
 
 TOOLS = {
     "memory_save": Tool(_wrap(memory_save), "Save one lasting fact or preference about the user or their work to "
-                        "Meshpool memory, shared by all future chats and harnesses. Use it when the user asks you to "
+                        "meshpool memory, shared by all future chats and harnesses. Use it when the user asks you to "
                         "remember something or states something durable about themselves (role, company, clients, tools, "
                         "style). Never save tasks, to-dos, bugs, feature requests, release plans or work in progress: "
                         "those stay in the chat. One short sentence per call, no dashes. Never save secrets, "

@@ -443,7 +443,7 @@ T.SCHEMAS.setdefault("report_blocker", T._fn(
     "that cannot tie). Ends the turn with a clear note to the user.",
     {"reason": T.S, "what_is_missing": T.S, "what_is_done": T.S}, ["reason"]))
 T.SCHEMAS.setdefault("office_task", T._fn(
-    "office_task", "Hand a document job to Meshpool's office engines and get the finished file back. Use it for "
+    "office_task", "Hand a document job to meshpool's office engines and get the finished file back. Use it for "
     "slide decks (.pptx), spreadsheets and financial models (.xlsx), and data analysis with charts. Describe the "
     "whole deliverable in `request`; list input files from the project folder in `files`.",
     {"engine": {"type": "string", "enum": ["slides", "sheets", "data"]}, "request": T.S,
