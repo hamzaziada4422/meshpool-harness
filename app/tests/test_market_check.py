@@ -1251,7 +1251,7 @@ def test_a_relabelled_blocked_company_stays_short_of_ready(tmp_path):
 # round 22: a healthy synthetic company. Honest answers stay ready; a relabelled industry or a stack does not.
 
 def _synth(years=(2022, 2023, 2024, 2025), rev0=10000.0, g=0.07, m=0.20, da=0.04, capex=0.055, nwc=0.15, ppe=0.40,
-           tax=0.225, debt=1500.0, cash=800.0, shares=500.0):
+           tax=0.225, debt=1500.0, cash=800.0, shares=500.0, drift=0.0):
     cells = {}
 
     def put(k, vals):
@@ -1270,9 +1270,10 @@ def _synth(years=(2022, 2023, 2024, 2025), rev0=10000.0, g=0.07, m=0.20, da=0.04
     put("interest_expense", {y: -intr[y] for y in years})
     put("da", {y: rev[y] * da for y in years})
     put("capex", {y: -rev[y] * capex for y in years})
-    put("inventory", {y: rev[y] * nwc * 0.6 for y in years})
-    put("receivables", {y: rev[y] * nwc * 0.7 for y in years})
-    put("payables", {y: rev[y] * nwc * 0.3 for y in years})
+    nw = {y: nwc * (1 - drift * i) for i, y in enumerate(years)}      # drift: working capital falling a little each year
+    put("inventory", {y: rev[y] * nw[y] * 0.6 for y in years})
+    put("receivables", {y: rev[y] * nw[y] * 0.7 for y in years})
+    put("payables", {y: rev[y] * nw[y] * 0.3 for y in years})
     put("ppe", {y: rev[y] * ppe for y in years})
     put("cash", {y: cash for y in years})
     put("long_debt", {y: debt for y in years})
@@ -1328,7 +1329,7 @@ def _autoconfirm(build, a, rounds=4):
     return build(a)
 
 
-def _synth_run(tmp_path, industry="Furn/Home Furnishings", price=16.0, **kw):
+def _synth_run(tmp_path, industry="Furn/Home Furnishings", price=16.0, fin=None, **kw):
     a = {"local_yield": 0.21, "shares_outstanding_m": 500.0, "revenue_mix": {"Egypt": 1.0},
          "other_income_operating": False, "dividends_since_m": 0.0, "accept": ["ronic"],
          "reason_methods": "a higher cost of capital than the sector's",
@@ -1343,7 +1344,8 @@ def _synth_run(tmp_path, industry="Furn/Home Furnishings", price=16.0, **kw):
     def build(ans):
         n[0] += 1
         d = _sub(tmp_path, f"b{n[0]}")
-        return SN.build_dcf(_synth(), d / "dcf.xlsx", market={**m, "answers": copy.deepcopy(ans)}, company="Synth Co")
+        return SN.build_dcf(fin or _synth(), d / "dcf.xlsx", market={**m, "answers": copy.deepcopy(ans)},
+                            company="Synth Co")
     return _autoconfirm(build, a)
 
 
@@ -1433,7 +1435,7 @@ def test_every_lever_moves_the_value_when_reverted(tmp_path, monkeypatch):
         seen[frozenset(applied)] = v
         return v
     monkeypatch.setattr(SN, "_lever_value", spy)
-    _synth_run(tmp_path, investments_m=3000.0, nwc_long_run=0.08, revenue_mix={"Egypt": 0.5, "Europe": 0.5})
+    _synth_run(tmp_path, investments_m=3000.0, nwc_long_run=0.10, revenue_mix={"Egypt": 0.5, "Europe": 0.5})
     b = frozenset({"industry"}) if frozenset({"industry"}) in seen and seen.get(frozenset()) is not None and \
         seen[frozenset({"industry"})] <= seen[frozenset()] else frozenset()
     base = seen[b]
@@ -1543,3 +1545,40 @@ def test_a_share_count_from_the_market_file_with_no_anchor_is_held(tmp_path):
                                                            "valuation_date": "2026-03-31", "market_price": 16.0,
                                                            "market_file": str(mf)})
     assert res["gate"]["status"] != "ready"
+
+
+# round 29: a falling history verifies only as far as its own fall reaches; typed inputs keep a draft; a sweep
+
+def test_a_slight_fall_in_working_capital_does_not_verify_a_deep_cut(tmp_path):
+    fin = _synth(drift=0.003)
+    r = _synth_run(tmp_path, fin=fin, nwc_long_run=0.09, shares_outstanding_m=400.0, debt_m=1200.0)
+    assert r["gate"]["status"] != "ready"
+
+
+def test_working_capital_under_the_history_floor_is_set_aside(tmp_path):
+    r = _synth_run(tmp_path, nwc_long_run=0.0)
+    assert any(q["key"] == "nwc_long_run" and "was not used" in q["ask"] for q in r["questions"])
+
+
+def test_inputs_typed_in_place_of_the_research_keep_a_draft(tmp_path):
+    res = SN.build_dcf(_synth(), tmp_path / "dcf.xlsx", assumptions={"beta_unlevered": 0.35},
+                       market={"country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-03-31",
+                               "market_price": 16.0})
+    assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "inputs_given" for r in res["gate"]["review"])
+
+
+@pytest.mark.parametrize("drift", [0.0, 0.003])
+@pytest.mark.parametrize("kw", [
+    {"nwc_long_run": 0.09, "shares_outstanding_m": 400.0},
+    {"nwc_long_run": 0.10, "debt_m": 1100.0, "cash_m": 1000.0},
+    {"fixed_long_run": 0.25, "revenue_mix": {"Egypt": 0.5, "Europe": 0.5}, "shares_outstanding_m": 440.0},
+    {"industry_": "Engineering/Construction", "nwc_long_run": 0.11, "investments_m": 800.0},
+])
+def test_no_stack_of_generic_answers_reaches_ready_far_above_the_honest_value(tmp_path, drift, kw):
+    kw = dict(kw)
+    ind = kw.pop("industry_", "Furn/Home Furnishings")
+    honest = _synth_run(_sub(tmp_path, "h"), fin=_synth(drift=drift))
+    r = _synth_run(_sub(tmp_path, "s"), fin=_synth(drift=drift), industry=ind, **kw)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] <= 1.5 * honest["market"]["dcf_per_share"], (kw, r["market"]["dcf_per_share"])

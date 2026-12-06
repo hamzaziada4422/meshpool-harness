@@ -704,6 +704,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     price it says so and asks for one. The result carries res["market"], the same numbers in Python."""
     from engines.sheets import builder as B
     A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
+    A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step"))
     if not fin.years:
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
     market = dict(market or {})
@@ -916,6 +917,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             aset.checks["analyst"] = dict(seen, reverted=True, applied=[])
         if getattr(aset, "_yardsticks", None) is not None:
             RU.recheck(aset, aset._yardsticks)
+    npts = _nwc_points(fin)
+    if isinstance(answers.get("nwc_long_run"), (int, float)) and npts and answers["nwc_long_run"] < 0.6 * min(npts) - 1e-9:
+        questions.append({"key": "nwc_long_run", "ask": f"The answer given for nwc_long_run ({answers['nwc_long_run']:.0%})"
+                          f" was not used: it is under 0.6 times the lowest level in the statements ({min(npts):.0%})."
+                          " What is it?", "used": "today's level"})
+        answers.pop("nwc_long_run")
     if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
         aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
     from engines.valuation import derive as _DV
@@ -1795,6 +1802,23 @@ def _fixed_trend(fin) -> float | None:
     return pts[-1] - pts[0]
 
 
+def _nwc_points(fin) -> list:
+    out = []
+    for y in sorted(fin.years):
+        r, i, rc, py = (fin.value(k, y) for k in ("revenue", "inventory", "receivables", "payables"))
+        if r and i is not None and rc is not None and py is not None:
+            out.append((abs(i) + abs(rc) - abs(py)) / abs(r))
+    return out
+
+
+def _trend_reach(pts: list) -> float | None:
+    """How far a falling history supports going: the last level plus the fall the history shows once more, and never
+    under 0.6 times the lowest level. None unless the series fell every year over three years or more."""
+    if len(pts) < 3 or not all(b < a for a, b in zip(pts, pts[1:])):
+        return None
+    return max(0.6 * min(pts), pts[-1] + (pts[-1] - pts[0]))
+
+
 def _nwc_trend(fin) -> float | None:
     """The change in working capital / revenue over three years or more (negative: falling every year)."""
     ys = sorted(fin.years)
@@ -2213,11 +2237,16 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         facts["ebitda_margin_end"] = {"pricing_recovery": earned or None, "cost_programme": earned or None}
     if isinstance(ans_.get("fixed_long_run"), float):         # fixed assets already falling, over three years or more
         tr = _fixed_trend(fin)
-        ok_ = True if tr is not None and tr < 0 else None    # history can verify a plan, never rule it out
+        fpts = [abs(fin.value("ppe", y)) / abs(fin.value("revenue", y)) for y in sorted(fin.years)
+                if fin.value("ppe", y) and fin.value("revenue", y)]
+        reach_f = _trend_reach(fpts) if tr is not None and tr < 0 else None
+        # history verifies a plan only as far as its own fall reaches, and never rules one out
+        ok_ = True if reach_f is not None and ans_["fixed_long_run"] >= reach_f - 1e-9 else None
         facts["fixed_long_run"] = {"asset_light_shift": ok_, "outsourcing": ok_, "assets_sold_or_leased": ok_}
     nt = _nwc_trend(fin)                                      # working capital already falling, three years or more
     if isinstance(ans_.get("nwc_long_run"), float):
-        okn = True if nt is not None and nt < 0 else None
+        reach_n = _trend_reach(_nwc_points(fin)) if nt is not None and nt < 0 else None
+        okn = True if reach_n is not None and ans_["nwc_long_run"] >= reach_n - 1e-9 else None
         facts.setdefault("nwc_long_run", {}).update({"inventory_programme": okn, "terms_renegotiated": okn})
     rft_a = aset.get("terminal_risk_free")
     lr_ = getattr(rft_a, "_long", None)
@@ -2474,6 +2503,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "nwc_answered": "nwc_end" in A,
                                     "unverified": unverified,
                                     "shares_unanchored": bool(A.get("_shares_unanchored")),
+                                    "given_keys": A.get("_given_keys") or [],
                                     "levers_close_gap": A.get("_levers_close_gap"),
                                     "fixed_unread": A.get("_fixed0") is None,
                                     "accepted": sorted(accepted)})
