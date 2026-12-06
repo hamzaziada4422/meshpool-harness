@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -1248,18 +1249,34 @@ def solve(task: str, *, workdir: str, task_id: str, max_turns: int | None = None
                # checker CLI, which runs in another folder: absolute paths
                "MH_SHEETS_SOURCES": os.pathsep.join(os.path.abspath(str(f)) for f in files or []) if derive else "",
                "MH_SHEETS_ASKS": ",".join(sorted(asks_for(task))) if derive else "",
-               "MH_SHEETS_REQUEST": str(task).split("\n\nInput files")[0][:2000] if kind == "table" else ""}
+               "MH_SHEETS_REQUEST": str(task).split("\n\nInput files")[0][:2000] if kind == "table" else "",
+               # the LibreOffice counters of this job (office_runtime.job_stats), the checker runs included: an
+               # outer job's id (office_jobs) is kept, else this run gets its own
+               "MH_OFFICE_JOB": os.environ.get("MH_OFFICE_JOB") or f"sheets-{uuid.uuid4().hex[:12]}"}
     saved = {k: os.environ.get(k) for k in job_env}
     os.environ.update(job_env)
     try:
         return _solve(task, workdir, ws, client, model, task_id, ctx, n, derive, files, review, review_model,
                       review_rounds, kind)
     finally:
+        _write_qa(ws, job_env["MH_OFFICE_JOB"])
         for k, v in saved.items():
             if v is None:
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+
+def _write_qa(ws, job: str) -> None:
+    """The job's LibreOffice counters (launches, conversions, cache hits, time queued and converting) under "office"
+    in .run/qa.json, next to review.json: never delivered, read when a job opened LibreOffice more than it should."""
+    try:
+        from meshpool_harness import office_runtime
+        ws.run_dir.mkdir(parents=True, exist_ok=True)
+        office_runtime.write_qa(ws.run_dir / "qa.json", job=job)
+    except Exception as e:  # noqa: BLE001 - the counters never cost the workbook
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.engine.write_qa")
 
 
 def _solve(task, workdir, ws, client, model, task_id, ctx, n, derive, files, review, review_model,

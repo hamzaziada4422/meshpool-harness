@@ -88,3 +88,40 @@ def test_no_recalc_scratch_folder_is_left(mac_mode, tmp_path, monkeypatch):
     assert inspect.signature(Q.recalc).parameters["out_dir"].default is inspect.Parameter.empty   # the caller's
     OR.shutdown()                                  # the runtime's own runner profile (meshpool-lo-*) is its to remove
     assert list(scratch.iterdir()) == []
+
+
+def test_the_sheets_job_writes_its_office_counters_into_qa_json(mac_mode, tmp_path, monkeypatch):
+    """The job's own LibreOffice counters land in .run/qa.json (never delivered), under "office"; an outer job id
+    (office_jobs) is kept, and the environment is put back afterwards."""
+    import json
+    import os
+    from engines.sheets import engine as E
+    from engines.sheets import qa as Q
+    from meshpool_harness.core.client import MockClient, tool_call
+    monkeypatch.delenv("MH_OFFICE_JOB", raising=False)
+    monkeypatch.setenv("MH_DOSSIER", "0")
+    for w in ("w", "w2"):
+        (tmp_path / w).mkdir()
+        shutil.copy(BANKER, tmp_path / w / "model.xlsx")
+    book = tmp_path / "w" / "model.xlsx"
+    seen = []
+
+    def finish(*a, **k):
+        seen.append(os.environ.get("MH_OFFICE_JOB"))
+        Q.recalc_values(str(book))
+    monkeypatch.setattr(E, "finish_check", finish)
+    c = MockClient([tool_call("bash", {"command": "echo hi"}),
+                    tool_call("finish", {"answer": "done", "artifacts": ["model.xlsx"], "evidence": ["checked"]})])
+    E.solve("Build a model", workdir=str(tmp_path / "w"), task_id="t", max_turns=4, client=c, model="mock",
+            review=False)
+    qa = json.loads((tmp_path / "w" / ".run" / "qa.json").read_text())
+    assert seen and seen[0].startswith("sheets-") and "MH_OFFICE_JOB" not in os.environ
+    assert qa["office"]["conversions"] == 1 and qa["office"]["launches"] == 1
+    monkeypatch.setenv("MH_OFFICE_JOB", "outer-job")
+    seen.clear()
+    c = MockClient([tool_call("finish", {"answer": "done", "artifacts": ["model.xlsx"], "evidence": ["checked"]})])
+    E.solve("Build a model", workdir=str(tmp_path / "w2"), task_id="t", max_turns=4, client=c, model="mock",
+            review=False)
+    qa = json.loads((tmp_path / "w2" / ".run" / "qa.json").read_text())
+    assert seen == ["outer-job"] and os.environ["MH_OFFICE_JOB"] == "outer-job"
+    assert qa["office"]["conversions"] == 0 and qa["office"]["cache_hits"] == 1       # the same workbook: cached
