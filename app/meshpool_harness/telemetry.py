@@ -349,7 +349,7 @@ def sanitize(doc: dict) -> dict:
         elif k == "feature" and isinstance(v, str) and _FEATURE.match(v):
             out[k] = v
         elif k == "features" and isinstance(v, (list, tuple, set)):
-            out[k] = sorted({x for x in v if isinstance(x, str) and _FEATURE.match(x)})[:100]
+            out[k] = sorted({x for x in v if isinstance(x, str) and _FEATURE.match(x) and "__" not in x})[:100]
         elif k == "error_codes" and isinstance(v, dict):
             out[k] = {c: int(n) for c, n in list(v.items())[:50]
                       if isinstance(c, str) and _CODE.match(c) and isinstance(n, int) and not isinstance(n, bool)}
@@ -393,8 +393,19 @@ def _today() -> str:
     return time.strftime("%Y-%m-%d")
 
 
+def _builtin_tools() -> frozenset:
+    """meshpool's own tool names. Only these are counted, so a connector's (MCP) tool name never leaves the computer."""
+    try:
+        from meshpool_harness.agent import core as A
+        from meshpool_harness.core import tools as TL
+        return frozenset(TL.SCHEMAS) | frozenset(A.BUILTIN) | frozenset(A.WORK_TOOLS) | frozenset(A.PLAN_TOOLS) \
+            | frozenset(A.LEAN_WORK_TOOLS) | frozenset(A.READ_ONLY)
+    except Exception:  # noqa: BLE001 - no list, no names
+        return frozenset()
+
+
 def note_feature(name: str) -> None:
-    if isinstance(name, str) and _FEATURE.match(name):
+    if isinstance(name, str) and _FEATURE.match(name) and "__" not in name and name in _builtin_tools():
         with _HLOCK:
             if len(_HEALTH["features"]) < 200:
                 _HEALTH["features"].add(name)

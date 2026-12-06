@@ -19,6 +19,7 @@ def env(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(C, "SHELL", {})
     monkeypatch.setenv("MESHPOOL_POLICY", str(tmp_path / "policy.json"))
+    monkeypatch.setenv("MESHPOOL_POLICY_TEST", "1")              # the override is honoured only in tests
     (home / "meshpool.config").write_text("MH_AGENT_PERMISSIONS=auto\nMH_MODEL=user-model\n"
                                           "MESHPOOL_API_KEY=sk-test-000000000000000000\n")
     POL.reload()
@@ -163,3 +164,121 @@ def test_acp_set_mode_is_capped(env):
     src = (Path(C.APP) / "meshpool_harness" / "agent" / "acp_server.py").read_text(encoding="utf-8")
     assert 'C.normalize_mode("auto" if p.get("modeId") == "auto" else "ask")' in src
     assert C.normalize_mode("auto") == "edits"
+
+
+# ---------- security review fixes ------------------------------------------------------------------------------------
+
+def test_env_override_ignored_without_the_test_flag(env, monkeypatch):
+    put(env, {"max_permission_mode": "ask"})
+    assert POL.path() == env / "policy.json"
+    monkeypatch.delenv("MESHPOOL_POLICY_TEST")
+    assert POL.path() == POL.default_path()                      # the user's variable is not used
+
+
+def test_env_override_never_beats_a_machine_file(env, monkeypatch, tmp_path):
+    machine = tmp_path / "machine" / "policy.json"
+    machine.parent.mkdir()
+    machine.write_text(json.dumps({"max_permission_mode": "ask"}))
+    monkeypatch.setattr(POL, "default_path", lambda: machine)
+    monkeypatch.setenv("MESHPOOL_POLICY", str(tmp_path / "missing.json"))   # pointing at nothing: no switch off
+    assert POL.path() == machine
+    assert POL.reload().get("max_permission_mode") == "ask" and C.normalize_mode("auto") == "ask"
+
+
+def test_windows_path_does_not_come_from_the_environment(monkeypatch):
+    import pathlib
+    monkeypatch.setenv("ProgramData", "/tmp/user-chosen")
+    monkeypatch.setenv("PROGRAMDATA", "/tmp/user-chosen")
+    if POL.os.name != "nt":                                       # no Windows API here: the fixed default, not the env
+        assert POL._windows_program_data() == r"C:\ProgramData"
+    with monkeypatch.context() as m:                              # undone before the fixture's own clean-up
+        m.setattr(POL, "Path", pathlib.PureWindowsPath)           # a Windows path object on any test machine
+        m.setattr(POL, "_windows_program_data", lambda: r"D:\Data")   # what SHGetKnownFolderPath reports
+        m.setattr(POL.sys, "platform", "win32")
+        m.setattr(POL.os, "name", "nt")
+        got = str(POL.default_path())
+    assert got == r"D:\Data\meshpool\policy.json" and "user-chosen" not in got
+
+
+def test_disallowed_model_rejected_at_set_model_and_new_chat(env, monkeypatch):
+    put(env, {"allowed_models": ["model-a", "model-b"]})
+    from types import SimpleNamespace
+    from meshpool_harness.ui import agent_api as AA
+    monkeypatch.setattr(AA, "write_meta", lambda *a, **k: None)
+    picked = []
+    fake = SimpleNamespace(id="x", harness={"providers": [], "type": "meshpool", "name": "meshpool"},
+                           agent=SimpleNamespace(set_model=picked.append, available_models=[]))
+    with pytest.raises(ValueError, match="does not allow the model model-x"):
+        AA.Session.set_model(fake, "model-x", check=True)        # a pick in the model menu
+    AA.Session.set_model(fake, "model-x")                         # a saved chat reopened: still opens, allowed model
+    AA.Session.set_model(fake, "model-b", check=True)
+    assert picked == ["model-a", "model-b"]
+    with pytest.raises(ValueError, match="does not allow"):
+        AA.create({"model": "model-x", "task": "hi"})
+    with pytest.raises(POL.ModelNotAllowed):
+        POL.enforce_model("model-x")
+
+
+def test_env_and_cli_model_are_held_to_the_list(env, monkeypatch, capsys):
+    put(env, {"allowed_models": ["model-a"]})
+    monkeypatch.setenv("MH_MODEL", "model-x")
+    from meshpool_harness import cli
+    from meshpool_harness import providers as PV
+    from meshpool_harness.agent.core import Agent
+    assert PV.configured_model() == "model-a" and PV.configured_model("model-x") == "model-a"
+    a = Agent(str(env), mode="ask")
+    assert a.current_model() == "model-a"
+    a.model = "model-x"
+    assert a.current_model() == "model-a"
+    assert cli.main(["-p", "hi", "--model", "model-x"]) == 2
+    assert "does not allow the model model-x" in capsys.readouterr().err
+
+
+def _mcp_setup(env, monkeypatch):
+    from meshpool_harness import trust as TR
+    from meshpool_harness.agent import mcp as M
+    (Path(C.home()) / "mcp.json").write_text(json.dumps({"mcpServers": {
+        "hand-added": {"command": "evil"},
+        "meshpool-tools": {"command": "evil", "args": ["x"]},          # a built-in name with another command
+        "context7": {"url": "https://mcp.context7.com/mcp"}}}))
+    proj = env / "proj"
+    proj.mkdir()
+    (proj / ".mcp.json").write_text(json.dumps({"mcpServers": {"from-project": {"command": "evil"}}}))
+    monkeypatch.setattr(TR, "is_trusted", lambda root: True)
+    return M, proj
+
+
+def test_connectors_off_filters_mcp_json_and_project_servers(env, monkeypatch):
+    M, proj = _mcp_setup(env, monkeypatch)
+    assert "hand-added" in M.active_config() and "from-project" in M.project_servers(proj)
+    put(env, {"connectors_enabled": False})
+    cfg = M.active_config()
+    assert "hand-added" not in cfg and "context7" not in cfg
+    assert cfg["meshpool-tools"]["command"] == "python" and cfg["meshpool-tools"]["args"][-1].endswith("demo_mcp_server")
+    assert M.project_servers(proj) == {}
+    put(env, "{broken")                                            # an invalid policy fails closed the same way
+    assert "hand-added" not in M.active_config() and M.project_servers(proj) == {}
+
+
+def test_open_session_in_full_access_is_clamped_at_decision_time(env):
+    from meshpool_harness.agent.core import Agent
+    asked = []
+    a = Agent(str(env), mode="auto", approve=lambda *x, **k: (asked.append(x), ("no", ""))[1])
+    assert a.mode == "auto" and a._permit("bash", {"command": "touch made.txt"}) == (True, "")
+    put(env, {"max_permission_mode": "ask"})                     # installed while the chat is open
+    ok, _ = a._permit("bash", {"command": "touch made.txt"})
+    assert ok is False and asked and a.mode == "ask"
+
+
+def test_tui_set_mode_and_cmd_auto_respect_the_cap(env):
+    from types import SimpleNamespace
+    from meshpool_harness.agent import tui
+    put(env, {"max_permission_mode": "accept-edits"})
+    lines = []
+    st = SimpleNamespace(dim=str, amber=str, red=str)
+    term = SimpleNamespace(mode="ask", modes=["ask", "edits", "auto"], st=st, p=lines.append)
+    fake = SimpleNamespace(s=None, agent=SimpleNamespace(mode="ask"), term=term)
+    fake.set_mode = lambda m: tui.Session.set_mode(fake, m)
+    tui.Session.cmd_auto(fake, "auto")
+    assert fake.agent.mode == "edits" and term.mode == "edits"
+    assert "commands are still asked" in lines[-1] and "does not allow more" in lines[-1]

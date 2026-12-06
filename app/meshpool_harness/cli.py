@@ -559,6 +559,11 @@ def _main(argv=None):
                 print(f"meshpool: --settings: {e}", file=sys.stderr)
                 return 2
         if a.model:
+            from meshpool_harness import policy as POL
+            if not POL.model_allowed(a.model):
+                print(f"meshpool: your organization does not allow the model {a.model}. "
+                      f"Allowed: {', '.join(POL.get('allowed_models') or [])}.", file=sys.stderr)
+                return 2
             os.environ["MH_MODEL"] = a.model
         if a.strict_mcp_config:
             os.environ["MH_STRICT_MCP"] = "1"

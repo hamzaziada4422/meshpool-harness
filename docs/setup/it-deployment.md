@@ -13,12 +13,21 @@ sure every part uses the new values.
 | System  | Location                                             |
 |---------|------------------------------------------------------|
 | macOS   | `/Library/Application Support/meshpool/policy.json`  |
-| Windows | `%ProgramData%\meshpool\policy.json` (usually `C:\ProgramData\meshpool\policy.json`) |
+| Windows | `C:\ProgramData\meshpool\policy.json` (the ProgramData folder Windows reports, not the `%ProgramData%` variable) |
 | Linux   | `/etc/meshpool/policy.json`                          |
 
-The environment variable `MESHPOOL_POLICY` points meshpool at another file. Use it for testing or for a pilot group.
+These locations are fixed. A user cannot move them with an environment variable.
+
+The environment variable `MESHPOOL_POLICY` is for meshpool's own tests only. It is used only when
+`MESHPOOL_POLICY_TEST=1` is also set and no file exists at the location above. It never replaces or turns off a
+policy file you installed. For a pilot group, install the file on the pilot computers only.
 
 Put the file where only administrators can write it. Users need to be able to read it.
+
+- Windows: on the `C:\ProgramData\meshpool` folder, give Administrators and SYSTEM full control and Users read only.
+  Turn off inherited permissions so users cannot add or change files there.
+- macOS and Linux: the file and its folder should be owned by root, with mode `644` for the file and `755` for the
+  folder (`sudo chown -R root /etc/meshpool` and `sudo chmod 644 /etc/meshpool/policy.json`, or the macOS path).
 
 ### Keys
 
@@ -27,9 +36,9 @@ Every key is optional. Leave a key out to keep the normal behavior for it.
 | Key | Type | Example | What it does |
 |-----|------|---------|--------------|
 | `base_url` | string (http or https address) | `"https://llm.example.com/v1"` | The model endpoint. Users cannot change it. |
-| `allowed_models` | list of strings | `["deepseek-v4.1-flash", "qwen3-coder"]` | Only these models show in the model list. If a user's default model is not in the list, the first one is used. |
+| `allowed_models` | list of strings | `["deepseek-v4.1-flash", "qwen3-coder"]` | Only these models show in the model list and only these can be used, also from the command line. A new chat or a model pick outside the list is refused. If a user's default model or a saved chat's model is not in the list, the first one is used. |
 | `max_permission_mode` | `"ask"`, `"accept-edits"` or `"full"` | `"accept-edits"` | The most an agent may do without asking. A higher choice is lowered to this one, also for chats that were saved with it. `"ask"` locks the setting. |
-| `connectors_enabled` | true or false | `false` | `false`: no connectors (GitHub, Jira, Notion and so on) run, and users cannot add or turn on MCP servers. The tools that come with meshpool keep working. |
+| `connectors_enabled` | true or false | `false` | `false`: no connectors (GitHub, Jira, Notion and so on) run, including servers a user typed into mcp.json and a project's `.mcp.json`, and users cannot add or turn on MCP servers. The tools that come with meshpool keep working. |
 | `web_access` | true or false | `false` | `false`: meshpool never searches the web, opens web pages or uses online apps. The model endpoint still works. |
 | `profile` | string (letters, digits, `.`, `_`, `-`) | `"default"` | The model or harness profile meshpool uses, the same as the `MH_PROFILE` setting. Users cannot change it. |
 | `update_channel` | `"stable"`, `"beta"` or `"off"` | `"off"` | `stable`: normal automatic updates. `beta`: pre-releases are offered too, and install only when the user clicks. `off`: no automatic update checks or downloads. Use `off` when you ship updates yourself. |
