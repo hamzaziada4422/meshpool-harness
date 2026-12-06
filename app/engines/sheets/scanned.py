@@ -709,6 +709,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is None:
+        # a share count in the arguments is the user's too: the same checks and the same lever as an answer
+        answers["shares_outstanding_m"] = market.pop("shares_outstanding_m")
     home, given_cur = _country_of_currency(fin.currency), _currency_of_country(market.get("country"))
     if not market.get("country") and home:        # one country for the spread, the premium and the tax, never half
         market["country"] = home
@@ -743,6 +746,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         lo_y, why_y = _yield_floor(market.get("country"), fin.currency)
         if lo_y and answers["local_yield"] < lo_y:
             bad_answers.append({"key": "local_yield", "given": answers.pop("local_yield"), "why": why_y})
+    if answers.get("valuation_date") and not market.get("valuation_date"):
+        market["valuation_date"] = answers["valuation_date"]      # the same checks as the argument
     vd_raw = market.get("valuation_date")
     if vd_raw:
         vd_ok = _AN._date(vd_raw)
@@ -1143,6 +1148,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         read = sum(abs(fin.value(k, last) or 0) for k in ("short_debt", "long_debt")) * fin.scale / 1e6 if td else None
         if read is not None and abs(A["_debt_m"] - read) > 0.05 * max(read, 1.0):
             A.setdefault("_overrides", []).append(("debt_m", read, A["_debt_m"]))
+        elif read is None:
+            est_d, _how_d = _debt_workaround(fin, R)
+            if est_d and A["_debt_m"] < 0.95 * est_d:
+                # less debt than the finance costs imply: measured against that estimate like any other lever
+                A.setdefault("_overrides", []).append(("debt_m", est_d, A["_debt_m"]))
         book.add("Debt (millions)", A["_debt_m"], "usd", "total_debt", _ans_label("debt_m", answers),
                  "Total borrowing the user gave (bank loans, bonds and overdrafts, not leases)"
                  + (f"; the statements read {read:,.0f} m" if read is not None else "") + ".")
@@ -1688,7 +1698,7 @@ def _lever_value(p, A, ans, applied: set):
         q.rf += d_                               # the long-run rate plus default risk, as without the low yield
         if q.rft is not None:
             q.rft += d_
-    if "shares_outstanding_m" not in applied and A.get("_shares_read") and ans.get("shares_outstanding_m"):
+    if "shares_outstanding_m" not in applied and A.get("_shares_read") and A.get("_shares_used_lever"):
         q.shares = A["_shares_read"]            # the shares the statements give
     try:
         return MC.price_of(q) if q.shares else None
@@ -2285,8 +2295,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     sr_ = _shares_from_capital(fin)
     from engines.valuation import answers as _ANs
     A["_shares_read"] = sr_[0] if sr_ else (_ANs.implied_shares_m(fin) if fin is not None else None)
-    if ans_.get("shares_outstanding_m") and A.get("_shares_read") and \
-            abs(ans_["shares_outstanding_m"] / A["_shares_read"] - 1) > 0.01:
+    if p.shares and A.get("_shares_read") and abs(p.shares / A["_shares_read"] - 1) > 0.01:
+        A["_shares_used_lever"] = True          # any count not from the statements (an answer, an argument, a file)
         lev.append("shares_outstanding_m")
     base_set: set = set()
     if base_ps and "industry" in lev:           # an industry that lowers the value is part of the base, not a lever

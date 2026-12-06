@@ -1439,3 +1439,35 @@ def test_every_lever_moves_the_value_when_reverted(tmp_path, monkeypatch):
     base = seen[b]
     singles = {next(iter(k - b)): v for k, v in seen.items() if len(k - b) == 1 and b <= k and "industry" not in k - b}
     assert len(singles) >= 3 and all(v is not None and abs(v - base) > 1e-6 for v in singles.values()), (base, singles)
+
+
+# round 26: a share count in the arguments is checked like an answer; a debt answer without a debt line is measured
+
+def test_a_share_count_in_the_arguments_is_checked_like_an_answer(tmp_path):
+    a = {"local_yield": 0.21, "revenue_mix": {"Egypt": 1.0}, "other_income_operating": False,
+         "dividends_since_m": 0.0, "accept": ["ronic"], "reason_methods": "a higher cost of capital than the sector's",
+         "reason_market": "the market prices growth in exports that the statements do not yet show",
+         "confirm": {"tax_ramp": True}}
+    res = SN.build_dcf(_synth(), tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Furn/Home Furnishings",
+                                                                "valuation_date": "2026-03-31", "market_price": 16.0,
+                                                                "shares_outstanding_m": 300.0, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_a_debt_answer_without_a_debt_line_is_measured(tmp_path):
+    fin = _synth()
+    fin.cells.pop("long_debt")
+    fin.cells.pop("short_debt")
+    n = [0]
+
+    def build(ans):
+        n[0] += 1
+        return SN.build_dcf(fin, _sub(tmp_path, f"b{n[0]}") / "dcf.xlsx", market={
+            "country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-03-31",
+            "market_price": 16.0, "answers": copy.deepcopy(ans)}, company="Synth Co")
+    a = {"local_yield": 0.21, "shares_outstanding_m": 500.0, "revenue_mix": {"Egypt": 0.5, "Europe": 0.5},
+         "other_income_operating": False, "dividends_since_m": 0.0, "accept": ["ronic"], "debt_m": 0.0,
+         "nwc_long_run": 0.08, "reason_methods": "a higher cost of capital than the sector's",
+         "reason_market": "the market prices growth in exports that the statements do not yet show",
+         "confirm": {"tax_ramp": True}}
+    assert _autoconfirm(build, a)["gate"]["status"] != "ready"
