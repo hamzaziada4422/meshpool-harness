@@ -749,7 +749,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         import datetime as _dtv
         if vd_ok is not None and vd_ok > _dtv.date.today():
             bad_answers.append({"key": "valuation_date", "given": vd_raw, "why": "a date after today values a target "
-                                "price, not today's value"})
+                                "price, not today's value, so today's date was used"})
             market.pop("valuation_date", None)
         elif vd_ok is None or vd_ok < _fye:
             bad_answers.append({"key": "valuation_date", "given": vd_raw, "why": "not a date on or after the last year "
@@ -1168,7 +1168,19 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         elif expr:
             link(label, expr, "usd", name, "Historicals", why)
         elif answers.get(key) is not None:
+            room = _asset_room(fin) if key in ("cash_m", "investments_m") else None
+            if room is not None and float(answers[key]) > room + 1.0:
+                # an asset line the statements lack cannot exceed what the balance sheet leaves room for
+                questions.append({"key": key, "ask": f"The answer given for {key} ({float(answers[key]):,.0f} m) was "
+                                  f"not used: the balance sheet leaves room for at most {room:,.0f} m once the lines "
+                                  "read are counted. What is it?", "used": "0"})
+                A["_" + key] = 0.0
+                A.setdefault("_zeroed", []).append(label.split(" (")[0])
+                book.add(label, 0, "usd", name, "answer set aside: zero until answered", why)
+                return
             A["_" + key] = float(answers[key])
+            if key in ("cash_m", "investments_m") and A["_" + key] > 0:
+                A.setdefault("_bridge_answered", []).append((key, A["_" + key]))   # measured with the levers
             book.add(label, A["_" + key], "usd", name, _ans_label(key, answers), why)
         else:
             A["_" + key] = 0.0
@@ -1658,7 +1670,13 @@ def _lever_value(p, A, ans, applied: set):
         elif k_ == "cash_m":
             q.cash += read_ - v_
         elif k_ == "investments_m":
+            q.cash += read_ - v_                # the value counts investments with cash (and in the minorities' share)
             q.inv += read_ - v_
+    for k_, v_ in A.get("_bridge_answered") or []:     # a line the statements lack, answered: as without the answer
+        if f"answer_{k_}" not in applied:
+            q.cash -= v_
+            if k_ == "investments_m":
+                q.inv -= v_
     if "industry" not in applied and A.get("_beta_market") is not None:
         q.bu = A["_beta_market"]                 # the market's beta and debt weight, as without the industry
         if A.get("_dw_market") is not None and 0 <= A["_dw_market"] < 1:
@@ -1787,6 +1805,17 @@ def _currency_of_country(country) -> str | None:
         return (_VF.imf()["rows"].get(_VF.country_name(country).lower()) or {}).get("currency")
     except Exception:  # noqa: BLE001
         return None
+
+
+def _asset_room(fin) -> float | None:
+    """Millions of total assets not taken by the asset lines read: the most an unread cash or investments line can be."""
+    last = fin.years[-1]
+    ta = fin.value("total_assets", last)
+    if not ta:
+        return None
+    used = sum(abs(fin.value(k, last) or 0) for k in ("ppe", "receivables", "inventory", "cash", "fin_investments",
+                                                       "associates", "rou_asset"))
+    return max(0.0, (abs(ta) - used) * fin.scale / 1e6)
 
 
 def _fixed_intensity(fin) -> float | None:
@@ -2250,6 +2279,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         lev.append("industry")
     if A.get("_yield_low"):
         lev.append("local_yield")
+    lev += [f"answer_{k_}" for k_, v_ in A.get("_bridge_answered") or []]
     lev += [f"override_{k_}" for k_, read_, v_ in A.get("_overrides") or []
             if k_ in ("debt_m", "leases_m", "cash_m", "investments_m")]
     sr_ = _shares_from_capital(fin)

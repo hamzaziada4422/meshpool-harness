@@ -1408,3 +1408,34 @@ def test_a_missing_industry_is_asked_and_keeps_a_draft(tmp_path):
     r = _synth_run(tmp_path, industry=None, shares_outstanding_m=430.0, nwc_long_run=0.11, cash_m=1100.0)
     assert r["gate"]["status"] != "ready"
     assert "industry" in {q["key"] for q in r["questions"]}
+
+
+# round 25: every bridge answer is measured where the value counts it, and a missing asset line has a ceiling
+
+def test_an_investments_override_is_measured_with_the_levers(tmp_path):
+    assert _synth_run(tmp_path, investments_m=3000.0)["gate"]["status"] != "ready"
+
+
+def test_a_missing_asset_line_answer_is_capped_by_the_balance_sheet(tmp_path):
+    fin = _synth()
+    fin.cells.pop("cash")
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Furn/Home Furnishings",
+                                                           "valuation_date": "2026-03-31", "answers": {"cash_m": 30000}})
+    assert any(q["key"] == "cash_m" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def test_every_lever_moves_the_value_when_reverted(tmp_path, monkeypatch):
+    seen = {}
+    orig = SN._lever_value
+
+    def spy(p, A, ans, applied):
+        v = orig(p, A, ans, applied)
+        seen[frozenset(applied)] = v
+        return v
+    monkeypatch.setattr(SN, "_lever_value", spy)
+    _synth_run(tmp_path, investments_m=3000.0, nwc_long_run=0.08, revenue_mix={"Egypt": 0.5, "Europe": 0.5})
+    b = frozenset({"industry"}) if frozenset({"industry"}) in seen and seen.get(frozenset()) is not None and \
+        seen[frozenset({"industry"})] <= seen[frozenset()] else frozenset()
+    base = seen[b]
+    singles = {next(iter(k - b)): v for k, v in seen.items() if len(k - b) == 1 and b <= k and "industry" not in k - b}
+    assert len(singles) >= 3 and all(v is not None and abs(v - base) > 1e-6 for v in singles.values()), (base, singles)
