@@ -80,11 +80,11 @@ function openSettings(sec = "profile") {
   const sc = document.createElement("div"); sc.className = "scrim";
   const item = ([k, lb, ic, subs]) => `<button data-g="${k}" data-first="${subs[0]}" data-l="${esc((lb + " " + subs.map(setName).join(" ") + " " + (SET_WORDS[k] || "")).toLowerCase())}" aria-selected="${k === g0[0]}">${ICON[ic] || ""}<span>${lb}</span></button>`;
   sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Settings"><header class="mhead2"><h2 id="mtitle">Settings</h2><button class="iconbtn mx" aria-label="Close settings">${ICON.x}</button></header>
-    <nav class="mnav" aria-label="Settings sections"><label class="msearch">${ICON.search}<input id="mnavq" placeholder="Search" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>
+    <nav class="mnav" aria-label="${T('settings.settings_sections')}"><label class="msearch">${ICON.search}<input id="mnavq" placeholder="${T('composer.search')}" aria-label="${T('settings.search_settings')}" autocomplete="off" spellcheck="false"></label>
       ${SET_NAV.map(grp => `<div class="mgrp">${grp.map(item).join("")}</div>`).join("")}
-      <details class="mgrp madv" id="madv" ${SET_ADV.some(a => a[0] === g0[0]) ? "open" : ""}><summary>Advanced<span class="mch">${ICON.chev}</span></summary>${SET_ADV.map(item).join("")}
-        <button class="mext" id="apiKeys">API keys<span>${ICON.ext}</span></button></details>
-      <span class="sp"></span>${MP.desktop && !S.settings?.native ? `<button id="quitApp">${ICON.logout}<span>Quit meshpool</span></button>` : ""}</nav>
+      <details class="mgrp madv" id="madv" ${SET_ADV.some(a => a[0] === g0[0]) ? "open" : ""}><summary>${T('composer.advanced')}<span class="mch">${ICON.chev}</span></summary>${SET_ADV.map(item).join("")}
+        <button class="mext" id="apiKeys">${T('settings.api_keys')}<span>${ICON.ext}</span></button></details>
+      <span class="sp"></span>${MP.desktop && !S.settings?.native ? `<button id="quitApp">${ICON.logout}<span>${T('settings.quit_meshpool')}</span></button>` : ""}</nav>
     <div class="mmain"><div class="subtabs" id="subtabs" role="tablist" aria-label="Pages"></div><div class="mbody" id="mbody"></div></div></div>`;
   document.body.appendChild(sc);
   sc.addEventListener("mousedown", e => { if (e.target === sc) closeSettings(); });
@@ -100,9 +100,9 @@ function openSettings(sec = "profile") {
     });
     $$(".mgrp", sc).forEach(g => g.hidden = !$("[data-g]:not([hidden])", g));
     const adv = $("#madv", sc); if (adv && q && !adv.hidden) adv.open = true; };           // a search that finds an Advanced page shows it
-  $("#mnavq", sc).addEventListener("input", e => { const nav = $(".mnav", sc); let n = $("#mnavNone", nav); const none = !!e.target.value.trim() && !$(".mnav [data-g]:not([hidden])", sc); if (none && !n) { n = document.createElement("p"); n.id = "mnavNone"; n.className = "muted"; n.style.padding = "8px 12px"; n.textContent = "No settings match."; $(".mgrp", nav).before(n); } else if (!none) n?.remove(); });
+  $("#mnavq", sc).addEventListener("input", e => { const nav = $(".mnav", sc); let n = $("#mnavNone", nav); const none = !!e.target.value.trim() && !$(".mnav [data-g]:not([hidden])", sc); if (none && !n) { n = document.createElement("p"); n.id = "mnavNone"; n.className = "muted"; n.style.padding = "8px 12px"; n.textContent = T('settings.no_settings_match'); $(".mgrp", nav).before(n); } else if (!none) n?.remove(); });
   $("#mnavq", sc).onkeydown = e => { if (e.key === "Enter") { const first = $(".mnav [data-g]:not([hidden])", sc); if (first) first.click(); } };
-  $("#quitApp")?.addEventListener("click", () => post("/api/quit").then(() => document.body.innerHTML = `<div class="onb"><div class="onb-card"><h1>meshpool has stopped</h1><p>You can close this window.</p></div></div>`));
+  $("#quitApp")?.addEventListener("click", () => post("/api/quit").then(() => document.body.innerHTML = `<div class="onb"><div class="onb-card"><h1>meshpool has stopped</h1><p>${T('settings.you_can_close_this_window')}</p></div></div>`));
   renderSection(sec);
   $("#mnavq", sc).focus();
 }
@@ -181,7 +181,7 @@ function claudeRow(l) {
 // Base URL and key -> Test connection -> the endpoint's models -> pick the default -> Save. Logins already on this
 // computer come first. The key is never shown: a saved one reads "•••• 1234" with a Change link.
 async function providerPage(b, close) {
-  b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p><div class="pnote">Loading…</div>`;
+  b.innerHTML = `${close}<h3>${T('settings.models_and_providers')}</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p><div class="pnote">${T('onb.loading')}</div>`;
   let cur, lg;
   try { [cur, lg] = await Promise.all([api("/api/provider"), api("/api/provider/logins").catch(() => ({logins: []})), loadSettings()]); }
   catch (e) { b.innerHTML = `${close}<h3>Models and providers</h3><div class="res bad">${esc(e.message)}</div>`; return; }
@@ -197,9 +197,9 @@ async function providerPage(b, close) {
   const found = [];
   for (const l of logins) {
     if (l.kind === "chatgpt") {
-      if (!l.found) found.push(row("ChatGPT", "Use your ChatGPT plan with meshpool's agents.", "Sign in with ChatGPT", "lgChatgptIn"));
+      if (!l.found) found.push(row("ChatGPT", T('settings.use_your_chatgpt_plan_with'), T('settings.sign_in_with_chatgpt'), "lgChatgptIn"));
       else if (l.usable === false) found.push(row("ChatGPT", esc(l.note || "Signed in, but this sign-in can't be used here."), "", ""));
-      else found.push(row("ChatGPT", `Signed in with the Codex CLI${l.account ? " as " + esc(l.account) : ""}${l.plan ? " · " + esc(l.plan) : ""}`, l.active ? "Using" : "Use", "lgChatgpt", l.active ? "In use" : ""));
+      else found.push(row("ChatGPT", `Signed in with the Codex CLI${l.account ? " as " + esc(l.account) : ""}${l.plan ? " · " + esc(l.plan) : ""}`, l.active ? "Using" : "Use", "lgChatgpt", l.active ? T('settings.in_use') : ""));
     } else if (l.kind === "claude_code" && l.found) found.push(claudeRow(l));
     else if (l.kind === "env_key" && l.found) found.push(row(`${esc(l.env)} found in your environment`, `${esc(l.key_hint || "")}${l.base_url ? " · " + esc(PV_host(l.base_url)) : ""}`, "Use", "lgEnv-" + l.env));
   }
@@ -209,9 +209,9 @@ async function providerPage(b, close) {
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
   b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
     <h4 class="sr-h first">meshpool API key</h4>
-    <div class="field"><span>Your key</span><span class="keyrow" id="mpKeyRow">${isMesh && cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="Saved key"><button class="btn" id="mpChange" type="button">Change</button>` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your meshpool key"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
-    <div class="pvact"><button class="btn primary" id="mpSave"${isMesh && cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${isMesh && cur.key_set ? "Your key is saved." : ""}</span></div>
-    <p class="pnote">No key yet? <a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">Sign up at meshpool.ai</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">Add credit</a></p>
+    <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${isMesh && cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}"><button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
+    <div class="pvact"><button class="btn primary" id="mpSave"${isMesh && cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${isMesh && cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>
+    <p class="pnote">${T('onb.no_key_yet')}<a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>
     ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
     ${found.length ? `<h4 class="sr-h">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
     <h4 class="sr-h">Connection</h4>
@@ -512,52 +512,52 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       await Promise.all([loadSettings(), S.models ? 0 : loadModels()]);
       const p = await api("/api/profile");
       const ms = S.models?.models || [];
-      b.innerHTML = `${close}<h3>Profile</h3><p class="lead">So meshpool knows who it is talking to. This stays on this computer and goes into new chats.</p>
-        <label class="field"><span>Your name</span><input id="pfName" value="${esc(p.name)}" maxlength="80" autocomplete="off" placeholder="For example: Sam Rivera"></label>
-        <label class="field"><span>What to call you</span><input id="pfAddr" value="${esc(p.address)}" maxlength="80" autocomplete="off" placeholder="For example: Sam"><small>Leave empty to use your name.</small></label>
-        <label class="field"><span>Reply language</span><input id="pfLang" list="pfLangs" value="${esc(p.language)}" maxlength="40" autocomplete="off" placeholder="Match what I write"><datalist id="pfLangs">${LANGS.map(l => `<option value="${l}">`).join("")}</datalist><small>meshpool answers in this language unless you write in another one.</small></label>
-        <label class="field"><span>Default model for new chats</span><select id="pfModel">${ms.map(m => `<option value="${esc(m.id)}" ${m.id === S.models.default ? "selected" : ""}>${esc(modelLabel(m.id, ms))}</option>`).join("") || `<option value="">Add a key to see models</option>`}</select></label>
+      b.innerHTML = `${close}<h3>${T('settings.profile')}</h3><p class="lead">So meshpool knows who it is talking to. This stays on this computer and goes into new chats.</p>
+        <label class="field"><span>${T('settings.your_name')}</span><input id="pfName" value="${esc(p.name)}" maxlength="80" autocomplete="off" placeholder="${T('settings.for_example_sam_rivera')}"></label>
+        <label class="field"><span>${T('settings.what_to_call_you')}</span><input id="pfAddr" value="${esc(p.address)}" maxlength="80" autocomplete="off" placeholder="${T('settings.for_example_sam')}"><small>${T('settings.leave_empty_to_use_your')}</small></label>
+        <label class="field"><span>${T('settings.reply_language')}</span><input id="pfLang" list="pfLangs" value="${esc(p.language)}" maxlength="40" autocomplete="off" placeholder="${T('settings.match_what_i_write')}"><datalist id="pfLangs">${LANGS.map(l => `<option value="${l}">`).join("")}</datalist><small>meshpool answers in this language unless you write in another one.</small></label>
+        <label class="field"><span>${T('settings.default_model_for_new_chats')}</span><select id="pfModel">${ms.map(m => `<option value="${esc(m.id)}" ${m.id === S.models.default ? "selected" : ""}>${esc(modelLabel(m.id, ms))}</option>`).join("") || `<option value="">${T('settings.add_a_key_to_see')}</option>`}</select></label>
         <div style="display:flex;gap:8px"><button class="btn primary" id="pfSave">Save</button></div><div class="res" id="pfRes"></div>`;
       $("#pfSave").onclick = async () => {
         try {
           await post("/api/profile", {name: $("#pfName").value, address: $("#pfAddr").value, language: $("#pfLang").value});
           if ($("#pfModel").value && $("#pfModel").value !== S.models?.default) { S.models = await post("/api/models/default", {id: $("#pfModel").value}); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); }
-          res("pfRes", "ok", "Saved. New chats use it.");
+          res("pfRes", "ok", T('settings.saved_new_chats_use_it'));
         } catch (e) { res("pfRes", "bad", e.message); }
       };
     } else if (sec === "notify") {
       const n = nset();
-      b.innerHTML = `${close}<h3>Notifications</h3><p class="lead">Hear from meshpool when you have switched to another window. Nothing shows while you are looking at meshpool.</p>
-        <ul class="rows2">${toggleRow("done", "When a chat finishes", "A notification when a long task is done.", n.done)}${toggleRow("wait", "When meshpool needs you", "A notification when it asks a question or waits for your OK.", n.wait)}${toggleRow("suggest", "A suggestion", "At most one a day, never in quiet hours.", n.suggest)}${toggleRow("sound", "Play a sound", "A short tone with each notification.", n.sound)}</ul>
-        <h3 style="font-size:16px;margin:20px 0 4px">Quiet hours</h3><p class="lead">No suggestions during these hours.</p><div id="qhBox"></div>
-        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="nTest">Send a test notification</button></div><div class="res" id="nRes"></div>`;
+      b.innerHTML = `${close}<h3>${T('settings.notifications')}</h3><p class="lead">Hear from meshpool when you have switched to another window. Nothing shows while you are looking at meshpool.</p>
+        <ul class="rows2">${toggleRow("done", T('settings.when_a_chat_finishes'), T('settings.a_notification_when_a_long'), n.done)}${toggleRow("wait", T('settings.when_meshpool_needs_you'), "A notification when it asks a question or waits for your OK.", n.wait)}${toggleRow("suggest", T('settings.a_suggestion'), T('settings.at_most_one_a_day'), n.suggest)}${toggleRow("sound", T('settings.play_a_sound'), T('settings.a_short_tone_with_each'), n.sound)}</ul>
+        <h3 style="font-size:16px;margin:20px 0 4px">${T('settings.quiet_hours')}</h3><p class="lead">${T('settings.no_suggestions_during_these_hours')}</p><div id="qhBox"></div>
+        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="nTest">${T('settings.send_a_test_notification')}</button></div><div class="res" id="nRes"></div>`;
       window.renderQuietHours?.($("#qhBox", b));
       $$("[data-t]", b).forEach(x => x.onchange = () => { const v = nset(); v[x.dataset.t] = x.checked; store("notify", v); });
-      $("#nTest").onclick = () => { post("/api/notify", {title: "meshpool", body: "This is a test notification."}).then(() => res("nRes", "ok", "Sent. If nothing appeared, allow notifications for meshpool in your system settings.")).catch(e => res("nRes", "bad", e.message)); if (nset().sound) { const keep = document.hidden; try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 660; o.start(); o.stop(a.currentTime + .25); } catch (e) { /* no audio */ } } };
+      $("#nTest").onclick = () => { post("/api/notify", {title: "meshpool", body: T('settings.this_is_a_test_notification')}).then(() => res("nRes", "ok", "Sent. If nothing appeared, allow notifications for meshpool in your system settings.")).catch(e => res("nRes", "bad", e.message)); if (nset().sound) { const keep = document.hidden; try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 660; o.start(); o.stop(a.currentTime + .25); } catch (e) { /* no audio */ } } };
     } else if (sec === "suggest") {
       await window.renderSuggestSettings?.(b, close);
     } else if (sec === "caps") {
       const [feat, st] = await Promise.all([api("/api/capabilities"), loadSettings()]);
       const mode = normMode(get0("MH_AGENT_PERMISSIONS"));
       const bu = (feat.features.find(f => f.id === "browser") || {}).browser_use;
-      const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">Manage memory</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : f.note ? `<small class="why">${esc(f.note)}</small>` : "", !f.available);
-      b.innerHTML = `${close}<h3>Capabilities</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
+      const row = f => toggleRow(f.id, f.name, f.desc, f.on && f.available, f.id === "memory" ? `<button class="linkbtn" data-go="personal" style="padding:0;text-align:left">${T('settings.manage_memory')}</button>` : f.reason ? `<small class="why" style="color:var(--del)">Not available here: ${esc(f.reason)}</small>` : f.note ? `<small class="why">${esc(f.note)}</small>` : "", !f.available);
+      b.innerHTML = `${close}<h3>${T('settings.capabilities')}</h3><p class="lead">What meshpool can do for you. Changes apply to new chats; chats already open keep what they started with.</p>
         <ul class="rows2" id="capL">${feat.features.filter(f => !f.advanced).map(row).join("")}</ul>
-        <h3 style="font-size:16px;margin:20px 0 4px">Always available</h3><p class="lead">Making Word documents, slides, spreadsheets and PDFs, reading your files, and running scripts are part of meshpool. meshpool asks first, unless you change that here.</p>
-        <label class="field"><span>Editing files and running commands</span><select id="capMode">${Object.entries(MODES).map(([k, [lb, d]]) => `<option value="${k}" ${k === mode ? "selected" : ""}>${lb}: ${d.toLowerCase()}</option>`).join("")}</select><small>The starting point for new chats. You can change it for one chat from the settings button next to the message box.</small></label>
-        <label class="field"><span>Harness for new chats</span><select id="capHarness"><option value="meshpool-auto">Auto (recommended)</option>${harnessChoices().map(h => `<option value="${esc(h.id)}" ${h.id === store("harness_default") ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select><small>Auto picks the agent that suits each request. Choose one here to use it for every new chat; you can still change it for one chat from the model menu.</small></label>
-        ${bu ? `<label class="field"><span>Browser for browser use</span><select id="capBrowser">${bu.modes.map(m => `<option value="${m.id}" ${m.id === bu.mode ? "selected" : ""} ${m.available ? "" : "disabled"}>${esc(m.name)}${m.available ? "" : " (not found)"}</option>`).join("")}</select><small id="capBrowserD"></small></label>
-        <label class="field" id="capCdpW"><span>Debugging address</span><input id="capCdp" value="${esc(bu.cdp_url)}" placeholder="${esc(bu.default_cdp_url)}"><small>The address your browser listens on, from --remote-debugging-port.</small></label>
-        <label class="field" id="capShowW"><span>Show the browser in its own window</span><select id="capShow"><option value="0" ${bu.show_window ? "" : "selected"}>Off: use the Browser panel in meshpool</option><option value="1" ${bu.show_window ? "selected" : ""}>On: also open a window</option></select><small>Off is best. You see the page inside meshpool and can click and type in it. Applies to new chats.</small></label>` : ""}
+        <h3 style="font-size:16px;margin:20px 0 4px">${T('settings.always_available')}</h3><p class="lead">Making Word documents, slides, spreadsheets and PDFs, reading your files, and running scripts are part of meshpool. meshpool asks first, unless you change that here.</p>
+        <label class="field"><span>${T('settings.editing_files_and_running_commands')}</span><select id="capMode">${Object.entries(MODES).map(([k, [lb, d]]) => `<option value="${k}" ${k === mode ? "selected" : ""}>${lb}: ${d.toLowerCase()}</option>`).join("")}</select><small>The starting point for new chats. You can change it for one chat from the settings button next to the message box.</small></label>
+        <label class="field"><span>${T('settings.harness_for_new_chats')}</span><select id="capHarness"><option value="meshpool-auto">Auto (recommended)</option>${harnessChoices().map(h => `<option value="${esc(h.id)}" ${h.id === store("harness_default") ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select><small>Auto picks the agent that suits each request. Choose one here to use it for every new chat; you can still change it for one chat from the model menu.</small></label>
+        ${bu ? `<label class="field"><span>${T('settings.browser_for_browser_use')}</span><select id="capBrowser">${bu.modes.map(m => `<option value="${m.id}" ${m.id === bu.mode ? "selected" : ""} ${m.available ? "" : "disabled"}>${esc(m.name)}${m.available ? "" : " (not found)"}</option>`).join("")}</select><small id="capBrowserD"></small></label>
+        <label class="field" id="capCdpW"><span>${T('settings.debugging_address')}</span><input id="capCdp" value="${esc(bu.cdp_url)}" placeholder="${esc(bu.default_cdp_url)}"><small>The address your browser listens on, from --remote-debugging-port.</small></label>
+        <label class="field" id="capShowW"><span>${T('settings.show_the_browser_in_its')}</span><select id="capShow"><option value="0" ${bu.show_window ? "" : "selected"}>${T('settings.off_use_the_browser_panel')}</option><option value="1" ${bu.show_window ? "selected" : ""}>${T('settings.on_also_open_a_window')}</option></select><small>Off is best. You see the page inside meshpool and can click and type in it. Applies to new chats.</small></label>` : ""}
         <h3 style="font-size:16px;margin:20px 0 4px">Advanced</h3>
         <ul class="rows2">${feat.features.filter(f => f.advanced).map(row).join("")}</ul>
-        <p class="lead" style="margin-top:12px">Which agent does the work, and how each one is set up: <button class="linkbtn" data-go="harnesses">Agents</button></p><div class="res" id="capRes"></div>`;
+        <p class="lead" style="margin-top:12px">Which agent does the work, and how each one is set up: <button class="linkbtn" data-go="harnesses">${T('settings.agents')}</button></p><div class="res" id="capRes"></div>`;
       $$("[data-t]", b).forEach(x => x.onchange = async () => {
         try { const r = await post("/api/capabilities", {id: x.dataset.t, on: x.checked}); if (r?.features) S.caps = r.features; if (x.dataset.t === "plan_first") S.draft.plan = x.checked; res("capRes", "ok", x.dataset.t === "internet" ? "Saved. This applies at once, also in chats that are open." : "Saved. New chats use it."); void r; renderBar(); }
         catch (e) { x.checked = !x.checked; res("capRes", "bad", e.message); }
       });
       $("#capHarness").onchange = () => { const v = $("#capHarness").value; store("harness_default", v === "meshpool-auto" ? null : v); if (!S.cur) { S.draft.harness = modeHarness(); renderBar(); renderHero(); } res("capRes", "ok", "Saved. New chats use it."); };
-      $("#capMode").onchange = async () => { try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: $("#capMode").value}}); S.draft.mode = ""; renderBar(); res("capRes", "ok", "Saved. New chats start this way."); } catch (e) { res("capRes", "bad", e.message); } };
+      $("#capMode").onchange = async () => { try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: $("#capMode").value}}); S.draft.mode = ""; renderBar(); res("capRes", "ok", T('settings.saved_new_chats_start_this')); } catch (e) { res("capRes", "bad", e.message); } };
       if (bu) {
         const showBu = () => { const m = bu.modes.find(x => x.id === $("#capBrowser").value) || {}; $("#capBrowserD").textContent = `${m.desc || ""} (${m.detail || ""})`; $("#capCdpW").hidden = m.id !== "attach"; };
         $("#capBrowser").onchange = $("#capCdp").onchange = $("#capShow").onchange = async () => { showBu(); try { await post("/api/browser-use", {mode: $("#capBrowser").value, cdp_url: $("#capCdp").value, show_window: $("#capShow").value === "1"}); res("capRes", "ok", "Saved. New chats use it."); } catch (e) { res("capRes", "bad", e.message); } };
@@ -567,37 +567,37 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     } else if (sec === "billing") {
       const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
-      b.innerHTML = `${close}<h3>Plan and billing</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
+      b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
         <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>meshpool account</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
           ${key.set && (S.settings?.provider || "meshpool") === "meshpool" ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
-          <div class="row"><button class="btn primary" id="bOpen">Open my account</button><button class="btn" id="bUsage">See usage</button></div></div>`;
+          <div class="row"><button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button><button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>`;
       $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       $("#bUsage").onclick = () => renderSection("usage");
     } else if (sec === "data") {
       const d = await api("/api/data");
-      b.innerHTML = `${close}<h3>Your data</h3><p class="lead">Chats, memory, projects and settings are stored on this computer.</p>
-        <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>Where your messages go</h3></div>
+      b.innerHTML = `${close}<h3>${T('settings.your_data')}</h3><p class="lead">Chats, memory, projects and settings are stored on this computer.</p>
+        <div class="card" style="max-width:560px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${T('settings.where_your_messages_go')}</h3></div>
           <p class="muted">Your files and chats stay on this computer. When you send a message, the message and the parts of files meshpool reads for it go to meshpool.ai, which passes them to the company that makes the model you chose.</p>
           ${d.model_line ? `<p><b>${esc(d.model_line)}</b></p>` : ""}
           ${d.web_search_on ? `<p class="muted">Web search sends your search words to a search service. Turn the internet off under Capabilities to stop that.</p>` : ""}
-          <p class="muted"><button class="linkbtn" id="dHow" style="padding:0">How each company handles your data</button></p></div>
-        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>Where it is</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">Browse the folder</button></div></div>
-        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.clock}</span><h3>Keep chat files</h3></div>
-          ${setRow("Keep chat files for", "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
-          ${setRow("Undo history limit", "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
-        <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Free up space</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">Show what takes space</button></div></div>
-        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.upload}</span><h3>Export</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">Export my data</button></div></div>
-        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>Delete chats</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">Delete all chats</button></div></div><div class="res" id="dRes"></div>`;
+          <p class="muted"><button class="linkbtn" id="dHow" style="padding:0">${T('settings.how_each_company_handles_your')}</button></p></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.folder}</span><h3>${T('settings.where_it_is')}</h3></div><p class="muted" style="word-break:break-all">${esc(d.folder)}</p><p class="muted">${d.chats} chat${d.chats === 1 ? "" : "s"}${d.code ? `, ${d.code} code session${d.code === 1 ? "" : "s"}` : ""}, ${d.bytes > 1048576 ? (d.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.bytes / 1024)) + " KB"} of history.</p><div class="row"><button class="btn" id="dOpen">${T('settings.browse_the_folder')}</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.clock}</span><h3>${T('settings.keep_chat_files')}</h3></div>
+          ${setRow(T('settings.keep_chat_files_for'), "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
+          ${setRow(T('settings.undo_history_limit'), "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
+        <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.free_up_space')}</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">${T('settings.show_what_takes_space')}</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.upload}</span><h3>${T('settings.export')}</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">${T('settings.export_my_data')}</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.delete_chats')}</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">${T('settings.delete_all_chats')}</button></div></div><div class="res" id="dRes"></div>`;
       $("#dHow").onclick = () => openExternal(ACCOUNT_URL);
       $("#dOpen").onclick = () => openHomeFolder("");
       // Keep chat files for N days and the Undo history limit: setting one deletes data from then on, so it asks first.
       const limitSel = (id, cur, msg, act, key) => { const sel = $("#" + id); let was = String(cur); sel.onchange = async () => {
         const v = +sel.value;
         if (v > 0 && !await ask(msg(v))) { sel.value = was; return; }
-        try { const r = await post("/api/data", {action: act, [key]: v}); was = sel.value; res("dRes", "ok", v ? (r.deleted ? `Saved. ${r.deleted} older chat${r.deleted === 1 ? " was" : "s were"} deleted.` : r.freed ? `Saved. ${fmtBytes(r.freed)} freed.` : "Saved.") : "Saved. Nothing is deleted automatically."); if (r.deleted) await loadThreads(); }
+        try { const r = await post("/api/data", {action: act, [key]: v}); was = sel.value; res("dRes", "ok", v ? (r.deleted ? `Saved. ${r.deleted} older chat${r.deleted === 1 ? " was" : "s were"} deleted.` : r.freed ? `Saved. ${fmtBytes(r.freed)} freed.` : T('settings.saved')) : T('settings.saved_nothing_is_deleted_automatically')); if (r.deleted) await loadThreads(); }
         catch (e) { sel.value = was; res("dRes", "bad", e.message); } }; };
-      limitSel("dKeep", d.keep_days || 0, v => ({title: `Delete chats older than ${dayWord(v)}?`, text: `Chats not used for ${dayWord(v)} are deleted with their files, now and once a day from now on. Pinned and open chats stay. This can't be undone.`, ok: `Keep ${dayWord(v)}`, cancel: "Keep everything", danger: true}), "keep_days", "days");
+      limitSel("dKeep", d.keep_days || 0, v => ({title: `Delete chats older than ${dayWord(v)}?`, text: `Chats not used for ${dayWord(v)} are deleted with their files, now and once a day from now on. Pinned and open chats stay. This can't be undone.`, ok: `Keep ${dayWord(v)}`, cancel: T('settings.keep_everything'), danger: true}), "keep_days", "days");
       limitSel("dCpMax", d.checkpoint_max_mb || 0, v => ({title: `Limit Undo history to ${fmtBytes(v * 1048576)}?`, text: "When it grows past this, the oldest saved copies are deleted, now and once a day from now on. Undo can no longer take back those changes. Open chats keep theirs.", ok: "Set the limit", cancel: "No limit", danger: true}), "checkpoint_limit", "mb");
       // Free up space: what each part takes, tick what to delete, confirm, and only that goes.
       const space = async () => {
