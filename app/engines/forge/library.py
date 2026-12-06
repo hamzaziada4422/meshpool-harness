@@ -508,6 +508,17 @@ def add_icon(path: Path, data: bytes, sha: str | None = None, rel: Path | None =
 _ICON_CACHE: dict = {}
 
 
+def _with_computed_tags(row) -> str:
+    """The row's stored tags plus the ones computed from its name (forge/icon_tags.py), so an icon is also found by
+    its meaning ("target" for a bullseye) in a library whose tags were never updated."""
+    try:
+        from .icon_tags import tags_for
+        stored = (row["tags"] or "").split()
+        return " ".join(dict.fromkeys(stored + tags_for(row["name"] or "", row["words"] or "", row["category"] or "")))
+    except Exception:                                      # noqa: BLE001 - tags only help; search works without them
+        return row["tags"] or ""
+
+
 def _icon_rows() -> list[dict]:
     """The drawable SVG icons of every library (the user's first), each with the folder it is in ("root")."""
     layers = kb.roots()
@@ -523,8 +534,9 @@ def _icon_rows() -> list[dict]:
             if con is None:
                 continue
             try:
-                rows += [dict(x, root=str(r)) for x in con.execute(
-                    "SELECT id, name, words, tags, file FROM icons WHERE drawable = 1 AND kind = 'svg' ORDER BY id")]
+                rows += [dict(x, root=str(r), tags=_with_computed_tags(x)) for x in con.execute(
+                    "SELECT id, name, words, tags, category, file FROM icons WHERE drawable = 1 AND kind = 'svg' "
+                    "ORDER BY id")]
             except sqlite3.Error:
                 pass
             finally:
@@ -561,7 +573,7 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
             freq[w] = freq.get(w, 0) + 1
     top, top_k = None, 0
     for row, tw in zip(rows, tagw):
-        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 3}
+        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 5}
         k = len(own & have)
         if k > top_k:
             top, top_k = row, k
