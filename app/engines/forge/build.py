@@ -199,7 +199,7 @@ and the premium, a change, a ratio, a share) goes in "calcs": [{"id": "C1", "val
 "48.42 * (1 + 0.35)", "from": ["F33"]}] and is cited by its C id in prov. The formula uses only numbers written in the
 "from" facts (plus 1, 2, 4, 12, 100, 1000), + - * / and parentheses; the engine recomputes every calc and rejects one
 that does not match. Never estimate: no calc, no number.
-A recommendation must be sized. The sizes the board would choose between (a buyback amount, a reserve in months of
+Only a decision deck (DECK FRAME kind: decision) recommends. Its recommendation must be sized. The sizes the board would choose between (a buyback amount, a reserve in months of
 capex, a payout ratio, a price) are not facts: declare them as "options": [{"id": "O1", "value": "$5B", "label":
 "buyback size proposed"}], cite them by O id, label them as options or illustrative choices on the page, and use them
 in calcs with facts ("20.21 - 5" from F5 and O1) to show what each choice implies. Recommend one, with the reason."""
@@ -2828,8 +2828,17 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     opening = ('slide 1 MUST be the cover (node "0", archetype cover; the brief asks for an opening slide); '
                if ends["opening"] else "no cover slide (the brief says so); " if bare
                else 'slide 1 is the cover (node "0"); ')
+    from engines.forge.frame import kind_of as _kind_of
+    deck_kind = _kind_of(brief)
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
-               if ends["closing"] else "end with what to do next.")
+               if ends["closing"] else "end with what to do next." if deck_kind in ("decision", "diagnosis", "update")
+               else "end with what to watch: the outlook and risks the sources state (no recommendation, no plan)."
+               if deck_kind == "results" else "end with what it means for the reader.")
+    if deck_kind != "decision" and not fixed:
+        # the Edita FY2025 release: a results deck came out as a board decision on a capital plan nobody mentioned
+        fixed_txt += ("\nThis deck reports; it does not decide. Declare no options and recommend nothing (no plan, no "
+                      "approval, no budget, no buffer) unless the user's words ask for a decision; every number comes "
+                      "from the facts or a calc on them.")
     if outline:
         opening = ("the request names every slide, so plan exactly these, one slide per topic, in this order, each "
                    "titled with its point on that topic: "
