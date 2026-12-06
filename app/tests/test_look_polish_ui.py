@@ -1,4 +1,4 @@
-"""The look review in the web UI: the reply written before the check folds into a "First answer, before the check"
+"""The look review in the web UI: the reply written before the check folds into a "Draft before meshpool checked it"
 detail, and the grey "Looking at the result..." line never stays in the thread when no Checked line follows."""
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def test_the_first_answer_folds_and_the_last_one_carries_the_checked_line(page):
                        {"type": "review_round", "round": 1}, _reply("Fixed it. The page is index.html."),
                        _reply(LINE, append=True), {"type": "turn_end", "turn": {}}])
     assert len(got["open"]) == 1 and got["open"][0].startswith("Fixed it.") and got["open"][0].endswith(LINE), got
-    assert len(got["folded"]) == 1 and got["folded"][0].startswith("First answer, before the check"), got
+    assert len(got["folded"]) == 1 and got["folded"][0].startswith("Draft before meshpool checked it"), got
     assert got["log"] == ["Fixed it. The page is index.html.\n\n" + LINE], got        # copy and export read the last one
     assert got["notes"] == [], got
     assert page.errors == [], page.errors

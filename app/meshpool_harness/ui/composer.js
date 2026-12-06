@@ -154,8 +154,9 @@ function permMenu(anchor) {
   ], {cls: "permmenu", up: true});
 }
 function modelsForMenu() {
-  const M = S.models || {models: [], favorites: [], default: ""}, c = cfg(), seen = new Set(), out = [];
-  const add = id => { if (!id || seen.has(id)) return; const m = M.models.find(x => x.id === id) || (id === c.model ? {id} : null); if (m) { seen.add(id); out.push(m); } };
+  const M = S.models || {models: [], favorites: [], default: ""}, c = cfg(), seen = new Set(), names = new Set(), out = [];
+  // One row per name: "deepseek-v4.1-flash" and "deepseek/deepseek-v4.1-flash" both read "DeepSeek V4.1 Flash" (UI audit, Dec 2026)
+  const add = id => { if (!id || seen.has(id) || names.has(modelName(id))) return; const m = M.models.find(x => x.id === id) || (id === c.model ? {id} : null); if (m) { seen.add(id); names.add(modelName(id)); out.push(m); } };
   add(c.model); add(M.default); (M.favorites || []).forEach(add); M.models.forEach(m => out.length < 4 && add(m.id));
   return out.slice(0, 4);
 }
@@ -227,7 +228,7 @@ async function loadToday() {
 
 /* ---------- the row under the composer ---------- */
 // The home title names the context: the project the next chat goes into, else T('composer.new_chat'). No greeting.
-const heroTitle = () => (S.pj || []).find(p => p.id === S.draft?.pid)?.name || "New chat";
+const heroTitle = () => (S.pj || []).find(p => p.id === S.draft?.pid)?.name || T("shell.new_chat");
 function renderSel() {
   const c = cfg(), code = S.mode === "code", home = !S.cur && S.view === "chat";
   // the model's own name in every mode, never the word "Model" when a model is known (user report, 0.0.24)
@@ -287,7 +288,7 @@ function renderBar() {
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }
   const inp = $("#input"), pj = S.view === "project" ? S.pj.find(p => p.id === S.pjId) : null;
   const code = S.mode === "code" && !S.cur;
-  const ph = c.busy ? "Reply" : S.cur ? "Reply" : pj ? `Start a chat in ${pj.name}` : code ? T('composer.describe_a_task_or_ask') : T('composer.what_would_you_like_to');
+  const ph = c.busy ? T("shell.reply") : S.cur ? T("shell.reply") : pj ? `Start a chat in ${pj.name}` : code ? T('composer.describe_a_task_or_ask') : T('composer.what_would_you_like_to');
   if (inp.placeholder !== ph && !inp.disabled) inp.placeholder = ph;
 }
 

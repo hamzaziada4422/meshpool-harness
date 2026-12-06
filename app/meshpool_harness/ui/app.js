@@ -216,7 +216,7 @@ async function api(path, opts = {}) {
   // x-meshpool-chat: the chat on screen. Files dropped into a chat (runs/_uploads/chat-<id>) open only from that chat.
   const chat = (typeof S !== "undefined" && S.cur && S.cur.id) ? {"x-meshpool-chat": String(S.cur.id)} : {};
   try { r = await fetch(path, {...opts, headers: {"X-Meshpool-Token": MP.token, ...chat, ...(opts.body ? {"Content-Type": "application/json"} : {}), ...(opts.headers || {})}}); }
-  catch (e) { throw new Error("meshpool isn't responding. If this keeps happening, quit and reopen meshpool."); }
+  catch (e) { const er = new Error("meshpool isn't responding. If this keeps happening, quit and reopen meshpool."); er.down = true; throw er; }
   let j = null, unread = false; try { const t = await r.text(); if (t) j = JSON.parse(t); else unread = r.status !== 204; } catch (e) { unread = true; }   /* not JSON */
   if (j && j.inapp && r.ok && typeof showSignIn === "function") { try { showSignIn(); } catch (e) { /* the page still opened */ } }   // a sign-in page opened inside Meshpool
   if (!r.ok) {
@@ -862,7 +862,8 @@ async function sendNow(interrupt) {
       const i2 = $("#input"); if (i2) { i2.value = typed; i2.dispatchEvent(new Event("input")); }
       S.attachments = atts; renderAttach(); loadThreads();
     }
-    toast(e.message, 4000);
+    // meshpool's own service is gone: the message stays up longer, with Reload, so it is not missed (UI audit, Dec 2026)
+    toast(e.message, e.down ? 15000 : 4000, e.down ? {label: "Reload", fn: () => location.reload()} : undefined);
   }
 }
 
@@ -1211,11 +1212,8 @@ function newThread(opt) {
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
   restoreDraft(); $("#input").focus();
 }
-const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box
-  ["Make a pitch deck from these files", "Make a pitch deck from the files I attach: an investment committee deck with the business, the financials, the valuation and the main risks."],
-  ["Spread financials into Excel", "Spread the financial statements I attach into an Excel workbook, one column per period, with the totals and ratios as formulas."],
-  ["Build a DCF from this annual report", "Build a DCF valuation in Excel from the annual report I attach, with my assumptions shown in one place and the result on the first sheet."],
-  ["Summarize this report", "Read the report I attach and write a one-page summary as a Word file: the main points, the numbers that matter and anything unusual."],
+const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box (strings/*.json: starter.*)
+  ...["deck", "spread", "dcf", "summary"].map(k => [T("starter." + k), T("starter." + k + "_prompt")]),
 ];
 /* ---------- opening a chat, live delivery, scrolling ----------
    A chat is built off-screen (cur.stage) and swapped in whole, so switching never shows a blank or half-built list.
@@ -2032,7 +2030,7 @@ function applyEvRaw(ev) {
       if (ev.malformed) { if (el && el.isConnected) el.remove(); cur.lastAi = null; cur.lastText = ""; break; }   // a command, not an answer: it goes
       if (el && el.isConnected && !el.closest("details")) {
         const d = document.createElement("details"); d.className = "notedet fold";
-        d.innerHTML = `<summary>First answer, before the check</summary>`; el.replaceWith(d); d.appendChild(el);
+        d.innerHTML = `<summary>Draft before meshpool checked it</summary>`; el.replaceWith(d); d.appendChild(el);
         cur.foldEl = d; cur.foldText = cur.lastText || el.textContent || "";
       }
       cur.lastAi = null; cur.lastText = ""; break; }
