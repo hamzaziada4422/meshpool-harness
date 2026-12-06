@@ -13,8 +13,14 @@ The sections after this one are an older handoff (the November harness-router sp
   `docs/RELEASE_HISTORY.md`. A release is one run of `.github/workflows/release.yml` from `main`
   (`platforms=both`, `skip_arm64_smoke=true` was used for 0.0.25); only the owner decides when. The DCF and
   research engine is developed separately on `claude/dcf-research-engine` (`app/engines/valuation/`).
-- **CI:** the test workflow runs on pushes to `main`, not on pull requests. GitHub Actions minutes are tight: run
-  the suite locally first and push to `main` once.
+- **CI:** `.github/workflows/tests.yml`. A pull request runs only the `pr-fast` job (lint, import check and the tests
+  listed in `app/tests/fast_tests.txt`, a few minutes, no LibreOffice). The full suite (Linux 3.10 to 3.12 and
+  Windows) runs on every push to `main` and when started by hand (`workflow_dispatch`, `jobs=linux` to save
+  minutes). Docs-only and markdown-only changes run neither. Actions minutes are tight: run
+  `docs/plan/ci_local.sh` locally first. Merge rule since 6 December: one pull request at a time, only after its CI
+  is green on a branch rebased onto the latest `main`, and watch `main`'s run go green before the next merge.
+  Local runs should have `bubblewrap` installed, as the GitHub runners do: with it, ask mode runs ordinary commands
+  in the sandbox without asking, which changes what approval tests see.
 
 ## Running the tests
 
