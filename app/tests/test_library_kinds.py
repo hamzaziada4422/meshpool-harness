@@ -123,3 +123,12 @@ def test_a_team_keeps_the_native_people_slide():
         {"type": "text", "heading": r, "lead": f"**{nm}**", "bullets": ["Owns one decision"]}
         for r, nm in (("CEO", "Sara"), ("CTO", "Omar"), ("CFO", "Lina"), ("COO", "Karim"))]}
     assert LP.units_of(s) is None
+
+
+def test_a_library_slide_that_breaks_a_density_cap_the_native_keeps_loses():
+    from engines.forge import libcheck
+    base = {"findings": [], "gray": 0, "ghost": 0, "empty": 0.2, "sizes": [], "hidden": 0, "gray_text": 0,
+            "missing": 0, "scale": {"words": 18, "figures": 28, "floor": 10}}
+    assert any("density" in w for w in libcheck.verdict({**base, "density": 1}, {**base, "density": 0}))
+    assert not libcheck.verdict({**base, "density": 1}, {**base, "density": 1})
+

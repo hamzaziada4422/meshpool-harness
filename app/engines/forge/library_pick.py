@@ -51,8 +51,12 @@ KINDS = {"funnel": (("pyramid_funnel",), r"funnel"),
          "text": (("text_layout",), r".")}
 # each kind added after the first eight has its own switch, MH_LIBRARY_KIND_<NAME>=0 turns it off
 KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_list": "AGENDA_TOC"}
-# library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked
-DENY: set = set()
+# library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked. Pruned with
+# testkit/library_winrate.py: an item tried at least 10 times that never won (Dec 2026, docs/deck-engine/library-report.md)
+DENY: set = {
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
+    "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
+}
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
 SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4)}
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"

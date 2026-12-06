@@ -1,5 +1,5 @@
-"""Look at what the slide library picks for the structures library_pick.KINDS draws from it: venn, agenda, timeline and
-matrix slides with banking content. Renders each slide on its own, says which library layout (if any) the planner
+"""Look at what the slide library picks for the structures library_pick.KINDS draws from it: venn, agenda, timeline,
+matrix, text block and roadmap slides with banking content. Renders each slide on its own, says which library layout (if any) the planner
 picked and why the others lost (library_pick.LAST), validates the deck, and writes one PNG per slide so a person can
 look at it before a layout stays in use. A layout that draws badly goes in library_pick.DENY.
 
@@ -88,6 +88,27 @@ SLIDES = {
                              {"type": "text", "lead": "Merge", "bullets": ["Shares synergies", "High risk of delay"]},
                              {"type": "text", "lead": "Hold", "bullets": ["Keeps full control", "Needs new equity"]}],
                    "source": SRC},
+    "text_pillars": {"archetype": "grid", "layout": "thirds", "title": "Three pillars carry the integration plan",
+                     "parts": [{"type": "text", "lead": "Keep the customers",
+                                "bullets": ["Call the top 50 accounts in the first week", "No price change in 2027"]},
+                               {"type": "text", "lead": "Merge the cost base",
+                                "bullets": ["Close two depots and save $14M a year", "One ERP by Q3 2028"]},
+                               {"type": "text", "lead": "Keep the people",
+                                "bullets": ["Retention bonus for 120 key staff", "One grading system by June"]}],
+                     "source": SRC},
+    "text_options": {"archetype": "grid", "layout": "halves", "title": "Two ways to fund the offer",
+                     "parts": [{"type": "text", "lead": "All debt", "bullets": ["$450M term loan at 7.1%",
+                                                                                 "Leverage peaks at 4.2x"]},
+                               {"type": "text", "lead": "Debt and equity", "bullets": ["$300M debt and $150M equity",
+                                                                                        "Leverage peaks at 3.1x"]}],
+                     "source": SRC},
+    "timeline_roadmap_part": {"archetype": "grid", "layout": "full", "title": "Entry roadmap: four gates in two years",
+                              "parts": [{"type": "timeline", "milestones": [
+                                  {"date": "Month 0", "label": "Sign co-manufacturer and approve $6M"},
+                                  {"date": "Month 9", "label": "Launch in 1,200 modern-trade stores"},
+                                  {"date": "Month 15", "label": "Add e-commerce and review price premium"},
+                                  {"date": "Month 24", "label": "Build a plant if run-rate reaches $20M"}]}],
+                              "source": SRC},
 }
 
 
