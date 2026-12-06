@@ -19,7 +19,6 @@ import json
 import re
 import shutil
 import sqlite3
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -365,44 +364,32 @@ def _slug(s: str) -> str:
 
 def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 40, timeout: int = 120,
                single_timeout: int = 40, cancel=None) -> dict[str, Path]:
-    """One WebP thumbnail per one-slide deck (LibreOffice -> PDF -> pypdfium2). LibreOffice is the one the app uses
-    (office_runtime: the copy bundled in the app, a system one only for developers), run the way every one-off
-    conversion runs (lo_run.run_soffice: the clean environment, its own process group killed whole on a timeout) with
-    a throwaway profile that carries the bundled fonts. Converts in chunks; when a chunk hangs or misses files, those
-    are retried one at a time with a short timeout, so one stuck file never blocks the batch. Every file it writes is
-    in out_dir or a temporary folder, never in the app. Returns {file stem: thumbnail path}."""
-    from .common import _profile_fonts, find_soffice
+    """One WebP thumbnail per one-slide deck (LibreOffice -> PDF -> pypdfium2), through the one LibreOffice
+    (meshpool_harness.office_runtime: its queue, its pre-started profile with the bundled fonts, its cache). Each file
+    is converted on its own with `single_timeout`, so one stuck file never blocks the batch; a file LibreOffice could
+    not convert has no thumbnail. `cancel` is asked between chunks of `chunk` files (`timeout` is kept for callers).
+    Every file it writes is in out_dir or a temporary folder, never in the app. Returns {file stem: thumbnail path}."""
+    from meshpool_harness import office_runtime
     import pypdfium2 as pdfium
-    soffice = find_soffice()
-    if not soffice or not files:
+    if not files or not office_runtime.available():
         return {}
-    from meshpool_harness import lo_run
     out_dir.mkdir(parents=True, exist_ok=True)
     done: dict[str, Path] = {}
-
-    def convert(batch, tmp, limit):
-        prof = Path(tmp) / "profile"
-        if not prof.exists():
-            _profile_fonts(prof)
-        cmd = [soffice, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--norestore", "--convert-to", "pdf",
-               "--outdir", tmp] + [str(f) for f in batch]
-        try:
-            lo_run.run_soffice(cmd, limit)
-        except (subprocess.TimeoutExpired, OSError) as _swx:
-            swallowed(_swx, "forge.kb_ingest.convert")
-
     for i in range(0, len(files), chunk):
         if cancel is not None and cancel():
             break
         part = files[i:i + chunk]
         tmp = tempfile.mkdtemp(prefix="kbthumb_")
         try:
-            convert(part, tmp, timeout)
             for f in part:
-                pdf = Path(tmp) / (f.stem + ".pdf")
-                if not pdf.exists():
-                    convert([f], tmp, single_timeout)
-                if not pdf.exists():
+                try:
+                    pdf = office_runtime.convert(str(f), "pdf", tmp, timeout=single_timeout)
+                except office_runtime.Unavailable:
+                    return done
+                except office_runtime.ConvertFailed as _swx:  # this file has no thumbnail; the runtime already retried
+                    swallowed(_swx, "forge.kb_ingest.convert")
+                    continue
+                if not Path(pdf).exists():
                     continue
                 try:
                     doc = pdfium.PdfDocument(str(pdf))

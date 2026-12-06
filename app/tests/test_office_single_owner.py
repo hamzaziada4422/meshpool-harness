@@ -26,7 +26,6 @@ SUB = {"run", "Popen", "call", "check_output", "check_call", "system", "spawnv",
 WORD = re.compile(r"soffice|libreoffice|--convert-to", re.I)
 
 PENDING = {
-    "app/engines/forge/kb_ingest.py",                         # agent A: forge
     "app/meshpool_harness/agent/core.py",                     # agent B: _recalc_formulas
     "app/meshpool_harness/xl_values.py",                      # agent B
     "app/meshpool_harness/agent/goal.py",                     # agent C
