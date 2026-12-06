@@ -64,7 +64,7 @@ def test_reading_the_login_environment_never_takes_the_terminal(tmp_path):
     terminal afterwards. Before the fix: the terminal's foreground was the killed probe's job."""
     zd = tmp_path / "zd"
     zd.mkdir()
-    (zd / ".zshrc").write_text("sleep 30\n")
+    (zd / ".zshrc").write_text("sleep 31.7\n")
     probe = tmp_path / "probe.py"
     probe.write_text(
         "import os, sys\nsys.path.insert(0, %r)\nfrom meshpool_harness.agent import mcp\nmcp._read_login_env()\n"
@@ -76,7 +76,7 @@ def test_reading_the_login_environment_never_takes_the_terminal(tmp_path):
     try:
         out = _foreground_job(f"{sys.executable} {probe}", env)
     finally:
-        subprocess.run(["pkill", "-f", "sleep 30"], capture_output=True)
+        subprocess.run(["pkill", "-f", "sleep 31.7"], capture_output=True)
     assert "FG-OK" in out and "suspended" not in out, out[-1500:]
 
 
@@ -93,7 +93,7 @@ def test_the_terminal_app_runs_in_the_foreground_and_gives_the_shell_back(tmp_pa
         r = subprocess.run([sys.executable, str(ROOT / "packaging" / "cli_pty_smoke.py"), "--cmd", str(launcher),
                             "--slow-rc"], capture_output=True, text=True, timeout=300, env=env, stdin=subprocess.DEVNULL)
     finally:
-        subprocess.run(["pkill", "-f", "sleep 30"], capture_output=True)
+        subprocess.run(["pkill", "-f", "sleep 31.7"], capture_output=True)
     assert r.returncode == 0 and "cli smoke: PASSED" in r.stdout, r.stdout[-3000:] + r.stderr[-1000:]
 
 
