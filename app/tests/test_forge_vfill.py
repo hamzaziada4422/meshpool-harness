@@ -422,3 +422,22 @@ def test_a_repeat_cut_that_makes_the_deck_worse_is_undone(tmp_path, monkeypatch)
     assert "$999m" not in (tmp_path / "slides.json").read_text()
     rounds = json.loads((tmp_path / "qa.json").read_text())["rounds"]
     assert any(x["round"] == "dedupe-undone" for x in rounds), rounds
+
+
+def test_a_mostly_empty_row_goes_and_no_cell_reads_na():
+    """Live Edita deck: "Other | 2.4 | N/A | N/A | N/A" under seven segments with every figure. The row goes (its one
+    value to the notes); a gap left in a fuller row reads as a dash, footnoted once; "N/A" is never on the slide."""
+    s = {"archetype": "table_focus", "title": "Cakes and bakery drove 80% of FY2025 revenue",
+         "table": {"columns": ["Segment", "FY2024", "FY2025", "Change", "Growth"], "highlight_rows": [0],
+                   "rows": [["Cakes", "8,272.2", "10,855.6", "+2,583.4", "+31.2%"],
+                            ["Bakery", "4,657.4", "5,885.4", "+1,228.0", "+26.4%"],
+                            ["Raw chips", "[GAP: FY2024 raw chips]", "107.2", "+104.8", "+4,366.7%"],
+                            ["Frozen", "72.3", "62.2", "-10.1", "-14.0%"],
+                            ["Other", "2.4", "[GAP: FY2025 other]", "[GAP: change]", "[GAP: growth]"]]}}
+    n = R.normalize(s)
+    rows = n["table"]["rows"]
+    assert [r[0] for r in rows] == ["Cakes", "Bakery", "Raw chips", "Frozen"]
+    assert not any("N/A" in c or "GAP" in c for r in rows for c in r)
+    assert rows[2][1] == "–" and n.get("footnotes") == ["– not reported in the source"]
+    assert "Other (FY2024 2.4)" in " ".join(n.get("_qa") or [])
+    assert n["table"]["highlight_rows"] == [0]

@@ -2988,9 +2988,10 @@ def _is_na(c) -> bool:
 
 
 def _table_gaps(t: dict, s: dict) -> dict:
-    """A table's gaps, honestly: [GAP] cells read N/A; a row with no value at all goes (in a key-value table such as
+    """A table's gaps, honestly: [GAP] cells are missing values; a row with no value at all goes (in a key-value table such as
     deal terms, a row whose Value is N/A goes: "Equity value: N/A" is not a term); a column that is mostly N/A goes,
-    with a footnote that names the few values it had; whatever N/A is left is footnoted. What was dropped is
+    with a footnote that names the few values it had; so does a row most of whose values are missing; whatever is
+    left missing reads as a dash, footnoted once (never "N/A" on a slide). What was dropped is
     recorded in the notes. Never invents a value."""
     t = dict(t)
     cols, rows = list(t.get("columns") or []), [list(r) for r in t.get("rows") or []]
@@ -3040,9 +3041,30 @@ def _table_gaps(t: dict, s: dict) -> dict:
             if isinstance(t.get("heat"), dict):
                 t["heat"] = {str(keepc.index(int(k))): v for k, v in t["heat"].items()
                              if str(k).isdigit() and int(k) in keepc}
-    if gapped and any(na(c) for r in rows for c in r[1:]):
-        feet.append("N/A: not available in the source data")
-        note("table contains values not available in the sources")
+    if len(rows) >= 2 and not t.get("heat_grid"):
+        # a row most of whose values are missing goes too (Edita FY2025: "Other | 2.4 | N/A | N/A | N/A" under seven
+        # segments with every figure): the one value it had is in the notes
+        thin = [i for i, r in enumerate(rows) if i not in set(t.get("highlight_rows") or [])
+                and len(r[1:len(cols)]) >= 3 and sum(na(c) for c in r[1:len(cols)]) * 2 > len(r[1:len(cols)])]
+        if thin and len(rows) - len(thin) >= 2:
+            note("table rows left out, most values not in the sources: " + "; ".join(
+                f"{rows[i][0]} ({', '.join(f'{cols[j]} {rows[i][j]}' for j in range(1, min(len(cols), len(rows[i]))) if not na(rows[i][j]))})"
+                for i in thin))
+            keep = [i for i in range(len(rows)) if i not in thin]
+            remap = {old: new for new, old in enumerate(keep)}
+            for key in ("highlight_rows", "italic_rows"):
+                if t.get(key):
+                    t[key] = [remap[i] for i in t[key] if i in remap]
+            if t.get("total_row") and len(rows) - 1 in thin:
+                t["total_row"] = False
+            rows = [rows[i] for i in keep]
+    if any(na(c) for r in rows for c in r[1:]):
+        # never "N/A" on a slide (house style): a missing value is a dash, as in a financial table, footnoted once
+        # (a footnote only when the gap is the sources': an "n/a" the facts themselves give is a plain dash)
+        if gapped:
+            feet.append("\u2013 not reported in the source")
+            note("table contains values not available in the sources")
+        rows = [[r[0]] + ["\u2013" if na(c) else c for c in r[1:]] for r in rows]
     if feet:
         s["footnotes"] = list(s.get("footnotes") or []) + feet
     t["columns"], t["rows"] = cols, rows
