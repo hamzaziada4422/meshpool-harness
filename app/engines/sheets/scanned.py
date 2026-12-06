@@ -737,11 +737,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                    f"The segment amounts add to {seg['checks']['parts_sum']:,.0f}, {gap:.0%} away from the revenue read "
                    "from the income statement: the note may be for another year or basis; only the shares are used.")
     rf_a = aset.get("risk_free")
-    if rf_a is not None and rf_a.method == "inflation_differential" and "risk_free" not in (assumptions or {}):
+    if rf_a is not None and rf_a.method in ("inflation_differential", "policy_rate_less_default_spread") \
+            and "risk_free" not in (assumptions or {}):
         questions.append({"key": "local_yield", "ask": f"What is the latest yield on the 10-year {cur} government bond "
                           "(for example 0.21 for 21%)? Today's local rate could not be read.",
-                          "used": f"{rf_a.at(0):.2%}, the US yield carried over with long-run inflation (low when "
-                                  "local yields are high)"})
+                          "used": f"{rf_a.at(0):.2%}, " + ("the policy rate less the default spread"
+                                  if rf_a.method.startswith("policy") else "the US yield carried over with long-run "
+                                  "inflation (low when local yields are high)")})
     crp_a = aset.get("country_risk_premium")
     if crp_a is not None and any(f.code == "crp_exposure" for f in crp_a.flags):
         questions.append({"key": "revenue_mix", "ask": "Roughly what share of revenue is earned in each country or "
@@ -790,6 +792,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             aset.checks["analyst"] = dict(seen, reverted=True, applied=[])
         if getattr(aset, "_yardsticks", None) is not None:
             RU.recheck(aset, aset._yardsticks)
+    from engines.valuation import derive as _DV
+    _DV.steady_state(aset, forecast_years)           # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
         RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
@@ -911,6 +915,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         fc["tax"] = R["tax_rate"]
         A["_profit_share"] = ps
         eff = _effective_tax(fin)
+        if eff:                                              # on the same basis as the marginal rate: profit share in
+            eff = (eff[0] + ps * (1 - eff[0]), eff[1] + (f", plus the {ps:.1%} employee profit share" if ps else ""))
         if eff and eff[0] < R["tax_rate"] - 0.02:          # today's effective rate, moving to the marginal rate
             A["tax_rate_start"] = round(eff[0], 6)
             book.add("Tax rate, first forecast year (effective, moving to the marginal rate)", A["tax_rate_start"], "pct",
@@ -1218,10 +1224,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     per_exit = None
     em = A.get("exit_multiple")
     if em and p.shares and p.wacc > p.gt:
-        w, dp = p.wacc, (lambda t: t - p.mid / 2)
-        pv = sum(MC._fcf(p, p.g, p.m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
+        w = p.wacc
+        pv = sum(MC._fcf(p, p.g, p.m, t) * _m.exp(-MC.disc_exp(p, t, w)) for t in range(1, p.n + 1))
         ebitda_n = MC._rev(p, p.g, p.n) * (p.m + p.dm)
-        ev_x = pv + ebitda_n * em / (1 + w) ** p.n
+        ev_x = pv + ebitda_n * em * _m.exp(-MC.disc_exp(p, p.n, w, year_end=True))
         per_exit = MC.roll_equity(p, ev_x - p.debt + p.cash) / p.shares
     rounds = aset.checks.get("review") or []
     score = next((r.get("overall") for r in reversed(rounds) if r.get("status") == "ok"), None)
@@ -1390,8 +1396,9 @@ def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
     _terminal_rate(A2, {"risk_free_terminal": ""} if "risk_free_terminal" in A2 else {}, assumptions)
     A2["_forecast"] = _forecast_of(aset.values(), assumptions)
     eff, tx = _effective_tax(fin), A2["_forecast"].get("tax")
-    if eff and tx is not None and eff[0] < tx - 0.02:     # as the workbook will: effective today, marginal at the end
-        A2["tax_rate_start"] = round(eff[0], 6)
+    ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
+    if eff and tx is not None and eff[0] + ps * (1 - eff[0]) < tx - 0.02:   # as the workbook will
+        A2["tax_rate_start"] = round(eff[0] + ps * (1 - eff[0]), 6)
     p = MC.params_from_scanned(fin, names, A2, forecast_years)
     if mkt[0].shares_m:
         p.shares = mkt[0].shares_m
@@ -1434,7 +1441,8 @@ METHOD_WORDS = {"min_gdp_rf": "capped at nominal GDP and the rate", "statutory_p
                 "revenue_weighted": "weighted by revenue", "industry_ev_ebitda_risk_adjusted": "industry multiple, "
                 "risk-adjusted", "history_level_latest": "latest year", "inflation_floor_fade": "history, floored at "
                 "implied inflation", "long_run_inflation": "US rate with long-run inflation",
-                "local_bond_less_default_spread": "local bond less default spread", "inflation_differential":
+                "local_bond_less_default_spread": "local bond less default spread",
+                "policy_rate_less_default_spread": "policy rate less default spread", "inflation_differential":
                 "fallback: US rate with long-run inflation"}
 
 

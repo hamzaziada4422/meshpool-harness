@@ -596,7 +596,8 @@ def _implied_inflation(ctx: Context):
     and the perpetuity at the long-run one: (1 + local rate less default spread) / (1 + US rate) x (1 + US inflation) - 1,
     the Fisher relation the terminal rate uses, read the other way. None otherwise."""
     rf, rt = _done(ctx, "risk_free"), _done(ctx, "terminal_risk_free")
-    if rf is None or rt is None or rf.method != "local_bond_less_default_spread" or rt.at(0) >= rf.at(0) - 1e-9:
+    if rf is None or rt is None or rf.method not in ("local_bond_less_default_spread", "policy_rate_less_default_spread") \
+            or rt.at(0) >= rf.at(0) - 1e-9:
         return None
     us, inf_u = ctx.fetch("risk_free_usd"), ctx.fetch("inflation", country="US")
     if not (us and inf_u):

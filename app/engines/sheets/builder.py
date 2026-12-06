@@ -373,6 +373,17 @@ from openpyxl.formula.tokenizer import Token as _Token, Tokenizer as _Tokenizer 
 BOOK_COLS = ["Assumption", "Value", "Source", "Evidence / rationale", "Low", "High"]
 
 
+def disc_exp(t: str, w: str, wt: str, mid: str, n: str, year_end: bool = False) -> str:
+    """The discount exponent of year t when the rate moves from w (year 1) to wt (year n), linear in log terms:
+    ln(1 + w_k) = a + D (k - 1) / (n - 1), a = ln(1 + w), D = ln(1 + wt) - a. Mid-year: years before t at their full
+    rate, year t for (1 - mid / 2). year_end: the end of year t (an exit price). With wt = w it is (t - mid / 2) a.
+    A closed form, so the reverse DCF's solvers can use it inside one formula."""
+    a, d, n1 = f"LN(1+{w})", f"(LN(1+{wt})-LN(1+{w}))", f"MAX(1,{n}-1)"
+    if year_end:
+        return f"(({t})*{a}+{d}*({t})*(({t})-1)/(2*{n1}))"
+    return f"((({t})-1)*{a}+{d}*(({t})-1)*(({t})-2)/(2*{n1})+(1-{mid}/2)*({a}+{d}*(({t})-1)/{n1}))"
+
+
 def _abs(ws, coord: str) -> str:
     col, row = _re.match(r"([A-Z]+)(\d+)", coord.replace("$", "")).groups()
     return f"{_q(ws.title)}!${col}${row}"
@@ -697,7 +708,15 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     line("fcf", "Unlevered free cash flow ($m)", "={ebitda}+{tax}+{capex}+{nwc}", None, "usd", total=True)
     line("dp", "Discount period (years from the last year end, mid-year convention)",
          f"={{t}}-{N['mid_year']}/2", None, "num")
-    line("df", "Discount factor (x)", f"=1/(1+{P('wacc')})^{{dp}}", None, "0.0000;(0.0000)")
+    if N.get("rf_terminal"):               # the rate moves from today's to the long-run one with inflation, year by year
+        tr = f"${F0}${rows['t']}:${L}${rows['t']}"
+        n_ = f"COUNT({tr})"
+        line("wacc_y", "WACC of the year (%): today's, moving to the terminal WACC by the last year",
+             f"=EXP(LN(1+{P('wacc')})+(LN(1+{P('wacc_t')})-LN(1+{P('wacc')}))*({{t}}-1)/MAX(1,{n_}-1))-1", None, "pct")
+        line("df", "Discount factor (x): each year at its own rate",
+             "=EXP(-" + disc_exp("{t}", P("wacc"), P("wacc_t"), N["mid_year"], n_) + ")", None, "0.0000;(0.0000)")
+    else:
+        line("df", "Discount factor (x)", f"=1/(1+{P('wacc')})^{{dp}}", None, "0.0000;(0.0000)")
     line("pv", "PV of free cash flow ($m)", "={fcf}*{df}")
 
     return _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text)
@@ -750,7 +769,14 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     section(ws, r, "Terminal value and enterprise value", width)
     r += 1
     g = single("g", "Terminal growth rate (%)", f"={N['g']}", "pct")
-    fcfn = single("fcf_n", "Final-year free cash flow ($m)", f"={L}{rows['fcf']}")
+    if N.get("show_ronic") and all(k in rows for k in ("ebitda", "tax", "capex", "revenue")):
+        # the perpetuity's cash flow: the last year with working capital tied up at terminal growth (equal to the
+        # last year's own when growth has faded to it; right also when it has not)
+        fcfn = single("fcf_n", "Final-year free cash flow at terminal growth ($m): working capital grows at g",
+                      f"={L}{rows['ebitda']}+{L}{rows['tax']}+{L}{rows['capex']}"
+                      f"-{N['nwc_pct']}*{L}{rows['revenue']}*{N['g']}/(1+{N['g']})")
+    else:
+        fcfn = single("fcf_n", "Final-year free cash flow ($m)", f"={L}{rows['fcf']}")
     tn = single("t_n", "Final discount period (years, end of year)", f"={L}{rows['t']}", "num")
     # the Gordon value continues the forecast's cash flow timing, so it is discounted with the final year's discount
     # period (N - 0.5 under the mid-year convention); an exit multiple is a price at year end and stays at N
@@ -770,20 +796,27 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             # the terminal value continues the last year's own economics: what it reinvests out of NOPAT, and the
             # return on new capital that growth implies (g / reinvestment rate). Below the WACC, growth destroys value.
             nopn = single("nopat_n", "Final-year NOPAT ($m): EBIT less tax on EBIT", f"={L}{rows['ebit']}+{L}{rows['tax']}")
-            rr = single("reinv_t", "Final-year reinvestment rate (% of NOPAT): net capex plus working capital",
-                        f"=IF({nopn}<=0,NA(),(-{L}{rows['capex']}+{L}{rows['da']}-{L}{rows['nwc']})/{nopn})", "pct")
+            rr = single("reinv_t", "Terminal reinvestment rate (% of NOPAT): net capex plus working capital at g",
+                        f"=IF({nopn}<=0,NA(),({nopn}-{fcfn})/{nopn})", "pct")
             single("ronic", "Implied return on new capital in perpetuity (%): terminal growth / reinvestment rate",
                    f'=IF(N({rr})<=0,"n/a",{g}/{rr})', "pct", name="ronic")
         tv = single("tv", "Terminal value, Gordon growth ($m; #N/A unless growth is below WACC)",
                     f"=IF({TW}<={g},NA(),{fcfn}*(1+{g})/({TW}-{g}))")
-    pvtv = single("pv_tv", "PV of terminal value ($m)", f"={tv}/(1+{P('wacc')})^{tng}")
+    PATH = TW != P("wacc") and "df" in rows
+    nn = f"COUNT({F0}{rows['t']}:{L}{rows['t']})"
+    if PATH:                                     # discounted with the last year's own factor (the same convention)
+        pvtv = single("pv_tv", "PV of terminal value ($m)", f"={tv}*{L}{rows['df']}")
+    else:
+        pvtv = single("pv_tv", "PV of terminal value ($m)", f"={tv}/(1+{P('wacc')})^{tng}")
     spv = single("sum_pv", "Sum of PV of free cash flow ($m)", f"=SUM({F0}{rows['pv']}:{L}{rows['pv']})")
     ev = single("ev", "Enterprise value ($m)", f"={spv}+{pvtv}", total=True, name="ev")
     single("tv_share", "Terminal value share of EV (%)", f"=IF({ev}=0,0,{pvtv}/{ev})", "pct", name="tv_share")
     em = single("exit_mult", "Exit multiple (EV / EBITDA, x)", f"={N['exit_multiple']}", "x")
     ebn = single("ebitda_n", "Final-year EBITDA ($m)", f"={L}{rows['ebitda']}")
     tvx = single("tv_exit", "Terminal value, exit multiple ($m)", f"={ebn}*{em}")
-    evx = single("ev_exit", "Enterprise value, exit multiple ($m)", f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
+    evx = single("ev_exit", "Enterprise value, exit multiple ($m)",
+                 f"={spv}+{tvx}*EXP(-{disc_exp(f'{L}{rows['t']}', P('wacc'), TW, N['mid_year'], nn, True)})" if PATH
+                 else f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
                  name="ev_exit")
     single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x")
     if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
@@ -840,7 +873,16 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     fr, dpr, tr_ = rows["fcf"], rows["dp"], rows["t"]
     other = claims
     step = "" if TW == P("wacc") else f"-({P('wacc')}-{TW})"      # the terminal rate moves with the row's WACC
-    pv_x = lambda w: f"SUMPRODUCT(${F0}${fr}:${L}${fr}/(1+{w})^${F0}${dpr}:${L}${dpr})"  # noqa: E731
+    trng, nnn = f"${F0}${tr_}:${L}${tr_}", f"COUNT(${F0}${tr_}:${L}${tr_})"
+    if PATH:          # each row's rates: the base path moved by the row's change in WACC
+        pv_x = lambda w: (f"SUMPRODUCT(${F0}${fr}:${L}${fr}*EXP(-"  # noqa: E731
+                          + disc_exp(trng, w, f"({w}{step})", N["mid_year"], nnn) + "))")
+        dfn = lambda w: "EXP(-" + disc_exp(f"${L}${tr_}", w, f"({w}{step})", N["mid_year"], nnn) + ")"  # noqa: E731
+        dfx = lambda w: "EXP(-" + disc_exp(f"${L}${tr_}", w, f"({w}{step})", N["mid_year"], nnn, True) + ")"  # noqa: E731
+    else:
+        pv_x = lambda w: f"SUMPRODUCT(${F0}${fr}:${L}${fr}/(1+{w})^${F0}${dpr}:${L}${dpr})"  # noqa: E731
+        dfn = lambda w: f"1/(1+{w})^${L}${dpr}"  # noqa: E731
+        dfx = lambda w: f"1/(1+{w})^${L}${tr_}"  # noqa: E731
     for i in range(5):
         rr = gh + 1 + i
         e = f"={P('wacc')}-2*{N['wacc_step']}" if i == 0 else f"=A{rr - 1}+{N['wacc_step']}"
@@ -850,9 +892,11 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             if VD:
                 wt_ = f"({w}{step})"
                 ev_x = pv_x(w) + (f"+{_abs(ws, nopn)}*(1+{gg})*(1-{gg}/({wt_}+{N['ronic_spread']}))/({wt_}-{gg})"
-                                  f"/(1+{w})^${L}${dpr}")
+                                  f"*{dfn(w)}")
             else:
-                ev_x = pv_x(w) + f"+${L}${fr}*(1+{gg})/({w}{step}-{gg})/(1+{w})^${L}${dpr}"
+                tf = (f"(${L}${rows['ebitda']}+${L}${rows['tax']}+${L}${rows['capex']}-{N['nwc_pct']}*${L}${rows['revenue']}"
+                      f"*{gg}/(1+{gg}))") if N.get("show_ronic") else f"${L}${fr}"
+                ev_x = pv_x(w) + f"+{tf}*(1+{gg})/({w}{step}-{gg})*{dfn(w)}"
             _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})'
                                f'*{roll}-{divx})/{N["shares"]}))', "usd2")
     centre = f"{gcols[2]}{gh + 3}"
@@ -874,7 +918,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             _f(ws, f"A{rr}", e, "pct").fill = SECTION_FILL
             for c in gcols:
                 w, m = f"$A{rr}", f"{c}${xh}"
-                ev_x = pv_x(w) + f"+${L}${er_}*{m}/(1+{w})^${L}${tr_}"
+                ev_x = pv_x(w) + f"+${L}${er_}*{m}*{dfx(w)}"
                 _f(ws, f"{c}{rr}", f'=IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})*{roll}-{divx})'
                                    f'/{N["shares"]})', "usd2")
         out_extra = {"grid_exit": f"{_q(ws.title)}!B{xh + 1}:F{xh + 5}",

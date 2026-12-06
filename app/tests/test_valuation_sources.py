@@ -510,3 +510,30 @@ def test_the_terminal_year_is_made_a_steady_state_at_a_return_equal_to_the_cost_
     assert ss is not None
     assert a["capex_pct_revenue"].path[-1] == pytest.approx(max(da, da + need - nwc * g / (1 + g)), abs=2e-6)
     assert a["capex_pct_revenue"].path[-1] >= da
+
+
+def test_the_perpetuity_ties_up_working_capital_at_terminal_growth_even_without_a_fade():
+    from engines.sheets import market_check as MC
+    p = _params(fade=0.0, g=0.20, gt=0.03)                  # the last year still grows at 20%
+    r = MC._rev(p, p.g, p.n)
+    k = (p.m + p.dm) - p.tax * max(0.0, p.m + p.dm - p.da) - (p.capex + p.dcx)
+    assert MC.terminal_fcf(p) == pytest.approx(r * k - p.nwc * r * p.gt / (1 + p.gt), rel=1e-12)
+    faded = _params()                                       # with the fade the last year already grows at g
+    assert MC.terminal_fcf(faded) == pytest.approx(MC._fcf(faded, faded.g, faded.m, faded.n), rel=1e-9)
+
+
+def test_each_year_is_discounted_at_its_own_rate_moving_to_the_terminal_wacc():
+    import math
+    from engines.sheets import market_check as MC
+    p = _params(rft=0.02)                                   # the long-run rate 2.5 points under today's
+    w, wt = p.wacc, p.wacc_t
+    rates = [math.exp(math.log(1 + w) + (math.log(1 + wt) - math.log(1 + w)) * (t - 1) / (p.n - 1)) - 1
+             for t in range(1, p.n + 1)]
+    df, acc = [], 1.0
+    for t, rt in enumerate(rates, start=1):
+        df.append(acc / (1 + rt) ** (1 - p.mid / 2))
+        acc /= 1 + rt
+    for t in range(1, p.n + 1):
+        assert math.exp(-MC.disc_exp(p, t, w)) == pytest.approx(df[t - 1], rel=1e-12)
+    flat = _params()
+    assert math.exp(-MC.disc_exp(flat, 3, flat.wacc)) == pytest.approx((1 + flat.wacc) ** -(3 - flat.mid / 2), rel=1e-12)

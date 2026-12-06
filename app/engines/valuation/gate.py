@@ -37,8 +37,8 @@ def _year_n(p) -> dict:
     m, cx = p.m + p.dm, p.capex + p.dcx
     ebitda = r * m
     nopat = (ebitda - r * p.da) * (1 - p.tax)
-    reinv = r * cx - r * p.da + p.nwc * (r - r0)
-    return {"revenue": r, "ebitda": ebitda, "nopat": nopat, "reinvestment": reinv, "fcf": MC._fcf(p, p.g, p.m, n)}
+    reinv = r * cx - r * p.da + p.nwc * r * p.gt / (1 + p.gt)          # working capital tied up at terminal growth
+    return {"revenue": r, "ebitda": ebitda, "nopat": nopat, "reinvestment": reinv, "fcf": MC.terminal_fcf(p)}
 
 
 def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
@@ -141,6 +141,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         rf = aset["risk_free"]
         if rf.method == "inflation_differential":
             R("rate", "Today's local government yield could not be read; the risk-free rate is the long-run fallback.")
+        elif rf.method == "policy_rate_less_default_spread":
+            R("rate", "Today's local government yield could not be read; the central bank's policy rate stands in.")
     if aset is not None:
         crp = aset.get("country_risk_premium")
         if crp is not None and any(f.code == "crp_exposure" for f in crp.flags):

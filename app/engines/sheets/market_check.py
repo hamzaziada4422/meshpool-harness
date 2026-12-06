@@ -360,6 +360,16 @@ def _nopat(p: Params, g: float, m: float, t: int) -> float:
     return e - _tax(p, t) * max(0.0, e)
 
 
+def terminal_fcf(p: Params, g=None, m=None, gt=None) -> float:
+    """The perpetuity's cash flow: the last year's, with working capital tied up at terminal growth (the same as the
+    last year's when growth has faded to it)."""
+    g = p.g if g is None else g
+    m = p.m if m is None else m
+    gt = p.gt if gt is None else gt
+    r = _rev(p, g, p.n)
+    return _fcf(p, g, m, p.n) + p.nwc * (r - _rev(p, g, p.n - 1)) - p.nwc * r * gt / (1 + gt)
+
+
 def terminal_value(p: Params, g=None, m=None, w=None, gt=None) -> float:
     """The terminal value at year n, undiscounted, as the sheet computes it: the value driver NOPAT(n+1) x (1 - g /
     RONIC) / (WACC_t - g) with RONIC = WACC_t + rs (McKinsey, Damodaran), or the FCF Gordon value when rs is None."""
@@ -371,8 +381,18 @@ def terminal_value(p: Params, g=None, m=None, w=None, gt=None) -> float:
     if wt <= gt:
         return math.nan
     if p.rs is None:
-        return _fcf(p, g, m, p.n) * (1 + gt) / (wt - gt)
+        return terminal_fcf(p, g, m, gt) * (1 + gt) / (wt - gt)
     return _nopat(p, g, m, p.n) * (1 + gt) * (1 - gt / (wt + p.rs)) / (wt - gt)
+
+
+def disc_exp(p: Params, t: float, w: float, year_end: bool = False) -> float:
+    """The sheet's discount exponent (builder.disc_exp): the rate moves from w to w - dwt by year n in log terms."""
+    a = math.log(1 + w)
+    d = math.log(1 + w - p.dwt) - a
+    n1 = max(1, p.n - 1)
+    if year_end:
+        return t * a + d * t * (t - 1) / (2 * n1)
+    return (t - 1) * a + d * (t - 1) * (t - 2) / (2 * n1) + (1 - p.mid / 2) * (a + d * (t - 1) / n1)
 
 
 def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
@@ -384,9 +404,9 @@ def ev_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
     wt = w - p.dwt                                # the terminal rate moves with the explicit one
     if wt <= gt or g <= -1:
         return math.nan
-    dp = lambda t: t - p.mid / 2  # noqa: E731
-    pv = sum(_fcf(p, g, m, t) / (1 + w) ** dp(t) for t in range(1, p.n + 1))
-    return pv + terminal_value(p, g, m, w, gt) / (1 + w) ** dp(p.n)
+    df = lambda t: math.exp(-disc_exp(p, t, w))  # noqa: E731
+    pv = sum(_fcf(p, g, m, t) * df(t) for t in range(1, p.n + 1))
+    return pv + terminal_value(p, g, m, w, gt) * df(p.n)
 
 
 def price_of(p: Params, g=None, m=None, w=None, gt=None) -> float:
@@ -401,7 +421,7 @@ def roll_equity(p: Params, eq: float) -> float:
 def tv_share_of(p: Params) -> float:
     ev = ev_of(p)
     w = p.wacc
-    tv = terminal_value(p) / (1 + w) ** (p.n - p.mid / 2)
+    tv = terminal_value(p) * math.exp(-disc_exp(p, p.n, w))
     return tv / ev if ev else 0.0
 
 
@@ -853,13 +873,15 @@ def add_market_check(wb, ctx: dict) -> dict:
             tx = f"(rd_tax0+(rd_tax-rd_tax0)*(({t})-1)/{nm1})"
             return f"({mt}-{tx}*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
         fcf = lambda t: f"({rev(t)}*{k(t)}-rd_nw*({rev(t)}-{rev(f'({t})-1')}))"  # noqa: E731
-        pv = f"SUMPRODUCT({fcf(T)}/(1+{w})^{DP})"
+        wt = f"({w}-rd_dwt)"
+        pv = f"SUMPRODUCT({fcf(T)}*EXP(-{B.disc_exp(T, w, wt, 'rd_mid', 'rd_n')}))"
+        dfn = f"EXP(-{B.disc_exp('rd_n', w, wt, 'rd_mid', 'rd_n')})"
         if VDR:                                                # NOPAT(n) x (1+g)(1 - g / RONIC) / (WACC_t - g)
             mt = f"({m}+rd_dm)"
             nop = f"{rev('rd_n')}*(({mt}-rd_da)-rd_tax*(({mt}-rd_da)+ABS({mt}-rd_da))/2)"
-            tv = f"{nop}*(1+{gt})*(1-{gt}/({w}-rd_dwt+rd_rs))/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
+            tv = f"{nop}*(1+{gt})*(1-{gt}/({w}-rd_dwt+rd_rs))/({w}-rd_dwt-{gt})*{dfn}"
         else:
-            tv = f"{fcf('rd_n')}*(1+{gt})/({w}-rd_dwt-{gt})/(1+{w})^rd_dpn"
+            tv = f"({rev('rd_n')}*{k('rd_n')}-rd_nw*{rev('rd_n')}*{gt}/(1+{gt}))*(1+{gt})/({w}-rd_dwt-{gt})*{dfn}"
         return f"((({pv}+{tv})-rd_debt+rd_cash)*rd_roll-rd_div)/rd_sh"
     rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
     put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")
