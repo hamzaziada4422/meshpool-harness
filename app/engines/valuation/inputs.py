@@ -17,7 +17,7 @@ from .records import Confidence, Figure, SourceRef
 LINE_KEYS = ("revenue", "cogs", "gross_profit", "operating_income", "interest_expense", "pretax_income", "income_tax",
              "net_income", "shares", "cash", "receivables", "inventory", "payables", "ppe", "total_assets",
              "short_debt", "long_debt", "lease_liab", "total_equity", "da", "capex", "cfo", "dividends", "nci",
-             "total_liabilities", "finance_income", "other_income", "fx_differences", "associates_income")
+             "total_liabilities", "finance_income", "other_income", "fx_differences", "associates_income", "rou_da")
 
 
 @dataclass
@@ -113,6 +113,10 @@ def history_evidence(st: HistoricalStatements) -> dict:
             out["revenue_growth"].append(_fig(st, rev / v("revenue", prev) - 1, "pct", f"revenue growth FY{y}",
                                               [("revenue", y), ("revenue", prev)], y))
         da, cap = v("da", y), v("capex", y)
+        rou = v("rou_da", y)      # IFRS 16: right-of-use depreciation is D&A, and new leases are capex at that rate
+        if rou is not None and da is not None:
+            da = abs(da) + abs(rou)
+            cap = abs(cap) + abs(rou) if cap is not None else None
         oi, oi_keys, oi_how = ebit(st, y)
         if oi is not None and da is not None:
             f = _fig(st, (oi + abs(da)) / rev, "pct", f"EBITDA margin FY{y}{oi_how}", oi_keys + [("da", y), ("revenue", y)], y)

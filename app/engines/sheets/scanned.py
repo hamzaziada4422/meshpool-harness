@@ -62,8 +62,10 @@ def ebitda_route(have) -> tuple | None:
     """(label, expr) for the lines in have, or None. Signed lines (other income, exchange differences, associates) are
     taken out as reported, gains positive; finance income and costs by size."""
     have = set(have)
+    rou = "+ABS({rou_da})" if "rou_da" in have else ""          # IFRS 16: right-of-use depreciation is D&A too
     if {"operating_income", "da"} <= have:
-        return "EBITDA (operating profit + depreciation and amortisation)", "={operating_income}+ABS({da})"
+        return ("EBITDA (operating profit + depreciation and amortisation" + (", right-of-use included" if rou else "")
+                + ")"), "={operating_income}+ABS({da})" + rou
     if not {"pretax_income", "da"} <= have:
         return None
     expr, out, miss = "={pretax_income}", [], []
@@ -77,9 +79,10 @@ def ebitda_route(have) -> tuple | None:
             out.append(lab)
         elif k in ("finance_income", "other_income"):
             miss.append(f"{lab} not read, so included")
-    expr += "+ABS({da})"
+    expr += "+ABS({da})" + rou
     lab = ("EBITDA (no operating profit line: pre-tax profit + finance costs"
-           + ("".join(f" - {x}" for x in out)) + " + D&A" + ("; " + "; ".join(miss) if miss else "") + ")")
+           + ("".join(f" - {x}" for x in out)) + " + D&A" + (" + right-of-use depreciation" if rou else "")
+           + ("; " + "; ".join(miss) if miss else "") + ")")
     return lab, expr
 
 
@@ -711,14 +714,28 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = []
+    if answers.get("other_income_operating") is True and "other_income" in fin.cells:
+        import copy as _copy                      # the user says it recurs (export subsidies): it stays in EBITDA
+        fin = _copy.copy(fin)
+        fin.cells = {k: v for k, v in fin.cells.items() if k != "other_income"}
+    elif "other_income" in fin.cells and answers.get("other_income_operating") is None:
+        oi_v, rv = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
+        if oi_v and rv and abs(oi_v) / abs(rv) > 0.01:
+            questions.append({"key": "other_income_operating", "ask": f"Other income of "
+                              f"{abs(oi_v) * fin.scale / 1e6:,.0f} m ({abs(oi_v) / abs(rv):.1%} of revenue) was taken "
+                              "out of EBITDA as not operating. Is it recurring operating income, such as export "
+                              "subsidies? Answer true to keep it in.", "used": "taken out of EBITDA"})
     A["_stub"] = stub_years(fin, market)                  # the value is rolled forward from the year end to today
     A["_vd"] = _valuation_dates(fin, market)[0]
     guidance_docs = [d for d in (market.pop("guidance_docs", None) or []) if d]   # presentations found with the filing
     last = fin.years[-1]
     prev = fin.years[-2] if len(fin.years) > 1 else None
     cur = fin.currency or "the reporting currency"
-    wb = B.banker_workbook(f"{company or Path(fin.path).stem}: discounted cash flow valuation",
-                           f"Historicals read from scanned statements ({Path(fin.path).name}); forecast and valuation by formula.",
+    import datetime as _dtc
+    wb = B.banker_workbook(f"{_display_name(company, fin)}: discounted cash flow valuation",
+                           f"Historicals read from the statements ({Path(fin.path).name}); forecast and valuation by formula.",
+                           author="meshpool (built from the statements and sourced research)",
+                           date=(_valuation_dates(fin, market)[0] if market.get("valuation_date") else _dtc.date.today()).isoformat(),
                            middle=("Inputs", "Assumption research", "Spread", "Historicals", "DCF", "Market check", "Reverse DCF"))
     hs, ins, dcf = wb["Historicals"], wb["Inputs"], wb["DCF"]
     spread = write_spread(wb["Spread"], fin, 3)
@@ -872,7 +889,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     def researched(key, label, name, fmt="pct", value=None, low=None, high=None):
         a = aset.get(key)
         v = R[key] if value is None else value
-        book.add(label, round(v, 6), fmt, name, _research_source(a), _research_note(a, aset, key),
+        book.add(label, round(v, 6), fmt, name, _research_source(a, end="last" in label.lower()), _research_note(a, aset, key),
                  a.low if low is None and a else low, a.high if high is None and a else high)
     book.section("From the historical statements (links)")
     rev, ebitda_ok = h("revenue"), h("ebitda") is not None
@@ -958,15 +975,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                    "Tax and employee profit share (combined rate on operating profit)", "tax_rate")
         fc["tax"] = R["tax_rate"]
         A["_profit_share"] = ps
-        corp = getattr(aset.get("tax_rate"), "_corporate", None)
-        if ps and corp is not None and "tax_rate" not in (assumptions or {}):
-            A["tax_shield_rate"] = round(corp, 6)
-            book.add("Tax rate interest saves (corporate rate, for the debt shield and relevering)", A["tax_shield_rate"],
-                     "pct", "tax_shield_rate", "statutory corporate rate: " + next(
-                         (f"{e.source.publisher or e.source.source_id}, {e.source.as_of}" for e in aset["tax_rate"].evidence
-                          if e.source.source_id not in ("egypt_rules", "derived", "statements")), "research"),
-                     "The employees' profit share comes out of profit after interest but is not a tax: interest saves "
-                     "only the corporate rate, so the cost of debt after tax and the relevered beta use it.")
+        # one rate throughout: interest also saves the profit share, which is paid out of profit after interest
         eff = _effective_tax(fin)
         if eff:                                              # on the same basis as the marginal rate: profit share in
             eff = (eff[0] + ps * (1 - eff[0]), eff[1] + (f", plus the {ps:.1%} employee profit share" if ps else ""))
@@ -1029,18 +1038,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
            "the statements carry it).",
            f"What are investments in associates and financial investments at the end of FY{last}, in millions of {cur} "
            "(0 if none)?")
-    if "rou_da" in fin.cells and "rou_da" not in (A.get("_answers") or {}):
-        # right-of-use depreciation was read apart from D&A and is not added back, so EBITDA is already after the
-        # lease cost: deducting the lease liability too would count the leases twice (IFRS 16 consistency)
-        link("Lease liabilities (millions): not deducted, the lease cost stays in EBITDA", "=0", "usd",
-             "lease_liabilities", "Statements", "Right-of-use depreciation is read apart from D&A and is not added back "
-             "to EBITDA, so the cash flows already pay for the leases (as before IFRS 16); the liability "
-             f"({abs(fin.value('lease_liab', last) or 0) * fin.scale / 1e6:,.0f} m) is therefore not a claim again.")
-        A["_leases_in_ebitda"] = True
-    else:
+    if True:
         bridge("Lease liabilities (millions, IFRS 16)", "leases_m", f"={h('lease_liab')}*h_to_m"
            if h("lease_liab") else "", "lease_liabilities",
-           "EBITDA is after IFRS 16, before lease costs, so the lease liabilities are a claim like debt.",
+           "EBITDA is after IFRS 16, before lease costs (right-of-use depreciation is added back with D&A, and new "
+           "leases are capex at that rate), so the lease liabilities are a claim like debt; their interest is in it.",
            f"What are the lease liabilities (current plus non-current, IFRS 16) at the end of FY{last}, in millions of "
            f"{cur} (0 if none)?")
     sh = h("shares")
@@ -1236,6 +1238,16 @@ def _shares_from_capital(fin):
                      "replace it.")
 
 
+def _display_name(company: str, fin) -> str:
+    """The company's name for the cover: the one given, else the file name made readable (never a raw file stem)."""
+    if company and company.strip():
+        return company.strip()
+    stem = re.sub(r"[_\-]+", " ", Path(fin.path).stem)
+    stem = re.sub(r"(?i)\b(consolidated|financial|statements?|statment|report|annual|fy)\b|\d{1,2}[ .]\d{1,2}[ .]\d{2,4}", "",
+                  stem)
+    return re.sub(r"\s+", " ", stem).strip() or "The company"
+
+
 def _ans_label(key: str, answers: dict) -> str:
     """"Given by the user", or where the model found it, or that it is the model's judgement to confirm."""
     from engines.valuation import partner as _PT
@@ -1403,13 +1415,39 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         vd = A.get("_vd") or _dt.date.today()     # measured to the valuation date, not to the day the file is built
         stale = max(0, int((vd - end).days / 30.44))   # whole months elapsed
     del fy, last
+    ans_ = A.get("_answers") or {}
+    confirmed = set(ans_.get("confirm") or [])
+    # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
+    # value far from the market. Each holds the file at draft until confirmed (answers={"confirm": [...]}) or answered.
+    to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
+    ssr = aset.checks.get("steady_state") or {}
+    if ssr.get("changed") and abs(ssr.get("capex_end", 0) - ssr.get("was", 0)) > 0.015 and "capex_solve" not in confirmed:
+        to_confirm.append("capex_solve")
+    if stale and stale > 6 and "valuation_date" not in confirmed:
+        to_confirm.append("valuation_date")
+    px_mkt = getattr(mkt[0], "price", None)
+    gap_mkt = (MC.price_of(p) / px_mkt - 1) if px_mkt and p.shares and MC.price_of(p) else None
+    if gap_mkt is not None and abs(gap_mkt) > GT.MARKET_GAP and not ans_.get("reason_market") and "market_gap" not in confirmed:
+        to_confirm.append("market_gap")
+        questions.append({"key": "reason_market", "ask": f"The DCF value ({MC.price_of(p):,.2f}) is {gap_mkt:+.0%} from the "
+                          f"market price ({px_mkt:,.2f}). In one sentence, what does the market see that the model does not, "
+                          "or why is the market wrong? It goes into the file.", "used": "no reason given: a draft"})
+    if to_confirm:
+        what = {"capex_solve": "the solved last-year capex", "valuation_date": "debt and cash at the old year end",
+                "market_gap": "the gap to the market price"}
+        questions.append({"key": "confirm", "ask": "Do you confirm these (answer confirm=[...]), or will you correct "
+                          "them? " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}" for k in to_confirm),
+                          "used": "not confirmed: the file stays a draft"})
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
+                                    "confirmed": sorted(confirmed), "market_gap": gap_mkt,
+                                    "reasons_market": ans_.get("reason_market"),
                                     "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
                                     "estimated_zero": A.get("_zeroed") or [],
                                     "sector_multiple": A.get("_ind_mult"),
                                     "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
                                     "by_model": (A.get("_answers") or {}).get("_by_model") or {},
                                     "accepted": sorted(accepted) + (["ronic"] if "nwc_end" in A else [])})
+    del px_mkt
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
     from engines.valuation.records import Flag, Severity
@@ -1576,12 +1614,16 @@ def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
     return out
 
 
-def _research_source(a) -> str:
-    """Short source label for an input cell: the first piece of evidence's publisher (or registry id) and date."""
+def _research_source(a, end: bool = False) -> str:
+    """Short source label for an input cell: how it was made, then the evidence that binds it. end: the cell is the
+    last forecast year's value (a steady-state solve shows there)."""
     if a is None:
         return "assumption"
     if a.status.value == "user":
         return getattr(a, "_source_label", None) or "Given by the user"
+    ss = next((f for f in a.flags if f.code == "steady_state"), None)
+    if ss is not None and end:                     # solved, not read: say so, and what it replaced
+        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")"
     ev = [x for x in a.evidence if x.source.source_id != "derived"] or list(a.evidence)
     if not ev:
         return "research"
@@ -1600,9 +1642,6 @@ def _research_source(a) -> str:
         return (f"statutory tax ({corp.source.publisher or corp.source.source_id}, {corp.source.as_of}) plus the "
                 "employee profit share (Companies Law 159 of 1981)")
     who = e.source.publisher or e.source.source_id.replace("_", " ")
-    ss = next((f for f in a.flags if f.code == "steady_state"), None)
-    if ss is not None:                             # solved, not read: say so, and what it replaced
-        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")"
     how = METHOD_WORDS.get(a.method, "")
     lab = f"{who}, {e.source.as_of}" if e.source.as_of else who
     return f"{how}: {lab}" if how else lab
@@ -1610,7 +1649,8 @@ def _research_source(a) -> str:
 
 METHOD_WORDS = {"min_gdp_rf": "capped at nominal GDP and the rate", "statutory_plus_profit_share": "statutory tax plus "
                 "employee profit share", "synthetic_rating": "synthetic rating", "convention": "convention",
-                "revenue_weighted": "weighted by revenue", "industry_ev_ebitda_risk_adjusted": "industry multiple, "
+                "revenue_weighted": "weighted by revenue", "history_toward_industry": "history, moving toward the "
+                "industry margin (Damodaran, Emerging Markets)", "industry_ev_ebitda_risk_adjusted": "industry multiple, "
                 "risk-adjusted", "history_level_latest": "latest year", "inflation_floor_fade": "history, floored at "
                 "implied inflation", "long_run_inflation": "US rate with long-run inflation",
                 "local_bond_less_default_spread": "local bond less default spread",

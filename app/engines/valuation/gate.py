@@ -67,11 +67,21 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         B("inputs", "No researched value for " + ", ".join(ex["missing"]) + "; a placeholder would ship.")
     for q in ex.get("questions") or []:
         R("question", f"Estimated until answered: {q['ask']} (used {q['used']}).")
+    conf = set(ex.get("confirmed") or [])
     for k, b in (ex.get("by_model") or {}).items():   # what the model found or judged: on the record, to confirm
-        if b.get("how") == "judgement":
+        if k in conf:
+            R("confirmed", f"{k.replace('_', ' ')}: the model's answer, confirmed by the user.")
+        elif b.get("how") == "judgement":
             R("model_judgement", f"The model judged {k.replace('_', ' ')}: {b.get('why', '')} Confirm it.")
         else:
             R("model_found", f"The model found {k.replace('_', ' ')} at {b.get('source', '')}: \"{b.get('quote', '')}\".")
+    mg = ex.get("market_gap")
+    if mg is not None and abs(mg) > MARKET_GAP:
+        if ex.get("reasons_market"):
+            R("market_gap_reasoned", f"The value is {mg:+.0%} from the market price; the reason given: {ex['reasons_market']}")
+        elif "market_gap" not in conf:
+            R("market_gap", f"The value is {mg:+.0%} from the market price: say what the market sees that the model "
+                            "does not, or why it is wrong.")
     for lab in ex.get("estimated_zero") or []:
         R("estimated_zero", f"{lab} was not in the statements read and went in as zero until answered.")
     for lab in ex.get("bridge_unread") or []:
@@ -201,6 +211,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                                         f"of NOPAT, a {rb:.1%} return on new capital against the {w:.1%} terminal WACC: "
                                         "the researched forecast and the perpetuity disagreed, and capex was moved to "
                                         "close it.")
+    if ss.get("changed") and abs(ss.get("capex_end", 0) - ss.get("was", 0)) > 0.015 and "capex_solve" not in conf:
+        R("capex_solve_open", "Not yet confirmed by the user.")
     if ss.get("changed") and abs(ss.get("capex_end", 0) - ss.get("was", 0)) > 0.015:
         R("capex_solve", f"Last-year capex was solved to {ss['capex_end']:.1%} of revenue (from {ss['was']:.1%}) so the "
                          "terminal year reinvests what its growth needs at the cost of capital: say whether the "
@@ -209,6 +221,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         R("valuation_date", f"The latest statements are {ex['stale_months']} months old; the value is rolled forward "
                             "at most a year, and the debt and cash are a year end that old. Use newer statements.")
     elif ex.get("stale_months") and ex["stale_months"] > 6:
+        if "valuation_date" not in conf:
+            R("valuation_date_open", "Debt and cash are at the old year end; not yet confirmed or updated.")
         R("valuation_date", f"The balance sheet is {ex['stale_months']} months old: debt and cash are at the year end. "
                             "Give the latest interim (quarterly) statements to bring them up to date.")
     s = ex.get("review_score")
@@ -217,7 +231,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     return _out(block, review, m)
 
 
-DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned")   # estimates stand: a draft until answered
+DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
+               "market_gap", "capex_solve_open", "valuation_date_open")
+MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)   # estimates stand: a draft until answered
 
 
 def _out(block, review, m) -> dict:

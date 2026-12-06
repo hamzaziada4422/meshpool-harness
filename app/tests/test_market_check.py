@@ -691,11 +691,11 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert str(wb["Cover"]["C7"].value).startswith(GT.headline(res["gate"]))     # one verdict on both tabs
     assert str(wb["Cover"]["C7"].value)
     assert _named(wb, "tax_rate") == pytest.approx(0.225 + 0.10 * (1 - 0.225))   # the profit share on Egyptian profit
-    assert _named(wb, "tax_shield_rate") == pytest.approx(0.225)                 # interest saves the corporate rate
+    assert "tax_shield_rate" not in wb.defined_names     # interest saves the profit share too: one rate throughout
     assert _named(wb, "nwc_pct") == pytest.approx((4534598797 + 10152672252 - 2792638925) / 26622797999, rel=1e-4)
     assert GT.TV_SHARE[0] <= m["tv_share"] <= GT.TV_SHARE[1]
-    # right-of-use depreciation is read apart and not added back: EBITDA pays the leases, so no lease claim again
-    assert _named(wb, "lease_liabilities") == pytest.approx(0.0)
+    # IFRS 16 one way: right-of-use depreciation in D&A, new leases in capex, the liability a claim
+    assert _named(wb, "lease_liabilities") == pytest.approx((443662340 + 182414674) / 1e6)
     assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
     assert res["market"]["dcf_per_share"] == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
     status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
@@ -706,7 +706,9 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
 def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_on_the_given_rate(tmp_path):
     answers = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
-               "reason_methods": "a higher cost of capital than the sector's"}
+               "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
+               "reason_market": "the market prices a recovery in margins the statements do not yet show",
+               "confirm": ["capex_solve", "valuation_date"]}
     res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
                                                          "answers": answers})

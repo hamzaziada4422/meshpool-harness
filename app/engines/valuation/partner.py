@@ -128,11 +128,33 @@ def research(key: str, query: str, client, company: str, search=None, fetch=None
             continue
         if not verified({"value": v, "quote": got["quote"]}, text, pct=False):
             continue
+        if not _right_kind(key, got["quote"], url):
+            continue
         val = v / 100 if unit == "pct" and v > 1 else v
         if not lo <= val <= hi:
             continue
         return {"value": val, "source": url, "quote": got["quote"].strip()[:300], "date": str(got.get("date") or "")}
     return None
+
+
+TENOR = re.compile(r"(?i)\b10[- ]?(y|yr|year|years)\b|ten[- ]year|10 سنوات|عشر سنوات")
+SCALE = re.compile(r"(?i)(million|\bmn\b|mln|billion|\bbn\b|thousand|\d\s?m\b)|مليون|مليار|ألف|الف")
+
+
+def _right_kind(key: str, quote: str, url: str) -> bool:
+    """The number is the thing asked for: a blocked site never counts, a yield must be the 10-year one, an amount in
+    millions must be written with its scale (a per-share dividend is not a total)."""
+    from . import registry as _reg
+    try:
+        if _reg.load().classify(url).status == "blocked":
+            return False
+    except Exception:  # noqa: BLE001 - no registry: the other checks still stand
+        pass
+    if key == "local_yield":
+        return bool(TENOR.search(quote or ""))
+    if key.endswith("_m"):
+        return bool(SCALE.search(quote or ""))
+    return True
 
 
 def _judged(key: str, item, res: dict):
@@ -182,7 +204,7 @@ def run(build, client, company: str = "", answers: dict | None = None, max_round
                     added[k] = got["value"]
                     by_model[k] = {"how": "found", "source": got["source"], "quote": got["quote"], "date": got["date"]}
         for k, item in (p.get("judgements") or {}).items():
-            if k in JUDGEMENTS and k not in ans and (k in open_keys or k == "accept"):
+            if k in JUDGEMENTS and k not in ans and k in open_keys:      # only what the build asked: never "accept" unasked
                 got = _judged(k, item, res)
                 if got:
                     added[k] = got[0]
