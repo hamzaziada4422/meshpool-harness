@@ -344,3 +344,11 @@ def test_word_budget_moves_supporting_lines_to_notes():
     body = " ".join(" ".join([st.get("detail", "")] + st.get("milestones", [])) for st in out["steps"])
     assert len(body.split()) < len(long.split()) * 15 and "…" not in body
     assert "Detail for the presenter" not in out["notes"] and "plan funds the capital programme" in out["notes"]
+
+
+def test_a_headline_never_ends_on_a_verb_that_needs_its_object_and_keeps_a_figure():
+    from engines.forge.density import headline
+    assert headline("The $38M carve-out is one-off and sits with the buyer, so it does not touch the EBITDA the "
+                    "price is set on.", 12) == "The $38M carve-out is one-off and sits with the buyer"
+    assert headline("The managers are the real risk: 35% of AUM, and the facts give no EBITDA impact, so retention "
+                    "terms are the condition to negotiate.", 12) == "The managers are the real risk: 35% of AUM"

@@ -102,6 +102,9 @@ def _agent(root, monkeypatch, plat, answer=("always", "")):
     monkeypatch.delenv("MH_SANDBOX", raising=False)
     monkeypatch.setattr(SB, "available", lambda *a, **k: plat == "darwin")   # Windows, and Linux without one
     monkeypatch.setattr(SB, "install_command", lambda os_release=None: "sudo apt install bubblewrap")
+    real_notice = SB.unavailable_notice                  # the notice for the computer being played, not the one running
+    monkeypatch.setattr(SB, "unavailable_notice", lambda platform=None, which=None, os_release=None:
+                        real_notice(platform or plat, which, os_release))
     monkeypatch.setattr(SB.shutil, "which", lambda n: None if n == "bwrap" else _WHICH(n))   # no system bwrap,
     monkeypatch.setattr(SB, "_bundled_bwrap", lambda: "/opt/Meshpool/app/vendor/bwrap/bwrap")      # the app's refused
     asked, said = [], []
@@ -127,12 +130,14 @@ def test_linux_without_a_sandbox_asks_as_windows_does_and_says_why_once_in_the_c
         got = [a._permit("bash", {"command": c})[0] for c in ORDINARY + RISKY]
         seen[plat] = (got, list(asked))
         if plat == "linux":
-            notes = [e["text"] for e in said if e.get("type") == "status"]
-            assert len(notes) == 1 and "sudo apt install bubblewrap" in notes[0] and "Meshpool" not in notes[0], said
+            notes = [e for e in said if e.get("type") == "status"]
+            assert len(notes) == 1 and "Meshpool" not in notes[0]["text"], said
+            assert notes[0]["text"] == "meshpool will ask before it runs steps on your computer."   # plain: no command here
+            assert "sudo apt install bubblewrap" in notes[0]["detail"], said                         # behind Details
     assert seen["linux"] == seen["win32"]
     got, asked = seen["linux"]
     # one question for ordinary work, then every risky step asks
-    assert asked[0].startswith("ordinary commands and edits in this folder") and len(asked) == 1 + len(RISKY)
+    assert asked[0] == "ordinary steps in this folder" and len(asked) == 1 + len(RISKY)
     a2, asked2, said2 = _agent(tmp_path / "again" / "proj", monkeypatch, "linux")
     a2._permit("bash", {"command": "ls -la && wc -l notes.md"})
     assert not [e for e in said2 if e.get("type") == "status"]           # once per app run, not per chat

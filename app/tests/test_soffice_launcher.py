@@ -4,6 +4,7 @@ the sandbox where LibreOffice cannot start. Reports: "LibreOffice python is fail
 import os
 import stat
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -15,15 +16,16 @@ posix = pytest.mark.skipif(os.name == "nt", reason="POSIX shell programs")
 
 # ------------------------------------------------------------------------------------------------ the command line
 def test_each_command_gets_its_own_profile_and_no_window():
-    cmd = S.build("/x/soffice", ["--convert-to", "pdf", "a.docx"], "/tmp/p")
+    prof = str(Path(tempfile.gettempdir()) / "p")                      # an absolute folder on every system
+    cmd = S.build("/x/soffice", ["--convert-to", "pdf", "a.docx"], prof)
     assert cmd[0] == "/x/soffice" and cmd[-3:] == ["--convert-to", "pdf", "a.docx"]
-    assert "-env:UserInstallation=file:///tmp/p" in cmd and "--norestore" in cmd and "--headless" in cmd
+    assert f"-env:UserInstallation={Path(prof).as_uri()}" in cmd and "--norestore" in cmd and "--headless" in cmd
     # the agent's own profile, flags and order stay as typed
     own = S.build("/x/soffice", ["-env:UserInstallation=file:///mine", "--headless", "--norestore", "--cat", "a.docx"],
-                  "/tmp/p")
+                  prof)
     assert own == ["/x/soffice", "-env:UserInstallation=file:///mine", "--headless", "--norestore", "--cat", "a.docx"]
     # opening a file for the user is not made headless; with the sandbox's profile no other is added
-    assert "--headless" not in S.build("/x/soffice", ["a.docx"], "/tmp/p")
+    assert "--headless" not in S.build("/x/soffice", ["a.docx"], prof)
     assert not any(a.startswith("-env:") for a in S.build("/x/soffice", ["--convert-to", "pdf", "a.docx"], None))
 
 
@@ -125,6 +127,7 @@ def test_the_launcher_is_not_taken_for_a_system_libreoffice(tmp_path, monkeypatc
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))          # the home folder on Windows
     (tmp_path / "home" / ".ssh").mkdir(parents=True)
     (tmp_path / "home" / ".ssh" / "id_rsa").write_text("key")
     root = tmp_path / "proj"
@@ -138,7 +141,9 @@ def project(tmp_path, monkeypatch):
     ("soffice --headless --convert-to pdf a.docx", True),
     ("mkdir -p out && soffice --headless --convert-to pdf --outdir out a.docx b.pptx", True),
     ("soffice --headless --convert-to pdf *.docx", True),
-    ("libreoffice --headless --convert-to 'pdf:writer_pdf_Export' --outdir /tmp/x a.docx", True),
+    ("libreoffice --headless --convert-to 'pdf:writer_pdf_Export' --outdir out a.docx", True),
+    pytest.param("libreoffice --headless --convert-to pdf --outdir /tmp/x a.docx", True,
+                 marks=pytest.mark.skipif(os.name == "nt", reason="/tmp is not a Windows folder; no sandbox there")),
     ("soffice -headless -convert-to pdf a.docx", True),                       # LibreOffice's one-dash spelling
     ("soffice --cat a.docx", True),
     ("soffice --headless --convert-to pdf a.docx | tee log", False),          # anything else keeps the sandbox
@@ -161,6 +166,7 @@ def test_only_plain_conversions_in_the_project_leave_the_sandbox(project, comman
     assert SB.office_only(command, project) is outside
 
 
+@pytest.mark.skipif(os.name == "nt", reason="there is no sandbox on Windows: every command runs the same way")
 def test_the_shell_runs_a_conversion_outside_the_sandbox_and_the_rest_inside(project, monkeypatch):
     """A step that ran without a question is sandboxed with its network cut: on a Mac LibreOffice cannot open the
     local socket it needs, so `soffice --convert-to` failed or worked depending on whether the step was asked."""
@@ -180,3 +186,12 @@ def test_the_shell_runs_a_conversion_outside_the_sandbox_and_the_rest_inside(pro
     assert ran[-1][0] != "sandboxed" and not wrapped
     ws.bash("ls")
     assert ran[-1][0] == "sandboxed" and wrapped
+
+
+def test_paths_compare_without_regard_to_case_where_the_system_does(monkeypatch):
+    """Windows paths are not case sensitive: a secret folder spelled ~\\.SSH is the same folder as ~\\.ssh."""
+    from meshpool_harness.core import sandbox as SB
+    monkeypatch.setattr(SB.os.path, "normcase", lambda s: s.replace("/", SB.os.sep))   # case-sensitive (Linux)
+    assert SB._under("/home/x/.ssh/id_rsa", "/home/x/.ssh") and not SB._under("/home/x/.SSH/id_rsa", "/home/x/.ssh")
+    monkeypatch.setattr(SB.os.path, "normcase", lambda s: s.lower().replace("/", SB.os.sep))   # Windows
+    assert SB._under("/Home/X/.SSH/id_rsa", "/home/x/.ssh") and not SB._under("/home/x/.sshx", "/home/x/.ssh")

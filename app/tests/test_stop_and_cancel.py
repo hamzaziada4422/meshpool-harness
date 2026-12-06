@@ -348,3 +348,78 @@ def test_body_pairs_orphans():
     assert out[3]["tool_call_id"] == "c1" and out[3]["content"].startswith("Not run")
     assert out[4]["content"] == "two"
     assert len(msgs) == 7                              # the input is not changed
+
+
+def test_windows_stop_ends_the_commands_whole_job_not_only_its_shell():
+    from meshpool_harness import winjob
+
+    class K32:
+        def __init__(self):
+            self.ended = []
+
+        def TerminateJobObject(self, job, code):
+            self.ended.append(job)
+            return 1
+    proc, other = object(), object()
+    winjob._KEEP[:] = [(11, other), (12, proc)]
+    try:
+        k = K32()
+        assert winjob.terminate(proc, "nt", k) is True and k.ended == [12]      # only this command's job
+        assert winjob.terminate(object(), "nt", K32()) is False                  # a command that never got a job
+        assert winjob.terminate(proc, "posix", K32()) is False                   # nothing off Windows
+    finally:
+        winjob._KEEP[:] = []
+
+
+def test_windows_connects_to_this_computer_without_syn_retries(monkeypatch):
+    """Windows takes about two seconds to say "connection refused" for a closed local port (it retries the connection
+    request). Connects to loopback ask Windows not to retry; other hosts are left alone; Linux and macOS are untouched."""
+    import socket
+    from meshpool_harness.core import http as H
+    seen, connects = [], []
+
+    class Fake:
+        type = socket.SOCK_STREAM
+
+        def fileno(self):
+            return 7
+
+        def connect(self, address):
+            connects.append(address)
+    assert H._install_fast_refusal(Fake, name="posix") is False and not hasattr(Fake.connect, "_mh_fast_refusal")
+    monkeypatch.setattr(H, "_no_syn_retries", lambda s: seen.append(s.fileno()))
+    assert H._install_fast_refusal(Fake, name="nt") is True and H._install_fast_refusal(Fake, name="nt") is False
+    Fake().connect(("127.0.0.1", 9))                       # outside a probe: Windows' normal retries
+    assert seen == []
+    with H.fast_refusal():
+        Fake().connect(("127.0.0.1", 9))
+        Fake().connect(("localhost", 9))
+        Fake().connect(("example.com", 443))
+    Fake().connect(("localhost", 9))
+    assert connects[1:4] == [("127.0.0.1", 9), ("localhost", 9), ("example.com", 443)] and seen == [7, 7]
+
+    def boom(s):
+        raise OSError("no such ioctl")
+    monkeypatch.setattr(H, "_no_syn_retries", boom)
+    with H.fast_refusal():
+        Fake().connect(("127.0.0.1", 9))                   # a refused ioctl never fails the connect
+    assert connects[-1] == ("127.0.0.1", 9)
+
+
+def test_stop_does_not_wait_for_the_first_models_read(tmp_path, monkeypatch):
+    """The first read of the endpoint's model list sat in the request path: with a closed local port Windows needed
+    two seconds to fail it, and Stop waited. It runs where Stop can cut it short."""
+    from meshpool_harness.core import context as CTX
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.delenv("MESHPOOL_CONTEXT_WINDOW", raising=False)
+    monkeypatch.delenv("MH_CONTEXT_WINDOW", raising=False)
+    release = threading.Event()
+    monkeypatch.setattr(CTX, "models_known", lambda base: False)
+    monkeypatch.setattr(CTX, "note_models", lambda base, key="": release.wait(30))
+    monkeypatch.setattr(CTX, "_listed", lambda base, key: (_ for _ in ()).throw(AssertionError("asked the endpoint")))
+    a = Agent(str(tmp_path), mode="auto")
+    _later(0.3, a.stop)
+    t0 = time.time()
+    a._ctx_window()
+    release.set()
+    assert time.time() - t0 < 1.5

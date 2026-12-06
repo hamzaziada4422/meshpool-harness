@@ -76,6 +76,47 @@ def _short(p: Path) -> str:
 KEY_ENV = ("MESHPOOL_BASE_URL", "MH_MODEL", "MESHPOOL_API_KEY", "MH_API_KIND", "MH_API_VERSION")
 
 
+def login_key(st, key: str | None = None, interactive: bool = False, out=None) -> bool:
+    """Change the meshpool key from the terminal in one step (`meshpool login`, `/login`): paste it, it is checked with
+    one tiny call and saved only when it works, the same request the app's Settings and first run use. Anything a
+    custom endpoint left (its address, key header and scheme, a model meshpool does not serve) is cleared with it. With
+    no terminal the key is read from standard input, so `meshpool login < key.txt` works too. `out` prints a line (a
+    session's own screen for /login); plain print otherwise."""
+    say = out or _p
+    if key is None:
+        if interactive or sys.stdin.isatty():           # /login in a session is always typed at a terminal
+            say(st.dim("  Your key stays on this computer, in " + _short(C.config_path())))
+            try:
+                key = getpass.getpass("  meshpool API key (paste it, then press Enter; it is not shown) > ")
+            except (EOFError, KeyboardInterrupt):
+                say("")
+                return False
+        else:
+            key = sys.stdin.readline()
+    key = (key or "").strip()
+    if not key:
+        if interactive or sys.stdin.isatty():
+            say(st.red("  No key entered. Get one at meshpool.ai, then run meshpool login again."))
+        else:                                    # no terminal and nothing on standard input
+            say("meshpool login needs a terminal to ask for the key, or the key on standard input "
+               "(meshpool login < key.txt). You can also set MESHPOOL_API_KEY=... in the environment.")
+        return False
+    say(st.dim("  Checking your key..."))
+    from meshpool_harness.ui import server as SV
+    r = SV.onboard({"provider": "meshpool", "key": key})
+    if not r.get("ok"):
+        say(st.red("  " + str(r.get("detail") or "The key could not be checked.")))
+        return False
+    say(st.green("  Saved. meshpool is connected.") if not r.get("no_credit") else
+       st.amber("  Saved. Your key works, but your account has no credit left. Add credit at meshpool.ai."))
+    from meshpool_harness import provider_setup as PS
+    src = PS.key_source()
+    if src.get("key_env"):                       # a key the shell sets is used instead of the saved one
+        say(st.amber(f"  Note: {src['key_env']} is set in your shell, and meshpool uses it instead of the key saved here. "
+                    f"Remove it from your shell profile and open a new terminal."))
+    return True
+
+
 def key_step(st, header: bool = False, n: int | None = None, custom: bool = False) -> bool:
     """Ask for the key, check it with one tiny model call, save it only if it works. With custom, ask for another
     provider's OpenAI-compatible address first. The endpoint, model and key in this process change only when a key is
@@ -137,7 +178,7 @@ def _key_step(st, header: bool, n: int | None, custom: bool) -> bool:
         _p()
     old_base = os.environ.get("MESHPOOL_BASE_URL")
     if custom:
-        _p(st.dim("  OpenAI, Anthropic, Azure OpenAI, OpenRouter, Groq, Together, Fireworks, Mistral, xAI, DeepSeek, Gemini,"))
+        _p(st.dim("  OpenAI, Anthropic, Azure OpenAI, Groq, Together, Fireworks, Mistral, xAI, DeepSeek, Gemini,"))
         _p(st.dim("  Bedrock, GitHub Models, NVIDIA, Cerebras, Ollama, LM Studio, vLLM, LiteLLM and other servers."))
         _p(st.dim("  Paste the address as your provider shows it; a full Azure call address works too."))
         _p()
@@ -309,18 +350,20 @@ def _agent_note(st) -> None:
 
 
 def provider_step(st, n: int = 1) -> bool:
-    """Step 1: what Meshpool runs on. The Meshpool key is the default; another OpenAI-compatible key or a ChatGPT
-    sign-in also works."""
+    """Step 1: what Meshpool runs on. Setup offers the Meshpool key. Another OpenAI-compatible key is offered when this
+    setup already uses one or the sign-ins are switched on, and a ChatGPT sign-in only then (providers.signins_on)."""
     _step(st, n, "Choose how meshpool runs", "You can change this any time with `meshpool setup`.")
     from meshpool_harness import harnesses as HR
+    from meshpool_harness import providers as PV
+    cur = HR.provider()
     opts = [("meshpool", "meshpool API key", "recommended: every model on one key, 10 to 20% below provider list prices"),
-            ("custom", "Another API key", "OpenAI, OpenRouter or any OpenAI-compatible provider"),
+            ("custom", "Another API key", "OpenAI or any OpenAI-compatible provider"),
             ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for meshpool's agents, "
                                                 "Pi, Hermes and Codex")]
-    cur = HR.provider()
+    opts = [o for o in opts if o[0] == "meshpool" or o[0] == cur or PV.signins_on()]
     d = next((i for i, o in enumerate(opts, 1) if o[0] == cur), 1)
     while True:
-        c = _choose(st, [(o[1], o[2]) for o in opts], d)
+        c = _choose(st, [(o[1], o[2]) for o in opts], d) if len(opts) > 1 else 1
         if c is None:
             return False
         which = opts[c - 1][0]
@@ -342,6 +385,8 @@ def provider_step(st, n: int = 1) -> bool:
         if ok:
             _agent_note(st)
             return True
+        if len(opts) == 1:
+            return False
         _p()
         _p(st.dim("  Choose again, or press Ctrl+C to leave."))
         _p()

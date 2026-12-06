@@ -1,0 +1,442 @@
+"""Windows, out of the box (standard user, no admin, company-managed laptop). None of this runs Windows: the Windows
+calls are faked, and the rules that must hold on every platform are checked with the platform patched.
+
+Covers: Job Objects (the app's children die with it, a command has a memory ceiling), no console windows, the company
+proxy found by script, plain messages for company rules (AppLocker, antivirus, OneDrive, protected folders, long
+paths), a console that is not UTF-8, Arabic file names, no listening socket that is not on 127.0.0.1, and how many
+questions a person sees on a computer with no command sandbox."""
+import io
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from meshpool_harness import errors as ERR  # noqa: E402
+from meshpool_harness import winjob, winproc, winproxy  # noqa: E402
+
+APP = Path(__file__).resolve().parents[1] / "meshpool_harness"
+
+
+# ---------------------------------------------------------------- Job Objects
+class FakeK32:
+    """kernel32 as far as winjob uses it: records the calls, hands out handles."""
+
+    def __init__(self, assign_ok=True, set_ok=True):
+        self.calls, self.assign_ok, self.set_ok, self.n = [], assign_ok, set_ok, 100
+
+    def CreateJobObjectW(self, *a):
+        self.n += 1
+        self.calls.append(("create", self.n))
+        return self.n
+
+    def SetInformationJobObject(self, job, cls, ref, size):
+        info = ref._obj
+        self.calls.append(("limits", job, cls, info.Basic.LimitFlags, info.JobMemoryLimit))
+        return 1 if self.set_ok else 0
+
+    def AssignProcessToJobObject(self, job, proc):
+        self.calls.append(("assign", job, proc))
+        return 1 if self.assign_ok else 0
+
+    def GetCurrentProcess(self):
+        return -1
+
+    def CloseHandle(self, h):
+        self.calls.append(("close", h))
+        return 1
+
+
+@pytest.fixture(autouse=True)
+def _fresh_job_state(monkeypatch):
+    monkeypatch.delenv("MH_NO_JOB", raising=False)
+    monkeypatch.delenv("MH_CMD_MEMORY_MB", raising=False)
+    saved = dict(winjob._APP)
+    winjob._APP.update(job=None, tried=False, breakaway=False)
+    yield
+    winjob._APP.update(saved)
+
+
+def test_the_app_joins_a_kill_on_close_job_and_children_may_break_away_when_asked():
+    k = FakeK32()
+    assert winjob.adopt_app("nt", k) is True
+    limits = [c for c in k.calls if c[0] == "limits"][0]
+    assert limits[2] == 9 and limits[3] & winjob.KILL_ON_JOB_CLOSE and limits[3] & winjob.BREAKAWAY_OK
+    assert ("assign", 101, -1) in k.calls                       # the app itself, so every child is in the job
+    assert winjob.breakaway_ok()
+    assert winjob.adopt_app("nt", FakeK32()) is True and winjob._APP["job"] == 101       # once only
+
+
+def test_a_refusal_from_windows_changes_nothing_and_never_raises():
+    k = FakeK32(assign_ok=False)
+    assert winjob.adopt_app("nt", k) is False and not winjob.breakaway_ok()
+    assert ("close", 101) in k.calls                            # the unused job is given back
+    assert winjob.confine(subprocess.Popen([sys.executable, "-c", "pass"]), "nt", FakeK32(set_ok=False)) is False
+
+
+def test_off_windows_and_when_switched_off_nothing_happens(monkeypatch):
+    assert winjob.adopt_app("posix", FakeK32()) is False
+    assert winjob.confine(object(), "posix", FakeK32()) is False
+    monkeypatch.setenv("MH_NO_JOB", "1")
+    k = FakeK32()
+    assert winjob.adopt_app("nt", k) is False and k.calls == []
+
+
+def test_a_command_gets_its_own_job_with_a_memory_ceiling():
+    k = FakeK32()
+    p = subprocess.Popen([sys.executable, "-c", "pass"])
+    p.wait()
+    p._handle = 777
+    assert winjob.confine(p, "nt", k, cap=3 * 1024 ** 3) is True
+    limits = [c for c in k.calls if c[0] == "limits"][0]
+    assert limits[3] & winjob.JOB_MEMORY and limits[3] & winjob.KILL_ON_JOB_CLOSE and limits[4] == 3 * 1024 ** 3
+    assert ("assign", 101, 777) in k.calls
+
+
+def test_the_memory_ceiling_is_half_the_computer_between_two_and_eight_gigabytes(monkeypatch):
+    gb = 1024 ** 3
+    assert winjob.memory_cap_bytes(8 * gb) == 4 * gb
+    assert winjob.memory_cap_bytes(2 * gb) == 2 * gb            # a small laptop still gets room to work
+    assert winjob.memory_cap_bytes(64 * gb) == 8 * gb
+    monkeypatch.setenv("MH_CMD_MEMORY_MB", "1500")
+    assert winjob.memory_cap_bytes(64 * gb) == 1500 * 1024 ** 2
+    monkeypatch.setenv("MH_CMD_MEMORY_MB", "0")
+    assert winjob.memory_cap_bytes() == 0                       # off
+
+
+# ---------------------------------------------------------------- no console windows, installer may leave the job
+class FakePopen:
+    seen: list = []
+    fail_breakaway = False
+
+    def __init__(self, *a, **kw):
+        fl = kw.get("creationflags", 0)
+        if self.fail_breakaway and fl & winjob.CREATE_BREAKAWAY_FROM_JOB:
+            raise PermissionError("access denied")
+        FakePopen.seen.append(fl)
+
+
+def test_every_program_is_started_without_a_console_window():
+    FakePopen.seen = []
+    cls = type("P", (FakePopen,), {})
+    assert winproc.install(cls, name="nt")
+    cls(["git", "status"])
+    cls(["x"], creationflags=0x200)
+    assert all(f & winproc.CREATE_NO_WINDOW for f in FakePopen.seen) and len(FakePopen.seen) == 2
+    assert winproc.install(cls, name="posix") is False
+
+
+def test_a_detached_program_leaves_the_apps_job_so_the_updater_survives_the_app(monkeypatch):
+    FakePopen.seen = []
+    cls = type("P2", (FakePopen,), {})
+    winproc.install(cls, name="nt")
+    winjob._APP["breakaway"] = True
+    cls(["installer.exe"], creationflags=0x8 | 0x200)
+    assert FakePopen.seen[-1] & winjob.CREATE_BREAKAWAY_FROM_JOB and FakePopen.seen[-1] & 0x8
+    cls.fail_breakaway = True                                   # the job does not allow it: start inside the job
+    cls(["installer.exe"], creationflags=0x8)
+    assert FakePopen.seen[-1] == 0x8
+    winjob._APP["breakaway"] = False
+    cls.fail_breakaway = False
+    cls(["installer.exe"], creationflags=0x8)
+    assert FakePopen.seen[-1] == 0x8                            # no app job: nothing added
+
+
+# ---------------------------------------------------------------- the company proxy
+def test_winhttp_answers_become_one_proxy_address():
+    assert winproxy.pick("proxy.corp:8080") == "http://proxy.corp:8080"
+    assert winproxy.pick("a:1;b:2") == "http://a:1"
+    assert winproxy.pick("http=a:80;https=b:443") == "http://b:443"
+    assert winproxy.pick("http=a:80", "https") == ""
+    assert winproxy.pick("") == "" and winproxy.pick("DIRECT") == ""
+
+
+def test_a_proxy_found_by_script_is_set_for_the_model_address_and_local_addresses_bypass_it():
+    env = {}
+    got = winproxy.apply("https://llm.meshpool.ai/v1", name="nt", lookup=lambda url: "gw.bank.local:3128", env=env)
+    assert got == "http://gw.bank.local:3128" and env["HTTPS_PROXY"] == env["HTTP_PROXY"] == got
+    assert {"localhost", "127.0.0.1", "::1"} <= set(env["NO_PROXY"].split(","))
+
+
+def test_a_proxy_the_person_or_their_it_team_already_set_is_never_replaced():
+    env = {"HTTPS_PROXY": "http://mine:1"}
+    assert winproxy.apply(name="nt", lookup=lambda u: "other:2", env=env) == "" and env["HTTPS_PROXY"] == "http://mine:1"
+
+
+def test_no_proxy_found_or_a_lookup_that_fails_or_is_switched_off_sets_nothing():
+    for lookup, extra in ((lambda u: "", {}), (lambda u: (_ for _ in ()).throw(OSError("winhttp")), {}),
+                          (lambda u: "p:1", {"MESHPOOL_PROXY_AUTODETECT": "0"})):
+        env = dict(extra)
+        assert winproxy.apply(name="nt", lookup=lookup, env=env) == ""
+        assert "HTTPS_PROXY" not in env
+    assert winproxy.apply(name="posix", lookup=lambda u: "p:1", env={}) == ""
+
+
+def test_system_certificates_are_trusted_so_a_company_that_inspects_tls_works():
+    from meshpool_harness.core import http as H
+    src = (APP / "core" / "http.py").read_text(encoding="utf-8")
+    assert "truststore.inject_into_ssl()" in src and hasattr(H, "use_system_trust")
+    assert "truststore" in (APP.parent / "requirements.txt").read_text(encoding="utf-8")
+    assert "use_system_trust()" in (APP / "cli.py").read_text(encoding="utf-8")        # first thing at start-up
+
+
+# ---------------------------------------------------------------- plain words for company rules
+def _winerr(cls, code, path):
+    e = cls(13, "x", path)
+    e.winerror = code
+    return e
+
+
+@pytest.mark.parametrize("code", [1260, 4551, 225, 226])
+def test_a_program_blocked_by_company_rules_is_said_plainly_and_names_it_team(code):
+    said = ERR.os_error(_winerr(PermissionError, code, r"C:\Users\a\AppData\Local\Programs\meshpool\runtime\soffice.exe"))
+    assert "IT team" in said and "not a problem with your file" in said
+    assert "WinError" not in said and "AppLocker" not in said and "\\" not in said
+
+
+@pytest.mark.parametrize("code", [362, 391, 393, 398])
+def test_a_file_that_is_only_on_onedrive_says_how_to_download_it(code):
+    said = ERR.os_error(_winerr(OSError, code, r"C:\Users\a\OneDrive - Bank\Documents\ميزانية.xlsx"))
+    assert "OneDrive" in said and "Always keep on this device" in said and "ميزانية.xlsx" in said
+
+
+def test_access_denied_with_nothing_open_points_at_windows_security_and_a_file_in_use_still_says_so():
+    said = ERR.os_error(_winerr(PermissionError, 5, r"C:\Users\a\Documents\deck.pptx"))
+    assert "Windows Security" in said and "deck.pptx" in said
+    assert "open in another program" in ERR.os_error(_winerr(PermissionError, 32, r"C:\x\deck.pptx"))
+
+
+def test_a_path_past_260_characters_is_said_plainly():
+    deep = "C:\\Users\\a\\OneDrive - A Very Long Company Name\\" + "\\".join(["Quarterly board materials"] * 8) + "\\deck.pptx"
+    assert len(deep) > 250
+    said = ERR.os_error(_winerr(FileNotFoundError, 3, deep))
+    assert "too long for Windows" in said and "shorter folder" in said
+    assert "too long for Windows" in ERR.os_error(_winerr(OSError, 206, "x.xlsx"))
+    assert "No file or folder" in ERR.os_error(_winerr(FileNotFoundError, 3, r"C:\short\a.xlsx"))     # a real missing file
+
+
+def test_the_tool_card_text_gets_the_same_plain_words():
+    raw = "ERROR: PermissionError: [WinError 1260] This program is blocked by group policy: 'C:\\x\\soffice.exe'"
+    assert "IT team" in ERR.tool_card(raw)
+    raw = "ERROR: PermissionError: [WinError 5] Access is denied: 'C:\\Users\\a\\Documents\\deck.pptx'"
+    assert "Windows Security" in ERR.tool_card(raw)
+
+
+# ---------------------------------------------------------------- long paths, Arabic names, a cp1252 console
+def test_a_new_file_name_is_shortened_so_the_whole_path_fits_on_windows(tmp_path):
+    from meshpool_harness.agent import office_mcp_server as O
+    folder = tmp_path / ("x" * 100)
+    name = "تقرير الأرباح الفصلي للبنك " * 8 + ".xlsx"
+    lim = len(str(folder)) + 60                                            # the temp folder's depth differs by system
+    fit = O._fit(folder / name, limit=lim)
+    assert len(str(fit)) <= lim and fit.suffix == ".xlsx" and fit.parent == folder and fit.stem.startswith("تقرير")
+    assert O._fit(folder / "short.xlsx", limit=lim) == folder / "short.xlsx"
+    assert O._fit(folder / name, limit=0) == folder / name                 # not Windows: unchanged
+    assert O._free(folder / name, limit=lim) == fit                        # a free name is the shortened one
+    deep = tmp_path / ("d" * 235) / ("n" * 40 + ".xlsx")
+    assert O._fit(deep, limit=len(str(deep.parent)) + 5) == deep                                 # the folder alone is too deep: left as is
+
+
+def test_arabic_file_names_stay_whole_and_within_the_byte_limit():
+    from meshpool_harness.agent import office_mcp_server as O
+    n = O._safe_name("الميزانية العمومية.xlsx", "Workbook.xlsx", ".xlsx")
+    assert n == "الميزانية العمومية.xlsx"
+    long = O._safe_name("ا" * 400 + ".xlsx", "Workbook.xlsx", ".xlsx")
+    assert len(long.encode("utf-8")) <= 160 and long.endswith(".xlsx")
+    assert "_" in O._safe_name('a<b>:"c|d?.xlsx', "W.xlsx", ".xlsx") and "<" not in O._safe_name("a<b.xlsx", "W.xlsx", ".xlsx")
+
+
+def test_a_cp1252_console_cannot_crash_the_app_on_arabic_or_the_interface_glyphs():
+    from meshpool_harness.agent import tui_render as R
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    with pytest.raises(UnicodeEncodeError):
+        console.write("الميزانية")
+    raw2 = io.BytesIO()
+    console = io.TextIOWrapper(raw2, encoding="cp1252", errors="strict")
+    saved = R.ASCII[0]
+    try:
+        assert R.prepare_streams([console]) is False
+        console.write("الميزانية ❯ …")
+        console.flush()
+        assert "الميزانية".encode("utf-8") in raw2.getvalue()
+    finally:
+        R.ASCII[0] = saved
+
+
+def test_crlf_files_are_read_the_same_as_lf_files():
+    from meshpool_harness.agent.core import _norm_text
+    assert _norm_text("a\r\nb\r\n") == _norm_text("a\nb\n")
+
+
+# ---------------------------------------------------------------- no Windows Firewall prompt: loopback only
+_LISTEN = re.compile(r"""(?:Server|HTTPServer|create_server|start_server)\s*\(\s*\(\s*["'](?P<host>[^"']*)["']|\.bind\(\s*\(\s*["'](?P<h2>[^"']*)["']""")
+
+
+def test_every_listening_socket_is_on_127_0_0_1_or_ipv6_loopback():
+    """A socket on 0.0.0.0 or "" makes Windows Firewall ask a person with no admin rights to allow the app."""
+    bad, seen = [], 0
+    for f in APP.rglob("*.py"):
+        if "vendor" in f.parts or "__pycache__" in f.parts:
+            continue
+        for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            m = _LISTEN.search(line)
+            if m:
+                seen += 1
+                if (m.group("host") if m.group("host") is not None else m.group("h2")) not in ("127.0.0.1", "::1", "localhost"):
+                    bad.append(f"{f.relative_to(APP)}:{n}: {line.strip()[:100]}")
+            if re.search(r"""host\s*=\s*["'](?:0\.0\.0\.0|)["']\s*[,)]""", line) and "accept" not in line:
+                bad.append(f"{f.relative_to(APP)}:{n}: {line.strip()[:100]}")
+    assert seen >= 6, "the check found too few servers: its pattern needs updating"
+    assert bad == []
+
+
+def test_the_apps_own_servers_report_a_loopback_address(tmp_path):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        assert srv.server_address[0] == "127.0.0.1"
+    finally:
+        srv.server_close()
+    src = (APP / "ui" / "server.py").read_text(encoding="utf-8")
+    assert '_Server(("127.0.0.1", p), Handler)' in src and '_Server(("", ' not in src and '_Server(("0.0.0.0"' not in src
+
+
+def test_no_program_runs_a_script_file_that_a_restricted_execution_policy_would_refuse():
+    """-Command text is not blocked by Restricted or AllSigned; a .ps1 run with -File is, unless Bypass is given."""
+    bad = []
+    for f in list(APP.rglob("*.py")) + [p for p in (APP.parents[1] / "packaging").rglob("*") if p.suffix in (".nsh", ".nsi")]:
+        if "vendor" in f.parts:
+            continue
+        for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if re.search(r"powershell", line, re.I) and re.search(r'["\s]-File["\s]', line) and "ExecutionPolicy" not in line:
+                bad.append(f"{f.name}:{n}")
+    assert bad == []
+
+
+# ---------------------------------------------------------------- how many questions on a computer with no sandbox
+from meshpool_harness.agent import core  # noqa: E402
+from meshpool_harness.agent.core import Agent  # noqa: E402
+from meshpool_harness.core import sandbox as SB  # noqa: E402
+
+OFFICE = "mcp__meshpool_office__"
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+    monkeypatch.setenv("MH_SANDBOX_AUTO", "1")
+    monkeypatch.delenv("MH_SANDBOX", raising=False)
+    home = tmp_path / "home"
+    proj = home / "Deals"
+    proj.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    for n in ("report.pdf", "deck.pptx", "statement.xlsx", "model.py", "notes.md"):
+        (proj / n).write_bytes(b"x")
+    return proj
+
+
+def _agent(proj, monkeypatch, sandbox: bool, answer="always", mode="ask"):
+    monkeypatch.setattr(SB, "available", lambda *a, **k: sandbox)
+    asked = []
+
+    def ap(kind, title, detail, scope=""):
+        asked.append({"kind": kind, "title": title, "scope": scope})
+        return (answer, "")
+    return Agent(str(proj), mode=mode, approve=ap), asked
+
+
+TASKS = {
+    "deck from a PDF": [("read_file", {"path": "report.pdf"}), (OFFICE + "read_document", {"path": "report.pdf"}),
+                        ("bash", {"command": "python extract_tables.py report.pdf > tables.json"}),
+                        (OFFICE + "make_deck", {"filename": "Deck.pptx", "slides": []}),
+                        (OFFICE + "check_deck", {"path": "Deck.pptx"}),
+                        ("bash", {"command": "soffice --headless --convert-to pdf Deck.pptx"}),
+                        ("edit", {"path": "notes.md", "old": "x", "new": "y"})],
+    "Arabic statement into Excel": [(OFFICE + "read_document", {"path": "statement.xlsx"}),
+                                    (OFFICE + "make_spreadsheet", {"filename": "الميزانية.xlsx", "sheets": []}),
+                                    (OFFICE + "check_workbook", {"path": "الميزانية.xlsx"}),
+                                    ("write_file", {"path": "spread.py", "content": "print(1)"}),
+                                    ("bash", {"command": "python spread.py statement.xlsx"})],
+    "revise a deck": [(OFFICE + "read_document", {"path": "deck.pptx"}),
+                      (OFFICE + "edit_office_file", {"path": "deck.pptx", "edits": []}),
+                      (OFFICE + "check_deck", {"path": "deck.pptx"}),
+                      ("bash", {"command": "soffice --headless --convert-to pdf deck.pptx"})],
+    "DCF model": [("write_file", {"path": "dcf2.py", "content": "import openpyxl"}), ("bash", {"command": "python dcf2.py"}),
+                  (OFFICE + "make_spreadsheet", {"filename": "DCF.xlsx", "sheets": []}),
+                  (OFFICE + "check_workbook", {"path": "DCF.xlsx"}),
+                  ("bash", {"command": "python -m pytest -q"}), ("edit", {"path": "model.py", "old": "x", "new": "b"})],
+}
+# most questions a person sees in one chat once they pick "Allow for this whole chat" on the first one
+ASKS_NO_SANDBOX = {"deck from a PDF": 1, "Arabic statement into Excel": 1, "revise a deck": 0, "DCF model": 1}
+
+
+@pytest.mark.parametrize("task", list(TASKS))
+def test_questions_per_task_on_windows_are_few_and_the_same_everywhere_else_is_zero(task, folder, monkeypatch):
+    a, asked = _agent(folder, monkeypatch, sandbox=False)
+    for name, args in TASKS[task]:
+        assert a._permit(name, dict(args))[0], (name, args)
+    assert len(asked) == ASKS_NO_SANDBOX[task], asked
+    b, asked_b = _agent(folder, monkeypatch, sandbox=True)
+    for name, args in TASKS[task]:
+        assert b._permit(name, dict(args))[0]
+    assert asked_b == []
+
+
+def test_the_files_the_app_writes_itself_never_ask_inside_the_project(folder, monkeypatch):
+    a, asked = _agent(folder, monkeypatch, sandbox=False)
+    for tool in ("make_deck", "make_spreadsheet", "make_document", "make_pdf", "add_slides", "convert_document"):
+        assert a._permit(OFFICE + tool, {"filename": "x.pptx"})[0], tool
+    assert a._permit("edit", {"path": "notes.md", "old": "x", "new": "y"})[0]
+    assert a._permit("write_file", {"path": "new.md", "content": "hi"})[0]
+    assert a._permit("bash", {"command": "soffice --headless --convert-to pdf deck.pptx"})[0]
+    assert asked == []
+
+
+def test_what_leaves_the_project_deletes_or_goes_online_still_asks_with_no_sandbox(folder, monkeypatch, tmp_path):
+    a, asked = _agent(folder, monkeypatch, sandbox=False, answer="no")
+    other = tmp_path / "elsewhere" / "x.md"
+    other.parent.mkdir()
+    risky = [("write_file", {"path": str(other), "content": "x"}),
+             ("edit", {"path": "../home/../elsewhere.md", "old": "", "new": "x"}),
+             ("bash", {"command": "rm -rf notes.md"}), ("bash", {"command": "curl https://example.com/x -o x"}),
+             ("bash", {"command": "pip install pandas"}), ("bash", {"command": "cp report.pdf ~/Desktop/"}),
+             ("bash", {"command": "soffice --headless --convert-to pdf ~/Documents/other.docx"}),
+             ("bash", {"command": "soffice --headless --convert-to pdf deck.pptx --outdir ~/Documents"}),
+             ("bash", {"command": "python x.py && soffice --headless --convert-to pdf deck.pptx"})]
+    for name, args in risky:
+        assert a._permit(name, dict(args))[0] is False, (name, args)
+    assert len(asked) == len(risky)
+
+
+def test_a_file_open_in_excel_asks_before_it_is_changed_and_the_yes_is_not_a_folder_yes(folder, monkeypatch):
+    (folder / "~$statement.xlsx").write_bytes(b"")
+    a, asked = _agent(folder, monkeypatch, sandbox=False, answer="always")
+    assert a._permit(OFFICE + "edit_office_file", {"path": "statement.xlsx", "in_place": True, "operations": []})[0]
+    assert len(asked) == 1 and asked[0]["scope"] == "once"
+    assert a._permit("bash", {"command": "python x.py"})[0] and len(asked) == 2     # a shell step still asks once
+
+
+def test_every_question_is_one_plain_sentence_without_jargon(folder, monkeypatch):
+    a, asked = _agent(folder, monkeypatch, sandbox=False, answer="no")
+    for name, args in [("bash", {"command": "python x.py"}), ("bash", {"command": "rm -rf notes.md"}),
+                       ("bash", {"command": "pip install pandas"}), ("write_file", {"path": "/etc/x", "content": "x"})]:
+        a._permit(name, dict(args))
+    for q in asked:
+        text = q["title"] + " " + q["scope"]
+        assert not re.search(r"sandbox|policy|isolated|bubblewrap|seatbelt|job object|token", text, re.I), text
+        assert "\n" not in q["title"] and len(q["title"]) < 160
+    assert asked[0]["scope"] == "ordinary steps in this folder"
+
+
+def test_the_internet_switch_still_stops_a_command_that_goes_online_when_nothing_can_cut_the_network(folder):
+    from meshpool_harness import offline as OFF
+    for cmd in ("curl https://example.com", "pip install requests", "git clone https://github.com/a/b",
+                "powershell -Command \"Invoke-WebRequest https://example.com\"", "winget install x"):
+        assert OFF.screen(cmd), cmd
+    assert not OFF.screen("python build_deck.py")

@@ -13,7 +13,11 @@ import os
 import re
 import uuid
 
-TEXT_KEYS = {"title", "title_right", "subtitle", "text", "lead", "label", "action", "detail", "intro"}
+TEXT_KEYS = {"title", "title_right", "text", "lead", "action", "detail", "intro"}
+# "label" is not sent: a tile's or a row's label ("2026 plan EBITDA", "Initial public offering") is a fragment by
+# design, and the editor "fixed" it into "2026 plan EBITDA is" (live brand deck)
+# a slide's subtitle ("Revenue, $M, 2021 to 2025") and a panel's title ("EV / EBITDA (x)") are labels, not sentences:
+# the rubric's "subject and verb" turned them into "Revenue, $M, 2021 to 2025 is shown" (live IC deck)
 LIST_KEYS = {"bullets", "milestones"}            # lists whose plain strings are reader-facing lines
 SKIP_KEYS = {"source", "prov", "notes", "table", "chart", "id", "node", "archetype", "icon", "tags", "exhibit_unit",
              "footnotes", "firm", "date", "columns"}
@@ -76,9 +80,11 @@ def _markers(t: str) -> list[str]:
 def _walk(obj, path, out):
     if isinstance(obj, dict):
         for k, v in obj.items():
-            if k in SKIP_KEYS:
+            if k in SKIP_KEYS or str(k).startswith("_") or k == "alternatives":   # the planner's own notes
                 continue
             p = path + [k]
+            if k == "title" and len(path) > 1:                 # a panel's or part's title is a label
+                continue
             if k in TEXT_KEYS and isinstance(v, str) and v.strip():
                 out.append((p, v))
             elif k in LIST_KEYS and isinstance(v, list):
@@ -115,12 +121,22 @@ def acceptable(old: str, new: str) -> str | None:
         return "empty"
     if _numbers(old) != _numbers(new):
         return "numbers changed"
+    from .whitespace import PLACEHOLDER
+    if len(PLACEHOLDER.findall(new)) > len(PLACEHOLDER.findall(old)):
+        return "a placeholder was added"
     if _markers(old) != _markers(new):
         return "footnote markers changed"
     if ("**" in old) != ("**" in new):
         return "bold markup changed"
     if len(new.split()) > max(len(old.split()) * 1.1, len(old.split()) + 2):
         return "longer than the original"
+    if re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|which)\W*$", new.strip(),
+                 re.I) and not re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|"
+                                         r"which)\W*$", old.strip(), re.I):
+        return "the rewrite ends on a dangling word"
+    if re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", new, re.I) and not \
+            re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", old, re.I):
+        return "a label was turned into a sentence"
     return None
 
 

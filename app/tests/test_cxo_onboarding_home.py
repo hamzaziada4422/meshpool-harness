@@ -48,10 +48,10 @@ def test_u_ob1_links_go_to_sign_up_and_pricing_and_never_to_chat_meshpool_ai():
 
 # ================================================================================================ U-OB4
 @pytest.mark.parametrize("which,base,key,want,never", [
-    ("meshpool", "", "sk-mp-1234", "meshpool did not accept this key", "llm.meshpool.ai"),
+    ("meshpool", "", "sk-mp-1234", "That key was not recognised", "llm.meshpool.ai"),
     ("meshpool", "", "sk-ant-1234", "This looks like an Anthropic key. Choose Another API key", "llm.meshpool.ai"),
     ("custom", "https://api.openai.com/v1", "sk-1234", "api.openai.com did not accept this key", "meshpool"),
-    ("custom", "https://api.openai.com/v1", "sk-or-1234", "This looks like an OpenRouter key, so api.openai.com", "meshpool"),
+    ("custom", "https://api.openai.com/v1", "gsk_1234", "This looks like a Groq key, so api.openai.com", "meshpool"),
 ])
 def test_u_ob4_a_refused_key_gets_a_short_message_for_the_chosen_provider(home, monkeypatch, which, base, key, want,  # noqa: F811
                                                                          never):
@@ -170,7 +170,7 @@ def test_u_ob5_u_ob6_safest_choice_is_selected_and_home_folder_is_last_and_quiet
     assert got["checked"] == ["true", "false", "false"], got
     assert got["ring"][0] != got["ring"][1] and got["shadow"][0] != "none" and got["shadow"][1] == "none", got   # it shows
     assert got["risk"] == "Agents can read and change all of it.", got
-    assert got["bg"][2] != got["bg"][1] and got["title"][2] != got["title"][1], got                        # quieter
+    assert got["bg"][2] == got["bg"][1] and got["title"][2] == got["title"][1], got      # equally clickable (the risk line warns)
     assert got["cont"] and "Click Folders I choose" not in got["helper"], got
     _onb_clear(page)
     assert page.errors == [], page.errors

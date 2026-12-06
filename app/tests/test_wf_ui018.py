@@ -50,8 +50,10 @@ def app(tmp_path_factory):
     port = _port()
     (mh / "meshpool.config").write_text("MESHPOOL_API_KEY=test-key-1234\nMESHPOOL_BASE_URL=http://127.0.0.1:9/v1\n")
     env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_)", k)}
-    env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
-               MH_SLOTS_DIR=str(tmp / "slots"), MH_UI_OPEN_PAGE="1", PATH="/usr/bin:/bin")   # no zenity: the in-app picker
+    env.update(HOME=str(home), USERPROFILE=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
+               MH_SLOTS_DIR=str(tmp / "slots"), MH_UI_OPEN_PAGE="1")
+    if os.name != "nt":      # no zenity: the in-app picker (Windows has no zenity to hide; Path.home() there is USERPROFILE)
+        env["PATH"] = "/usr/bin:/bin"
     env.pop("MESHPOOL_CONFIG", None)
     log = open(tmp / "ui.log", "w")
     p = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--no-browser", "--port", str(port)],
@@ -304,7 +306,7 @@ def test_build_files_are_not_counted_and_a_long_job_shows_its_stage(page):
         for (const e of [{type: "user", text: "Make the deck", i: 0}, {type: "tool_start", id: "a", name: "mcp__meshpool_office__make_deck", mcp: true, i: 1},
                          {type: "job_stage", text: "Deck: writing 6 slides", i: 2}]) applyEv(e);
         cur.working = true; workTick(cur); }""")
-    assert page.inner_text("#working .wt") == "Deck: writing 6 slides"
+    assert page.inner_text("#working .wt") == "Drawing the slides"      # the plain stage, not the engine's "Deck: writing 6 slides"
     page.evaluate("""() => { const cur = S.cur; cur.view.turns = [{n: 1, changed: ["deck.pptx", "Meshpool outputs/j/qa.json",
             "Meshpool outputs/j/slides.json", "Meshpool outputs/j/deck.provenance.json"].map(p => ({path: p, status: "added"}))}];
         for (const e of [{type: "tool_end", id: "a", ok: true, output: "done", i: 3}, {type: "assistant", text: "Done.", i: 4},

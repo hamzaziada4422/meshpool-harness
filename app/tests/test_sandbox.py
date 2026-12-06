@@ -12,7 +12,9 @@ def test_linux_writes_only_in_the_project_and_temp(monkeypatch, tmp_path):
     assert out[0] == "bwrap" and out[-3:] == ["bash", "-c", "ls"]
     assert out[1:4] == ["--ro-bind", "/", "/"]                      # everything readable, nothing writable by default
     binds = [out[i + 1] for i, x in enumerate(out) if x == "--bind"]
-    assert str(tmp_path.resolve()) in binds and "/tmp" in binds and "/etc" not in binds and "/" not in binds
+    assert str(tmp_path.resolve()) in binds and "/etc" not in binds and "/" not in binds
+    import os
+    assert "/tmp" in binds or not os.path.isdir("/tmp")       # a folder the host does not have is never bound
 
 
 def test_mac_profile_denies_writes_outside_the_project(monkeypatch, tmp_path):

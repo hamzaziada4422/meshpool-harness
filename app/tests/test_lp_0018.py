@@ -170,7 +170,8 @@ def test_lp04_providers_read_the_settings_file_once_while_unchanged(tmp_path, mo
     monkeypatch.setattr(C, "SHELL", {})
 
     from meshpool_harness import fsio
-    monkeypatch.setattr(fsio, "RACY_S", 0.0)      # the cache's guard for a file written in the last 2 s: not here
+    monkeypatch.setattr(fsio, "RACY_S", -1.0)     # the cache's guard for a file written in the last 2 s: not here (0 is not
+    #                                                 enough on Windows, whose clock ticks in 15 ms steps behind NTFS times)
 
     def write(base):
         cfg.write_text(f"MESHPOOL_API_KEY=test-key-one\nMESHPOOL_BASE_URL={base}\n")

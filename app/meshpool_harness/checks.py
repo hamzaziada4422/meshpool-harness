@@ -296,9 +296,47 @@ def _latest_details(run_id: str, row_kind: str = "detail") -> list[dict]:
     return out
 
 
+_TECH_REASON = re.compile(r"libre\s*office|soffice|MH_[A-Z_]+|pypdfium|bundled|\bflag\b|env(?:ironment)? var", re.I)
+
+
+def plain_reason(why: str, what: str = "") -> str:
+    """A reason a check could not run, in words a banker can use. The engineering cause (LibreOffice, an environment
+    variable, a missing helper) never reaches the chat: the person reads that the pictures or the calculation could not
+    be made on this computer, and the real text stays in the details fold and the log."""
+    t = " ".join(str(why or "").split()).rstrip(".")
+    if not t or not _TECH_REASON.search(t):
+        return t
+    low = (t + " " + str(what or "")).lower()
+    if "recalculate" in low or "calculat" in low or "formula" in low:
+        return "the formulas could not be calculated on this computer"
+    if "draw" in low or "slide" in low or "render" in low or "picture" in low or "pypdfium" in low:
+        return "slide pictures could not be made on this computer"
+    return "a helper this check needs is not available on this computer"
+
+
+def plain_text(text: str) -> str:
+    """A whole sentence that may carry such a reason in brackets or after a colon: the technical part is replaced."""
+    s = str(text or "")
+    if not _TECH_REASON.search(s):
+        return s
+    s = re.sub(r"\(([^()]*(?:\([^()]*\))?[^()]*)\)", lambda m: f"({plain_reason(m.group(1))})" if _TECH_REASON.search(m.group(1)) else m.group(0), s)
+    if _TECH_REASON.search(s):
+        s = re.sub(r"[Ll]ibre\s*[Oo]ffice could not draw the slides", "Slide pictures could not be made on this computer", s)
+    return s
+
+
+def unchecked_raw(run_id: str) -> list[str]:
+    """The same list with the real reasons, for the Details fold and support."""
+    return _unchecked(run_id, plain=False)
+
+
 def unchecked(run_id: str) -> list[str]:
     """What was meant to be checked and could not be, each once, in plain words with the reason and the file:
-    "how the slides look when drawn in deck.pptx (LibreOffice did not start)"."""
+    "how the slides look when drawn in deck.pptx (slide pictures could not be made on this computer)"."""
+    return _unchecked(run_id, plain=True)
+
+
+def _unchecked(run_id: str, plain: bool) -> list[str]:
     out: list = []
     for r in _latest_details(run_id, "not_checked"):
         try:
@@ -312,7 +350,9 @@ def unchecked(run_id: str) -> list[str]:
         if d.get("subject") and str(d["subject"]) not in what:
             what += f" in {d['subject']}"
         if d.get("why"):
-            what += f" ({str(d['why']).rstrip('.')})"
+            what += f" ({(plain_reason(d['why'], what) if plain else str(d['why'])).rstrip('.')})"
+        if plain:
+            what = plain_text(what)
         if what not in out:
             out.append(what)
     return out
@@ -446,7 +486,11 @@ def summary(run_id: str) -> dict:
     line = " ".join(x.rstrip(".") + "." for x in sents)
     items = [{"kind": r["kind"], "label": _row_text(r), "ok": r["ok"], "subject": r.get("subject", "")} for r in rows]
     items += [{"kind": "not_checked", "label": "Not checked: " + x, "ok": False, "not_checked": True} for x in skipped]
-    return {"line": line, "items": items, "details": _details(run_id) if nbad else [], "failed": nbad,
+    details = _details(run_id) if nbad else []
+    raw = unchecked_raw(run_id)
+    if raw and raw != skipped:
+        details = details + ["Technical detail: " + x for x in raw]
+    return {"line": line, "items": items, "details": details, "failed": nbad,
             "not_checked": skipped}
 
 

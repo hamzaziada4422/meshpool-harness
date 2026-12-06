@@ -152,7 +152,11 @@ def test_libreoffice_draws_segoe_ui_with_the_bundled_selawik(tmp_path):
     p.save(tmp_path / "t.pptx")
     pdf = soffice_convert(str(tmp_path / "t.pptx"), "pdf", str(tmp_path))
     fonts = set(_re.findall(rb"/BaseFont\s*/([A-Za-z+\-]+)", pdf.read_bytes()))
-    assert any(b"Selawik" in f for f in fonts), fonts
+    from engines.forge.common import windows_font_file
+    if windows_font_file("Segoe UI"):                  # Windows carries Segoe UI: it is drawn as PowerPoint draws it
+        assert any(b"SegoeUI" in f for f in fonts), fonts
+    else:
+        assert any(b"Selawik" in f for f in fonts), fonts
 
 
 def test_options_let_a_recommendation_be_sized_without_inventing_facts():
@@ -412,3 +416,493 @@ def test_cover_shows_its_headline_figures(tmp_path):
     render([s], str(tmp_path / "c.pptx"), carry=False)
     names = [sh.name for sh in Presentation(str(tmp_path / "c.pptx")).slides[0].shapes]
     assert "role_numeral_CoverMetric2" in names
+
+
+def test_windows_uses_its_own_segoe_ui_only_when_selawik_cannot_be_installed(tmp_path, monkeypatch):
+    """On Windows LibreOffice did not load the profile's Selawik and drew Segoe UI as DejaVu Sans, so every deck
+    "overflowed" in the render check. The app installs Selawik for the session; if Windows refuses, Segoe UI is both
+    drawn and measured, so the two still agree."""
+    from engines import forge
+    from engines.forge import common as C
+    fonts = tmp_path / "Windows" / "Fonts"
+    fonts.mkdir(parents=True)
+    for n in ("segoeui.ttf", "segoeuib.ttf"):
+        (fonts / n).write_bytes(b"x")
+    monkeypatch.setenv("WINDIR", str(tmp_path / "Windows"))
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.setattr(C, "_on_windows", lambda: True)
+    monkeypatch.setattr(C, "_install_selawik_for_session", lambda: False)
+    assert C.windows_font_file("Segoe UI") == str(fonts / "segoeui.ttf")
+    assert C.windows_font_file("Segoe UI", bold=True) == str(fonts / "segoeuib.ttf")
+    assert C.windows_font_file("Segoe UI Semibold") is None and C.windows_font_file("Arial") is None
+    assert C.font_substitutes() == {"Segoe UI Semibold": "Selawik"}   # only what the computer lacks is replaced
+    C.font_file.cache_clear()
+    assert C.font_file("Segoe UI")[0] == str(fonts / "segoeui.ttf") and C.font_file("Segoe UI")[1]
+    prof = tmp_path / "prof"
+    monkeypatch.setattr(C.shutil, "copy2", lambda a, b: None)
+    C._profile_fonts(prof)
+    xcu = (prof / "user" / "registrymodifications.xcu").read_text(encoding="utf-8")
+    assert "Segoe UI Semibold" in xcu and "<value>Segoe UI</value>" not in xcu
+    monkeypatch.setattr(C, "_on_windows", lambda: False)
+    C.font_file.cache_clear()
+    assert C.windows_font_file("Segoe UI") is None and set(C.font_substitutes()) == set(C.FONT_SUBSTITUTES)
+    assert "selawik" in C.font_file("Segoe UI")[0].lower()
+    C.font_file.cache_clear()
+
+
+def test_windows_measures_and_draws_with_the_installed_selawik(monkeypatch):
+    """With Selawik installed for the session, Windows measures Segoe UI as Selawik like every other computer and
+    LibreOffice's substitution table keeps Segoe UI -> Selawik, so a deck fits the same way on every system."""
+    from engines.forge import common as C
+    monkeypatch.setattr(C, "_on_windows", lambda: True)
+    monkeypatch.setattr(C, "_install_selawik_for_session", lambda: True)
+    C.font_file.cache_clear()
+    try:
+        assert C.windows_font_file("Segoe UI") is None
+        assert set(C.font_substitutes()) == set(C.FONT_SUBSTITUTES)
+        assert Path(C.font_file("Segoe UI")[0]).name == "Selawik-Regular.ttf"
+        assert Path(C.font_file("Segoe UI", True)[0]).name == "Selawik-Bold.ttf"
+    finally:
+        C.font_file.cache_clear()
+
+
+def test_selawik_install_is_a_quiet_no_op_without_the_windows_api(monkeypatch):
+    from engines.forge import common as C
+    monkeypatch.setattr(C, "_SELAWIK_TRIED", [])
+    monkeypatch.setattr(C, "_SELAWIK_SESSION", [])
+    import ctypes
+    monkeypatch.delattr(ctypes, "windll", raising=False)            # on Windows too: as if the API were missing
+    assert C._install_selawik_for_session() is False
+
+
+def test_a_doubled_currency_sign_and_mm_are_cleaned_on_the_page():
+    s = normalize({"archetype": "argument_only", "title": "Guide of $$88MM to $$97MM",
+                   "bullets": [{"text": "EBITDA of $$1,200MM; MMR stays", "prov": ["$$F1"]}]})
+    assert s["title"] == "Guide of $88M to $97M"
+    assert s["bullets"][0]["text"] == "EBITDA of $1,200M; MMR stays"
+    assert s["bullets"][0]["prov"] == ["$$F1"]                # provenance is never rewritten
+
+
+def test_a_figure_held_by_exactly_one_fact_is_cited_to_it():
+    from engines.forge.build import auto_prov, number_checks
+    rules = load_rules()
+    facts = [{"id": "F1", "text": "Revenue was $4.2B in 2025."},
+             {"id": "F2", "text": "Gross margin was 31% in 2025."},
+             {"id": "F3", "text": "Net margin was 12%."}, {"id": "F4", "text": "The net margin target is 12%."}]
+    s = {"archetype": "argument_only", "title": "Margin of 31% leads peers",
+         "bullets": [{"text": "Revenue reached $4.2B", "prov": ["F2"]},
+                     {"text": "Net margin was 12% and 3 plants run"}]}
+    log = auto_prov([s], facts, rules)
+    assert s["title_prov"] == ["F2"]
+    assert s["bullets"][0]["prov"] == ["F2", "F1"]
+    assert "prov" not in s["bullets"][1]                     # 12% is in two net-margin facts: the writer chooses
+    assert len(log) == 2
+    left = number_checks([s], facts, rules)
+    assert left and all("12%" in m or "3" in m for m in left[1])
+
+
+def test_the_ask_above_the_facts_heading_is_a_fact_the_slides_can_cite():
+    from engines.forge.build import facts_from_brief, number_checks
+    brief = ("# Banking pitch\n\nAudience: the board.\nDecision: set the price guide at $1.1B to $1.3B.\n"
+             "Format: 12 slides, density balanced.\n\n## Facts\n\nF1: Revenue was $228M in 2025.\n")
+    facts = facts_from_brief(brief, user_words=None)
+    assert [f["id"] for f in facts] == ["F1", "F2"]          # the listed facts keep their numbers
+    assert facts[1]["text"].startswith("Decision:") and facts[1]["kind"] == "request"
+    s = {"archetype": "argument_only", "title": "Set the guide at $1.1B to $1.3B", "title_prov": ["F2"]}
+    assert number_checks([s], facts, load_rules()) == {}
+    assert facts_from_brief(brief, user_words="make a deck")[1].get("agent_asserted")   # not the user's words
+
+
+def test_an_executive_summary_lead_keeps_its_points_sources(tmp_path):
+    import json as _j
+    from engines.forge.render import render
+    s = {"archetype": "executive_summary", "title": "MAM is worth selling now",
+         "points": [{"lead": "MAM is a $64B manager with $82M of EBITDA", "prov": ["F1", "F9"],
+                     "bullets": [{"text": "AUM grew every year", "prov": ["F1"]}]},
+                    {"lead": "Four bidders are interested", "bullets": ["Two are global managers"]}]}
+    r = render([s], str(tmp_path / "x.pptx"))
+    tracked = {e["text"] for e in _j.loads(open(r["provenance"]).read())["slides"]["1"]}
+    assert {"$64B", "$82M"} <= tracked
+
+
+def test_a_figure_is_cited_only_to_a_fact_about_the_same_thing():
+    from engines.forge.build import auto_prov
+    facts = [{"id": "F1", "text": "Net flows 2025: wealth platform +$1.1B."},
+             {"id": "F2", "text": "AUM reached $64B in 2025."}]
+    s = {"archetype": "argument_only", "title": "T",
+         "metrics": [{"value": "$1.1B", "label": "Price guide, low end"}, {"value": "$64B", "label": "AUM 2025"}],
+         "table": {"columns": ["Case", "AUM ($B)"], "rows": [["Plan", "$64B"]]}}
+    auto_prov([s], facts, load_rules())
+    assert "prov" not in s["metrics"][0]                      # the same number about something else is no source
+    assert s["metrics"][1]["prov"] == ["F2"]
+    assert s["table"]["prov"] == ["F2"]                        # a table's cells are tracked under the table's prov
+
+
+def test_descriptors_that_only_restate_their_bars_are_not_drawn():
+    from engines.forge.render import _echoes
+    assert _echoes("2021: $41B", "2021", 41) and _echoes("$64B", "2025", 64)
+    assert not _echoes("10.2x listed-peer median", "Trading comparables", 1050)
+    assert not _echoes("+12%", "2025", 64) and not _echoes("2025: $70B", "2025", 64)
+
+
+def test_internal_keys_never_cost_a_slide_its_bullets():
+    from engines.forge import density as D
+    bl = [{"text": f"Point {i} is a complete short sentence of evidence"} for i in range(3)]
+    s = normalize({"archetype": "table_focus", "title": "T", "table": {"columns": ["A", "B"], "rows": [["x", "1"]]},
+                   "bullets": bl, "_qa": ["[P13] " + "word " * 120]})
+    assert len(D.condense(s, "balanced")["bullets"]) == 3
+
+
+def test_a_stray_stats_block_is_drawn_or_noted_never_lost():
+    st = {"items": [{"value": "$0.14", "label": "Dividend per share"}]}
+    s = normalize({"archetype": "table_focus", "title": "T", "table": {"columns": ["A"], "rows": [["x"]]}, "stats": st})
+    assert "stats" not in s and "$0.14" in s.get("notes", "")
+    g = normalize({"archetype": "grid", "title": "T", "parts": [{"type": "text", "bullets": ["a"]}], "stats": st})
+    assert g["parts"][-1]["type"] == "stats"
+    e = normalize({"archetype": "executive_summary", "title": "T", "points": [{"lead": "x"}], "stats": st})
+    assert e["metrics"][0]["value"] == "$0.14"
+
+
+def test_a_grid_draws_the_bullets_and_takeaway_written_beside_its_parts():
+    g = normalize({"archetype": "grid", "title": "T", "parts": [{"type": "chart", "chart": {"kind": "bar"}}],
+                   "bullets": [{"text": "New mandates add $14M", "prov": ["F9"]}],
+                   "takeaway": {"text": "The plan lifts EBITDA by $15M", "prov": ["F9"]}})
+    kinds = [p["type"] for p in g["parts"]]
+    assert kinds == ["chart", "text", "callout"] and "bullets" not in g and "takeaway" not in g
+    assert g["parts"][1]["prov"] == ["F9"] and g["parts"][2]["text"].startswith("The plan")
+
+
+def test_a_fact_with_a_declared_unit_matches_the_figure_in_another_scale():
+    from engines.forge.build import fact_numbers, number_checks
+    f = "F8: Valuation by method (equity value, $M): trading comparables 1,050 to 1,240"
+    assert [r for r, _, _ in fact_numbers(f)] == ["$1,050M", "$1,240M"]
+    assert [r for r, _, _ in fact_numbers("F9: bridge 2025 to 2026 ($M): EBITDA 82, fees -6")] == \
+        ["2025", "2026", "$82M", "-$6M"]
+    s = {"archetype": "argument_only", "title": "Equity value of $1.05B to $1.24B", "title_prov": ["F8"]}
+    assert number_checks([s], [{"id": "F8", "text": f}], load_rules()) == {}
+
+
+def test_two_periods_of_one_measure_and_a_flat_series_are_sent_back():
+    grid = {"archetype": "grid", "title": "t", "parts": [
+        {"type": "chart", "chart": {"kind": "column", "categories": ["2021", "2025"],
+                                    "series": [{"name": "Fee rate", "values": [38, 36]}], "unit": "bp"}},
+        {"type": "chart", "chart": {"kind": "combo", "categories": ["2023", "2024", "2025"],
+                                    "series": [{"name": "EBITDA", "values": [56, 66, 82]},
+                                               {"name": "Median multiple", "values": [11.4, 11.4, 11.4]}]}}]}
+    msgs = chart_checks([grid])[1]
+    assert any("only two periods" in m for m in msgs)
+    assert any("Median multiple" in m and "flat line" in m for m in msgs)
+    peers = {"archetype": "grid", "title": "t", "parts": [{"type": "chart", "chart": {
+        "kind": "bar", "categories": ["MAM", "Peer median"], "series": [{"name": "C/I", "values": [64, 59]}]}}]}
+    assert chart_checks([peers]) == {}
+
+
+def test_render_draws_a_two_period_chart_as_a_stat_and_drops_a_flat_series():
+    from engines.forge.render import normalize
+    s = {"archetype": "grid", "title": "t", "parts": [
+        {"type": "chart", "heading": "Fee rate on AUM", "chart": {
+            "kind": "column", "categories": ["2021", "2025"], "series": [{"name": "Fee rate", "values": [38, 36]}],
+            "unit": "bp", "decimals": 0, "target": 33, "target_label": "Peer median 33bp", "prov": ["F5"]}},
+        {"type": "chart", "chart": {"kind": "combo", "categories": ["2023", "2024", "2025"], "series": [
+            {"name": "EBITDA", "values": [56, 66, 82]}, {"name": "x", "values": [11.4, 11.4, 11.4], "kind": "line"}]}}]}
+    o = normalize(s)
+    st = o["parts"][0]
+    assert st["type"] == "stats" and st["heading"] == "Fee rate on AUM"
+    assert [i["value"] for i in st["items"]] == ["36bp", "33bp"]
+    assert st["items"][0]["delta"] == "−2bp from 38bp in 2021" and st["items"][1]["label"] == "Peer median"
+    assert [x["name"] for x in o["parts"][1]["chart"]["series"]] == ["EBITDA"]
+    assert o["parts"][1]["chart"]["kind"] == "column"
+    assert s["parts"][0]["type"] == "chart"                       # the writer's slide is not changed
+
+
+def test_a_range_in_two_units_is_written_in_one():
+    from engines.forge.render import uncurrency
+    assert uncurrency("Sell MAM for $1,106M to $1.3B") == "Sell MAM for $1.1B to $1.3B"
+    assert uncurrency("$950M to $1.2B") == "$0.95B to $1.2B"
+    assert uncurrency("$40M to $60M") == "$40M to $60M"
+
+
+def test_a_year_as_a_big_number_is_sent_back():
+    s = {"archetype": "grid", "title": "t", "parts": [{"type": "stats", "items": [
+        {"value": "$41M", "label": "EBITDA cut"}, {"value": "2027", "label": "Two renewals fall due"},
+        {"value": "Month 6", "label": "Signing"}]}]}
+    msgs = chart_checks([s])[1]
+    assert any("'2027' is a date" in m for m in msgs) and not any("$41M" in m for m in msgs)
+    assert any("'Month 6' is a date" in m for m in msgs)
+
+
+def test_working_fact_ids_never_reach_a_footnote_or_source():
+    from engines.forge.render import normalize
+    s = normalize({"archetype": "grid", "title": "t", "parts": [],
+                   "footnotes": ["Five largest institutional clients are 38% of MAM revenue (F16)."],
+                   "source": {"text": "Board pack [F3, F7]"}})
+    assert s["footnotes"] == ["Five largest institutional clients are 38% of MAM revenue."]
+    assert s["source"]["text"] == "Board pack"
+
+
+def test_a_short_label_loses_its_full_stop_and_a_heat_grid_stays_a_table():
+    from engines.forge.render import normalize, _table_as_chart
+    s = {"archetype": "grid", "title": "t", "parts": [{"type": "harvey", "criteria": ["a"], "rows": [
+        {"label": "Take-private at $14.20 a share.", "scores": [4]}, {"label": "Acme Inc.", "scores": [1]}]}]}
+    assert [r["label"] for r in normalize(s)["parts"][0]["rows"]] == ["Take-private at $14.20 a share", "Acme Inc."]
+    t = {"columns": ["Exit", "IRR at 5.0x", "IRR at 6.0x"], "rows": [["7.5x", "15%", "11%"], ["9.5x", "25%", "21%"]]}
+    assert _table_as_chart(t) is not None
+    assert _table_as_chart(dict(t, heat_grid={"center": "19%"})) is None
+
+
+def test_the_same_chart_twice_in_a_deck_is_sent_back():
+    rev = {"kind": "column", "categories": ["2021", "2022", "2023"], "series": [{"name": "Revenue", "values": [1, 2, 3]}]}
+    a = {"archetype": "chart_takeaway", "title": "t", "chart": rev}
+    b = {"archetype": "grid", "title": "u", "parts": [{"type": "chart", "chart": dict(rev)}]}
+    out = chart_checks([a, b])
+    assert 1 not in out and any("repeats the chart on slide 1" in m for m in out[2])
+
+
+def test_a_share_price_beside_an_ebitda_multiple_is_not_a_multiple_check():
+    from engines.forge import sizing as S
+    assert S.share_issues("Shares trade at $14.20, or 9.5x EBITDA of $329M.", {}) == []
+    assert S.share_issues("The price of $14.20 per share is 0.0x the $329M EBITDA.", {}) == []
+    assert S.share_issues("The SAM of $2.0B is 10x the SOM of $100M.", {})
+
+
+def test_football_field_and_descriptor_figures_carry_their_sources(tmp_path):
+    import json
+    from engines.forge.render import render
+    ff = {"id": "s1", "node": "1", "archetype": "football_field", "title": "Precedents pay 11.4x EBITDA",
+          "title_prov": ["F7"],
+          "chart": {"kind": "range", "categories": ["Trading comparables", "Precedent transactions", "DCF"],
+                    "series": [{"name": "Low", "values": [1050, 1180, 1120]},
+                               {"name": "High", "values": [1240, 1420, 1350]}], "unit": "$M", "decimals": 0,
+                    "marker": {"label": "Price guide", "value": 1200, "prov": ["F17"]}},
+          "takeaway": {"text": "The guide sits inside all three methods", "prov": ["F7"]},
+          "source": {"text": "Valuation materials", "prov": ["F6", "F8"]}}
+    col = {"id": "s2", "node": "2", "archetype": "grid", "layout": "full", "title": "Institutional is 46% of revenue",
+           "title_prov": ["F3"], "parts": [{"type": "chart", "heading": "Revenue mix 2025", "chart": {
+               "kind": "column", "categories": ["Institutional", "Retail", "Wealth"],
+               "series": [{"name": "Share", "values": [46, 31, 23]}], "unit": "%",
+               "descriptors": ["+$3.4B net flows", "+$1.6B net flows", "+$1.1B net flows"], "prov": ["F3", "F4"]}}],
+           "source": {"text": "Company data", "prov": ["F3", "F4"]}}
+    r = render([ff, col], str(tmp_path / "d.pptx"))
+    p = json.loads(open(r["provenance"]).read())["slides"]
+    got1 = {(e["text"], e["prov"]) for e in p["1"]}
+    assert ("$1,180M", "F8") in got1 and ("$1,420M", "F8") in got1
+    got2 = {(e["text"], e["prov"]) for e in p["2"]}
+    assert ("+$1.6B", "F4") in got2
+
+
+def test_target_as_a_verb_without_a_figure_is_not_an_invented_goal():
+    from engines.forge.grounded import _goal_with_figure as g
+    assert g("Contract logistics at 52% is the platform the margin programme targets") is None
+    assert g("Management targets a 15% margin") and g("a 15% margin target") and g("The goal is $2B by 2027")
+
+
+def test_tiles_or_a_bridge_that_repeat_another_slides_chart_are_flagged():
+    from engines.forge.build import chart_checks
+    ff = {"chart": {"kind": "range", "categories": ["A", "B", "C"], "unit": "$M",
+                    "series": [{"name": "Low", "values": [1050, 1180, 1120]},
+                               {"name": "High", "values": [1240, 1420, 1350]}]}}
+    tiles = {"parts": [{"type": "stats", "items": [{"value": "$1,050M", "label": "a"}, {"value": "$1,180M", "label": "b"},
+                                                    {"value": "$1.42B", "label": "c"}]}]}
+    own = {"parts": [{"type": "stats", "items": [{"value": "$97M", "label": "a"}, {"value": "$6M", "label": "b"},
+                                                  {"value": "$38M", "label": "c"}]}]}
+    wf = {"chart": {"kind": "waterfall", "categories": ["2025 EBITDA", "New", "Fee", "Op", "2026 plan"],
+                    "series": [{"name": "x", "values": [82, 14, -6, 7, 97]}]}}
+    wf2 = {"chart": {"kind": "waterfall", "categories": ["2025", "New mandates", "Fee-rate", "Operating", "2026"],
+                     "series": [{"name": "x", "values": [82, 14, -6, 7, 97]}]}}
+    got = chart_checks([ff, tiles, own, wf, wf2])
+    assert 2 in got and 3 not in got and any("slide 4" in m for m in got.get(5, []))
+
+
+def test_a_long_callout_is_cut_at_a_clause_not_with_an_ellipsis():
+    from engines.forge.density import headline
+    t = ("Fee-rate repair is the smallest swing but the only one the plan controls; the $9M market fall and the loss "
+         "of managers holding 35% of AUM are outside its reach entirely this year")
+    got = headline(t, 20)
+    assert not got.endswith("…") and got.startswith("Fee-rate repair is the smallest swing")
+
+
+def test_a_figure_said_four_times_on_one_slide_is_flagged_and_the_callout_dropped():
+    from engines.forge.build import restated_figures
+    from engines.forge.chartforms import _restates_rate
+    s = {"archetype": "grid", "title": "Aster grew revenue 8% a year to $1,960M",
+         "parts": [{"type": "chart", "chart": {"kind": "column", "categories": ["2021", "2022", "2023", "2024", "2025"],
+                                               "series": [{"name": "Revenue", "values": [1420, 1530, 1690, 1810, 1960]}],
+                                               "callout": {"text": "Revenue up 8% a year, every year"}}},
+                   {"type": "text", "takeaway": "Revenue compounded at 8% a year"}]}
+    got = restated_figures([s])
+    assert got and "8% is stated 4 times" in got[1][0] and "the CAGR arrow" in got[1][0]
+    s2 = dict(s, parts=[{"type": "text", "takeaway": "Revenue compounded at 8% a year"}])
+    assert restated_figures([s2]) == {}
+    assert _restates_rate("Revenue up 8% a year, every year", [8.4])
+    assert not _restates_rate("Scale is real; pricing power is not", [11.8])
+    from engines.forge.build import _slide_score              # it keeps the slide from being ready until it is fixed
+    assert _slide_score([f"[restated] {got[1][0]}"]) == (1, 1)
+
+
+def test_the_reviewers_see_the_users_reference_pages_as_the_standard(tmp_path, monkeypatch):
+    from PIL import Image
+    from engines.forge import critics, refbar as RB
+    slide = tmp_path / "s.png"
+    Image.new("RGB", (480, 270), "white").save(slide)
+    ref = tmp_path / "r.png"
+    Image.new("RGB", (480, 270), "navy").save(ref)
+    monkeypatch.setattr(RB, "references", lambda: [{"id": "x", "name": "house"}])
+    monkeypatch.setattr(RB, "active_bar", lambda: {"source": "user", "pages": [
+        {"png": str(ref), "profile": {"fill": 0.8, "containers": 0.5, "elements": 6, "text": 0.2}}]})
+    mats = critics.deck_material([(1, slide)], [{"archetype": "grid", "title": "t"}], 6)
+    texts = [p.get("text", "") for p in mats[0] if p.get("type") == "text"]
+    assert any(t.strip().startswith("THE STANDARD") for t in texts)
+    assert sum(1 for p in mats[0] if p.get("type") != "text") == 2
+    monkeypatch.setenv("MH_REVIEW_STANDARD", "0")
+    mats = critics.deck_material([(1, slide)], [{"archetype": "grid", "title": "t"}], 6)
+    assert sum(1 for p in mats[0] if p.get("type") != "text") == 1
+
+
+def test_clarity_leaves_labels_alone_and_rejects_dangling_endings():
+    from engines.forge import clarity
+    assert clarity.acceptable("2026 plan EBITDA", "2026 plan EBITDA is") == "the rewrite ends on a dangling word"
+    assert clarity.acceptable("Institutional is the core", "Institutional is the core channel") is None
+    items = clarity.lines([{"title": "Sell MAM now", "parts": [{"type": "stats", "items": [
+        {"value": "$97M", "label": "2026 plan EBITDA"}]}]}])
+    assert all("2026 plan EBITDA" != t for _, _p, t in items)
+
+
+def test_a_table_column_that_says_the_same_in_every_row_is_flagged():
+    from engines.forge.build import restated_figures
+    t = {"columns": ["Bidder", "Brings", "Cost absorbed"],
+         "rows": [["A", "Distribution", "$38M carve-out plus $21M a year"], ["B", "Scale", "$38M carve-out plus $21M a year"],
+                  ["C", "Capital", "$38M carve-out plus $21M a year"]]}
+    got = restated_figures([{"archetype": "grid", "title": "Four bidders", "parts": [{"type": "table", "table": t}]}])
+    assert any("Cost absorbed" in m for m in got.get(1, []))
+
+
+def test_a_margin_range_over_time_is_not_a_second_value_for_the_margin():
+    from engines.forge.build import tie_checks
+    a = {"archetype": "grid", "title": "Where we stand",
+         "bullets": ["Revenue up 8% a year; EBITDA margin 14.1% to 16.8%, $329M in 2025"]}
+    b = {"archetype": "grid", "title": "Aster lifted EBITDA margin to 16.8%"}
+    assert tie_checks([a, b]) == {}
+    c = {"archetype": "grid", "title": "Aster lifted EBITDA margin to 17.2%"}
+    assert 2 in tie_checks([b, c])
+
+
+def test_a_time_series_shown_as_big_number_tiles_is_sent_back_as_a_chart():
+    from engines.forge.build import chart_checks
+    s = {"archetype": "grid", "title": "The fee rate fell from 38bp to 36bp",
+         "parts": [{"type": "stats", "items": [{"value": f"{v} bp", "label": str(y)}
+                                               for v, y in zip([38, 37, 37, 36, 36], range(2021, 2026))]}]}
+    got = chart_checks([s])
+    assert got and "time series shown as tiles" in got[1][0]
+    s2 = {"archetype": "grid", "title": "x", "parts": [{"type": "stats", "items": [
+        {"value": "64%", "label": "MAM cost-to-income, 2025"}, {"value": "70%", "label": "Fixed staff costs"},
+        {"value": "$3.4B", "label": "Institutional flows"}, {"value": "$1.6B", "label": "Retail flows"}]}]}
+    assert chart_checks([s2]) == {}
+
+
+def test_an_empty_slide_never_scores_as_the_best_version_of_itself():
+    from engines.forge.build import _slide_score
+    empty = ["[schema] 'parts' is missing or empty (required for grid)",
+             "[P20] Slide 7: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it"]
+    full = ["[P13] Slide 7: numbers without a source: $41B", "[restated] $1.1B is stated 3 times", "[P5] cut 2 words"]
+    assert _slide_score(empty) > _slide_score(full)
+
+
+def test_a_slide_that_is_only_a_chart_is_sent_back_for_its_argument():
+    from engines.forge.build import lone_exhibits
+    ch = {"kind": "column", "categories": ["2021", "2022", "2023"], "series": [{"name": "Revenue", "values": [1, 2, 3]}]}
+    assert 1 in lone_exhibits([{"archetype": "chart", "title": "Revenue grew 8% a year", "chart": ch}])
+    assert lone_exhibits([{"archetype": "grid", "title": "Revenue grew 8% a year",
+                           "parts": [{"type": "chart", "chart": ch},
+                                     {"type": "text", "takeaway": "Growth came from contract wins"}]}]) == {}
+    assert lone_exhibits([{"archetype": "cover", "title": "x", "chart": ch}]) == {}
+
+
+def test_unifying_a_figure_never_wraps_it_again_on_each_render(monkeypatch):
+    import engines.forge.build as B
+    sl = [{"archetype": "grid", "title": "drove $3.4B of 2025 net flows; 3.4 in flows",
+           "bullets": ["52 of staff, 52% fixed"]}]
+    monkeypatch.setattr(B, "consistency_checks", lambda *a, **k: None)
+    for _ in range(3):                                     # once per render: the live brand deck showed "$$$3.4BBB"
+        B._CONSISTENCY_CACHE[B._consistency_key(sl)] = {"conflicts": [
+            {"use": "$3.4B", "values": ["3.4"], "slides": [1]}, {"use": "52%", "values": ["52"], "slides": [1]}]}
+        B.unify_figures(sl, None, [])
+    assert sl[0]["title"] == "drove $3.4B of 2025 net flows; $3.4B in flows"
+    assert sl[0]["bullets"] == ["52% of staff, 52% fixed"]
+
+
+def test_a_heat_grid_shades_one_colour_so_it_reads_as_more_and_less(tmp_path):
+    from pptx import Presentation
+    from engines.forge.render import render
+    t = {"columns": ["Option", "Value", "Certainty", "Speed"],
+         "rows": [["Trade sale", "4", "4", "4"], ["IPO", "3", "2", "2"], ["Sponsor", "3", "3", "3"], ["Retain", "2", "2", "1"]],
+         "heat": {"1": [4, 3, 3, 2], "2": [4, 2, 3, 2], "3": [4, 2, 3, 1]}}
+    out = tmp_path / "h.pptx"
+    render([{"archetype": "table_focus", "title": "A trade sale leads on value, certainty and speed", "table": t,
+             "source": {"text": "Strategic options review"}}], str(out))
+    tbl = next(sh.table for sh in Presentation(str(out)).slides[0].shapes if sh.has_table)
+    slots = set()
+    for row in list(tbl.rows)[1:]:
+        for c in list(row.cells)[1:]:
+            a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+            fill = c._tc.find(f"{a}tcPr/{a}solidFill/{a}schemeClr")
+            if fill is not None:
+                slots.add(fill.get("val"))
+    assert slots and slots <= {"accent1"}, slots
+
+
+def test_a_slide_with_only_a_title_keeps_the_deck_from_being_ready():
+    from engines.forge.critics import gate_add_content
+    q = {"ready": True, "slides": [{"n": 7, "ok": True, "title": "A trade sale leads", "problems": [], "codes": []}],
+         "summary": "Every slide meets the quality bar."}
+    got = gate_add_content(q, {7: ["[P20] Slide 7: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it"]})
+    assert not got["ready"] and "empty under its title" in got["summary"]
+
+
+def test_the_reader_reads_the_finished_file_and_sends_back_what_a_client_would_not_follow(tmp_path, monkeypatch):
+    from engines.forge import reader as RD
+    from engines.forge.render import render
+    out = tmp_path / "d.pptx"
+    slides = [{"archetype": "grid", "node": "4", "title": "MAM's TSA bridges the separation",
+               "parts": [{"type": "text", "takeaway": "The TSA runs 12 to 18 months",
+                          "bullets": ["$21M a year of shared technology"]}],
+               "source": {"text": "Board pack"}}]
+    render(slides, str(out))
+    seen = {}
+    assert "TITLE: MAM's TSA bridges the separation" in RD.deck_text(out)[1]
+
+    def call(client, model, system, user, task_id, max_tokens):
+        seen["user"] = user
+        return {"slides": [{"n": 1, "tells": "Something called a TSA lasts 12 to 18 months.", "proves_title": False,
+                            "unclear": ["'TSA' is never explained"], "verdict": "unclear"}]}
+    RD._CACHE.clear()
+    got = RD.read(out, slides, object(), ["m"], intents={"4": "The separation is covered by a services agreement"},
+                  call=call)
+    assert "SLIDE 1" in seen["user"] and "$21M a year of shared technology" in seen["user"]
+    assert 1 in got and "'TSA' is never explained" in got[1][0] and "planned to say" in got[1][0]
+    RD._CACHE.clear()
+    clear = lambda *a: {"slides": [{"n": 1, "tells": "x", "proves_title": True, "unclear": [], "verdict": "clear"}]}  # noqa: E731
+    assert RD.read(out, slides, object(), ["m"], call=clear) == {}
+    from engines.forge.build import _slide_score
+    assert _slide_score([f"[read] {got[1][0]}"])[0] == 1           # it keeps the slide from being ready
+    monkeypatch.setenv("MH_READER", "0")
+    assert RD.read(out, slides, object(), ["m"], call=call) == {}
+
+
+def test_a_target_label_never_prints_over_the_tallest_bar_value(tmp_path):
+    """The hurdle label was pushed up against the top of the plot onto the 25% value label (live IC deck); with the
+    line's start free (the first bar sits below the line) the label goes there."""
+    from pptx import Presentation
+    from engines.forge.render import render
+    s = {"archetype": "grid", "layout": "main_side", "title": "The base case clears the 15% hurdle at 19% IRR",
+         "parts": [{"type": "chart", "heading": "IRR by case", "chart": {
+             "kind": "bar", "categories": ["Downside", "Base, 7.5x exit", "Base, 8.5x exit", "Base, 9.5x exit"],
+             "series": [{"name": "IRR", "values": [6, 13, 19, 25]}], "unit": "%", "decimals": 0,
+             "target": 15, "target_label": "Hurdle 15%", "prov": ["F7"]}},
+             {"type": "stats", "items": [{"value": "$540M", "label": "2030 EBITDA"}, {"value": "28%", "label": "Headroom"},
+                                         {"value": "2.3x", "label": "Interest cover"}, {"value": "5.4x", "label": "Leverage"}]}],
+         "bullets": [{"text": "Downside gives 6% IRR"}], "source": {"text": "IC paper"}}
+    render([s], str(tmp_path / "t.pptx"))
+    shapes = {sh.name: sh for sh in Presentation(str(tmp_path / "t.pptx")).slides[0].shapes}
+    lab, line = shapes["ov_TargetLabel"], shapes["ov_TargetLine"]
+    assert abs(lab.left - line.left) < 0.1 * 914400              # at the line's start, not over the last bar
+    assert lab.top + lab.height <= line.top + 0.02 * 914400       # over the line it names

@@ -23,6 +23,7 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 NO_RESEARCH_RE = re.compile(r"(?i)\b(no|without|skip|don'?t|do not)\s+(?:any\s+|web\s+|external\s+|outside\s+)?"
                             r"(research|web search|searching|browsing)\b|\b(?:use |using )?only the (?:facts|data|"
@@ -63,6 +64,9 @@ def allowed(client, rules: dict | None, brief: str = "", option: bool | None = N
     the network."""
     if os.environ.get("MH_RESEARCH", "1") == "0":
         return False, "research off (MH_RESEARCH=0)"
+    from meshpool_harness import offline as _OFF
+    if _OFF.blocked():
+        return False, "the internet is off"
     if not caps(rules).get("enabled", True):
         return False, "research off in rules.yaml"
     if option is False:
@@ -373,8 +377,8 @@ def xbrl_facts(names: list[str], no: int, ticker_map: dict | None = None, fetch=
             try:                                          # the earnings release and announcements (8-K), 10-Q, 10-K
                 from engines.research.guidance import guidance_facts
                 out += guidance_facts(cik, hit["title"], no + len(out))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "forge.research.xbrl_facts")
     return out
 
 
@@ -382,6 +386,8 @@ YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range={rng}&int
 
 
 def _yahoo(sym: str, rng: str = "2y", iv: str = "1wk") -> dict:
+    from meshpool_harness import offline as _OFF
+    _OFF.require()                                   # the internet is off: nothing is sent
     import urllib.request
     req = urllib.request.Request(YAHOO.format(sym=urllib.parse.quote(sym), rng=rng, iv=iv),
                                  headers={"User-Agent": "Mozilla/5.0"})
@@ -447,7 +453,7 @@ def market_facts(tickers: list[tuple[str, str]], no: int, fetch=None, rates: boo
                 add(f"US 13-week Treasury bill yield {cl[-1][1]:.2f}% at close on {day(cl[-1][0])} (Yahoo Finance, "
                     "13-week T-bill index; https://finance.yahoo.com/quote/%5EIRX)", "https://finance.yahoo.com/quote/%5EIRX",
                     label="treasury bill yield", value=float(cl[-1][1]))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         try:
             tn = get("^TNX", "5d", "1d")
@@ -456,7 +462,7 @@ def market_facts(tickers: list[tuple[str, str]], no: int, fetch=None, rates: boo
                 add(f"US 10-year Treasury yield {cl[-1][1]:.2f}% at close on {day(cl[-1][0])} (Yahoo Finance, US 10-year Treasury yield index; "
                     "https://finance.yahoo.com/quote/%5ETNX)", "https://finance.yahoo.com/quote/%5ETNX",
                     label="treasury yield", value=float(cl[-1][1]))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
     return out
 
@@ -580,6 +586,34 @@ def _mentions(p, subj: list[str]) -> bool:
     return any(re.search(r"(?i)\b" + re.escape(n), hay) for n in subj)
 
 
+_FIRM_WORDS = {"inc", "corp", "corporation", "co", "company", "plc", "ltd", "limited", "llc", "group", "holdings", "sa",
+               "ag", "nv", "the"}
+
+
+def _namesake(text: str, names: list[str]) -> str | None:
+    """Another firm that shares the subject's first word: "Meridian Bank" or "Meridian Corporation (Nasdaq: MRBK)" on a
+    page found for "Meridian Asset Management". None when the page names the subject itself (in full or by its
+    initials) or names no such firm."""
+    full = [n.strip() for n in names or [] if len(re.findall(r"[A-Za-z]+", n or "")) >= 2]
+    own = {w.lower() for n in names or [] for w in re.findall(r"[A-Za-z]+", n or "")}
+    for n in full:
+        words = [w for w in re.findall(r"[A-Za-z][\w&'-]*", n) if w.lower() not in _FIRM_WORDS]
+        if len(words) < 2:
+            continue
+        initials = "".join(w[0] for w in words).upper()
+        if re.search(r"(?i)\b" + r"\W+".join(map(re.escape, words[:2])), text) or \
+                (len(initials) >= 3 and re.search(rf"\b{initials}\b", text)):
+            continue                                    # the page names the subject: a namesake beside it is context
+        for m in re.finditer(rf"\b{re.escape(words[0])}\s+([A-Z][\w&'-]+)", text):
+            w = m.group(1)
+            if w.lower() in _FIRM_WORDS and w.lower() not in own and w.istitle():
+                return f"{words[0]} {w}"                # "Meridian Corporation": a firm word none of the brief's names has
+            if w.lower() != words[1].lower() and w.isalpha() and not w.isupper() and w.lower() not in _FIRM_WORDS \
+                    and w.lower() not in _ASK:
+                return f"{words[0]} {m.group(1)}"
+    return None
+
+
 def investigate(questions: list[dict | str], facts: list[dict], *, client=None, models: list[str] | None = None,
                 out_dir: str | None = None, rules: dict | None = None, task_id: str = "forge-research",
                 search_fn=None, fetch_fn=None, names: list[str] | None = None) -> dict:
@@ -684,6 +718,8 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
                 continue
             if q.get("_subject") and not _mentions(p, subj):   # about the subject, but the page is about
                 continue                                         # another company (a Microsoft call for Costco)
+            if _namesake(f"{text} {p.text}", names or []):     # same first word, another firm ("Meridian Bank"
+                continue                                         # for "Meridian Asset Management"): not the subject
             key = re.sub(r"\W+", "", text.lower())[:200]
             if key in known:
                 continue
@@ -700,8 +736,8 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
         log.append(entry)
     try:
         corpus.save()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.research.investigate")
     return {"facts": new_facts, "questions": log, "seconds": round(time.time() - t0, 1),
             "budget": {"max_questions": cp["max_questions"], "time_budget_s": budget,
                        "dropped_questions": max(0, len(questions) - len(qs))},

@@ -1,6 +1,7 @@
 """Key endpoint setup: test (wire auto-detect, model list), save (no stale lists), logins found on this computer."""
 import base64
 import json
+import os
 import stat
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -294,29 +295,99 @@ def test_env_keys_detected_and_copied_only_on_confirm(home, servers, monkeypatch
     assert C.read()["MESHPOOL_API_KEY"] == "sk-ant-envkey-9876"
 
 
+def _fake_claude(home, status='{"loggedIn": true, "authMethod": "claude.ai", "email": "me@example.com", '
+                                '"subscriptionType": "max"}', version="2.3.4"):
+    b = home / "bin"
+    b.mkdir(exist_ok=True)
+    if os.name == "nt":                          # on Windows Claude Code is claude.cmd (npm) or claude.exe: a batch file
+        exe = b / "claude.cmd"
+        exe.write_bytes(("@echo off\r\nif \"%1\"==\"--version\" goto v\r\nif \"%1\"==\"auth\" if \"%2\"==\"status\" goto s\r\n"
+                         f"exit /b 2\r\n:v\r\necho {version} (Claude Code)\r\nexit /b 0\r\n:s\r\necho {status}\r\n"
+                         "exit /b 0\r\n").encode("utf-8"))
+    else:
+        exe = b / "claude"
+        exe.write_text("#!/bin/sh\n"
+                       f"if [ \"$1\" = --version ]; then echo '{version} (Claude Code)'; exit 0; fi\n"
+                       f"if [ \"$1\" = auth ] && [ \"$2\" = status ]; then echo '{status}'; exit 0; fi\n"
+                       "exit 2\n")
+        exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+    from meshpool_harness.core import claude_signin as CS
+    CS.clear_cache()
+    return exe
+
+
 def test_claude_code_cli_detected_and_offered_as_agent(home, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")              # offered only when switched on
     assert PS.claude_code()["found"] is False
     from meshpool_harness import harnesses as HR
     assert "claude-agent" not in {h["id"] for h in HR.load_all()}
-    b = home / "bin"
-    b.mkdir()
-    exe = b / "claude"
-    exe.write_text("#!/bin/sh\necho '2.3.4 (Claude Code)'\n")
-    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+    _fake_claude(home)
     r = PS.claude_code()
-    assert r["found"] and r["version"] == "2.3.4" and r["kind"] == "claude_code"
+    assert r["found"] and r["version"] == "2.3.4" and r["kind"] == "claude_code" and r["version_ok"]
+    assert r["signed_in"] and r["method"] == "claude.ai" and r["account"] == "me@example.com" and r["plan"] == "max"
     row = next(h for h in HR.load_all() if h["id"] == "claude-agent")
     assert row["name"] == "Claude Code" and row["mode"] == "code" and "claude-agent-acp" in " ".join(row["args"])
+    assert row["ready"] and row["signed_in"] and row["runs_on"] == "Claude plan, me@example.com"
     assert PS.use("claude_code")["harness"] == "claude-agent" and C.read()["MH_HARNESS_CODE"] == "claude-agent"
+    assert C.read().get("MH_PROVIDER", "meshpool") != "claude"          # the provider stays: only the Code agent
     with pytest.raises(PS.SetupError):
         PS.use("nonsense")
 
 
+def test_claude_code_use_refused_when_outdated_or_signed_out(home, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")              # offered only when switched on
+    _fake_claude(home, version="2.1.231")
+    r = PS.claude_code()
+    assert r["found"] and not r["version_ok"] and "2.1.232" in r["note"]
+    with pytest.raises(PS.SetupError, match="older than"):
+        PS.use("claude_code")
+    _fake_claude(home, status='{"loggedIn": false, "authMethod": "none"}')
+    with pytest.raises(PS.SetupError, match="Sign in with Claude"):
+        PS.use("claude_code")
+    assert (C.read().get("MH_HARNESS_CODE") or "") != "claude-agent"
+    from meshpool_harness import harnesses as HR
+    row = next(h for h in HR.load_all() if h["id"] == "claude-agent")
+    assert row["ready"] is False and "Sign in with Claude" in row["setup"]
+    assert HR.default_for("code") != "claude-agent"
+
+
 def test_claude_subscription_files_never_read(home, monkeypatch):
+    """Nothing under ~/.claude is opened: the state comes from `claude auth status --json` only."""
+    monkeypatch.setenv("MESHPOOL_SIGNINS", "1")              # offered only when switched on
+    import builtins
+    import io
+    import os
+    import pathlib
     (home / ".claude").mkdir()
     (home / ".claude" / ".credentials.json").write_text('{"claudeAiOauth": {"accessToken": "sk-ant-oat-secret"}}')
     monkeypatch.setenv("HOME", str(home))
-    assert "oat-secret" not in json.dumps(PS.logins())
+    _fake_claude(home)
+    guard = str(home / ".claude")
+
+    def banned(p) -> bool:
+        try:
+            return os.path.abspath(os.fspath(p)).startswith(guard)
+        except TypeError:
+            return False
+
+    def wrap(fn):
+        def inner(p, *a, **k):
+            if banned(p):
+                raise AssertionError(f"opened {p}")
+            return fn(p, *a, **k)
+        return inner
+    monkeypatch.setattr(builtins, "open", wrap(builtins.open))
+    monkeypatch.setattr(io, "open", wrap(io.open))
+    monkeypatch.setattr(os, "open", wrap(os.open))
+    for name in ("open", "read_text", "read_bytes"):
+        orig = getattr(pathlib.Path, name)
+        monkeypatch.setattr(pathlib.Path, name, (lambda o: lambda self, *a, **k: (
+            (_ for _ in ()).throw(AssertionError(f"opened {self}")) if banned(self) else o(self, *a, **k)))(orig))
+    from meshpool_harness.core import claude_signin as CS
+    assert CS.status(force=True)["ok"]
+    out = json.dumps(PS.logins())
+    assert "oat-secret" not in out and "me@example.com" in out
+    assert PS.use("claude_code")["harness"] == "claude-agent"
 
 
 # ---------- the Anthropic wire --------------------------------------------------------------------------------------
@@ -376,7 +447,8 @@ def test_simple_ledger_speaks_messages_on_an_anthropic_endpoint(home, monkeypatc
 
 
 def test_claude_code_not_offered_in_the_installed_app(monkeypatch, tmp_path):
-    """Its ACP adapter would need npx, which the installed app never runs: hide it there (source checkouts keep it)."""
+    """The installed app starts its adapter with its own npx only, never a system one: an install without it does
+    not offer Claude Code (source checkouts keep it)."""
     from meshpool_harness import bundled
     from meshpool_harness import provider_setup as PS
     exe = tmp_path / "claude"

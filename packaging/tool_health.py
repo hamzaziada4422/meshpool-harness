@@ -385,6 +385,8 @@ def core_tools(h: Health):
     for n in ("finish", "need_context"):
         h.checked.add(n)
         line(n, "skip", "a signal to the one-shot engine loop (engines/code), not a call that does work")
+    h.checked.add("report_blocker")
+    line("report_blocker", "skip", "a signal that ends the agent's turn with a note to the user, not a call that does work")
 
 
 def model_calls(h: Health) -> int:
@@ -471,6 +473,15 @@ def office(h: Health):
         m(S, "convert_document", {"path": "health.docx", "to": "pdf", "output": "doc.pdf"})
         return made(P / "doc.pdf", b"%PDF") + "; pptx to pdf and png, pdf to docx, docx to pdf"
     h.mcp(S, "convert_document", converts)
+    # scanned statements (English or Arabic): health.pdf has text and no statement pages, so both readers must answer
+    # (no statements found, or what they read), never crash on a missing OCR runtime, module or file
+    h.mcp(S, "read_financials", lambda: expect_no_crash(m(S, "read_financials", {"path": "health.pdf"}, want_ok=False)))
+    h.mcp(S, "spread_from_scanned", lambda: expect_no_crash(m(S, "spread_from_scanned", {"path": "health.pdf",
+                                                                                        "filename": "health_spread.xlsx"},
+                                                            want_ok=False)))
+    h.mcp(S, "dcf_from_scanned", lambda: expect_no_crash(m(S, "dcf_from_scanned", {"path": "health.pdf",
+                                                                                  "filename": "health_dcf.xlsx"},
+                                                         want_ok=False)))
     h.mcp(S, "find_icon", lambda: expect(m(S, "find_icon", {"query": "chart", "limit": 3}), ":"))
     h.mcp(S, "check_deck", lambda: expect_no_crash(m(S, "check_deck", {"path": "health.pptx"}, want_ok=False)))
     h.mcp(S, "check_workbook", lambda: expect_no_crash(m(S, "check_workbook", {"path": "health.xlsx"}, want_ok=False)))
@@ -734,10 +745,10 @@ def skill_programs(h: Health):
             raise Skip("no picture to read (convert_document to png failed)")
         import importlib.util
         if not all(importlib.util.find_spec(m) for m in ("rapidocr", "onnxruntime")):
-            # the apps ship without OCR (pyproject extra "ocr"): read_file must say so plainly
+            # the Mac apps ship without OCR (the Windows and Linux ones carry it): read_file must say so plainly
             if "no OCR" not in out or "failed" in out:
                 raise Fail(f"read_file on a picture does not say plainly that there is no OCR: {out[:300]!r}")
-            raise Skip("not in this install (an optional part; read_file says so plainly and points to view_output)")
+            raise Skip("not in this install (the Mac apps do not carry it; read_file says so plainly and points to view_output)")
         return expect(out, "Health")
     h.check("skill program: OCR (read_file on a picture)", ocr)
 

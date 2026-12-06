@@ -83,7 +83,7 @@ def test_no_libreoffice_says_so_and_the_switch_turns_it_off(home, monkeypatch):
     j, _, chat = _job(home)
     assert OJ.previews(j) == []
     got = OJ.turn_previews(chat, 0)[0]
-    assert got["images"] == [] and got["why"] == "LibreOffice could not draw the slides"
+    assert got["images"] == [] and got["why"] == "Slide pictures could not be made on this computer"
     monkeypatch.setenv("MH_DECK_PREVIEW", "0")
     assert OJ.previews(j) == []
     assert OJ.previews(dict(j, engine="sheets")) == []

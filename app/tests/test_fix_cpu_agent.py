@@ -25,7 +25,24 @@ def _home(tmp_path, monkeypatch):
 
 
 def _kids():
-    return psutil.Process().children(recursive=True)
+    """The servers' own processes. On Windows a hidden-console process also owns a conhost.exe (a small console
+    host, not a second server) and a venv python.exe starts the real python.exe as its child: count each server once."""
+    live = [c for c in psutil.Process().children(recursive=True) if c.is_running()
+            and c.status() != psutil.STATUS_ZOMBIE]
+    if os.name != "nt":
+        return live
+    out = []
+    for c in live:
+        try:
+            if c.name().lower() == "conhost.exe":
+                continue
+            if c.name().lower().startswith("python") and c.parent() is not None \
+                    and c.parent().name().lower().startswith("python") and c.parent().pid != os.getpid():
+                continue                                  # the real interpreter under a venv launcher
+        except psutil.Error:
+            continue
+        out.append(c)
+    return out
 
 
 def _open_chats(tmp_path, n):

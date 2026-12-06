@@ -184,7 +184,9 @@ def test_plain_merge_that_fails_part_way_changes_nothing(plain, monkeypatch):
     n = {"k": 0}
 
     def full(*a, **kw):
-        if WT._norm(kw.get("dir") or "").startswith(WT._norm(plain)):
+        d = str(kw.get("dir") or "")
+        d = d[4:] if d.startswith("\\\\?\\") else d              # Windows: the merge writes through a \\?\ long path
+        if WT._norm(d).startswith(WT._norm(plain)):
             n["k"] += 1
             if n["k"] == 2:
                 raise OSError(28, "No space left on device")

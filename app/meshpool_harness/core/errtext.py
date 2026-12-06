@@ -29,6 +29,38 @@ def _redact(text: str, key: str = "") -> str:
     return redact(EP.redact_key(str(text or ""), key))
 
 
+_UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+_SCRUB = (
+    (re.compile(r"\b(?:Team|Team[ _]?id|User|User[ _]?id|Key[ _]?alias|Org(?:anization)?|Customer)\s*[=:]\s*\S+", re.I), ""),
+    (re.compile(r"\b(?:Current cost|Max budget|Spend|Budget|Cost|Soft budget)\s*[=:]\s*-?[\d.,]+(?:e-?\d+)?", re.I), ""),
+    (re.compile(r"\s*\[?(?:request[ _-]?id|req[ _-]?id|trace[ _-]?id)\s*[=:]?\s*[\w-]+\]?\.?", re.I), ""),
+    (re.compile(_UUID), ""),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{6,}"), "[hidden]"),
+)
+
+
+def scrub(text: str, key: str = "") -> str:
+    """text with what only the gateway's operator needs taken out: team, user and key ids, UUIDs, cost and budget
+    figures, request ids and keys. For the Details fold under a short error, where the service's own words are still
+    useful but its internal numbers are not."""
+    s = _redact(str(text or ""), key)
+    for rx, sub in _SCRUB:
+        s = rx.sub(sub, s)
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    s = re.sub(r"\s+([,.;:)])", r"\1", s)
+    s = re.sub(r"([,;:])(\s*[,;:])+", r"\1", s)
+    s = re.sub(r"(?:,|;)\s*$", "", s.strip())
+    return s.strip()
+
+
+def out_of_credit(host: str = "") -> str:
+    """The one plain sentence for a key whose account has no credit left (HTTP 402, or 429 "budget exceeded")."""
+    if not host or host.endswith("meshpool.ai"):
+        return "Your meshpool account is out of credit. Add credit at meshpool.ai, then press Try again."
+    return (f"Your account with {host} is out of credit. Add credit there, or choose another model or key in Settings, "
+            "then press Try again.")
+
+
 def _one_line(text: str, n: int = 220) -> str:
     t = " ".join(str(text or "").split())
     if len(t) <= n:
@@ -327,7 +359,8 @@ def _next_for(text: str, status: int, host: str) -> str:
     low = (text or "").lower()
     if status in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|authenticat|invalid token|bad token|"
                                          r"permission|forbidden", low):
-        return f"Check the API key for {host or 'this endpoint'} in Settings, then send your message again."
+        return (f"Check the API key for {host or 'this endpoint'}: change it in Settings, Models and providers, or run "
+                "meshpool login in a terminal, then send your message again.")
     if status != 429 and re.search(r"context (?:length|window)|maximum context|prompt is too long|too many tokens|"
                                    r"input is too long|reduce the length of the messages", low):
         return ("The chat is longer than this model can take in one request. Start a new chat for the next step, or "
@@ -418,7 +451,9 @@ def outside(raw: str) -> tuple[str, str]:
     code = _code_of(t)
     low = t.lower()
     if code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
-        plain = "The AI service did not accept the API key. Check it in Settings, then send your message again."
+        plain = "The AI service did not accept the API key. Change it in Settings, Models and providers, or run meshpool login in a terminal, then send your message again."
+    elif code == 402 or re.search(r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)", low):
+        plain = out_of_credit()
     elif code == 429 or re.search(r"rate.?limit|too many requests|quota", low):
         plain = "The AI service is limiting requests right now. Wait a minute, then send your message again."
     elif code == 404:
@@ -438,4 +473,4 @@ def outside(raw: str) -> tuple[str, str]:
         plain = "The AI service did not answer in time. Try again in a moment."
     else:
         plain = "Something went wrong while working on this. Send your message again; the details are below."
-    return plain, _redact(t)
+    return plain, (scrub(t) if plain == out_of_credit() else _redact(t))

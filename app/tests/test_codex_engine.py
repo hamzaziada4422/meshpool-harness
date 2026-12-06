@@ -1,6 +1,7 @@
 """The "codex" engine style: Codex's apply_patch, shell and update_plan, its base instructions, and its loop (no review,
 mutation or plan rounds), under Meshpool's routing. No network and no model calls (the transport is scripted)."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -164,13 +165,21 @@ def test_parser_errors_follow_upstream_texts(tmp_path):
     assert not list(tmp_path.parent.glob("escape.txt"))
 
 
+def _sh(p):
+    """A path as Git Bash prints it: C:\\x\\y is /c/x/y there; on Linux and macOS the path is unchanged."""
+    s = str(p)
+    if os.name == "nt" and len(s) > 1 and s[1] == ":":
+        s = "/" + s[0].lower() + s[2:].replace("\\", "/")
+    return s
+
+
 # ---------- shell ----------------------------------------------------------------------------------------------------
 def test_shell_runs_argv_string_workdir_and_timeout(tmp_path):
     (tmp_path / "sub").mkdir()
     w = ws(tmp_path)
     assert w.shell(["bash", "-lc", "echo hi && exit 3"]).startswith("[exit 3]\nhi")
     assert "[exit 0]" in w.shell(["printf", "%s", "a b"]) and "a b" in w.shell(["printf", "%s", "a b"])
-    assert str(tmp_path / "sub") in w.shell("pwd", workdir="sub")
+    assert _sh(tmp_path / "sub") in w.shell("pwd", workdir="sub")
     out = w.shell(["bash", "-lc", "sleep 5"], timeout_ms=1200)
     assert out.startswith("[exit 124]") and "timed out after 2s" in out
     with pytest.raises(T.ToolError, match="workdir not found"):

@@ -68,7 +68,9 @@ def test_fill_stores_the_results_and_keeps_formulas_and_formatting(tmp_path):
     g = tmp_path / "c.xlsx"
     make_book(g)
     assert xl_values.fill(g) == 4
-    assert time.time() - t < 1, time.time() - t
+    # a warm session answers in well under a second on Linux; Windows (process and file scanning) took 1.4 s in CI. A
+    # cold LibreOffice start takes 5 s or more there, so the bound still tells the two apart.
+    assert time.time() - t < (3 if os.name == "nt" else 1), time.time() - t
 
 
 @needs_office

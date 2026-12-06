@@ -23,12 +23,12 @@ KEY = "sk-good-key-1234567"
 ENV = ("MESHPOOL_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL",
        "MESHPOOL_BASE_URL", "MH_PROVIDER", "MH_MODEL", "MH_API_WIRE", "MH_API_KIND", "MH_API_VERSION",
        "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_VERSION", "AZURE_OPENAI_DEPLOYMENT",
-       "OPENROUTER_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "MISTRAL_API_KEY", "XAI_API_KEY",
+       "GROQ_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "MISTRAL_API_KEY", "XAI_API_KEY",
        "TOGETHER_API_KEY", "FIREWORKS_API_KEY", "DEEPSEEK_API_KEY", "PERPLEXITY_API_KEY", "CEREBRAS_API_KEY",
        "SAMBANOVA_API_KEY", "NVIDIA_API_KEY", "MH_STREAM", "MH_WIRE", "MH_SUBAGENT_MODEL")
 
 # where each provider serves chat completions, relative to the address the user pastes
-PREFIX = {"generic": "/v1", "openai": "/v1", "openrouter": "/api/v1", "groq": "/openai/v1", "together": "/v1",
+PREFIX = {"generic": "/v1", "openai": "/v1", "groq": "/openai/v1", "together": "/v1",
           "fireworks": "/inference/v1", "mistral": "/v1", "xai": "/v1", "deepseek": "", "perplexity": "",
           "gemini": "/v1beta/openai", "bedrock": "/openai/v1", "github": "", "nvidia": "/v1", "cerebras": "/v1",
           "sambanova": "/v1", "ollama": "/v1", "lmstudio": "/v1", "azure-classic": "", "azure-v1": "/openai/v1",
@@ -214,7 +214,7 @@ def use(p, model=None, version="", key=KEY, kind=None):
 
 @pytest.mark.parametrize("url,kind", [
     ("https://api.openai.com/v1", "openai"), ("https://api.anthropic.com", "anthropic"),
-    ("https://openrouter.ai/api/v1", "openrouter"), ("https://api.groq.com/openai/v1", "groq"),
+    ("https://api.groq.com/openai/v1", "groq"),
     ("https://api.together.xyz/v1", "together"), ("https://api.together.ai/v1", "together"),
     ("https://api.fireworks.ai/inference/v1", "fireworks"), ("https://api.mistral.ai/v1", "mistral"),
     ("https://api.x.ai/v1", "xai"), ("https://api.deepseek.com", "deepseek"),
@@ -269,7 +269,6 @@ def test_pasted_full_azure_call_address_is_split():
 def test_known_providers_get_their_default_path():
     n = PS.normalise_base
     assert n("https://api.groq.com") == "https://api.groq.com/openai/v1"
-    assert n("openrouter.ai") == "https://openrouter.ai/api/v1"
     assert n("https://generativelanguage.googleapis.com") == "https://generativelanguage.googleapis.com/v1beta/openai"
     assert n("https://api.fireworks.ai/inference/v1/chat/completions") == "https://api.fireworks.ai/inference/v1"
     assert n("https://api.perplexity.ai/") == "https://api.perplexity.ai"
@@ -468,7 +467,7 @@ def test_ledger_chat_streams_and_reassembles(home, mk, kind):
     assert posts[-1]["stream"] is True
 
 
-@pytest.mark.parametrize("kind", ["azure-classic", "azure-v1", "azure-foundry", "gemini", "openrouter", "groq", "generic"])
+@pytest.mark.parametrize("kind", ["azure-classic", "azure-v1", "azure-foundry", "gemini", "together", "groq", "generic"])
 def test_ledger_chat_tool_call_round_trip(home, mk, kind, monkeypatch):
     for stream in ("1", "0"):
         monkeypatch.setenv("MH_STREAM", stream)
@@ -567,7 +566,7 @@ def test_model_picker_does_not_call_models_on_azure(home, mk):
     assert out["default"] == "my-gpt4o" and any(m["id"] == "my-gpt4o" for m in out["models"])
     g = next(g for g in out["groups"] if g["id"] == "key")
     assert g["error"] == ""
-    q = mk("openrouter")
+    q = mk("together")
     use(q)
     W._MODELS.update(t=0, key="", rows=[], error="")
     assert {m["id"] for m in W.models(refresh=True)["models"]} >= {"model-a", "model-b"}
@@ -595,13 +594,13 @@ def test_a_redirect_never_carries_the_key_on(home, mk):
 
 def test_env_key_is_only_offered_for_its_own_host(home, mk, monkeypatch):
     other = mk("generic")
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-envkey-9876543")
-    row = next(r for r in PS.env_keys() if r["env"] == "OPENROUTER_API_KEY")
-    assert row["found"] and row["base_url"] == "https://openrouter.ai/api/v1" and row["provider"] == "openrouter"
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_envkey-9876543")
+    row = next(r for r in PS.env_keys() if r["env"] == "GROQ_API_KEY")
+    assert row["found"] and row["base_url"] == "https://api.groq.com/openai/v1" and row["provider"] == "groq"
     with pytest.raises(PS.SetupError, match="not sent anywhere else"):
-        PS.test(other.base, env="OPENROUTER_API_KEY")
+        PS.test(other.base, env="GROQ_API_KEY")
     with pytest.raises(PS.SetupError, match="not sent anywhere else"):
-        PS.save(other.base, None, "auto", "m", env="OPENROUTER_API_KEY", confirm_env=True)
+        PS.save(other.base, None, "auto", "m", env="GROQ_API_KEY", confirm_env=True)
     assert other.log == [] and "MESHPOOL_API_KEY" not in C.read()
 
 
@@ -621,10 +620,10 @@ def test_save_azure_then_move_away_clears_azure_settings(home, mk):
     assert cur["kind"] == "azure-classic" and cur["api_version"] == "2025-04-01-preview" and cur["deployment"] is True
     assert C.read()["MH_API_KIND"] == "azure-classic" and C.read()["MH_API_VERSION"] == "2025-04-01-preview"
     assert PV.key_kind() == "azure-classic" and PV.key_wire() == "openai"
-    other = mk("openrouter")
-    PS.test(other.base, "sk-or-new-key-123456", kind="openrouter")
-    cur = PS.save(other.base, "sk-or-new-key-123456", "auto", "model-a", kind="openrouter")
-    assert cur["kind"] == "openrouter" and cur["api_version"] == ""
+    other = mk("together")
+    PS.test(other.base, "tg-new-key-123456", kind="together")
+    cur = PS.save(other.base, "tg-new-key-123456", "auto", "model-a", kind="together")
+    assert cur["kind"] == "together" and cur["api_version"] == ""
     assert C.read().get("MH_API_VERSION", "") == "" and PV.key_api_version() == ""
 
 
@@ -682,14 +681,14 @@ def test_environment_order_and_meshpool_key_wins(home, monkeypatch):
 
 
 def test_a_saved_kind_is_ignored_when_the_address_comes_from_the_environment(home, monkeypatch):
-    C.write({"MH_API_KIND": "openrouter", "MH_API_VERSION": "1999-01-01"})
+    C.write({"MH_API_KIND": "together", "MH_API_VERSION": "1999-01-01"})
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", "az-key-123456789")
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://res1.openai.azure.com")
     assert PV.key_kind() == "azure-v1" and PV.key_api_version() == ""      # no api-version named: the v1 route
 
 
 @pytest.mark.parametrize("var,kind,host", [
-    ("OPENROUTER_API_KEY", "openrouter", "openrouter.ai"), ("GROQ_API_KEY", "groq", "api.groq.com"),
+    ("GROQ_API_KEY", "groq", "api.groq.com"),
     ("GEMINI_API_KEY", "gemini", "generativelanguage.googleapis.com"),
     ("GOOGLE_API_KEY", "gemini", "generativelanguage.googleapis.com"), ("MISTRAL_API_KEY", "mistral", "api.mistral.ai"),
     ("XAI_API_KEY", "xai", "api.x.ai"), ("TOGETHER_API_KEY", "together", "api.together.xyz"),
@@ -748,7 +747,7 @@ def test_relay_lets_a_bearer_only_agent_use_azure_classic(home, mk):
 
 
 def test_agents_get_the_real_endpoint_when_it_is_plain_bearer(home, mk):
-    p = mk("openrouter")
+    p = mk("together")
     use(p)
     assert PV.agent_endpoint("key") == (p.base, KEY)
     v1 = mk("azure-v1")
@@ -787,14 +786,15 @@ def test_codex_is_told_plainly_when_the_azure_address_cannot_serve_it(home, mk):
     use(p)
     assert "Responses API" in PV.direct_agent_ok("codex") and PV.direct_agent_ok("hermes") == ""
     assert "codex" in PS.current()["agent_notes"]
-    q = mk("openrouter")
+    q = mk("together")
     use(q)
     assert PV.direct_agent_ok("codex") == "" and PS.current()["agent_notes"] == {}
 
 
 def test_catalog_lists_every_provider_with_what_to_paste():
     ids = {c["id"] for c in PS.catalog()}
-    assert ids >= {"openai", "anthropic", "openrouter", "groq", "together", "fireworks", "mistral", "xai", "deepseek",
+    assert "openrouter" not in ids                                       # removed: not offered in setup
+    assert ids >= {"openai", "anthropic", "groq", "together", "fireworks", "mistral", "xai", "deepseek",
                    "perplexity", "gemini", "bedrock", "github", "nvidia", "cerebras", "sambanova", "ollama", "lmstudio",
                    "generic", "azure-classic", "azure-v1", "azure-foundry", "azure-anthropic"}
     assert all(c["label"] and c["key_hint"] and c["base"] for c in PS.catalog())
@@ -842,3 +842,12 @@ def test_the_agent_loop_never_follows_a_redirect_with_the_key(home):
     finally:
         for s in (tgt, hop):
             s.shutdown()
+
+
+def test_openrouter_is_not_offered_or_recognised(home, monkeypatch):
+    """OpenRouter was removed: setup does not list it, an OPENROUTER_API_KEY in the shell is not offered, and its key
+    prefix names no provider."""
+    assert all(c["id"] != "openrouter" for c in PS.catalog())
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-envkey-9876543")
+    assert not any(r["env"] == "OPENROUTER_API_KEY" for r in PS.env_keys())
+    assert EP.key_owner("sk-or-v1-1234567890") != "openrouter"

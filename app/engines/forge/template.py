@@ -203,9 +203,14 @@ def _build(key: str, spec_json: str) -> str:
     if spec.get("frame") == "band":
         _band_layout(prs)
     import os
-    tmp = out.with_name(f"{out.stem}.{os.getpid()}.tmp.pptx")
-    prs.save(tmp)                                       # written whole, then moved: a concurrent build never reads
-    os.replace(tmp, out)                                # a half-written template
+    import threading
+    from .common import replace_file
+    tmp = out.with_name(f"{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp.pptx")   # one name per writer
+    try:
+        prs.save(tmp)                                   # written whole, then moved: a concurrent build never reads
+        replace_file(tmp, out)                          # a half-written template
+    finally:
+        tmp.unlink(missing_ok=True)
     return str(out)
 
 

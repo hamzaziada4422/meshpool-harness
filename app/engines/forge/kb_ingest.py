@@ -24,6 +24,7 @@ import tempfile
 from pathlib import Path
 
 from lxml import etree
+from meshpool_harness.core.swallowed import swallowed
 
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -387,8 +388,8 @@ def thumbnails(files: list[Path], out_dir: Path, width: int = 320, chunk: int = 
                "--outdir", tmp] + [str(f) for f in batch]
         try:
             lo_run.run_soffice(cmd, limit)
-        except (subprocess.TimeoutExpired, OSError):
-            pass
+        except (subprocess.TimeoutExpired, OSError) as _swx:
+            swallowed(_swx, "forge.kb_ingest.convert")
 
     for i in range(0, len(files), chunk):
         if cancel is not None and cancel():

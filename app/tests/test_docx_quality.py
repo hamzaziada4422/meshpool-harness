@@ -6,6 +6,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import os
 import pytest
 from docx import Document
 
@@ -24,6 +25,8 @@ def proj(tmp_path, monkeypatch):
     for k in ("LC_ALL", "LC_PAPER", "LANG"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr("locale.getlocale", lambda *a: (None, None))
+    from meshpool_harness import config as _C
+    monkeypatch.setattr(_C, "_windows_locale_name", lambda: "")      # a Windows runner's own region is not the test's
     return tmp_path
 
 
@@ -54,6 +57,17 @@ def test_page_size_follows_the_region_unless_asked(proj, monkeypatch, lang, pape
     sec = Document(str(proj / "p.docx")).sections[0]
     mm = (round(sec.page_width.mm), round(sec.page_height.mm))
     assert mm == ((210, 297) if want == "A4" else (216, 279)), (lang, paper, mm)
+
+
+@pytest.mark.parametrize("win_locale,want", [("en-US", "Letter"), ("en-CA", "Letter"), ("de-DE", "A4"),
+                                              ("en-GB", "A4"), ("", "A4")])
+def test_on_windows_the_region_comes_from_the_users_locale(proj, monkeypatch, win_locale, want):
+    """Windows sets none of LANG, LC_ALL or LC_PAPER: the region is read from the Windows user locale."""
+    import types
+    from meshpool_harness import config as C
+    monkeypatch.setattr(O, "os", types.SimpleNamespace(name="nt", environ=os.environ))
+    monkeypatch.setattr(C, "_windows_locale_name", lambda: win_locale)
+    assert O.page_size() == want
 
 
 def test_a_pdf_also_has_one_title_and_the_regions_paper(proj, monkeypatch):

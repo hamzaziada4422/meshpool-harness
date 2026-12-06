@@ -307,16 +307,24 @@ def test_slash_commands(monkeypatch, tmp_path):
     assert sess.command("/exit") == "exit" and sess.command("/q") == "exit"
     sess.command("/clear")
     assert a.reset_called
-    # /login: test endpoint, list models, pick, save
-    saved = {}
+    # /login: the meshpool key in one step, the same request the app's Settings uses; the key is never shown
+    from meshpool_harness.ui import server as SV
+    got = {}
     monkeypatch.setattr("getpass.getpass", lambda p="": "sk-test-key-123456")
-    monkeypatch.setattr(PS, "test", lambda base, key: {"ok": True, "wire": "openai", "base_url": base, "latency_ms": 12,
-                                                       "error": "", "models": [{"id": "alpha", "context": 64000},
-                                                                               {"id": "beta"}]})
-    monkeypatch.setattr(PS, "save", lambda *a, **k: saved.update(args=a, kw=k) or {})
-    ks = FakeKeys("\r", "\x1b[B", "\r")      # Meshpool key, then the second model
-    t.keys_factory = lambda: ks
+    monkeypatch.setattr(SV, "onboard", lambda body: got.update(body) or {"ok": True})
     sess.command("/login")
+    assert got == {"provider": "meshpool", "key": "sk-test-key-123456"} and "sk-test" not in S.screen(out).text()
+    assert "Saved. meshpool is connected." in S.screen(out).text()
+    # /login other: another model service: its address, test it, pick a model, save
+    saved = {}
+    monkeypatch.setattr("builtins.input", lambda p="": "https://api.example.com/v1")
+    monkeypatch.setattr(PS, "test", lambda base, key, **kw: {"ok": True, "wire": "openai", "base_url": base, "latency_ms": 12,
+                                                             "error": "", "models": [{"id": "alpha", "context": 64000},
+                                                                                     {"id": "beta"}]})
+    monkeypatch.setattr(PS, "save", lambda *a, **k: saved.update(args=a, kw=k) or {})
+    ks = FakeKeys("\x1b[B", "\r")             # the second model
+    t.keys_factory = lambda: ks
+    sess.command("/login other")
     assert saved["args"][2:4] == ("openai", "beta") and "sk-test" not in S.screen(out).text()
     assert "Connected to" in S.screen(out).text()
 
@@ -354,7 +362,7 @@ def test_word_movement_keys():
 def test_a_status_line_command_shows_in_the_footer(tmp_path, monkeypatch):
     import time as _t
     script = tmp_path / "sl.sh"
-    script.write_text("#!/bin/sh\npython3 -c \"import json,sys; d=json.load(sys.stdin); print('branch main | mode', d['mode'])\"\n")
+    script.write_text(f"#!/bin/sh\n'{Path(sys.executable).as_posix()}' -c \"import json,sys; d=json.load(sys.stdin); print('branch main | mode', d['mode'])\"\n", encoding="utf-8", newline="\n")
     script.chmod(0o755)
     monkeypatch.setenv("MH_STATUSLINE", str(script))
     t, out, clk = S.make_terminal()

@@ -2,7 +2,35 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.28**
+- **Change your API key in one step.** In Settings, Models and providers, press Change, paste your meshpool key and press Save: the key is checked and saved together, with no test button, model list or key scheme to fill in. In a terminal, run `meshpool login` (or type `/login` in a session) and paste the key. A model, key header or scheme left by another model service no longer makes the right key look refused, and it is cleared when you switch back to meshpool.
+- **Save works for other model services again.** Saving a custom endpoint failed with "The key scheme must be bearer, basic, token or raw" after a test that had connected. Fixed.
+- **OpenRouter removed** from the providers meshpool offers.
+- **Clearer errors.** A refused key says where to change it: Settings, Models and providers, or `meshpool login` in a terminal.
+- **Chart labels.** A chart's target or hurdle label no longer prints over a bar's value.
+
+**New in 0.0.27**
+- **Decks held to a reference standard.** Every deck goes through a hard quality gate before you get it. Each figure has to trace to a fact you gave or a cited source, a figure that disagrees with its chart is sent back, and nothing the writer put on a slide disappears without a note. The rules also catch:
+  - a chart that adds nothing, such as two near-equal bars, a line that never changes or the same chart twice in a deck;
+  - a date shown as a big number;
+  - a range written in two units ("$1,106M to $1.3B");
+  - a sensitivity grid turned into a bar chart;
+  - a slide that is only a chart, with no argument beside it;
+  - a figure stated three or more times on one slide.
+  The story and the visual for each slide are planned first, then the one deck is improved in place: a rewrite that leaves a slide worse is undone and the writer told why, so a fix never makes the deck worse. The deck view shows which slides are ready.
+- **Held to your own reference decks.** Add the decks your work must look like (the deck view's quality bar). They stay on your computer, and the reviewers then hold every slide to the nearest pages from them and send back what falls short. Every exhibit comes with its argument beside it, and a figure is stated at most twice on a slide.
+- **Built on your master, in your colours.** Give meshpool one of your decks and it learns the master, the theme and the colours your slides actually use. It maps them to the deck's colour roles and checks contrast so text stays readable. A designed company master is followed exactly, layout by layout. Every shape the deck engine draws takes its colour from the theme, so a deck matches whatever template it is built on.
+- **Deck chrome.** Cover variants, numbered section dividers, an agenda with page ranges, header logos, confidential and draft marks, and tracker tabs. Arabic decks are supported.
+- **Charts that explain themselves.** Charts annotate themselves (CAGR arrows, callouts, reference lines). New kinds: diverging bars, histograms, dot plots and box summaries. The visual for each slide is chosen from the data and the deck's rhythm, with other ways to show it offered in the deck viewer.
+- **Research that keeps the right company.** News and filings about a different company with a similar name are dropped. A private company's listed namesake is caught by its ticker or its dividend news.
+- **Scanned statements to a DCF, Arabic included.** Scanned and photographed financial statements, in Arabic or English, are read and spread onto standard lines, with every total checked and doubtful cells cut rather than guessed. The DCF built from them now has a market check: it compares the result with the market price and consensus, runs a reverse DCF and checks each assumption.
+- **Windows out of the box, including older laptops.** The whole test suite runs on Windows. The app finds a company proxy, ties its helper processes to the app so they end with it, and gives plain messages when a policy blocks something. It starts lighter and keeps background work and OCR threads bounded on older business laptops.
+- **Plainer and safer.** Short, plain replies. A revision updates the same file. Questions come one at a time. A no-internet switch covers commands too, and check files are signed so a check cannot be faked. The web UI is hardened against script injection.
+
 **New in 0.0.26**
+- **Setup asks for your meshpool API key only.** First run, `meshpool setup`, the model picker, Settings and the Agents page no longer offer the ChatGPT or Claude sign-ins. A setup that already runs on another API key or a ChatGPT sign-in keeps it, and Settings, Models and providers still takes any OpenAI-compatible key.
+- **Bring your memory with you.** Memory, Import memory reads a meshpool export, a list copied out of ChatGPT's or Claude's memory, or a JSON file. A meshpool export goes straight in; anything else waits in the review tray for you to confirm, and lines that look like secrets or instructions are refused. No model reads the file.
+- **ECC engineering skills built in.** 17 skills from Everything Claude Code (test-driven development, verification, security review, API and backend patterns, Python, Postgres, migrations, git workflow and more) come with the app and are on by default; the agent finds and loads one when a task matches, or you name it with `$ecc-...`. Its 13 sub-agents (planner, architect, code and security reviewers and others) are one switch away in Settings, Plugins.
 - **Full access now works like Claude Code's auto mode.** It works on its own until the task is done and stops only for two things: a question it cannot settle itself, or a delete that Undo and git cannot bring back. Deleting a build or dependency folder, a file committed in git, or anything Undo keeps a copy of goes ahead; deleting your untracked files, throwing away uncommitted work Undo does not hold, a force push or a DROP TABLE still asks. sudo, installs and scripts from the web no longer ask in Full access, and the agent no longer stops mid-task to ask "Shall I proceed?".
 - **Long tasks run to the end.** The 200-step limit per reply is gone (Settings, Max steps per reply, still sets one). A task that is reading its way through a big codebase or the web is no longer told to "converge" or have its tools cut after a few minutes; that only happens when it keeps repeating calls it already made. A question about your code is no longer treated as a 30-second quick question, and in Full access a short outage of the model endpoint is waited out for up to 15 minutes.
 - **A code review before anything ships.** Before a push, a pull request, a workflow run, a release, a package publish or a deploy, [Open Code Review](https://github.com/alibaba/open-code-review) reviews the change on your own model and key. Serious findings (critical or high) hold the step back so the agent fixes them first; lesser ones come with the result. Turn it off with `MH_PRE_CI_REVIEW=0`.

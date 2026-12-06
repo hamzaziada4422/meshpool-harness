@@ -7,10 +7,10 @@
 /* ---------- composer: X-ray and incognito ---------- */
 const inc010 = () => !!(S.cur ? S.cur.view?.incognito : S.draft.incognito);
 window.cbar010 = function () {
-  const xr = `<button class="pill icon" id="xrayBtn" data-tip="Preview what the agent will see" data-tip-pos="above" aria-haspopup="dialog" aria-label="Preview what the agent will see">${ICON.eye}</button>`;
+  const xr = `<button class="pill icon" id="xrayBtn" data-tip="See what meshpool remembers and will use in this chat" data-tip-pos="above" aria-haspopup="dialog" aria-label="See what meshpool remembers and will use in this chat">${ICON.eye}</button>`;
   const ic = S.cur
-    ? (inc010() ? `<span class="pill incog-pill" tabindex="0" role="note" aria-label="Incognito: nothing from this chat is remembered" data-tip="Incognito: nothing from this chat is remembered" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
-    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: nothing is remembered" : "Incognito chat: nothing is remembered"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="Incognito chat">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
+    ? (inc010() ? `<span class="pill incog-pill" tabindex="0" role="note" aria-label="Incognito: meshpool does not remember anything from this chat" data-tip="Incognito: meshpool does not remember anything from this chat" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
+    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
   return xr + ic;
 };
 window.cbar010bind = function () {
@@ -30,7 +30,8 @@ const _renderTop010 = renderTop;
 renderTop = function () {
   _renderTop010.apply(this, arguments);
   const tb = $("#topbar"); if (!tb) return;
-  tb.querySelector(".incog-tag")?.remove();
+  tb.querySelector(".incog-tag")?.remove(); tb.querySelector(".nonet-tag")?.remove();
+  if ((S.cur ? (S.cur.view?.no_internet || S.cur.view?.internet_off) : S.draft.noNet) && S.view !== "page" && S.view !== "project") { const t = document.createElement("span"); t.className = "nonet-tag"; t.textContent = "No internet"; t.title = "This chat never searches the web, opens web pages or uses online apps."; tb.insertBefore(t, tb.querySelector(".sp")); }
   if (inc010() && S.view !== "page" && S.view !== "project") { const t = document.createElement("span"); t.className = "incog-tag"; t.innerHTML = `${ICON.lock}Incognito`; t.title = "No memory is read or saved, and nothing is logged for suggestions or summaries."; tb.insertBefore(t, tb.querySelector(".sp")); }
 };
 
@@ -144,14 +145,7 @@ function ev010(ev) {
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     under010(`<details class="chkline${ev.warn ? " warn" : ""}"><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
-  if (ev.type === "deck_preview") {    // the slides this turn made or changed, and the checks that ran (phase 2)
-    const url = f => `/api/deck-preview?chat=${encodeURIComponent(S.cur.id)}&f=${encodeURIComponent(f)}&t=${encodeURIComponent(MP.token)}`;
-    const imgs = (ev.images || []), n = Number(ev.slides) || imgs.length, nc = ev.not_checked || [];
-    const thumbs = imgs.length ? `<div class="dpthumbs">${imgs.map((f, i) => `<a href="${url(f)}" target="_blank" rel="noopener" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(ev.deck)}" loading="lazy"></a>`).join("")}</div>` : `<p class="dpnote">No preview: ${esc(String(ev.why || "the slides could not be drawn").replace(/\.$/, ""))}.</p>`;
-    const chk = ev.checks ? `<p class="dpchk">${esc(ev.checks)}</p>` : `<p class="dpnote">No checks ran on this deck in this turn.</p>`;
-    const miss = nc.length && !/Not checked/.test(ev.checks || "") ? `<p class="dpnote">Not checked: ${esc(nc.join("; "))}.</p>` : "";
-    under010(`<div class="dphead">${esc(ev.deck)}${n ? ` · ${n} slide${n === 1 ? "" : "s"}` : ""}</div>${thumbs}${chk}${miss}`, "deckpv010"); return;
-  }
+  if (ev.type === "deck_preview") { deckResult010(ev); return; }    // the result card (below)
   if (ev.type === "task_receipt") {
     // "cost not known (unpriced model)" on every reply said nothing new: it moves to the line's tooltip.
     const chat = chatMode();      // Chat mode: no engine or router names in the footer; the model is in the fold
@@ -460,3 +454,191 @@ async function rich010(node) {
 }
 const _mdRender010 = mdRender;
 mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments); rich010(node); return r; };
+
+
+/* ---------- making a deck: one calm progress card, then one result card ----------
+   While the slides engine works the person sees what is being made, the plain stage it is in and an honest time hint.
+   The engine's own steps and checks stay in the "N steps" fold. The card speaks up again only when something went wrong. */
+const DECK_NEW010 = ["Reading your request", "Planning the story", "Drawing the slides", "Checking every slide"];
+const DECK_EDIT010 = ["Reading your deck", "Updating the slides", "Checking every slide"];
+const DECK_ETA010 = {new: "usually 2 to 5 minutes", edit: "usually 1 to 2 minutes"};
+const deckTool010 = ev => { const raw = ev.name || "", nm = ev.mcp ? raw.split("__").slice(2).join("__") : raw; return /^(make_deck|revise_slides|add_slides)$/.test(nm) ? nm : ""; };
+// The engine's stage line ("Deck: writing 9 slides") as the stage the card shows: its index and, when it says, the slide count.
+function deckStage010(text, edit) {
+  const t = String(text || "").replace(/^Deck:\s*/i, ""), n = +(t.match(/\b(\d+)\s+(?:flagged\s+)?slides?\b/i) || [])[1] || 0;
+  let i = 0;
+  if (/storyline|planning/i.test(t)) i = 1;
+  else if (/revising/i.test(t)) i = 1;
+  else if (/writing|every line reads/i.test(t)) i = edit ? 1 : 2;
+  else if (/drawing|fixing|review|partner|checking|check/i.test(t)) i = edit ? 2 : 3;
+  return {i, n, known: /storyline|planning|revising|writing|every line|drawing|fixing|review|partner|checking|check|starting/i.test(t)};
+}
+// What the working line under the composer says for a deck stage: no "Deck:" prefix, no rounds.
+function deckPlain010(text) {
+  const t = String(text || ""); if (!/^Deck:/i.test(t)) return t;
+  const edit = Object.values(S.cur?.deckCards || {}).some(c => !c.dataset.end && c._edit), st = deckStage010(t, edit);
+  const names = edit ? ["Reading your deck", "Updating the slides", "Checking every slide"] : ["Getting started", "Planning the story", "Drawing the slides", "Checking every slide"];
+  return st.known ? (/starting/i.test(t) ? "Getting started" : names[Math.min(st.i, names.length - 1)]) : t.replace(/^Deck:\s*/i, "");
+}
+function deckAsked010() {
+  const mu = [...$$(".msg-user:not(.steer)", colEl())].pop();                 // this turn's message, as it was drawn
+  return +(String((mu && typeof userText === "function" ? userText(mu) : mu?._text) || "").match(/\b(\d{1,2})[\s-]*(?:slides?|pages?)\b/i) || [])[1] || 0;
+}
+function deckCard010(ev, tool) {
+  const edit = tool !== "make_deck", steps = edit ? DECK_EDIT010 : DECK_NEW010;
+  const card = document.createElement("div"); card.className = "deckprog010"; card.setAttribute("role", "status"); card.dataset.tool = ev.id;
+  card.innerHTML = `<div class="dk-top"><b class="dk-title">${edit ? "Updating your deck" : "Making your deck"}</b><span class="dk-time"></span></div>
+    <div class="dk-bar" aria-hidden="true"><i></i></div>
+    <ol class="dk-steps">${steps.map(x => `<li class="todo"><span class="dk-dot" aria-hidden="true"></span><span class="dk-lab">${esc(x)}</span></li>`).join("")}</ol>
+    <p class="dk-note">${esc(edit ? "Only the slides you asked about are redone." : "meshpool reads your request, plans the story, draws every slide and checks it.")} You can keep using meshpool while it works.</p>`;
+  card._t0 = Date.now(); card._edit = edit; card._i = 0; card._n = deckAsked010(); card._steps = steps;
+  card._tick = setInterval(() => { if (!card.isConnected) { clearInterval(card._tick); return; } deckDraw010(card); }, 1000);
+  deckDraw010(card); return card;
+}
+function deckDraw010(card) {
+  const steps = card._steps, i = card._i, n = card._n, edit = card._edit, end = card.dataset.end;
+  const labels = edit ? steps : steps.map((x, k) => k === 2 ? (n ? `Drawing ${n} slide${n === 1 ? "" : "s"}` : x) : x);
+  $$("li", card).forEach((li, k) => { li.className = end === "ok" || k < i ? "done" : k === i && !end ? "now" : "todo"; $(".dk-lab", li).textContent = labels[k]; });
+  $(".dk-bar i", card).style.width = (end === "ok" ? 100 : Math.round(((i + 0.5) / steps.length) * 100)) + "%";
+  const secs = Math.round((Date.now() - card._t0) / 1000), el = secs < 45 ? "just started" : fmtDur(secs - secs % 15) + " so far";
+  if (!end && !card.dataset.wait) setTxt($(".dk-time", card), `${el}, ${DECK_ETA010[edit ? "edit" : "new"]}`);
+}
+function deckEv010(ev) {
+  const cur = S.cur; if (!cur) return;
+  if (ev.type === "tool_start") {
+    const tool = deckTool010(ev); if (!tool || !cur.ready) return;      // a chat being reopened shows no live card
+    const g = cur.group; if (!g || !g.isConnected) return;
+    const card = deckCard010(ev, tool); g.before(card); (cur.deckCards ||= {})[ev.id] = card; cur.deckBuilding = (cur.deckBuilding || 0) + 1;
+    card._hid = [g]; g.classList.add("deckhid"); return;               // the "1 step" group: under Details, not beside the card
+  }
+  if (ev.type === "approval_done") {                   // a permission the app gave by itself or the person gave: a done line is noise under the card
+    const card = Object.values(cur.deckCards || {}).find(c => !c.dataset.end), a = $("#appr-" + ev.id);
+    if (card && a && !/^(no|deny|reject|stopped)/i.test(String(ev.decision || ""))) { a.classList.add("deckhid"); (card._hid ||= []).push(a); }
+    return;
+  }
+  if (ev.type === "approval") {                        // the person must act: the card waits, and says so
+    for (const c of Object.values(cur.deckCards || {})) if (!c.dataset.end) { c.dataset.wait = "1"; c._t0 = Date.now(); setTxt($(".dk-time", c), "waiting for your OK"); }
+    return;
+  }
+  if (ev.type === "job_stage") {
+    const card = Object.values(cur.deckCards || {}).find(c => !c.dataset.end); if (!card) return;
+    delete card.dataset.wait;
+    const st = deckStage010(ev.text, card._edit); if (!st.known) return;
+    if (st.i > card._i) card._i = st.i;              // never goes back: a second review round is still "Checking"
+    if (st.n && !card._edit && /writing/i.test(ev.text)) card._n = st.n;
+    deckDraw010(card); return;
+  }
+  if (ev.type === "turn_end") {                       // the turn ended with the card still running (a Stop): it says so
+    for (const card of Object.values(cur.deckCards || {})) {
+      if (card.dataset.end) continue;
+      clearInterval(card._tick); card.dataset.end = "stopped"; card.classList.add("bad");
+      $(".dk-title", card).textContent = "The deck was not finished"; setTxt($(".dk-time", card), ""); setTxt($(".dk-note", card), "The work was stopped. Ask again whenever you like.");
+      $$("li", card).forEach(li => { if (li.className === "now") li.className = "todo"; });
+    }
+    cur.deckBuilding = 0; return;
+  }
+  if (ev.type === "tool_end") {
+    const card = cur.deckCards?.[ev.id]; if (!card) return;
+    clearInterval(card._tick); cur.deckBuilding = Math.max(0, (cur.deckBuilding || 1) - 1);
+    const secs = Math.round((Date.now() - card._t0) / 1000);
+    card.dataset.end = ev.ok ? "ok" : "bad";
+    if (ev.ok) {
+      card.classList.add("done"); deckDraw010(card);
+      $(".dk-title", card).textContent = card._edit ? "Deck updated" : "Deck built";
+      setTxt($(".dk-time", card), fmtDur(secs));
+    } else {
+      card.classList.add("bad"); $(".dk-title", card).textContent = card._edit ? "The deck could not be updated" : "The deck could not be finished";
+      (card._hid || []).forEach(x => x.classList.remove("deckhid"));    // what went wrong is in the steps: shown
+      setTxt($(".dk-time", card), "");
+      setTxt($(".dk-note", card), "Nothing was lost. The steps below show what went wrong.");
+      card.querySelector(".dk-note").insertAdjacentHTML("afterend", `<div class="dk-act"><button class="btn" type="button" data-dk="retry">Try again</button></div>`);
+    }
+  }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-dk='retry']"); if (!b) return;
+  b.closest(".deckprog010")?.querySelector(".dk-act")?.remove(); if (typeof retryLast === "function") retryLast();
+});
+
+/* the result: title, slide count, Open and Show, a strip of the slides and one plain line on the checks */
+function deckChecks010(ev) {
+  const n = Number(ev.slides) || (ev.images || []).length, nc = ev.not_checked || [];
+  const bad = [...new Set((ev.details || []).filter(d => /\b(number|figure|source|trace)/i.test(d)).map(d => +(String(d).match(/\bslide\s+(\d+)/i) || [])[1]).filter(Boolean))].sort((a, b) => a - b);
+  if (bad.length) return {ok: false, text: bad.length === 1 ? `Slide ${bad[0]} has a figure that could not be traced to your files.` : `Slides ${bad.slice(0, -1).join(", ")} and ${bad[bad.length - 1]} have figures that could not be traced to your files.`};
+  if (/\bto look at\b/i.test(ev.checks || "")) return {ok: false, text: String(ev.checks).split(/(?<=\.)\s+/).filter(x => /to look at/i.test(x)).join(" ")};
+  if (!ev.checks && !nc.length) return {ok: false, text: "No checks ran on this deck."};
+  if (nc.length) {                                   // what could not be checked, without the reason's file names and settings
+    const plain = nc.map(x => String(x).replace(/\s*\([^)]*\)/g, "").replace(/ in [\w .-]+\.pptx?\b/i, "").replace(/\.$/, "").replace(/^how the slides look when drawn$/i, "how the slides look on screen"));
+    return {ok: false, text: `Checked, except ${plain.join("; ")}.`};
+  }
+  return {ok: true, text: n ? (n === 1 ? "The slide was checked." : `All ${n} slides checked.`) : "The deck was checked."};
+}
+function deckResult010(ev) {
+  const cur = S.cur; if (!cur) return;
+  const url = f => `/api/deck-preview?chat=${encodeURIComponent(cur.id)}&f=${encodeURIComponent(f)}&t=${encodeURIComponent(MP.token)}`;
+  const imgs = ev.images || [], n = Number(ev.slides) || imgs.length, root = typeof curRoot === "function" ? curRoot() : "", rel = String(ev.rel || "");
+  const title = String(ev.deck || "Deck").replace(/\.pptx?$/i, ""), can = !!(root && rel);
+  (cur.deckAlts ||= {})[ev.deck] = ev.alternatives || {};
+  const ck = deckChecks010(ev);
+  const th = (f, i) => can
+    ? `<button type="button" class="dr-th" role="listitem" data-slide="${i}" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></button>`
+    : `<a class="dr-th" role="listitem" href="${url(f)}" target="_blank" rel="noopener" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></a>`;
+  const thumbs = imgs.length ? `<div class="dr-strip" role="list">${imgs.map(th).join("")}${n > imgs.length ? `<span class="dr-more">+${n - imgs.length} more</span>` : ""}</div>`
+    : `<p class="dr-note" title="${esc(ev.why || "")}">Pictures of the slides could not be made here. The deck itself is saved.</p>`;
+  const nm = esc(ev.deck);
+  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button><button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
+  // the build's own steps and permission lines (hidden under the progress card) are folded here, under "Details"
+  const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => c.dataset.end === "ok" && c.isConnected);
+  const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
+  const has = hid.length || (ev.checks && ev.checks !== ck.text) || (ev.details || []).length;
+  const more = has ? `<details class="dr-det"><summary>Details</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(ev.checks)}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">Show the steps meshpool took</button></p>` : ""}</details>` : "";
+  const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? `${n} slide${n === 1 ? "" : "s"}` : "Deck"}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
+  const d = under010(html, "deckres010"); if (!d) return;
+  d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;
+  $$(".chkwrap", d.parentElement).forEach(x => x.remove());     // its line is said here once, with the slides it is about
+  for (const [k, c] of cards) { clearInterval(c._tick); c.remove(); delete cur.deckCards[k]; }   // the progress card has done its job: one card per deck
+  deckCovered010(d);
+  // a deck just made or changed opens on the right, as slides to scroll through (not on a narrow window, where it would cover the chat)
+  if (can && cur.ready && S.cur === cur && innerWidth > 980 && typeof openPreview === "function") {
+    const on = typeof PVX !== "undefined" && PVX.open && PVX.root === root && PVX.path === rel;
+    if (on) { if (typeof pvRefresh === "function") pvRefresh(root, [rel]); }
+    else if (!PVX.open || /\.(pptx?|ppsx|odp)$/i.test(PVX.path || "")) openPreview(root, rel, true);
+  }
+}
+// The file card of a deck that has a result card for the same turn is not drawn: one card per deck.
+function deckCovered010(box) {
+  const wrap = box.closest(".after010") || box.parentElement; if (!wrap) return;
+  const foot = wrap.previousElementSibling, name = box.dataset.deck;
+  for (let n = foot?.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) {
+    if (!n.classList.contains("pvcards")) continue;
+    $$(".pvwrap", n).forEach(w => { const b = $(".pvcard", w); if (b && String(b.dataset.pv || "").split("/").pop() === name) w.remove(); });
+    if (!$(".pvwrap", n)) n.hidden = true;
+    n.dataset.k = "";                                  // redrawn with the deck left out the next time the row is drawn
+  }
+}
+const deckHasResult010 = (foot, name) => {
+  for (let n = foot?.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling)
+    for (const r of n.classList.contains("after010") ? $$(".deckres010", n) : []) if (r.dataset.deck === name) return true;
+  return false;
+};
+document.addEventListener("click", async e => {
+  const b = e.target.closest?.(".deckres010 [data-dr], .deckres010 [data-slide]"); if (!b) return;
+  const box = b.closest(".deckres010"), root = box.dataset.root, rel = box.dataset.rel; if (!root || !rel) return;
+  if (b.dataset.dr === "show") { if (typeof edReveal === "function") edReveal(root, rel); return; }
+  if (b.dataset.dr === "dl") { if (typeof pvDownload === "function") pvDownload(root, rel); return; }
+  if (b.dataset.dr === "steps") {
+    const on = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", String(on));
+    b.textContent = on ? "Hide the steps meshpool took" : "Show the steps meshpool took";
+    (box._hid || []).forEach(x => x.classList.toggle("deckshow", on)); if (on) box._hid?.[0]?.scrollIntoView({block: "nearest"});
+    return;
+  }
+  await openPreview(root, rel, false, b.dataset.slide != null ? +b.dataset.slide : undefined);
+});
+// "Other ways to show this": the choice goes to the agent as a request to change that slide (revise_slides)
+function deckReshow010(slide, label) {
+  const inp = $("#input"); if (!inp || !S.cur) return;
+  inp.value = `On slide ${slide}, show this as ${String(label).toLowerCase()} instead.`; inp.dispatchEvent(new Event("input"));
+  toast(`Asked for slide ${slide} to be redone.`, 3000); sendNow(false);
+}
+const _ev010d = ev010;
+ev010 = function (ev) { _ev010d(ev); try { deckEv010(ev); } catch (e) { /* the card is a nicety: the steps still show */ } };

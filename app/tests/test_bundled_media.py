@@ -49,6 +49,21 @@ def _exe(path: Path, text="#!/bin/sh\necho \"NAME 9.9\"\n"):
     return path
 
 
+class _PosixOs:
+    """`os` as a POSIX system shows it, for the one module under test: flipping os.name for the whole process breaks
+    pathlib on Windows (it cannot make a PosixPath there)."""
+    name = "posix"
+
+    def __getattr__(self, k):
+        return getattr(os, k)
+
+
+def _fake_versions(monkeypatch, texts: dict):
+    """Windows cannot run a shell-script stand-in for a program, so there the version probe is answered directly."""
+    if os.name == "nt":
+        monkeypatch.setattr(bundled, "program_version", lambda exe, arg="--version": texts.get(Path(exe).stem, ""))
+
+
 def _model(app: Path) -> Path:
     m = app / "vendor" / "whisper" / "base"
     m.mkdir(parents=True)
@@ -136,7 +151,7 @@ def test_build_all_adds_the_new_pieces_to_every_platform_tree():
 
 # ---------------------------------------------------------------- the app: PATH, environment, the Mac message
 def test_ffmpeg_and_pandoc_are_found_by_name_and_the_model_by_variable(app, monkeypatch):
-    monkeypatch.setattr("os.name", "posix")
+    monkeypatch.setattr(bundled, "os", _PosixOs())
     monkeypatch.setattr(bundled.sys, "platform", "linux")
     ff, pd = _exe(app / "vendor" / "ffmpeg" / "ffmpeg"), _exe(app / "vendor" / "pandoc" / "pandoc")
     model = _model(app)
@@ -170,7 +185,7 @@ def test_apple_silicon_ffmpeg_says_it_needs_macos_12_and_stays_off_path(app, mon
             assert "macOS 12 or later" in msg and "Speech to text" in msg
     monkeypatch.setattr("platform.mac_ver", lambda: ("11.7", ("", "", ""), "arm64"))
     ff = _exe(app / "vendor" / "ffmpeg" / "ffmpeg")
-    monkeypatch.setattr("os.name", "posix")
+    monkeypatch.setattr(bundled, "os", _PosixOs())
     monkeypatch.setenv("PATH", "/usr/bin")
     bundled.use_bundled_tools()
     assert str(ff.parent) not in os.environ["PATH"].split(os.pathsep)
@@ -184,6 +199,7 @@ def test_the_system_check_lists_the_bundled_tools_with_their_versions(app, monke
     _exe(app / "vendor" / "ffmpeg" / "ffmpeg", "#!/bin/sh\necho 'ffmpeg version 7.0.2-static'\n")
     _exe(app / "vendor" / "pandoc" / "pandoc", "#!/bin/sh\necho 'pandoc 2.19.2'\n")
     _model(app)
+    _fake_versions(monkeypatch, {"ffmpeg": "ffmpeg version 7.0.2-static", "pandoc": "pandoc 2.19.2"})
     rows = {r["name"]: r for r in config.system_check()}
     assert rows["ffmpeg"]["ok"] and "ffmpeg version 7.0.2" in rows["ffmpeg"]["detail"] and "ships with meshpool" in rows["ffmpeg"]["detail"]
     assert rows["pandoc"]["ok"] and "pandoc 2.19.2" in rows["pandoc"]["detail"]

@@ -44,6 +44,18 @@ def _read() -> dict:
     return fsio.parse_cached(C.config_path(), _settings, "settings", missing={})
 
 
+def signins_on() -> bool:
+    """The ChatGPT and Claude Code sign-ins stay in the code but are offered nowhere (setup, Settings, the model picker,
+    the Agents page) until MESHPOOL_SIGNINS=1 is set in the environment or the settings file. A user who already runs
+    on a ChatGPT sign-in keeps it: see chatgpt_shown()."""
+    return (os.environ.get("MESHPOOL_SIGNINS") or _read().get("MESHPOOL_SIGNINS") or "").strip() == "1"
+
+
+def chatgpt_shown() -> bool:
+    """Whether the ChatGPT provider is offered: the sign-ins are switched on, or this setup already runs on it."""
+    return signins_on() or (os.environ.get("MH_PROVIDER") or _read().get("MH_PROVIDER")) == "chatgpt"
+
+
 def _cfg(k: str) -> str:
     env = os.environ.get(k)
     if env and k not in C._INJECTED:                  # a value the shell set wins over the saved file
@@ -346,13 +358,13 @@ def key_problem(k: str | None) -> str:
                     f"saved one, so the desktop app (which has no shell environment) can still work. Fix or remove "
                     f"{var} where your shell sets it (for example ~/.zshrc or ~/.zprofile), or unset it.")
         return ("The API key looks masked (it contains \u2022 or \u2026), so it was copied as shown, not the key "
-                "itself. Copy the full key with your provider's Copy button, then paste it in Settings, Endpoint and "
-                "key.")
+                "itself. Copy the full key with your provider's Copy button, then paste it in Settings, Models and "
+                "providers, or run meshpool login in a terminal.")
     if var:
         return (f"The API key in {var}, set in your shell's environment, contains characters a key never has ("
                 + " ".join(repr(c) for c in bad[:4]) + f"). Fix or remove {var} where your shell sets it.")
     return ("The API key contains characters a key never has (" + " ".join(repr(c) for c in bad[:4]) + "). Paste it "
-            "again in Settings, Endpoint and key, straight from your provider.")
+            "again in Settings, Models and providers (or run meshpool login), straight from your provider.")
 
 
 def _shell_key_var(k: str) -> str:
@@ -499,6 +511,8 @@ def groups(key_rows: list[dict], key_error: str, refresh: bool = False) -> list[
     """The model picker's sections, one per provider, ready or not."""
     out = []
     for prov in PROVIDERS:
+        if prov == "chatgpt" and not chatgpt_shown():
+            continue                                 # kept in the code, offered only when switched on
         ok = ready(prov)
         g = {"id": prov, "name": name(prov), "ready": ok, "setup": "" if ok else setup(prov),
              "models": [], "error": ""}

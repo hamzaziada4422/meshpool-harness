@@ -4,7 +4,6 @@ a popup is followed (M32-05). Real Chromium; skipped when none launches here."""
 import importlib
 import json
 import os
-import signal
 import sys
 import tempfile
 import threading
@@ -197,20 +196,16 @@ def _ctl(monkeypatch):
 
 
 def _descendants(pid: int) -> list[int]:
-    out = []
-    for d in Path("/proc").iterdir():
-        if d.name.isdigit():
-            try:
-                ppid = int((d / "stat").read_text().split(") ")[1].split()[1])
-            except (OSError, IndexError, ValueError):
-                continue
-            if ppid == pid:
-                out += [int(d.name)] + _descendants(int(d.name))
-    return out
+    import psutil
+    try:
+        return [c.pid for c in psutil.Process(pid).children(recursive=True)]
+    except psutil.Error:
+        return []
 
 
 @needs_browser
 def test_ctl_restarts_when_its_browser_died_and_does_not_say_already_running(monkeypatch, tmp_path):
+    import psutil
     ctl = _ctl(monkeypatch)
     base = _serve_pages({"/": "<title>One</title><h1>One</h1>"})
     d1, d2 = tmp_path / "t1", tmp_path / "t2"
@@ -221,8 +216,8 @@ def test_ctl_restarts_when_its_browser_died_and_does_not_say_already_running(mon
         pid = json.loads(ctl.state_path().read_text())["pid"]
         for p in _descendants(pid):                          # Chromium crashes
             try:
-                os.kill(p, signal.SIGKILL)
-            except OSError:
+                psutil.Process(p).kill()
+            except psutil.Error:
                 pass
         time.sleep(1.5)
         assert ctl.main(["start", str(d2)]) == 0             # a new daemon, not "browser already running"

@@ -239,6 +239,11 @@ def test_office_install_replaces_a_certificate_the_listener_cannot_load(httpd, m
     monkeypatch.setenv("MH_OFFICE_PORT", str(_free_port()))
     monkeypatch.delenv("MH_OFFICE", raising=False)
     monkeypatch.setattr(S, "OFFICE_HTTPD", [])
+    # Install trusts the certificate and sideloads the add-in through the system (certutil and the registry on Windows,
+    # `security` on a Mac: a dialog that waits for an answer). Not what this test is about, and never on the real system.
+    monkeypatch.setattr(OF, "trust_command", lambda: None)
+    monkeypatch.setattr(OF, "untrust_command", lambda: None)
+    monkeypatch.setattr(OF, "sideload", lambda man, apps: [])
     OF.make_certs()
     if damage == "mismatched key":
         other = ec.generate_private_key(ec.SECP256R1()).private_bytes(

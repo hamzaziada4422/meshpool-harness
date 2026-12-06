@@ -15,6 +15,7 @@ import re
 import sys
 import uuid
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -24,6 +25,7 @@ from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE
 from engines.forge.render import _PERIOD, ARCHETYPES, render  # noqa: E402
 from engines.forge.common import SCALE as _SCALE, numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
+from engines.forge import vizgraph as VG  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
 from meshpool_harness.providers import configured_model  # noqa: E402
@@ -34,12 +36,18 @@ _COVER_LINE = """"date" (today's month and year; an occasion only when the brief
 _COVER_METRICS = """
   "metrics": 2-3 of {"value", "label" (<= 6 words), "prov"}: the figures that size the decision, shown on the cover."""
 
-_ARCH = """Archetypes (pick the one that best PROVES the title; never more than 3 of the same in a row). The
+_ARCH = """The standard is the reference decks a top bank or consulting firm sends: every content slide pairs an exhibit with
+its argument. A slide that is only a chart rarely meets it: put the chart beside two or three numbered points or a framed
+takeaway that say what it shows, why, and what it means for the decision (exhibit_argument, or grid main_side with a
+chart part and a callout or label_rows part). A chart alone is right only when its annotations make the point.
+A figure is stated at most twice on a slide: once in the title or the exhibit, once in the commentary. A chart that
+shows a CAGR arrow needs no callout or bullet repeating that growth rate; use the space for a point the chart cannot make.
+Archetypes (pick the one that best PROVES the title; never more than 3 of the same in a row). The
 renderer applies a strict consulting design; you only fill fields.
 - cover: title, subtitle, "date" (today's month and year; an occasion only when the brief names one).
 - grid: a slide assembled from PARTS on a grid when one exhibit is not enough (or too much). "layout": full, halves,
   halves_v, thirds, quarters, main_side (2/3 + 1/3), side_main, main_stack (left half + two stacked quarters right),
-  stack_main; "look": editorial | boxed | minimal | bold; "parts": one per region, each {"type", "heading", ...}:
+  stack_main; "look": panel (the default; leave it out) | editorial | boxed | minimal | bold; "parts": one per region, each {"type", "heading", ...}:
   chart {"chart": as above}; table {"table": as above}; stats {"items": [{"value": "34%", "label", "delta"}]};
   text {"lead", "bullets"}; callout {"text" or "bullets"}; process {"steps": [{"title", "text"}]};
   timeline {"milestones": [{"date", "label", "text": 1-2 lines on what happens or is decided then}]}; matrix2x2 {"x_axis", "y_axis", "quadrants": 4 x {"title", "items"}};
@@ -49,7 +57,7 @@ renderer applies a strict consulting design; you only fill fields.
   something is done, shown as from -> to with the size of the shift (cost, time, rate) on both sides;
   evidence {"items": 3-5 x {"name": a real company or unit, "text": what it achieved, one line with its figure,
   "prov"}} - named proof points (their logos are drawn).
-  Panel headings read as ONE argument left to right (the BCG panel story): e.g. "While cost drivers are falling..."
+__PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel story): e.g. "While cost drivers are falling..."
   | "... revenue potential is rising for AI-first firms" | "Firms set up early capture the most value". A callout
   part adds the so-what the panels lead to; it never restates them.
   Parts are ideas, not rules: use one only where it proves the title; a part can fill a quarter, a half or the slide.
@@ -110,6 +118,12 @@ renderer applies a strict consulting design; you only fill fields.
   "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
   "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns). "style": "focus" draws one accent
   series on grey context with 14 pt labels. Use only annotations the title needs: one or two per chart.
+  The engine adds the obvious ones itself from the data and your takeaway (the largest bridge step, the categories
+  the title names, a CAGR arrow, a gap between two bars, the average of the others); you only write the words:
+  "callout": {"text": the so-what in at most 12 words, "category": the one it points at}, placed in clear space.
+  Also: diverging_bar (signed gaps against a reference), histogram ("values": 8 or more raw numbers, optional
+  "bins"), dot_plot (where items sit on a scale, 2-3 series are the points), box_summary ("stats": [{min, q1,
+  median, q3, max}] per category). "auto": false switches the engine's own annotations off.
 - benchmark: companies (or deals) compared on 1-3 metrics: {"benchmark": {"companies": [...], "panels": [{"title":
   "EV / EBITDA (x)", "unit": "x" | "%", "values": [one per company, null = not meaningful], "median", "p25",
   "p75"}], "highlight": [index of the subject company], "logos": optional {company: image path}}, "takeaway",
@@ -153,6 +167,9 @@ to look up exact values across many columns.
 {fill}
 Text markup: **bold phrase**; a bold phrase containing a number is shown in the emphasis colour; ^1 is a
 superscript footnote marker. Numbers in bullets are emphasised automatically. Footnotes go in "footnotes"."""
+from .panels import PROMPT_DOC as _PANEL_DOC  # noqa: E402 - the panel parts, documented beside their code
+
+_ARCH = _ARCH.replace("__PANEL_DOC__", _PANEL_DOC + "\n")
 
 
 def arch_help(density: str = "read") -> str:
@@ -511,21 +528,98 @@ def _flat_ids(x):
     return x
 
 
-def facts_from_brief(text: str) -> list[dict]:
-    """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; other numeric lines too."""
+def _user_words() -> str | None:
+    """What the user themselves typed, when the harness says where it is (MH_USER_WORDS_FILE); None when unknown."""
+    f = os.environ.get("MH_USER_WORDS_FILE")
+    if not f:
+        return None
+    try:
+        return Path(f).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def _in_sources(line: str, pool: str) -> bool:
+    """Every material number of the line is a number in the pool (a user file, an OCR page, a fetched passage or the
+    user's own words), in any formatting the research library accepts."""
+    from engines.research.library import parse_numbers, same_number
+    want = [n for n in parse_numbers(line, keep_years=False)
+            if n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100]
+    if not want:
+        return True
+    have = parse_numbers(pool, keep_years=True)
+    return all(any(same_number(w, h) for h in have) for w in want)
+
+
+UNSOURCED_TAG = " [unsourced: not in the user's files or words; do not state it as fact, leave a [GAP] or label it an assumption]"
+
+
+def facts_from_brief(text: str, user_words: str | None = None) -> list[dict]:
+    """Every '- <what> = <value> (...)' line under a Facts heading becomes F1..Fn; other numeric lines too.
+    A numeric line the request part of the brief adds (before the first attached "--- file ---") must be found in an
+    attached file or in the user's own words; otherwise it is the agent's own assertion: tagged agent_asserted and kept
+    out of every trusted set (an invented peer multiple is not a fact). When neither files nor the user's words are
+    known, nothing can be judged and the lines stay as they were."""
     facts = []
+    head, sep, tail = text.partition("\n--- ")
+    files_text = (sep + tail) if sep else ""
+    words = user_words if user_words is not None else _user_words()
+    known = bool(files_text) or words is not None
+    pool = files_text + "\n" + (words or "")
     part = re.split(r"(?im)^\W*facts\W*$", text)
     body = part[1] if len(part) > 1 else text
+    head_lines = {ln.strip().lstrip("-*• ").strip() for ln in head.splitlines()}
     for line in body.splitlines():
         line = line.strip().lstrip("-*• ").strip()
         if not line or not re.search(r"\d", line):
             continue
-        facts.append({"id": f"F{len(facts) + 1}", "text": line})
+        f = {"id": f"F{len(facts) + 1}", "text": line}
+        if known and line in head_lines and not _in_sources(line, pool):
+            f["agent_asserted"] = True
+            f["text"] = line + UNSOURCED_TAG
+        facts.append(f)
+    if len(part) > 1:                                    # the ask above the Facts heading states figures too: "set the
+        for line in part[0].splitlines():                # price guide at $1.1B to $1.3B" failed P13 on every slide
+            line = line.strip().lstrip("-*• ").strip()   # that quoted it, and the writer drifted to other ranges
+            if (not line or line.startswith("#") or not re.search(r"\d", line)
+                    or re.match(r"(?i)(format|length|audience|density|deadline|date)\b", line)
+                    or re.search(r"(?i)\b\d+[\s-]+(?:slides?|pages?)\b", line)):
+                continue
+            if any(line == x["text"] for x in facts):
+                continue
+            f = {"id": f"F{len(facts) + 1}", "text": line, "kind": "request"}
+            if known and not _in_sources(line, pool):
+                f["agent_asserted"] = True
+                f["text"] = line + UNSOURCED_TAG
+            facts.append(f)
     return facts
 
 
+_DECLARED = re.compile(r"\(\s*(?:[^()]*?,\s*)?(?:US)?\$\s?(M|m|mn|MM|million|millions|B|bn|billion|billions)\s*\)|"
+                       r"\bin\s+\$\s?(millions|billions|m|bn)\b|\(\s*\$\s?(millions|billions)\s*\)")
+
+
+def fact_numbers(text: str) -> list:
+    """A fact's numbers, a bare figure read in the unit the fact declares: "Valuation by method (equity value, $M):
+    trading comparables 1,050 to 1,240" gives $1,050M, so a slide's "$1.05B" matches it. Years stay bare."""
+    nums = _numbers(text, None)
+    m = _DECLARED.search(text or "")
+    if not m:
+        return nums
+    u = (m.group(1) or m.group(2) or m.group(3) or "").lower()
+    unit = "b" if u.startswith("b") else "m"
+    out = []
+    for raw, v, uu in nums:
+        if not uu and not re.fullmatch(r"(?:19|20)\d\d", raw.strip("+-")) and "%" not in raw:
+            out.append((("-" if raw.startswith("-") else "") + f"${raw.lstrip('+-')}{unit.upper()}", v, unit))
+        else:
+            out.append((raw, v, uu))
+    return out
+
+
 def _fact_values(facts, ids, ignore) -> list[tuple[float, str]]:
-    return [(abs(v), u) for f in facts if f["id"] in ids for _, v, u in _numbers(f["text"], None)]
+    return [(abs(v), u) for f in facts if f["id"] in ids and not f.get("agent_asserted")
+            for _, v, u in fact_numbers(f["text"])]
 
 
 def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
@@ -589,6 +683,106 @@ def number_checks(slides, facts, rules) -> dict[int, list[str]]:
         check(n, "title", s.get("title"), s.get("title_prov"))
         walk(n, s, "slide")
     return out
+
+
+_AP_SKIP = {"notes", "source", "footnotes", "prov", "title_prov", "id", "node", "archetype", "section", "section_icon",
+            "tags", "layout", "look", "icon", "kind", "type", "unit", "date", "owner", "timing", "calcs", "calc", "_qa",
+            "_viz", "alternatives", "style", "color", "colour", "align", "form", "options", "emphasis", "values",
+            "highlight_rows", "italic_rows", "size", "title", "subtitle", "evidence", "fixed", "tracker", "section_no"}
+
+
+_AP_STOP = {"the", "and", "for", "with", "from", "that", "this", "was", "were", "are", "its", "into", "over", "than",
+            "per", "year", "yea", "has", "had", "have", "will", "can", "not", "but", "all", "one", "two", "three", "who",
+            "which", "what", "when", "our", "their", "they", "them", "about", "after", "before", "more", "less", "most",
+            "each", "only", "also", "out", "now", "new", "total", "between", "against", "while", "since", "end"}
+
+
+def auto_prov(slides, facts, rules) -> list[str]:
+    """Pre-render, deterministic: a number in a text element whose prov does not cover it, held by exactly one fact
+    (and only figures with a unit or a decimal, never a bare count), gets that fact's id added to the element's prov.
+    The writer was told "31% is in F2: add F2" and rewrote the line instead (live bank build); citing the one fact
+    that states the figure is mechanical, so code does it. Two facts holding the figure stay for the writer."""
+    ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
+    usable = [f for f in facts if not f.get("agent_asserted") and isinstance(f.get("text"), str)]
+    fnums = [(f["id"], fact_numbers(f["text"])) for f in usable]
+    done: list[str] = []
+
+    ftext = {f["id"]: f["text"] for f in usable}
+
+    def words(t: str) -> set[str]:
+        return {w.rstrip("s") for w in re.findall(r"[a-z][a-z-]{2,}", str(t).lower())} - _AP_STOP
+
+    def holders(raw, v, u, ctx_words):
+        # the same number in a fact about something else is no source: "$1.1B" (the price guide) is also the wealth
+        # platform's net flows; a fact is a holder only when it shares a word with what the page says around it
+        return sorted({fid for fid, ns in fnums if any(_same_number(raw, v, u, fv, fu) for _, fv, fu in ns)
+                       and words(ftext[fid]) & ctx_words})
+
+    def fix(n, where, text, prov, ctx="") -> list[str]:
+        if not isinstance(text, str) or "[GAP" in text:
+            return []
+        nums = _numbers(text, ignore)
+        if not nums:
+            return []
+        vals = _fact_values(facts, set(prov or []), ignore)
+        add = []
+        for raw, v, u in nums:
+            if any(_same_number(raw, v, u, fv, fu) for fv, fu in vals):
+                continue
+            if not (u or "." in raw):                    # "3 plants" could be anything; "31%" or "$4.2B" is a figure
+                continue
+            ids = holders(raw, v, u, words(f"{text} {ctx}"))
+            if len(ids) == 1 and ids[0] not in add and ids[0] not in (prov or []):
+                add.append(ids[0])
+                done.append(f"slide {n} {where}: {raw} cited to {ids[0]}")
+        return add
+
+    def texts_of(node) -> list[tuple[str, str]]:        # (text, what names it) the renderer tracks under this prov
+        own = " ".join(str(node.get(k)) for k in ("label", "heading", "name", "lead") if isinstance(node.get(k), str))
+        out_ = []
+        for k, v in node.items():
+            if k in _AP_SKIP:
+                continue
+            if isinstance(v, str):
+                out_.append((v, own))
+            elif isinstance(v, list) and k == "rows" and any(isinstance(r, list) for r in v):   # a table's cells,
+                heads = [str(c.get("text") if isinstance(c, dict) else c) for c in node.get("columns") or []]
+                for r in v:                                                    # named by their row and column
+                    cells = [str(c.get("lead") or c.get("text") or "") if isinstance(c, dict) else str(c)
+                             for c in (r if isinstance(r, list) else [r])]
+                    for ci, c in enumerate(cells):
+                        out_.append((c, " ".join(cells[:1] + heads[ci:ci + 1])))
+            elif isinstance(v, list):
+                out_ += [(x, own) for x in v if isinstance(x, str)]
+        return out_
+
+    def walk(n, node, where, prov=None, top=False):
+        if isinstance(node, dict):
+            own = node.get("prov") if isinstance(node.get("prov"), list) else None
+            p = own or prov
+            add: list[str] = []
+            for t_, ctx_ in ([] if top else texts_of(node)):
+                add += [x for x in fix(n, where, t_, list(p or []) + add, ctx_) if x not in add]
+            if add:
+                node["prov"] = list(p or []) + add
+                p = node["prov"]
+            for k, v in node.items():
+                if k in _AP_SKIP or k == "rows" and any(isinstance(r, list) for r in v or []):
+                    continue
+                walk(n, v, where + "." + k, p)
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                if not isinstance(v, str):               # a bare string is read with the dict that holds the list
+                    walk(n, v, f"{where}[{i}]", prov)
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict):
+            continue
+        tp = s.get("title_prov") if isinstance(s.get("title_prov"), list) else []
+        add = fix(n, "title", s.get("title"), tp, str(s.get("subtitle") or ""))
+        if add:
+            s["title_prov"] = tp + add
+        walk(n, s, "slide", top=True)
+    return done
 
 
 UNIT_HINT = re.compile(r"\(([^)]*)\)|%|\bLQ\b|thousand|million|billion|\$", re.I)
@@ -797,7 +991,8 @@ def _words(v) -> int:
     return len(str(v).split()) if isinstance(v, str) else 0
 
 
-EXHIBIT_PARTS = ("chart", "table", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence")
+EXHIBIT_PARTS = ("chart", "table", "stats", "process", "timeline", "matrix2x2", "harvey", "shift", "evidence",
+                 "label_rows", "kpi_tiles", "chevrons", "badge_list", "benchmark_cards", "impact_flow", "insights")
 
 
 def _lists(s) -> list[list]:
@@ -1048,15 +1243,172 @@ def _fill_targets(s, a, density) -> list[str]:
     return msgs
 
 
+_FIG = re.compile(r"(?<![\w.])([$€£]\s?)?(\d+(?:,\d{3})*(?:\.\d+)?)\s?(%|pp|bp|x\b|[MBK]\b|bn\b|m\b)?", re.I)
+_RS_SKIP = {"source", "footnotes", "notes", "prov", "title_prov", "id", "node", "archetype", "section", "section_icon",
+            "tags", "layout", "look", "icon", "kind", "type", "unit", "date", "calcs", "calc", "_qa", "_viz",
+            "alternatives", "style", "form", "options", "values", "series", "categories", "rows", "columns", "table",
+            "descriptors", "heading", "tracker", "section_no", "subtitle", "evidence", "highlight_categories"}
+
+
+_RS_NAMES = {"parts": "the panels", "bullets": "the bullets", "points": "the summary points", "metrics": "the big numbers",
+             "blocks": "the blocks", "steps": "the steps", "decision": "the decision box", "callout": "the callout",
+             "takeaway": "the takeaway", "lead": "the lead", "text": "the text", "items": "the items"}
+
+
+def _figs(text: str) -> list[tuple[str, float, int, str]]:
+    """(kind, value, decimals, as written) for each figure with a unit: 8%, $1,960M, 8.4x, 150bp."""
+    out = []
+    for m in _FIG.finditer(re.sub(r"\*\*", "", str(text or ""))):
+        cur, num, unit = m.group(1), m.group(2), (m.group(3) or "").lower()
+        if not (cur or unit):
+            continue
+        kind = ("$" if cur else "") + {"bn": "b", "m": "m"}.get(unit, unit)
+        v = float(num.replace(",", ""))
+        out.append((kind, v, len(num.split(".")[1]) if "." in num else 0, m.group(0).strip()))
+    return out
+
+
+def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
+    """A figure stated more than `most` times on one slide (title, takeaway, callout, CAGR arrow, bullets, tiles): the
+    reader is told 8% four times. Once in the title or the exhibit and once in the commentary is enough."""
+    out: dict[int, list[str]] = {}
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict) or s.get("archetype") in ("agenda", "section_divider"):
+            continue                                       # the cover counts: title and subtitle say a figure twice at most
+        texts: list[tuple[str, str]] = []
+
+        def walk(node, where):
+            if isinstance(node, str):
+                texts.append((where, node))
+            elif isinstance(node, list):
+                for x in node:
+                    walk(x, where)
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    if (k in _RS_SKIP and not (k == "subtitle" and s.get("archetype") == "cover")) or k.startswith("_"):
+                        continue
+                    if k == "chart" and isinstance(v, dict):
+                        co = v.get("callout")
+                        if isinstance(co, dict):
+                            walk(co.get("text"), "the chart callout")
+                        cats = [str(x) for x in v.get("categories") or []]
+                        ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
+                        vals = (ser[0].get("values") or []) if ser else []
+                        periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
+                        if v.get("cagr") is not False and periods and len(ser) == 1 and v.get("kind", "column") in (
+                                "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
+                            g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
+                            texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
+                        continue
+                    walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)
+        walk(s, "slide")
+        groups: list[dict] = []
+        for where, t in texts:
+            seen_here = set()
+            for kind, v, dec, raw in _figs(t):
+                g = next((g_ for g_ in groups if g_["kind"] == kind
+                          and abs(g_["v"] - v) <= 0.5 * 10 ** -min(g_["dec"], dec) + 1e-9), None)
+                if g is None:
+                    g = {"kind": kind, "v": v, "dec": dec, "raw": raw, "where": []}
+                    groups.append(g)
+                if id(g) in seen_here:
+                    continue
+                seen_here.add(id(g))
+                g["where"].append(where)
+        for t in [s.get("table")] + [p_.get("table") if isinstance(p_.get("table"), dict) else p_
+                                     for p_ in s.get("parts") or [] if isinstance(p_, dict) and
+                                     (p_.get("type") == "table" or isinstance(p_.get("table"), dict))]:
+            rows = [r for r in (t or {}).get("rows") or [] if isinstance(r, list)] if isinstance(t, dict) else []
+            cols = (t or {}).get("columns") or [] if isinstance(t, dict) else []
+            for ci in range(1, max([len(r) for r in rows] or [0])):
+                cells = [re.sub(r"\*\*", "", str((r[ci].get("text") or r[ci].get("lead") or "") if isinstance(r[ci], dict)
+                                                 else r[ci])).strip() for r in rows if ci < len(r)]
+                if len(cells) >= 3 and len(set(cells)) == 1 and len(cells[0].split()) >= 2:
+                    head = cols[ci] if ci < len(cols) else f"column {ci + 1}"
+                    head = head.get("text") if isinstance(head, dict) else head
+                    out.setdefault(n, []).append(
+                        f"the table column '{head}' says the same thing in every row ('{cells[0][:60]}'): state it "
+                        "once (in a note or the column heading) and use the column for what differs between the rows")
+        cap = most + 1 if s.get("archetype") in ("executive_summary", "exec_summary") else most
+        for g in groups:
+            if len(g["where"]) > cap:
+                places = ", ".join(dict.fromkeys(_RS_NAMES.get(w, w) for w in g["where"]))
+                out.setdefault(n, []).append(
+                    f"{g['raw']} is stated {len(g['where'])} times on this slide ({places}): say a figure at most "
+                    f"{cap} times, once in the title or the exhibit and once in the commentary. Cut the other "
+                    "mentions, or use that space for a different point")
+    return out
+
+
+def lone_exhibits(slides) -> dict[int, list[str]]:
+    """A content slide whose body is one chart and nothing else: the reference decks pair every exhibit with its
+    argument (what to read off it, why it matters), so the reader is never left to work out the point alone."""
+    out: dict[int, list[str]] = {}
+    talk = ("bullets", "takeaway", "callout", "text", "items", "stats", "metrics", "points", "body", "insight", "rows")
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict) or s.get("archetype") in ("cover", "agenda", "section_divider", "appendix") \
+                or s.get("fixed"):
+            continue
+        parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+        charts = ([s["chart"]] if isinstance(s.get("chart"), dict) else []) + \
+                 [p for p in parts if p.get("type") == "chart" or isinstance(p.get("chart"), dict)]
+        others = [p for p in parts if not (p.get("type") == "chart" or isinstance(p.get("chart"), dict))]
+        said = any(s.get(k) for k in talk) or any(any(p.get(k) for k in talk) or p.get("type") not in (None, "chart")
+                                                  for p in others)
+        if len(charts) == 1 and not said:
+            out[n] = ["the body is one chart and nothing else: pair the exhibit with its argument (a takeaway box or "
+                      "two or three short points beside it saying what to read off the chart and why it matters), "
+                      "without restating the chart's figures more than once"]
+    return out
+
+
 def chart_checks(slides) -> dict[int, list[str]]:
     """Pre-render chart sanity: one measure in one unit per chart, enough points for the chart kind."""
     out: dict[int, list[str]] = {}
+    seen: dict = {}                                      # chart data -> the slide that drew it first
+    plotted: list = []                                   # (slide, the values a chart there plots)
+    tile_sets: list = []                                 # (slide, the figures of a row of three or more tiles)
     for n, s in enumerate(slides, 1):
-        charts = [c for c in ([s.get("chart")] + list(s.get("charts") or [])) if isinstance(c, dict)]
+        charts = [c for c in ([s.get("chart")] + list(s.get("charts") or [])
+                              + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)])
+                  if isinstance(c, dict)]
+        tiles = [it for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") == "stats"
+                 for it in p.get("items") or []] + list(s.get("metrics") or [])
+        figs = []
+        for it in tiles:
+            for raw_, v_, u_ in _numbers(str(it.get("value") if isinstance(it, dict) else it or ""), None):
+                figs.append(v_ * (1000 if str(u_).lower() in ("b", "bn", "billion") else 1))
+        if len(tiles) >= 3 and len(figs) == len(tiles):
+            tile_sets.append((n, figs))
+        labels = [str(it.get("label") or "").strip() if isinstance(it, dict) else "" for it in tiles]
+        if len(tiles) >= 4 and all(re.fullmatch(r"(?:FY|CY)?\s?(?:19|20)\d\d[AEFP]?", lb) for lb in labels):
+            out.setdefault(n, []).append(
+                f"{len(tiles)} big numbers labelled only by year ({labels[0]} to {labels[-1]}) are a time series "
+                "shown as tiles: the reader has to compare them one by one. Plot them as a line or column chart, "
+                "or keep only the first and last figure and say what changed")
+        for it in tiles:
+            v = str(it.get("value") if isinstance(it, dict) else it or "").strip()
+            if re.fullmatch(r"(?:FY|[QH][1-4]\s*)?(?:19|20)\d\d|(?:Month|Week|Day|Year)\s+\d{1,2}|[QH][1-4]", v, re.I):
+                out.setdefault(n, []).append(
+                    f"big number '{v}' is a date, not a figure: a year in a stat tile reads as a quantity. Put the "
+                    "amount it refers to in the tile (and the year in its label), or move the date to the text")
         for c in charts:
             cats = [str(x) for x in c.get("categories") or []]
             series = [se for se in c.get("series") or [] if isinstance(se, dict)]
             kind = c.get("kind", "column")
+            sig = (tuple(cats), tuple(tuple(se.get("values") or []) for se in series))
+            flat = tuple(v for se in series for v in se.get("values") or [])
+            if len(flat) >= 4 and (kind, flat) in seen and seen[(kind, flat)] != n:
+                sig = (kind, flat)                       # the same values under reworded categories ("2025 EBITDA")
+            if len(cats) >= 3 and series:
+                if sig in seen and seen[sig] != n:
+                    out.setdefault(n, []).append(
+                        f"chart repeats the chart on slide {seen[sig]} (same categories and values): the reader sees "
+                        "the same exhibit twice. Show different evidence here, or refer to that slide in the text")
+                seen.setdefault(sig, n)
+                if len(flat) >= 4:
+                    seen.setdefault((kind, flat), n)
+                    plotted.append((n, {round(float(v), 6) for v in flat if isinstance(v, (int, float))}))
             vals = [abs(float(v)) for se in series for v in se.get("values") or [] if isinstance(v, (int, float)) and v]
             hints = {m.group(0).lower() for cat in cats for m in UNIT_HINT.finditer(cat)}
             if len(hints) > 1 or (len(series) == 1 and vals and max(vals) / max(min(vals), 1e-9) > 40 and kind != "waterfall"
@@ -1071,6 +1423,21 @@ def chart_checks(slides) -> dict[int, list[str]]:
                                              "sorted, with the key part highlighted")
             if len(series) == 1 and len(cats) < 2 and kind != "waterfall":
                 out.setdefault(n, []).append("chart with a single bar shows nothing; use kpi_tiles or add comparators")
+            periods = [bool(re.fullmatch(r"(?:FY)?\s*(?:19|20)\d\d\s*[A-Za-z ]{0,6}", cat.strip())) for cat in cats]
+            two = [v for v in (series[0].get("values") or []) if isinstance(v, (int, float))] if series else []
+            if len(series) == 1 and len(cats) == 2 and all(periods) and kind not in ("waterfall", "range") \
+                    and not c.get("cagr") and len(two) == 2 and abs(two[1] - two[0]) < 0.2 * max(map(abs, two)):
+                out.setdefault(n, []).append(
+                    f"chart plots one measure for only two periods ({cats[0]}, {cats[1]}) that barely differ: two "
+                    "near-equal bars say no more "
+                    "than the sentence beside them. Chart a series the facts give for 3 or more periods, or a "
+                    "comparison across peers or segments; else give the two figures as a stat with the change")
+            for se in series:
+                v = [x for x in se.get("values") or [] if isinstance(x, (int, float))]
+                if len(series) > 1 and len(v) >= 3 and len(set(v)) == 1:
+                    out.setdefault(n, []).append(
+                        f"series '{se.get('name') or ''}' is {v[0]:g} in every period: a flat line carries no "
+                        "information; drop it from the chart and state the figure in the text or a label")
             if kind == "range" or s.get("archetype") == "football_field":
                 kind = "range"
                 if len(cats) < 2:
@@ -1098,6 +1465,13 @@ def chart_checks(slides) -> dict[int, list[str]]:
                     f"chart has no value for {', '.join(map(str, missing[:4]))}; never draw an empty bar: chart only "
                     "categories the facts give a number for (>= 3), or switch to an archetype that fits what is known "
                     "(kpi tiles, argument) and fill the slide with the evidence that exists")
+    for n, figs in tile_sets:                            # big numbers that are another slide's chart, re-read
+        for m, vals in plotted:
+            if m != n and all(round(f, 6) in vals for f in figs):
+                out.setdefault(n, []).append(
+                    f"the big numbers repeat the values the chart on slide {m} plots: the reader sees that exhibit "
+                    "twice. Give this slide its own evidence, or make the point in words that refer to that slide")
+                break
     return out
 
 
@@ -1132,7 +1506,7 @@ def verify_calcs(slides, facts, rules) -> tuple[dict[int, list[dict]], dict[int,
     constant), and the stated value must match the result as rounded. Verified calcs become facts the slide can cite
     (ids made unique per slide: S2C1); the rest are failures sent back to the writer."""
     ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
-    by_id = {f["id"]: f for f in facts}
+    by_id = {f["id"]: f for f in facts if not f.get("agent_asserted")}   # an unsourced line is never trusted
     ok_out: dict[int, list[dict]] = {}
     bad_out: dict[int, list[str]] = {}
     for n, s in enumerate(slides, 1):
@@ -1261,11 +1635,20 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
         olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use]
         ns = {int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= len(slides)}
         for v in olds:
+            at = use.find(v)                                       # "52" -> "52%", "3.4" -> "$3.4B": never again
+            head, tail = (use[:at], use[at + len(v):]) if at >= 0 else ("", "")   # where it already reads $3.4B
             pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])")
+
+            def one(m, head=head, tail=tail):
+                t_ = m.string
+                if at >= 0 and t_[max(0, m.start() - len(head)):m.start()] == head and \
+                        t_[m.end():m.end() + len(tail)] == tail:
+                    return m.group(0)
+                return use
 
             def sub(node):
                 if isinstance(node, str):
-                    return pat.sub(use, node)
+                    return pat.sub(one, node)
                 if isinstance(node, list):
                     return [sub(x) for x in node]
                 if isinstance(node, dict):
@@ -1341,7 +1724,21 @@ def _conflict_msgs(got: dict, n_slides: int) -> dict[int, list[str]]:
         if not isinstance(c, dict):
             continue
         ns = sorted({int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= n_slides})
-        vals = ", ".join(map(str, c.get("values") or []))
+        q = str(c.get("quantity") or "")
+        yrs = set(re.findall(r"\b(?:19|20)\d\d\b", q))
+        vs = [str(v) for v in c.get("values") or [] if re.search(r"\d", str(v))]   # "trails peers (no figure)": none
+        if yrs:                                            # "$97M (2026 EBITDA plan)" is not a 2025 EBITDA figure
+            vs = [v for v in vs if not (set(re.findall(r"\b(?:19|20)\d\d\b", v)) - yrs)
+                  or set(re.findall(r"\b(?:19|20)\d\d\b", v)) & yrs]
+        num = {re.sub(r"[^\d.]", "", re.split(r"\s\(", v)[0]).rstrip(".") for v in vs}
+        bare = any(re.fullmatch(r"\s*\d[\d,.]*\s*", re.split(r"\s\(", v)[0]) for v in vs)
+        if len(num) < 2 and bare:                          # "64%" and the chart's 64: one figure, a chart plots
+            continue                                       # the number without its unit
+        raw = [re.sub(r"[\s*]", "", v).lower() for v in vs]
+        if len(set(raw)) < 2 or re.search(r"\bno (?:conflict|disagreement|change needed)\b|\bconsistent\b",
+                                          str(c.get("fix", "")), re.I):
+            continue                                       # the model listed a figure that agrees with itself
+        vals = ", ".join(vs)
         msg = (f"{c.get('quantity', 'a figure')} is given as {vals} across slides {', '.join(map(str, ns))}; use one "
                f"value and one precision everywhere: {c.get('fix', '')}")[:400]
         for n in (ns[1:] or ns):
@@ -1396,6 +1793,258 @@ def arith_checks(slides) -> dict[int, list[str]]:
                         f"arithmetic in the text does not hold: '{m.group(0).strip()[:120]}' - {m.group(1)} "
                         f"{'+' if op in ('plus', 'and') else '-'} {m.group(3)} is {shown}, not {m.group(5)}. Fix the "
                         "figure (or add the missing step as a calc) so every sum on the page adds up")
+    return out
+
+
+_MONEY = r"\$\s?\d[\d,]*(?:\.\d+)?\s?(?:B|bn|billion|M|m|million|K|k)?\b"
+_TIMES = re.compile(rf"({_MONEY})(?:\s+[\w-]+){{0,6}}?\s+(?:times|multiplied by|x)\s+(?:the\s+|a\s+)?(?:[\w-]+\s+){{0,3}}?"
+                    rf"(\d+(?:\.\d+)?)\s?x\b(?:\s+[\w-]+){{0,5}}?\s+(?:is|gives|equals|=|implies|comes to|makes)\s+"
+                    rf"(?:about\s+|roughly\s+|around\s+|c\.\s?|some\s+)?({_MONEY})", re.I)
+_WORTH = re.compile(rf"({_MONEY})[^.;:$]{{0,40}}?,?\s+(?:worth|valued at|a value of)\s+(?:about\s+|roughly\s+)?({_MONEY})\s+"
+                    rf"at\s+(?:the\s+|a\s+)?(?:[\w-]+\s+){{0,3}}?(\d+(?:\.\d+)?)\s?x\b", re.I)
+
+
+def multiple_checks(slides) -> dict[int, list[str]]:
+    """A multiple applied in prose must hold: "$97M of EBITDA times the 11.4x median is about $97M" (the Meridian deck)
+    and "worth $97M at the 11.4x median" are wrong ($1,106M). Checked to 5%; the slide fails with the right figure."""
+    from engines.forge.render import normalize
+    out: dict[int, list[str]] = {}
+    for n, sl in enumerate(slides, 1):
+        if sl.get("fixed"):
+            continue
+        for _, t in _strings(normalize(sl)):
+            t = re.sub(r"\*\*|\^\d+", "", t)
+            hits = [(m.group(1), m.group(2), m.group(3), m.group(0)) for m in _TIMES.finditer(t)]
+            hits += [(m.group(1), m.group(3), m.group(2), m.group(0)) for m in _WORTH.finditer(t)]
+            for base, mult, res, said in hits:
+                a, c = _qty(base), _qty(res)
+                if not (a and c) or a[0] <= 0:
+                    continue
+                want = a[0] * float(mult)
+                if abs(want - c[0]) > 0.05 * want:
+                    shown = f"${want / 1e9:,.2f}B" if want >= 1e9 else f"${want / 1e6:,.0f}M"
+                    out.setdefault(n, []).append(
+                        f"a multiple in the text does not hold: '{said.strip()[:120]}' - {base.strip()} x {mult}x is "
+                        f"about {shown}, not {res.strip()}. Fix the figure so the multiple and the value agree")
+    return out
+
+
+_AT_MULT = re.compile(r"\b(?:at|x|times)\s+(?:the\s+)?(\d+(?:\.\d+)?)\s?x\b", re.I)
+_BASE_METRIC = re.compile(r"\b(ebitda|ebit|ebita|revenue|sales|earnings|net income|profit|cash flow|fcf|nav|book value)\b",
+                          re.I)
+_HEAD_SCALE = re.compile(r"\(\s*\$?\s?(B|bn|M|m|mm|K|k)\s*\)|\$\s?(bn|m|mm|k)\b", re.I)
+
+
+def _head_scale(h: str) -> float:
+    m = _HEAD_SCALE.search(h or "")
+    u = (m.group(1) or m.group(2) or "").lower() if m else ""
+    return {"b": 1e9, "bn": 1e9, "m": 1e6, "mm": 1e6, "k": 1e3}.get(u, 1.0)
+
+
+def _cell_amount(cell, head: str) -> float | None:
+    q = _qty(cell)
+    if not q or "[GAP" in str(cell):
+        return None
+    txt = str(cell.get("text") if isinstance(cell, dict) else cell)
+    scaled = re.search(r"\d\s?(B|bn|billion|M|m|million|MM|K|k)\b", txt)
+    return q[0] if scaled else q[0] * _head_scale(head)
+
+
+def table_multiple_checks(slides) -> dict[int, list[str]]:
+    """A table column headed "Equity value at 11.4x ($M)" must be its base column times 11.4 on every row: the
+    Meridian downside row showed $88M of EBITDA and the plan's $1,106M beside it (88 x 11.4 is $1,003M). The base
+    is the nearest column to the left named for a metric (EBITDA, revenue, earnings ...). Checked to 3%."""
+    from engines.forge.render import normalize
+    out: dict[int, list[str]] = {}
+    for n, sl in enumerate(slides, 1):
+        if not isinstance(sl, dict) or sl.get("fixed"):
+            continue
+        ns = normalize(sl)
+        tables = [ns["table"]] if isinstance(ns.get("table"), dict) else []
+        for prt in ns.get("parts") or []:
+            if isinstance(prt, dict) and prt.get("type") == "table":
+                tables.append(prt["table"] if isinstance(prt.get("table"), dict) else prt)
+        for t in tables:
+            heads = [str(c.get("text") if isinstance(c, dict) else c or "") for c in t.get("columns") or []]
+            for j, h in enumerate(heads):
+                m = _AT_MULT.search(h)
+                if not m:
+                    continue
+                base = next((i for i in range(j - 1, -1, -1) if _BASE_METRIC.search(heads[i]) and not
+                             _AT_MULT.search(heads[i])), None)
+                if base is None:
+                    continue
+                mult = float(m.group(1))
+                for r in t.get("rows") or []:
+                    if not isinstance(r, list) or len(r) <= max(j, base):
+                        continue
+                    a, c = _cell_amount(r[base], heads[base]), _cell_amount(r[j], h)
+                    if a is None or c is None or a <= 0:
+                        continue
+                    want = a * mult
+                    if abs(want - c) > 0.03 * want:
+                        lab = re.sub(r"\*\*", "", str(r[0].get("text") if isinstance(r[0], dict) else r[0]))[:40]
+                        sc = _head_scale(h)
+                        shown = (f"{want / sc:,.0f}" if sc > 1 and not re.search(r"\d\s?[MBK]", str(r[j]))
+                                 else (f"${want / 1e9:,.2f}B" if "B" in str(r[j]) else f"${want / 1e6:,.0f}M"))
+                        out.setdefault(n, []).append(
+                            f"table row '{lab}': '{heads[j]}' must be '{heads[base]}' x {m.group(1)}x, so "
+                            f"{str(r[base]).strip()} gives about {shown}, not {str(r[j]).strip()}. Fix the cell, or "
+                            "the base figure, so every row holds the multiple its header states")
+    return out
+
+
+_RNUM = r"(\d[\d,]*(?:\.\d+)?)\s?(B|bn|billion|M|m|million|K|k)?"
+_FACT_RANGE = re.compile(rf"([A-Za-z][A-Za-z /&'-]{{2,60}}?)\s+\$?\s?{_RNUM}\s*(?:to|-|\u2013|\u2014)\s*\$?\s?{_RNUM}"
+                         r"(?![\d.]*\s?(?:x|%|bp|times)\b)", re.I)
+_SLIDE_RANGE = re.compile(rf"\$\s?{_RNUM}\s*(?:to|-|\u2013|\u2014)\s*\$?\s?{_RNUM}\b(?!\s?(?:x|%))", re.I)
+_RANGE_STOP = {"the", "and", "of", "value", "values", "equity", "method", "methods", "valuation", "by", "for", "from",
+               "range", "between", "at", "is", "are", "give", "gives", "with", "on", "in", "a", "an", "to"}
+_RANGE_ALIAS = {"dcf": "discounted cash flow", "comps": "comparables", "trading multiples": "trading comparables"}
+_SCALE = {"b": 1e9, "bn": 1e9, "billion": 1e9, "m": 1e6, "million": 1e6, "k": 1e3}
+
+
+def _rwords(t: str) -> set[str]:
+    t = t.lower()
+    for a, b in _RANGE_ALIAS.items():
+        t = re.sub(rf"\b{a}\b", b, t)
+    return {w[:-1] if w.endswith("s") and len(w) > 4 else w for w in re.findall(r"[a-z][a-z-]+", t)
+            if w not in _RANGE_STOP and len(w) > 2}
+
+
+def _fact_ranges(facts) -> list[tuple[str, set, float, float, str]]:
+    """Labelled money ranges in the facts: "trading comparables 1,050 to 1,240" under "($M)" ->
+    ('trading comparables', {...}, 1.05e9, 1.24e9, 'F8')."""
+    out = []
+    for f in facts or []:
+        text = str(f.get("text") or "") if isinstance(f, dict) else str(f)
+        head = text.split(":")[0] if text.count(":") > 1 else text.split(":")[0] if ":" in text[:120] else ""
+        hint = re.search(r"\$\s?(B|bn|billion|M|m|million|K)\b|(?:US)?\$\s?(?:in\s+)?(billion|million)s?", text)
+        hint_s = _SCALE.get(((hint.group(1) or hint.group(2)) if hint else "").lower(), None)
+        body = text[len(head) + 1:] if head and head != text else text
+        for seg in re.split(r"[;:]|(?<=\D)\.(?=\s)", body):
+            for m in _FACT_RANGE.finditer(seg):
+                if not ("$" in seg[m.start(2) - 3:m.start(2) + 1] or hint_s):
+                    continue
+                words = _rwords(m.group(1))
+                if not words or (not (m.group(3) or m.group(5)) and all(
+                        re.fullmatch(r"(19|20)\d\d", g) for g in (m.group(2), m.group(4)))):
+                    continue                                 # "2025 to 2026" is a span of years, not a range
+                u2 = (m.group(5) or m.group(3) or "").lower()
+                u1 = (m.group(3) or m.group(5) or "").lower()
+                lo = float(m.group(2).replace(",", "")) * _SCALE.get(u1, hint_s or 1)
+                hi = float(m.group(4).replace(",", "")) * _SCALE.get(u2, hint_s or 1)
+                out.append((m.group(1).strip(), words, lo, hi, (f.get("id") if isinstance(f, dict) else "") or ""))
+    return out
+
+
+def _shown_tol(num: str, unit: str | None) -> float:
+    dec = len((re.search(r"\.(\d+)", num) or [None, ""])[1])
+    return 0.5 * 10 ** -dec * _SCALE.get((unit or "").lower(), 1)
+
+
+def range_checks(slides, facts) -> dict[int, list[str]]:
+    """A money range shown under a method's name must be that method's range in the facts. The Meridian deck showed
+    '$1.2B to $1.4B' under discounted cash flow and under trading comparables, both copied from the precedent range
+    (the facts give 1,120 to 1,350 and 1,050 to 1,240). Checked to the precision shown."""
+    from engines.forge.render import normalize
+    known = _fact_ranges(facts)
+    out: dict[int, list[str]] = {}
+    if not known:
+        return out
+    for n, sl in enumerate(slides, 1):
+        if sl.get("fixed"):
+            continue
+        norm = normalize(sl)
+        texts = []
+        for p in norm.get("parts") or []:
+            if isinstance(p, dict) and p.get("type") in ("stats", "kpi_tiles", "benchmark_cards", "label_rows"):
+                for it in p.get("items") or p.get("rows") or []:
+                    if isinstance(it, dict):
+                        texts.append(" ".join(str(it.get(k) or "") for k in ("value", "label", "lead", "text", "name")
+                                              if isinstance(it.get(k), str)))
+            if isinstance(p, dict) and isinstance(p.get("rows"), list) and p.get("type") == "table":
+                texts += [" ; ".join(str(c.get("text", "") if isinstance(c, dict) else c) for c in r)
+                          for r in p["rows"] if isinstance(r, list)]
+        tab = norm.get("table")
+        if isinstance(tab, dict):
+            texts += [" ; ".join(str(c.get("text", "") if isinstance(c, dict) else c) for c in r)
+                      for r in tab.get("rows") or [] if isinstance(r, list)]
+        texts += [t for w, t in _strings(norm) if ".items[" not in w and ".rows[" not in w and not w.startswith("table")
+                  and not w.startswith("_")]
+        seen = set()
+        for t in texts:
+            t = re.sub(r"\*\*|\^\d+", "", t).lower()
+            for x, y in _RANGE_ALIAS.items():
+                t = re.sub(rf"\b{x}\b", y, t)
+            rngs = [m for m in _SLIDE_RANGE.finditer(t)]
+            if not rngs:
+                continue
+            labs = []                                        # (position, fact range) of every method named
+            for k in known:
+                pat = r"[\s-]+".join(re.escape(w) + r"[a-z]*" for w in re.findall(r"[a-z][a-z-]+", k[0].lower())
+                                      if w not in _RANGE_STOP)
+                labs += [((lm.start() + lm.end()) / 2, k) for lm in re.finditer(r"\b" + pat, t)] if pat else []
+            if not labs:
+                continue
+
+            def gap(pos, m):                                 # distance in the same clause, else none
+                lo, hi = sorted((int(pos), m.start() if pos < m.start() else m.end()))
+                return None if re.search(r";|\.\s|\n", t[lo:hi]) else abs(hi - lo)
+            for m in rngs:
+                near = [(g, k) for pos, k in labs if (g := gap(pos, m)) is not None]
+                if not near:
+                    continue
+                g, (label, words, lo, hi, fid) = min(near, key=lambda z: z[0])
+                if any(gap(pos, o) is not None and gap(pos, o) < g for pos, k in labs if k[0] == label
+                       for o in rngs if o is not m):
+                    continue                                 # the label sits closer to another range: that one is its
+                u1, u2 = m.group(2) or m.group(4), m.group(4) or m.group(2)
+                slo = float(m.group(1).replace(",", "")) * _SCALE.get((u1 or "").lower(), 1)
+                shi = float(m.group(3).replace(",", "")) * _SCALE.get((u2 or "").lower(), 1)
+                if abs(slo - lo) <= _shown_tol(m.group(1), u1) + 0.005 * lo and \
+                        abs(shi - hi) <= _shown_tol(m.group(3), u2) + 0.005 * hi:
+                    continue
+                key = (label.lower(), m.group(0))
+                if key in seen:
+                    continue
+                seen.add(key)
+                fmt = (lambda v: f"${v / 1e9:,.2f}B" if v >= 1e9 else f"${v / 1e6:,.0f}M")
+                said = re.sub(r"(?<=\d)([bmk])\b", lambda z: z.group(1).upper(), m.group(0).strip())
+                out.setdefault(n, []).append(
+                    f"the range '{said}' "
+                    f"is shown for {label.lower()}, but the facts give {label.lower()} "
+                    f"{fmt(lo)} to {fmt(hi)}{f' ({fid})' if fid else ''}. Show each method's own range; do not copy "
+                    "one method's figures onto another")
+    return out
+
+
+def tile_checks(slides) -> dict[int, list[str]]:
+    """Each tile in a row of figures carries its own number. The Meridian summary showed '$97M 2026 plan EBITDA' beside
+    '$97M 2026 EBITDA at the precedent median' (that tile should have been the value, about $1,106M): one figure twice
+    under two labels is either a wrong figure or a wasted tile."""
+    out: dict[int, list[str]] = {}
+    for n, sl in enumerate(slides, 1):
+        if sl.get("fixed"):
+            continue
+        groups = [p.get("items") for p in sl.get("parts") or [] if isinstance(p, dict)
+                  and p.get("type") in ("stats", "kpi_tiles", "benchmark_cards")]
+        groups += [sl.get("stats")] if isinstance(sl.get("stats"), list) else []
+        for items in groups:
+            seen: dict[str, str] = {}
+            for it in items or []:
+                if not isinstance(it, dict):
+                    continue
+                v = re.sub(r"[\s*,]", "", str(it.get("value") or "")).lower()
+                lab = str(it.get("label") or "").strip()
+                if not re.search(r"\d", v):
+                    continue
+                if v in seen and seen[v].lower() != lab.lower():
+                    out.setdefault(n, []).append(
+                        f"two tiles show the same figure {it.get('value')}: '{seen[v][:60]}' and '{lab[:60]}'. Each "
+                        "tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or "
+                        "replace the tile with a different fact")
+                seen.setdefault(v, lab)
     return out
 
 
@@ -1471,6 +2120,9 @@ def tie_checks(slides) -> dict[int, list[str]]:
                 hits += [(m, m.group(1).replace(",", ""), " per share") for m in
                          re.finditer(r"\$(\d[\d,]*(?:\.\d+)?)\s*(?:per|a)\s+share\b", clause)]
                 for m, num, unit in hits:
+                    if unit == "%" and (re.match(r"\s*(?:to|-|–)\s*-?\d+(?:\.\d+)?%", clause[m.end():])
+                                        or re.search(r"\d%\s*(?:to|-|–)\s*$", clause[:m.start()])):
+                        continue                           # "margin 14.1% to 16.8%": a change over time, not one value
                     yr = " ".join(re.findall(r"\b(?:19|20)\d\d\b", clause))
                     def words(txt):
                         return [w for w in re.findall(r"[a-z][a-z'-]*", txt.lower()) if w not in _TIE_STOP]
@@ -1544,6 +2196,8 @@ NO_VARIETY = {"cover", "section_divider", "agenda", "executive_summary", "closin
 def _form(s: dict) -> str:
     """The slide's visual form, for variety: its archetype, with a grid of only words counted as text-led."""
     a = s.get("archetype") or ""
+    if a in ("bar_takeaway", "column_trend", "line_trend", "stacked_composition", "waterfall_bridge") and VG.enabled():
+        return "chart_panel"                      # one composition whatever the kind: the chart beside its takeaway
     if a == "grid":
         kinds = sorted({p.get("type") for p in s.get("parts") or [] if isinstance(p, dict)})
         return "argument_only" if kinds and set(kinds) <= {"text", "callout", "quote"} else "grid:" + "+".join(kinds)
@@ -1662,6 +2316,17 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
     return out
 
 
+def _slide_score(msgs) -> tuple[int, int]:
+    """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
+    from engines.forge.critics import CONTENT_BLOCKERS
+    tags = tuple(CONTENT_BLOCKERS)
+    from engines.forge.critics import is_blank
+    blank = any(is_blank(m) for m in msgs)
+    # a slide with no body has no figure that can fail, so it would score as the cleanest version of itself: an
+    # empty slide is never kept over one that says something
+    return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
+
+
 def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
     out: dict[int, list[str]] = {}
     for f in res["failures"]:
@@ -1671,7 +2336,7 @@ def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
                 hints = []                                 # "no source", the writer deleted £5.2B and 27% (facts it
                 for raw, v, u in _numbers(msg.split("source:", 1)[-1], None):   # had) instead of citing them
                     ids = [x["id"] for x in facts if any(_same_number(raw, v, u, fv, fu)
-                                                         for _, fv, fu in _numbers(str(x.get("text") or ""), None))]
+                                                         for _, fv, fu in fact_numbers(str(x.get("text") or "")))]
                     if ids:
                         hints.append(f"{raw} is in {ids[0]}: add {ids[0]} to that element's prov")
                 if hints:
@@ -1741,7 +2406,34 @@ def used_fact_ids(slides) -> set:
     return used
 
 
-THIN_TAGS = ("[P20]", "[fill]", "[thin]")
+THIN_TAGS = ("[P20]", "[fill]", "[thin]", "[quality]")
+
+
+def gate_on(rules: dict | None = None) -> bool:
+    """The quality gate (whitespace.quality) is on unless MH_QUALITY_GATE=0 or rules quality.gate.enabled is false."""
+    if os.environ.get("MH_QUALITY_GATE") == "0":
+        return False
+    g = ((rules or {}).get("quality") or {}).get("gate") or {}
+    return bool(g.get("enabled", True))
+
+
+def gate_checks(slides, pptx_path, rules=None, attempts: dict | None = None) -> dict[int, list[str]]:
+    """Q1, after a render: the slides the quality gate fails (dead space, thin evidence, words only, unframed), each
+    with a specific rework instruction (critics.gate_instruction): {slide number: ["[quality] ..."]}."""
+    from engines.forge import critics, whitespace
+    try:
+        recs = whitespace.quality(str(pptx_path), [s_.get("archetype") for s_ in slides], rules)
+    except Exception:  # noqa: BLE001 - a gate that cannot read the file blocks nothing, and says so nowhere else
+        return {}
+    out: dict[int, list[str]] = {}
+    for r in recs:
+        if r.get("ok") or not 0 < r["n"] <= len(slides):
+            continue
+        n = r["n"]
+        prev_t = slides[n - 2].get("title") if n >= 2 else None
+        next_t = slides[n].get("title") if n < len(slides) else None
+        out[n] = [critics.gate_instruction(slides[n - 1], r["problems"], prev_t, next_t, (attempts or {}).get(n, 0) + 1)]
+    return out
 
 
 def substance_hint(slides, facts, limit: int = 14) -> str:
@@ -1760,12 +2452,35 @@ def substance_hint(slides, facts, limit: int = 14) -> str:
             + (f"\n  (+{len(left) - len(pick)} more unused)" if len(left) > len(pick) else ""))
 
 
+def _has_standard() -> bool:
+    """The user has added reference decks (Settings, quality bar): the reviewers hold every slide to them."""
+    try:
+        from engines.forge import refbar as RB
+        return bool(RB.references())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _reader_on(client) -> bool:
+    """The reader check runs on every live build (one text call per deck state, cached): MH_READER=0 turns it off,
+    MH_READER=1 turns it on for any client (tests)."""
+    env = os.environ.get("MH_READER", "").strip()
+    if env in ("0", "1"):
+        return env == "1"
+    try:
+        from meshpool_harness.core.client import LiveClient
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(client, LiveClient)
+
+
 def _review_on(client, rules) -> bool:
     """The partner review runs on live builds (it needs a vision model): off with MH_REVIEW=0 or rules review.enabled
     false, and for stub clients in tests."""
     env = os.environ.get("MH_REVIEW", "").strip()
-    if env == "0" or (env != "1" and not (rules.get("review") or {}).get("enabled", True)):
-        return False                  # MH_REVIEW=1 turns it on for a build even while rules have it off
+    if env == "0" or (env != "1" and not (rules.get("review") or {}).get("enabled", True) and not _has_standard()):
+        return False                  # MH_REVIEW=1 turns it on for a build even while rules have it off, and so does
+                                      # a reference deck the user added: decks are then held to it by the reviewers
     try:
         from meshpool_harness.core.client import LiveClient
     except Exception:  # noqa: BLE001
@@ -1947,7 +2662,7 @@ def _stage(text: str) -> None:
     try:
         from meshpool_harness import checks as CK
         CK.stage("Deck: " + text)
-    except Exception:  # noqa: BLE001 - a progress line never breaks a build
+    except Exception:  # noqa: BLE001, S110 - a progress line never breaks a build
         pass
 
 
@@ -2029,8 +2744,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
           design_images=None, data_expectations: list | None = None, revise: dict | None = None,
-          required_topics: list | None = None) -> dict:
-    """research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
+          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None) -> dict:
+    """strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
+    research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
     engines/forge/design.py), the archetype renderer as the fallback per slide. design_images: an image client
@@ -2076,8 +2792,8 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     hit = next((r for r in rows if str(r.get("title", "")).lower() == str(co).lower()), None)
                     if hit and not any(f.get("label") in ("dividend", "share repurchase plan") for f in facts):
                         facts += guidance_facts(str(hit["cik_str"]), co, next_fact_no(facts))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "forge.build.build")
     fixed = [dict(p, fixed=True) for p in fixed_pages or []]
     agenda = wants_agenda(brief, slides_wanted, insert)
     # the brief's count is the count (P16): a two-page memo is two slides (a floor of 3 built a third one, live build)
@@ -2195,13 +2911,18 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         findings = (findings + "\n\n" if findings else "") + (
             "The facts' market sizes do not reconcile; plan around it (use bands that nest, sums that hold):\n"
             + "\n".join(f"- {m}" for m in fact_notes[:6]))
+    if strict and house_rules and house_rules.strip():     # the template's own rules go to the planner
+        findings = (findings + "\n\n" if findings else "") + (
+            "The company's template comes with house rules. Write every slide so it follows them:\n"
+            + house_rules.strip()[:4000])
     fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
     # ---- stage 2: storyline (ghost deck)
+    viz_cons = VG.constraints_for(template, strict, brief, house_rules)   # what a company master or the brief rules out
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
 before any slide exists. Return JSON: {{"governing_thought": str, "structure": "SCR",
 "slides": [{{"node": "1.1", "section": str, "section_no": "1", "section_icon": "one-word meaning", "title": str,
-"archetype": str, "visual": str, "evidence": [fact ids], "needs": "what the slide must show"}}]}}.
+"archetype": str, "visual": str, "intent": str, "evidence": [fact ids], "needs": "what the slide must show"}}]}}.
 Section names are 2-5 plain words in sentence case ("Where the market is going"); they label the agenda. Do NOT
 plan an agenda slide: the engine adds it from your sections. The executive summary has one point per section, in the
 same order: the section numbers on the later slides refer back to its numbered points (the BCG tracker).
@@ -2209,6 +2930,7 @@ Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closi
 {STORY[density]}
 {CONSULTING}
 {VISUALS}
+{VG.menu(viz_cons)}
 {layout_catalogue()}
 Each slide must have the evidence its point needs. Plan ONLY slides whose evidence
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
@@ -2256,8 +2978,8 @@ supports it. Choose varied archetypes that prove each title.
                     abs(len(again["slides"]) - len(story["slides"])) <= 1 and
                     len(story_variety(again["slides"], brief)) < len(notes))):
                 story = again
-        except Exception:
-            pass
+        except Exception as _swx:
+            swallowed(_swx, "forge.build.build")
 
     # ---- stage 2b: the storyboard loop. The senior partner and the MD read the ghost deck before any slide is
     # written; what they say is missing goes to a focused research step, and the storyline is re-planned with their
@@ -2344,12 +3066,25 @@ supports it. Choose varied archetypes that prove each title.
         for x in plan:                           # writer-planned football field drew $900m-$900m bars and a hurdle
             if x.get("archetype") in VALUATION_ARCHETYPES:   # claim the model contradicts)
                 x["archetype"] = "argument_only"
-    plan, cut = fit_count(plan, narrative_n)
+    from engines.forge import chrome as CH            # section dividers (chrome.py): inside the asked slide count
+    div_k = CH.divider_count(plan) if not insert and CH.want_dividers(brief, slides_wanted, brand) else 0
+    plan, cut = fit_count(plan, narrative_n - div_k)
     if cut:
         story["cut_to_fit_count"] = cut
         (out / "storyline.json").write_text(json.dumps(story, indent=1))
     if agenda:
         plan = add_agenda(plan)
+    viz_by_node: dict = {}
+    if not start and not insert and VG.enabled():   # the deck's visual plan: a form, a chart kind and annotations per slide, by
+        try:                                # intent and rhythm, with two other ways to show each (engines/forge/vizgraph.py)
+            VG.assign(plan, facts, viz_cons, brief)
+            viz_by_node = {str(x.get("node")): x["_viz"] for x in plan if isinstance(x.get("_viz"), dict)}
+            (out / "viz_plan.json").write_text(json.dumps([{"node": x.get("node"), "title": x.get("title"),
+                                                            **x.get("_viz", {})} for x in plan], indent=1))
+        except Exception as _vx:  # noqa: BLE001 - the plan as the storyline made it
+            swallowed(_vx, "forge.build.viz_assign")
+    if div_k:
+        plan = CH.add_dividers(plan, div_k)
     nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
 
     sizing_txt = ""
@@ -2391,8 +3126,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{help_}{spec_txt}""", "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
-                + f"\n\nThis slide: {json.dumps(x)}\n\nFacts (cite by id):\n"
+{help_}{spec_txt}{VG.spec_text(x)}""", "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
+                + f"\n\nThis slide: {json.dumps({k_: v_ for k_, v_ in x.items() if k_ != '_viz'})}\n\nFacts (cite by id):\n"
                 + "\n".join(f"{f['id']}: {f['text']}" for f in rel) + sizing_txt, f"{task_id}-c{x.get('node')}", 6000)
         except Exception as e:
             # the model's error is for the log and the chat, never for the user's file (a live deck carried
@@ -2422,6 +3157,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             content = {"slides": list(ex.map(one_as_planned, plan))}
         calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
+    for s_ in slides:                                          # the planned annotations the data allows (a growth arrow)
+        if viz_by_node.get(str(s_.get("node"))):
+            try:
+                VG.apply_to_slide(s_, viz_by_node[str(s_.get("node"))])
+            except Exception as _vx:  # noqa: BLE001
+                swallowed(_vx, "forge.build.viz_apply")
     if not start:                                              # TAM, SAM, SOM as nested circles unless the request
         from engines.forge.diagrams.sizing import set_form     # asks for bars (a live build drew plain bars)
         for s_ in slides:
@@ -2443,6 +3184,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
     _stage("checking that every line reads clearly")
     clear = [clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity")]
     calls += 1
+    gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
+
     def collect(r, res):                                   # every content check, after a render
         fails = _content_failures(res, facts)
         calcs_ok, calcs_bad = verify_calcs(slides, facts, rules)
@@ -2455,6 +3198,21 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[fill] {m}" for m in msgs)
         for n, msgs in chart_checks(slides).items():
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
+        for n, msgs in restated_figures(slides).items():
+            fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
+        for n, msgs in lone_exhibits(slides).items():
+            fails.setdefault(n, []).extend(f"[exhibit] {m}" for m in msgs)
+        if _reader_on(client):                             # the finished file read the way a client reads it, cold
+            try:
+                from engines.forge import reader as RD
+                intents_ = {str(x.get("node")): x.get("title") for x in (story.get("slides") or [])
+                            if isinstance(x, dict)} if isinstance(story, dict) else {}
+                for n, msgs in RD.read(pptx, slides, client, critics.text_models(critics.settings(rules)) or [MODEL],
+                                       intents=intents_, call=_call, task_id=f"{task_id}-reader").items():
+                    if not is_fixed(n - 1):
+                        fails.setdefault(n, []).extend(f"[read] {m}" for m in msgs)
+            except Exception as _swx:  # noqa: BLE001 - a reader that cannot run adds nothing
+                swallowed(_swx, "forge.build.reader")
         for n, msgs in chart_fact_checks(slides, known, rules).items():
             fails.setdefault(n, []).extend(f"[P13] {m}" for m in msgs)
         for n, msgs in prose_checks(slides).items():
@@ -2471,6 +3229,14 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         for n, msgs in arith_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        for n, msgs in multiple_checks(slides).items():
+            fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        for n, msgs in table_multiple_checks(slides).items():
+            fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
+        for n, msgs in range_checks(slides, facts).items():
+            fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
+        for n, msgs in tile_checks(slides).items():
+            fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
         sized = SZ.slide_checks(slides, sizing_on, bands_on)    # bands that nest, sums that hold (P34 on the file)
         for n, msgs in sized.items():
             fails[n] = [m for m in fails.get(n, []) if not m.startswith("[P34]")] + [f"[sizing] {m}" for m in msgs]
@@ -2488,12 +3254,20 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         for n, msgs in consistency_checks(slides, client, critics.text_models(critics.settings(rules)),
                                           f"{task_id}-consistency").items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
+        if gate_on(rules) and not insert:
+            for n, msgs in gate_checks(slides, pptx, rules, gate_tries).items():
+                if not is_fixed(n - 1):                        # computed pages are not rewritten; the result says so
+                    fails.setdefault(n, []).extend(msgs)
         for e in r["errors"]:
             m = re.match(r"slide (\d+): rows carried", e)
             if m and int(m.group(1)) - 1 < len(slides):
                 fails.setdefault(int(m.group(1)), []).append(
                     "[P5] the content is longer than one slide (rows spilled onto a continuation slide); cut every "
                     "bullet to <= 16 words and keep at most 2 bullets per cell")
+            m = re.match(r"slide (\d+): (.+?) does not fit at the minimum size; cut about (\d+) words", e)
+            if m and int(m.group(1)) - 1 < len(slides):  # text the renderer had to cut ("...") is the writer's to
+                fails.setdefault(int(m.group(1)), []).append(   # shorten, never shipped with its end missing
+                    f"[P5] {m.group(2)} does not fit and its end was cut off: shorten it by about {m.group(3)} words")
         from engines.forge.render import normalize, schema_errors
         for i, sl_ in enumerate(slides, 1):
             for e in schema_errors(normalize(sl_)) if sl_.get("archetype") not in ("cover", "section_divider") else []:
@@ -2557,7 +3331,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
-        if not GR.has_sources(brief):         # no source file: a figure nothing gives is labelled illustrative
+        from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
+        if not GR.has_sources(brief) and _TRI.asked_illustrative(GR.request_of(brief)):
             try:
                 illus_some.clear()
                 illustrative[:] = GR.label_unsourced(slides, GR.sources(brief, facts), GR.request_of(brief), _today(),
@@ -2567,12 +3342,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         try:
             from engines.forge.render import plain_sources
             plain_sources(slides, brief)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.build.tidy")
         try:                                  # notes by default (40 to 120 words a slide); "no notes" turns them off
             _NT.ensure(slides, brief.split("\n--- ", 1)[0], notes_words)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "forge.build.tidy")
         for s_ in slides:
             if isinstance(s_.get("tags"), list):
                 s_["tags"] = [t for t in s_["tags"] if not isinstance(t, str) or RQ.stamp_ok(t, set(stamps_ok))]
@@ -2585,26 +3360,33 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         try:                                  # one value per figure across the deck, fixed in code where mechanical
             unified.extend(unify_figures(slides, client, critics.text_models(critics.settings(rules)),
                                          f"{task_id}-consistency"))
-        except Exception:  # noqa: BLE001 - a checker that cannot run changes nothing
-            pass
+        except Exception as _swx:  # noqa: BLE001 - a checker that cannot run changes nothing
+            swallowed(_swx, "forge.build.draw")
         tidy()
+        try:                                  # a figure held by exactly one fact is cited to it in code
+            for m_ in auto_prov(slides, facts, rules):
+                grounded_log.append(f"Source added: {m_}")
+        except Exception as _swx:  # noqa: BLE001 - a repair that cannot run changes nothing
+            swallowed(_swx, "forge.build.auto_prov")
         qbrief = {"slide_count": len(slides) if fixed else slides_wanted, **ends, "stamps": stamps_ok,
                   **({"brand": asked} if asked else {}), "corpus": GR.sources(brief, facts),
                   "request": GR.request_of(brief), "today": _today().isoformat()}
         for _ in range(3):                    # a designed page that fails its checks is redrawn by its archetype
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
-                       brand=brand, notes_words=notes_words)   # the brief's slide count is a hard limit
+                       brand=brand, notes_words=notes_words, strict=strict,
+                       house_rules=house_rules, notes=_NT.wanted(brief.split("\n--- ", 1)[0]))   # the brief's slide count is a hard limit
             r.setdefault("remarks", []).extend(grounded_log)
             prov = json.loads(Path(r["provenance"]).read_text())
+            follow_ = {"template": template, "rules": house_rules} if strict else None
             res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes}, render=True,
-                           density=density)
+                           density=density, follow=follow_)
             if asked and res["rules"].get("P28") == "fail":   # the request's brand did not hold: fixed in this job,
                 done = RQ.enforce(str(pptx), asked)            # then checked again
                 if done:
                     r.setdefault("remarks", []).extend(f"brand fixed after rendering: {d}" for d in done)
                     res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes},
-                                   render=True, density=density)
+                                   render=True, density=density, follow=follow_)
             content_check(res, pptx)
             if not specs or not designer.check(str(pptx), r, res, slides, specs):
                 break
@@ -2619,7 +3401,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             s = slides[n - 1]
             ev = set(next((x.get("evidence", []) for x in story.get("slides", []) if x.get("node") == s.get("node")), []))
             rel = [f for f in facts if f["id"] in ev] or facts
-            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]"))
+            if any(m.startswith(("[P20]", "[fill]", "[schema]", "[review]", "[variety]", "[sizing]", "[P34]", "[quality]"))
                    for m in msgs):
                 rel = facts                                  # a thin slide needs the whole evidence base to fill
             if any(m.startswith(THIN_TAGS) for m in msgs):   # ... and to know which of it is still unused
@@ -2638,6 +3420,9 @@ choice or the number of items; never layout. Keep node and keep the point of the
         todo = [(n, m) for n, m in sorted(fails.items()) if n - 1 < len(slides) and not is_fixed(n - 1)]
         if not todo:
             return repaired
+        for n, m in todo:                                       # the gate's rework attempts per slide
+            if any(x.startswith("[quality]") for x in m):
+                gate_tries[n] = gate_tries.get(n, 0) + 1
         with ThreadPoolExecutor(min(8, max(1, len(todo)))) as ex:
             for n, fixed_ in ex.map(fix_one, todo):
                 calls += 1
@@ -2661,6 +3446,9 @@ choice or the number of items; never layout. Keep node and keep the point of the
             n, ask = item
             s = slides[n - 1]
             keep = s.get("archetype")
+            alt = VG.alt_from_ask(s, ask)                    # "show this as <label>": one of the slide's other ways
+            if alt:
+                ask = ask + "\n" + VG.alt_spec_text(alt)
             try:
                 return n, _call(client, MODEL, f"""Revise this one consulting slide as the user asks.
 Keep its archetype ({keep}): the same layout family, drawn by the same renderer, unless the user names another form
@@ -2683,7 +3471,7 @@ slide JSON.
             calls += 1
             # another form asked for ("as a bar chart", "turn it into a table", "use circles instead"), not the
             # diagram named by what the user calls it ("make the funnel look better")
-            named = re.search(r"(?i)\b(?:as|into|use|using|switch to|change (?:it |this )?to|make it|redraw it as|"
+            named = VG.alt_from_ask(slides[n - 1], ask) or re.search(r"(?i)\b(?:as|into|use|using|switch to|change (?:it |this )?to|make it|redraw it as|"
                               r"show it as|instead of the)\s+(?:a |an |the )?(?:\w+ ){0,2}?(?:chart|table|bars?|"
                               r"columns?|funnel|pyramid|circles?|venn|matrix|timeline|process|steps|waterfall|map|"
                               r"grid|cards?|quadrants?)\b|\binstead\b", ask)
@@ -2696,6 +3484,12 @@ slide JSON.
                 for k in ("node", "section", "section_icon"):
                     if slides[n - 1].get(k) and not got.get(k):
                         got[k] = slides[n - 1][k]
+                if VG.alt_from_ask(slides[n - 1], asks[n]):  # the picked way becomes the slide's form; the old one is an alternative
+                    got.pop("alternatives", None)
+                else:
+                    for k in ("_viz", "alternatives"):
+                        if slides[n - 1].get(k) and not got.get(k):
+                            got[k] = slides[n - 1][k]
                 from engines.forge.diagrams.sizing import set_form   # "make the funnel look better" on a sizing
                 set_form(got, ask, keep=True)                         # slide: circles; "as bars": bars
                 slides[n - 1] = got
@@ -2725,32 +3519,83 @@ slide JSON.
         repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
-    best = None                                              # (score, round, slides): a repair round can make the deck
-    for rnd in range(max_repair + 1):                        # worse (live build: P10 and P11 passed in rounds 2-3 and
-        r, res = draw()                                      # failed again in round 4); the best round is kept
+    # One deck, improved in place. The storyline and the visual plan fix what each slide says and shows before
+    # anything is written; each round then fixes what the checks flag on that same deck. A rewrite that leaves a slide
+    # worse than it was (more blockers, or its exhibit gone) is undone at once and the writer is told why, so the
+    # deck only ever moves forward: no pile of versions to choose from at the end.
+    undone: dict[int, list[str]] = {}                        # slide -> what its undone rewrite had broken
+    prev_slides, prev_score, edited = None, {}, []
+    for rnd in range(max_repair + 1):
+        r, res = draw()
         fails = collect(r, res)
-        rounds.append({"round": rnd, "rules": res["rules"], "content_failures": sum(len(v) for v in fails.values())})
-        score = (sum(1 for v in res["rules"].values() if v == "fail"), rounds[-1]["content_failures"])
-        if best is None or score < best[0]:
-            best = (score, rnd, _copy.deepcopy(slides))
+        if edited and prev_slides is not None and len(prev_slides) == len(slides):
+            back = [i_ for i_ in edited if _slide_score(fails.get(i_ + 1, []))[0] > prev_score.get(i_, (0, 0))[0]]
+            for i_ in back:
+                old_ = set(prev_msgs.get(i_ + 1, []))
+                undone[i_ + 1] = [m for m in fails.get(i_ + 1, []) if m not in old_][:4]
+                slides[i_] = prev_slides[i_]
+            if back:
+                r, res = draw()
+                fails = collect(r, res)
+        cf_ = sum(len(v) for v in fails.values())
+        for n_, why in undone.items():                       # the writer sees what its last attempt broke
+            if n_ in fails and why:
+                fails[n_].append("[undone] your last rewrite of this slide was undone because it introduced: "
+                                 + " | ".join(w[:160] for w in why)
+                                 + ". Fix the issues above on this version and keep its exhibit and argument")
+        undone = {}
+        rounds.append({"round": rnd, "rules": res["rules"], "content_failures": cf_,
+                       "undone": [i_ + 1 for i_ in (back if edited and prev_slides is not None
+                                                     and len(prev_slides) == len(slides) else [])]})
         if not fails or rnd == max_repair:
             break
         if len(rounds) >= 3 and rounds[-1]["content_failures"] >= rounds[-3]["content_failures"]:
             break                                            # two rounds without progress: stop paying for repairs
+        prev_slides = _copy.deepcopy(slides)
+        prev_msgs = {k: list(v) for k, v in fails.items()}
+        prev_score = {i_: _slide_score(fails.get(i_ + 1, [])) for i_ in range(len(slides))}
         repair(fails, f"r{rnd}")
-    if best is not None and best[1] != rounds[-1]["round"]:
-        slides[:] = best[2]                                  # back to the best round, drawn again
-        r, res = draw()
-        fails = collect(r, res)
-        rounds.append({"round": f"best={best[1]}", "rules": res["rules"],
-                       "content_failures": sum(len(v) for v in fails.values())})
+        edited = [i_ for i_ in range(min(len(slides), len(prev_slides)))
+                  if json.dumps(slides[i_], sort_keys=True, default=str)
+                  != json.dumps(prev_slides[i_], sort_keys=True, default=str)]
     if any("[repeat]" in m for v in fails.values() for m in v):
+        keep_d = (_copy.deepcopy(slides), r, res, fails)
         cut = drop_repeats(slides)                           # what the writer left repeated is cut, not shipped
         if cut:
             r, res = draw()
             fails = collect(r, res)
             rounds.append({"round": f"dedupe={cut}", "rules": res["rules"],
                            "content_failures": sum(len(v) for v in fails.values())})
+            blk = lambda f: sum(_slide_score(v)[0] for v in f.values())   # noqa: E731
+            if (blk(fails), sum(len(v) for v in fails.values())) > (blk(keep_d[3]),
+                                                                       sum(len(v) for v in keep_d[3].values())):
+                slides[:] = keep_d[0]                        # the cuts left thin pages and new failures: the
+                r, res = draw()                              # repeat is the smaller fault (live bank: 20 -> 28)
+                fails = collect(r, res)
+                rounds.append({"round": "dedupe-undone", "rules": res["rules"],
+                               "content_failures": sum(len(v) for v in fails.values())})
+
+    # layout repair (V3): the rule checks above send only content failures back to the writer. What the drawn page
+    # shows wrong (a line through a label, text that hardly stands out, a label cut off) is the renderer's to fix:
+    # engines/forge/relayout.py moves labels, flips a label colour, tries the other composition or the slide's next
+    # alternative, keeps a step only when the slide has fewer findings, and names any slide it could not lay out
+    layout_left: dict[int, list[str]] = {}
+    layout_report = None
+    if os.environ.get("MH_RELAYOUT", "1") != "0" and (rules.get("relayout") or {}).get("enabled", True):
+        try:
+            from engines.forge import relayout as RL
+            _stage("moving labels and lines that overlap")
+            draw_l = RL.with_drops(draw, slides, str(pptx), is_fixed)   # a promised list item not drawn counts too
+            layout_report = RL.repair(slides, draw_l, skip=is_fixed, max_rounds=int((rules.get("relayout") or {}).get(
+                "max_rounds", RL.MAX_ROUNDS)), first=draw_l())
+            r, res = draw()
+            fails = collect(r, res)
+            rounds.append({"round": "layout", "rules": res["rules"], "layout_findings": layout_report["after"],
+                           "content_failures": sum(len(v) for v in fails.values())})
+            for n_, msg_ in layout_report["unresolved"].items():
+                layout_left.setdefault(n_, []).append(msg_)
+        except Exception as _swx:  # noqa: BLE001 - a re-layout that cannot run changes nothing
+            swallowed(_swx, "forge.build.layout_repair")
 
     # the review panel: the senior partner and the MD read the rendered pages; every issue goes to the step that can
     # fix it (content and data -> the writer, layout -> a re-layout or an archetype instruction, storyline -> a re-plan
@@ -2964,7 +3809,7 @@ slide JSON.
                                  (critics.text_models(cfg) or [MODEL])[0], f"{task_id}-memory")
             if learned:
                 (out / "learned.json").write_text(json.dumps(learned, indent=1))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
     elif _review_on(client, rules):
         # the single generic partner review (review.personas.enabled false): content complaints go back to the
@@ -2991,16 +3836,106 @@ slide JSON.
                 calls += 1
         for n, msgs in RV.as_failures(rv, severities=("high",)).items():   # what is still high goes to the notes
             fails.setdefault(n, []).extend(m for m in msgs if m not in fails.get(n, []))
+        for n, msgs in RV.as_failures(rv, severities=("high", "medium"), scopes=("layout",)).items():
+            layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))   # kept, not dropped
         (out / "review.json").write_text(json.dumps(reviews, indent=1, default=str))
+    # Q1, the quality gate: a slide that is mostly blank, carries one or two figures, is only text or has loose text
+    # blocks goes back for rework with a specific instruction (merge it into a neighbour, rebuild it as a richer
+    # exhibit, move it into framed panels), a bounded number of times; what still fails is reported per slide in
+    # result["quality"] and the deck is not marked ready (critics.gate_report)
+    quality = None
+    if gate_on(rules) and not insert:
+        import copy as _cp
+        g_max = max(0, _cap(int(os.environ.get("MH_QUALITY_ROUNDS") or (((rules.get("quality") or {}).get("gate") or {})
+                                                                         .get("max_rounds", 2)))))
+        n_bad = lambda f: sum(1 for v in f.values() if any(m.startswith("[quality]") for m in v))  # noqa: E731
+        g_best = None                                        # (failing slides, slides): a rework can make it worse
+        pre_g = (_cp.deepcopy(slides), {n: list(v) for n, v in fails.items()})
+        for k in range(g_max + 1):
+            qf = {n: [m for m in v if m.startswith("[quality]")] for n, v in fails.items()
+                  if any(m.startswith("[quality]") for m in v) and not is_fixed(n - 1)}
+            if g_best is None or len(qf) < g_best[0]:
+                g_best = (len(qf), _cp.deepcopy(slides))
+            if not qf or k == g_max:
+                break
+            for n in qf:                                     # the slide's other open failures are fixed together
+                qf[n] += [m for m in fails.get(n, []) if m not in qf[n]]
+            repair(qf, f"gate{k}")
+            r, res = draw()
+            fails = collect(r, res)
+            rounds.append({"round": f"gate{k}", "rules": res["rules"],
+                           "content_failures": sum(len(v) for v in fails.values())})
+        if g_best is not None and n_bad(fails) > g_best[0]:
+            slides[:] = _cp.deepcopy(g_best[1])              # the reworks left it worse: keep the best version
+            r, res = draw()
+            fails = collect(r, res)
+        same = len(slides) == len(pre_g[0]) and all(a.get("node") == b.get("node") for a, b in zip(slides, pre_g[0]))
+        worse = [n for n in range(1, len(slides) + 1)
+                 if same and _slide_score(fails.get(n, []))[0] > _slide_score(pre_g[1].get(n, []))[0]]
+        if worse:                                            # a rework for the look never costs a page its facts:
+            for n in worse:                                  # the live bank deck went from 18 failures to 30
+                slides[n - 1] = _cp.deepcopy(pre_g[0][n - 1])
+            r, res = draw()
+            fails = collect(r, res)
+            rounds.append({"round": f"gate-kept={','.join(map(str, worse))}", "rules": res["rules"],
+                           "content_failures": sum(len(v) for v in fails.values())})
+        try:
+            from engines.forge import critics as _CQ, whitespace as _WS
+            quality = _CQ.gate_report(_WS.quality(str(pptx), [s_.get("archetype") for s_ in slides], rules), slides)
+            quality["rework_rounds"] = {str(n): t for n, t in sorted(gate_tries.items())}
+        except Exception as e:  # noqa: BLE001 - the gate could not read the file: never mark it ready
+            quality = {"ready": False, "slides": [], "summary": f"The quality check could not run ({type(e).__name__}).",
+                       "rework_rounds": {}}
+    from engines.forge import trace as TR                    # every figure traces to a source, or the deck is not done
+
+    def trace_research(qs_):
+        got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
+                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace")
+        research_log.append(dict(got, step="figure tracing"))
+        return got["facts"]
+    r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules, draw=draw,
+                                        revise=user_revise, research_fn=trace_research, rs_ok=rs_ok)
+    if trace_rep and not trace_rep.get("done", True):
+        fails = {n: list(v) for n, v in fails.items()}
+        for x in trace_rep["missing"]:
+            fails.setdefault(x["slide"], []).append(f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    if _review_on(client, rules):                           # the layout-only look at the final pages (contact sheets)
+        try:
+            from engines.forge import review as RV
+            _stage("looking at how the slides are laid out")
+            lr = RV.layout_review(str(pptx), client=client, out_dir=str(out / ".layout"), task_id=f"{task_id}-layout")
+            calls += max(1, len(lr.get("slides") or {}) // 4)
+            (out / "layout_look.json").write_text(json.dumps(lr, indent=1, default=str))
+            for n, msgs in RV.layout_notes(lr).items():
+                layout_left.setdefault(n, []).extend(m for m in msgs if m not in layout_left.get(n, []))
+        except Exception as _swx:  # noqa: BLE001 - the look is a hint; its failure never stops a deck
+            swallowed(_swx, "forge.build.layout_look")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
-    left = fails
+    left = {n: list(v) for n, v in fails.items()}
+    for tag_, check_ in (("[restated]", restated_figures), ("[exhibit]", lone_exhibits)):   # the slides as shipped:
+        for n, msgs in check_(slides).items():              # a late step (tracing, a kept version) can change them
+            if not is_fixed(n - 1):                         # after the last full check
+                left.setdefault(n, []).extend(f"{tag_} {m}" for m in msgs if f"{tag_} {m}" not in left.get(n, []))
+    for n, msgs in layout_left.items():                     # what the re-layout and the look could not clear
+        left.setdefault(n, []).extend(m for m in msgs if m not in left.get(n, []))
+    if quality is not None:                                 # a deck with a figure that is wrong is not ready either
+        quality = critics.gate_add_content(quality, left)
     open_review = critics.review_notes(panel_final, len(slides)) if panel_final else {}
     if left or open_review:
         from engines.forge.notes import QA_KEY
         for n, msgs in list(left.items()) + list(open_review.items()):
             if 0 < n <= len(slides):
                 slides[n - 1][QA_KEY] = list(dict.fromkeys(list(slides[n - 1].get(QA_KEY) or []) + list(msgs)))
+    try:       # the visual plan stays with each slide (its alternatives are the "other ways to show this"), and the graph learns
+        for s_ in slides:
+            v_ = viz_by_node.get(str(s_.get("node")))
+            if v_ and s_.get("archetype") != "agenda":
+                s_["_viz"] = dict(v_, pattern_drawn=VG.pattern_of(s_))
+                s_["alternatives"] = VG.alternatives_for_ui(v_)    # "other ways to show this" in the deck screen
+        VG.learn_from_build(task_id, slides, res, reviews, rounds, left, (r or {}).get("drawn_kinds"))
+    except Exception as _vx:  # noqa: BLE001 - learning never fails a build
+        swallowed(_vx, "forge.build.viz_record")
     (out / "slides.json").write_text(json.dumps(slides, indent=1))
     (out / "facts.json").write_text(json.dumps(facts + [f for v in verify_calcs(slides, facts, rules)[0].values()
                                                          for f in v], indent=1))
@@ -3015,6 +3950,8 @@ slide JSON.
     if verdict is not None:                                  # the verdict travels with the QA record too
         qa["review"] = verdict
     qa["panel"] = panel                                      # the reviewers' history, scores and open issues
+    if quality is not None:
+        qa["quality"] = quality                              # per-slide gate result (critics.gate_report)
     dz = None
     if designer:                                             # which path drew each slide, and why
         dz = designer.report()
@@ -3024,7 +3961,8 @@ slide JSON.
     from .validate_pptx import unchecked_list as _unchecked_list
     return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
-            "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel,
+            "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
+            "quality": quality,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

@@ -51,9 +51,9 @@ function memHealthHTML(d) {
 function memRowHTML(f) {
   const ed = MEM.editing === f.id;
   const hl = MEM.hl.has(f.id) ? " hl" : "";
-  return `<div class="mem-row${hl}${f.kind !== "stated" ? " " + f.kind : ""}${f.status === "archived" ? " arch" : ""}" role="listitem" tabindex="${MEM.sel === f.id ? 0 : -1}" data-id="${esc(f.id)}" draggable="true" style="height:${rowH()}px">
+  return `<div class="mem-row${hl}${f.kind !== "stated" ? " " + esc(f.kind) : ""}${f.status === "archived" ? " arch" : ""}" role="listitem" tabindex="${MEM.sel === f.id ? 0 : -1}" data-id="${esc(f.id)}" draggable="true" style="height:${rowH()}px">
     <div class="mem-main">${ed ? `<input class="mem-edit" value="${esc(f.text)}" aria-label="Edit this memory" maxlength="400">` : `<span class="mem-text" data-edit="${esc(f.id)}" title="Click to edit">${f.pinned ? `<i class="mem-pin" title="Pinned: always given to agents">${ICON.pin}</i>` : ""}${esc(f.text)}</span>`}
-      <span class="mem-meta"><button class="chip mem-scope" data-scope="${esc(f.id)}" title="Where this applies">${esc(f.scope_label)}</button><span class="mem-kind k-${f.kind}">${MEM_KIND[f.kind]}</span><span class="mem-src">${esc(f.source.text)}${f.source.chat_id ? ` <button class="linkbtn" data-chat="${esc(f.source.chat_id)}">Open</button>` : ""}${f.valid_until ? ` · ${f.expired ? "Expired" : "Until"} ${memDate(f.valid_until)}` : ""}</span><span class="mem-use">${esc(f.given_line)}</span></span></div>
+      <span class="mem-meta"><button class="chip mem-scope" data-scope="${esc(f.id)}" title="Where this applies">${esc(f.scope_label)}</button><span class="mem-kind k-${esc(f.kind)}">${esc(MEM_KIND[f.kind])}</span><span class="mem-src">${esc(f.source.text)}${f.source.chat_id ? ` <button class="linkbtn" data-chat="${esc(f.source.chat_id)}">Open</button>` : ""}${f.valid_until ? ` · ${f.expired ? "Expired" : "Until"} ${memDate(f.valid_until)}` : ""}</span><span class="mem-use">${esc(f.given_line)}</span></span></div>
     ${NARROW() ? `<div class="mem-acts"><button class="iconbtn" data-pin="${esc(f.id)}" aria-label="${f.pinned ? "Unpin" : "Pin"}">${ICON.pin}</button><button class="iconbtn" data-rowmenu="${esc(f.id)}" aria-label="More for this memory" aria-haspopup="menu">${ICON.more}</button></div>` : `<div class="mem-acts"><button class="iconbtn" data-pin="${esc(f.id)}" data-tip="${f.pinned ? "Unpin" : "Pin"}" aria-label="${f.pinned ? "Unpin" : "Pin"}">${ICON.pin}</button><button class="iconbtn" data-edit="${esc(f.id)}" data-tip="Edit" aria-label="Edit">${ICON.pencil}</button><button class="iconbtn" data-expiry="${esc(f.id)}" data-tip="Set an expiry" aria-label="Set an expiry">${ICON.clock}</button><button class="iconbtn" data-arch="${esc(f.id)}" data-tip="${f.status === "archived" ? "Restore" : "Archive"}" aria-label="${f.status === "archived" ? "Restore" : "Archive"}">${f.status === "archived" ? ICON.undo : ICON.archive}</button><button class="iconbtn" data-del="${esc(f.id)}" data-tip="Delete" aria-label="Delete">${ICON.trash}</button></div>`}</div>`;
 }
 const NARROW = () => matchMedia("(max-width:640px)").matches;
@@ -130,7 +130,7 @@ async function pageMemory(redraw) {
   shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header>
     <div class="gbar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
       <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div>
-      <button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="btn primary" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
+      <button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
   const q = $("#memQ"); if (focusQ) { q.focus(); q.setSelectionRange(caret, caret); }
   if ($("#conv")) $("#conv").scrollTop = scrollY;
   bindMemory(d);
@@ -173,6 +173,11 @@ function bindMemory(d) {
   $("#memAdd")?.addEventListener("click", memAddFlow);
   $("#memOn")?.addEventListener("click", async () => { await post("/api/memory", {action: "settings", memory_on: true}); memLoad(true); });
   $("#memExp")?.addEventListener("click", e => ctxMenu(e, [{label: "Export all", fn: () => memExport("md")}, {label: "How I work (1 page)", fn: () => memExport("onepager")}]));
+  $("#memImp")?.addEventListener("click", async () => {
+    const go = await ask({title: "Import memory", ok: "Choose file", text: "Choose a .md, .txt or .json file. Where to get one: another meshpool (Export all, then copy the file over, for example through a cloud drive); ChatGPT (Settings, Personalization, Manage memories: copy the list into a .txt file); Claude (Settings, Capabilities, View memory: copy it into a file). No model reads it. A meshpool export goes straight into your memory; any other file waits in the tray for you to confirm."});
+    if (go) $("#memImpFile").click();
+  });
+  $("#memImpFile")?.addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; memImport(f); });
   $("#memConsolidate")?.addEventListener("click", async () => { const r = await memAct({action: "consolidate"}); toast(`Tidied up: ${r?.archived || 0} archived. They stay in History, where you can restore them.`); });
   $$("[data-cat]").forEach(b => b.onclick = () => { MEM.cat = b.dataset.cat; memLoad(true); });
   $("#memScope")?.addEventListener("change", e => { MEM.scope = e.target.value; memLoad(true); });
@@ -225,6 +230,18 @@ function bindMemory(d) {
 async function memAddFlow() {
   const v = await ask({title: "Add a memory", text: "For example: Prefers sentence case.", value: "", ok: "Add"});
   if (v) memAct({action: "add", text: v});
+}
+async function memImport(file) {
+  if (!file) return;
+  if (file.size > 512 * 1024) { toast("That file is over 512 KB, too big for a memory file."); return; }
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const r = await post("/api/memory/import", {name: file.name, data: btoa(bin)});
+    await memLoad(true);
+    const why = (r.refused_items || []).slice(0, 3).map(x => `"${x.text}": ${x.reason}`).join("; ");
+    toast(r.message + (why ? " Refused: " + why : ""), 9000);
+  } catch (e) { toast(e.message); }
 }
 async function memExport(kind) {
   let r;

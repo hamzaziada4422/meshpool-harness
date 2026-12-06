@@ -9,6 +9,7 @@
     POST /api/memory  {action, ...}                      add, edit, pin, scope, expiry, archive, unarchive, delete,
                                                          undelete, confirm, reject, restore_version, resolve,
                                                          keep_both, consolidate, undo_noted, import_review
+    POST /api/memory/import {text | data (base64), name} a memory file (Meshpool export, .md/.txt list, .json); no model
     POST /api/memory/exclude {chat, ids}                 facts left out of one chat
 The server routes these paths here after its token check; handle() returns (status, payload[, content type]).
 """
@@ -270,6 +271,18 @@ def handle(method: str, u, body: bytes = b"") -> tuple:
             return 200, xray(q)
         return 404, {"error": "not found"}
     b = json.loads(body.decode("utf-8")) if body else {}
+    if path == "/api/memory/import":
+        import base64
+        from meshpool_harness import importer as IM
+        f = b.get("file") if isinstance(b.get("file"), dict) else b
+        try:
+            if isinstance(f.get("text"), str):
+                raw = f["text"].encode("utf-8")
+            else:
+                raw = base64.b64decode(f.get("data") or "")
+            return 200, IM.import_memory_file(raw, str(f.get("name") or ""))
+        except ValueError as e:                # includes a bad base64 string and an oversized or empty file
+            return 400, {"error": str(e)}
     if path == "/api/memory":
         try:
             return 200, act(b)

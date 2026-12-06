@@ -148,7 +148,9 @@ def test_undo_of_an_office_edit_puts_the_prices_back_and_says_so(page, app):
                            timeout=60000)
     line = page.evaluate("[...document.querySelectorAll('#col .note')].map(n => n.innerText)"
                          ".filter(t => /^Undone\\./.test(t)).pop()")
-    assert line.startswith(f"Undone. Restored 1 file ({BOOK})."), line
+    full = page.evaluate("[...document.querySelectorAll('#col .note')].map(n => n.textContent)"
+                         ".filter(t => /^Undone\\./.test(t)).pop()")        # with the folded details: why it kept it
+    assert line.startswith(f"Undone. Restored 1 file ({BOOK})."), full
     assert "had changed" not in line and "Not restored" not in line and "Kept" not in line, line
     assert (proj / BOOK).read_bytes() == before
     assert _prices(proj / BOOK) == PRICES

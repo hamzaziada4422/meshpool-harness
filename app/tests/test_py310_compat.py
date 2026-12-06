@@ -34,6 +34,15 @@ def _find_python(minor: int):
                 return out[-1]
         except (OSError, subprocess.SubprocessError):
             pass
+    if os.name == "nt" and shutil.which("py"):       # the Windows launcher: py -3.10
+        try:
+            r = subprocess.run(["py", f"-3.{minor}", "-c", "import sys; print(sys.executable)"], capture_output=True,
+                               text=True, timeout=60)
+            out = r.stdout.strip().splitlines()
+            if r.returncode == 0 and out and Path(out[-1]).exists():
+                return out[-1]
+        except (OSError, subprocess.SubprocessError):
+            pass
     return shutil.which(f"python3.{minor}")
 
 
@@ -46,13 +55,28 @@ _COMPILE = ("import sys\nbad = 0\n"
 
 def _compile_with(py: str):
     files = [str(p) for p in _pyfiles(DIRS)]
-    r = subprocess.run([py, "-c", _COMPILE, *files], capture_output=True, text=True, timeout=300)
-    return r.returncode, r.stdout + r.stderr
+    batches, cur, size = [], [], 0
+    for f in files:                       # a command line holds about 32,000 characters on Windows: send the files in groups
+        if cur and size + len(f) + 3 > 20000:
+            batches.append(cur)
+            cur, size = [], 0
+        cur.append(f)
+        size += len(f) + 3
+    if cur or not batches:
+        batches.append(cur)
+    code, out = 0, ""
+    for b in batches:
+        r = subprocess.run([py, "-c", _COMPILE, *b], capture_output=True, text=True, timeout=300)
+        code = code or r.returncode
+        out += r.stdout + r.stderr
+    return code, out
 
 
 def test_every_file_compiles_on_python_310():
     py = _find_python(10)
     if not py:
+        if os.name == "nt":                          # the same files are compiled by the Linux run; Windows runners ship 3.12 only
+            pytest.skip("no Python 3.10 on this Windows computer; the same files are checked on Linux")
         if os.environ.get("CI"):
             pytest.fail("no Python 3.10 found (set MH_PY310, or install uv or python3.10): this check must run in CI")
         pytest.skip("no Python 3.10 interpreter found")

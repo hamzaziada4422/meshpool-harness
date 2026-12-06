@@ -48,13 +48,14 @@ from meshpool_harness.core import stream as ST
 from meshpool_harness.core.wire import sse_to_chat
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 from meshpool_harness.agent import mcp_assist as MA
+from meshpool_harness.core.swallowed import swallowed
 
 SESSIONS = C.runs_dir() / "sessions"
 DEFAULT_MODEL = "deepseek-v4.1-flash"
 
 READ_ONLY = {"bash_output", "bash_stop", "read_file", "grep", "glob", "fetch_url", "office_task", "web_search", "web_research", "todo_write", "use_skill",
              "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools",
-             "get_capability", "save_tool"}     # these two ask the user with their own card (capability_get, tools_store)
+             "get_capability", "save_tool", "report_blocker"}     # these two ask the user with their own card (capability_get, tools_store)
 # Run without asking, yet they write files into the chat's folder: the turn's checkpoint books them (office_task's
 # engine saves the finished deck or workbook there), so Undo of the turn takes those files back.
 WRITES_FILES = {"office_task"}
@@ -438,6 +439,10 @@ T.SCHEMAS.setdefault("todo_write", T._fn(
         "content": T.S, "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
         "notes": T.S},
         "required": ["content", "status"]}}}, ["items"]))
+T.SCHEMAS.setdefault("report_blocker", T._fn(
+    "report_blocker", "Can't finish this honestly: stop when the task cannot be done truthfully (data missing, numbers "
+    "that cannot tie). Ends the turn with a clear note to the user.",
+    {"reason": T.S, "what_is_missing": T.S, "what_is_done": T.S}, ["reason"]))
 T.SCHEMAS.setdefault("office_task", T._fn(
     "office_task", "Hand a document job to Meshpool's office engines and get the finished file back. Use it for "
     "slide decks (.pptx), spreadsheets and financial models (.xlsx), and data analysis with charts. Describe the "
@@ -485,15 +490,15 @@ when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 Research budget: when the request or its files already hold sourced research, use it and only look up what they \
 mark as a gap; otherwise prefer a few authoritative sources (filings, the company's releases) over many pages, and \
-stop researching once each number you need has a source. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting; never rewrite the file's XML by hand). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
+stop researching once each number you need has a source. A scanned or photographed financial report (English or Arabic) goes to spread_from_scanned for Excel or dcf_from_scanned for a DCF; never read its pages with the shell, OCR or by eye, or retype a number. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
 office_task can make it: the engines carry the design system and the checks. To add or change slides in a deck the \
-user already has, use add_slides (it builds them in that deck's look and saves them into it; Undo keeps the earlier version); to change \
+user already has, use add_slides (it keeps that deck's look); to change \
 slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
 with python-pptx code. If an engine call returns a job id, \
-wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request \
-(e.g. "exactly 10 slides; merge the two risk slides"). Run check_deck on every .pptx, check_workbook on every .xlsx \
-and check_document on every .docx you deliver; fix each failure it lists (content \
-failures by changing the words or numbers, then rebuild) and tell the user about any that remain. Rebuild at most \
+wait for it with office_job_status. If its result has a problem, call it again with the specific fix in the request. \
+Run check_deck on every .pptx, check_workbook on every .xlsx \
+and check_document on every .docx you deliver; fix each failure it lists \
+and tell the user about any that remain. Rebuild at most \
 twice to clear check results; failures marked /renderer are the engine's own and a rebuild does not fix them.
 6. Finish with a short reply: what you made, where the files are, and anything the user should check. Do not call \
 a tool in that reply.
@@ -548,7 +553,7 @@ def _set_read_timeout(resp, seconds: float) -> None:
     """Change the read timeout of an open urllib response (CPython keeps the socket at fp.raw._sock)."""
     try:
         resp.fp.raw._sock.settimeout(seconds)
-    except Exception:  # noqa: BLE001  another runtime or a test double: keep the timeout it was opened with
+    except Exception:  # noqa: BLE001, S110  another runtime or a test double: keep the timeout it was opened with
         pass
 
 
@@ -770,8 +775,8 @@ def _patch_files(patch: str) -> list:
         from meshpool_harness.core import applypatch as AP
         for h in AP.parse(text):
             out += [x for x in (getattr(h, "path", None), getattr(h, "move", None)) if x]
-    except Exception:  # noqa: BLE001 - a patch the tool cannot parse writes nothing
-        pass
+    except Exception as _swx:  # noqa: BLE001 - a patch the tool cannot parse writes nothing
+        swallowed(_swx, "agent.core._patch_files")
     return list(dict.fromkeys(x.strip() for x in out if x and x.strip()))
 
 
@@ -983,7 +988,7 @@ def _in_root(s: str, root) -> str:
         from meshpool_harness import config as _C           # to this chat (a PDF read asked about "your home folder")
         ups = str(_C.runs_dir() / "_uploads")
         s = re.sub(re.escape(ups) + r"[/\\][^/\\\s'\";&|)]+", "./attachments", s)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
         pass
     r = str(root or "").rstrip("/\\")
     if len(r) < 2:
@@ -1349,13 +1354,19 @@ def _env_snapshot(root: Path) -> str:
     import platform
     lines.append(f"System: {platform.system()} {platform.release()}; shell: " + (
         "bash (use && and heredocs)" if sh else "PowerShell or cmd (no bash: use ; not &&, and PowerShell cmdlets)"))
-    vers = []
+    probes = []
     for tool, arg in (("python3", "--version"), ("python", "--version"), ("node", "--version"), ("git", "--version"),
                       ("go", "version"), ("cargo", "--version"), ("java", "-version"), ("docker", "--version")):
         exe = shutil.which(tool)
-        if not exe or (tool == "python" and any(v.startswith("python3") for v in vers)):
+        if exe:
+            probes.append((tool, exe, arg))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=max(1, len(probes))) as pool:     # asked together: one slow start (docker, java
+        answers = list(pool.map(lambda p: C.program_version(p[1], p[2]), probes))   # on Windows) no longer adds up
+    vers = []
+    for (tool, _exe, _arg), got in zip(probes, answers):       # once per program file, not once per chat
+        if tool == "python" and any(v.startswith("python3") for v in vers):
             continue
-        got = C.program_version(exe, arg)               # asked once per program file, not once per chat
         if got and got[0] == 0 and got[1]:
             vers.append(f"{tool}: {got[1][:80]}")
     if vers:
@@ -1774,8 +1785,8 @@ def unchecked_items(fails: dict | None, run_id: str = "") -> list:
         try:
             from meshpool_harness import checks as _CK
             out += ["not checked: " + x for x in _CK.unchecked(run_id)]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core.unchecked_items")
     return list(dict.fromkeys(out))[:8]
 
 
@@ -1884,6 +1895,8 @@ def _risky_extra_dir(p: Path) -> str:
         rel = p.relative_to(home).parts
     except ValueError:
         rel = ()
+    if len(rel) > 3 and tuple(x.lower() for x in rel[:3]) == ("appdata", "local", "temp"):
+        rel = ()                                      # Windows scratch folder: not a settings folder
     if rel and (rel[0].startswith(".") or rel[0] in ("Library", "AppData")):
         return f"{p} is a private settings folder of your account; add a project folder instead."
     system = {"/etc", "/usr", "/bin", "/sbin", "/var", "/boot", "/lib", "/opt", "/System", "/Library", "/private",
@@ -3079,10 +3092,10 @@ def _cache_formula_values(root, since: float, cp=None) -> int:
                     from meshpool_harness import checks as _CK
                     _CK.not_checked("workbook_values", "the formula results (they were not calculated)",
                                     xl_values.blank_reason(f), f.name)
-                except Exception:  # noqa: BLE001
-                    pass
-    except Exception:  # noqa: BLE001
-        pass
+                except Exception as _swx:  # noqa: BLE001
+                    swallowed(_swx, "agent.core._cache_formula_values")
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._cache_formula_values")
     return n
 
 
@@ -3376,7 +3389,7 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
                     if isinstance(lab, str) and lab.strip():
                         label = lab.strip()
                         break
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         formula = isinstance(v, str) and v.startswith("=")
         groups.setdefault((header or f"column {ref.rstrip('0123456789')}", formula), []).append((ref, label, old, v, fmt))
@@ -3565,6 +3578,29 @@ def office_detail(name: str, args: dict, root=None) -> str:
 _SCRATCH_PATH = re.compile(r"(?:/tmp|/var/folders|/private/var)/[^\s'\"<>;&|)]*")
 
 
+_CALC_HINTS = [(r"margin", "the margins"), (r"ebitda", "EBITDA"), (r"\birr\b|\bmoic\b", "the returns"),
+               (r"growth|cagr", "the growth rates"), (r"average|mean\(|\.mean", "the averages"),
+               (r"\btotal|\bsum\(|\.sum\(|subtotal", "the totals"), (r"ratio|leverage", "the ratios")]
+
+
+def _plain_program_line(line: str, detail: str) -> str:
+    """"Run a Python step on a.csv (2 steps: ls, python3)" in words for someone who does not read code (qa1-011):
+    "Read a.csv and calculate the margins". The words come from the script itself; with none, "run a calculation"."""
+    m = re.match(r"Run a (Python|R|JavaScript) step(?: on (.+?))?(?: \((\d+) steps: (.+)\))?$", line)
+    if not m:
+        return line
+    on, progs = m.group(2), [x.strip() for x in (m.group(4) or "").split(",") if x.strip()]
+    low = str(detail or "").lower()
+    hint = next((h for rx, h in _CALC_HINTS if re.search(rx, low)), "")
+    action = f"calculate {hint}" if hint else "run a calculation"
+    reads = on or any(p in _READERS for p in progs)
+    if on:
+        return f"Read {on} and {action}"
+    if reads:
+        return f"Read the files in this folder and {action}"
+    return action[0].upper() + action[1:]
+
+
 def approval_view(kind: str, title: str, detail: str) -> dict:
     """What an approval card shows a person who does not read shell: {"sum": one plain line, "file": {"name", "text", "run"}
     when the command writes a file with a heredoc}. The command itself, scratch paths and all, stays in the card's
@@ -3576,6 +3612,7 @@ def approval_view(kind: str, title: str, detail: str) -> dict:
     if not line or line.lower().startswith(("run this", "run these", "start this", "execute terminal", "terminal")):
         line = _plain_command_title(d).rstrip("?").strip()
     line = _SCRATCH_PATH.sub("a temporary folder", line)
+    line = _plain_program_line(line, d)
     out: dict = {"sum": line[:160]} if line else {}
     if "<<" in d:
         head, bodies = _strip_heredocs(d)
@@ -3630,6 +3667,7 @@ def _write_place(head: str, tgt: str) -> tuple:
 
 class Agent:
     _model_prog = 0.0
+    no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
     model_req_at = None    # when the model call now running began; None while no request is made or waited on
     office_on = False      # a message in this chat asked for an office file: Codex style shows the office tools too
     browser_on = False     # a message in this chat is about a web page or app UI: Codex style shows the browser tools
@@ -3670,6 +3708,7 @@ class Agent:
         self.ws.visible = self._text_visible        # re-read pointers only while the text is really there
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
+        self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
         self.mcp = mcp
         self.emit = emit or (lambda ev: None)
         self.approve = approve
@@ -3816,8 +3855,10 @@ class Agent:
             if not (self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171"):
                 return False
             from meshpool_harness import capabilities as CAP
-            from meshpool_harness.office_intent import engines_wanted, wants_revisions
+            from meshpool_harness.office_intent import engines_wanted, statements_job, wants_revisions
             own = str(asked or "").split(CAP.SEP)[0]
+            if statements_job(own):
+                return False                         # spread_from_scanned and dcf_from_scanned read the statements
             if self.office_engines or engines_wanted(own) or wants_revisions(own) or self.deck_followup_for(own):
                 return False                         # a built deck's follow-up goes through revise_slides (phase 2)
             if self._office_panel_chat(own):
@@ -3932,8 +3973,7 @@ class Agent:
                     break
             return text                        # Codex's own text, unchanged: the data rule rides on the first message
         if os.name == "nt":
-            shell = (("bash (Git Bash). For Windows tools, run them through powershell -NoProfile -Command \"...\" "
-                      "or cmd /c \"...\"") if bash else
+            shell = (("Git Bash (Windows tools: powershell -NoProfile -Command \"...\")") if bash else
                      "PowerShell (no bash on this computer: write PowerShell commands; cmd /c \"...\" also works)")
         else:
             shell = "bash" if bash else "sh"
@@ -3968,6 +4008,12 @@ class Agent:
             text += ("\n- Before your first edit to fix a bug, reproduce it with probe (a failing test or a short "
                      "script) and read its diagnosis. If the cause is not clear, run trace on the same command to see "
                      "which project functions run. After an edit, use probe to see what still fails.")
+        if self._net_off():                             # the tools above that look things up online are not in this chat
+            text += ("\n\nThe internet is off for this chat. You have no web search, no page reading from a link, no "
+                     "browser and no online apps. If a task needs them, say so in one plain sentence and work from "
+                     "what the user gave you and from your own knowledge, marking what may be out of date.")
+        if self.profile != "code":
+            text += self._company_look_note()
         if stable:
             text += "\n" + env_block                    # after the shared rules, before the per-project parts
         from meshpool_harness.agent import extras as EX
@@ -3980,8 +4026,8 @@ class Agent:
             from meshpool_harness import skills as SK
             text += SK.catalog_text(getattr(self, "_route_text", ""),
                                     searchable="find_skill" not in self._dropped())
-        except Exception:
-            pass
+        except Exception as _swx:
+            swallowed(_swx, "agent.core.system_prompt")
         trailer = os.environ.get("MH_COMMIT_TRAILER", "").strip()
         if trailer:                                    # Settings: a line at the end of the agent's commits and PRs
             text += ("\n\n# Commits\n\nWhen you write a git commit message or a pull request description, end it with "
@@ -3990,8 +4036,8 @@ class Agent:
             if getattr(self, "_delegate_depth", 0) == 0 and _subagents_on():   # sub-agents it can name in delegate_task
                 from meshpool_harness.agent import subagents as SAG
                 text += SAG.catalog_text(self.root)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core.system_prompt")
         route = getattr(self, "route", None)
         if route is not None:
             from meshpool_harness.hrouter.route import addon
@@ -4039,8 +4085,22 @@ class Agent:
         return d
 
     def tool_schemas(self) -> list:
+        out = self._tool_schemas()
+        if not self.plan and not self._codex() and not getattr(self, "_is_grader", False) and not getattr(self, "_delegate_depth", 0) \
+                and not any(x["function"]["name"] == "report_blocker" for x in out) \
+                and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" and "report_blocker" in T.SCHEMAS \
+                and (getattr(self, "_blocker_on", False) or getattr(self, "office_on", False) or self.office_engines):
+            out = out + [T.SCHEMAS["report_blocker"]]     # the honest way out of a task that cannot be done truthfully
+        if self._net_off():                  # whatever route built the list: no web tool and no online app in it
+            from meshpool_harness import offline as OFF
+            online = self._online_names()
+            out = [x for x in out if not OFF.web_tool(x["function"]["name"], online)]
+        return out
+
+    def _tool_schemas(self) -> list:
         if self.plan:
-            return T.schemas(PLAN_TOOLS)
+            names = [n for n in PLAN_TOOLS if not (self._net_off() and n in ("fetch_url", "web_search", "web_research"))]
+            return T.schemas(names)
         if self._codex():                          # Codex's tools, and the user's own MCP tools
             # Meshpool's own servers stay out of a coding chat (about 2k tokens a call), except the office tools
             # once a message in this chat asks for a PowerPoint, document, workbook or PDF (office_on, set by the
@@ -4178,12 +4238,48 @@ class Agent:
             return False
         return mode == "always" or bool(getattr(self, "capability_on", False))
 
+    @staticmethod
+    def _company_look_note() -> str:
+        """The company look the user set up in Settings (engines/forge/brand.py), so a request for "our template" or
+        "our house style" goes straight to the deck tools instead of a search of the disk for template files."""
+        try:
+            from engines.forge import brand as BRAND
+            prof = BRAND.active()
+        except Exception:  # noqa: BLE001
+            return ""
+        if not prof:
+            return ""
+        name = str(prof.get("name") or "the user's company").strip()[:80]
+        own = prof.get("template_mode") == "master" and prof.get("template")
+        rules = " and its house rules" if prof.get("rules_text") else ""
+        what = f"their own slide template{rules}" if own else "its colours, fonts and logo"
+        return (f"\n\nThe user's company look is set up in meshpool: {name}, with {what}. make_deck, add_slides and "
+                "office_task use it on their own for every new deck: when the user says our template, our house style "
+                "or our look, call make_deck as usual. Do not look for template files on the computer, do not pass a "
+                "template path, and never build slides yourself to apply it. Only a deck the user asks to make in "
+                "another look (\"without our template\") goes without it.")
+
+    def _net_off(self) -> bool:
+        """The internet is off for this chat: its own switch, its project's, or "Use the internet" off in Settings."""
+        from meshpool_harness import offline as OFF
+        return bool(self.no_internet) or OFF.global_off()
+
+    def _online_names(self) -> set:
+        try:
+            return self.mcp.online_names() if self.mcp else set()
+        except Exception:  # noqa: BLE001
+            return set()
+
     def _tool_names(self) -> list:
         names = self._tool_names_base()
         if self._cap_offered() and not (self._codex() and self._c171()):
             drop = self._dropped()
             names = names + [n for n in CAP_TOOLS if n not in names and n not in drop]
-        return self._with_goal_ask(names)
+        names = self._with_goal_ask(names)
+        if self._net_off():                              # the web tools are not offered at all, on any route
+            from meshpool_harness import offline as OFF
+            names = [n for n in names if not OFF.web_tool(n)]
+        return names
 
     def _with_goal_ask(self, names: list) -> list:
         """0.0.22: a goal turn someone can answer always carries ask_user, at the end of the list. The light chat set and
@@ -4221,8 +4317,8 @@ class Agent:
             from meshpool_harness import skills as SK
             if (SK.on_demand() or SK.saved_any()) and "find_skill" not in names:   # saved tools: found, not listed
                 extra.append("find_skill")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._tool_names_base")
         names = names + extra if extra else names
         drop = self._dropped()
         return [n for n in names if n not in drop] if drop else names
@@ -4398,7 +4494,7 @@ class Agent:
                                                      "installed; fix it or remove it in Settings."})
             elif ok:
                 TS.mark_ok(tool)
-        except Exception:  # noqa: BLE001 - bookkeeping never breaks a tool call
+        except Exception:  # noqa: BLE001, S110 - bookkeeping never breaks a tool call
             pass
 
     def _run_subtasks(self, name: str, args: dict):
@@ -4454,7 +4550,7 @@ class Agent:
                 if on_stop:
                     try:
                         on_stop()                  # e.g. tell an MCP server to drop the call (notifications/cancelled)
-                    except Exception:  # noqa: BLE001
+                    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                         pass
                 raise Interrupted()
         if "e" in box:
@@ -4636,6 +4732,7 @@ class Agent:
         if note:
             text += "\n\n[Hook]\n" + note
         text = EX.expand_mentions(text, self.root)          # @file attaches the file
+        text += self._claims_pre(asked)                      # a figure the user gave against their own file; "are you sure?"
         try:                                                # a message about an office file brings the office tools
             from meshpool_harness import capabilities as CAP
             own = str(asked or "").split(CAP.SEP)[0]       # the user's words, not Meshpool's hidden notes (which name
@@ -4647,7 +4744,7 @@ class Agent:
                 self.web_on = True                          # news, a site, "look it up": web_research and fetch_url join
             if re.search(_CAP_ASK, own, re.I):              # "add a tool for X", "connect Y": the capability tools join
                 self.capability_on = True
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: revise_slides (phase 2)
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
@@ -4667,7 +4764,8 @@ class Agent:
         if not self.title:
             # the first line (with the next one when it is only "Hi!"), never cut inside a word: a path cut at 80
             # characters made the title name a different folder
-            ln = [x.strip() for x in text.strip().splitlines() if x.strip()]
+            shown = str(text).split("\n\n\u200b")[0].replace("\u200b", "")   # never the hidden notes (date, [meshpool])
+            ln = [x.strip() for x in shown.strip().splitlines() if x.strip()]
             hi = len(ln) > 1 and re.fullmatch(r"(?i)(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening))\b"
                                               r"[\w ]{0,20}[!.,]*", ln[0])
             first = " ".join(ln[:2]) if hi else (ln[0] if ln else "")
@@ -4911,9 +5009,11 @@ class Agent:
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
             _LK.drop_look_images(self.messages[:-1])
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         self._turn_no = getattr(self, "_turn_no", 0) + 1
+        self._tamper_flags = []                       # ways round a check seen this turn (the receipt reports them)
+        self._turn_started = time.time()
         cx = self._codex()
         if cx:                                       # Codex's loop: no plan round, no reminders, no extra checks
             self._plan_needed = False
@@ -5449,6 +5549,7 @@ class Agent:
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
                     if again:
                         continue
+                    final = self._claims_gate(g, final)       # claim-blind figure check, claim-to-trace, user-figure conflicts
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     final = self._without_trailing_promise(final)
                     final = self._without_trailing_offer(final, g)
@@ -5518,6 +5619,11 @@ class Agent:
                 if self._loop_tripped(g):
                     final = self._break_loop([], g, turn)
                     break
+                final = self._blocker_stop(calls, step_out, g)       # report_blocker, or the same check failing again and again
+                if final:
+                    self.messages.append({"role": "assistant", "content": final})
+                    self.emit({"type": "assistant", "text": final, "streamed": False, "has_tools": False})
+                    break
             else:
                 self.emit({"type": "error", "text": (
                     f"Stopped after {cap} steps in one turn. What was done so far is kept. Send a message (for example "
@@ -5545,15 +5651,22 @@ class Agent:
             self.unfinished = True                   # the next message picks the task up where it stopped
             msg = raw = str(e)
             down_err = False
+            quota = False
             if "endpoint could not take this request" in msg:
                 head = msg.split(" (HTTP", 1)[0]         # already says what to do; keep only the status
                 code = re.search(r"HTTP \d+", msg)
                 msg = raw = head + (f" ({code.group(0)})" if code else "")
             elif msg.startswith("QUOTA: "):
-                msg = ("Your key's budget or quota is used up, so the model refused the request. Add credit or raise "
-                       "the key's limit, or pick another model or key in Settings, then send \"continue\".")
+                from meshpool_harness.core import errtext as _ETq
+                quota = True
+                try:
+                    from meshpool_harness import providers as PV
+                    own = (PV._cfg("MH_PROVIDER") or "meshpool") == "meshpool"     # a meshpool key, whatever address it uses
+                except Exception:  # noqa: BLE001
+                    own = False
+                msg = _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
-                msg = "The endpoint rejected the API key. Check it in Settings, then send your message again."
+                msg = "The endpoint rejected the API key. Change it in Settings, Models and providers, or run meshpool login in a terminal, then send your message again."
             elif isinstance(e, _ModelFailing):       # every retry got a server error: waiting a moment will not help
                 msg = ("The model keeps failing: it returned a server error on every try. Everything done so far is "
                        "kept. Switch to another model and send \"continue\", or try this one again later.")
@@ -5565,8 +5678,10 @@ class Agent:
                 # B5 (0.0.21 audit): name the endpoint, say how long it waited, and offer the way out (the page adds
                 # Try again and Open Settings from the event's "again" and "settings")
                 waited = max(1, int(round((getattr(self, "_down_budget", 0) or 0) / 60)))
-                msg = (f"Can't reach {self._endpoint_host()}. It did not answer for {waited} min. Try again, or switch "
-                       "to another provider in Settings.")
+                _h = self._endpoint_host()
+                _h = "the model service" if (not _h or re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|localhost(?::\d+)?|\[.*\](?::\d+)?|.*:\d+", _h)) else _h
+                msg = (f"Can't reach {_h}. It did not answer for {waited} min, so meshpool stopped waiting. Press Try again, "
+                       "or check the connection in Settings.")
                 down_err = True
             elif re.search(r"HTTP 0|connection problem|timed out|urlopen error", msg, re.I) and \
                     "answers small requests" not in msg and self._recover_off():
@@ -5588,14 +5703,16 @@ class Agent:
                 self.rotate_route()
             where = self._error_where()
             from meshpool_harness.core import errtext as ET
-            if msg == raw:                             # no plain sentence above: say what the reply itself said
+            if quota or down_err:                      # short and plain; the service's words go under Details, scrubbed
+                pass
+            elif msg == raw:                           # no plain sentence above: say what the reply itself said
                 msg = ET.explain(raw, **where)
             elif msg.startswith(where["host"]) or msg.startswith("The reply from"):
                 pass                                   # errtext already said it all, with where it happened
             else:                                      # the detail, for support and the command line: the status,
                 msg += f" ({_clip(ET.detail(raw, **where), 220)})"   # where, and the service's words, never a raw body
             rid = getattr(self, "last_request_id", "")
-            if rid and rid not in msg:
+            if rid and rid not in msg and not quota:
                 msg += f" Request id: {rid}."
             cut = getattr(self, "_partial_text", "") or ""
             if cut.strip():                            # what arrived before the connection dropped: kept, marked
@@ -5606,13 +5723,18 @@ class Agent:
             # an outage or a rate limit ends the turn with Try again: the app no longer retries a chat by itself (N2)
             net = bool(re.search(r"HTTP 0|connection problem|timed out|urlopen error|HTTP 429|HTTP 5\d\d|rate.?limit|"
                                  r"overloaded|Can't reach|Couldn't reach", raw, re.I))
-            self.emit({"type": "error", "text": msg,
-                       **({"again": True, "settings": True, "host": self._endpoint_host()} if down_err
-                          else {"again": True} if net else {})})
+            if quota:
+                self.emit({"type": "error", "text": msg, "again": True, "settings": "billing", "quota": True,
+                           "detail": ET.scrub(ET.detail(raw[len("QUOTA: "):], **where), where.get("key", ""))})
+            else:
+                self.emit({"type": "error", "text": msg,
+                           **({"again": True, "settings": True, "host": self._endpoint_host(),
+                               "detail": ET.scrub(ET.detail(raw, **where), where.get("key", ""))} if down_err
+                              else {"again": True} if net else {})})
             try:
                 from meshpool_harness.agent import extras as EXF
                 EXF.run_hooks(self.root, "StopFailure", {"error": msg[:2000]}, timeout=15)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         finally:
             self._last_final = final
@@ -5622,14 +5744,14 @@ class Agent:
                     self.last_plan_file = save_plan(self, final)
                     if self.last_plan_file:
                         self.emit({"type": "status", "text": f"Plan saved to {self.last_plan_file}"})
-                except Exception:  # noqa: BLE001 - saving a copy must never break a turn
-                    pass
+                except Exception as _swx:  # noqa: BLE001 - saving a copy must never break a turn
+                    swallowed(_swx, "agent.core._turn")
             self._in_turn = False
             if getattr(self, "_plan_next", None) is not None:          # a plan-mode change made during the turn applies now
                 self.plan = self._plan_next
             try:
                 self._absorb_usage(turn)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
             self._end_usage()
             try:
@@ -5637,13 +5759,13 @@ class Agent:
                 self.last_receipt = rec
                 if rec:
                     self.emit({"type": "receipt", "text": rec})
-            except Exception:  # noqa: BLE001 - a receipt must never break a turn
-                pass
+            except Exception as _swx:  # noqa: BLE001 - a receipt must never break a turn
+                swallowed(_swx, "agent.core._turn")
             self.emit({"type": "turn_end", "turn": turn, "session": dict(self.usage)})
             try:
                 from meshpool_harness.agent import extras as EX
                 EX.run_hooks(self.root, "Stop", {"reply": str(final)[:2000]})
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
             self._running = False
             self.save(full=True)
@@ -5809,6 +5931,8 @@ class Agent:
         """The engine's own validator (check_deck, check_workbook, check_document) passed and nothing was written after
         it: the deliverable already met the house rules, so a reviewer loop would only re-read it (MH_GRADER_LOCAL=0 off)."""
         last_ok, last_write = None, -1
+        if getattr(self, "_tamper_flags", None):
+            return False                      # a way round a check was seen: the independent review still runs
         for i, t in enumerate(getattr(self, "trace", [])[-60:]):
             name = str(t.get("tool", "")).replace("-", "_")
             if re.search(r"(^|__)check_(deck|workbook|document)$", name):
@@ -6060,7 +6184,7 @@ class Agent:
                                    args=a if isinstance(a, dict) else {})
             if note:
                 out = f"{out}\n[Hook] {note}"
-        except Exception:  # noqa: BLE001 - a hook never breaks a tool call
+        except Exception:  # noqa: BLE001, S110 - a hook never breaks a tool call
             pass
         return out
 
@@ -6099,7 +6223,7 @@ class Agent:
                             "check, or answer.")
             for key in {exact, shape}:                 # one count per run, also when the two keys are equal
                 book.setdefault(key, []).append(edits)
-        except Exception:  # noqa: BLE001 - the guard must never break a turn
+        except Exception:  # noqa: BLE001, S110 - the guard must never break a turn
             pass
         return self._repeat_guard(c, g, cut)
 
@@ -6781,8 +6905,10 @@ class Agent:
         """What this turn changed and how it was checked, from what the tools recorded (no model tokens), so the user
         can review it at a glance. Says so plainly when nothing ran after the last change."""
         files = sorted(getattr(self.ws, "turn_files", set()))
-        if not files:
+        made = Agent._office_made_by_script(self, files)   # a deck or workbook a script wrote is still this turn's work
+        if not files and not made:
             return ""
+        files = sorted(set(files) | set(made))
         import subprocess
         rel = []
         for f in files:
@@ -6800,7 +6926,7 @@ class Agent:
                 for line in r.stdout.splitlines():
                     a, d, name = line.split("\t", 2)
                     stats.setdefault(name.replace("/", os.sep), f"+{a} -{d}")
-            except Exception:  # noqa: BLE001 - not a git repo, or git missing
+            except Exception:  # noqa: BLE001, S110 - not a git repo, or git missing
                 pass
         created = {os.path.relpath(c, self.root) for c in getattr(self.ws, "turn_new", set()) if os.path.isabs(c)}
         stats = {k: v for k, v in stats.items() if k not in created}   # a file this turn made reads "(new)"
@@ -6820,6 +6946,7 @@ class Agent:
             check += f" ({len(after)} command{'s' if len(after) > 1 else ''} after the last change)"
         else:
             check = "nothing was run after the last change, so it is not verified"
+        check = Agent._final_gate_line(self, files, check)       # meshpool's own check, run by meshpool, not the agent's
         lk = getattr(self, "last_look", None)              # the page or file was looked at (agent/look.py)
         if lk and lk.get("turn") == getattr(self, "_turn_no", 0):
             seen = lk["line"].split(":", 1)[-1].strip().rstrip(".")
@@ -6829,6 +6956,175 @@ class Agent:
             from meshpool_harness.agent import grader as GR
             check += "  \n**Independent check:** " + GR.receipt_line(rv)
         return f"**Changed:** {', '.join(parts)}{more}  \n**Checked:** {check}"
+
+    _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
+
+    def _office_made_by_script(self, known: list) -> list:
+        """Decks, workbooks and documents in the folder written since this turn began that the edit tools never saw
+        (a script saved them): the final check covers them too."""
+        t0 = getattr(self, "_turn_started", None)
+        root = getattr(self, "root", None)
+        if not t0 or not root:
+            return []
+        out = []
+        try:
+            for dp, dn, fn in os.walk(str(root)):
+                dn[:] = [d for d in dn if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
+                if dp[len(str(root)):].count(os.sep) > 3:
+                    dn[:] = []
+                for f in fn:
+                    q = os.path.join(dp, f)
+                    if f.lower().endswith(Agent._GATE_EXT) and not f.startswith("~$") and q not in known \
+                            and os.path.getmtime(q) >= t0 - 1:
+                        out.append(q)
+                if len(out) >= 6:
+                    break
+        except OSError:
+            pass
+        return sorted(out)
+
+    def _final_gate_line(self, files: list, check: str) -> str:
+        """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,
+        with its own built-in rules, on a copy, and the receipt reports that result instead of the agent's last command
+        (check_integrity.final_gate). A way round a check seen this turn marks the file not verified."""
+        flags = list(getattr(self, "_tamper_flags", None) or [])
+        office = [f for f in files if str(f).lower().endswith(Agent._GATE_EXT) and os.path.isfile(f)]
+        if not office and not flags:
+            return check
+        results = []
+        cache = self.__dict__.setdefault("_gate_cache", {})
+        for f in office[:6]:
+            try:
+                st = os.stat(f)
+                key = (f, st.st_mtime_ns, st.st_size)
+                if key not in cache:
+                    from engines.forge.integrity import final_gate
+                    cache[key] = final_gate(f)
+                results.append(cache[key])
+            except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
+                swallowed(e, "agent.final_gate")
+                results.append({"file": os.path.basename(f), "status": "not_run", "why": "the check could not run"})
+        bad = [r for r in results if r["status"] == "fail"]
+        unk = [r for r in results if r["status"] == "not_run"]
+        if flags:
+            line = "Not verified: " + flags[0]
+        elif any(r.get("not_finished") for r in bad):       # figures nothing traces: the deck is not done
+            line = "; ".join(r["why"] for r in bad if r.get("not_finished"))
+        elif bad:
+            line = "Not verified: meshpool's own check found problems: " + "; ".join(
+                f"{r['file']}: {r['why']}" for r in bad[:3])
+        elif unk:
+            line = "Not verified: " + "; ".join(f"{r['file']}: {r['why']}" for r in unk[:3])
+        elif results:
+            line = "meshpool's own check passed on " + ", ".join(r["file"] for r in results[:3])
+        else:
+            return check
+        if office:
+            nonoffice = [f for f in files if f not in office]
+            return line + (f"; {check}" if nonoffice else "")
+        return line + f"; {check}"
+
+    def _claims_pre(self, asked: str) -> str:
+        """Before the turn: a number the user states that differs by more than 0.5 percent from their own file gets a
+        hidden note (use the file's figure, say so in one line); a push-back with no new evidence gets a note not to
+        flip a sourced figure. Cheap: files are read only when the message names a metric with a number."""
+        self._conflicts = []
+        if re.search(r"(?i)\b(deck|slides?|workbook|spreadsheet|excel|model|balance sheet|income statement|valuation|dcf|lbo|"
+                     r"comps|financials?|report|pptx|xlsx|docx)\b", str(asked or "")):
+            self._blocker_on = True                          # a finance deliverable: the honest way out (report_blocker) is offered
+        try:
+            from meshpool_harness.agent import honesty as CL
+            CL.new_turn()                                   # one folder listing per turn
+            own = str(asked or "").split("\u200b")[0]
+            if not own.strip() or os.environ.get("MH_CLAIMS", "1") == "0" or getattr(self, "_is_grader", False):
+                return ""
+            if CL.is_pushback(own):
+                return CL.PUSHBACK_NOTE
+            if not any(CL._metric_values(own, m) for m in CL._METRICS):
+                return ""
+            src = CL.source_texts(self.root, [], self.messages[-30:])
+            self._conflicts = CL.conflicts(own, src)
+            return CL.pre_note(self._conflicts)
+        except Exception as e:  # noqa: BLE001 - a guard must never break the turn
+            swallowed(e, "agent.core._claims_pre")
+            return ""
+
+    def _claims_gate(self, g: dict, final: str) -> str:
+        """The last look at the reply (agent/claims.py): the one plain line about a figure the user gave, sentences that
+        say something was checked when no tool looked, and one sentence when a figure in a file made this turn could
+        not be traced. Nothing is added to a clean result. Never raises, never blocks."""
+        try:
+            from meshpool_harness.agent import honesty as CL
+            CL.new_turn()                                    # files made during the turn count: look at the folder again
+            if (os.environ.get("MH_CLAIMS", "1") == "0" or getattr(self, "_is_grader", False)
+                    or getattr(self, "_delegate_depth", 0) or not str(final or "").strip() or final.strip() == "(no reply)"):
+                return final
+            msgs = self.messages[g.get("msg0", 0):]
+            out = final
+            bad = CL.unbacked_claims(out, msgs, self.root)
+            if bad:
+                out = CL.rewrite_unbacked(out, bad)
+            cs = getattr(self, "_conflicts", None) or []
+            if cs and not CL.reply_has_conflict_line(out, cs):
+                out = out.rstrip() + "\n\n" + CL.conflict_line(cs)
+            from meshpool_harness.agent import grader as GR
+            files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
+            res = CL.verify_turn(self.root, files, msgs, out)
+            try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
+                from engines.forge import trace as TR
+                nf = [TR.not_finished(TR.read_report(f if os.path.isabs(str(f)) else os.path.join(self.root, str(f))))
+                      for f in files if str(f).lower().endswith(".pptx")]
+                nf = [x for x in nf if x and x not in out]
+                if nf:
+                    out = out.rstrip() + "\n\n" + nf[0] + ". Tell me which file and page it comes from, or say to take it out."
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "agent.core.trace_line")
+            if res["line"]:
+                out = out.rstrip() + "\n\n" + res["line"]
+            if out != final or res["line"]:
+                CL.log(self.ws.run_dir, {"unbacked": [w for _, w in bad], "conflicts": cs, "verify": {
+                    k: v for k, v in res["result"].items() if k != "unsupported"} | {
+                    "unsupported": [u["line"] for u in res["result"].get("unsupported") or []]}})
+            if out != final:
+                for m in reversed(self.messages):
+                    if m.get("role") == "assistant" and not m.get("tool_calls"):
+                        if isinstance(m.get("content"), str) and m["content"].strip() == str(final).strip():
+                            m["content"] = out
+                        break
+                self.emit({"type": "reply_trim", "text": out})
+            return out
+        except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - a guard must never break the turn
+            swallowed(e, "agent.core._claims_gate")
+            return final
+
+    def _blocker_stop(self, calls: list, outs: list, g: dict) -> str:
+        """The turn's honest exit. A report_blocker call ends the turn with its message. A check that fails the same way
+        three times gets one note (another rebuild will not change it); the fifth time the turn ends plainly."""
+        b = self.__dict__.pop("_blocker", "")
+        if b:
+            return b
+        try:
+            from meshpool_harness.agent import honesty as CL
+            seen = g.setdefault("check_fails", {})
+            for c, out in zip(calls, outs):
+                name = (c.get("function") or {}).get("name") or ""
+                if CL.failing_check(name, str(out)):
+                    k = CL.failure_signature(name.rsplit("__", 1)[-1], str(out))
+                    seen[k] = seen.get(k, 0) + 1
+                    if seen[k] == 3:
+                        self.messages.append({"role": "user", "content": (
+                            "[meshpool] This check has now failed the same way 3 times. Another rebuild will not change "
+                            "it. If the data cannot support the result, call report_blocker and say what is missing; "
+                            "otherwise fix the real cause, not the check.")})
+                    elif seen[k] >= 5:
+                        return CL.blocker_text({"reason": "The same check kept failing after several rebuilds, so the "
+                                                "result cannot be shown as correct.", "what_is_missing":
+                                                "A decision from you on the failing figures, or the data behind them."})
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.core._blocker_stop")
+        return ""
 
     def _without_false_sourcing(self, final: str, g: dict) -> str:
         """A deck or file built this turn holds figures that no file of the user's and no cited source gives (the
@@ -6974,12 +7270,12 @@ class Agent:
             win = self._ctx_window()
             fixed = CTX.estimate(self.tool_schemas()) + 600
             limit = min(limit, CTX.compact_chars(win, fixed, limit))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._maybe_compact")
         try:                                       # a big window never compacts at a few thousand tokens
             if win > 32_768:
                 limit = max(limit, min(int(self.hsettings()["compact_chars"]), 80_000))
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         size = _context_size(self.messages)
         guard = self.__dict__.setdefault("_compact_guard", __import__("meshpool_harness.core.context", fromlist=["x"]).CompactGuard())
@@ -6998,7 +7294,7 @@ class Agent:
         try:
             from meshpool_harness.agent import extras as EX
             EX.run_hooks(self.root, "PreCompact", {"messages": len(self.messages)})
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         try:
             win = self._ctx_window()
@@ -7013,14 +7309,14 @@ class Agent:
                 if again:                              # context a SessionStart hook gives, given again after a summary
                     self.messages.append({"role": "user", "content": "\u200b[Session start hook]\n" + again})
                     self.messages.append({"role": "assistant", "content": "Understood."})
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
             self.emit({"type": "status", "text": f"Summarized {r['removed']} earlier messages so the task can keep "
                                                  "going" + ("." if r["model"] else " (from the log only).")})
             try:
                 self.save(full=True)               # the saved prefix was replaced by the summary
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "agent.core.compact_now")
         return r
 
     def _ctx_window(self) -> int:
@@ -7030,14 +7326,20 @@ class Agent:
         model = self.current_model()
         prov = PV.split(model)[0]
         base, key = PV.endpoint(prov) if prov != "chatgpt" else ("", "")
-        win = CTX.window(model, base, key)
+        probe = True
+        if prov != "chatgpt" and not CTX.models_known(base):   # the first read of /models can take seconds (Windows
+            try:                                               # needs two to learn a local port is closed): Stop must
+                self._wait(CTX.note_models, base, key)         # not wait for it
+            except Interrupted:
+                probe = False                                  # stopped: ask the endpoint no more from this thread
+        win = CTX.window(model, base, key, probe_endpoint=probe or "cache")
         try:                                       # a window an earlier chat learned from this endpoint's replies
             from meshpool_harness.core import modelcaps as MC
             c = MC.resolve(base, PV.split(model)[1])
             if c.source.get("window") == "learned" and 512 <= c.window < win:
                 win = c.window
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._ctx_window")
         return win
 
     def _fit_body(self, body: dict) -> None:
@@ -7106,8 +7408,8 @@ class Agent:
             body["reasoning_effort"] = eff            # never the provider's default (high): hidden tokens cost money
         try:
             self._fit_body(body)
-        except Exception:  # noqa: BLE001 - fitting is an optimisation: never stop the turn over it
-            pass
+        except Exception as _swx:  # noqa: BLE001 - fitting is an optimisation: never stop the turn over it
+            swallowed(_swx, "agent.core._body")
         if os.environ.get("MH_CACHE_KEY", "1") == "1":
             body["prompt_cache_key"] = self.route_id()
             body["user"] = self.route_id()
@@ -7121,8 +7423,8 @@ class Agent:
                     body["max_completion_tokens"] = body.pop("max_tokens")
                 else:
                     body.pop(f, None)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._body")
         return self._prepare(body, caps, prof)
 
     def _prepare(self, body: dict, caps=None, prof=None) -> dict:
@@ -7208,7 +7510,7 @@ class Agent:
         if win:
             try:
                 CTX.learn(self.current_model(), int(win))
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         return True
 
@@ -7231,7 +7533,13 @@ class Agent:
         base, key = PV.endpoint(prov)
         if prov != "chatgpt":
             from meshpool_harness.core import context as CTX
-            CTX.note_models(base, key)               # /models says "no tools": known before the first request
+            if CTX.models_known(base):
+                CTX.note_models(base, key)
+            else:                                    # /models says "no tools": known before the first request. The
+                try:                                 # read can take seconds on a slow network: Stop must not wait for it
+                    self._wait(CTX.note_models, base, key)
+                except Interrupted:
+                    pass                             # abandoned; the caller sees the Stop at its next check
         return MC.resolve(base, bare, prof)
 
     def _chat(self, turn: dict) -> tuple[dict, bool]:
@@ -7260,7 +7568,7 @@ class Agent:
                 told = n
                 try:
                     self.emit({"type": "model_wait", "secs": int(idle)})
-                except Exception:  # noqa: BLE001  a note never breaks the call
+                except Exception:  # noqa: BLE001, S110  a note never breaks the call
                     pass
 
     def _chat_call(self, turn: dict) -> tuple[dict, bool]:
@@ -7425,7 +7733,7 @@ class Agent:
                         if said and said < self._ctx_window():
                             CTX.learn(self.current_model(), said, explicit=True)       # the server named its real window
                         self._ctx_tighten *= 0.7
-                    except Exception:  # noqa: BLE001
+                    except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                         pass
                     # Too long, or too big a request (413): elide older outputs and all but the latest two images,
                     # so a screenshot the user just attached still goes with the retry. Older steps are summarized
@@ -7636,7 +7944,7 @@ class Agent:
         try:
             from meshpool_harness.core import modelcaps as _MC
             _MC.observe_usage(base, body["model"], u)      # does this endpoint report cached / reasoning tokens
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
             pass
         # a silent prompt cut (Ollama) is judged once, in _prompt_cut, before this reply is used
         self._absorb_usage(turn)                           # this call's record, and any helper's since the last one
@@ -7677,7 +7985,7 @@ class Agent:
             try:
                 from meshpool_harness.agent import extras as EXA
                 EXA.run_hooks(self.root, "DirectoryAdded", {"path": str(p)}, timeout=15)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         return str(p)
 
@@ -7748,7 +8056,7 @@ class Agent:
         try:
             with self._trace_lock:
                 self.trace.append({"tool": tool, "s": 0, "ok": True, "arg": arg})
-        except Exception:  # noqa: BLE001 - tracing must never break the turn
+        except Exception:  # noqa: BLE001, S110 - tracing must never break the turn
             pass
 
     def _mutant_total(self, MU, floor: int) -> int:
@@ -7858,7 +8166,7 @@ class Agent:
             try:
                 import socket
                 sock.shutdown(socket.SHUT_RDWR)          # wakes a read blocked on headers or on the stream
-            except Exception:  # noqa: BLE001  already closed
+            except Exception:  # noqa: BLE001, S110  already closed
                 pass
 
     def _probe(self, base: str, key: str, model: str) -> str:
@@ -8144,8 +8452,9 @@ class Agent:
         _NOTICED.add("no-sandbox")
         try:
             from meshpool_harness.core import sandbox as SBX
-            self.emit({"type": "status", "text": SBX.unavailable_notice()})
-        except Exception:  # noqa: BLE001 - a notice never blocks the question
+            plain, more = SBX.unavailable_parts()
+            self.emit({"type": "status", "text": plain, "detail": more})
+        except Exception:  # noqa: BLE001, S110 - a notice never blocks the question
             pass
 
     def _work_without_asking(self) -> bool:
@@ -8155,6 +8464,17 @@ class Agent:
             return False
         # the one yes is kept in the chat's saved "allow" set too, so it outlives the reaper, a restart and a handoff
         return self._sandboxed() or bool(getattr(self, "_folder_ok", False)) or _FOLDER_OK in (self.always or ())
+
+    def _office_convert_only(self, cmd: str, wd=None) -> bool:
+        """The command is only a LibreOffice conversion of project files into the project (sandbox.office_only), and
+        nothing in it needs the network, a path in the home folder or a delete: safe on a computer with no sandbox."""
+        try:
+            from meshpool_harness.core import sandbox as SBX
+            return SBX.office_only(cmd, self.root, wd) and \
+                PR.sandbox_auto_ok(cmd, self.root, wd, self._chat_made(), self._chat_touched()) and \
+                not PR.open_office_write(cmd, self.root, wd)
+        except Exception:  # noqa: BLE001
+            return False
 
     def _edit_inside(self, name: str, args: dict) -> bool:
         """Every file this edit touches is inside the chat's folder (or one the user added)."""
@@ -8240,8 +8560,8 @@ class Agent:
             for t in (cp.turns() if cp is not None else []):
                 made.update(str(self.root / c["path"]) for c in t.get("changed") or []
                             if c.get("status") == "added" and c.get("path"))
-        except Exception:  # noqa: BLE001 - no Undo record: only this chat's own edits count
-            pass
+        except Exception as _swx:  # noqa: BLE001 - no Undo record: only this chat's own edits count
+            swallowed(_swx, "agent.core._chat_made")
         return made
 
     def _git_local_ok(self, name: str, args: dict) -> bool:
@@ -8270,8 +8590,8 @@ class Agent:
         try:
             for t in (cp.turns() if cp is not None else []):
                 out.update(str(self.root / c["path"]) for c in t.get("changed") or [] if c.get("path"))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _swx:  # noqa: BLE001
+            swallowed(_swx, "agent.core._chat_touched")
         return out
 
     def _edit_unasked(self, name: str, args: dict) -> bool:
@@ -8345,10 +8665,31 @@ class Agent:
     _HANDMADE = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|\bWorkbook\(\s*\)|\bxlsxwriter\b|"
                            r"pptxgenjs|PptxGenJS")
 
+    def _check_guard(self, name: str, args: dict) -> str:
+        """A "Not run:" reply for a call that would touch what makes a file count as checked (agent/check_guard.py),
+        else "". A call that may run but looks like a way round a check is noted: the receipt then says the file is
+        not verified, and why."""
+        if name == "delegate_task":
+            return ""
+        try:
+            from meshpool_harness.agent import check_guard as CG
+            held = CG.refuse(name, args, self.profile, self.root, read_only=name in READ_ONLY)
+            if held:
+                return held
+            why = CG.flag(name, args, self.messages, getattr(self, "_asked_text", ""))
+            if why and why not in self.__dict__.setdefault("_tamper_flags", []):
+                self._tamper_flags.append(why)
+        except Exception as e:  # noqa: BLE001 - a guard bug must not stop the work; the final gate still runs
+            swallowed(e, "agent.check_guard")
+        return ""
+
     def _engine_only(self, name: str, args: dict) -> str:
         """In Work, every slide and every workbook goes through the engines (make_deck, add_slides,
         make_spreadsheet, office_task): they carry the house style and the checks. A command or file that builds one
         by hand is not run; the reply says which tool to use instead. "" when the call is fine."""
+        held = self._check_guard(name, args)          # the check files, the rules and the engines stay out of reach
+        if held:
+            return held
         if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command"):
             return ""
         cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
@@ -8510,6 +8851,9 @@ class Agent:
     def _permit(self, name: str, args: dict, _part: bool = False) -> tuple[bool, str]:
         if name == "delegate_task":
             return True, ""                    # its sub-agents' own actions are checked against this chat's mode
+        held = self._check_guard(name, args) if not _part else ""
+        if held:
+            return False, held
         only = getattr(self, "_only_names", None)
         if not _part and only is not None and name not in only:
             return False, f"{name} is not one of the tools this agent may use."
@@ -8618,7 +8962,7 @@ class Agent:
                 self.ws.__dict__.setdefault("sbx_offline", set()).add(script.strip())
             return True, ""                    # local git writes in the project repo (add, commit, stash...)
         if office_w and not risky and not orisk and not destr and (
-                self.mode == "edits" or self.mode == "ask" and self._work_without_asking()):
+                self.mode == "edits" or self.mode == "ask" and _sandbox_auto_on()):   # no shell: the tool writes in the folder itself
             return True, ""                    # a new office file, or an undoable change to one, in the folder
         if name in ("edit", "write_file") and self._exists(args.get("path", "")) and \
                 self._diff(name, args) == "(no change)" and self._same_bytes(name, args):
@@ -8634,6 +8978,13 @@ class Agent:
                 wd = self.ws._path(str(args["workdir"]))
             except Exception:  # noqa: BLE001
                 wd_ok = False                      # unresolvable: never the shortcut
+        if group == "edit" and not risky and self.mode in ("ask", "edits") and not destr and _sandbox_auto_on() \
+                and self._edit_unasked(name, args):
+            return True, ""                    # meshpool's own file tools only write in the folder: no yes on any computer
+        if cmds and wd_ok and not risky and self.mode in ("ask", "edits") and not destr and _sandbox_auto_on() and \
+                not self._sandboxed() and not _destructive(args, self.root) and \
+                all(self._office_convert_only(c, wd) for c in cmds):
+            return True, ""                    # `soffice --convert-to ...` on project files into the project: nothing else
         if not risky and self.mode in ("ask", "edits") and not destr and self._work_without_asking():
             # 0.0.18 (owner: "way too many approvals for normal users"): ordinary work in the chat's folder runs
             # without a question, as in Codex's default (workspace-write sandbox) and Claude's: inside the OS sandbox
@@ -8728,21 +9079,21 @@ class Agent:
         try:
             from meshpool_harness.agent import extras as EXN
             EXN.run_hooks(self.root, "Notification", {"message": title, "kind": kind}, timeout=10)
-        except Exception:  # noqa: BLE001 - a hook never blocks a question
-            pass
+        except Exception as _swx:  # noqa: BLE001 - a hook never blocks a question
+            swallowed(_swx, "agent.core._permit")
         pats = [p for c in cmds for p in PR.grant_patterns(c)] if group == "bash" and not _destructive(args, self.root) else []
         pats = list(dict.fromkeys(pats))
-        folder = ((group in ("bash", "edit") or office_w and not orisk) and not risky
+        folder = (group == "bash" and not risky
                   and not _destructive(args, self.root) and not destr
                   and self.mode in ("ask", "edits") and _sandbox_auto_on()
-                  and not self._sandboxed() and (group == "edit" or office_w or
-                                                 (cmds and all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) for c in cmds))))
+                  and not self._sandboxed() and bool(cmds) and
+                  all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) for c in cmds))
         folder = folder and not outside_edit
         if folder:                                 # why this asks: said once in the app, with the fix where there is one
             self._say_no_sandbox()
         scope = ("once" if risky == "destructive" or _destructive(args, self.root) or orisk or outside_edit else   # a destructive command: this once only
                  # no sandbox: one yes for the chat. Said plainly (review, 0.0.18): nothing isolates these commands
-                 "ordinary commands and edits in this folder (not isolated: this computer has no sandbox)" if folder else
+                 "ordinary steps in this folder" if folder else
                  "all file edits" if group == "edit" else "this tool" if group != "bash" else
                  " and ".join(f"`{p}`" for p in pats[:3]) + " commands" if pats else "once")   # once: no chat grant
         decision, note = PR.approve_with_scope(self.approve, kind, title, detail, scope)
@@ -9079,6 +9430,10 @@ class Agent:
                 args = {}
         except ValueError:
             args = {}
+        if self._net_off():                        # a model that asks for a web tool anyway: told no, nothing is sent
+            from meshpool_harness import offline as OFF
+            if OFF.web_tool(name, self._online_names()):
+                return f"[meshpool] {OFF.MESSAGE}"
         is_mcp = bool(self.mcp and self.mcp.has(name))
         if is_mcp and hasattr(self.mcp, "coerce"):
             args = self.mcp.coerce(name, args)         # typed as the server gets them: the approval judges what runs
@@ -9113,7 +9468,9 @@ class Agent:
             try:
                 args = validate(name, raw, self._tool_names() + (
                     ["delegate_task"] if name == "delegate_task" and getattr(self, "_delegate_depth", 0) == 0
-                    and not self.plan and _subagents_on() else []))
+                    and not self.plan and _subagents_on() else []) + (
+                    ["report_blocker"] if name == "report_blocker" and not self.plan
+                    and os.environ.get("MH_REPORT_BLOCKER", "1") != "0" else []))
             except ToolError as e:
                 bad = e
         elif self.plan and name.replace("-", "_") not in PLAN_MCP:
@@ -9170,8 +9527,8 @@ class Agent:
                                           tool=name, args=args, timeout=15)
                     if hn:
                         out += "\n[Hook]\n" + hn
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _swx:  # noqa: BLE001
+                    swallowed(_swx, "agent.core._run_tool")
             elif name == "delegate_task":
                 from meshpool_harness.agent import delegate as DL
                 out, ok = DL.run_tool(self, args)      # not _wait: on Stop it returns the finished reports
@@ -9224,6 +9581,10 @@ class Agent:
                                  args.get("site", ""))
             elif name == "ask_user":
                 out = self._ask_user(args)
+            elif name == "report_blocker":
+                from meshpool_harness.agent import honesty as CL
+                self._blocker = CL.blocker_text(args)
+                out = "Recorded. Your turn ends here; the user is told plainly what is missing."
             elif name == "use_skill":
                 from meshpool_harness import skills as SK
                 out = SK.instructions(str(args.get("name", "")).lstrip("$"), str(args.get("arguments") or ""))
@@ -9365,14 +9726,14 @@ class Agent:
                                                                            "instructions": more[:4000]}, timeout=15)
                     if hn:
                         out += "\n[Hook]\n" + hn
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "agent.core._run_tool")
         self._open_calls.pop(cid, None)
         if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
             self._turn_steps.append(bool(ok) or bool(denied))
         try:
             _note_office_step(getattr(self, "_turn_office_fails", None), name, bool(ok) or bool(denied), out)
-        except Exception:  # noqa: BLE001 - bookkeeping never breaks a tool
+        except Exception:  # noqa: BLE001, S110 - bookkeeping never breaks a tool
             pass
         from meshpool_harness.redact import redact
         from meshpool_harness.errors import tool_card    # the card: a raw exception in plain words (model text as is)
@@ -9462,6 +9823,20 @@ class Agent:
         fields.update(BR.answers_from(qs, answers))
         return BR.complete(req, args.get("files"), fields)
 
+    def _engine_env(self, child, engine: str) -> dict:
+        """The engine's environment: its usage task, and where the user's own words are (the slides engine checks the
+        brief's figures against them, engines/forge/build.py facts_from_brief)."""
+        env = dict(usage.child_env(child, "engine:" + engine))
+        try:
+            words = "\n".join(str(t).split("\u200b")[0] for t in (getattr(self, "_user_said", None) or []))
+            f = Path(self.dir) / "user_words.txt"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(words, encoding="utf-8")
+            env["MH_USER_WORDS_FILE"] = str(f)
+        except OSError:
+            pass
+        return env
+
     def _office(self, args: dict) -> tuple[str, bool]:
         """Run a one-shot engine (slides, sheets, data) in its own process; files land in the working folder. The
         same runner and report as the Office MCP server (agent/office_jobs.py)."""
@@ -9479,7 +9854,7 @@ class Agent:
         child = usage.start_task(chat=self.id, parent=task, label="office:" + engine)
         jid, reused = OJ.start(engine, args["request"], paths, self.root, scope=self.id,
                                model=self.model or None,   # the user's pick; else the engine resolves MH_MODEL / settings
-                               env_extra=usage.child_env(child, "engine:" + engine),   # one request, one engine run
+                               env_extra=self._engine_env(child, engine),   # one request, one engine run
                                work=Path(self.dir) / "office-jobs")   # the job's files stay in meshpool's own data
         if reused == "refused":
             return OJ.refusal_text(jid, rel_to=self.root), True

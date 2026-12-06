@@ -257,7 +257,7 @@ def test_sizes_are_on_the_scale_and_the_receipt_is_the_signature():
         assert float(v) in (12, 13, 14, 16, 20, 28), v
     assert "15.5px" not in ALL_CSS
     rc = _block(r"\.rcpt010")
-    assert "font:12px/16px var(--mono)" in rc and "font-variant-numeric:tabular-nums" in rc
+    assert "font:var(--fs-xs)/16px var(--mono)" in rc and "font-variant-numeric:tabular-nums" in rc
 
 
 # ================================================================================================ US-07 spacing
@@ -407,7 +407,7 @@ def test_copy_has_no_greeting_and_one_cost_and_duration_format():
     from meshpool_harness import receipts as RC
     comp = JS["composer.js"]
     assert "Good morning" not in comp and "greet()" not in comp and '"New chat"' in comp
-    assert "<h1>Choose what meshpool runs on</h1>" in JS["app.js"] and "Welcome to" not in JS["app.js"]
+    assert "\"Choose what meshpool runs on\" : \"Connect your meshpool account\"}</h1>" in JS["app.js"] and "Welcome to" not in JS["app.js"]
     # CXO C-copy-1: the price line matches meshpool's stated pricing (it said "20% cheaper")
     assert sum(len(re.findall("10 to 20% below provider list prices", s)) for s in js_strings(JS["app.js"])) == 1
     assert not any("20% cheaper" in s for src in JS.values() for s in js_strings(src))

@@ -159,7 +159,13 @@ def test_the_known_bad_versions_stay_out():
     assert cli["debugpy"] == "1.8.5"                            # 1.8.9 and later ship an attach helper for macOS 14 or 15
     assert cons["protobuf"] == "6.33.5"                         # 7.x: macOS 12
     names = {n for n, _, _ in requirement_lines(ROOT / "packaging" / "requirements-cli.txt")}
-    assert not names & {"opencv-python", "opencv-python-headless", "rapidocr"}      # OCR: opencv needs macOS 12 on Intel
+    assert not names & {"opencv-python", "opencv-python-headless", "rapidocr", "python-bidi"}      # OCR: opencv needs macOS 12 on Intel
+    # reading scans on the computer is Windows and Linux only: its own list, installed by those two builds and never by a Mac one
+    ocr = {n: p for n, p, _ in requirement_lines(ROOT / "packaging" / "requirements-ocr.txt")}
+    assert ocr["rapidocr"] and ocr["opencv-python-headless"] and all(ocr.values())          # pinned
+    wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    lines = [ln for ln in wf.splitlines() if "requirements-cli.txt" in ln and "pip install" in ln]
+    assert lines and all(("requirements-ocr.txt" in ln) == ("mac/constraints.txt" not in ln) for ln in lines), lines
 
 
 # ---- the programs taken out of wheels -----------------------------------------------------------------------------------

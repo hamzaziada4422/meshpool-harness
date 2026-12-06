@@ -182,7 +182,7 @@ def test_reopened_chat_has_no_live_cards_or_spinners(page, app):
     chat_anims = """() => document.getAnimations().filter(a => a.playState === 'running' && (() => {
         const t = a.effect && a.effect.target; return !!(t && t.closest && t.closest('#conv, #col')); })()).length"""
     try:                                              # the page closes the old cards on its next polls: wait for that, not a fixed 2.5 s
-        page.wait_for_function(f"({chat_anims})() === 0", timeout=20000)
+        page.wait_for_function(f"() => ({chat_anims})() === 0", timeout=20000)
     except Exception:  # noqa: BLE001 - the assertion below reports what still runs
         pass
     anims = page.evaluate("""() => document.getAnimations().filter(a => a.playState === 'running').map(a => {

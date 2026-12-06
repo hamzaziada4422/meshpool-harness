@@ -60,9 +60,15 @@ def _move_memory(dst: str) -> None:
     import shutil
     if os.path.exists(dst):
         return
-    pat = os.path.join(os.path.expanduser("~"), ".npm", "_npx", "*", "node_modules", "@modelcontextprotocol",
-                       "server-memory", "dist", "memory.json*")
-    found = sorted(glob.glob(pat), key=lambda p: os.path.getmtime(p), reverse=True)
+    caches = [os.environ.get("npm_config_cache") or "", os.path.join(os.path.expanduser("~"), ".npm")]
+    if os.environ.get("LOCALAPPDATA"):                       # npm on Windows keeps its cache here, not in ~/.npm
+        caches.append(os.path.join(os.environ["LOCALAPPDATA"], "npm-cache"))
+    found = []
+    for cache in dict.fromkeys(c for c in caches if c):
+        pat = os.path.join(glob.escape(cache), "_npx", "*", "node_modules", "@modelcontextprotocol", "server-memory",
+                           "dist", "memory.json*")
+        found += glob.glob(pat)
+    found.sort(key=lambda p: os.path.getmtime(p), reverse=True)
     if found:
         try:
             os.makedirs(os.path.dirname(dst), exist_ok=True)

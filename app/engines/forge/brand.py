@@ -247,6 +247,19 @@ def _texts_near_bottom(zf, part: str, h_in: float):
             yield re.sub(r"\s+", " ", t)
 
 
+_SOURCE = re.compile(r"(?i)^\s*(?:sources?|notes?|figures? in)\b")
+
+
+def _footer_texts(texts: set[str]) -> set[str]:
+    """Bottom texts that can be a footer: not source lines, and not the short labels of a tracker bar
+    (three or more short labels side by side, such as Overview, Thesis, Risks)."""
+    texts = {t for t in texts if not _SOURCE.match(t)}
+    short = {t for t in texts if len(t.split()) <= 3 and not re.search(r"\d|©|\(c\)", t)}
+    if len(short) >= 3:
+        texts -= short
+    return texts
+
+
 def _slide_parts(zf) -> list[str]:
     return sorted([n for n in zf.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)],
                   key=lambda n: int(re.findall(r"\d+", n)[-1]))
@@ -297,7 +310,7 @@ def read_deck(path: str) -> dict:
                 pics_slides[p].append((x, y, w, h))
         foot = Counter()
         for part in slides + layouts:
-            for t in set(_texts_near_bottom(zf, part, h_in)):
+            for t in _footer_texts(set(_texts_near_bottom(zf, part, h_in))):
                 foot[t] += 1
         company = None
         if "docProps/app.xml" in zf.namelist():
@@ -351,6 +364,11 @@ def map_roles(theme: dict, usage: Counter) -> dict:
     panel = next((h for h, _ in usage.most_common() if 1.03 <= contrast(h, white) <= 1.25), None)
     panel = panel or (theme.get("lt2") if not stock and theme.get("lt2") and 1.03 <= contrast(theme["lt2"], white) <= 1.3
                       else mix(a1, white, 0.92))
+    # the emphasis colour is also set as ordinary-size text (panel headings, figures in a sentence) on white and on
+    # the panel: 4.5:1 on both, darkened in its own hue when the brand colour is lighter (a live deck learned a tan
+    # #B18E64 and set it on #F2F2F2 at 2.7:1). The secondary tone carries white value labels inside bars: 3:1.
+    a1 = _until(a1, "000000", lambda c: contrast(c, white) >= 4.5 and contrast(c, panel) >= 4.5)
+    a4 = _until(mix(a1, white, 0.45), "000000", lambda c: contrast(c, white) >= 3.0)
     return {"dk1": dk1, "lt1": "FFFFFF", "dk2": dk2, "lt2": panel, "accent1": a1, "accent2": a2, "accent3": a3,
             "accent4": a4, "accent5": rules, "accent6": muted, "hlink": a1, "folHlink": muted}
 
@@ -360,8 +378,10 @@ def check_roles(colors: dict) -> list[str]:
     w, out = "FFFFFF", []
     if contrast(colors["dk1"], w) < 7:
         out.append("Text colour is too light to read on white (needs 7:1).")
-    if contrast(colors["accent1"], w) < 3:
-        out.append("Emphasis colour is too light for numbers on white (needs 3:1).")
+    if contrast(colors["accent1"], w) < 4.5 or contrast(colors["accent1"], colors.get("lt2") or w) < 4.5:
+        out.append("Emphasis colour is too light for text on white or on the panel (needs 4.5:1).")
+    if contrast(colors.get("accent4") or "000000", w) < 3:
+        out.append("Secondary colour is too light for white labels on it (needs 3:1).")
     if contrast(colors["dk2"], w) < 4.5:
         out.append("Brand dark is too light for white text on it (needs 4.5:1).")
     if contrast(colors["accent2"], colors["dk1"]) < 4.5:
@@ -557,6 +577,21 @@ def make_master(deck_path: str, out_path: str) -> tuple[bool, str, float | None]
     return True, "", right
 
 
+def make_strict_master(deck_path: str, out_path: str) -> bool:
+    """A designed master (several layouts, chart or table boxes, a second master...): a copy with its slides removed and
+    nothing else touched, any slide size, any artwork. False when the master is a plain one (the usual path serves it)."""
+    from .common import open_pptx
+    from . import master_catalog as MC
+    prs = open_pptx(deck_path)
+    if not MC.wants_strict(prs):
+        return False
+    for sid in list(prs.slides._sldIdLst):
+        prs.part.drop_rel(sid.rId)
+        prs.slides._sldIdLst.remove(sid)
+    prs.save(out_path)
+    return True
+
+
 def _align_placeholders(prs) -> None:
     """Title and body placeholders of the master and its layouts on the forge margins (left 0.6 in, right 12.733 in),
     their heights and vertical positions kept: the forge grid and the page checks read the master's margins."""
@@ -618,6 +653,8 @@ def _installed(face: str) -> bool:
 def learn(paths: list[str], name: str | None = None, folder: str | None = None) -> dict:
     """A brand profile from one or more decks (.pptx / .potx). The logo and the master copy are written into
     `folder` (default: a new folder under the brand store). Nothing is saved as the active profile."""
+    rules_files = [str(p) for p in paths if str(p).lower().endswith((".md", ".txt", ".docx"))
+                   and re.search(r"(?i)rule|guideline|style|brand|template", Path(str(p)).name)]
     paths = [str(p) for p in paths if str(p).lower().endswith((".pptx", ".potx", ".pptm"))]
     if not paths:
         raise ValueError("Add at least one PowerPoint file (.pptx or .potx).")
@@ -669,12 +706,40 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     nm, footer = _name_and_footer(decks)
     # master: the deck with the most slides that can serve as the template
     template, why, tdeck, corner = None, "", None, None
-    for dd in sorted(decks, key=lambda x: -x["slides"]):
+    strict = False
+    for dd in sorted(decks, key=lambda x: -x["slides"]):             # a designed master is followed exactly
+        tp = out / "master.pptx"
+        try:
+            if make_strict_master(dd["path"], str(tp)):
+                template, tdeck, strict = str(tp), dd, True
+                break
+        except Exception as e:                                       # noqa: BLE001 - the usual master path still runs
+            notes.append(f"{dd['name']}: its master could not be followed exactly ({type(e).__name__}).")
+    for dd in ([] if strict else sorted(decks, key=lambda x: -x["slides"])):
         tp = out / "master.pptx"
         ok, why, corner = make_master(dd["path"], str(tp))
         if ok:
             template, tdeck = str(tp), dd
             break
+    if strict:
+        # the template's own theme is the look: the profile shows its real colours and fonts, and nothing rewrites them
+        colors = {**colors, **{k: theme[k] for k in colors if k in theme}}
+        colors["hlink"], colors["folHlink"] = colors.get("accent1", colors["hlink"]), colors.get("accent6", colors["folHlink"])
+        fonts = {k: (tdeck["fonts"].get(k) or fonts[k]) for k in ("major", "minor")}
+        notes[:] = [n for n in notes if not n.startswith("No logo was found")]
+        notes.insert(0, "meshpool will build decks on your template exactly: your layouts, fonts, colours, footer and page numbers.")
+    rules_text, rules_file = "", ""
+    if strict:
+        from . import master_catalog as MC
+        for rf in rules_files:
+            rules_text, rules_file = MC.read_rules_file(rf), Path(rf).name
+            if rules_text.strip():
+                break
+        if not rules_text.strip():
+            rules_text, rules_file = MC.sibling_rules(tdeck["path"])
+        if rules_text.strip():
+            (out / "rules.txt").write_text(rules_text[:20000], encoding="utf-8")
+            notes.append(f"meshpool also follows the rules that came with it ({rules_file}).")
     if not template:
         notes.append(f"The slide master cannot be reused ({why}); decks use the forge layout with your colours, "
                      "fonts and logo.")
@@ -683,11 +748,12 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
     return {"id": out.name if folder else pid, "name": name or nm or "", "footer": footer or "", "colors": colors,
             "fonts": fonts, "logo": logo, "logo_on_master": logo_on_master, "template": template,
             "template_mode": "master" if template else "forge", "master_note": "" if template else why,
-            "master_corner": corner,
+            "master_corner": corner, "strict_master": strict, "follow_exactly": strict,
+            "rules_text": rules_text[:20000], "rules_file": rules_file,
             "sources": [{"file": dd["name"], "slides": dd["slides"]} for dd in decks],
             "found": {"theme": theme, "top_colors": [h for h, _ in usage.most_common(12)],
                       "fonts_used": [f for f, _ in used.most_common(6)], "slide_sizes": sizes},
-            "notes": notes, "problems": check_roles(colors)}
+            "notes": notes, "problems": [] if strict else check_roles(colors)}
 
 
 # ------------------------------------------------------------------ the store
@@ -731,7 +797,7 @@ def clean(prof: dict) -> dict:
     p["footer"] = str(prof.get("footer") or "")[:120]
     if p.get("template_mode") not in ("master", "forge") or (p.get("template_mode") == "master" and not p.get("template")):
         p["template_mode"] = "forge"
-    p["problems"] = check_roles(cols)
+    p["problems"] = [] if (p.get("follow_exactly") and p.get("template_mode") == "master") else check_roles(cols)
     return p
 
 
@@ -833,6 +899,17 @@ def render_kwargs(prof: dict | None) -> dict:
     out = {"theme": theme, "brand": {"firm": prof["name"] or None, "footer": prof["footer"] or None,
                                      "logo": prof["logo"] if prof.get("logo") and Path(prof["logo"]).exists() and
                                      not (prof["template_mode"] == "master" and prof.get("logo_on_master")) else None}}
+    if prof.get("strict_master") and prof.get("follow_exactly") and prof.get("template_mode") == "master" \
+            and prof.get("template") and Path(prof["template"]).exists():
+        out["brand"]["logo"] = None                       # the master carries its own logo; nothing is added on top
+        out.update({"template": prof["template"], "strict": True, "house_rules": prof.get("rules_text") or ""})
+        return out
+    for k in ("confidential", "draft", "tracker", "cover_style", "client", "advisor", "dividers"):
+        if prof.get(k) not in (None, ""):                    # deck chrome the profile sets (chrome.py)
+            out["brand"][k] = prof[k]
+    for k in ("client_logo", "advisor_logo"):
+        if prof.get(k) and Path(prof[k]).exists():
+            out["brand"][k] = prof[k]
     tpl = master_template(prof)
     if tpl:
         out["template"] = tpl

@@ -194,6 +194,7 @@ def test_slides_added_to_a_deck_carry_its_look_and_no_section_number(tmp_path, d
     from engines.forge import common as CM
     from engines.forge.engine import add_to_deck
     monkeypatch.setattr(B, "_review_on", lambda client, rules: False)
+    monkeypatch.setenv("MH_TRACE", "0")                  # this test is about the look and the notes, not the figures
     monkeypatch.setenv("MH_PERSONAS", "0")
     monkeypatch.setattr(CM, "find_soffice", lambda *a, **k: None)
     deck = tmp_path / "Ridgeway_PdM_Client_Deck.pptx"

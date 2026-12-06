@@ -27,6 +27,7 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -235,6 +236,15 @@ def speech_model(app_dir: Path):
     print(f"build_all: speech model {bt.WHISPER_MODEL}: {mb} MB")
 
 
+def ocr_models(app_dir: Path):
+    """The Arabic text-reading model into <app>/vendor/ocr (pinned, SHA-256 checked). Windows and Linux builds only: the
+    reader itself (rapidocr, OpenCV) is not in the Mac builds, which need macOS 11 (docs/plan/0.0.11-bundled.md)."""
+    if (DEPS / "ocr-models").is_dir():
+        shutil.copytree(DEPS / "ocr-models", app_dir / "vendor" / "ocr", dirs_exist_ok=True)
+    else:
+        _bt().fetch_ocr_models(CACHE, app_dir / "vendor" / "ocr")
+
+
 def git_win(root: Path):
     """MinGit into <app root>/git. deps/git-win (the release workflow unpacks MinGit there) wins; otherwise the pinned,
     checksum-verified download in bundled_tools.py."""
@@ -353,8 +363,7 @@ def app_code(dst: Path):
     shutil.copy2(PKG / "requirements-cli.txt", dst / "requirements-cli.txt")
     shutil.copytree(VENDOR, dst / "vendor" / "hermes", ignore=_bt().hermes_ignore(VENDOR))    # without tests, website, apps ...
     shutil.copy2(PKG / "hermes-NOTICE-MESHPOOL.txt", dst / "vendor" / "hermes" / "NOTICE-MESHPOOL.txt")
-    if (DEPS / "ocr-models").is_dir():                   # extra-script OCR models (optional; Latin/CJK built in)
-        shutil.copytree(DEPS / "ocr-models", dst / "vendor" / "ocr")
+    shutil.copy2(PKG / "requirements-ocr.txt", dst / "requirements-ocr.txt")
 
 
 def docs(dst: Path):
@@ -434,12 +443,32 @@ def linux_app():
     media_tools(root / "app", "linux")
     bwrap_linux(root / "app")
     speech_model(root / "app")
+    ocr_models(root / "app")
     docs(root / "harness-docs")
     # Playwright's own Node needs libatomic, which a desktop may lack: it runs on the app's Node 22 instead (as on macOS)
     drv = next((root / "python" / "lib").glob("python3.*/site-packages/playwright/driver"), None)
     if drv and (drv / "node").exists():
         (drv / "node").unlink()
         (drv / "node").symlink_to(os.path.relpath(root / "node" / "bin" / "node", drv))
+
+
+def precompile(py: Path, *dirs: Path) -> bool:
+    """Bytecode for the app folder and the runtime's libraries, written at build time with the app's own Python. The
+    launcher sets PYTHONDONTWRITEBYTECODE (the install folder stays as it was signed), so without this every start on
+    Windows compiled the standard library, the packages and the app from source: seconds of CPU on a business laptop
+    and, with antivirus scanning each file opened, the slowest part of the first start. Default (timestamp) checking,
+    not unchecked-hash: an in-app update that replaces a .py file must never run its old bytecode. Best effort: a
+    Python this machine cannot run leaves the folder as it was (the app still works, only slower to start)."""
+    ok = True
+    for d in dirs:
+        try:
+            r = subprocess.run([str(py), "-m", "compileall", "-q", "-j0", "-x", r"[\\/]tests?[\\/]|[\\/]test_[^\\/]*\.py$", str(d)],
+                               capture_output=True, text=True, timeout=1800, env={**os.environ, "PYTHONPATH": ""})
+            ok = ok and r.returncode == 0
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"precompile skipped for {d}: {e}")
+            ok = False
+    return ok
 
 
 def win_runtime(root: Path):
@@ -468,7 +497,9 @@ def win_app():
     chromium(root / "app", "win")
     media_tools(root / "app", "win")
     speech_model(root / "app")
+    ocr_models(root / "app")
     docs(root / "harness-docs")
+    precompile(root / "runtime" / "python.exe", root / "app", root / "runtime" / "Lib")     # faster first start
     stamp(PKG / "nsis/installer.nsi", OUT / "app-win" / "installer.nsi")
     # The uninstaller generator and the shared macro: the release build writes and signs the uninstaller with these
     # before it builds the installer, so the uninstaller carries a signature too.

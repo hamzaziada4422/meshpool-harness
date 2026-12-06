@@ -309,7 +309,7 @@ def test_skills_list_is_kept_and_sees_changes(tmp_path, monkeypatch):
     assert next(s for s in SK.load_all() if s["id"] == "my-skill")["description"] == "second, longer words"
     (root / "my-skill" / "scripts").mkdir()
     (root / "my-skill" / "scripts" / "run.py").write_text("print(1)\n", encoding="utf-8")
-    assert next(s for s in SK.load_all() if s["id"] == "my-skill")["files"] == [os.path.join("scripts", "run.py")]
+    assert next(s for s in SK.load_all() if s["id"] == "my-skill")["files"] == ["scripts/run.py"]     # always with /, as the model reads it
     _age(tmp_path / "home", tmp_path / "home")
     SK.load_all()
     (root / "my-skill" / "scripts" / "more.py").write_text("print(2)\n", encoding="utf-8")   # deeper folder
@@ -426,3 +426,15 @@ def test_renders_share_one_headless_browser_and_it_closes_when_idle(monkeypatch)
     assert started[0].closed and BM.B.render is None    # closed on the browser thread after the idle time
     BM.B.run(one_render)
     assert len(started) == 2                           # and started again on the next call
+
+
+def test_first_environment_snapshot_asks_the_programs_together(tmp_path, monkeypatch):
+    """A slow first start (docker, java on an older Windows laptop) must not add up: the checks run side by side."""
+    import time
+    from meshpool_harness import config as C
+    from meshpool_harness.agent import core as A
+    monkeypatch.setattr(C, "program_version", lambda exe, arg="--version": (time.sleep(0.4), (0, f"v {exe}"))[1])
+    t0 = time.time()
+    out = A._env_snapshot(tmp_path)
+    n = sum(1 for t in ("python3", "python", "node", "git", "go", "cargo", "java", "docker") if shutil.which(t))
+    assert "Tools:" in out and (n < 3 or time.time() - t0 < 0.4 * n * 0.6), (n, time.time() - t0)

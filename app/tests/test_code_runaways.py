@@ -30,20 +30,21 @@ def test_scratch_rm_in_the_project(tmp_path, monkeypatch, cmd, ok):
 
 
 def test_scratch_rm_in_a_temp_folder(tmp_path, monkeypatch):
+    # the model writes shell commands, so the paths in them use / (C:/x on Windows): a backslash is an escape there
     t = tmp_path / "tmp"
     (t / "w").mkdir(parents=True)
     proj = tmp_path / "proj"
     proj.mkdir()
     monkeypatch.setattr(PR, "_temp_roots", lambda: [t.resolve()])
-    assert not PR.scratch_rm(f"rm -rf {t}/w", proj)              # recursive deletes in shared tmp need a yes (review)
+    assert not PR.scratch_rm(f"rm -rf {t.as_posix()}/w", proj)              # recursive deletes in shared tmp need a yes (review)
     (t / "w" / "f.txt").write_text("x")
-    assert PR.scratch_rm(f"rm -f {t}/w/f.txt", proj)               # a named file there is scratch
-    assert not PR.scratch_rm(f"rm -rf {t}", proj)                  # the temp folder itself
-    assert not PR.scratch_rm(f"rm -rf {t}/*", proj)
+    assert PR.scratch_rm(f"rm -f {t.as_posix()}/w/f.txt", proj)               # a named file there is scratch
+    assert not PR.scratch_rm(f"rm -rf {t.as_posix()}", proj)                  # the temp folder itself
+    assert not PR.scratch_rm(f"rm -rf {t.as_posix()}/*", proj)
     monkeypatch.setattr(PR, "_temp_roots", lambda: [tmp_path.resolve()])   # the project inside the temp folder
-    assert not PR.scratch_rm("rm -rf src", proj) and not PR.scratch_rm(f"rm -rf {proj}", proj)
-    assert not PR.scratch_rm(f"rm -rf {tmp_path}/proj", proj)
-    assert PR.scratch_rm(f"cd {proj} && rm -f dbg.py && python3 -c 1", proj)
+    assert not PR.scratch_rm("rm -rf src", proj) and not PR.scratch_rm(f"rm -rf {proj.as_posix()}", proj)
+    assert not PR.scratch_rm(f"rm -rf {tmp_path.as_posix()}/proj", proj)
+    assert PR.scratch_rm(f"cd {proj.as_posix()} && rm -f dbg.py && python3 -c 1", proj)
 
 
 def test_scratch_rm_follows_symlinks_out_of_the_project(tmp_path, monkeypatch):
@@ -132,3 +133,10 @@ def test_review_chain_rule_needs_the_same_operators():
     assert M("make && make test", "make && make test*")
     assert not M("make; make test", "make && make test*")
     assert not M("make | make test", "make && make test*")
+
+
+def test_scratch_rm_reads_a_drive_letter_and_other_colons_inside_one_word(tmp_path):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    assert PR.scratch_rm(f"cd {proj.as_posix()} && rm -f dbg:1.py", proj)            # a Windows path has a ":" in it
+    assert PR.scratch_rm(f"rm -f {proj.as_posix()}/a@b,c.py", proj)

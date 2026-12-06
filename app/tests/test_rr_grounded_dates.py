@@ -54,3 +54,17 @@ def test_an_ambiguous_numeric_date_reads_both_ways_in_the_sources_only():
     assert k.date_ok((2027, 3, 5)) and k.date_ok((2027, 5, 3))
     assert [key for _, key in G._dates("on 05/03/2027")] == [(2027, 3, 5)]       # on a slide: one date, day first
     assert [key for _, key in G._dates("version 2027-13-40 and 31/31/2027")] == [(2027, None, None)] * 2
+
+
+def test_a_finance_measure_is_not_an_invented_name(tmp_path):
+    from pptx import Presentation as _P
+    from pptx.util import Inches as _I
+    from engines.forge import grounded as G
+    prs = _P()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    sl.shapes.add_textbox(_I(1), _I(1), _I(6), _I(1)).text_frame.text = "AUM grew at a 12% CAGR under the XYZQ plan"
+    p = str(tmp_path / "d.pptx")
+    prs.save(p)
+    out = G.check(p, "AUM grew 12% a year.", "")
+    msg = " ".join(f["message"] for f in out)
+    assert "XYZQ" in msg and "CAGR" not in msg

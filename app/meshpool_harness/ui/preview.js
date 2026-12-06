@@ -46,6 +46,8 @@ function pvEnsure() {
     <button class="btn" id="pvAlt" hidden></button><button class="iconbtn" id="pvDl" aria-label="Download this file" title="Download" hidden>${ICON.dl}</button><button class="iconbtn" id="pvMore" aria-label="More actions for this file" title="More actions">${ICON.more}</button><button class="iconbtn" id="pvClose" aria-label="Close preview" title="Close (Esc)">${ICON.x}</button></div>
     <div class="pv-tabs" id="pvTabs" role="tablist" hidden></div>
     <div class="pv-stage" id="pvStage"></div>
+    <div class="pv-alts" id="pvAlts" hidden></div>
+    <div class="pv-q" id="pvQ" hidden aria-live="polite"></div>
     <div class="pv-strip" id="pvStrip" hidden><button class="iconbtn" id="pvPrev" aria-label="Previous page">${ICON.chev}</button><div class="pv-thumbs" id="pvThumbs"></div><button class="iconbtn" id="pvNext" aria-label="Next page">${ICON.chev}</button><span class="pv-count" id="pvCount" aria-live="polite"></span></div>`;
   $("#app").appendChild(el);
   $("#pvClose").onclick = () => closePreview();
@@ -64,6 +66,7 @@ function pvEnsure() {
   };
   el.addEventListener("keydown", e => {
     if (PVX.m?.kind !== "pages" || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.("input, textarea, select")) return;
+    if (typeof DV !== "undefined" && DV.on) { dvKey(e); return; }
     const k = e.key;
     if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); pvGo(PVX.page - 1); }
     else if (k === "ArrowRight" || k === "PageDown") { e.preventDefault(); pvGo(PVX.page + 1); }
@@ -84,7 +87,7 @@ function pvShell(name, type, altLabel) {
   const el = pvEnsure(), app = $("#app");
   if (typeof edStop === "function") edStop();
   PVX.opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : PVX.opener;
-  pvFree(); PVX.open = true; PVX.id++; PVX.m = null; PVX.page = 0; PVX.code = false; PVX.sheet = 0;
+  pvFree(); if (typeof dvFree === "function") dvFree(); PVX.open = true; PVX.id++; PVX.m = null; PVX.page = 0; PVX.code = false; PVX.sheet = 0;
   PVX.back = PVX.backNext; PVX.backNext = null; $("#pvBack").hidden = !PVX.back;
   const sb = $$("#pvSeg button"); sb[0].textContent = "Preview"; sb[1].textContent = "Code";
   // the chat glides to its new place, as it does for the side panel (a measured one-frame snap of 300 to 460 px before)
@@ -94,9 +97,9 @@ function pvShell(name, type, altLabel) {
   $("#pvName").textContent = name; $("#pvName").title = PVX.path || name; $("#pvType").textContent = type;
   $("#pvDl").hidden = !PVX.root || !PVX.path || type === "Folder";
   const ob = $("#pvAlt"); ob.hidden = !altLabel; ob.textContent = altLabel || "";
-  $("#pvSeg").hidden = true; $("#pvTabs").hidden = true; $("#pvStrip").hidden = true;
+  $("#pvSeg").hidden = true; $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true; $("#pvQ").hidden = true; PVX.q = null;
   if (typeof renderTop === "function") renderTop();
-  el.focus({preventScroll: true});
+  if (!PVX.quiet) el.focus({preventScroll: true});         // a deck that opens by itself leaves the cursor in the message box
   return PVX.id;
 }
 function pvNote(text, busy) {
@@ -105,9 +108,10 @@ function pvNote(text, busy) {
 }
 function closePreview(quiet) {
   if (!PVX.open) return;
+  clearTimeout(PVX.qT);
   if (typeof EDX !== "undefined" && EDX.dirty) { edGuard().then(ok => ok && closePreview(quiet)); return; }
   if (typeof edStop === "function") edStop();
-  PVX.open = false; PVX.id++; pvFree();
+  PVX.open = false; PVX.id++; pvFree(); if (typeof dvFree === "function") dvFree();
   const hide = () => {
     if (PVX.open) return;             // a preview opened again before this close was drawn: it stays
     const el = $("#pvp"); if (el) { el.hidden = true; $("#pvStage").innerHTML = ""; $("#pvThumbs").innerHTML = ""; }
@@ -122,13 +126,14 @@ function closePreview(quiet) {
 }
 
 // A file: ask the server what it is, then draw it.
-async function openPreview(root, path) {
+async function openPreview(root, path, quiet, at) {
+  PVX.quiet = !!quiet; PVX.at = Number.isInteger(at) ? at : null;      // at: the slide a deck opens on
   root = root || (typeof curRoot === "function" ? curRoot() : "");
   if (!root || !path) return;
   if (typeof edGuard === "function" && !await edGuard()) return;
   PVX.root = root; PVX.path = path; PVX.snippet = null;
   const t = pvType(path), name = path.split("/").pop();
-  const id = pvShell(name, t.label, null);
+  const id = pvShell(name, t.label, null); PVX.quiet = false;
   pvNote("Loading the preview...", true);
   let tries = 0;
   const load = async () => {
@@ -160,7 +165,10 @@ async function pvRefresh(root, paths) {
   let m; try { m = await api(`/api/preview?${pvQuery(root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
   if (id !== PVX.id) return;
   if (m.state === "working") { clearTimeout(PVX.poll); PVX.poll = setTimeout(() => pvRefresh(root, paths), 1000); return; }
-  if (m.kind === "pages" && was === "pages") { PVX.m = m; pvPages(m); pvGo(keep); return; }
+  if (m.kind === "pages" && was === "pages") {
+    if (typeof DV !== "undefined" && DV.on) { PVX.m = m; dvRefresh(m, id); return; }      // only the slides that changed are drawn again
+    PVX.m = m; pvPages(m); pvGo(keep); return;
+  }
   if (sheet && (m.kind === "sheet" || m.sheets)) {              // a spreadsheet: the same sheet tab and the same place on it (the sort and filter stay in PVX.view)
     PVX.m = m; PVX.sheet = Math.min(tab, (m.sheets || []).length - 1); pvBody();
     const w = $(".pv-sheet"); if (w) { w.scrollTop = top; w.scrollLeft = left; }
@@ -180,7 +188,7 @@ async function openPreviewCode(lang, code) {
 function pvBody() {
   const m = PVX.m, st = $("#pvStage"), id = PVX.id;
   if (!m) return;
-  $("#pvTabs").hidden = true; $("#pvStrip").hidden = true;
+  $("#pvTabs").hidden = true; $("#pvStrip").hidden = true; $("#pvAlts").hidden = true;
   const textual = m.kind === "html" || m.kind === "md" || (m.kind === "image" && m.snippet);
   $("#pvSeg").hidden = !textual;
   const alt = $("#pvAlt"), editable = !m.snippet && /^(html?|svg|csv|tsv)$/.test(m.ext || "");   // these open as a preview; Edit shows their text
@@ -194,7 +202,11 @@ function pvBody() {
     const f = document.createElement("iframe");
     f.className = "pv-frame"; f.title = m.name || "HTML preview";
     f.setAttribute("sandbox", "allow-scripts allow-forms");   // scripts and forms work (a sign-up form can be tried); never allow-same-origin with scripts; no popups, no top navigation
-    f.srcdoc = m.text; st.appendChild(f); return;
+    // The page keeps the HTML on the server and frames the address it gets back: a frame made from srcdoc would take
+    // on this page's security policy, which allows no inline script, and the preview's own scripts would stop.
+    st.appendChild(f);
+    post("/api/preview/frame", {html: m.text}).then(r => { if (id === PVX.id && f.isConnected) f.src = r.url; }, () => { f.srcdoc = m.text; });
+    return;
   }
   if (m.kind === "md") {
     if (PVX.code) return pvCode(m.text);
@@ -243,6 +255,7 @@ function pvPages(m) {
   const n = m.pages || 0, st = $("#pvStage");
   if (!n) return pvNote("This file has no pages to show.");
   const deck = /^(pptx|ppt|pptm|ppsx|pps|potx|odp|key)$/.test(m.ext);
+  if (deck && typeof dvOpen === "function") { $("#pvType").textContent = `Deck, ${n} slide${n === 1 ? "" : "s"}`; return dvOpen(m); }   // the slides, one under the other (deckview.js)
   st.innerHTML = `<div class="pv-pagewrap"><img class="pv-pg" alt=""></div>${m.total > n ? `<div class="pv-more">Showing the first ${n} of ${m.total} pages.</div>` : ""}`;
   const img = $(".pv-pg", st);
   img.onload = () => img.classList.remove("loading");
@@ -256,9 +269,48 @@ function pvPages(m) {
     b.onclick = () => pvGo(i); th.appendChild(b);
   }
   pvGo(0);
+  if (deck && m.ext === "pptx") pvQuality(PVX.id, 0);
+}
+// ---- the quality bar: every slide of a deck the engine built is ready or needs work, with the reason in one line
+// (server: ui/deckbar_api.py). The deck is not offered for download as finished while a slide is below the bar.
+async function pvQuality(id, tries) {
+  clearTimeout(PVX.qT);
+  let q;
+  try { q = await api(`/api/deckbar/grade?${pvQuery(PVX.root, PVX.path)}`); } catch (e) { return; }
+  if (id !== PVX.id) return;
+  PVX.q = q;
+  if (q.state === "working" && tries < 120) { PVX.qT = setTimeout(() => pvQuality(id, tries + 1), 1500); }
+  pvQPaint();
+}
+function pvQPaint() {
+  const q = PVX.q, box = $("#pvQ"), dl = $("#pvDl");
+  if (!box) return;
+  const m = PVX.m;
+  if (!q || q.state === "none" || !m || m.kind !== "pages") { box.hidden = true; if (dl && PVX.path) dl.hidden = false; return; }
+  const by = {}; (q.slides || []).forEach(x => { by[x.n] = x; });
+  $$("#pvThumbs .pv-th").forEach((b, i) => { const x = by[i + 1]; b.classList.toggle("bad", !!x && !x.ok); b.classList.toggle("good", !!x && x.ok); });
+  const bad = (q.slides || []).filter(x => !x.ok);
+  const cur = by[PVX.page + 1];
+  box.hidden = false;
+  if (q.state === "working") { box.className = "pv-q"; box.innerHTML = `<span class="pv-spin" aria-hidden="true"></span><span>Checking each slide against the quality bar...</span>`; return; }
+  const head = q.ready ? `<b class="ok">Ready.</b> Every slide meets the bar.` : `<b class="bad">Not finished.</b> ${bad.length} of ${(q.slides || []).length} slide${bad.length === 1 ? " is" : "s are"} below the bar (slide${bad.length === 1 ? "" : "s"} ${bad.map(x => x.n).join(", ")}).`;
+  const line = cur ? (cur.ok ? `<span class="pv-ql ok">Slide ${cur.n}: ready</span>` : `<span class="pv-ql bad">Slide ${cur.n}: needs work. ${esc(cur.reason)}</span> <button class="btn" id="pvRework">Rework this slide</button>`) : "";
+  box.className = "pv-q" + (q.ready ? "" : " bad");
+  box.innerHTML = `<div>${head}${q.ready ? "" : ` <button class="linkbtn" id="pvAnyway">Download anyway</button>`}</div>${line ? `<div>${line}</div>` : ""}`;
+  if (dl && PVX.path) dl.hidden = !q.ready;
+  const rw = $("#pvRework"); if (rw) rw.onclick = () => pvRework(cur.n);
+  const an = $("#pvAnyway"); if (an) an.onclick = () => pvDownload(PVX.root, PVX.path);
+}
+async function pvRework(n) {
+  try {
+    const r = await post("/api/deckbar/rework", {root: PVX.root, path: PVX.path, slide: n});
+    if (typeof sendCmd !== "function" || typeof S === "undefined" || !S.cur) { toast("Open the chat that made this deck to rework a slide."); return; }
+    sendCmd(r.prompt); toast(`Reworking slide ${n}. The deck is checked again when it is done.`, 4000);
+  } catch (e) { toast(e.message); }
 }
 function pvGo(i) {
   const m = PVX.m; if (!m || m.kind !== "pages") return;
+  if (typeof DV !== "undefined" && DV.on) return dvGo(i);
   const n = m.pages; i = Math.max(0, Math.min(n - 1, i)); PVX.page = i;
   const img = $("#pvStage .pv-pg"); if (!img) return;
   const src = pvPage(PVX.root, PVX.path, i, 1600, m.mtime);
@@ -267,6 +319,23 @@ function pvGo(i) {
   $$("#pvThumbs .pv-th").forEach(b => { const on = +b.dataset.i === i; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "true" : "false"); if (on) b.scrollIntoView({block: "nearest", inline: "center"}); });
   $("#pvPrev").disabled = i === 0; $("#pvNext").disabled = i === n - 1;
   $("#pvCount").textContent = `${i + 1} / ${n}`;
+  pvAlts(i);
+  if (PVX.q) pvQPaint();
+}
+// "Other ways to show this": up to two ranked alternatives the slides engine kept for this slide (the deck_preview event
+// carries them from slides.json). Choosing one asks the agent to redo that slide. A deck with none shows no control.
+function pvAlts(i) {
+  const box = $("#pvAlts"); if (!box || (typeof DV !== "undefined" && DV.on)) return;
+  const all = (S.cur?.deckAlts || {})[String(PVX.path || "").split("/").pop()] || {};
+  box.hidden = PVX.m?.kind !== "pages" || !Object.keys(all).length;
+  box.textContent = ""; if (box.hidden) return;
+  const alts = (all[String(i + 1)] || []).slice(0, 2); if (!alts.length) return;     // the bar keeps its height on a slide with none
+  const lab = document.createElement("span"); lab.className = "pv-alt-l"; lab.textContent = "Other ways to show this"; box.appendChild(lab);
+  for (const a of alts) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn pv-alt"; b.textContent = a.label; b.title = `Redo slide ${i + 1} as: ${a.label}`;
+    b.onclick = () => { if (typeof deckReshow010 === "function") deckReshow010(i + 1, a.label); };
+    box.appendChild(b);
+  }
 }
 
 // ---- sheets (tables are built with textContent: file text is never HTML)
@@ -287,7 +356,7 @@ function pvSheets(m) {
   // numbers as the cell's format shows them: 1,234  -1,234.50  (1,234)  $1,234  3.1%
   const isNum = v => v !== "" && /^\(?-?[$\u20ac\u00a3\u00a5]?-?[\d,]*\.?\d+%?\)?$/.test(String(v).trim());
   const num = v => { const t = String(v).trim(), n = parseFloat(t.replace(/[^\d.-]/g, "")); return /^\(.*\)$/.test(t) ? -n : n; };
-  const fx = s.formulas || {};
+  const fx = s.formulas || {}, unc = new Set(s.uncalc || []);
   // a first row of labels stays on top when sorting or filtering
   const headRow = s.rows.length > 1 && s.rows[0].some(v => v !== "") && s.rows[0].every(v => v === "" || !isNum(v));
   const bar = document.createElement("div"); bar.className = "pv-tools";
@@ -295,21 +364,31 @@ function pvSheets(m) {
   q.setAttribute("aria-label", "Filter rows"); q.value = V.q;
   const count = document.createElement("span"); count.className = "pv-count";
   bar.append(q, count);
+  const fbar = document.createElement("div"); fbar.className = "pv-fxbar"; fbar.setAttribute("aria-live", "polite");
   const wrap = document.createElement("div"); wrap.className = "pv-sheet"; wrap.tabIndex = 0;
   const t = document.createElement("table"), tb = document.createElement("tbody");
   const colName = i => { let n = "", k = i + 1; while (k > 0) { n = String.fromCharCode(65 + (k - 1) % 26) + n; k = Math.floor((k - 1) / 26); } return n; };
   const head = document.createElement("thead"), hr = document.createElement("tr");
   hr.appendChild(document.createElement("th")).className = "rn";
-  const ths = [];
+  const ths = [], grips = [];
+  if (!V.w) V.w = {};
   for (let c = 0; c < s.cols; c++) {
     const th = document.createElement("th"); th.className = "sortable"; th.tabIndex = 0;
     th.title = "Sort by this column"; ths.push(th); hr.appendChild(th);
+    const grip = document.createElement("span"); grip.className = "pv-grip"; grip.title = "Drag to make this column wider. Double-click to fit its content."; grips.push(grip);
+    grip.onclick = e => e.stopPropagation();
+    grip.onpointerdown = e => { e.preventDefault(); e.stopPropagation();
+      const x0 = e.clientX, w0 = th.getBoundingClientRect().width; grip.setPointerCapture(e.pointerId);
+      const mv = ev => { V.w[c] = Math.max(48, Math.round(w0 + ev.clientX - x0)); pvSetWidths(t, V, s.cols); };
+      const up = () => { grip.removeEventListener("pointermove", mv); grip.removeEventListener("pointerup", up); };
+      grip.addEventListener("pointermove", mv); grip.addEventListener("pointerup", up); };
+    grip.ondblclick = e => { e.stopPropagation(); V.w[c] = Math.min(480, Math.ceil((t._pvNat || [])[c] || 0)) || undefined; if (!V.w[c]) delete V.w[c]; pvSetWidths(t, V, s.cols); };
     const go = () => { if (V.col !== c) { V.col = c; V.dir = 1; } else { V.dir = V.dir === 1 ? -1 : V.dir === -1 ? 0 : 1; } draw(); };
     th.onclick = go; th.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
   }
   head.appendChild(hr); t.appendChild(head);
   const draw = () => {
-    ths.forEach((th, c) => { const on = V.col === c && V.dir; th.textContent = colName(c) + (on ? (V.dir === 1 ? " \u25b2" : " \u25bc") : "");
+    ths.forEach((th, c) => { const on = V.col === c && V.dir; th.textContent = colName(c) + (on ? (V.dir === 1 ? " \u25b2" : " \u25bc") : ""); th.appendChild(grips[c]);
       th.setAttribute("aria-sort", on ? (V.dir === 1 ? "ascending" : "descending") : "none"); });
     let idx = s.rows.map((_, i) => i).filter(i => !(headRow && i === 0));
     const needle = V.q.trim().toLowerCase();
@@ -328,50 +407,60 @@ function pvSheets(m) {
       const tr = document.createElement("tr"); if (headRow && ri === 0) tr.className = "hd";
       const rn = document.createElement("th"); rn.className = "rn"; rn.textContent = ri + 1; tr.appendChild(rn);
       r.forEach((v, ci) => { const td = document.createElement("td"); td.textContent = v; if (isNum(v)) td.className = "num";
-        const f = fx[ri + ":" + ci]; if (f) { td.title = f; td.classList.add("fx"); } else if (String(v).length > 12) td.title = v;
+        td.dataset.r = ri; td.dataset.c = ci;
+        const f = fx[ri + ":" + ci];
+        if (unc.has(ri + ":" + ci)) { td.classList.add("unc"); td.title = "meshpool could not work this one out here. Open the file in Excel to see it."; }
+        else if (f) { td.title = f; td.classList.add("fx"); } else if (String(v).length > 12) td.title = v;
+        if (V.sel && V.sel[0] === ri && V.sel[1] === ci) td.classList.add("sel");
         tr.appendChild(td); });
       tb.appendChild(tr);
     });
     const shown = idx.length - (headRow ? 1 : 0), all = s.rows.length - (headRow ? 1 : 0);
     count.textContent = needle ? `${shown} of ${all} rows` : "";
   };
+  const say = () => {                                              // the formula bar: "C2: =C2*D2+E2 = 12,582"
+    if (!V.sel) { fbar.textContent = "Click a cell to see its formula."; fbar.classList.add("idle"); return; }
+    const [ri, ci] = V.sel, addr = colName(ci) + (ri + 1), v = (s.rows[ri] || [])[ci] ?? "", f = fx[ri + ":" + ci];
+    fbar.classList.remove("idle");
+    fbar.textContent = unc.has(ri + ":" + ci) ? `${addr}: ${f || ""}  (could not be worked out here)` : f ? `${addr}: ${f} = ${v === "" ? "(empty)" : v}` : `${addr}: ${v === "" ? "(empty)" : v}`;
+  };
+  tb.onclick = e => { const td = e.target.closest("td"); if (!td) return; V.sel = [+td.dataset.r, +td.dataset.c];
+    tb.querySelectorAll("td.sel").forEach(x => x.classList.remove("sel")); td.classList.add("sel"); say(); };
+  say();
   let qt = 0;
   q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { V.q = q.value; draw(); }, 120); };
   draw();
-  t.appendChild(tb); wrap.appendChild(t); st.appendChild(bar); st.appendChild(wrap);
-  pvFitCols(wrap, t, s.cols);
+  t.appendChild(tb); wrap.appendChild(t); st.appendChild(bar); st.appendChild(fbar); st.appendChild(wrap);
+  pvFitCols(wrap, t, s.cols, V);
   const notes = [s.more ? `Showing the first ${s.rows.length} rows.` : "", s.wide ? "Showing the first 50 columns." : ""].filter(Boolean).join(" ");
   if (notes) st.insertAdjacentHTML("beforeend", `<div class="pv-more">${esc(notes)} Use Open to see the rest.</div>`);
 }
 
-// Columns narrowed so a sheet fits the pane: a long title in A1 made column A 300 px wide, and at 1024 or 1366 px only
-// column B showed. The widest columns give way first, none below 72 px; a sheet that still does not fit scrolls sideways.
+// Column widths: each column is as wide as its content (up to 280 px) while the sheet fits the pane; a sheet too wide for
+// the pane gives the widest columns back first, none under 72 px. A column the user dragged wider (the grip on its heading)
+// keeps that width, and a double-click on the grip fits it to its content, so "Comp..." is one drag away from "Comparable Company".
 // Cut text ends in an ellipsis and shows in full on hover. Measured once per sheet; a resize of the pane fits it again.
-function pvFitCols(wrap, t, cols) {
+function pvSetWidths(t, V, cols) {
+  const cg = t.querySelector("colgroup"); if (!cg) return;
+  const ws = (t._pvBase || []).map((w, i) => (i > 0 && V.w && V.w[i - 1]) ? V.w[i - 1] : w);
+  cg.replaceChildren(...ws.map(w => { const c = document.createElement("col"); c.style.width = w + "px"; return c; }));
+  t.style.tableLayout = "fixed"; t.style.width = ws.reduce((a, w) => a + w, 0) + "px";
+}
+function pvFitCols(wrap, t, cols, V) {
   if (!cols) return;
   const ths = [...t.querySelectorAll("thead th")];
   const nat = ths.slice(1).map(th => th.getBoundingClientRect().width), rn = ths[0]?.getBoundingClientRect().width || 0;
   if (!nat.length || nat.some(w => !w)) return;
+  const FLOOR = 72, CAP = 280;
   const fit = () => {
     const room = wrap.clientWidth - rn - 1;
     if (room <= 0) return;
-    let cap = Math.max(...nat);
-    if (nat.reduce((a, w) => a + w, 0) > room) {
-      const ws = [...nat].sort((a, b) => a - b);
-      let left = room, n = ws.length;
-      cap = 72;
-      for (const w of ws) { if (w * n <= left) { left -= w; n--; } else { cap = Math.max(72, Math.floor(left / n)); break; } }
-    }
-    let cg = t.querySelector("colgroup");
-    if (!cg) { cg = document.createElement("colgroup"); t.prepend(cg); }
-    // whole pixels, rounded up, can add up to a pixel or two more than the pane: that was a horizontal scrollbar on a sheet that
-    // fits. The widest columns give the extra pixels back (never below 72) so the sheet is never wider than its pane.
-    const ws = [rn, ...nat.map(w => Math.min(w, cap))].map(Math.ceil);
-    let over = ws.reduce((a, w) => a + w, 0) - (wrap.clientWidth - 1);
-    while (over > 0 && ws.slice(1).some(w => w > 72)) { const k = ws.indexOf(Math.max(...ws.slice(1)), 1); ws[k]--; over--; }
-    cg.replaceChildren(...ws.map(w => { const c = document.createElement("col"); c.style.width = w + "px"; return c; }));
-    const total = ws.reduce((a, w) => a + w, 0);
-    t.style.tableLayout = "fixed"; t.style.width = total + "px";
+    const w = nat.map(x => Math.max(FLOOR, Math.min(CAP, Math.ceil(x))));
+    let over = w.reduce((a, x) => a + x, 0) - room;          // too wide for the pane: the widest columns give way first
+    while (over > 0 && w.some(x => x > FLOOR)) { w[w.indexOf(Math.max(...w))]--; over--; }
+    t._pvBase = [Math.ceil(rn), ...w]; t._pvNat = nat;
+    if (!t.querySelector("colgroup")) t.prepend(document.createElement("colgroup"));
+    pvSetWidths(t, V || {}, cols);
   };
   fit();
   if (typeof ResizeObserver === "function") {
@@ -425,6 +514,7 @@ function pvTurnCards(cur, foot, turn) {
   const seen = new Set(), base = String(root).replace(/\\/g, "/").replace(/\/+$/, "") + "/";
   const add = p => { p = String(p || "").replace(/\\/g, "/");
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
+    if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
     if (p && PV_CARD_RX.test(p) && !pvBuildFile(p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   (cur.tpaths || []).forEach(add);
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));

@@ -31,6 +31,7 @@ from .common import candidates as _candidates, numbers as _numbers  # one extrac
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
 from .measure_pptx import measure, public
+from meshpool_harness.core.swallowed import swallowed
 
 RULES = [f"P{i}" for i in range(0, 21)]
 # What each rule checks, in plain words: the names the check details show the person ("Chart labels clear of the
@@ -290,6 +291,18 @@ def unchecked_list(failures: list) -> list:
 
 def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
     """P1: render with LibreOffice; every rendered text span must sit inside some text box on its slide."""
+    master_text = ""
+    try:                                              # a deck on the company's own master: the master's and layout's
+        from .master_check import is_strict_deck      # own words (the confidentiality tag...) belong to the template
+        if is_strict_deck(path):
+            from .common import open_pptx
+            prs_ = open_pptx(path)
+            for mm in prs_.slide_masters:
+                for holder in [mm] + list(mm.slide_layouts):
+                    master_text += "".join(t.text or "" for t in holder._element.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t"))
+            master_text = re.sub(r"\s+", "", master_text)
+    except Exception:  # noqa: BLE001
+        master_text = ""
     with tempfile.TemporaryDirectory() as td:
         try:
             pdf = soffice_convert(path, "pdf", td, R["render"]["timeout_s"])
@@ -326,6 +339,8 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 if bx1 > W + 0.02 or by1 > H + 0.02 or bx0 < -0.02 or by0 < -0.02:
                     off.append(text[:30])
                 key = norm(text)[:14]
+                if master_text and key and key in master_text:
+                    continue
                 cx_, cy_ = (bx0 + bx1) / 2, (by0 + by1) / 2
                 in_table = any(f["role"] == "table" and f["x"] - tol <= cx_ <= f["x"] + f["w"] + tol and
                                f["y"] - tol <= cy_ <= f["y"] + f["h"] + tol for f in frames)
@@ -381,6 +396,56 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 failures.append(F("P1", "render_off_slide", f"Slide {s['n']}: text renders off the slide: "
                                   f"{'; '.join(off[:3])}.", slide=s["n"], measured=len(off)))
         _dead_space(str(pdf), m, R, failures, stats)
+        _drawn_page(str(pdf), m, master_text, failures, stats)
+
+
+_PILL = ("ov_CagrLabel", "ov_DeltaLabel", "ov_LevelLabel", "ov_TargetLabel", "ov_StackTotal")
+
+
+def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict):
+    """P1 on what is drawn (render_qa.py): other drawing through text, a line through a label, text that hardly
+    stands out, text cut at the slide or its frame, labels inside a chart that overlap. Measured on the rendered page,
+    so it covers the chart text and the declared overlays the box checks skip. Never breaks validation."""
+    from . import render_qa
+    try:
+        frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"]) for sh in s["shapes"]
+                   if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
+        pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
+                 if sh["text"] and sh["name"].startswith(_PILL)} | {""}
+        found = render_qa.analyse(pdf, frames, m["slide_size_in"][0], master_text, pills)
+    except Exception as e:  # noqa: BLE001 - a check that could not run is said, never a pass
+        failures.append(_unchecked(F("P1", "render_pixels", "Not checked: the drawn pages could not be measured for "
+                                     f"overlaps ({type(e).__name__}).", fix_scope="renderer", status="not_run",
+                                     severity="info"), "overlaps on the drawn slides", type(e).__name__))
+        return
+    for f in found:
+        failures.append(F("P1", f["check"], f["message"] + " Move the label or the line so they do not touch, or "
+                          "change the label position.", slide=f["slide"], measured=f["count"], fix_scope="renderer"))
+    cut = _cut_text(m)
+    for n, items in cut.items():
+        failures.append(F("P1", "render_text_cut", f"Slide {n}: text is cut off or ends mid-sentence: "
+                          + "; ".join(f"'{i}'" for i in items[:3]) + ". Give it room, or shorten it to a whole sentence.",
+                          slide=n, measured=len(items), fix_scope="renderer"))
+    stats["drawn_findings"] = len(found) + len(cut)
+
+
+_DANGLING = re.compile(r"\b(?:to|of|the|a|an|in|on|for|with|by|at|from|than|as|between|and|or)\s*[;:.]|(?:\u2026|\.\.\.)\s*$|\w(?:\u2026|\.\.\.)")
+
+
+def _cut_text(m: dict) -> dict[int, list[str]]:
+    """Text a person can see was cut: an ellipsis after a word, or a clause ending on a bare preposition or article
+    ("The process runs January to;"). Footers, sources and footnotes are not looked at."""
+    out: dict[int, list[str]] = {}
+    for s in m["slides"]:
+        for sh in s["shapes"]:
+            if not sh["text"] or sh["role"] in ("footer",) or re.match(r"(?:Source|Footnotes|SourceRule|Firm)", sh["name"]):
+                continue
+            for line in re.split(r"[\n\r\v]+", sh["text"]):
+                hit = _DANGLING.search(line)
+                if hit and len(line) > 12:
+                    out.setdefault(s["n"], []).append(line.strip()[-60:])
+                    break
+    return out
 
 
 def _proportions(path: str, R: dict, failures: list):
@@ -551,7 +616,8 @@ def _statement_slide(s: dict) -> bool:
 
 
 def validate(path: str, rules: dict | None = None, brief: dict | None = None, provenance: dict | None = None,
-             storyline: dict | None = None, render: bool | None = None, density: str | None = None) -> dict:
+             storyline: dict | None = None, render: bool | None = None, density: str | None = None,
+             follow: dict | None = None) -> dict:
     """density: check every slide against this mode's P10 caps and P20 threshold ("present", "balanced", "read");
     by default each slide's own density tag decides."""
     rules = rules or load_rules()
@@ -577,14 +643,14 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                 from meshpool_harness import checks
                 checks.not_checked("deck_rules", "the deck's design rules", "the checker could not read the deck",
                                    os.path.basename(str(path)))
-            except Exception:  # noqa: BLE001 - the recorder never changes a validation
+            except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
                 pass
         return {"file": str(path), "sha256": None, "rules": status, "failures": failures,
                 "stats": {}, "evidence": [], "measurement": {}}
     try:
         _template_geometry(path, m)
-    except Exception:
-        pass
+    except Exception as _swx:
+        swallowed(_swx, "forge.validate_pptx.validate")
     stats = dict(m["summary"])
     W, H = m["slide_size_in"]
     slides = m["slides"]
@@ -631,6 +697,20 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                                   "workbook.", slide=n, shape=c["shape"], fix_scope="renderer"))
                 continue
             _chart_refs(n, c, failures)
+            rng = next((se for se in c["series"] if str(se.get("name")) == "Range"), None)
+            if rng is not None and any(str(se.get("name")) == "Low" for se in c["series"]) and \
+                    not any(v for v in rng["values"] if isinstance(v, (int, float))):
+                failures.append(F("P14", "football_field_empty", f"Slide {n}, {c['shape']}: the football field bars are "
+                                  "empty (every range is zero, so no bar is drawn). Give each method a low and a high "
+                                  "that differ.", slide=n, shape=c["shape"], fix_scope="renderer"))
+        lows = {sh["name"].rsplit("RangeLow", 1)[1]: sh["text"].strip() for sh in s["shapes"]
+                if "RangeLow" in sh["name"] and sh["text"]}
+        twice = [k for k, v in lows.items() if any("RangeHigh" in sh["name"] and sh["name"].endswith("RangeHigh" + k)
+                                                    and sh["text"].strip() == v for sh in s["shapes"])]
+        if twice:
+            failures.append(F("P14", "football_field_labels_twice", f"Slide {n}: the football field prints the same figure "
+                              f"as both the low and the high label for {len(twice)} method(s); each figure should show "
+                              "once.", slide=n, fix_scope="renderer"))
 
         # ---------------- P3 tables
         for sh in s["shapes"]:
@@ -886,13 +966,27 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                             cagr = (se["values"][-1] / se["values"][0]) ** (1 / k) - 1
                             derived.update({cagr, cagr * 100})
                     derived |= _chart_derived(c)       # stack totals, shares, CAGRs and sums over any run
+            for c in s["charts"]:                      # a figure that names a category ("7.5x" exit multiple) is on
+                for cat in c.get("categories") or []:  # the chart: its axis says it
+                    derived.update(v for _, v, _u in _numbers(str(cat), ignore))
             tol = R["agreement"]["rel_tolerance"]
+            kinds = set()                              # what the chart measures, read from its number formats
+            for c in s["charts"]:
+                for f in c.get("formats") or []:
+                    kinds.add("pct" if "%" in f else "amount" if re.search(r"[$€£]|\[\$", f) else
+                              "multiple" if re.search(r'"x"|x$', f) else "plain")
+
+            def other_measure(raw, u):                 # "+$3.4B" beside a chart of revenue shares is not a quote
+                k = "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
+                    "amount" if re.search(r"[$€£]", raw) or u in ("bn", "b", "mm", "m", "k", "million", "billion") \
+                    else None
+                return bool(kinds) and k is not None and k not in kinds and not (k == "amount" and "plain" in kinds)
             quoted = []
             for sh in s["shapes"]:
                 if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]:
                     quoted += _numbers(sh["text"], ignore)
-            mismatch = [raw for raw, v, u in quoted
-                        if not any(_close(c, d, tol) or _rounded(raw, u, c, d)
+            mismatch = [raw for raw, v, u in quoted if not other_measure(raw, u)
+                        and not any(_close(c, d, tol) or _rounded(raw, u, c, d)
                                    for c in _candidates(abs(v), u) for d in {abs(x) for x in derived})]
             if mismatch:
                 failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: {', '.join(mismatch[:5])} in the text "
@@ -1143,7 +1237,27 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures.append(F("P29", "invented", "No sources given; slides were not checked against them.",
                           status="not_run", severity="info", fix_scope="content"))
 
-    rules_status = summarize(failures, RULES + _VRULES)
+    follows = False
+    try:                                    # a deck built on the company's own master: does it obey it? (master_check.py)
+        from .master_check import is_strict_deck, check as _master_check
+        follows = bool(follow) or is_strict_deck(str(path))
+        if follows:
+            mres = _master_check(str(path), (follow or {}).get("template"), (follow or {}).get("rules"))
+            for mf in mres["findings"]:
+                failures.append(F("P30", mf["rule"], mf["message"], slide=mf["slide"], fix_scope="renderer"))
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        if follow:
+            failures.append(_unchecked(F("P30", "template", f"Not checked: the template check could not run ({type(e).__name__}).",
+                                         status="not_run", severity="info", fix_scope="renderer"),
+                                       "that the deck follows your template", f"the check could not run: {type(e).__name__}"))
+    if follows:                              # the template decides these: its grid, margins, small print and artwork
+        def _template_owned(f):
+            msg = f.get("message", "")
+            return (f["rule"] in ("P7", "P9", "P20", "P18") or
+                    (f["rule"] == "P19" and re.search(r"left edge|left margin|Titles use \d+ sizes|Source line sits", msg)) or
+                    (f["rule"] == "P5" and re.search(r"text is (?:9|10)pt, below", msg)))
+        failures = [f for f in failures if not _template_owned(f)]
+    rules_status = summarize(failures, RULES + _VRULES + (["P30"] if follows else []))
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
         checks.rules_ran("deck_rules", "design rules", rules_status, subject=os.path.basename(str(path)),
@@ -1151,7 +1265,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         lines = failing_names(failures, rules_status)
         if lines and hasattr(checks, "_detail"):          # what did not pass, by name, in plain words
             checks._detail("deck_rules", os.path.basename(str(path)), lines)
-    except Exception:  # noqa: BLE001 - the recorder never changes a validation
+    except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
         pass
     return {"file": str(path), "sha256": m["sha256"], "rules": rules_status, "failures": failures, "stats": stats,
             "evidence": m["evidence"], "measurement": public(m)}
@@ -1322,9 +1436,15 @@ if __name__ == "__main__":
     ap.add_argument("--density", choices=["present", "balanced", "read"],
                     help="check against this density mode (default: each slide's own density tag, else read)")
     a = ap.parse_args()
-    res = validate(a.pptx, load_rules(a.rules), _load(a.brief), _load(a.provenance), _load(a.storyline),
-                   render=False if a.no_render else None, density=a.density)
+    from .integrity import CUSTOM_RULES_NOTE, load_signed
+    res = validate(a.pptx, load_rules(a.rules), load_signed(a.brief, a.pptx), load_signed(a.provenance, a.pptx),
+                   load_signed(a.storyline, a.pptx), render=False if a.no_render else None, density=a.density)
     res.pop("measurement")
+    if a.rules:                                  # a lax rules file never reads as meshpool's own check
+        res["custom_rules"] = CUSTOM_RULES_NOTE
+        res["failures"].append(F("P0", "custom_rules", CUSTOM_RULES_NOTE, fix_scope="renderer"))
+        res["rules"]["P0"] = "fail"
+        res["verified"] = False
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1, default=str))
     print(report_text(res) if a.text or a.out else json.dumps(res, indent=1, default=str))

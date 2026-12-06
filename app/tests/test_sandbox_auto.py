@@ -98,7 +98,7 @@ def test_without_a_sandbox_one_yes_covers_the_chat(tmp_path, monkeypatch):
     proj = _home_project(tmp_path, monkeypatch)
     a, asked = _agent(proj, False, monkeypatch, answer=("always", ""))
     assert a._permit("bash", {"command": "python3 analyze.py data.csv"})[0]
-    assert len(asked) == 1 and asked[0]["scope"].startswith("ordinary commands and edits in this folder (not isolated")
+    assert len(asked) == 1 and asked[0]["scope"] == "ordinary steps in this folder"
     for c in ORDINARY:
         assert a._permit("bash", {"command": c})[0]
     assert a._permit("write_file", {"path": "chart.png", "content": "x"})[0]
@@ -195,9 +195,9 @@ def test_office_tool_cards_name_the_action_and_the_file(tmp_path, monkeypatch):
 
 
 def test_always_in_this_folder_is_not_offered_in_a_chat_with_no_folder():
-    js = (Path(core.__file__).resolve().parents[1] / "ui" / "app.js").read_text()
+    js = (Path(core.__file__).resolve().parents[1] / "ui" / "app.js").read_text(encoding="utf-8")
     assert 'ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind)' in js
-    api = (Path(core.__file__).resolve().parents[1] / "ui" / "agent_api.py").read_text()
+    api = (Path(core.__file__).resolve().parents[1] / "ui" / "agent_api.py").read_text(encoding="utf-8")
     assert '"folder": folder' in api and "is_scratch(self.workdir)" in api
 
 

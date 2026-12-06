@@ -109,13 +109,13 @@ def test_full_access_says_what_it_allows(page):
     """U5: the amber "Full access" chip gave no hint of what it lets the agent do."""
     page.evaluate("() => { setMode('auto'); renderBar(); }")
     tip = page.evaluate("() => document.querySelector('#aPill').dataset.tip")
-    assert tip.startswith("Full access: works on its own until done"), tip
+    assert tip.startswith("Works on its own: keeps going until done"), tip
     assert "before a delete it can't undo" in tip and len(tip) < 100 and "—" not in tip
     page.hover("#aPill")
-    assert _tip(page).startswith("Full access: works on its own"), "no tooltip"
+    assert _tip(page).startswith("Works on its own: keeps going"), "no tooltip"
     assert page.evaluate("() => document.querySelector('.tip.on').getBoundingClientRect().height") < 60   # two lines at most
     page.evaluate("() => { setMode('ask'); renderBar(); }")
-    assert page.evaluate("() => document.querySelector('#aPill').dataset.tip").startswith("Ask: asks before")
+    assert page.evaluate("() => document.querySelector('#aPill').dataset.tip").startswith("Asks before changes: checks with you")
 
 
 # ---------------------------------------------------------------------------------------------------------------- N6
@@ -182,7 +182,7 @@ def test_the_model_chip_and_menus_use_the_gateway_models_display_names(page):
     """N3: meshpool's gateway gives name == id; the chip said "Meshpool Fast" and the list "gpt-6.1-terra"."""
     got = page.evaluate("""() => { S.models = Object.assign({}, S.models || {}, {models: [
             {id: 'meshpool-fast', name: 'meshpool fast', display: 'meshpool fast', provider: 'Other'},
-            {id: 'gpt-6.1-terra', name: 'GPT 6.1 Terra', display: 'GPT 6.1 Terra', provider: 'OpenAI'}], default: 'meshpool-fast'});
+            {id: 'gpt-6.1-terra', name: 'GPT 6.1 Terra', display: 'GPT 6.1 Terra', provider: 'OpenAI'}], default: 'gpt-6.1-terra'});
         S.draft.model = 'meshpool-fast'; renderBar(); return {chip: document.querySelector('#mPill .lbl').textContent, terra: modelName('gpt-6.1-terra'),
             bare: modelName('meshpool-balanced'), ds: modelName('deepseek-v4.1-flash')}; }""")
     assert got == {"chip": "meshpool fast", "terra": "GPT 6.1 Terra", "bare": "meshpool balanced",

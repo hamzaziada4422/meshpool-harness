@@ -15,6 +15,7 @@ Layout (packaging/build_all.py), relative to config.APP.parent (macOS: Meshpool.
 """
 from __future__ import annotations
 
+import json
 import os
 import platform
 import sys
@@ -285,9 +286,32 @@ def program_version(exe: str, arg: str = "--version") -> str:
         return _program_version(exe, arg, key)
 
 
+def _disk_key(exe: str, arg: str) -> str | None:
+    try:
+        st = os.stat(exe)
+        return f"{exe}|{arg}|{st.st_size}|{st.st_mtime_ns}"
+    except OSError:
+        return None
+
+
+def _disk_cache():
+    return C.runs_dir() / "tool-versions.json"
+
+
 def _program_version(exe: str, arg: str, key: tuple) -> str:
+    """A program's version is read once per install, not once per launch: starting ffmpeg and pandoc just to read a
+    version number cost two process starts and hundreds of file opens at every launch (each one scanned by antivirus
+    on a business laptop). The answer is kept on disk against the program's size and date, so a new file is asked again."""
     if key not in _VERSIONS:
         import subprocess
+        dk, saved = _disk_key(exe, arg), {}
+        try:
+            saved = json.loads(_disk_cache().read_text()) if dk else {}
+        except (OSError, ValueError):
+            saved = {}
+        if dk and isinstance(saved.get(dk), str) and saved[dk]:
+            _VERSIONS[key] = saved[dk]
+            return _VERSIONS[key]
         try:
             r = subprocess.run([exe, arg], capture_output=True, text=True, timeout=8, errors="replace",
                                stdin=subprocess.DEVNULL)
@@ -295,6 +319,16 @@ def _program_version(exe: str, arg: str, key: tuple) -> str:
             _VERSIONS[key] = (lines[0].strip() if r.returncode == 0 and lines else "")[:120]
         except (OSError, subprocess.SubprocessError, ValueError):
             _VERSIONS[key] = ""
+        if dk and _VERSIONS[key]:
+            try:
+                saved = {k: v for k, v in saved.items() if isinstance(v, str)}
+                saved[dk] = _VERSIONS[key]
+                _disk_cache().parent.mkdir(parents=True, exist_ok=True)
+                part = _disk_cache().with_suffix(f".{os.getpid()}.tmp")
+                part.write_text(json.dumps(saved))
+                os.replace(part, _disk_cache())
+            except OSError:
+                pass
     return _VERSIONS[key]
 
 

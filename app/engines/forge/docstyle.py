@@ -9,6 +9,7 @@ properties with the document's title and the user's name.
 from __future__ import annotations
 
 import re
+from meshpool_harness.core.swallowed import swallowed
 
 HEX = re.compile(r"^#?([0-9A-Fa-f]{6})$")
 
@@ -144,8 +145,8 @@ def table(t, top_bottom_twips: int = 60, sides_twips: int = 110) -> None:
         h = OxmlElement("w:tblHeader")
         h.set(qn("w:val"), "true")
         trPr.append(h)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "forge.docstyle.table")
 
 
 def finish(doc, title: str | None = None, footer: str | None = None, author: str | None = None) -> None:

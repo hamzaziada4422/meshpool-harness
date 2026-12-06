@@ -371,3 +371,22 @@ def test_cli_engine_finds_the_attached_deck_in_the_workdir(home, decks, tmp_path
     with pytest.raises(SystemExit):
         FE.solve("Build a deck in the same style as the attached deck", workdir=str(work), task_id="t")
     assert [Path(f).name for f in seen["files"]] == ["old.pptx"]
+
+
+def test_a_light_brand_colour_is_darkened_in_its_hue_for_text_and_white_labels():
+    from collections import Counter
+    from engines.forge import brand as B
+    r = B.map_roles({"dk1": "111111", "dk2": "0A5393", "lt2": "F2F2F2", "accent1": "B18E64", "accent2": "84A9C9"},
+                    Counter({"B18E64": 50, "0A5393": 30, "F2F2F2": 40, "84A9C9": 10}))
+    assert B.contrast(r["accent1"], "FFFFFF") >= 4.5 and B.contrast(r["accent1"], r["lt2"]) >= 4.5
+    assert B.contrast(r["accent4"], "FFFFFF") >= 3.0
+    assert abs(B._hls(r["accent1"])[0] - B._hls("B18E64")[0]) < 0.03      # still the brand's bronze, only darker
+    assert B.check_roles(r) == []
+
+
+def test_tracker_tabs_and_source_lines_are_not_a_footer():
+    from engines.forge import brand as B
+    tabs = {"Overview", "Thesis", "Valuation", "Risks", "ESG", "Source: Company Data"}
+    assert B._footer_texts(tabs) == set()
+    assert B._footer_texts({"Acme Capital | Strictly confidential", "Source: LSEG"}) == {"Acme Capital | Strictly confidential"}
+    assert B._footer_texts({"Acme Capital", "© 2026"}) == {"Acme Capital", "© 2026"}

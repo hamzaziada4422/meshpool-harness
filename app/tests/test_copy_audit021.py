@@ -26,6 +26,8 @@ EM_DATA = {
     ("agent/office_mcp_server.py", EM),
     ("agent/tui_render.py", EM),
     ("core/applypatch.py", "‐‑‒–—―−"),
+    ("numnorm.py", "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u058a\ufe58\ufe63\uff0d\u2796"),  # dashes a scanned
+    ("numnorm.py", "-\u2212\u2012\u2013\u2014\ufe63\uff0d"),                                 # page prints for nil or minus
     ("docread.py", EM),
     ("replytext.py", EM),                    # the reply rewriter looks for em dashes to remove them (phase 2)
     ("ui/agent_api.py", EM),                 # ... and the session checks a reply for one before calling it

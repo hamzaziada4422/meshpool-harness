@@ -206,8 +206,44 @@ def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int) 
             s = slides[i - 1] if i - 1 < len(slides) else {}
             parts.append({"type": "text", "text": f"\nSlide {i} [{s.get('archetype', '?')}]: {s.get('title', '')}"})
             parts.append(image_part(png))
+        refs = standard_pages([png for _, png in b])
+        if refs:
+            parts.append({"type": "text", "text": "\n" + STANDARD_ASK})
+            parts += [image_part(r) for r in refs]
         out.append(parts)
     return out
+
+
+STANDARD_ASK = ("THE STANDARD: the pages below are from the user's own reference decks, the quality every slide must "
+                "reach (study material: never copy their words or numbers). Hold each slide above to them, the way the "
+                "user would: where a slide is visibly weaker (an exhibit with no argument beside it, a thin or empty "
+                "body, a figure said three times, loose text where they use framed panels, a chart that adds nothing), "
+                "raise it as an issue on that slide with the concrete fix.")
+
+
+def standard_pages(pngs: list, per_batch: int = 3) -> list:
+    """The user's reference pages nearest to these slides (one per slide, at most per_batch), when the user has added
+    reference decks (engines/forge/refbar.py); [] otherwise or with MH_REVIEW_STANDARD=0."""
+    if os.environ.get("MH_REVIEW_STANDARD", "1") == "0":
+        return []
+    try:
+        from engines.forge import refbar as RB
+        if not RB.references():
+            return []
+        bar = RB.active_bar()
+        if bar.get("source") != "user" or not bar.get("pages"):
+            return []
+        out: list = []
+        for png in pngs:
+            for r in RB.nearest(RB.profile_page(png), bar["pages"], 2):
+                if r.get("png") and r["png"] not in out:
+                    out.append(r["png"])
+                    break
+            if len(out) >= per_batch:
+                break
+        return [Path(x) for x in out]
+    except Exception:  # noqa: BLE001 - no standard pages: the review runs as before
+        return []
 
 
 def merge_batches(target: str, per_batch: list[dict], bar: dict | None = None) -> dict:
@@ -395,3 +431,114 @@ def compact(panel: dict | None) -> dict | None:
 
 def dump(path: Path, obj) -> None:
     path.write_text(json.dumps(obj, indent=1, default=str))
+
+
+# ------------------------------------------------------------------ the quality gate (whitespace.quality)
+# result["quality"] = {"ready": bool, "slides": [{"n", "ok", "title", "problems": [plain-English strings], "codes"}],
+# "summary": str}. One record per slide of the final deck (cover, agenda and divider pages are ok by construction);
+# "ready" is False while any slide is not ok. The desktop app shows `summary` and the failing slides' `problems`.
+GATE_WORDS = {
+    "dead_space": "large parts of the page are blank",
+    "thin_evidence": "the page shows only a couple of figures, which is too little evidence to stand on its own",
+    "words_only": "the page is only text: no chart, table, figures in boxes or diagram",
+    "unframed": "the text sits loose on the page, with no boxes or header bands to give it structure",
+    "placeholder": "a figure on the page was never filled in (it reads like $X or TBD)",
+}
+
+
+def gate_plain(problem: dict) -> str:
+    return GATE_WORDS.get(problem.get("code"), problem.get("message") or "the page is below the quality bar")
+
+
+def gate_instruction(slide: dict, problems: list[dict], prev_title: str | None = None, next_title: str | None = None,
+                     attempt: int = 1) -> str:
+    """The specific rework instruction for a slide the gate failed: what is wrong in plain words, then the ways out.
+    Attempt 2 and later say the last rebuild did not clear the bar and push toward a different exhibit."""
+    codes = {p.get("code") for p in problems}
+    why = "; ".join(gate_plain(p) for p in problems)
+    ways = []
+    if codes & {"thin_evidence", "dead_space"}:
+        ways.append("rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, "
+                    "each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has "
+                    "not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end "
+                    "points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and "
+                    "revenue)")
+        nb = [t for t in (prev_title, next_title) if t]
+        ways.append("or fold its figures into the neighbouring slide" + (f" ({' / '.join(repr(t) for t in nb)})" if nb
+                    else "") + " and make this slide a different exhibit that adds new evidence")
+    if "placeholder" in codes:
+        ways.append("replace every unfilled figure ($X, X%, TBD) with the real figure from the facts, or remove the line")
+    if codes & {"words_only", "unframed"}:
+        ways.append("move the content into framed panels: use a grid archetype whose parts are panels with a header "
+                    "band (a short bold label each) or tiles with one figure and a label, a table or matrix for "
+                    "points that compare the same things, or a process or chevron band for steps; keep at most two "
+                    "short lines of text per panel")
+    msg = (f"[quality] The quality gate failed this slide: {why}. Rework it, do not just reword it: "
+           + "; ".join(ways) + ". Keep the title's point and every sourced number; never invent figures.")
+    if attempt > 1:
+        msg += (f" This is rework attempt {attempt}: the last version still failed the gate, so change the archetype "
+                "(a chart, table, grid of panels or diagram archetype) instead of editing the same layout.")
+    return msg
+
+
+def gate_report(records: list[dict], slides: list[dict] | None = None) -> dict:
+    """The build's quality field, from whitespace.quality() records."""
+    out = []
+    for r in records:
+        s = slides[r["n"] - 1] if slides and r["n"] - 1 < len(slides) else {}
+        out.append({"n": r["n"], "ok": bool(r.get("ok")), "title": str(s.get("title") or "")[:120],
+                    "problems": [gate_plain(p) for p in r.get("problems") or []],
+                    "codes": [p.get("code") for p in r.get("problems") or []]})
+    bad = [o for o in out if not o["ok"]]
+    summary = ("Every slide meets the quality bar." if not bad else
+               f"{len(bad)} slide{'s' if len(bad) != 1 else ''} below the quality bar: " + "; ".join(
+                   f"slide {o['n']} ({o['problems'][0]})" for o in bad[:6]) + (" ..." if len(bad) > 6 else "") + ".")
+    return {"ready": not bad, "slides": out, "summary": summary}
+
+
+# open content failures that keep a deck from being ready: a number with no source, text that disagrees with its chart,
+# the same figure given differently on two slides, a calculation that does not hold, a target nobody set, and a figure
+# said three or more times on one slide (the reader is told it once in the exhibit and once in the commentary)
+CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the text and the chart give different figures",
+                    "[tie]": "a figure is given differently on another slide", "[calc]": "a calculation on the page does not hold",
+                    "[P29]": "the page states a target the sources do not set",
+                    "[restated]": "a figure is stated more than twice on the slide",
+                    "[read]": "a client reading it cold would not follow the slide"}
+
+
+_BLANK = re.compile(r"\[schema\] (?:'(?:parts|items|rows|bullets|chart)' is missing or empty|a table needs at least \d+ rows)"
+                    r"|\[P20\] Slide \d+: (?:[6-9]\d|100)% of the body is one empty block")
+
+
+def is_blank(msg) -> bool:
+    """A failure that means the slide has no real body: a title over an empty page is never handed over as done."""
+    return bool(_BLANK.match(str(msg)))
+
+
+def gate_add_content(quality: dict, left: dict) -> dict:
+    """quality (gate_report) with the slides that still carry a content blocker marked not ok and the summary redone."""
+    q = {**quality, "slides": [dict(x) for x in quality.get("slides") or []]}
+    by_n = {x["n"]: x for x in q["slides"]}
+    for n, msgs in (left or {}).items():
+        why = ["the slide is empty under its title"] if any(is_blank(m) for m in msgs) else []
+        for m in msgs:
+            for tag, words in CONTENT_BLOCKERS.items():
+                if str(m).startswith(tag) and words not in why:
+                    why.append(words)
+        if not why:
+            continue
+        rec = by_n.get(int(n))
+        if rec is None:
+            rec = {"n": int(n), "ok": True, "title": "", "problems": [], "codes": []}
+            q["slides"].append(rec)
+            by_n[int(n)] = rec
+        rec["ok"] = False
+        rec["problems"] = list(rec.get("problems") or []) + [w for w in why if w not in (rec.get("problems") or [])]
+        rec["codes"] = list(rec.get("codes") or []) + ["content"]
+    q["slides"].sort(key=lambda x: x["n"])
+    bad = [o for o in q["slides"] if not o["ok"]]
+    q["ready"] = not bad
+    q["summary"] = ("Every slide meets the quality bar." if not bad else
+                    f"{len(bad)} slide{'s' if len(bad) != 1 else ''} not ready: " + "; ".join(
+                        f"slide {o['n']} ({o['problems'][0]})" for o in bad[:6]) + (" ..." if len(bad) > 6 else "") + ".")
+    return q

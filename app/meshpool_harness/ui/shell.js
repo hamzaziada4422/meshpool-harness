@@ -276,7 +276,9 @@ function renderSide() {
     if (open("recents")) html += list.length ? (by === "folder" ? codeGroupsHTML(list) : `<ul class="threads">${list.map(t => thHTML(t)).join("")}</ul>`)
       : `<div class="empty-side">${mine.length ? "Nothing matches." : "Sessions show up here, grouped by folder. Start one with New."}</div>`;
   } else {
-    const pjs = pinnedPj(), pinnedChats = mine.filter(t => t.pinned), rest = mine.filter(t => !t.pinned);
+    const pjs = pinnedPj(), inPj = new Set(pjs.map(p => p.id));
+    const underPj = t => !!t.project_id && inPj.has(t.project_id);   // shown under its pinned project: not again in Pinned or Recents
+    const pinnedChats = mine.filter(t => t.pinned && !underPj(t)), rest = mine.filter(t => !t.pinned && !underPj(t));
     if (pjs.length || pinnedChats.length) {
       html += secHead("pinned", "Pinned");
       // a project's row lists all its chats, Code sessions too: a question Auto turned into a Code session stays under it
@@ -693,7 +695,7 @@ async function ciChip(root, fresh) {
   if (!ci) { try { ci = await api("/api/git/ci?root=" + encodeURIComponent(root)); } catch (e) { return; } S.ciCache = {...(S.ciCache || {}), [root]: {t: Date.now(), ci}}; }
   const el = $("#branchChip"); if (!el || curRoot() !== root || !CI_TEXT[ci.summary]) return;
   $("#ciChip")?.remove();
-  el.insertAdjacentHTML("beforeend", `<button class="chip ci ${ci.summary}" id="ciChip" title="${esc(ci.pr ? "#" + ci.pr.number + " " + ci.pr.title : ci.branch)}"><span class="cidot"></span>${CI_TEXT[ci.summary]}</button>`);
+  el.insertAdjacentHTML("beforeend", `<button class="chip ci ${esc(ci.summary)}" id="ciChip" title="${esc(ci.pr ? "#" + ci.pr.number + " " + ci.pr.title : ci.branch)}"><span class="cidot"></span>${CI_TEXT[ci.summary]}</button>`);
   $("#ciChip").onclick = () => togglePanel("git", true);
 }
 const PANELS = {cowork: ["session", "progress", "outputs", "browser"], code: ["session", "diff", "files", "term", "git", "browser", "preview"]};

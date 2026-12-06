@@ -1,6 +1,7 @@
 """Git Bash on Windows: MinGit's /etc/profile.d/lang.sh runs /usr/bin/locale when no locale variable is set, and MinGit
 has no locale program, so every login-shell command printed "lang.sh: line 19: /usr/bin/locale: No such file or
 directory" into its output (the 0.0.17 release smoke on Windows caught it). config.msys_lang sets LANG first."""
+import os
 import shutil
 import subprocess
 import sys
@@ -26,12 +27,18 @@ def test_lang_is_set_from_the_windows_locale_only_when_no_locale_is_set():
     assert C.msys_lang({}, nt=False) == {}                      # macOS and Linux: untouched
 
 
-@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
+BASH = C.find_bash() or shutil.which("bash")      # on Windows the PATH one can be WSL's bash: find_bash never is
+_ENV = {"PATH": "/usr/bin:/bin"}
+if os.name == "nt":
+    _ENV["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "C:\\Windows")
+
+
+@pytest.mark.skipif(not BASH, reason="needs bash")
 def test_mingits_lang_sh_no_longer_runs_the_missing_locale_program():
-    bare = subprocess.run(["bash", "-c", LANG_SH], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, check=False)
+    bare = subprocess.run([BASH, "-c", LANG_SH], env=dict(_ENV), capture_output=True, text=True, check=False)
     assert "locale-missing" in bare.stderr                      # what every command printed before
-    env = C.msys_lang({"PATH": "/usr/bin:/bin"}, nt=True, locale_name=lambda: "en-US")
-    fixed = subprocess.run(["bash", "-c", LANG_SH + '; echo "$LANG"'], env=env, capture_output=True, text=True, check=False)
+    env = C.msys_lang(dict(_ENV), nt=True, locale_name=lambda: "en-US")
+    fixed = subprocess.run([BASH, "-c", LANG_SH + '; echo "$LANG"'], env=env, capture_output=True, text=True, check=False)
     assert fixed.stderr == "" and fixed.stdout.strip() == "en_US.UTF-8"
 
 

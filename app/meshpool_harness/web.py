@@ -208,6 +208,8 @@ def _inflate(body: bytes, wbits: int, limit: int) -> bytes:
 
 def _get(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
          limit: int = 8_000_000, public_only: bool = False) -> tuple[int, dict, bytes, str]:
+    from meshpool_harness import offline as _OFF
+    _OFF.require()                                   # the internet is off: nothing is sent
     req = urllib.request.Request(url, data=data, headers={**HEAD, **(headers or {})})
     open_ = urllib.request.urlopen
     if public_only:

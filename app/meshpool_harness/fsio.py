@@ -285,13 +285,46 @@ _PARSED_LOCK = threading.Lock()
 READS = [0]                          # files parse_cached really read (tests count them)
 
 
+def _win_change_ns(path) -> int | None:
+    """Windows: the NTFS change time of a file in ns (when anything about it last changed, which a tool that sets the
+    modification time back cannot hide). os.stat's st_ctime is the CREATION time there, which never moves after a
+    rewrite. None when it cannot be read (the caller then uses st_ctime_ns)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = wintypes.HANDLE
+        k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                    wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        k32.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        # FILE_READ_ATTRIBUTES, share read/write/delete, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS
+        h = k32.CreateFileW(os.fspath(path), 0x80, 7, None, 3, 0x02000000, None)
+        if h in (None, wintypes.HANDLE(-1).value, -1):
+            return None
+        try:
+            buf = (ctypes.c_longlong * 5)()                       # FILE_BASIC_INFO: four times and the attributes
+            if not k32.GetFileInformationByHandleEx(h, 0, ctypes.byref(buf), ctypes.sizeof(buf)):
+                return None
+            ticks = int(buf[3])                                   # ChangeTime, 100 ns units since 1601
+            return (ticks - 116444736000000000) * 100 if ticks > 0 else None
+        finally:
+            k32.CloseHandle(h)
+    except Exception:  # noqa: BLE001 - an optional refinement: the stamp still has the other three
+        return None
+
+
 def file_stamp(path) -> tuple | None:
-    """(mtime_ns, size, inode, ctime_ns) of a file, or None when it cannot be seen."""
+    """(mtime_ns, size, inode, ctime_ns) of a file, or None when it cannot be seen. ctime_ns is the time the file last
+    changed in any way: st_ctime on POSIX, NTFS's change time on Windows (st_ctime there is the creation time)."""
     try:
         st = os.stat(path)
     except (OSError, ValueError):
         return None
-    return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
+    ct = st.st_ctime_ns
+    if os.name == "nt":
+        ct = _win_change_ns(path) or ct
+    return (st.st_mtime_ns, st.st_size, st.st_ino, ct)
 
 
 def parse_cached(path, parse: Callable[[bytes], Any], kind: str, missing: Any = None) -> Any:

@@ -91,6 +91,10 @@ def test_sidecar_ignores_unrelated_folder_json(tmp_path):
     (tmp_path / "deck.brief.json").write_text("{bad")
     assert _sidecar(tmp_path / "deck.pptx", "brief") is None
     (tmp_path / "deck.brief.json").write_text('{"slide_count": 4}')
+    (tmp_path / "deck.pptx").write_bytes(b"deck")
+    assert _sidecar(tmp_path / "deck.pptx", "brief") is None             # unsigned: an agent could have written it
+    from engines.forge import integrity
+    assert integrity.sign(tmp_path / "deck.brief.json", tmp_path / "deck.pptx")
     assert _sidecar(tmp_path / "deck.pptx", "brief") == {"slide_count": 4}
 
 

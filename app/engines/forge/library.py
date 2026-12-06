@@ -45,6 +45,7 @@ from pathlib import Path
 from lxml import etree
 
 from . import kb
+from meshpool_harness.core.swallowed import swallowed
 
 MARKER = ".meshpool-library"
 SLIDE_EXT = (".pptx", ".potx")
@@ -66,6 +67,11 @@ def root() -> Path:
 def exists() -> bool:
     """True when the user's own library exists (the built-in one is not counted)."""
     return (root() / "library" / "components.db").is_file()
+
+
+def has_icons() -> bool:
+    """True when any library can give icons: the user's own or the built-in one (read-only)."""
+    return bool(kb.roots())
 
 
 def _rdb(r: Path) -> sqlite3.Connection | None:
@@ -93,11 +99,22 @@ def ensure() -> Path:
     return r
 
 
+class _ClosingCon(sqlite3.Connection):
+    """`with _db() as con:` commits (or rolls back) and then closes. sqlite3's own `with` leaves the file open, and on
+    Windows an open file cannot be deleted, so removing the library afterwards failed."""
+
+    def __exit__(self, *exc):
+        try:
+            return super().__exit__(*exc)
+        finally:
+            self.close()
+
+
 def _db(r: Path | None = None) -> sqlite3.Connection:
     """labels.sqlite of the library with this module's tables."""
     r = r or root()
     (r / "library").mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(r / "library" / "labels.sqlite", timeout=30)
+    con = sqlite3.connect(r / "library" / "labels.sqlite", timeout=30, factory=_ClosingCon)
     con.row_factory = sqlite3.Row
     con.executescript("""
         CREATE TABLE IF NOT EXISTS sources(sha TEXT PRIMARY KEY, name TEXT, kind TEXT, added REAL, items INT);
@@ -213,9 +230,14 @@ def remove(target: str | None = None) -> dict:
                 if kb.builtin_root() is not None else "There is no slide library."}
     if not (r / MARKER).is_file():
         return {"removed": False, "why": "This folder was not made by meshpool, so it is left as it is."}
-    shutil.rmtree(r, ignore_errors=True)
     _forget()
-    return {"removed": not r.exists(), "why": ""}
+    for wait in (0, 0.2, 0.5, 1.0):                    # Windows can hold a file for a moment after it is closed
+        shutil.rmtree(r, ignore_errors=True)
+        if not r.exists():
+            break
+        time.sleep(wait)
+    return {"removed": not r.exists(), "why": "" if not r.exists() else
+            "Some files are still in use. Close anything that has the library open and try again."}
 
 
 def remove_item(target: str) -> dict:
@@ -346,8 +368,8 @@ def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
                     for pr in presets_from_deck(f.read_bytes()):
                         if _add_preset(pr, "chart part"):
                             added["charts"] += 1
-                except Exception:                          # noqa: BLE001 - a chart that cannot be read is skipped
-                    pass
+                except Exception as _swx:                          # noqa: BLE001 - a chart that cannot be read is skipped
+                    swallowed(_swx, "forge.library.import_path")
             with _db(r) as con:
                 for f, h in decks:
                     kind = "unused" if str(f) in unused else ("template" if f.suffix.lower() == ".potx" else "deck")
@@ -390,7 +412,7 @@ def import_path(path, progress=None, cancel=None, thumbs: bool = True) -> dict:
         _PRESET_CACHE.clear()
         try:
             write_readme(r)
-        except Exception:                                  # noqa: BLE001 - the index never fails an import
+        except Exception:                                  # noqa: BLE001, S110 - the index never fails an import
             pass
         say(1.0, "Done")
         return {"added": added, "skipped": skipped, "errors": errors, "cancelled": bool(stop()), "counts": counts(),
@@ -513,7 +535,9 @@ def _icon_rows() -> list[dict]:
 
 def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
     """The library icon for a meaning, or None. An icon matches when every word of its name is among the meaning's
-    words (and those of the built-in icon it maps to, in `extra`); the most words matched wins."""
+    words (and those of the built-in icon it maps to, in `extra`); the most words matched wins. When no name matches,
+    an icon whose name words and tags carry the meaning's own words matches, most words in common first (a tag word
+    that many icons share, such as a folder name, does not count). An exact name match always comes first."""
     if os.environ.get("MH_LIBRARY_ICONS", "1") == "0" or not kb.roots():
         return None
     q = {_stem(w) for w in _words(str(key or "").replace("-", " ")) + [w for e in extra or [] for w in _words(e)]}
@@ -524,7 +548,24 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
         ws = row["words"].split()
         if ws and set(ws) <= q and len(ws) > best_k:
             best, best_k = row, len(ws)
-    return best
+    if best is not None:
+        return best
+    own = {_stem(w) for w in _words(str(key or "").replace("-", " "))}
+    if not own:
+        return None
+    rows = _icon_rows()
+    tagw = [{_stem(w) for t in (r["tags"] or "").split() for w in _words(t)} for r in rows]
+    freq: dict = {}
+    for tw in tagw:
+        for w in tw:
+            freq[w] = freq.get(w, 0) + 1
+    top, top_k = None, 0
+    for row, tw in zip(rows, tagw):
+        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 3}
+        k = len(own & have)
+        if k > top_k:
+            top, top_k = row, k
+    return top
 
 
 def icon_svg(key: str, extra: list[str] | None = None) -> str | None:
@@ -546,7 +587,10 @@ TYPES = {"barChart": "bar", "bar3DChart": "bar", "lineChart": "line", "line3DCha
 # Forge chart kinds -> (type, grouping, direction) of a preset that can style it
 KIND_SPEC = {"column": ("bar", "clustered", "col"), "bar": ("bar", "clustered", "bar"),
              "stacked_column": ("bar", "stacked", "col"), "stacked_bar": ("bar", "stacked", "bar"),
-             "line": ("line", "standard", None)}
+             "line": ("line", "standard", None), "stacked_area": ("area", "stacked", None)}
+# Not here, on purpose (checked in Dec 2026 against chartforms.py): pie and doughnut slices are coloured one by one around
+# a focus slice with a label colour chosen per slice, and the presets only carry a colour order; scatter and bubble
+# are one series whose points are focus, muted or plain by meaning, not by series; and Forge draws no radar chart.
 
 
 def _c(t):
@@ -766,16 +810,16 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
         pr, roles = next(((p_, rl) for p_ in cands for rl in [readable(p_)] if rl), (cands[0], None))
     plot = gf.chart.plots[0]
     try:
-        if pr.get("gap") is not None and kind != "line":
+        if pr.get("gap") is not None and kind != "line" and "area" not in kind:
             g, own = max(30, min(300, int(pr["gap"]))), plot.gap_width
             # A few wide bars: the engine already set a sparse-chart gap (150 or more, as the library's own sparse
             # charts use). A preset gap from a dense chart would leave fat bars and empty space (P20), so it may widen
             # the gap but never narrow it there.
             plot.gap_width = max(g, own) if own and own >= 150 else g
-        if kind.startswith("stacked"):
+        if kind.startswith("stacked") and "area" not in kind:
             plot.overlap = 100
-    except Exception:                                      # noqa: BLE001
-        pass
+    except Exception as _swx:                                      # noqa: BLE001
+        swallowed(_swx, "forge.library.style_chart")
     if n_series < 2 or not roles:                          # one series: the engine's focus colours stay; a preset
         return True                                        # whose colours do not read in this theme: the engine's
     for i, s in enumerate(plot.series):
@@ -788,11 +832,11 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
             continue
         s.format.fill.solid()
         s.format.fill.fore_color.theme_color = tc[role]
-        if kind.startswith("stacked"):
+        if kind.startswith("stacked") and "area" not in kind:     # (an area has no segment labels to recolour)
             try:
                 s.data_labels.font.color.theme_color = TC.TEXT_1 if _lum(h) > 0.33 else TC.BACKGROUND_1
-            except Exception:                              # noqa: BLE001
-                pass
+            except Exception as _swx:                              # noqa: BLE001
+                swallowed(_swx, "forge.library.style_chart")
     return True
 
 

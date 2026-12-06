@@ -32,3 +32,42 @@ def test_p14_accepts_the_year_cagr(tmp_path):
     bad = [f for f in res["failures"] if f["rule"] == "P14" and f.get("status", "fail") == "fail"
            and "17" in f.get("message", "")]
     assert not bad, bad
+
+
+def test_p14_counts_a_figure_that_names_a_category(tmp_path):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.util import Inches
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[5])
+    sl.shapes.title.text = "Returns stay above 13% at exit multiples of 7.5x to 9.5x"
+    cd = CategoryChartData()
+    cd.categories = ["7.5x", "8.4x (entry)", "9.5x"]
+    cd.add_series("IRR", [13, 19, 25])
+    sl.shapes.add_chart(51, Inches(1), Inches(1.5), Inches(8), Inches(5), cd)
+    prs.save(str(tmp_path / "d.pptx"))
+    res = V.validate(str(tmp_path / "d.pptx"), render=False)
+    bad = [f for f in res["failures"] if f["rule"] == "P14" and f.get("status", "fail") == "fail"]
+    assert not bad, bad
+
+
+def test_p14_skips_an_amount_beside_a_chart_of_shares_but_still_checks_shares(tmp_path):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.util import Inches
+    for body, ok in (("Institutional mandates brought +$3.4B of net flows", True),
+                     ("Institutional mandates are 97% of revenue", False)):
+        prs = Presentation()
+        sl = prs.slides.add_slide(prs.slide_layouts[5])
+        sl.shapes.title.text = body
+        cd = CategoryChartData(number_format='0"%"')
+        cd.categories = ["Institutional", "Retail", "Wealth", "Advisory"]
+        cd.add_series("Share of revenue", [46, 31, 15, 8])
+        gf = sl.shapes.add_chart(57, Inches(1), Inches(1.5), Inches(5), Inches(4), cd)
+        gf.chart.plots[0].has_data_labels = True
+        gf.chart.plots[0].data_labels.number_format = '0"%"'
+        gf.chart.plots[0].data_labels.number_format_is_linked = False
+        prs.save(str(tmp_path / "d.pptx"))
+        res = V.validate(str(tmp_path / "d.pptx"), render=False)
+        bad = [f for f in res["failures"] if f["rule"] == "P14" and f.get("status", "fail") == "fail"]
+        assert (not bad) == ok, (body, bad)

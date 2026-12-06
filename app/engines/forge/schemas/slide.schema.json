@@ -112,8 +112,6 @@
       "type": "object",
       "required": [
         "kind",
-        "categories",
-        "series",
         "unit"
       ],
       "additionalProperties": false,
@@ -140,7 +138,11 @@
             "matrix_2x2",
             "tornado",
             "pie",
-            "doughnut"
+            "doughnut",
+            "diverging_bar",
+            "histogram",
+            "dot_plot",
+            "box_summary"
           ],
           "description": "gantt, harvey_balls and matrix_2x2 are diagrams, not charts: the renderer rejects them here and names the archetype or part to use"
         },
@@ -542,8 +544,103 @@
           "items": {
             "type": "object"
           }
+        },
+        "callout": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 90
+            },
+            "category": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "description": "the so-what in a box on the chart, placed in clear space; text up to 90 characters, category = the bar it is about"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "histogram: the raw numbers (eight or more)"
+        },
+        "bins": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 14
+        },
+        "stats": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "box_summary: one {min, q1, median, q3, max} per category"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "description": "box_summary: raw numbers per category"
+        },
+        "sort": {
+          "type": "boolean"
+        },
+        "measure": {
+          "type": "string"
+        },
+        "auto": {
+          "type": "boolean",
+          "description": "false: no automatic annotations on this chart"
+        },
+        "median_callout": {
+          "type": "boolean"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "histogram",
+                  "box_summary"
+                ]
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "categories",
+              "series"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "histogram"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "values"
+            ]
+          }
+        }
+      ]
     },
     "table": {
       "type": "object",

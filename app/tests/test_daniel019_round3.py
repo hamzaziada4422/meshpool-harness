@@ -128,7 +128,9 @@ def test_a_built_deck_has_no_filename_in_a_source_footer(tmp_path, offline):
         if isinstance(s.get("source"), dict):
             s["source"]["text"] = ("Northfield Research, Industry Benchmark Report 2025 "
                                    "(Northfield_PdM_Benchmark_2025.pdf)")
-    path = _build(offline, tmp_path, BRIEF, plan, n=4)
+    report = ("\n\nAttached report: Northfield Research, Industry Benchmark Report 2025 "
+              "(Northfield_PdM_Benchmark_2025.pdf)")     # a source line the request does not back is dropped
+    path = _build(offline, tmp_path, BRIEF + report, plan, n=4)
     texts = [sh.text_frame.text for sl in Presentation(path).slides for sh in sl.shapes if sh.has_text_frame]
     assert any("Northfield Research, Industry Benchmark Report 2025" in t for t in texts), texts[:5]
     assert not any(".pdf" in t for t in texts), [t for t in texts if ".pdf" in t]

@@ -3,6 +3,7 @@ OM-01 to OM-10. Scripted model replies or the mock in testkit; no paid model is 
 from __future__ import annotations
 
 import io
+import os
 import json
 import sys
 import time
@@ -371,6 +372,7 @@ def test_om06_a_stopped_turn_is_kept_with_what_it_said_and_marked_stopped(home, 
     assert "XYZZY" in sent and "Stopped by the user" in sent and "what was the error?" in sent
 
 
+@pytest.mark.skipif(os.name == "nt", reason="drives the terminal through a pty, which exists only on Mac and Linux")
 def test_om06_exit_typed_while_the_agent_works_stops_the_turn_and_quits(home, proj, endpoint):
     """OM-06: /exit typed in the terminal UI while a reply streamed did nothing until the reply ended. It now stops
     the turn and quits, and the stopped turn is saved. Driven in a pty, as a person types."""

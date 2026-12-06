@@ -50,9 +50,21 @@ Every licence text ships with the component it belongs to. The full list, with v
 - **Run as an engine.** meshpool can run the OpenHands engine for long coding tasks, installed on first use at a pinned version (`harnesses/openhands_launch.py`). In a measurement on 14 multi-file and refactoring tasks it solved 13 against 10 for meshpool's own coding agent, at 1.82 times the cost per solved task. Its long-task layer now runs inside meshpool's own agent at meshpool's cost, so the separate engine stays out of Auto and the app menus. The numbers are in [docs/results/2026-11-30-openhands-engine.md](results/2026-11-30-openhands-engine.md).
 - **Built on top.** meshpool's approvals, Stop, Undo, cost ledger and per-chat settings apply to the OpenHands engine like any other agent.
 
+## ECC, Everything Claude Code (Affaan Mustafa, MIT)
+
+- **Bundled.** 17 general engineering skills (test-driven development, verification loop, security review, coding standards, API and backend patterns, Python patterns and testing, E2E testing, git workflow, error handling, database migrations, Postgres, codebase onboarding, architecture decision records, search first) and 13 sub-agents (planner, architect, code reviewer, security reviewer, TDD guide, build-error resolver, refactor cleaner, doc updater, Python, TypeScript and database reviewers, silent-failure hunter, code simplifier). They are copies of upstream commit `4adeee6732a12d1540f49a4d50a38ce8c97f9a53` with their contents unchanged, except that each skill's folder and `name:` line gain an `ecc-` prefix so they cannot clash with the user's own, and two sentences of `ecc-tdd-workflow` that quoted the phrases they warn against are reworded with the same meaning so meshpool's skill scan does not flag them (`app/defaults/skills/ecc-*`, `skills.py`).
+- **Where they appear.** The skills are offered on first run like the other shipped skills, and the Plugins page lists them as one built-in plugin, "Everything Claude Code (ECC)", that switches them on or off together (`plugins.py`). The sub-agents are opt-in: a second built-in plugin, "ECC sub-agents", is off by default. Switching it on copies them into the data folder's `agents/`, where they can be edited or deleted. Switching it off removes the ones the user has not edited (`plugins.py`, `agent/subagents.py`).
+- **Left out.** ECC's hooks run shell commands on events, so none is installed or shipped, not even switched off. Its scripts, installer, slash commands, rules (meshpool reads rules per project from `.claude/rules`) and the many language- and domain-specific skills are not included either. Nothing from ECC runs at load time.
+- **Licence.** MIT; the text and a notice are in `app/defaults/licenses/ecc`.
+
 ## Claude Code formats
 
-- **Compatible with.** meshpool reads Claude Code's plugins and hooks, `.claude/agents` sub-agent files, `CLAUDE.md` and `.claude/rules`, so a project set up for Claude Code keeps working. No Claude Code code is copied. Claude Code itself is not offered in the app.
+- **Compatible with.** meshpool reads Claude Code's plugins and hooks, `.claude/agents` sub-agent files, `CLAUDE.md` and `.claude/rules`, so a project set up for Claude Code keeps working. No Claude Code code is copied.
+- **Run as an agent.** You can pick Claude Code in the app when the `claude` command is installed. meshpool starts it through the ACP adapter `@agentclientprotocol/claude-agent-acp` (Zed Industries, Apache-2.0), installed on first use at a pinned version, and drives it over the Agent Client Protocol. It runs on Claude Code's own sign-in; see [Claude Code sign-in](PROVIDERS.md#claude-code-sign-in).
+
+## Meshpool Bot (Meshpool sp. z o.o., PolyForm Noncommercial 1.0.0)
+
+- **Design followed.** The Claude Code sign-in follows how Meshpool Bot handles it: the `claude auth login --claudeai` and `claude auth logout` commands, the "couldn't save your login" failure, the 2.1.232 minimum version, reading `claude auth status --json` with a time limit and an output cap, removing the variables a parent Claude Code session leaves, and the sandbox rules (on, fail when unavailable, no unsandboxed commands, writes only in the chat's folders). meshpool wrote its own Python (`core/claude_signin.py`, `harnesses/__init__.py`, `harnesses/acp.py`). No Meshpool Bot code was copied: its licence does not allow it in an Apache-2.0 project. Meshpool Bot's reader of Claude Code's stored credentials was not followed at all.
 
 ## Other projects
 

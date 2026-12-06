@@ -1,0 +1,10 @@
+# Reading scanned pages and pictures on this computer (app/meshpool_harness/ocrtable.py, ocr.py). Windows and Linux builds ONLY.
+# The Mac apps do not get these: OpenCV's Mac builds need macOS 12 to 13, which breaks the macOS 11 promise
+# (docs/plan/0.0.11-bundled.md, "The macOS 11 floor"). On a Mac, scanned pages are read by the user's own model instead.
+# Not read by packaging/mac/wheel_minos.py and not part of requirements-cli.txt, so the Mac closure and install.sh are unchanged;
+# app/tests/test_macos_floor.py checks that.
+rapidocr==3.10.0
+opencv-python-headless==5.1.0.95      # rapidocr needs it
+python-bidi==0.6.12                   # rapidocr reads right-to-left text (Arabic) only with it
+# onnxruntime is already in requirements-cli.txt (1.19.2); rapidocr runs on it.
+# The Arabic model is added by packaging/bundled_tools.py fetch_ocr_models (pinned, SHA-256 checked).
