@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-pytest.importorskip("ptyprocess")
+pytest.importorskip("termios")
 from tests.test_ui_bugs018 import _code_chat, app, page, sync_api  # noqa: E402,F401  (the fixtures start the app and a browser)
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the shell typed into here is bash")
