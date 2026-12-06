@@ -63,8 +63,9 @@ ARCH_CATEGORIES = {
 
 
 LIBRARY_DIR = "slide-library"          # the user's own library, inside the data folder (config.home())
+SHARED_DIR = "shared-library"          # where a downloaded shared library is kept, inside the data folder
 BUILTIN_DIR = Path(__file__).resolve().parent / "data" / "slide-library"     # ships with meshpool, read-only
-USER, BUILTIN = "yours", "built-in"    # where an item comes from (its "origin")
+USER, SHARED, BUILTIN = "yours", "shared", "built-in"    # where an item comes from (its "origin")
 ITEMS_SCHEMA = ("CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY, grp TEXT, counted INT, scope TEXT, category "
                 "TEXT, subcategory TEXT, source TEXT, source_file TEXT, slide_no INT, title TEXT, text_sample TEXT, "
                 "n_nodes INT, presets TEXT, colors TEXT, fonts TEXT, w_in REAL, h_in REAL, area_pct REAL, slide_w INT, "
@@ -147,12 +148,67 @@ def _asset_root() -> Path | None:
         return None
 
 
+def shared_location() -> Path | None:
+    """Where the company's shared library is read from, or None when MH_SHARED_LIBRARY is not set. A folder is read
+    where it is. An https address is downloaded (library_share.sync_shared) into <data folder>/shared-library."""
+    v = os.environ.get("MH_SHARED_LIBRARY", "").strip()
+    if not v:
+        return None
+    if re.match(r"^https?://", v, re.I):
+        try:
+            from meshpool_harness import config as C
+            return C.home() / SHARED_DIR
+        except Exception:                                  # noqa: BLE001 - the engine runs without the app too
+            return Path.home() / ".meshpool" / SHARED_DIR
+    return Path(v).expanduser()
+
+
+def shared_root() -> Path | None:
+    """The shared library, or None when it is not set, missing, empty, or the same folder as the user's own or the
+    built-in one. Read-only: nothing is ever written inside it."""
+    r = shared_location()
+    if r is None:
+        return None
+    if not (r / "library" / "components.db").is_file() and os.environ.get("MH_SHARED_LIBRARY", "").lower().startswith("http") \
+            and not _WARNED.get("shared"):
+        _WARNED["shared"] = True                           # one try per run; `meshpool library sync` tries again
+        try:
+            from . import library_share
+            library_share.sync_shared()
+        except Exception as e:                             # noqa: BLE001 - a download problem never stops a deck
+            log.info("shared slide library not downloaded: %s", e)
+    if not (r / "library" / "components.db").is_file() or not _has_items(r):
+        return None
+    try:
+        me = r.resolve()
+        for other in (location(), BUILTIN_DIR):
+            if me == Path(other).resolve():
+                return None
+    except OSError:
+        return None
+    return r
+
+
+def guard_write(r: Path) -> None:
+    """Refuse to write into the shared or the built-in library. Call before any write to a library folder."""
+    try:
+        me = Path(r).resolve()
+        locked = [Path(o).resolve() for o in (shared_location(), BUILTIN_DIR, builtin_root()) if o is not None]
+    except OSError:
+        return
+    if me in locked:
+        raise PermissionError("That slide library is read-only. Only your own library can be changed.")
+
+
 def roots() -> list[tuple[str, Path]]:
-    """Every library that holds items, as (origin, folder), the user's own first."""
+    """Every library that holds items, as (origin, folder): the user's own, then the shared one, then the built-in."""
     out = []
     u = root()
     if u is not None:
         out.append((USER, u))
+    s = shared_root()
+    if s is not None:
+        out.append((SHARED, s))
     b = builtin_root()
     if b is not None:
         out.append((BUILTIN, b))
@@ -206,8 +262,8 @@ def _labels_path(r: Path) -> Path:
 
 
 class _Con(sqlite3.Connection):
-    """A connection that knows the origin of its main library and of the attached built-in one."""
-    origins = (USER, BUILTIN)
+    """A connection that knows the origin of its main library and of the (up to two) attached ones."""
+    origins = (USER, BUILTIN, BUILTIN)
 
 
 def _ro(path: Path) -> str:
@@ -223,6 +279,8 @@ def connect(write: bool = False) -> sqlite3.Connection | None:
         r = root()
         if r is None and (location() / "library" / "components.db").is_file():
             r = location()
+        if r is not None:
+            guard_write(r)
         layers = [(USER, r)] if r is not None else []
     else:
         layers = roots()
@@ -231,7 +289,7 @@ def connect(write: bool = False) -> sqlite3.Connection | None:
     (o0, r0), rest = layers[0], layers[1:]
     con = sqlite3.connect(_ro(r0 / "library" / "components.db"), uri=True, timeout=30, factory=_Con)
     con.row_factory = sqlite3.Row
-    con.origins = (o0, rest[0][0] if rest else BUILTIN)
+    con.origins = (o0, rest[0][0] if rest else BUILTIN, rest[1][0] if len(rest) > 1 else BUILTIN)
     lp = _labels_path(r0)
     if o0 == USER:
         if write or lp.exists():
@@ -244,6 +302,11 @@ def connect(write: bool = False) -> sqlite3.Connection | None:
         con.execute("ATTACH DATABASE ? AS bi_main", (_ro(rr / "library" / "components.db"),))
         if _labels_path(rr).is_file():
             con.execute("ATTACH DATABASE ? AS bi", (_ro(_labels_path(rr)),))
+    if len(rest) > 1:                                      # a third library (the built-in one after the shared one)
+        r2 = rest[1][1]
+        con.execute("ATTACH DATABASE ? AS s2_main", (_ro(r2 / "library" / "components.db"),))
+        if _labels_path(r2).is_file():
+            con.execute("ATTACH DATABASE ? AS s2", (_ro(_labels_path(r2)),))
     return con
 
 
@@ -268,7 +331,7 @@ _ITEM_COLS = ("id, grp, scope, category, subcategory, source, source_file, slide
 def _lit(origin: str) -> str:
     """An origin name as a quoted SQL string. Only the two known origins are accepted: nothing else is ever built into
     the query text."""
-    if origin not in (USER, BUILTIN):
+    if origin not in (USER, SHARED, BUILTIN):
         raise ValueError("unknown library origin")
     return "'" + origin + "'"
 
@@ -277,26 +340,36 @@ def _items_sql(con) -> str:
     """All items: the original table plus ingested rows of every attached library, with labels and scores when
     present. Each row carries its "origin". An item of the built-in library with the id of one of the user's is hidden."""
     attached = {r[1] for r in con.execute("PRAGMA database_list")}
-    o0 = getattr(con, "origins", (USER, BUILTIN))
-    u0, u1 = _lit(o0[0]), _lit(o0[1])
+    o0 = getattr(con, "origins", (USER, BUILTIN, BUILTIN))
+    u0, u1, u2 = _lit(o0[0]), _lit(o0[1]), _lit(o0[2])
     parts = [(f"SELECT rowid AS rid, {_ITEM_COLS}, {u0} AS origin FROM main.items", o0[0])]
     labs = []
     if "lab" in attached:
         parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, {u0} AS origin FROM lab.ingested", o0[0]))
         labs.append("lab")
-    if "bi_main" in attached:
-        parts.append((f"SELECT rowid AS rid, {_ITEM_COLS}, {u1} AS origin FROM bi_main.items", o0[1]))
-    if "bi" in attached:
-        parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, {u1} AS origin FROM bi.ingested", o0[1]))
-        labs.append("bi")
+    for main, lab, u, o in (("bi_main", "bi", u1, o0[1]), ("s2_main", "s2", u2, o0[2])):
+        if main in attached:
+            parts.append((f"SELECT rowid AS rid, {_ITEM_COLS}, {u} AS origin FROM {main}.items", o))
+        if lab in attached:
+            parts.append((f"SELECT -rowid AS rid, {_ITEM_COLS}, {u} AS origin FROM {lab}.ingested", o))
+            labs.append(lab)
     base = " UNION ALL ".join(p for p, _ in parts)
-    if len({o for _, o in parts}) > 1:                       # both libraries: the user's copy of an id wins
-        base = (f"SELECT * FROM ({base}) x WHERE x.origin = {u0} OR x.id NOT IN "
-                f"(SELECT id FROM ({base}) WHERE origin = {u0})")
+    order = list(dict.fromkeys(o for _, o in parts))        # the libraries in reading order
+    if len(order) > 1:                                       # several libraries: the earlier library's copy of an id wins
+        conds = [f"x.origin = {_lit(order[0])}"]
+        for i, o in enumerate(order[1:], 1):
+            higher = ",".join(_lit(h) for h in order[:i])
+            conds.append(f"(x.origin = {_lit(o)} AND x.id NOT IN (SELECT id FROM ({base}) WHERE origin IN ({higher})))")
+        base = f"SELECT * FROM ({base}) x WHERE " + " OR ".join(conds)
     if not labs:
         return (f"SELECT b.*, b.category AS cat, NULL AS quality, NULL AS usable, NULL AS descr, NULL AS style, "
                 f"NULL AS score, NULL AS golden FROM ({base}) b")
-    union = lambda t, cols: " UNION ALL ".join(f"SELECT {cols} FROM {s}.{t}" for s in labs)   # noqa: E731
+    def union(t, cols):                                      # an earlier library's row for an id hides later ones
+        return " UNION ALL ".join(
+            f"SELECT {cols} FROM {s}.{t}" + "".join(f" WHERE id NOT IN (SELECT id FROM {e}.{t})" if j == 0 else
+                                                    f" AND id NOT IN (SELECT id FROM {e}.{t})"
+                                                    for j, e in enumerate(labs[:i]))
+            for i, s in enumerate(labs))
     return (f"SELECT b.*, COALESCE(l.category, b.category) AS cat, l.quality, l.usable, l.descr, l.style, "
             f"s.score, g.rank AS golden FROM ({base}) b "
             f"LEFT JOIN ({union('labels', 'id, category, quality, usable, descr, style')}) l ON l.id = b.id "
