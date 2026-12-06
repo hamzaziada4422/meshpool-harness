@@ -78,6 +78,8 @@ def _forget_learned():
     from meshpool_harness.agent import core as _AC
     from meshpool_harness.core import context as _CX
     _CX.forget()
+    _CX._TABLE = None       # the window table is read once, from the data folder and C.APP: a test that moved
+                            # either must not leave the next test on its copy (or on no table at all)
     _AC._REFUSED.clear()
 
 
