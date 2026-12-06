@@ -114,8 +114,17 @@ def capabilities() -> list[dict]:
         why = unavailable_reason(c["id"], row)
         if why:                                             # not a switch that looks usable and then fails in a chat
             row.update(available=False, on=False, reason=why)
+        if _locked(c):                                      # a machine-wide policy fixes it (policy.py)
+            row["locked"] = True
         out.append(row)
     return out
+
+
+def _locked(c: dict) -> bool:
+    from meshpool_harness import policy as POL
+    if c["kind"] == "env" and c.get("env") in POL.locked():
+        return True
+    return c["id"] == "internet" and POL.web_off()
 
 
 def scan_note() -> str:
@@ -181,6 +190,8 @@ def set_capability(cid: str, on: bool) -> list[dict]:
     c = next((x for x in CAPS if x["id"] == cid), None)
     if not c:
         raise ValueError("Unknown feature.")
+    if _locked(c):
+        raise ValueError("This is set by your organization.")
     k = c["kind"]
     if k == "memory":
         AS.save_settings(memory_on=on)

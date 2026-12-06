@@ -35,7 +35,8 @@ RUNS = C.runs_dir()
 UPLOADS = RUNS / "_uploads"
 EXTRA_PREFIXES = ("/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
-                  "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar")
+                  "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar",
+                  "/api/support")
 
 TOKEN = secrets.token_urlsafe(24)
 OF_DIR = HERE.parent / "office"
@@ -220,7 +221,16 @@ def get_settings() -> dict:
             "has_key": bool(PV.key()), "key_name": PV.key_name(),
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
-            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice()}
+            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
+            "policy": _policy_view()}
+
+
+def _policy_view() -> dict:
+    from meshpool_harness import policy as POL
+    try:
+        return POL.describe()
+    except Exception:  # noqa: BLE001 - never break the settings
+        return {"active": False, "locked": []}
 
 
 def _storage_notice():

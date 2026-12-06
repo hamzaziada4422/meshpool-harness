@@ -17,6 +17,7 @@ import contextvars
 import json
 import os
 import queue
+import re
 import secrets
 import threading
 import time
@@ -258,14 +259,217 @@ def on_event(st: "_Turn", ev: dict) -> None:
 
 
 def listener(session):
-    """The callable Session.__init__ adds to its listeners, or None while telemetry is off."""
+    """The callable Session.__init__ adds to its listeners, or None while telemetry is off (OpenTelemetry, and the
+    opt-in crash and health reports below)."""
+    health = _health_listener() if crash_enabled() else None
     if not enabled():
-        return None
+        return health
     st = _Turn(session)
 
     def fn(ev: dict) -> None:
         try:
             on_event(st, ev)
         except Exception:  # noqa: BLE001 - telemetry never touches a turn
+            pass
+        if health:
+            health(ev)
+    return fn
+
+
+# ---------- crash reports and daily health (opt-in) ---------------------------------------------------------------------
+# Off unless MH_CRASH_REPORTS=1 (or a machine-wide policy sets crash_reports: true) AND MH_CRASH_ENDPOINT is an https
+# address. A policy with crash_reports: false keeps it off whatever the setting says. Only the keys below go out, and
+# every string is checked against a pattern, so no prompt, file name, file content or reply can ride along.
+CRASH_KEYS = frozenset({"event", "version", "os", "error_code", "feature", "day", "features", "error_codes",
+                        "latency_ms", "count"})
+_CODE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")             # an error class name or a code: OSError, E_TIMEOUT
+_FEATURE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")                   # a built-in tool or feature name: read_file
+_VERSION = re.compile(r"^[0-9A-Za-z.+-]{1,32}$")
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+OS_NAMES = ("darwin", "win32", "linux", "other")
+_HEALTH: dict = {"day": "", "features": set(), "errors": {}, "lat": []}
+_HLOCK = threading.Lock()
+
+
+def _setting(name: str) -> str:
+    v = os.environ.get(name)
+    if v is None:
+        try:
+            from meshpool_harness import config as C
+            v = C.read().get(name)
+        except Exception:  # noqa: BLE001
+            v = None
+    return str(v or "").strip()
+
+
+def crash_endpoint() -> str:
+    e = _setting("MH_CRASH_ENDPOINT")
+    return e if e.lower().startswith("https://") else ""
+
+
+def crash_enabled() -> bool:
+    try:
+        from meshpool_harness import policy as POL
+        p = POL.get("crash_reports")
+    except Exception:  # noqa: BLE001
+        p = False
+    on = p if isinstance(p, bool) else _setting("MH_CRASH_REPORTS").lower() in ("1", "true", "yes", "on")
+    return bool(on) and bool(crash_endpoint())
+
+
+def _os() -> str:
+    import sys
+    return sys.platform if sys.platform in OS_NAMES else "other"
+
+
+def _version() -> str:
+    try:
+        from meshpool_harness import __version__ as ver
+    except Exception:  # noqa: BLE001
+        ver = ""
+    return ver if _VERSION.match(ver or "") else "unknown"
+
+
+def sanitize(doc: dict) -> dict:
+    """Only allow-listed keys, each value of its own shape. Anything else is dropped, never cut and kept."""
+    out: dict = {}
+    for k, v in (doc or {}).items():
+        if k not in CRASH_KEYS:
+            continue
+        if k == "event" and v in ("crash", "health"):
+            out[k] = v
+        elif k == "version" and isinstance(v, str) and _VERSION.match(v):
+            out[k] = v
+        elif k == "os" and v in OS_NAMES:
+            out[k] = v
+        elif k == "day" and isinstance(v, str) and _DAY.match(v):
+            out[k] = v
+        elif k == "error_code" and isinstance(v, str) and _CODE.match(v):
+            out[k] = v
+        elif k == "feature" and isinstance(v, str) and _FEATURE.match(v):
+            out[k] = v
+        elif k == "features" and isinstance(v, (list, tuple, set)):
+            out[k] = sorted({x for x in v if isinstance(x, str) and _FEATURE.match(x)})[:100]
+        elif k == "error_codes" and isinstance(v, dict):
+            out[k] = {c: int(n) for c, n in list(v.items())[:50]
+                      if isinstance(c, str) and _CODE.match(c) and isinstance(n, int) and not isinstance(n, bool)}
+        elif k == "latency_ms" and isinstance(v, dict):
+            out[k] = {s: int(n) for s, n in v.items() if s in ("p50", "p90", "max") and isinstance(n, (int, float))
+                      and not isinstance(n, bool)}
+        elif k == "count" and isinstance(v, int) and not isinstance(v, bool):
+            out[k] = v
+    return out
+
+
+def crash_event(exc: BaseException, feature: str = "") -> dict:
+    return sanitize({"event": "crash", "version": _version(), "os": _os(), "error_code": type(exc).__name__,
+                     "feature": feature})
+
+
+def _send_crash(doc: dict) -> None:
+    def go():
+        try:
+            req = urllib.request.Request(crash_endpoint(), data=json.dumps(sanitize(doc)).encode(), method="POST",
+                                         headers={"Content-Type": "application/json", "User-Agent": "meshpool"})
+            urllib.request.urlopen(req, timeout=5).read()
+        except Exception:  # noqa: BLE001 - a report that cannot go out is dropped
+            pass
+    threading.Thread(target=go, name="meshpool-crash", daemon=True).start()
+
+
+def capture_crash(exc: BaseException, feature: str = "") -> bool:
+    """Send one crash report when the user (or their organization) turned crash reports on. True when sent."""
+    try:
+        note_error(type(exc).__name__)
+        if not crash_enabled():
+            return False
+        _send_crash(crash_event(exc, feature))
+        return True
+    except Exception:  # noqa: BLE001 - reporting a crash never causes one
+        return False
+
+
+def _today() -> str:
+    return time.strftime("%Y-%m-%d")
+
+
+def note_feature(name: str) -> None:
+    if isinstance(name, str) and _FEATURE.match(name):
+        with _HLOCK:
+            if len(_HEALTH["features"]) < 200:
+                _HEALTH["features"].add(name)
+
+
+def note_error(code: str) -> None:
+    if isinstance(code, str) and _CODE.match(code):
+        with _HLOCK:
+            if code in _HEALTH["errors"] or len(_HEALTH["errors"]) < 50:
+                _HEALTH["errors"][code] = _HEALTH["errors"].get(code, 0) + 1
+
+
+def note_latency(ms: float) -> None:
+    with _HLOCK:
+        if len(_HEALTH["lat"]) < 5000:
+            _HEALTH["lat"].append(max(0, int(ms)))
+
+
+def health_event(day: str | None = None) -> dict:
+    with _HLOCK:
+        lat = sorted(_HEALTH["lat"])
+        feats, errs = set(_HEALTH["features"]), dict(_HEALTH["errors"])
+    lm = {}
+    if lat:
+        lm = {"p50": lat[len(lat) // 2], "p90": lat[min(len(lat) - 1, int(len(lat) * 0.9))], "max": lat[-1]}
+    return sanitize({"event": "health", "version": _version(), "os": _os(), "day": day or _today(),
+                     "features": feats, "error_codes": errs, "latency_ms": lm, "count": len(lat)})
+
+
+def _health_file():
+    from meshpool_harness import config as C
+    return C.home() / "health-sent.json"
+
+
+def maybe_send_health() -> bool:
+    """At most one health summary a day: the day's features, error codes and model speed. True when sent."""
+    try:
+        if not crash_enabled():
+            return False
+        f, today = _health_file(), _today()
+        try:
+            last = json.loads(f.read_text(encoding="utf-8")).get("day", "")
+        except (OSError, ValueError):
+            last = ""
+        if last == today:
+            return False
+        doc = health_event(today)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"day": today}), encoding="utf-8")
+        with _HLOCK:
+            _HEALTH.update(features=set(), errors={}, lat=[])
+        _send_crash(doc)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _health_listener():
+    """A Session listener that notes built-in tool names, error codes and model latency; never text."""
+    start = [0.0]
+
+    def fn(ev: dict) -> None:
+        try:
+            t = ev.get("type")
+            if t == "model_start":
+                start[0] = time.time()
+            elif t == "model_end" and start[0]:
+                note_latency((time.time() - start[0]) * 1000)
+                start[0] = 0.0
+            elif t == "tool_start" and not ev.get("mcp"):
+                note_feature(str(ev.get("name") or ""))
+            elif t == "error":
+                note_error(str(ev.get("code") or "error"))
+            elif t == "turn_end":
+                maybe_send_health()
+        except Exception:  # noqa: BLE001
             pass
     return fn

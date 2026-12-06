@@ -841,8 +841,12 @@ def set_token(cid: str, token: str):
 
 
 def servers() -> dict:
-    """Connected, enabled connectors as MCP server specs with a fresh Authorization header."""
+    """Connected, enabled connectors as MCP server specs with a fresh Authorization header. None while a machine-wide
+    policy turns connectors off (connectors_enabled false, policy.py)."""
     out = {}
+    from meshpool_harness import policy as POL
+    if not POL.connectors_allowed():
+        return out
     st = _read(_state_file()).get("enabled", {})
     st_ro = _read(_state_file()).get("read_only", {})
     for c in _all():

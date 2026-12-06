@@ -83,6 +83,14 @@ def _file(k: str) -> str:
 
 
 def endpoint_pair() -> tuple[str, str, str]:
+    """endpoint_pair_saved(), with the address a machine-wide policy sets (base_url, policy.py) in its place."""
+    base, k, src = endpoint_pair_saved()
+    from meshpool_harness import policy as POL
+    pb = POL.get("base_url")
+    return (pb.rstrip("/") if pb else base), k, src
+
+
+def endpoint_pair_saved() -> tuple[str, str, str]:
     """(base URL, key, source): the key endpoint decided once, so a key is never paired with an address that came from
     somewhere else. source is "environment" (the shell's key, with the shell's base or the default), "settings" (the
     saved file's key, with its base or the default) or "none" (no key anywhere: an explicit base, else the default)."""

@@ -181,7 +181,8 @@ def _candidates(releases: list, cur: str) -> list:
     (no SHA256SUMS.txt), never one from the old 2.x line, and a prerelease only when this copy is a prerelease."""
     ok = [r for r in releases if isinstance(r, dict) and not r.get("draft") and r.get("tag_name")
           and ("assets" not in r or any((a or {}).get("name") == SUMS for a in r["assets"] or []))]   # still uploading
-    if not _is_pre(cur):
+    from meshpool_harness import policy as POL
+    if not _is_pre(cur) and POL.update_channel() != "beta":    # a policy's beta channel offers pre-releases too
         ok = [r for r in ok if not r.get("prerelease") and not _is_pre(r["tag_name"])]
     return [r for r in ok if not _legacy(r, releases, cur)]
 
