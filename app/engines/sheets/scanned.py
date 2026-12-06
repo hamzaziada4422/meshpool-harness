@@ -709,6 +709,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
+        market.pop("shares_outstanding_m")      # one count: the answer, checked; the argument does not override it
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is None:
         # a share count in the arguments is the user's too: the same checks and the same lever as an answer
         answers["shares_outstanding_m"] = market.pop("shares_outstanding_m")
@@ -898,7 +900,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         dec = AN.apply(aset, AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client), forecast_years)
         forecast_years = dec["years"]
         pv = _preview(aset, fin, names, A, assumptions, forecast_years, mkt)
+        if dec["applied"]:                  # the forecast before the analyst: its choices are measured against it
+            A["_pre_analyst"] = _forecast_points(before[0], before[1])
         if dec["applied"] and (pv["terminal_fcf_m"] <= 0 or pv["enterprise_value_m"] <= 0):
+            A.pop("_pre_analyst", None)
             # a going concern whose cash flow never turns positive is not a credible forecast: back to the baseline
             seen = aset.checks.get("analyst", {})
             aset.assumptions, forecast_years = before
@@ -1645,6 +1650,27 @@ INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check
 YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
 
 
+def _shares_line_m(fin) -> float | None:
+    v = fin.value("shares", fin.years[-1])
+    return abs(v) * getattr(fin, "share_scale", fin.scale) / 1e6 if v else None
+
+
+def _forecast_points(assumptions: dict, years: int) -> dict:
+    """The points of a forecast the value mirror needs: first-year growth, the margin path's ends, the working capital
+    level, first-year capex and the number of years."""
+    def ends(k):
+        a = assumptions.get(k)
+        if a is None or a.value is None:
+            return None, None
+        pth = a.path if isinstance(a.value, list) else [a.at(0)]
+        return pth[0], pth[-1]
+    g0, _ = ends("revenue_growth")
+    m0, m1 = ends("ebitda_margin")
+    w0, _ = ends("nwc_pct_revenue")
+    c0, _ = ends("capex_pct_revenue")
+    return {"g": g0, "m0": m0, "m1": m1, "nwc": w0, "capex": c0, "n": years}
+
+
 def _lever_value(p, A, ans, applied: set):
     """The value per share with only these long-run levers at the user's answers and the rest at the researched
     figures: margin, terminal growth (and the growth fade), fixed asset intensity (through the capex floor) and
@@ -1652,6 +1678,18 @@ def _lever_value(p, A, ans, applied: set):
     import copy as _c
     from engines.sheets import market_check as MC
     q = _c.copy(p)
+    pre = A.get("_pre_analyst")
+    if pre and "analyst" not in applied:       # the analyst's choices undone: the forecast as researched
+        if pre.get("g") is not None:
+            q.g = pre["g"]
+        if pre.get("m0") is not None and pre.get("m1") is not None:
+            q.m, q.dm = pre["m0"], pre["m1"] - pre["m0"]
+        if pre.get("nwc") is not None:
+            q.nwc = pre["nwc"]
+        if pre.get("capex") is not None:
+            q.capex = pre["capex"]
+        if pre.get("n"):
+            q.n = int(pre["n"])
     if "ebitda_margin_end" not in applied and A.get("_margin_was") is not None:
         q.dm = A["_margin_was"] - q.m
     g = p.gt if ("terminal_growth" in applied or A.get("_growth_was") is None) else A["_growth_was"]
@@ -2202,8 +2240,18 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if ans_.get("dividends_since_m") == 0 and (A.get("_stub") or 0) >= 0.4 and fin.value("dividends", fin.years[-1]) \
             and "dividends_zero" not in confirmed:
         to_confirm.append("dividends_zero")
+    from engines.valuation import answers as _ANc
+    _sc = _shares_from_capital(fin)
+    sr_c = A["_shares_read"] = _sc[0] if _sc else (_ANc.implied_shares_m(fin) or _shares_line_m(fin))
+    if sr_c and p.shares and abs(p.shares / sr_c - 1) > 0.15 and not ans_.get("_shares_check"):
+        ans_ = {**ans_, "_shares_check": (p.shares, sr_c)}     # a count from any route, far from the statements
+        figures["shares_check"] = [(round(p.shares, 1), 0.0), (round(abs(p.shares / sr_c - 1) * 100, 1), 2.0)]
+        confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
     if ans_.get("_shares_check") and "shares_check" not in confirmed:
         to_confirm.append("shares_check")
+    if not sr_c and not _shares_from_capital(fin) and ans_.get("shares_outstanding_m") and \
+            "shares_outstanding_m" not in (ans_.get("_by_model") or {}):
+        A["_shares_unanchored"] = True          # nothing in the statements to check the count against
     f0_, fl_ = A.get("_fixed0"), ans_.get("fixed_long_run")
     if isinstance(fl_, float) and f0_ and fl_ < f0_ - 0.005 and "fixed_long_run" not in confirmed:
         to_confirm.append("fixed_long_run")     # fewer fixed assets per unit of revenue for ever: argued, with its figure
@@ -2290,11 +2338,14 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if A.get("_yield_low"):
         lev.append("local_yield")
     lev += [f"answer_{k_}" for k_, v_ in A.get("_bridge_answered") or []]
+    if A.get("_pre_analyst"):
+        lev.append("analyst")                   # the analyst model's choices, steered by the brief: measured
     lev += [f"override_{k_}" for k_, read_, v_ in A.get("_overrides") or []
             if k_ in ("debt_m", "leases_m", "cash_m", "investments_m")]
     sr_ = _shares_from_capital(fin)
     from engines.valuation import answers as _ANs
-    A["_shares_read"] = sr_[0] if sr_ else (_ANs.implied_shares_m(fin) if fin is not None else None)
+    A["_shares_read"] = sr_[0] if sr_ else (_ANs.implied_shares_m(fin) if fin is not None else None) or \
+        _shares_line_m(fin)
     if p.shares and A.get("_shares_read") and abs(p.shares / A["_shares_read"] - 1) > 0.01:
         A["_shares_used_lever"] = True          # any count not from the statements (an answer, an argument, a file)
         lev.append("shares_outstanding_m")
@@ -2422,6 +2473,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "listed_no_price": not getattr(mkt[0], "price", None) and "unlisted" not in confirmed,
                                     "nwc_answered": "nwc_end" in A,
                                     "unverified": unverified,
+                                    "shares_unanchored": bool(A.get("_shares_unanchored")),
                                     "levers_close_gap": A.get("_levers_close_gap"),
                                     "fixed_unread": A.get("_fixed0") is None,
                                     "accepted": sorted(accepted)})

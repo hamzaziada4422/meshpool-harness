@@ -1471,3 +1471,41 @@ def test_a_debt_answer_without_a_debt_line_is_measured(tmp_path):
          "reason_market": "the market prices growth in exports that the statements do not yet show",
          "confirm": {"tax_ramp": True}}
     assert _autoconfirm(build, a)["gate"]["status"] != "ready"
+
+
+# round 27: the analyst's choices are measured, a share count needs an anchor, the caller sets no hidden keys
+
+def test_the_analysts_choices_are_measured_against_the_forecast_before_it(tmp_path, monkeypatch):
+    from engines.valuation import analyst as AN
+    monkeypatch.setattr(AN, "enabled", lambda: True)
+    monkeypatch.setattr(SN, "_review_client", lambda: object())
+
+    def decide(aset, brief, ctx, client):
+        c = lambda v, r: {"value": v, "reason": r}  # noqa: E731
+        return {"status": "ok", "headline": "an aggressive view", "choices": {
+            "years": c(10, "a long runway"), "growth_y1": c(0.17, "growth will be strong"),
+            "nwc": c(0.05, "working capital will fall"),
+            "capex_start": c(0.045, "capex near depreciation"), "capex_end": c(0.045, "capex near depreciation")}}
+    monkeypatch.setattr(AN, "decide", decide)
+    r = _synth_run(tmp_path)
+    applied = (r["assumptions"]["checks"].get("analyst") or {}).get("applied")
+    assert applied, r["assumptions"]["checks"].get("analyst")
+    assert r["gate"]["status"] != "ready"
+    assert any(x["code"] == "lever_unverified" and "analyst" in x["message"] for x in r["gate"]["review"])
+
+
+def test_a_share_count_with_nothing_to_check_it_is_a_draft(tmp_path):
+    fin = _synth()
+    fin.cells.pop("eps")
+    fin.cells.pop("share_capital")
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Furn/Home Furnishings",
+                                                           "valuation_date": "2026-03-31", "market_price": 16.0,
+                                                           "answers": {"shares_outstanding_m": 200.0}})
+    assert res["gate"]["status"] != "ready"
+    assert any(r["code"] == "shares_unanchored" for r in res["gate"]["review"])
+
+
+def test_a_hidden_key_from_the_caller_is_dropped():
+    from engines.valuation import answers as ANS
+    out, _ = ANS.clean_answers({"_shares_check": None, "_by_model": {}, "confirm": {}})
+    assert "_shares_check" not in out and "_by_model" in out

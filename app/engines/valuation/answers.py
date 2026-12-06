@@ -147,8 +147,10 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         if k == "accept":
             out[k] = [v] if isinstance(v, str) else list(v or [])
             continue
-        if k.startswith("_") or k == "confirm":
-            out[k] = v
+        if k == "_by_model" or k == "confirm":    # the model's record is checked by its signature; no other
+            out[k] = v                            # underscore key is the caller's to set
+            continue
+        if k.startswith("_"):
             continue
         if k in RATES:
             r = _rate(v)
