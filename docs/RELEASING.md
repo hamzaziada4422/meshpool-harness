@@ -31,6 +31,8 @@
 4. **Test** each build:
    - On a Mac, run `packaging/mac/test.sh`.
    - Install the Windows build once on a real PC.
+   - Launch the Apple silicon (arm64) build on a real Apple silicon Mac before announcing: open it, add a key, send one message and make one file. No CI runner launches the arm64 app, so this is a person's check.
+   - After a change to how chats run, open three chats on a Mac and run a task in each at the same time for ten minutes. The app must stay open.
 
 5. **Publish** from a computer where `gh` is signed in:
 

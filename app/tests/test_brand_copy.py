@@ -7,11 +7,11 @@ UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 ROOT = Path(__file__).resolve().parents[2]
 
 SCOPE_JS = [UI / "*.js", UI / "index.html"]           # string literals are checked
-SCOPE_TEXT = []                                       # whole files are checked, e.g. ROOT / "README.md"
+SCOPE_TEXT = [ROOT / "README.md"]                                      # whole files are checked, e.g. ROOT / "README.md"
 
 # Capital-M Meshpool that must stay: on-disk names and download files. Matched inside the literal.
 ALLOW_BRAND = ("Meshpool.dmg", "Meshpool.exe", "Meshpool.app", "Meshpool.ico", "Meshpool Projects", "Meshpool outputs",
-               "X-Meshpool")           # old folder names, file names and the header name: identifiers, not display text
+               "X-Meshpool", "Meshpool-")           # old folder names, file names and the header name: identifiers, not display text
 # Real acronyms, file types and key names. Four or more capital letters.
 ALLOW_CAPS = {"HTTP", "HTTPS", "JSON", "HTML", "UUID", "ASCII", "JPEG", "HEIC", "SVGZ", "CSV", "DOCX", "XLSX", "PPTX",
               "ESCAPE", "ENTER", "TAB", "GIF", "SQL", "YAML", "TOML", "HOME", "MESHPOOL", "OPENAI", "AZURE", "PATH",
@@ -134,7 +134,10 @@ def test_copy_rules_in_text_files():
     for g in SCOPE_TEXT:
         for p in sorted(glob.glob(str(g))):
             for line in Path(p).read_text(encoding="utf-8").splitlines():
-                for pr in problems(line):
+                # link targets, attributes and code are paths and names, not prose
+                prose = re.sub(r"\]\([^)]*\)", "] ", line)
+                prose = re.sub(r"\[[^\]\s]+\]|\b(?:href|src|alt)=\"[^\"]*\"|`[^`]*`", " ", prose)
+                for pr in problems(prose):
                     found.append(f"{Path(p).name}: {pr}: {line[:90]!r}")
     assert not found, "\n".join(found[:40])
 
