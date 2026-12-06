@@ -12,6 +12,13 @@ os.environ.setdefault("MH_UI_OPEN_PAGE", "1")      # UI tests load / directly; t
 
 import pytest  # noqa: E402
 
+# Import psutil once, for real, before any test fakes sys.platform: tests that set it to "darwin" or "win32" made the
+# first import in a pytest-xdist worker load the wrong platform module and fail, and every later import with it.
+try:
+    import psutil  # noqa: E402,F401
+except ImportError:
+    psutil = None
+
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "needs_kb: needs the private slide knowledge base (MESHPOOL_KB); skipped when absent")
