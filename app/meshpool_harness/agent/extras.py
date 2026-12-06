@@ -129,7 +129,7 @@ def rule_globs(f: Path) -> list[str]:
     """The file patterns a rules file is limited to: paths: (Claude Code) or globs: (Cursor), unless it says
     alwaysApply: true. Empty: it always applies."""
     from meshpool_harness import skills as SK
-    text = _read(f)
+    text = SK.clean(_read(f))                            # the skills' parser: a byte order mark or NUL hid the scope
     if not text.startswith("---"):
         return []
     meta, _ = SK.parse(text)
@@ -137,16 +137,7 @@ def rule_globs(f: Path) -> list[str]:
         return []
     manual = str(meta.get("alwaysApply", "")).strip().lower() == "false" and not (meta.get("globs") or meta.get("paths")
                                                                                   or "\npaths:" in text)
-    raw = meta.get("paths") or meta.get("globs") or ""
-    if not raw and text.find("\npaths:") > 0:            # a YAML list under paths:
-        try:
-            import yaml
-            doc = yaml.safe_load(text[3:text.find("\n---", 3)])
-            raw = doc.get("paths") or doc.get("globs") or "" if isinstance(doc, dict) else ""
-        except Exception:  # noqa: BLE001
-            raw = ""
-    items = raw if isinstance(raw, list) else str(raw).strip("[]").split(",")
-    out = [str(x).strip().strip("'\"") for x in items if str(x).strip().strip("'\"")]
+    out = SK._front_list(text, "paths", "globs")         # a YAML list, [a, b], or a comma separated line
     return out or (["(only when asked for)"] if manual else [])     # a manual Cursor rule: never loaded by itself
 
 
