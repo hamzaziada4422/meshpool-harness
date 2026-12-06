@@ -116,3 +116,10 @@ def test_an_agenda_takes_a_vertical_text_list_only_with_its_switch(tmp_path, mon
     assert LP.choose(agenda) is not None
     monkeypatch.setenv("MH_LIBRARY_KIND_AGENDA_TOC", "0")
     assert LP.choose(agenda) is None
+
+
+def test_a_team_keeps_the_native_people_slide():
+    s = {"archetype": "grid", "layout": "quarters", "title": "Four founders", "parts": [
+        {"type": "text", "heading": r, "lead": f"**{nm}**", "bullets": ["Owns one decision"]}
+        for r, nm in (("CEO", "Sara"), ("CTO", "Omar"), ("CFO", "Lina"), ("COO", "Karim"))]}
+    assert LP.units_of(s) is None

@@ -145,7 +145,7 @@ def units_of(s: dict):
         quad = [p for p in parts if p.get("type") in ("text", "callout")]
         if 2 <= len(parts) <= 4 and len(quad) == len(parts) and kind_on("text") and not (
                 len(parts) == 4 and MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))) \
-                and s.get("layout") in (None, "halves", "thirds", "quarters"):   # blocks side by side, as written
+                and s.get("layout") in ("halves", "thirds", "quarters") and not _team(quad):   # blocks side by side
             blocks = []
             for p_ in quad:
                 bl = [_t(b) for b in p_.get("bullets") or []]
@@ -164,6 +164,17 @@ def units_of(s: dict):
                               "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov")})
             return "matrix", cells, side
     return None
+
+
+def _team(parts: list) -> bool:
+    """Parts that name people with their roles ("CEO" over "Sara"): the native slide draws them as a team (initials,
+    names and roles), which no text layout does."""
+    try:
+        from .compose import person
+    except ImportError:
+        return False
+    return bool(parts) and all(person(f"{_t(p.get('heading') or p.get('title'))}: {_t(p.get('lead'))}".replace("*", ""))
+                               for p in parts)
 
 
 # ------------------------------------------------------------------ how a layout is built
