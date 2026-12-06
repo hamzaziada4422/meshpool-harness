@@ -325,3 +325,62 @@ def test_a_refused_key_never_appears_in_the_error(stub, monkeypatch):
     with pytest.raises(MS.SigninError) as e:
         MS.device_wait(MS.device_start(), sleep=lambda s: None)
     assert KEY not in str(e.value) and "[key]" in str(e.value)
+
+
+# ------------------------------------------------------------------------------------------------- review fixes
+
+def test_loopback_wrong_state_does_not_end_the_real_login(stub):
+    out: list = []
+
+    def browser(url):
+        redirect = next(iter(urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["redirect_uri"]))
+        code, _ = _browse(redirect + "?state=forged&code=x")
+        assert code == 400
+        _browse(url)                                                  # the real sign-in still completes
+
+    r = MS.browser_login(open_browser=browser, timeout=20, say=out.append)
+    assert r.get("ok") and C.read()["MESHPOOL_API_KEY"] == KEY
+
+
+def test_device_start_bad_numbers_are_refused(stub, monkeypatch):
+    real = MS._post_form
+    body = {"device_code": "d", "user_code": "u", "verification_uri": "https://meshpool.example/device",
+            "interval": "soon", "expires_in": 600}
+    monkeypatch.setattr(MS, "_post_form", lambda url, form: (200, dict(body)))
+    with pytest.raises(MS.SigninError, match="not set up"):
+        MS.device_start()
+    body.update(interval=1)
+    body["expires_in"] = "x"
+    with pytest.raises(MS.SigninError, match="not set up"):
+        MS.device_start()
+    monkeypatch.setattr(MS, "_post_form", real)
+
+
+def test_device_start_clamps_interval_and_lifetime(stub, monkeypatch):
+    body = {"device_code": "d", "user_code": "u", "verification_uri": "https://meshpool.example/device",
+            "interval": 9999, "expires_in": 999999}
+    monkeypatch.setattr(MS, "_post_form", lambda url, form: (200, dict(body)))
+    dev = MS.device_start()
+    assert dev["interval"] == 60
+    assert dev["expires_at"] - MS.time.time() <= 1800 + 1
+    body["interval"] = -5
+    assert MS.device_start()["interval"] == 1
+
+
+def test_error_words_do_not_echo_odd_backend_text():
+    msg = MS._error_words({"error": "<script>alert(1)</script> call 555"}, 502)
+    assert "script" not in msg and "555" not in msg and "HTTP 502" in msg
+    assert "oauth_thing" in MS._error_words({"error": "oauth_thing"}, 400)
+
+
+def test_device_wait_rechecks_expiry_after_sleep(stub, monkeypatch):
+    dev = {"device_code": "d", "interval": 1, "expires_at": MS.time.time() + 100}
+    polled: list = []
+    monkeypatch.setattr(MS, "device_poll", lambda d: polled.append(1) or {"status": "pending"})
+
+    def sleeper(s):
+        dev["expires_at"] = MS.time.time() - 1
+
+    with pytest.raises(MS.SigninError, match="expired"):
+        MS.device_wait(dev, sleep=sleeper)
+    assert not polled
