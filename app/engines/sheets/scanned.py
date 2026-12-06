@@ -904,10 +904,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     em_a, em_v = aset.get("ebitda_margin"), answers.get("ebitda_margin_end")
     if isinstance(em_v, float) and em_a is not None:     # the user's long-run margin: within what the company or its
         hist_m = [f.value for f in em_a.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
-        hi_m = max(hist_m) if hist_m else 0.0     # what the company itself has earned, never the industry's
+        hi_m = max(hist_m + [em_a.path[-1]]) if hist_m else 0.0   # its best year or the researched end, never more
         if hist_m and em_v > hi_m + 0.0005:
             questions.append({"key": "ebitda_margin_end", "ask": f"The answer given for ebitda_margin_end ({em_v:.1%}) "
-                              f"was not used: it is above the company's best year ({hi_m:.1%}). "
+                              f"was not used: it is above the company's best year and the researched end ({hi_m:.1%}). "
                               "What is it?", "used": f"the researched {em_a.path[-1]:.1%}"})
             answers.pop("ebitda_margin_end")
         else:
@@ -1611,6 +1611,9 @@ def _lever_questions(p, aset, A, ans, base) -> list:
 
 
 LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
+INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
+PRICE_BASE_CAP = 3.0   # half the market price may stand in for the base only up to this multiple of it
+YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
 
 
 def _lever_value(p, A, ans, applied: set):
@@ -2136,8 +2139,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     lr_ = getattr(rft_a, "_long", None)
     if isinstance(ans_.get("local_yield"), float) and lr_ is not None and "local_yield" not in bm_:
         sp_ = _default_spread(getattr(mkt[0], "country", None))
-        if ans_["local_yield"] < lr_ + sp_ - 1e-4:
-            A["_yield_low"] = (ans_["local_yield"], lr_ + sp_)
+        ref_y = lr_ + sp_ + YIELD_PREMIUM          # a conservative reference for today's yield when none was read
+        if ans_["local_yield"] < ref_y - 1e-4:
+            A["_yield_low"] = (ans_["local_yield"], ref_y)
             figures["local_yield"] = [(round(ans_["local_yield"] * 100, 2), 0.2)]
     not_counted: dict = {}
     confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
@@ -2255,28 +2259,36 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             lev.remove("industry")
     user_lev = [k_ for k_ in lev if k_ != "industry"]
     if base_ps and lev:
-        v0 = _lever_value(p, A, ans_, base_set)
-        if v0 is not None and not _m.isfinite(v0):
-            v0 = None
-        # half the market price stands in for a depressed base only when the price was not typed in the answers
-        px_ref = px0 if px0 and not A.get("_price_typed") else 0.0
-        ref = max(v0 or 0.0, 0.5 * px_ref)
         unv = [k_ for k_ in lev if facts.get(k_, {}).get(((conf_d.get(k_) or {}) if isinstance(conf_d.get(k_), dict)
                                                              else {}).get("ground")) is not True]
-        if set(unv) == set(lev) and v0 is not None and ref > 0 and base_ps / ref - 1 > LEVER_LIMIT and len(unv) > 1:
-            unverified.extend((k_, v0) for k_ in unv)          # the file's own value, every lever applied
-        for k_ in unv:
-            vk = _lever_value(p, A, ans_, {k_} | base_set)
-            if v0 is not None and vk is not None and ref > 0 and vk / ref - 1 > LEVER_LIMIT:
-                unverified.append((k_, v0))
-        vj = _lever_value(p, A, ans_, set(unv) | base_set) if len(unv) > 1 else None
-        if vj is not None and v0 is not None and ref > 0 and vj / ref - 1 > LEVER_LIMIT:
-            unverified.extend((k_, v0) for k_ in unv if k_ not in {u[0] for u in unverified})
-        vj1 = _lever_value(p, A, ans_, set(unv) | base_set) if unv else None
-        if (v0 is None or v0 <= 0) and vj1 is not None and vj1 > 0:
-            # from a researched value at or below zero, no unverified answer alone can make it worth something
-            unverified.extend((k_, v0 if v0 is not None else 0.0) for k_ in unv
-                              if k_ not in {u[0] for u in unverified})
+        ver = set(lev) - set(unv)               # verified levers raise the base; unverified ones are measured on top
+
+        def fin_(v):
+            return v if v is not None and _m.isfinite(v) else None
+        v0r = fin_(_lever_value(p, A, ans_, base_set))            # the fully researched value
+        v0 = fin_(_lever_value(p, A, ans_, base_set | ver))
+        # half the market price stands in for a depressed base only when the price was not typed in the answers
+        px_ref = px0 if px0 and not A.get("_price_typed") else 0.0
+        # and it can at most triple the base: a tiny researched value is not measured as if it were the market's
+        ref = max(v0 or 0.0, min(0.5 * px_ref, PRICE_BASE_CAP * v0)) if v0 and v0 > 0 else 0.5 * px_ref
+        flagged = set()
+
+        def flag(keys):
+            for k_ in keys:
+                if k_ not in flagged:
+                    flagged.add(k_)
+                    unverified.append((k_, v0 if v0 is not None else 0.0))
+        for k_ in unv:                          # each on its own; the industry, with no ground at all, more tightly
+            vk = fin_(_lever_value(p, A, ans_, {k_} | base_set | ver))
+            if vk is not None and ref > 0 and vk / ref - 1 > (INDUSTRY_LIMIT if k_ == "industry" else LEVER_LIMIT):
+                flag([k_])
+        if unv:
+            vall = fin_(_lever_value(p, A, ans_, set(lev) | base_set))
+            for v_ in (vall, base_ps):          # all of them together, and the file's own value
+                if v_ is not None and ref > 0 and v_ / ref - 1 > LEVER_LIMIT:
+                    flag(unv)
+            if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
+                flag(unv)                       # from a researched value at or below zero, no unverified answer helps
         A["_lever_base"] = v0
         if user_lev and px0 and v0 and base_ps and abs(base_ps / px0 - 1) < 0.5 * abs(v0 / px0 - 1) and \
                 abs(v0 / px0 - 1) > 0.25:
@@ -2319,8 +2331,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                   f"{(fl_ or 0) if isinstance(fl_, float) else 0:.0%} in the long run",
                 "unlisted": "the company is not listed, so the value has no market cross-check",
                 "local_yield": f"your 10-year yield of {(A.get('_yield_low') or (0, 0))[0]:.1%}, under the "
-                               f"{(A.get('_yield_low') or (0, 0))[1]:.1%} the long-run rate and the default spread "
-                               "give: name the auction or quote and its date",
+                               f"{(A.get('_yield_low') or (0, 0))[1]:.1%} reference (the long-run rate, the default spread and "
+                               "three points for today's inflation): name the auction or quote and its date",
                 "nwc_long_run": f"working capital falling from {p.nwc:.0%} of revenue today to "
                                 f"{(p.nwc_end or 0):.0%} in the long run",
                 "ebitda_margin_end": f"the long-run EBITDA margin at {ans_.get('ebitda_margin_end') or 0:.1%} against "

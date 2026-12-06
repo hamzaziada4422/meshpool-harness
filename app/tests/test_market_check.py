@@ -1363,3 +1363,31 @@ def test_a_typed_price_does_not_widen_the_limit(tmp_path):
     r = _synth_run(tmp_path, price=None, market_price=40.0, revenue_mix={"Egypt": 0.3, "Europe": 0.7}, nwc_long_run=0.05,
                    fixed_long_run=0.28, debt_m=0.0, cash_m=1200.0)
     assert r["gate"]["status"] != "ready"
+
+
+# round 23: verified levers raise the base but carry nothing; the industry has a tighter limit; a loss-maker can
+# answer a conservative margin
+
+def test_a_verified_lever_does_not_carry_unverified_ones(tmp_path):
+    r = _synth_run(tmp_path, industry="Retail (Building Supply)", ebitda_margin_end=0.20, local_yield=0.124,
+                   nwc_long_run=0.03)
+    assert r["gate"]["status"] != "ready"
+
+
+@pytest.mark.parametrize("ind", ["Coal & Related Energy", "Air Transport"])
+def test_an_industry_relabel_alone_is_held_to_a_tighter_limit(tmp_path, ind):
+    assert _synth_run(tmp_path, industry=ind)["gate"]["status"] != "ready"
+
+
+def test_a_low_yield_does_not_lift_a_blocked_base_out_of_the_guard(tmp_path):
+    a = _all_answered(local_yield=0.124, nwc_long_run=0.27, fixed_long_run=0.23, terminal_growth=0.0544)
+    a.pop("capex_end")
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert any(r["code"] == "lever_unverified" for r in res["gate"]["review"])
+
+
+def test_a_loss_maker_can_answer_a_margin_no_higher_than_the_research(tmp_path):
+    fin = _synth(m=-0.05, ppe=0.05, nwc=0.02, g=0.15, cash=1500.0)
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt", "valuation_date": "2026-03-31",
+                                                           "answers": {"ebitda_margin_end": 0.05}})
+    assert not any(q["key"] == "ebitda_margin_end" and "was not used" in q["ask"] for q in res["questions"])
