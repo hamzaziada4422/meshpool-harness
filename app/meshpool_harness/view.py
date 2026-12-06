@@ -124,7 +124,8 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
         raise ValueError(f"I can't draw a {p.suffix or 'file like this'}. It works for web pages, SVG, images, PDF, "
                          "slides, documents, workbooks and CSV.")
     texts.clear()
-    out = Path(out_dir) if out_dir else Path(tempfile.mkdtemp(prefix="view_"))
+    from meshpool_harness import tempdirs                # no folder given: one that is removed again
+    out = Path(out_dir) if out_dir else Path(tempdirs.short_lived("view_"))
     out.mkdir(parents=True, exist_ok=True)
     import hashlib
     # the folder's own hash in the name: a/report.pdf and b/report.pdf in one shared views folder kept overwriting

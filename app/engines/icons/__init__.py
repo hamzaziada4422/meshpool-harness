@@ -78,7 +78,8 @@ def private_dir(d: Path, prefix: str = "meshpool_icons_") -> Path:
         pass
     key = (str(d), prefix)
     if key not in _PRIVATE:
-        _PRIVATE[key] = Path(tempfile.mkdtemp(prefix=prefix))      # mkdtemp: 0700, a random name
+        from meshpool_harness import tempdirs                     # mkdtemp: 0700, a random name; removed at exit
+        _PRIVATE[key] = Path(tempdirs.until_exit(prefix))
     return _PRIVATE[key]
 
 

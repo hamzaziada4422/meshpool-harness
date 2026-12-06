@@ -23,7 +23,6 @@ import io
 import json
 import os
 import re
-import tempfile
 import threading
 import time
 import uuid
@@ -122,7 +121,8 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
     """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given."""
     import pypdfium2 as pdfium
     from .common import soffice_convert
-    out = Path(out_dir or tempfile.mkdtemp(prefix="review_"))
+    from meshpool_harness import tempdirs                # the default folder is removed again (tempdirs.py)
+    out = Path(out_dir or tempdirs.short_lived("review_"))
     out.mkdir(parents=True, exist_ok=True)
     pdf = Path(pdf_path) if pdf_path else soffice_convert(pptx_path, "pdf", str(out))
     from meshpool_harness import pdfium_lock as PL
