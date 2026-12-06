@@ -127,7 +127,7 @@ Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or 
 - **Not signed by Apple or Microsoft yet.** Your computer asks you to confirm it once.
 - **The download is large,** because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
 - **OCR is optional.** For scanned PDFs and pictures, run `pip install rapidocr onnxruntime` in the Python meshpool uses.
-- **`meshpool acp` has not been checked** in Zed, JetBrains or T3 Code yet.
+- **`meshpool acp` has not been checked inside Zed, JetBrains or T3 Code yet.** The protocol itself is tested end to end on every test run ([what is checked](docs/setup/acp.md#what-is-checked)).
 - **The benchmarks** use one model (DeepSeek V4.1 Flash) and public samples of some suites. Read the losses as well as the wins.
 
 ## More
