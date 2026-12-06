@@ -132,7 +132,7 @@ Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or 
 
 ## More
 
-- **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs, and bring the Git, pull request and CI panels to the terminal app.
+- **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs and inside Zed and JetBrains (the protocol itself is tested on every run). The terminal app has the Git, pull request and CI panels as `/git`, `/pr` and `/ci`.
 - **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
 - **License:** Apache 2.0 ([LICENSE](LICENSE)).
 - **Open source:** what meshpool took from other projects, and how, is in [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md).
