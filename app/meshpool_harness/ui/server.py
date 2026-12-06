@@ -509,6 +509,43 @@ def _restart_or_recover(UP, AU) -> None:
             pass
 
 
+_ROUTE_ID = re.compile(r"/(?:[0-9a-f]{8,}|[0-9a-f-]{32,36}|\d+|[\w-]*\d[\w-]{5,})(?=/|$)", re.I)
+
+
+def _incident(path: str, exc) -> None:
+    """A route answered 500: one line in the incident log, with the route's shape (ids taken out), never its query."""
+    try:
+        from meshpool_harness import incidents as IN
+        route = _ROUTE_ID.sub("/:id", urlparse(path or "").path)[:80]
+        IN.record("ui", "route-error", route, exc if isinstance(exc, BaseException) else None,
+                  recovered=True, action="answered 500; the app stays up")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _serve(httpd, tries: int = 5, window_s: float = 600.0) -> None:
+    """httpd.serve_forever(), started again when it fails with an error (not Ctrl+C or a shutdown): the window keeps
+    its server instead of showing a page that no longer answers. More than `tries` failures in `window_s` seconds
+    is not a passing fault, so the error is raised as before."""
+    from meshpool_harness import incidents as IN
+    times: list = []
+    while True:
+        try:
+            httpd.serve_forever()
+            return
+        except KeyboardInterrupt:
+            raise
+        except Exception as e:  # noqa: BLE001
+            now = time.time()
+            times = [t for t in times if now - t < window_s] + [now]
+            ok = len(times) <= tries
+            IN.record("ui", "server-crash", "serve", e, recovered=ok,
+                      action="serving again on the same port" if ok else "gave up after repeated failures")
+            if not ok:
+                raise
+            time.sleep(min(2.0, 0.2 * len(times)))
+
+
 class MissingField(KeyError):
     """A request body without a field the route needs: a 400 that names it, not a 404 (a KeyError means not found)."""
 
@@ -633,6 +670,8 @@ class Handler(BaseHTTPRequestHandler):
                     extra = {**(extra or {}), "Allow": "POST"}
             except Exception:  # noqa: BLE001 - the 404 still goes out
                 pass
+        if code >= 500:
+            _incident(self.path, sys.exc_info()[1])
         data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -918,6 +957,14 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith(EXTRA_PREFIXES):        # 0.0.10: memory page, insights, summaries, receipts
             return self._extra(u)
         try:
+            if u.path == "/api/incidents":            # the developer report: recurring failures on this computer
+                from meshpool_harness import incidents as IN
+                try:
+                    days = max(0.0, min(float((parse_qs(u.query).get("days") or ["7"])[0] or 7), 30.0))
+                except ValueError:
+                    days = 7.0
+                return self._send(200, {"enabled": IN.enabled(), "days": days, "groups": IN.digest(days=days),
+                                        "path": str(IN.path() or "")})
             if u.path == "/api/settings":
                 return self._send(200, get_settings())
             if u.path in ("/api/provider", "/api/provider/logins"):      # key endpoint setup (provider_setup.py)
@@ -1823,6 +1870,11 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         pass
     global DESKTOP
     DESKTOP = desktop
+    try:
+        from meshpool_harness import incidents as _IN
+        _IN.install_hooks()                                    # an exception no code caught goes in the incident log
+    except Exception:  # noqa: BLE001
+        pass
     if not desktop:                                            # the desktop app has its own single-instance check
         held = INST.claim()
         if held is not None:
@@ -1904,7 +1956,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(open_url(port))).start()   # the app in a browser tab: a one-time key
     try:
-        httpd.serve_forever()
+        _serve(httpd)
     except KeyboardInterrupt:
         pass
     finally:
