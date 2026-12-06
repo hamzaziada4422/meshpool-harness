@@ -113,6 +113,7 @@ class _ClosingCon(sqlite3.Connection):
 def _db(r: Path | None = None) -> sqlite3.Connection:
     """labels.sqlite of the library with this module's tables."""
     r = r or root()
+    kb.guard_write(r)                                  # the shared and the built-in library are never written
     (r / "library").mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(r / "library" / "labels.sqlite", timeout=30, factory=_ClosingCon)
     con.row_factory = sqlite3.Row
@@ -194,6 +195,10 @@ BUILTIN_WHY = ("That is part of the built-in slide library that comes with meshp
                "What you added yourself can be.")
 
 
+SHARED_WHY = ("That is part of your company's shared slide library, which is read-only here. "
+              "What you added yourself can be removed.")
+
+
 def _forget() -> None:
     kb._EMPTY.clear()
     _ICON_CACHE.clear()
@@ -248,6 +253,8 @@ def remove_item(target: str) -> dict:
     if not _in(own, t):
         if _in(kb.builtin_root(), t):
             return {"removed": False, "why": BUILTIN_WHY}
+        if _in(kb.shared_root(), t):
+            return {"removed": False, "why": SHARED_WHY}
         return {"removed": False, "why": f"Nothing named {t} is in your own library."}
     r = own
     with _db(r) as con:
@@ -886,6 +893,12 @@ def _summary(r: Path) -> dict:
     return out
 
 
+def _kind_counts(cats: dict) -> dict:
+    """Layouts per picker kind (library_pick.KINDS: funnel, pyramid, cycle, process, ...), from the category counts."""
+    from .library_pick import KINDS
+    return {k: sum(cats.get(c, 0) for c in cs) for k, (cs, _rx) in KINDS.items()}
+
+
 def _all_summary() -> dict:
     """The summaries of every library in use, added together."""
     sums = [_summary(r) for _, r in kb.roots()] or [_summary(root())]
@@ -908,13 +921,19 @@ def readme_text(r: Path | None = None, compact: bool = False) -> str:
     charts = ", ".join(f"{k} {n}" for k, n in list(sm["charts"].items())[:8])
     if compact:
         who = {(kb.USER,): "The user's slide library is", (kb.BUILTIN,): "meshpool's built-in slide library is",
-               (kb.USER, kb.BUILTIN): "meshpool's built-in slide library and the user's own are"}.get(
+               (kb.USER, kb.BUILTIN): "meshpool's built-in slide library and the user's own are",
+               (kb.SHARED, kb.BUILTIN): "meshpool's built-in slide library and the company's shared one are",
+               (kb.USER, kb.SHARED, kb.BUILTIN): "meshpool's built-in slide library, the company's shared one and "
+                                                 "the user's own are"}.get(
             tuple(o for o, _ in kb.roots()), "The slide library is")
         return (f"{who} in use: {c['slides']} slide layouts ({cats or 'none'}), "
                 f"{c['charts']} chart styles ({charts or 'none'}), {c['icons_drawn']} icons drawn as shapes. Write "
                 "funnel, pyramid, cycle and process slides as usual: the engine draws one from a fitting library "
                 "layout in the deck's theme, with the slide's own words; charts take a library style of the same "
                 "kind, with the deck's numbers only. Never copy a library sample number or text.")
+    by_cat = "\n".join(f"- {CATEGORY_WORDS.get(k, k.replace('_', ' '))}: {n}" for k, n in sm["cats"].items()) \
+        or "- none yet"
+    by_kind = "\n".join(f"- {k}: {n}" for k, n in _kind_counts(sm["cats"]).items())
     themes = ", ".join(f"{k} {n}" for k, n in sorted(sm["icon_themes"].items(), key=lambda kv: -kv[1])[:8])
     names = ", ".join(sm["icon_names"][:24])
     unused = "".join(f"\n  - {n} file{'s' if n != 1 else ''}: {w}." for w, n in sm["unused"].items()) or " none."
@@ -932,6 +951,16 @@ Read it before you build. Nothing here is client data.
 | Chart styles | {c['charts']} | {charts or 'none yet'} |
 | Icons | {c['icons']} ({c['icons_drawn']} drawn as shapes) | {themes or 'none yet'} |
 
+## Layouts by category
+
+{by_cat}
+
+## Layouts by picker kind
+
+The picker draws a slide natively when its kind has a layout with the same number of items.
+
+{by_kind}
+
 ## Read these first, in this order
 
 1. This file.
@@ -948,6 +977,12 @@ Read it before you build. Nothing here is client data.
 - Icons: steps, options and drivers get a one-word icon meaning. A library icon whose name matches is drawn as a
   shape in a theme colour; otherwise a built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
 - Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
+
+## When you write the slide request
+
+- Say the structure and the item count, for example "a 5-step process" or "a 3-level pyramid".
+- Give real numbers from the user's files. Never use a library sample number.
+- Name one icon set for the whole deck, so the icons match.
 
 ## Review before you hand it over
 
@@ -973,6 +1008,7 @@ def write_readme(r: Path | None = None) -> Path:
     b = kb.builtin_root()
     if b is not None and r.resolve() == b.resolve():
         raise ValueError("The built-in slide library is read-only.")
+    kb.guard_write(r)
     p = r / README
     p.write_text(readme_text(r), encoding="utf-8")
     return p
@@ -998,7 +1034,29 @@ def main(argv=None) -> int:
     sub.add_parser("list")
     rm = sub.add_parser("remove")
     rm.add_argument("name", nargs="?", help="a file or slide of your own library; without it, your whole library")
+    ex = sub.add_parser("export")
+    ex.add_argument("path", help="the archive to write (.zip, or .tar.gz)")
+    im = sub.add_parser("import")
+    im.add_argument("path", help="an archive made by `meshpool library export`")
+    sub.add_parser("sync", help="download the shared library set in MH_SHARED_LIBRARY")
     a = ap.parse_args(argv)
+    if a.cmd in ("export", "import", "sync"):
+        from . import library_share as SH
+        try:
+            if a.cmd == "export":
+                res = SH.export_library(a.path)
+                print(f"Exported {res['files']} files to {res['path']}. Your own library only: the built-in "
+                      "library is never included.")
+            elif a.cmd == "import":
+                res = SH.import_archive(a.path)
+                print(f"Imported {res['files']} files into {res['path']}.")
+            else:
+                res = SH.sync_shared(force=True)
+                print(("Downloaded the shared library to " + res["path"] + ".") if res["synced"] else res["why"])
+        except (ValueError, PermissionError, OSError) as e:
+            print(str(e))
+            return 1
+        return 0
     if a.cmd == "add":
         last = [-1]
 
@@ -1026,6 +1084,11 @@ def main(argv=None) -> int:
         return 0
     c = counts()
     b = c.get("builtin")
+    sh = kb.shared_root()
+    if sh is not None:
+        x = _counts_of(sh)
+        print(f"Shared slide library (your company's, read-only):\n  {x['slides']} slides from {x['templates']} "
+              f"templates\n  {x['icons']} icons, {x['charts']} chart styles")
     if b:
         print(f"Built-in slide library (comes with meshpool, read-only):\n  {b['slides']} slides from "
               f"{b['templates']} templates\n  {b['icons']} icons ({b['icons_drawn']} can be drawn as shapes)\n"

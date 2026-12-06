@@ -178,7 +178,7 @@ def api_action(body: dict) -> dict:
 
 
 def cli(argv: list[str]) -> int:
-    """meshpool library [status] | list | add PATH [--no-thumbs] | remove [NAME]"""
+    """meshpool library [status] | list | add PATH [--no-thumbs] | remove [NAME] | export PATH | import PATH | sync"""
     if argv[:1] == ["add"]:
         _check_location()
     return _lib().main(argv or ["status"])
