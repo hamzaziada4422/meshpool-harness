@@ -1,0 +1,49 @@
+{
+  "about": "Where every Meshpool Auto number in app/defaults/routing.json comes from. testkit/routing_evidence.py checks the table against this file (and app/tests/test_routing_evidence.py runs that check), so an estimated score cannot come back. A category is either measured, from raw rows under docs/results (rows) or from a cited report line that must still be in the file (report), or unmeasured: then it has no scores and Auto uses the chat mode's default agent. Score = solve rate x 100, rounded. Model for every entry: deepseek-v4.1-flash.",
+  "model": "deepseek-v4.1-flash",
+  "min_n": 10,
+  "categories": {
+    "code": {
+      "note": "52-task V2 eval, one run per agent (Codex twice). Pi, Hermes and Codex from the EVAL52_FINAL batch, Meshpool Code from CODEX_ENGINE_EVAL: different batches, a tie within run-to-run noise (+/-3 tasks).",
+      "report": [
+        {"harness": "hermes", "solved": ["49/52"], "file": "docs/results/v3/EVAL52_FINAL.md", "quote": "| Hermes | 49/52 |", "cost_usd": 0.0052, "seconds": 46.6},
+        {"harness": "codex", "solved": ["50/52", "47/52"], "file": "docs/results/v3/EVAL52_FINAL.md", "quote": "| Codex | 50/52 |", "also": {"file": "docs/results/v3/CODEX_ENGINE_EVAL.md", "quote": "| Codex | 47/52 |"}, "cost_usd": 0.004, "seconds": 22.2},
+        {"harness": "pi", "solved": ["48/52"], "file": "docs/results/v3/EVAL52_FINAL.md", "quote": "| Pi | 48/52 |", "cost_usd": 0.0057, "seconds": 23.1},
+        {"harness": "meshpool-code", "solved": ["47/52"], "file": "docs/results/v3/CODEX_ENGINE_EVAL.md", "quote": "| MeshPool, Codex-design engine | 47/52 | $0.0034 | 19 |", "cost_usd": 0.0038, "seconds": 19}
+      ]
+    },
+    "terminal": {
+      "note": "Terminal-Bench 2.0 run C, 15 tasks every agent finished, one run. The Meshpool row is the Harness v3 benchmark loop, which shares the app agent's tools but not its loop. Pi, Hermes and Meshpool Work were not run.",
+      "report": [
+        {"harness": "codex", "solved": ["8/15"], "file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Codex CLI | 8/15 (30-75%) | $0.060 | 14.8 min |", "cost_usd": 0.06, "seconds": 888},
+        {"harness": "meshpool-code", "solved": ["6/15"], "file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Meshpool Harness v3 | 6/15 (20-64%) | $0.182 | 29.1 min |", "cost_usd": 0.182, "seconds": 1746}
+      ]
+    },
+    "browser": {
+      "note": "MiniWoB++: Meshpool quality from run C (102 runs, Harness v3 loop); cost and time from the 12 Nov dev round, 10 tasks run at the same time, where Pi and Codex also solved 9 of 10. Hermes was not run.",
+      "report": [
+        {"harness": "meshpool-work", "solved": ["97/102"], "file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Meshpool Harness v3 | 97/102 (89-98%) |", "also": {"file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Meshpool Harness v5 | 9/10 | $0.0009 | 18.7 s |"}, "cost_usd": 0.0009, "seconds": 18.7},
+        {"harness": "meshpool-code", "solved": ["97/102"], "file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Meshpool Harness v3 | 97/102 (89-98%) |", "also": {"file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Meshpool Harness v5 | 9/10 | $0.0009 | 18.7 s |"}, "cost_usd": 0.0009, "seconds": 18.7},
+        {"harness": "pi", "solved": ["9/10"], "file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Pi | 9/10 | $0.0014 | 22.5 s |", "cost_usd": 0.0014, "seconds": 22.5},
+        {"harness": "codex", "solved": ["9/10"], "file": "docs/results/ALL_BENCHMARKS.md", "quote": "| Codex CLI | 9/10 | $0.0025 | 23.3 s |", "cost_usd": 0.0025, "seconds": 23.3}
+      ]
+    },
+    "documents": {
+      "note": "The four office suites of the README table, Meshpool Work against Codex CLI 0.171 in the same hour: Office-7 (7 tasks x 6 runs, 0.0.16), decks (5 x 3, 0.0.18), SpreadsheetBench sample (6 x 2, 0.0.18), OfficeBench sample (4 x 3, 0.0.18). Office-file requests go to meshpool's own agent before this table is read; these scores rank the rest. Pi, Hermes and Meshpool Code were not run on them.",
+      "rows": [
+        {"harness": "meshpool-work", "arm": "mp-work", "files": ["docs/results/release016/office_final6/O7/mp-work.results.jsonl", "docs/results/release018/decks018/results.jsonl", "docs/results/release018/sb018/results.jsonl", "docs/results/release018/ob018/results.jsonl"]},
+        {"harness": "codex", "arm": "codex", "files": ["docs/results/release016/office_final6/O7/codex.results.jsonl", "docs/results/release018/decks018/results.jsonl", "docs/results/release018/sb018/results.jsonl", "docs/results/release018/ob018/results.jsonl"]}
+      ]
+    },
+    "data": {
+      "note": "InfiAgent-DABench, 24 tasks x 2 runs, the 0.0.16 round (1c0b6df5): the app agent (Meshpool Work's agent) against Codex CLI 0.171, same hour and gateway. Pi, Hermes and Meshpool Code were not run.",
+      "rows": [
+        {"harness": "meshpool-work", "arm": "MP", "suite": "dabench", "files": ["docs/results/release016/work/results.jsonl"]},
+        {"harness": "codex", "arm": "codex", "suite": "dabench", "files": ["docs/results/release016/work/results.jsonl"]}
+      ]
+    },
+    "research": {"unmeasured": "No research suite has been run for any agent."},
+    "gtm": {"unmeasured": "No sales or marketing suite has been run for any agent."},
+    "general": {"unmeasured": "Only an 11-task chat round on the pre-0.0.7 loop (docs/results/v1-raw/loop4): too old and too small to rank today's agents."}
+  }
+}
