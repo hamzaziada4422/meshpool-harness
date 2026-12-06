@@ -68,7 +68,8 @@ PLAN_MCP = {"mcp__meshpool_web__web_search", "mcp__meshpool_web__web_fetch", "mc
             "mcp__meshpool_tools__calculate", "mcp__meshpool_office__check_deck",
             "mcp__meshpool_office__check_workbook", "mcp__meshpool_office__measure_office_file",
             "mcp__meshpool_office__check_document", "mcp__meshpool_office__find_icon",
-            "mcp__meshpool_office__slide_layouts"}
+            "mcp__meshpool_office__slide_layouts", "mcp__meshpool_office__fit_text",
+            "mcp__meshpool_office__place_on_grid", "mcp__meshpool_office__recalc_values"}
 PLAN_TOOLS = ["read_file", "grep", "glob", "fetch_url", "web_search", "web_research", "todo_write", "use_skill",
               "ask_user"]
 BUILTIN = ["read_file", "grep", "glob", "edit", "notebook_edit", "write_file", "bash", "bash_start", "bash_output", "bash_stop", "bash_many", "fetch_url", "web_search",
@@ -8455,10 +8456,12 @@ class Agent:
         open in Office (its lock file is there), a result saved outside the folder, or a file Undo does not keep.
         The office tools never delete a file and never use the network themselves."""
         tool = name.replace("-", "_").rsplit("__", 1)[-1]
-        if tool != "edit_office_file":
-            return ""                          # make_*, convert, add_slides: a new file, never over an existing one
         targets = []
-        if office_in_place(args, self.root):
+        if tool in ("add_chart", "add_table", "write_cells"):
+            targets.append(str(args.get("deck") or args.get("path") or ""))     # the edit helpers change it in place
+        elif tool != "edit_office_file":
+            return ""                          # make_*, convert, add_slides: a new file, never over an existing one
+        elif office_in_place(args, self.root):
             targets.append(str(args.get("path") or ""))
         elif args.get("output"):
             targets.append(str(args.get("output")))
@@ -8475,7 +8478,8 @@ class Agent:
                 # edit_office_file never writes a file Office holds open: it saves a copy (Sara: "Change it anyway?"
                 # and then "Budget_2026 (edited).xlsx" appeared). The card says what will happen.
                 stem, ext = os.path.splitext(nm)
-                copy = f"{stem} (edited){ext}" if office_in_place(args, self.root) else f"{stem} (copy){ext}"
+                copy = f"{stem} (edited){ext}" if tool != "edit_office_file" or office_in_place(args, self.root) \
+                    else f"{stem} (copy){ext}"
                 return f"{nm} is open in Office. Save your changes as a copy, {copy}?"
             if os.path.exists(full):
                 why = PR.undo_covers(full, self.root)

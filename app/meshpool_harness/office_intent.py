@@ -127,9 +127,10 @@ def engine_route(text: str) -> str:
     return ""
 
 
-# Where tools and notes are put together (capabilities.note, the office MCP tool descriptions): the routing rule.
-ROUTE_RULE = ("A new deck goes to make_deck and a new financial model to make_spreadsheet: never write one by hand "
-              "with python-pptx or openpyxl. A change to a file the user already has stays an edit.")
+# Where tools and notes are put together (capabilities.note, which already names make_deck and make_spreadsheet and
+# says to ignore it for a change to a file, and the office MCP tool descriptions): the routing rule. Short: the note
+# rides with every office message and stays under 700 characters (test_ws20_layer).
+ROUTE_RULE = "Never hand-build a new deck or model with python-pptx or openpyxl."
 
 
 _STMT = re.compile(r"\b(?:financial\s+)?statements?\b|\bfinancials\b|\bbalance\s+sheet\b|\bincome\s+statement\b|"
