@@ -203,8 +203,9 @@ def test_the_same_deck_is_rendered_once_for_the_validator_and_the_reviewers(tmp_
     deck.write_bytes(b"deck v2")                           # new bytes: converted again
     assert CM.soffice_convert(str(deck), "pdf", str(tmp_path / "o4")).read_bytes() == b"deck v2"
     assert fake_soffice() == 2
-    for f in (CM._convert_dir()).iterdir():                # older than the time limit: converted again
-        os.utime(f, (time.time() - CM.CONVERT_TTL_S - 5,) * 2)
+    from meshpool_harness.office_runtime import cache
+    for f in cache.folder().iterdir():                     # dropped by the cache's size bound: converted again
+        f.unlink()
     CM.soffice_convert(str(deck), "pdf", str(tmp_path / "o5"))
     assert fake_soffice() == 3
     monkeypatch.setenv("MH_CONVERT_CACHE", "0")
