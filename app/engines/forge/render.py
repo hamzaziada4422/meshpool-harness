@@ -5429,8 +5429,9 @@ def _relabel(slides, out_path) -> int:
     import tempfile
     from .common import soffice_convert
     from .validate_pptx import _pdf_spans
-    with tempfile.TemporaryDirectory() as td:
-        pages = _pdf_spans(str(soffice_convert(out_path, "pdf", td)))
+    from . import deck_pdf
+    with tempfile.TemporaryDirectory() as td:   # in a forge job, the validator reuses this render (deck_pdf.py)
+        pages = _pdf_spans(str(deck_pdf.pdf(out_path, td, convert=soffice_convert)))
     moved = 0
     for (pw, spans), s in zip(pages, slides):
         c = s.get("chart") or {}
