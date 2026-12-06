@@ -1,0 +1,51 @@
+# Where your data goes
+
+This page says what stays on your computer, what is sent to the model, and what "Report this" sends. Items marked "(to be confirmed)" are controls on the meshpool gateway that the gateway owner has not yet confirmed.
+
+## What stays on your computer
+
+meshpool keeps these in its data folder (`MESHPOOL_HOME`, or the per-user folder: `~/Library/Application Support/meshpool` on a Mac, `%APPDATA%\meshpool` on Windows, `~/.local/share/meshpool` on Linux):
+
+| What | Where |
+|---|---|
+| Settings and your API key | `meshpool.config`, readable only by your user |
+| Chats and the files a chat makes | `runs/` |
+| Memory (facts meshpool remembers) | `memory/` |
+| Projects and folder permissions | `projects.json` |
+| Skills, connectors and MCP settings | `skills/`, `connectors.json`, `mcp.json`, `mcp-auth.json` |
+
+Your files stay in the folders you allow. meshpool does not upload them anywhere on its own. Chats can be deleted after a number of days you choose in Settings, Your data.
+
+## What goes to the model
+
+To answer, meshpool sends the model:
+
+- your messages, and the conversation so far;
+- the parts of files and web pages the agent reads while it works, and the output of commands it runs;
+- the names and results of the tools it uses;
+- the memory items it recalls for the request.
+
+This travels through the meshpool gateway (`https://llm.meshpool.ai/v1`) to the model provider that serves the model you chose. If you set your own endpoint and key in Settings, it goes to that endpoint instead, and its terms apply. Connectors you turn on send requests to those services as well.
+
+## What "Report this" sends
+
+Today, **Report this** opens a new issue on GitHub in your browser, with a form pre-filled with:
+
+- the app version and your operating system;
+- the agent and model of the open chat;
+- the error text, cut to 1,500 characters, when you reported from an error.
+
+Nothing is sent until you press Submit on GitHub. Your chats and files are not added. Read the form before you submit, because error text can contain a file name.
+
+## Gateway controls (to be confirmed)
+
+These are set on the gateway, not in the app. We have not confirmed how each works, so none is promised here.
+
+| Control | Status | Owner action |
+|---|---|---|
+| Retention: how long the gateway keeps prompts and replies, if at all | (to be confirmed) | Confirm with gateway owner |
+| Zero data retention, by model provider | (to be confirmed) | Confirm with gateway owner |
+| EU region: serving EU customers from EU infrastructure | (to be confirmed) | Confirm with gateway owner |
+| PII masking, set per key | (to be confirmed) | Confirm with gateway owner |
+
+The spec for the gateway owner is in [gateway-requirements.md](gateway-requirements.md).
