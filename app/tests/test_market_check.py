@@ -1394,3 +1394,17 @@ def test_a_loss_maker_can_answer_a_margin_no_higher_than_the_research(tmp_path):
     res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt", "valuation_date": "2026-03-31",
                                                            "answers": {"ebitda_margin_end": 0.05}})
     assert not any(q["key"] == "ebitda_margin_end" and "was not used" in q["ask"] for q in res["questions"])
+
+
+# round 24: an industry that raises the value cannot widen the stack; a missing industry is asked
+
+def test_a_raising_industry_does_not_widen_the_stack(tmp_path):
+    r = _synth_run(tmp_path, industry="Engineering/Construction", shares_outstanding_m=440.0, nwc_long_run=0.12,
+                   cash_m=1000.0)
+    assert r["gate"]["status"] != "ready"
+
+
+def test_a_missing_industry_is_asked_and_keeps_a_draft(tmp_path):
+    r = _synth_run(tmp_path, industry=None, shares_outstanding_m=430.0, nwc_long_run=0.11, cash_m=1100.0)
+    assert r["gate"]["status"] != "ready"
+    assert "industry" in {q["key"] for q in r["questions"]}

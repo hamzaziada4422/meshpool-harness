@@ -15,7 +15,7 @@ RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run", "ebitda_m
 AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m")
 DATES = ("valuation_date",)
 READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
-                                                 "market_price", "revenue_mix", "reason_market", "reason_methods",
+                                                 "market_price", "revenue_mix", "reason_market", "reason_methods", "industry",
                                                  "confirm", "accept"}
 KNOWN = READ
 
@@ -103,6 +103,12 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         issues.append({"key": k, "given": a.get(k), "why": why})
 
     for k, v in a.items():
+        if k == "industry":
+            if isinstance(v, str) and v.strip():
+                out[k] = v.strip()
+            else:
+                drop(k, "not an industry name")
+            continue
         if k == "market_price":
             x = _num(v)
             if x is None or x <= 0:

@@ -758,6 +758,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         else:
             market["valuation_date"] = vd_ok.isoformat()
     A["_answers"] = answers
+    if not str(market.get("industry") or "").strip() and answers.get("industry") is None:
+        questions_pre = [{"key": "industry", "ask": "What industry is the company in (for example Furn/Home "
+                          "Furnishings)? It sets the beta, the debt weight and the margin the forecast moves toward.",
+                          "used": "the whole market's figures: a draft until given"}]
+    else:
+        questions_pre = []
+    if isinstance(answers.get("industry"), str) and not market.get("industry"):
+        market["industry"] = answers["industry"]
     A["_country_mismatch"] = country_mismatch
     A["_prov"] = prov
     if isinstance(answers.get("revenue_mix"), dict) and not mix:
@@ -766,7 +774,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
-                         "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers]
+                         "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers] + questions_pre
     if answers.get("other_income_operating") is True and "other_income" in fin.cells:
         oi_, rv_ = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
         A["_oi_share"] = abs(oi_) / abs(rv_) if oi_ and rv_ else None      # what it adds to the margin, measured
@@ -2118,7 +2126,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         under = infl_ is not None and tg_ans < infl_ - 1e-4
         # a lower growth that raises the value is not conservative; under long-run inflation it is a shrinking market
         declining = _real_decline_years(fin, infl_) >= 3       # the statements show real revenue falling for years
-        facts["terminal_growth"] = {"conservative_case": None if not under else False,   # zero real growth or more
+        facts["terminal_growth"] = {"conservative_case": True if not under else False,   # zero real growth or more
                                     "real_growth_lower": None if not under else False,   # is a judgement, not a trick
                                     "market_shrinking": (True if declining else False) if raises or under else None}
     em_given, em_a2 = ans_.get("ebitda_margin_end"), aset.get("ebitda_margin")
@@ -2269,6 +2277,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         # the yardstick is the researched value itself; the market price never widens it (a base at or below zero
         # is caught by the rule below)
         ref = v0 if v0 and v0 > 0 else 0.0
+        # an unverified industry that raises the value is measured from the market's value, which can itself sit above
+        # the honest label's: the stack is then held to the market value less the industry's own limit
+        ref_stack = ref / (1 + INDUSTRY_LIMIT) if "industry" in unv else ref
         flagged = set()
 
         def flag(keys):
@@ -2283,7 +2294,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         if unv:
             vall = fin_(_lever_value(p, A, ans_, set(lev) | base_set))
             for v_ in (vall, base_ps):          # all of them together, and the file's own value
-                if v_ is not None and ref > 0 and v_ / ref - 1 > LEVER_LIMIT:
+                if v_ is not None and ref_stack > 0 and v_ / ref_stack - 1 > LEVER_LIMIT:
                     flag(unv)
             if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
                 flag(unv)                       # from a researched value at or below zero, no unverified answer helps
