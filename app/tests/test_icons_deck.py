@@ -62,7 +62,8 @@ def test_icon_set_from_theme(tmp_path):
     assert not media                                                          # no image parts at all
 
 
-def test_default_deck_is_lucide(tmp_path):
+def test_default_deck_is_lucide(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_ICONS", "0")                              # no slide library: the Lucide default
     from engines.forge.render import ICON_SET, render
     render(_slides(), str(tmp_path / "x.pptx"), fix_labels=False, icon_set="phosphor")
     out = tmp_path / "d.pptx"

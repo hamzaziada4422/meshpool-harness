@@ -43,7 +43,12 @@ def view() -> dict:
         picker = False
     with LOCK:
         job = dict(JOB)
-    return {"library": _lib().counts(), "job": job, "picker": picker, "sources": _lib().sources()}
+    try:
+        from meshpool_harness import library_asset as LA
+        asset = LA.status()
+    except Exception:                                      # noqa: BLE001
+        asset = {"state": "off"}
+    return {"library": _lib().counts(), "job": job, "picker": picker, "sources": _lib().sources(), "asset": asset}
 
 
 ALLOWED_EXT = (".pptx", ".potx", ".zip", ".svg", ".png", ".emf", ".json")
@@ -146,8 +151,9 @@ def api_view() -> dict:
 
 
 def api_action(body: dict) -> dict:
-    """{"action": "add", "path"} | {"action": "pick"} | {"action": "cancel"} | {"action": "remove", "name"?}. Built-in
-    items are never removed (ValueError with a plain message)."""
+    """{"action": "add", "path"} | {"action": "pick"} | {"action": "cancel"} | {"action": "remove", "name"?} |
+    {"action": "download_asset"} (the built-in library as a download, library_asset.py). Built-in items are never
+    removed (ValueError with a plain message)."""
     act = (body or {}).get("action") or "add"
     if act == "add":
         return start(body.get("path") or "")
@@ -162,6 +168,15 @@ def api_action(body: dict) -> dict:
         return start(path) if path else view()
     if act == "cancel":
         _CANCEL.set()
+        return view()
+    if act == "download_asset":
+        from meshpool_harness import library_asset as LA
+        if not LA.enabled():
+            raise ValueError("The library download is off. Set MH_LIBRARY_ASSET_URL to turn it on.")
+        try:
+            LA.ensure()
+        except LA.AssetError as e:
+            raise ValueError(str(e)) from e
         return view()
     if act == "remove":
         with LOCK:
@@ -178,7 +193,7 @@ def api_action(body: dict) -> dict:
 
 
 def cli(argv: list[str]) -> int:
-    """meshpool library [status] | list | add PATH [--no-thumbs] | remove [NAME]"""
+    """meshpool library [status] | list | add PATH [--no-thumbs] | remove [NAME] | export PATH | import PATH | sync"""
     if argv[:1] == ["add"]:
         _check_location()
     return _lib().main(argv or ["status"])

@@ -113,6 +113,7 @@ class _ClosingCon(sqlite3.Connection):
 def _db(r: Path | None = None) -> sqlite3.Connection:
     """labels.sqlite of the library with this module's tables."""
     r = r or root()
+    kb.guard_write(r)                                  # the shared and the built-in library are never written
     (r / "library").mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(r / "library" / "labels.sqlite", timeout=30, factory=_ClosingCon)
     con.row_factory = sqlite3.Row
@@ -194,6 +195,10 @@ BUILTIN_WHY = ("That is part of the built-in slide library that comes with meshp
                "What you added yourself can be.")
 
 
+SHARED_WHY = ("That is part of your company's shared slide library, which is read-only here. "
+              "What you added yourself can be removed.")
+
+
 def _forget() -> None:
     kb._EMPTY.clear()
     _ICON_CACHE.clear()
@@ -248,6 +253,8 @@ def remove_item(target: str) -> dict:
     if not _in(own, t):
         if _in(kb.builtin_root(), t):
             return {"removed": False, "why": BUILTIN_WHY}
+        if _in(kb.shared_root(), t):
+            return {"removed": False, "why": SHARED_WHY}
         return {"removed": False, "why": f"Nothing named {t} is in your own library."}
     r = own
     with _db(r) as con:
@@ -508,6 +515,17 @@ def add_icon(path: Path, data: bytes, sha: str | None = None, rel: Path | None =
 _ICON_CACHE: dict = {}
 
 
+def _with_computed_tags(row) -> str:
+    """The row's stored tags plus the ones computed from its name (forge/icon_tags.py), so an icon is also found by
+    its meaning ("target" for a bullseye) in a library whose tags were never updated."""
+    try:
+        from .icon_tags import tags_for
+        stored = (row["tags"] or "").split()
+        return " ".join(dict.fromkeys(stored + tags_for(row["name"] or "", row["words"] or "", row["category"] or "")))
+    except Exception:                                      # noqa: BLE001 - tags only help; search works without them
+        return row["tags"] or ""
+
+
 def _icon_rows() -> list[dict]:
     """The drawable SVG icons of every library (the user's first), each with the folder it is in ("root")."""
     layers = kb.roots()
@@ -523,8 +541,9 @@ def _icon_rows() -> list[dict]:
             if con is None:
                 continue
             try:
-                rows += [dict(x, root=str(r)) for x in con.execute(
-                    "SELECT id, name, words, tags, file FROM icons WHERE drawable = 1 AND kind = 'svg' ORDER BY id")]
+                rows += [dict(x, root=str(r), tags=_with_computed_tags(x)) for x in con.execute(
+                    "SELECT id, name, words, tags, category, file FROM icons WHERE drawable = 1 AND kind = 'svg' "
+                    "ORDER BY id")]
             except sqlite3.Error:
                 pass
             finally:
@@ -561,7 +580,7 @@ def icon_search(key: str, extra: list[str] | None = None) -> dict | None:
             freq[w] = freq.get(w, 0) + 1
     top, top_k = None, 0
     for row, tw in zip(rows, tagw):
-        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 3}
+        have = {_stem(w) for w in row["words"].split()} | {w for w in tw if freq[w] <= 5}
         k = len(own & have)
         if k > top_k:
             top, top_k = row, k
@@ -588,9 +607,46 @@ TYPES = {"barChart": "bar", "bar3DChart": "bar", "lineChart": "line", "line3DCha
 KIND_SPEC = {"column": ("bar", "clustered", "col"), "bar": ("bar", "clustered", "bar"),
              "stacked_column": ("bar", "stacked", "col"), "stacked_bar": ("bar", "stacked", "bar"),
              "line": ("line", "standard", None), "stacked_area": ("area", "stacked", None)}
-# Not here, on purpose (checked in Dec 2026 against chartforms.py): pie and doughnut slices are coloured one by one around
-# a focus slice with a label colour chosen per slice, and the presets only carry a colour order; scatter and bubble
-# are one series whose points are focus, muted or plain by meaning, not by series; and Forge draws no radar chart.
+# Every chart kind Forge draws (chartforms.CHART_KINDS, chartextra.EXTRA_KINDS, render's INTERNAL_KINDS) has an entry in
+# STYLE_BORROW: the library style type whose colour slots and gap it borrows, how much it borrows, or "native" (why).
+#   mode "full"  colour slots and gap (and stacked overlap)      mode "gap"  gap only, the kind keeps its own colours
+#   kind                borrows              mode    why
+#   column              itself               full    clustered column styles (4 in the built-in library)
+#   bar                 column               full    the library has no clustered bar style: colours and gap carry over
+#   stacked_column/bar  itself               full    stacked bar styles (20 and 14 in the built-in library)
+#   line                itself               full    line styles
+#   stacked_area        itself               full    stacked area styles
+#   pct_stacked_column  stacked_column       full    100% stacked is the stacked style
+#   pct_stacked_bar     stacked_bar          full    100% stacked is the stacked style
+#   area                stacked_area         full    one series fills like a stacked area
+#   pct_stacked_area    stacked_area         full    100% stacked is the stacked style
+#   diverging_bar       column               gap     gains and losses keep their two meaning colours
+#   combo               column               gap     the line series and the bar series keep their roles
+#   waterfall           stacked_column       gap     the invisible base series and up/down colours are fixed
+#   histogram, tornado, marimekko, scatter, bubble, pie, doughnut, dot_plot, box_summary, range, stats: native only
+# Native only on purpose (checked in Dec 2026 against chartforms.py): pie and doughnut slices are coloured one by one
+# around a focus slice with a label colour chosen per slice, and the presets only carry a colour order; scatter and
+# bubble are one series whose points are focus, muted or plain by meaning, not by series; a histogram's bars touch
+# (gap 8) and a tornado's two halves must share one gap; marimekko, dot plot, box summary, range and stats are drawn
+# shapes with no chart part to style; and Forge draws no radar chart.
+STYLE_BORROW = {
+    "column": ("column", "full"), "bar": ("column", "full"),
+    "stacked_column": ("stacked_column", "full"), "stacked_bar": ("stacked_bar", "full"),
+    "line": ("line", "full"), "stacked_area": ("stacked_area", "full"),
+    "pct_stacked_column": ("stacked_column", "full"), "pct_stacked_bar": ("stacked_bar", "full"),
+    "area": ("stacked_area", "full"), "pct_stacked_area": ("stacked_area", "full"),
+    "diverging_bar": ("column", "gap"), "combo": ("column", "gap"), "waterfall": ("stacked_column", "gap"),
+    "histogram": (None, "native"), "tornado": (None, "native"), "marimekko": (None, "native"),
+    "scatter": (None, "native"), "bubble": (None, "native"), "pie": (None, "native"),
+    "doughnut": (None, "native"), "dot_plot": (None, "native"), "box_summary": (None, "native"),
+    "range": (None, "native"), "stats": (None, "native"),
+}
+
+
+def style_source(kind: str) -> tuple[str | None, str]:
+    """(the library style kind a chart kind borrows, the mode): ("column", "full"), ("stacked_column", "gap"),
+    or (None, "native"). An unknown kind is native only."""
+    return STYLE_BORROW.get(kind, (None, "native"))
 
 
 def _c(t):
@@ -775,11 +831,22 @@ def colour_role(c: str | None) -> str | None:
     return None
 
 
-def style_chart(sl, gf, kind: str, n_series: int) -> bool:
+def style_chart(sl, gf, kind: str, n_series: int, only: str | None = None) -> bool:
     """Style a native chart Forge drew with the deck's numbers after the library's preset for its kind: series
     colours (as theme slots, never the same slot twice, never the page colour), gap width and overlap. The values,
     number format and labels stay the deck's own. Segment labels inside stacked bars take the text colour that reads
-    on their fill. True when a preset was applied."""
+    on their fill. True when a preset was applied.
+
+    A kind without its own style type borrows the closest one (STYLE_BORROW): 100% stacked takes the stacked style,
+    an area the stacked area style, a combo, bridge or diverging bar only the gap. Native-only kinds return False.
+    `only="gap"` limits any kind to the gap (a chart whose colours mean something)."""
+    base, mode = style_source(kind)
+    if base is None:
+        return False
+    kind = base                                            # from here on: the library style kind
+    gap_only = mode == "gap" or only == "gap"
+    if gap_only:
+        n_series = 1                                       # no colours are borrowed: any preset's gap will do
     from pptx.enum.dml import MSO_THEME_COLOR as TC
     from .component import _lum, _ratio, target_theme
     theme = target_theme(sl)
@@ -816,11 +883,11 @@ def style_chart(sl, gf, kind: str, n_series: int) -> bool:
             # charts use). A preset gap from a dense chart would leave fat bars and empty space (P20), so it may widen
             # the gap but never narrow it there.
             plot.gap_width = max(g, own) if own and own >= 150 else g
-        if kind.startswith("stacked") and "area" not in kind:
+        if kind.startswith("stacked") and "area" not in kind and not gap_only:
             plot.overlap = 100
     except Exception as _swx:                                      # noqa: BLE001
         swallowed(_swx, "forge.library.style_chart")
-    if n_series < 2 or not roles:                          # one series: the engine's focus colours stay; a preset
+    if gap_only or n_series < 2 or not roles:              # one series: the engine's focus colours stay; a preset
         return True                                        # whose colours do not read in this theme: the engine's
     for i, s in enumerate(plot.series):
         if i >= len(roles):
@@ -886,6 +953,12 @@ def _summary(r: Path) -> dict:
     return out
 
 
+def _kind_counts(cats: dict) -> dict:
+    """Layouts per picker kind (library_pick.KINDS: funnel, pyramid, cycle, process, ...), from the category counts."""
+    from .library_pick import KINDS
+    return {k: sum(cats.get(c, 0) for c in cs) for k, (cs, _rx) in KINDS.items()}
+
+
 def _all_summary() -> dict:
     """The summaries of every library in use, added together."""
     sums = [_summary(r) for _, r in kb.roots()] or [_summary(root())]
@@ -908,13 +981,19 @@ def readme_text(r: Path | None = None, compact: bool = False) -> str:
     charts = ", ".join(f"{k} {n}" for k, n in list(sm["charts"].items())[:8])
     if compact:
         who = {(kb.USER,): "The user's slide library is", (kb.BUILTIN,): "meshpool's built-in slide library is",
-               (kb.USER, kb.BUILTIN): "meshpool's built-in slide library and the user's own are"}.get(
+               (kb.USER, kb.BUILTIN): "meshpool's built-in slide library and the user's own are",
+               (kb.SHARED, kb.BUILTIN): "meshpool's built-in slide library and the company's shared one are",
+               (kb.USER, kb.SHARED, kb.BUILTIN): "meshpool's built-in slide library, the company's shared one and "
+                                                 "the user's own are"}.get(
             tuple(o for o, _ in kb.roots()), "The slide library is")
         return (f"{who} in use: {c['slides']} slide layouts ({cats or 'none'}), "
                 f"{c['charts']} chart styles ({charts or 'none'}), {c['icons_drawn']} icons drawn as shapes. Write "
                 "funnel, pyramid, cycle and process slides as usual: the engine draws one from a fitting library "
                 "layout in the deck's theme, with the slide's own words; charts take a library style of the same "
                 "kind, with the deck's numbers only. Never copy a library sample number or text.")
+    by_cat = "\n".join(f"- {CATEGORY_WORDS.get(k, k.replace('_', ' '))}: {n}" for k, n in sm["cats"].items()) \
+        or "- none yet"
+    by_kind = "\n".join(f"- {k}: {n}" for k, n in _kind_counts(sm["cats"]).items())
     themes = ", ".join(f"{k} {n}" for k, n in sorted(sm["icon_themes"].items(), key=lambda kv: -kv[1])[:8])
     names = ", ".join(sm["icon_names"][:24])
     unused = "".join(f"\n  - {n} file{'s' if n != 1 else ''}: {w}." for w, n in sm["unused"].items()) or " none."
@@ -932,6 +1011,16 @@ Read it before you build. Nothing here is client data.
 | Chart styles | {c['charts']} | {charts or 'none yet'} |
 | Icons | {c['icons']} ({c['icons_drawn']} drawn as shapes) | {themes or 'none yet'} |
 
+## Layouts by category
+
+{by_cat}
+
+## Layouts by picker kind
+
+The picker draws a slide natively when its kind has a layout with the same number of items.
+
+{by_kind}
+
 ## Read these first, in this order
 
 1. This file.
@@ -948,6 +1037,12 @@ Read it before you build. Nothing here is client data.
 - Icons: steps, options and drivers get a one-word icon meaning. A library icon whose name matches is drawn as a
   shape in a theme colour; otherwise a built-in icon (`find_icon` searches those). Library icons: {names or 'none'}.
 - Checks: `check_deck(path)` runs meshpool's deck rules on any .pptx.
+
+## When you write the slide request
+
+- Say the structure and the item count, for example "a 5-step process" or "a 3-level pyramid".
+- Give real numbers from the user's files. Never use a library sample number.
+- Name one icon set for the whole deck, so the icons match.
 
 ## Review before you hand it over
 
@@ -973,6 +1068,7 @@ def write_readme(r: Path | None = None) -> Path:
     b = kb.builtin_root()
     if b is not None and r.resolve() == b.resolve():
         raise ValueError("The built-in slide library is read-only.")
+    kb.guard_write(r)
     p = r / README
     p.write_text(readme_text(r), encoding="utf-8")
     return p
@@ -998,7 +1094,29 @@ def main(argv=None) -> int:
     sub.add_parser("list")
     rm = sub.add_parser("remove")
     rm.add_argument("name", nargs="?", help="a file or slide of your own library; without it, your whole library")
+    ex = sub.add_parser("export")
+    ex.add_argument("path", help="the archive to write (.zip, or .tar.gz)")
+    im = sub.add_parser("import")
+    im.add_argument("path", help="an archive made by `meshpool library export`")
+    sub.add_parser("sync", help="download the shared library set in MH_SHARED_LIBRARY")
     a = ap.parse_args(argv)
+    if a.cmd in ("export", "import", "sync"):
+        from . import library_share as SH
+        try:
+            if a.cmd == "export":
+                res = SH.export_library(a.path)
+                print(f"Exported {res['files']} files to {res['path']}. Your own library only: the built-in "
+                      "library is never included.")
+            elif a.cmd == "import":
+                res = SH.import_archive(a.path)
+                print(f"Imported {res['files']} files into {res['path']}.")
+            else:
+                res = SH.sync_shared(force=True)
+                print(("Downloaded the shared library to " + res["path"] + ".") if res["synced"] else res["why"])
+        except (ValueError, PermissionError, OSError) as e:
+            print(str(e))
+            return 1
+        return 0
     if a.cmd == "add":
         last = [-1]
 
@@ -1026,6 +1144,11 @@ def main(argv=None) -> int:
         return 0
     c = counts()
     b = c.get("builtin")
+    sh = kb.shared_root()
+    if sh is not None:
+        x = _counts_of(sh)
+        print(f"Shared slide library (your company's, read-only):\n  {x['slides']} slides from {x['templates']} "
+              f"templates\n  {x['icons']} icons, {x['charts']} chart styles")
     if b:
         print(f"Built-in slide library (comes with meshpool, read-only):\n  {b['slides']} slides from "
               f"{b['templates']} templates\n  {b['icons']} icons ({b['icons_drawn']} can be drawn as shapes)\n"

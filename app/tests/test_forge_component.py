@@ -211,7 +211,8 @@ def test_restyle_unit(lib):
         C.restyle(list(enumerate(sh._element for sh in n.slides[0].shapes)), 1.0, None)
 
 
-def test_analyse_and_schema_errors(lib):
+def test_analyse_and_schema_errors(lib, monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_UNGROUP", "0")                # groups as drawn: see test_groups_with_text_are_lifted
     info = C.analyse("lib_ok")
     assert info["ok"] and info["slots"] == [0, 3, 5, 6]          # the group, picture and connector are not slots
     assert not C.analyse("lib_nested")["ok"]
@@ -256,7 +257,19 @@ def test_off_without_knowledge_base_draws_fallback(monkeypatch, tmp_path):
     assert not [s for s in sl.shapes if s.name.startswith("ov_Lib")]
 
 
-def test_bad_item_and_missing_item_draw_fallback(lib, tmp_path):
+def test_groups_with_text_are_lifted(lib):
+    """A group that holds text (or a group) is laid out as its shapes, so its words are slots and a nested group draws;
+    the other shapes keep their keys."""
+    C._ANALYSIS.clear()
+    info = C.analyse("lib_ok")
+    assert info["ok"] and {0, 3, 5, 6} <= set(info["slots"]) and any(k >= C.UNGROUP_BASE for k in info["slots"])
+    assert C.analyse("lib_nested")["ok"]
+    _, _, kept = C._prepare("lib_nested")
+    assert not any(C.local(el) == "grpSp" and el.find(f".//{C.pn('grpSp')}") is not None for _, el in kept)
+
+
+def test_bad_item_and_missing_item_draw_fallback(lib, tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_LIBRARY_UNGROUP", "0")
     for item in ("lib_nested", "does_not_exist"):
         out, res = _deck(tmp_path, [_slide(item=item)], name=f"{item}.pptx")
         sl = Presentation(out).slides[0]
