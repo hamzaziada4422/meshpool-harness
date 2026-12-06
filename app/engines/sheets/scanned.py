@@ -722,6 +722,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
     _fye = _valuation_dates(fin, {})[1]
     answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    from engines.valuation import partner as _PTv     # only records the model signed on this device count as its own
+    answers["_by_model"] = {k: r for k, r in (answers.get("_by_model") or {}).items()
+                            if k in answers and _PTv.verify(k, answers[k], r)}
     # whatever the file or the company is called: the model's values for these statements are kept on this device, so
     # the same value (within 2%, however it is written) sent without its record is still the model's
     import time as _time
@@ -753,6 +756,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     A["_prov"] = prov
     if isinstance(answers.get("revenue_mix"), dict) and not mix:
         mix = answers["revenue_mix"]
+    A["_mix_user"] = bool(mix)          # a split given in the arguments or the answers: the user's, measured as a lever
     if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
@@ -1375,7 +1379,7 @@ def _shares_from_capital(fin):
 
 WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check",
                   "dividends_zero", "fixed_long_run", "unlisted", "nwc_long_run", "ebitda_margin_end",
-                  "terminal_growth")
+                  "terminal_growth", "local_yield")
 
 
 GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
@@ -1386,6 +1390,7 @@ GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
     "capex_solve": ("maintenance_only", "asset_light", "capacity_in_place"),
     "fixed_long_run": ("outsourcing", "assets_sold_or_leased", "asset_light_shift"),
     "unlisted": ("private_company", "delisted", "listing_suspended"),
+    "local_yield": ("auction_result", "market_quote"),
     "nwc_long_run": ("inventory_programme", "terms_renegotiated", "mix_shift"),
     "ebitda_margin_end": ("cost_programme", "pricing_recovery", "mix_shift", "management_guidance"),
     "terminal_growth": ("real_growth_lower", "market_shrinking", "conservative_case"),
@@ -1403,7 +1408,7 @@ UNITS = {"rate_step": r"\s*(%|per ?cent|points?|pts?|pp|percentage points?)",
          "exit_multiple": r"\s*(x|times)\b", "valuation_date": r"\s*months?\b",
          "market_gap": r"\s*(%|per ?cent)", "capex_solve": r"\s*(%|per ?cent)", "fixed_long_run": r"\s*(%|per ?cent)",
          "nwc_long_run": r"\s*(%|per ?cent)", "ebitda_margin_end": r"\s*(%|per ?cent)",
-         "terminal_growth": r"\s*(%|per ?cent)",
+         "terminal_growth": r"\s*(%|per ?cent)", "local_yield": r"\s*(%|per ?cent)",
          "shares_check": r"\s*(m\b|mn\b|million|%|per ?cent)"}
 _NUMU = re.compile(r"(?<![\w.])(-?\d+(?:[.,]\d+)?)")
 
@@ -1447,7 +1452,8 @@ GROUND_WORDS = {   # a ground counts only with a sentence about it
     "mix_shift": r"mix|segment|export|product", "cost_programme": r"cost|efficien|saving", "pricing_recovery": r"pric",
     "management_guidance": r"guid|management|target", "real_growth_lower": r"real|volume|population|growth",
     "market_shrinking": r"declin|shrink|matur", "conservative_case": r"conservativ|prudent|downside",
-    "agree_with_reasoning": r"agree|because|reason", "own_analysis": r"analys|our|my|we", }
+    "agree_with_reasoning": r"agree|because|reason", "own_analysis": r"analys|our|my|we",
+    "auction_result": r"auction|tender", "market_quote": r"quote|screen|bloomberg|reuters|traded|secondary market", }
 
 
 GROUND_WORDS = {k: r"\b(?:" + v + ")" for k, v in GROUND_WORDS.items()}
@@ -1617,10 +1623,30 @@ def _lever_value(p, A, ans, applied: set):
             q.rft += A["_crp_shift"]
     if "other_income_operating" not in applied and A.get("_oi_share"):
         q.m -= A["_oi_share"]                   # other income out of EBITDA, as researched
+    for k_, read_, v_ in A.get("_overrides") or []:     # the statements' figure where the user overrode it
+        if f"override_{k_}" in applied:
+            continue
+        if k_ in ("debt_m", "leases_m"):
+            q.debt += read_ - v_
+        elif k_ == "cash_m":
+            q.cash += read_ - v_
+        elif k_ == "investments_m":
+            q.inv += read_ - v_
+    if "shares_outstanding_m" not in applied and A.get("_shares_read") and ans.get("shares_outstanding_m"):
+        q.shares = A["_shares_read"]            # the shares the statements give
     try:
         return MC.price_of(q) if q.shares else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _default_spread(country) -> float:
+    from engines.valuation import fetchers as _VF
+    try:
+        return float((_VF.damodaran()["countries"]["rows"].get(_VF.country_name(country)) or {}).get("default_spread")
+                     or 0.0) if country else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0
 
 
 def _crp_shift(aset, country) -> float | None:
@@ -2078,6 +2104,13 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if isinstance(ans_.get("nwc_long_run"), float):
         okn = True if nt is not None and nt < 0 else None
         facts.setdefault("nwc_long_run", {}).update({"inventory_programme": okn, "terms_renegotiated": okn})
+    rft_a = aset.get("terminal_risk_free")
+    lr_ = getattr(rft_a, "_long", None)
+    if isinstance(ans_.get("local_yield"), float) and lr_ is not None and "local_yield" not in bm_:
+        sp_ = _default_spread(getattr(mkt[0], "country", None))
+        if ans_["local_yield"] < lr_ + sp_ - 1e-4:
+            A["_yield_low"] = (ans_["local_yield"], lr_ + sp_)
+            figures["local_yield"] = [(round(ans_["local_yield"] * 100, 2), 0.2)]
     not_counted: dict = {}
     confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
     # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
@@ -2098,6 +2131,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("fixed_long_run")     # fewer fixed assets per unit of revenue for ever: argued, with its figure
     if ans_.get("listed") is False and "unlisted" not in confirmed:
         to_confirm.append("unlisted")
+    if A.get("_yield_low") and "local_yield" not in confirmed:
+        to_confirm.append("local_yield")       # a yield under the long-run rate plus default risk: where and when
     nw0 = p.nwc                                         # working capital today; the long-run level well under it frees
     if p.nwc_end is not None and (p.nwc_end < nw0 - 0.05 or A.get("_nwc_far")) and "nwc_long_run" not in confirmed:
         to_confirm.append("nwc_long_run")
@@ -2142,7 +2177,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     # depressed base the yardstick is half the market price, so an honest lever is not trapped by a tiny denominator.
     unverified = []
     conf_d = ans_.get("confirm") if isinstance(ans_.get("confirm"), dict) else {}
-    A["_crp_shift"] = _crp_shift(aset, getattr(mkt[0], "country", None)) if ans_.get("revenue_mix") else None
+    A["_crp_shift"] = _crp_shift(aset, getattr(mkt[0], "country", None)) if A.get("_mix_user") else None
     lev = [k_ for k_ in ("terminal_growth", "ebitda_margin_end", "fixed_long_run", "nwc_long_run")
            if isinstance(ans_.get(k_), float) and (k_ != "nwc_long_run" or p.nwc_end is not None)]
     if (A.get("_crp_shift") or 0) > 0.001:
@@ -2152,6 +2187,14 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             conf_d = {**conf_d, "revenue_mix": {"ground": "segment_note"}}
     if ans_.get("other_income_operating") is True and A.get("_oi_share"):
         lev.append("other_income_operating")
+    lev += [f"override_{k_}" for k_, read_, v_ in A.get("_overrides") or []
+            if k_ in ("debt_m", "leases_m", "cash_m", "investments_m")]
+    sr_ = _shares_from_capital(fin)
+    from engines.valuation import answers as _ANs
+    A["_shares_read"] = sr_[0] if sr_ else (_ANs.implied_shares_m(fin) if fin is not None else None)
+    if ans_.get("shares_outstanding_m") and A.get("_shares_read") and \
+            abs(ans_["shares_outstanding_m"] / A["_shares_read"] - 1) > 0.01:
+        lev.append("shares_outstanding_m")
     if base_ps and lev:
         v0 = _lever_value(p, A, ans_, set())
         if v0 is not None and not _m.isfinite(v0):
@@ -2166,6 +2209,11 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         vj = _lever_value(p, A, ans_, set(unv)) if len(unv) > 1 else None
         if vj is not None and v0 is not None and ref > 0 and vj / ref - 1 > LEVER_LIMIT:
             unverified.extend((k_, v0) for k_ in unv if k_ not in {u[0] for u in unverified})
+        vj1 = _lever_value(p, A, ans_, set(unv)) if unv else None
+        if (v0 is None or v0 <= 0) and vj1 is not None and vj1 > 0:
+            # from a researched value at or below zero, no unverified answer alone can make it worth something
+            unverified.extend((k_, v0 if v0 is not None else 0.0) for k_ in unv
+                              if k_ not in {u[0] for u in unverified})
         A["_lever_base"] = v0
         if px0 and v0 and base_ps and abs(base_ps / px0 - 1) < 0.5 * abs(v0 / px0 - 1) and abs(v0 / px0 - 1) > 0.25:
             A["_levers_close_gap"] = (v0, base_ps, px0)
@@ -2206,6 +2254,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                 "fixed_long_run": f"fixed assets falling from {(f0_ or 0):.0%} of revenue today to "
                                   f"{(fl_ or 0) if isinstance(fl_, float) else 0:.0%} in the long run",
                 "unlisted": "the company is not listed, so the value has no market cross-check",
+                "local_yield": f"your 10-year yield of {(A.get('_yield_low') or (0, 0))[0]:.1%}, under the "
+                               f"{(A.get('_yield_low') or (0, 0))[1]:.1%} the long-run rate and the default spread "
+                               "give: name the auction or quote and its date",
                 "nwc_long_run": f"working capital falling from {p.nwc:.0%} of revenue today to "
                                 f"{(p.nwc_end or 0):.0%} in the long run",
                 "ebitda_margin_end": f"the long-run EBITDA margin at {ans_.get('ebitda_margin_end') or 0:.1%} against "

@@ -835,6 +835,9 @@ def test_filler_and_unsupported_answers_never_make_the_file_ready_and_never_cras
 
 # round 12: growth needs fixed capital, confirmations are for a size, provenance is not a file name, one country
 
+from engines.valuation import partner as _PTs   # noqa: E402  the partner signs what the model judged
+
+
 def _sub(p, name):
     (p / name).mkdir(exist_ok=True)
     return p / name
@@ -878,7 +881,8 @@ def test_a_big_fall_in_the_rate_blocks_whatever_is_confirmed(tmp_path):
 
 
 def test_the_models_values_stay_the_models_under_a_new_file_name(tmp_path):
-    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    a = _all_answered(_by_model={"nwc_long_run": _PTs.signed("nwc_long_run", 0.30, {"how": "judgement",
+                                                                                 "why": "peers run at 30%"})})
     _build(_sub(tmp_path, "one"), fin=_orwe_full(), market={**MKT, "answers": copy.deepcopy(a)})
     a.pop("_by_model")
     a["confirm"].pop("nwc_long_run")
@@ -944,7 +948,8 @@ def test_a_list_of_numbers_or_a_bare_number_confirms_nothing(tmp_path):
                                     {"nwc_long_run": "30%"}])
 def test_the_ledger_reads_the_statements_not_the_name_or_the_spelling(tmp_path, change):
     from engines.sheets import scanned as SN
-    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    a = _all_answered(_by_model={"nwc_long_run": _PTs.signed("nwc_long_run", 0.30, {"how": "judgement",
+                                                                                 "why": "peers run at 30%"})})
     SN.build_dcf(_orwe_full(), _sub(tmp_path, "one") / "dcf.xlsx", market={**MKT, "answers": copy.deepcopy(a)},
                  company="Oriental Weavers Carpet")
     a.pop("_by_model")
@@ -1018,7 +1023,8 @@ def test_a_ground_the_model_contradicts_or_a_bare_figure_confirms_nothing(tmp_pa
 
 def test_a_one_point_nudge_of_a_model_judgement_is_still_the_models(tmp_path):
     from engines.sheets import scanned as SN
-    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    a = _all_answered(_by_model={"nwc_long_run": _PTs.signed("nwc_long_run", 0.30, {"how": "judgement",
+                                                                                 "why": "peers run at 30%"})})
     SN.build_dcf(_orwe_full(), _sub(tmp_path, "one") / "dcf.xlsx", market={**MKT, "answers": copy.deepcopy(a)})
     a.pop("_by_model")
     a["confirm"].pop("nwc_long_run")
@@ -1153,4 +1159,43 @@ def test_a_low_yield_and_other_income_do_not_carry_a_blocked_file_to_ready(tmp_p
 def test_operating_other_income_is_measured_with_the_other_levers(tmp_path):
     res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered(other_income_operating=True,
                                                                                         nwc_long_run=0.25)})
+    assert res["gate"]["status"] != "ready"
+
+
+# round 19: a split in the arguments is the user's, provenance cannot be forged, overrides and shares are levers
+
+def test_a_split_in_the_market_arguments_is_measured_like_one_in_the_answers(tmp_path):
+    a = _all_answered()
+    a.pop("revenue_mix")
+    m = {**MKT, "revenue_mix": {"Egypt": 0.05, "Europe": 0.95}, "answers": a}
+    res, _ = _build(_sub(tmp_path, "m"), fin=_orwe_full(), market=m)
+    m2 = {**MKT, "answers": {**a, "revenue_mix": {"Egypt": 0.05, "Europe": 0.95}}}
+    res2, _ = _build(_sub(tmp_path, "a"), fin=_orwe_full(), market=m2)
+    assert res["gate"]["status"] == res2["gate"]["status"]
+
+
+def test_a_forged_model_record_is_ignored_and_not_kept(tmp_path):
+    a = _all_answered(_by_model={"nwc_long_run": {"how": "found", "source": "https://example.com/ar"}})
+    res, _ = _build(_sub(tmp_path, "f"), fin=_orwe_full(), market={**MKT, "answers": a})
+    assert not any(r["code"] in ("model_found", "confirmed") and "nwc long run" in r["message"]
+                   for r in res["gate"]["review"])
+    from engines.sheets import scanned as SN
+    assert not SN._ledger_read()
+
+
+def test_overriding_cash_upward_counts_with_the_other_levers(tmp_path):
+    a = _all_answered(cash_m=40000.0, nwc_long_run=0.35)
+    a["confirm"]["override_cash_m"] = {"ground": "later_figure", "why": "40,000 m from the later interim quarter update"}
+    a["confirm"]["nwc_long_run"] = {"ground": "inventory_programme", "why": "35% as the inventory programme cuts "
+                                                                            "stock days"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_from_a_researched_value_under_zero_unverified_answers_alone_never_reach_ready(tmp_path):
+    a = _stacked()
+    a["nwc_long_run"] = 0.265
+    a["confirm"]["nwc_long_run"] = {"ground": "inventory_programme", "why": "26.5%, as the inventory programme brings "
+                                                                           "stock days back"}
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
     assert res["gate"]["status"] != "ready"

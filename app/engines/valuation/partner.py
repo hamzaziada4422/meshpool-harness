@@ -229,13 +229,14 @@ def run(build, client, company: str = "", answers: dict | None = None, max_round
                 got = research(k, q, client, company, search, fetch, place=_place(res))
                 if got:
                     added[k] = got["value"]
-                    by_model[k] = {"how": "found", "source": got["source"], "quote": got["quote"], "date": got["date"]}
+                    by_model[k] = signed(k, got["value"], {"how": "found", "source": got["source"],
+                                                           "quote": got["quote"], "date": got["date"]})
         for k, item in (p.get("judgements") or {}).items():
             if k in JUDGEMENTS and k not in ans and k in open_keys:      # only what the build asked: never "accept" unasked
                 got = _judged(k, item, res)
                 if got:
                     added[k] = got[0]
-                    by_model[k] = {"how": "judgement", "why": got[1]}
+                    by_model[k] = signed(k, got[0], {"how": "judgement", "why": got[1]})
         log.append({"round": rnd, "status": g.get("status"), "score": g.get("score"), "note": p.get("note", ""),
                     "added": {k: by_model[k] for k in added}})
         if not added:
@@ -263,6 +264,54 @@ def _place(res: dict) -> tuple:
     name = str(ct.get("name") or "")
     code = {"EGP": "eg", "SAR": "sa", "AED": "ae"}.get(cur.upper(), "")
     return tuple(x for x in (cur, name, f"/{code}" if code else "", "egypt" if cur == "EGP" else "") if x)
+
+
+def _device_key() -> bytes:
+    """A random key made once on this device, kept in the app's data folder (never in the repo, the ledger or a log):
+    it signs what the model found or judged, so a record sent back with the answers cannot be forged by a client."""
+    import os
+    from meshpool_harness import config as _C
+    f = _C.home() / "valuation" / "device.key"
+    try:
+        k = f.read_bytes()
+        if len(k) >= 32:
+            return k
+    except OSError:
+        pass
+    k = os.urandom(32)
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(k)
+        try:
+            os.chmod(f, 0o600)
+        except OSError:
+            pass
+    except OSError:
+        pass
+    return k
+
+
+def _canon(v):
+    return round(float(v), 6) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+
+def sign(key: str, value, record: dict) -> str:
+    import hashlib
+    import hmac
+    import json
+    body = json.dumps([key, _canon(value), {k: v for k, v in (record or {}).items() if k != "sig"}],
+                      sort_keys=True, default=str)
+    return hmac.new(_device_key(), body.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def signed(key: str, value, record: dict) -> dict:
+    return {**record, "sig": sign(key, value, record)}
+
+
+def verify(key: str, value, record) -> bool:
+    import hmac
+    return isinstance(record, dict) and isinstance(record.get("sig"), str) and \
+        hmac.compare_digest(record["sig"], sign(key, value, record))
 
 
 def label(key: str, answers: dict) -> str:

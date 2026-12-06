@@ -267,16 +267,20 @@ def terminal_risk_free(ctx: Context):
         return a
     v = (1 + us[0].value) * (1 + inf_l[0].value) / (1 + inf_u[0].value) - 1
     if v >= today:
-        return same(f"the long-run rate ({_pc(v)}) is not below it")
+        a = same(f"the long-run rate ({_pc(v)}) is not below it")
+        a._long = v
+        return a
     fig = _derived(v, "pct", f"(1 + {_pc(us[0].value)}) x (1 + {_pc(inf_l[0].value)}) / (1 + {_pc(inf_u[0].value)}) - 1",
                    [us[0], inf_l[0], inf_u[0]], as_of=us[0].source.as_of)
     cur = ctx.company.currency or "local currency"
-    return _A("terminal_risk_free", round(v, 6), "pct", "long_run_inflation",
+    out = _A("terminal_risk_free", round(v, 6), "pct", "long_run_inflation",
               f"In perpetuity the {cur} risk-free rate is the US 10-year yield ({_pc(us[0].value)}) carried over with "
               f"long-run inflation ({_pc(inf_l[0].value)} against {_pc(inf_u[0].value)} in the US, IMF WEO 2031): "
               f"{_pc(v)}, against today's {_pc(today)}. Today's rate discounts the forecast years; this one discounts "
               "the terminal value, so the terminal growth and its discount rate carry the same inflation.",
               [fig, us[0], inf_l[0], inf_u[0]], low=v, high=today)
+    out._long = v
+    return out
 
 
 @register("equity_risk_premium")
