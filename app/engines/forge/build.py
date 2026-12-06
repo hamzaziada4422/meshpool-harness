@@ -2867,8 +2867,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier")
             facts.extend(dossier["facts"])
+            from engines.research.dossier import sec_filer     # SEC and US quotes only for US-listed subjects
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
-                           or [] if isinstance(c, dict)]
+                           or [] if isinstance(c, dict) and sec_filer(c)]
     calls = 0
     findings = ""
     if dossier:
@@ -3890,7 +3891,8 @@ slide JSON.
 
     def trace_research(qs_):
         got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
-                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace")
+                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace",
+                             names=subjects if dossier is not None else None)
         research_log.append(dict(got, step="figure tracing"))
         return got["facts"]
     r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules, draw=draw,
