@@ -1134,3 +1134,23 @@ def test_the_grid_has_no_errors_when_the_last_year_makes_no_profit(tmp_path, m):
     errs = [f"{ws.title}!{c.coordinate}" for ws in wb.worksheets for r in ws.iter_rows() for c in r
             if isinstance(c.value, str) and c.value.startswith("#") and c.value[1:4] in ("N/A", "DIV", "VAL", "REF")]
     assert not errs, errs[:10]
+
+
+# round 18: the split, other income and the yield are measured too
+
+def test_a_low_yield_and_other_income_do_not_carry_a_blocked_file_to_ready(tmp_path):
+    a = _all_answered(local_yield=0.084, other_income_operating=True, nwc_long_run=0.35, fixed_long_run=0.21)
+    a.pop("capex_end")
+    a["confirm"]["fixed_long_run"] = {"ground": "assets_sold_or_leased",
+                                      "why": "21%, as idle looms are sold and the warehouses are leased back"}
+    a["confirm"]["capex_solve"] = {"ground": "capacity_in_place", "why": "5.48% capex suffices as the looms have spare "
+                                                                         "capacity so spending carries growth"}
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert any(q["key"] == "local_yield" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def test_operating_other_income_is_measured_with_the_other_levers(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered(other_income_operating=True,
+                                                                                        nwc_long_run=0.25)})
+    assert res["gate"]["status"] != "ready"

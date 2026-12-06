@@ -240,7 +240,7 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             rb = p.gt / (before / y["nopat"])
             m["ronic_before_solve"] = rb
             if rb < w * 0.98 or rb > RONIC[1] * w:
-                if "capex_solve" not in conf:
+                if "capex_solve" not in conf and abs(ss.get("capex_end", 0) - ss.get("was", 0)) > 0.015:
                     R("ronic_before_solve_open", "Not yet confirmed: the researched forecast and the perpetuity disagreed.")
                 R("ronic_before_solve", f"Before the steady-state solve the last year reinvested {before / y['nopat']:.0%} "
                                         f"of NOPAT, a {rb:.1%} return on new capital against the {w:.1%} terminal WACC: "
@@ -331,7 +331,7 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
 DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
                "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
                "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open", "plug_open",
-               "market_price_open", "ronic_open", "fixed_long_run_open", "unlisted_open", "lever_unverified")
+               "market_price_open", "ronic_open", "lever_unverified")
 RATE_STEP_REVIEW, RATE_STEP_DRAFT, RATE_STEP_BLOCK = 0.03, 0.06, 0.10   # today's WACC less the terminal WACC
 PLUG_LIMIT = 0.25                # a solved input adding more than this to the value keeps the file a draft until given
 MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)

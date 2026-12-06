@@ -758,6 +758,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
                          "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers]
     if answers.get("other_income_operating") is True and "other_income" in fin.cells:
+        oi_, rv_ = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
+        A["_oi_share"] = abs(oi_) / abs(rv_) if oi_ and rv_ else None      # what it adds to the margin, measured
         import copy as _copy                      # the user says it recurs (export subsidies): it stays in EBITDA
         fin = _copy.copy(fin)
         fin.cells = {k: v for k, v in fin.cells.items() if k != "other_income"}
@@ -1526,9 +1528,10 @@ def _yield_floor(country, currency):
     except Exception:  # noqa: BLE001
         return None, ""
     infl = float(row.get("inflation") or 0.0)
-    lo = max(infl + 0.01, sp + 0.02)
+    lo = max(infl + sp + 0.005, sp + 0.02)
     return lo, (f"a 10-year yield under {lo:.1%} would put the risk-free rate below long-run inflation ({infl:.1%}) "
-                f"once the {sp:.1%} default spread is taken off")
+                f"once the {sp:.1%} default spread is taken off: a local government cannot borrow for ten years at a "
+                "negative real rate after its default risk")
 
 
 def _lever_questions(p, aset, A, ans, base) -> list:
@@ -1608,10 +1611,29 @@ def _lever_value(p, A, ans, applied: set):
     q.dcx = (new if at_floor else max(cur, new)) - q.capex
     if "nwc_long_run" not in applied:
         q.nwc_end = None
+    if "revenue_mix" not in applied and A.get("_crp_shift"):
+        q.rf += A["_crp_shift"]                 # the whole home-country premium, as without the split
+        if q.rft is not None:
+            q.rft += A["_crp_shift"]
+    if "other_income_operating" not in applied and A.get("_oi_share"):
+        q.m -= A["_oi_share"]                   # other income out of EBITDA, as researched
     try:
         return MC.price_of(q) if q.shares else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _crp_shift(aset, country) -> float | None:
+    """How far the revenue split lowered the country risk premium below the home country's (Damodaran)."""
+    from engines.valuation import fetchers as _VF
+    c = aset.get("country_risk_premium")
+    if c is None or c.value is None or not country:
+        return None
+    try:
+        home = (_VF.damodaran()["countries"]["rows"].get(_VF.country_name(country)) or {}).get("crp")
+    except Exception:  # noqa: BLE001
+        return None
+    return (float(home) - c.at(0)) if home is not None else None
 
 
 def _real_decline_years(fin, infl) -> int:
@@ -1998,7 +2020,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     mx0 = MC.implied_exit_multiple(p)
     bm_ = ans_.get("_by_model") or {}
     judged = {k for k, b in bm_.items() if isinstance(b, dict) and b.get("how") == "judgement"}
-    figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]}
+    figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]} if p.wacc - p.wacc_t > 0.001 else {}
     if ssr0.get("changed"):
         figures["capex_solve"] = [(round(ssr0["capex_end"] * 100, 2), 0.3)]
     for k_ in ("fixed_long_run", "nwc_long_run", "ebitda_margin_end", "terminal_growth"):
@@ -2050,12 +2072,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         facts["ebitda_margin_end"] = {"pricing_recovery": earned or None, "cost_programme": earned or None}
     if isinstance(ans_.get("fixed_long_run"), float):         # fixed assets already falling, over three years or more
         tr = _fixed_trend(fin)
-        facts["fixed_long_run"] = {"asset_light_shift": (tr < 0) if tr is not None else None,
-                                   "outsourcing": (tr < 0) if tr is not None else None}
+        ok_ = True if tr is not None and tr < 0 else None    # history can verify a plan, never rule it out
+        facts["fixed_long_run"] = {"asset_light_shift": ok_, "outsourcing": ok_, "assets_sold_or_leased": ok_}
     nt = _nwc_trend(fin)                                      # working capital already falling, three years or more
     if isinstance(ans_.get("nwc_long_run"), float):
-        facts.setdefault("nwc_long_run", {}).update({"inventory_programme": (nt < 0) if nt is not None else None,
-                                                     "terms_renegotiated": (nt < 0) if nt is not None else None})
+        okn = True if nt is not None and nt < 0 else None
+        facts.setdefault("nwc_long_run", {}).update({"inventory_programme": okn, "terms_renegotiated": okn})
     not_counted: dict = {}
     confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
     # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
@@ -2120,10 +2142,20 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     # depressed base the yardstick is half the market price, so an honest lever is not trapped by a tiny denominator.
     unverified = []
     conf_d = ans_.get("confirm") if isinstance(ans_.get("confirm"), dict) else {}
+    A["_crp_shift"] = _crp_shift(aset, getattr(mkt[0], "country", None)) if ans_.get("revenue_mix") else None
     lev = [k_ for k_ in ("terminal_growth", "ebitda_margin_end", "fixed_long_run", "nwc_long_run")
            if isinstance(ans_.get(k_), float) and (k_ != "nwc_long_run" or p.nwc_end is not None)]
+    if (A.get("_crp_shift") or 0) > 0.001:
+        lev.append("revenue_mix")              # a split that lowers the country premium is a lever too
+        if (aset.checks.get("revenue_by_geography") or {}).get("mix") or "revenue_mix" in (ans_.get("_by_model") or {}):
+            facts.setdefault("revenue_mix", {})["segment_note"] = True
+            conf_d = {**conf_d, "revenue_mix": {"ground": "segment_note"}}
+    if ans_.get("other_income_operating") is True and A.get("_oi_share"):
+        lev.append("other_income_operating")
     if base_ps and lev:
         v0 = _lever_value(p, A, ans_, set())
+        if v0 is not None and not _m.isfinite(v0):
+            v0 = None
         ref = max(v0 or 0.0, 0.5 * (px0 or 0.0))
         unv = [k_ for k_ in lev if facts.get(k_, {}).get(((conf_d.get(k_) or {}) if isinstance(conf_d.get(k_), dict)
                                                              else {}).get("ground")) is not True]
