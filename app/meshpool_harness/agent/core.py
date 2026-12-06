@@ -3168,7 +3168,7 @@ _WEB_ASK = (r"\b(?:browser|web ?page|website|web app|webapp|landing page|front[-
             r"screenshot|localhost|https?://|click|button|form|layout|responsive|dark mode|playwright|selenium)\b")
 
 
-def _destructive(args: dict, root=None) -> bool:
+def _destructive(args: dict, root=None, made=None) -> bool:
     """A shell command that deletes recursively, rewrites history, wipes a disk, pipes the web into a shell or uses sudo.
     shell's argv list (["rm", "-rf", "build"], ["bash", "-lc", "git reset --hard"]) is read as the script it runs.
     With the project root, an rm that only clears scratch (permrules.scratch_rm: named files in the project, caches,
@@ -3183,7 +3183,8 @@ def _destructive(args: dict, root=None) -> bool:
     if root is None or os.environ.get("MH_SCRATCH_RM", "1") == "0":
         return True
     wd = args.get("workdir") if isinstance(args.get("workdir"), str) else None
-    return not all(PR.scratch_rm(c, root, wd) for c in hit)
+    cwd = os.path.join(str(root), wd) if wd else None
+    return not all(PR.scratch_rm(c, root, wd) or PR.scratch_delete_ok(c, root, cwd, made) for c in hit)
 
 
 _CHAT_TOOLS = frozenset({"read_file", "grep", "glob", "edit", "write_file", "bash", "web_search", "web_research",
@@ -8883,7 +8884,7 @@ class Agent:
             # ordinary work in this folder for this chat" where there is no sandbox. Undo covers the changes.
             # Still asked: destructive commands, the network and installs, paths elsewhere in the user's home,
             # meshpool's own rule files (the guard above), and anything outside the folder.
-            if name in ("bash", "shell", "exec_command") and cmds and wd_ok and not _destructive(args, self.root) \
+            if name in ("bash", "shell", "exec_command") and cmds and wd_ok and not _destructive(args, self.root, self._chat_made()) \
                     and all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) and not PR.open_office_write(c, self.root, wd)
                             for c in cmds):
                 if self._sandboxed():
