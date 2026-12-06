@@ -641,6 +641,11 @@ def _orwe_full():
     put("interest_expense", [("pl", "Finance expenses")])
     put("finance_income", [("pl", "Interest income"), ("pl", "Treasury bills returns"),
                            ("pl", "Financial assets at amortized cost - returns"), ("pl", "Financial investments income")])
+    put("other_income", [("pl", "Other revenues"), ("pl", "Capital gain")])
+    put("fx_differences", [("pl", "Foreign exchange differences")])
+    put("share_capital", [("bs", "Issued and paid up capital")])
+    put("eps", [("pl", "Basic earnings per share")])
+    put("dividends", [("cf", "Dividends paid and payments for non controlling interest")])
     put("nci", [("bs", "Non controlling interest")])
     put("lease_liab", [("bs", "Lease contracts liabilities"), ("bs", "Lease contracts liabilities - current portion")])
     put("fin_investments", [("bs", "Investments at fair value through other comprehensive income"), ("bs", "Treasury bills"),
@@ -650,10 +655,19 @@ def _orwe_full():
 
 
 def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
-    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
-                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
-                                                         "answers": {"shares_outstanding_m": 665.107268,
-                                                                     "revenue_mix": {"Egypt": 0.36, "Europe": 0.64}}})
+    market = {"market_price": 27.5, "country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+              "answers": {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}}}      # the share count is found, not given
+    first, _ = _build(tmp_path, fin=_orwe_full(), market=copy.deepcopy(market))
+    # working capital at 45% of revenue: new capital earns less than it costs, so the gate blocks and asks
+    assert any(b["code"] == "ronic" for b in first["gate"]["block"])
+    assert "nwc_long_run" in {q["key"] for q in first["questions"]}
+    market["answers"]["nwc_long_run"] = 0.30                     # the user's answer: the level the model moves to
+    res, wb = _build(tmp_path, fin=_orwe_full(), market=market)
+    assert "nwc_long_run" not in {q["key"] for q in res["questions"]}
+    assert _named(wb, "nwc_end") == pytest.approx(0.30)
+    assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # issued capital / par 1, from the statements
+    assert not {"shares_outstanding_m", "dividends_since_m"} & {q["key"] for q in res["questions"]}
+    assert _named(wb, "dividends_since_fye") > 0                                 # last year's dividends, pro rata
     assert not {q["key"] for q in res["questions"]} & {"debt_m", "nci_m", "leases_m", "investments_m", "cash_m"}
     g = res["gate"]
     assert not [b for b in g["block"] if b["code"] != "review"], g["block"]

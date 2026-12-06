@@ -703,7 +703,15 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
         line("capex", "Capex ($m, negative)", "=-{revenue}*{capex_pct}")
     else:
         line("capex", "Capex ($m, negative)", f"=-{{revenue}}*{N['capex_pct']}")
-    line("nwc", "Investment in working capital ($m, negative)", f"=-({{revenue}}-{rb})*{N['nwc_pct']}",
+    if N.get("nwc_end"):                    # the level moves in a straight line from today's to the long-run one
+        tr = f"${F0}${rows['t']}:${L}${rows['t']}"
+        lv = lambda t: f"({N['nwc_pct']}+({N['nwc_end']}-{N['nwc_pct']})*({t})/COUNT({tr}))"  # noqa: E731
+        line("nwc_lvl", "Working capital / revenue (%): today's level, moving to the long-run level", "=" + lv("{t}"),
+             None, "pct")
+        line("nwc", "Investment in working capital ($m, negative)", f"=-({{revenue}}*{{nwc_lvl}}-{rb}*{N['nwc_pct']})",
+             "=-({revenue}*{nwc_lvl}-{revenue@prev}*{nwc_lvl@prev})")
+    else:
+        line("nwc", "Investment in working capital ($m, negative)", f"=-({{revenue}}-{rb})*{N['nwc_pct']}",
          f"=-({{revenue}}-{{revenue@prev}})*{N['nwc_pct']}")
     line("fcf", "Unlevered free cash flow ($m)", "={ebitda}+{tax}+{capex}+{nwc}", None, "usd", total=True)
     line("dp", "Discount period (years from the last year end, mid-year convention)",
@@ -774,7 +782,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
         # last year's own when growth has faded to it; right also when it has not)
         fcfn = single("fcf_n", "Final-year free cash flow at terminal growth ($m): working capital grows at g",
                       f"={L}{rows['ebitda']}+{L}{rows['tax']}+{L}{rows['capex']}"
-                      f"-{N['nwc_pct']}*{L}{rows['revenue']}*{N['g']}/(1+{N['g']})")
+                      f"-{N.get('nwc_end') or N['nwc_pct']}*{L}{rows['revenue']}*{N['g']}/(1+{N['g']})")
     else:
         fcfn = single("fcf_n", "Final-year free cash flow ($m)", f"={L}{rows['fcf']}")
     tn = single("t_n", "Final discount period (years, end of year)", f"={L}{rows['t']}", "num")
@@ -894,7 +902,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                 ev_x = pv_x(w) + (f"+{_abs(ws, nopn)}*(1+{gg})*(1-{gg}/({wt_}+{N['ronic_spread']}))/({wt_}-{gg})"
                                   f"*{dfn(w)}")
             else:
-                tf = (f"(${L}${rows['ebitda']}+${L}${rows['tax']}+${L}${rows['capex']}-{N['nwc_pct']}*${L}${rows['revenue']}"
+                tf = (f"(${L}${rows['ebitda']}+${L}${rows['tax']}+${L}${rows['capex']}-{N.get('nwc_end') or N['nwc_pct']}*${L}${rows['revenue']}"
                       f"*{gg}/(1+{gg}))") if N.get("show_ronic") else f"${L}${fr}"
                 ev_x = pv_x(w) + f"+{tf}*(1+{gg})/({w}{step}-{gg})*{dfn(w)}"
             _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})'

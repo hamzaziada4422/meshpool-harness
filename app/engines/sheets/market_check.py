@@ -306,6 +306,7 @@ class Params:
     dcx: float = 0.0         # capex / revenue, last year minus first
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
     rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
+    nwc_end: float | None = None  # working capital level by year n (moving in a line from nwc); None: held at nwc
     tax0: float | None = None  # first-year tax rate (effective), moving linearly to tax (marginal) by year n
     stub: float = 0.0         # years from the last year end to the valuation date (0 to 1): equity is rolled forward
     div: float = 0.0          # dividends paid since the last year end, millions (they left the company)
@@ -340,6 +341,15 @@ def _rev(p: Params, g: float, t: int) -> float:
     return p.rb * math.exp(t * l0 + p.fade * (lt - l0) * t * (t - 1) / (2 * max(1, p.n - 1)))
 
 
+def _lvl(p: Params, t: int) -> float:
+    """Working capital / revenue at the end of year t (0 = the last actual year)."""
+    return p.nwc if p.nwc_end is None else p.nwc + (p.nwc_end - p.nwc) * t / p.n
+
+
+def _dnwc(p: Params, g: float, t: int) -> float:
+    return _lvl(p, t) * _rev(p, g, t) - _lvl(p, t - 1) * _rev(p, g, t - 1)
+
+
 def _tax(p: Params, t: int) -> float:
     if p.tax0 is None:
         return p.tax
@@ -351,7 +361,7 @@ def _fcf(p: Params, g: float, m: float, t: int) -> float:
     mt, cx = m + p.dm * s, p.capex + p.dcx * s
     k = mt - _tax(p, t) * max(0.0, mt - p.da) - cx
     r = _rev(p, g, t)
-    return r * k - p.nwc * (r - _rev(p, g, t - 1))
+    return r * k - _dnwc(p, g, t)
 
 
 def _nopat(p: Params, g: float, m: float, t: int) -> float:
@@ -367,7 +377,7 @@ def terminal_fcf(p: Params, g=None, m=None, gt=None) -> float:
     m = p.m if m is None else m
     gt = p.gt if gt is None else gt
     r = _rev(p, g, p.n)
-    return _fcf(p, g, m, p.n) + p.nwc * (r - _rev(p, g, p.n - 1)) - p.nwc * r * gt / (1 + gt)
+    return _fcf(p, g, m, p.n) + _dnwc(p, g, p.n) - _lvl(p, p.n) * r * gt / (1 + gt)
 
 
 def terminal_value(p: Params, g=None, m=None, w=None, gt=None) -> float:
@@ -445,7 +455,7 @@ def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
         mt, cx = p.m + p.dm * s, p.capex + p.dcx * s
         nopat = r * mt - r * p.da - _tax(p, t) * max(0.0, r * (mt - p.da))
         pv += (nopat - w * ic) / (1 + w) ** t
-        ic += r * cx - r * p.da + p.nwc * (r - r0)
+        ic += r * cx - r * p.da + _dnwc(p, p.g, t)
     tv = terminal_value(p, w=w)
     return ic0 + pv + (tv - ic) / (1 + w) ** p.n
 
@@ -539,6 +549,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
     cash += sum((v(k) or 0) for k in inv) * sm if inv else float(A.get("_investments_m") or 0.0)   # non-operating assets
     shares_read = bool(has("shares") and v("shares"))
     sh = v("shares") * fin.share_scale / 1e6 if shares_read else 1.0
+    if A.get("_shares_m"):                        # the year-end count from issued capital: the sheet uses it
+        sh, shares_read = float(A["_shares_m"]), True
     ni = v("net_income") * sm if v("net_income") is not None else None
     fc = A.get("_forecast") or {}                # researched forecast inputs build_dcf typed in place of the links
     m_end = fc.get("m_end", fc.get("m", m))
@@ -550,7 +562,7 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   erp=A["equity_risk_premium"], kd=A["cost_of_debt"], dw=A["debt_weight"], mid=1.0, n=forecast_years,
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
-                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"),
+                  dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
                   stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0))
 
 
@@ -821,7 +833,9 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_da", "D&A / revenue", "da_pct", "pct"),
              ("rd_cx", "Capex / revenue, first forecast year", "capex_pct", "pct"),
              ("rd_dcx", "Capex / revenue, last year less first", "capex_pct_end-capex_pct", "pct"),
-             ("rd_nw", "Working capital / change in revenue", "nwc_pct", "pct"),
+             ("rd_nw", "Working capital / revenue, today", "nwc_pct", "pct"),
+             ("rd_dnw", "Working capital / revenue, long-run less today", "nwc_end-nwc_pct" if "nwc_end" in wb.defined_names
+              else "0", "pct"),
              ("rd_tax", "Tax rate (marginal, the last year)", "tax_rate", "pct"),
              ("rd_tax0", "Tax rate, first forecast year", "tax_rate_start" if "tax_rate_start" in wb.defined_names
               else "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
@@ -872,7 +886,8 @@ def add_market_check(wb, ctx: dict) -> dict:
             cx = f"(rd_cx+rd_dcx*(({t})-1)/{nm1})"
             tx = f"(rd_tax0+(rd_tax-rd_tax0)*(({t})-1)/{nm1})"
             return f"({mt}-{tx}*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
-        fcf = lambda t: f"({rev(t)}*{k(t)}-rd_nw*({rev(t)}-{rev(f'({t})-1')}))"  # noqa: E731
+        lv = lambda t: f"(rd_nw+rd_dnw*({t})/rd_n)"  # noqa: E731
+        fcf = lambda t: f"({rev(t)}*{k(t)}-({lv(t)}*{rev(t)}-{lv(f'({t})-1')}*{rev(f'({t})-1')}))"  # noqa: E731
         wt = f"({w}-rd_dwt)"
         pv = f"SUMPRODUCT({fcf(T)}*EXP(-{B.disc_exp(T, w, wt, 'rd_mid', 'rd_n')}))"
         dfn = f"EXP(-{B.disc_exp('rd_n', w, wt, 'rd_mid', 'rd_n')})"
@@ -881,7 +896,7 @@ def add_market_check(wb, ctx: dict) -> dict:
             nop = f"{rev('rd_n')}*(({mt}-rd_da)-rd_tax*(({mt}-rd_da)+ABS({mt}-rd_da))/2)"
             tv = f"{nop}*(1+{gt})*(1-{gt}/({w}-rd_dwt+rd_rs))/({w}-rd_dwt-{gt})*{dfn}"
         else:
-            tv = f"({rev('rd_n')}*{k('rd_n')}-rd_nw*{rev('rd_n')}*{gt}/(1+{gt}))*(1+{gt})/({w}-rd_dwt-{gt})*{dfn}"
+            tv = f"({rev('rd_n')}*{k('rd_n')}-(rd_nw+rd_dnw)*{rev('rd_n')}*{gt}/(1+{gt}))*(1+{gt})/({w}-rd_dwt-{gt})*{dfn}"
         return f"((({pv}+{tv})-rd_debt+rd_cash)*rd_roll-rd_div)/rd_sh"
     rd.cell(row=r, column=1, value="Shadow DCF: value per share at the model's inputs")
     put(rd, f"B{r}", "=" + price_expr(), "usd2", "mc_shadow_base")

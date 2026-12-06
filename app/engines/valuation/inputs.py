@@ -17,7 +17,7 @@ from .records import Confidence, Figure, SourceRef
 LINE_KEYS = ("revenue", "cogs", "gross_profit", "operating_income", "interest_expense", "pretax_income", "income_tax",
              "net_income", "shares", "cash", "receivables", "inventory", "payables", "ppe", "total_assets",
              "short_debt", "long_debt", "lease_liab", "total_equity", "da", "capex", "cfo", "dividends", "nci",
-             "total_liabilities", "finance_income")
+             "total_liabilities", "finance_income", "other_income", "fx_differences", "associates_income")
 
 
 @dataclass
@@ -83,9 +83,13 @@ def ebit(st: HistoricalStatements, y: int) -> tuple:
     pt, ie, fi = st.value("pretax_income", y), st.value("interest_expense", y), st.value("finance_income", y)
     if pt is None:
         return None, [], ""
+    nonop = [(k, st.value(k, y)) for k in ("other_income", "fx_differences", "associates_income")
+             if st.value(k, y) is not None]          # not operating: taken out as reported, gains positive
     if ie is not None and fi is not None:
-        return pt + abs(ie) - abs(fi), [("pretax_income", y), ("interest_expense", y), ("finance_income", y)], \
-            " (no operating profit line: pre-tax profit plus finance costs less finance income)"
+        return pt + abs(ie) - abs(fi) - sum(v for _, v in nonop), \
+            [("pretax_income", y), ("interest_expense", y), ("finance_income", y)] + [(k, y) for k, _ in nonop], \
+            " (no operating profit line: pre-tax profit plus finance costs less finance income" + \
+            ("".join(f" less {k.replace('_', ' ')}" for k, _ in nonop)) + ")"
     if ie is not None:
         return pt + abs(ie), [("pretax_income", y), ("interest_expense", y)], \
             " (no operating profit line: pre-tax profit plus finance costs; finance income not read, so included)"

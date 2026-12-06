@@ -37,7 +37,7 @@ def _year_n(p) -> dict:
     m, cx = p.m + p.dm, p.capex + p.dcx
     ebitda = r * m
     nopat = (ebitda - r * p.da) * (1 - p.tax)
-    reinv = r * cx - r * p.da + p.nwc * r * p.gt / (1 + p.gt)          # working capital tied up at terminal growth
+    reinv = r * cx - r * p.da + MC._lvl(p, n) * r * p.gt / (1 + p.gt)   # working capital tied up at terminal growth
     return {"revenue": r, "ebitda": ebitda, "nopat": nopat, "reinvestment": reinv, "fcf": MC.terminal_fcf(p)}
 
 
@@ -121,7 +121,12 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             ronic = p.gt / rate
             m["ronic"] = ronic
             capex_at_da = (p.capex + p.dcx) <= p.da + 1e-6
-            if ronic < RONIC[0] * w * 0.999 and capex_at_da:
+            if ronic < RONIC[0] * w * 0.999 and capex_at_da and "ronic" not in (ex.get("accepted") or []):
+                B("ronic", f"In perpetuity new capital earns {ronic:.1%} against the {w:.1%} terminal WACC: working "
+                           f"capital ({p.nwc:.0%} of revenue) takes {rate:.0%} of terminal NOPAT with capex already at "
+                           "D&A, so growth destroys value. Answer the question on the long-run working capital level, "
+                           "or accept it.")
+            elif ronic < RONIC[0] * w * 0.999 and capex_at_da:
                 R("ronic", f"Working capital alone ({p.nwc:.0%} of revenue, tied up as revenue grows) takes {rate:.0%} "
                            f"of terminal NOPAT, a {ronic:.1%} return on new capital against the {w:.1%} terminal WACC, with capex "
                            "already at D&A: on these inputs growth destroys value. Check the working capital level "

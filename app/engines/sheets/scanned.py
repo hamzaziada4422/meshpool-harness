@@ -39,7 +39,8 @@ LINES = [
     ("net_change_cash", "Net change in cash", "cf"),
     ("cash_begin", "Cash at beginning of year", "cf"), ("cash_end", "Cash at end of year", "cf"),
     ("sga", "Selling, general and administrative expenses", "pl"), ("other_income", "Other income", "pl"),
-    ("finance_income", "Finance income", "pl"),
+    ("finance_income", "Finance income", "pl"), ("fx_differences", "Foreign exchange differences", "pl"),
+    ("associates_income", "Share of profit of associates", "pl"),
     ("total_noncurrent_assets", "Total non-current assets", "bs"), ("intangibles", "Intangible assets and goodwill", "bs"),
     ("total_noncurrent_liabilities", "Total non-current liabilities", "bs"), ("lease_liab", "Lease liabilities", "bs"),
     ("employee_benefits", "Employee end-of-service benefits", "bs"),
@@ -48,34 +49,55 @@ LINES = [
     ("share_capital", "Share capital", "bs"), ("retained_earnings", "Retained earnings", "bs"), ("reserves", "Reserves", "bs"),
 ]
 LINE = {k: (lab, st) for k, lab, st in LINES}
-# EBITDA from the statements, the first route whose lines were read. Many Egyptian income statements have no operating
-# profit line: then pre-tax profit plus finance costs, less finance income (not operating), plus D&A.
-EBITDA_ROUTES = [
-    ("EBITDA (operating profit + depreciation and amortisation)", "={operating_income}+ABS({da})"),
-    ("EBITDA (no operating profit line: pre-tax profit + finance costs - finance income + D&A)",
-     "={pretax_income}+ABS({interest_expense})-ABS({finance_income})+ABS({da})"),
-    ("EBITDA (no operating profit line: pre-tax profit + finance costs + D&A; finance income not read, so included)",
-     "={pretax_income}+ABS({interest_expense})+ABS({da})"),
-    ("EBITDA (only pre-tax profit + D&A were read: finance costs not added back, understates EBITDA)",
-     "={pretax_income}+ABS({da})"),
-]
+# EBITDA from the statements. With an operating profit line: operating profit + D&A. Many Egyptian income statements
+# have none: then pre-tax profit, plus finance costs, less finance income, less other income, exchange differences
+# and the share of associates' profit (none of them operating) as far as they were read, plus D&A. The label says what
+# was taken out and what could not be.
+NONOP = (("finance_income", "finance income", True), ("other_income", "other income", False),
+         ("fx_differences", "exchange differences", False), ("associates_income", "share of associates' profit", False))
+
+
+def ebitda_route(have) -> tuple | None:
+    """(label, expr) for the lines in have, or None. Signed lines (other income, exchange differences, associates) are
+    taken out as reported, gains positive; finance income and costs by size."""
+    have = set(have)
+    if {"operating_income", "da"} <= have:
+        return "EBITDA (operating profit + depreciation and amortisation)", "={operating_income}+ABS({da})"
+    if not {"pretax_income", "da"} <= have:
+        return None
+    expr, out, miss = "={pretax_income}", [], []
+    if "interest_expense" in have:
+        expr += "+ABS({interest_expense})"
+    else:
+        miss.append("finance costs not added back")
+    for k, lab, by_size in NONOP:
+        if k in have:
+            expr += f"-ABS({{{k}}})" if by_size else f"-N({{{k}}})"
+            out.append(lab)
+        elif k in ("finance_income", "other_income"):
+            miss.append(f"{lab} not read, so included")
+    expr += "+ABS({da})"
+    lab = ("EBITDA (no operating profit line: pre-tax profit + finance costs"
+           + ("".join(f" - {x}" for x in out)) + " + D&A" + ("; " + "; ".join(miss) if miss else "") + ")")
+    return lab, expr
 
 
 def ebitda_of(fin, y):
-    """EBITDA for year y by the same route the Historicals tab uses (EBITDA_ROUTES), from the lines read for all years."""
-    have = {k for k in fin.cells}
-    for _lab, expr in EBITDA_ROUTES:
-        keys = re.findall(r"\{(\w+)\}", expr)
-        if all(k in have for k in keys):
-            vals = {k: fin.value(k, y) for k in keys}
-            if any(v is None for v in vals.values()):
-                return None
-            out = 0.0
-            for k, v in vals.items():
-                sign = -1 if f"-ABS({{{k}}})" in expr else 1
-                out += sign * abs(v) if f"ABS({{{k}}})" in expr else v
-            return out
-    return None
+    """EBITDA for year y by the same route the Historicals tab uses (ebitda_route), from the lines read."""
+    rt = ebitda_route(fin.cells.keys())
+    if rt is None:
+        return None
+    expr = rt[1].lstrip("=")
+    vals = {}
+    for k in re.findall(r"\{(\w+)\}", expr):
+        v = fin.value(k, y)
+        if v is None:                                 # as the Historicals tab: no EBITDA for a year missing a line
+            return None
+        vals[k] = v
+    py = re.sub(r"\{(\w+)\}", lambda m: repr(float(vals[m.group(1)])), expr).replace("ABS(", "abs(").replace("N(", "(")
+    return float(eval(py, {"__builtins__": {}}, {"abs": abs}))  # noqa: S307 - numbers, +, - and abs only
+
+
 _ROLE_TO_KEY: dict = {}
 FRIENDLY = {k: lab.lower() for k, lab, _ in LINES}
 FRIENDLY.update({"revenue": "revenue", "net_income": "profit for the year", "da": "depreciation and amortisation"})
@@ -545,8 +567,7 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     # derived lines
     B.section(ws, r, "Derived", len(cols) + 2)
     r += 1
-    eb = next(((lab, expr) for lab, expr in EBITDA_ROUTES if all(k in where for k in re.findall(r"\{(\w+)\}", expr))),
-              None)
+    eb = ebitda_route(where.keys())
     for key, lab, expr in ((("ebitda",) + eb) if eb else (None, "", "{none}"),
                            ("total_debt", "Total borrowings (short-term + long-term)", "={short_debt}+{long_debt}")):
         need = re.findall(r"\{(\w+)\}", expr)
@@ -683,6 +704,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    A["_answers"] = answers
     if isinstance(answers.get("revenue_mix"), dict) and not mix:
         mix = answers["revenue_mix"]
     if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
@@ -792,6 +814,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             aset.checks["analyst"] = dict(seen, reverted=True, applied=[])
         if getattr(aset, "_yardsticks", None) is not None:
             RU.recheck(aset, aset._yardsticks)
+    if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
+        aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
     from engines.valuation import derive as _DV
     _DV.steady_state(aset, forecast_years)           # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
@@ -908,6 +932,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if has_nw:
         researched("nwc_pct_revenue", "Working capital / revenue (level; the cash flow is its change)", "nwc_pct")
         fc["nwc"] = R["nwc_pct_revenue"]
+    if isinstance(answers.get("nwc_long_run"), (int, float)):
+        A["nwc_end"] = float(answers["nwc_long_run"])
+        book.add("Working capital / revenue, long run (reached by the last forecast year)", A["nwc_end"], "pct",
+                 "nwc_end", "Given by the user", "The level moves in a straight line from today's; the perpetuity ties "
+                 "up working capital at this level.")
     if has_tx:
         ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
         researched("tax_rate", "Tax rate (statutory, marginal)" if not ps else
@@ -971,11 +1000,18 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
            f"What are the lease liabilities (current plus non-current, IFRS 16) at the end of FY{last}, in millions of "
            f"{cur} (0 if none)?")
     sh = h("shares")
-    if not sh and not mkt[0].shares_m:
+    est_sh = _shares_from_capital(fin) if not mkt[0].shares_m else None
+    if est_sh:                                          # the period-end count, found in the statements: no question
+        est_sh = (round(est_sh[0], 6), est_sh[1])
+        A["_shares_m"] = est_sh[0]
+    if not sh and not mkt[0].shares_m and not est_sh:
         questions.append({"key": "shares_outstanding_m", "ask": "How many shares does the company have outstanding, in "
                           "millions? The enterprise and equity values stand without it; the value per share needs it.",
                           "used": "1 (so the value per share is the equity value until the count is given)"})
-    if mkt[0].shares_m:                                 # a count the user gave (period-end, diluted) wins over the average
+    if est_sh and not mkt[0].shares_m:                # issued capital over par: the period-end count, ahead of the average
+        book.add("Shares (millions): issued capital / par value, at the year end", round(est_sh[0], 6), "num",
+                 "diluted_shares", "Statements", est_sh[1])
+    elif mkt[0].shares_m:                               # a count the user gave (period-end, diluted) wins over the average
         book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
                  "The count given is used: the statements give only the weighted average for the year."
                  if sh else "The statements' weighted average share count was not read, so the count given is used.")
@@ -1044,6 +1080,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                              **({"div_stub": "dividends_since_fye"} if A["_stub"] > 0 else {}),
                              **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),
                              "leases": "lease_liabilities",
+                             **({"nwc_end": "nwc_end"} if "nwc_end" in A else {}),
                              **({"tax_start": "tax_rate_start"} if "tax_rate_start" in A else {})})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
@@ -1082,7 +1119,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     notes = []
     u = fin.unsure_cells()
     gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions)   # before the market check's rows
-    mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt, shares_known=bool(sh) or bool(mkt[0].shares_m))
+    mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt,
+                       shares_known=bool(sh) or bool(mkt[0].shares_m) or bool(A.get("_shares_m")))
     distress = None
     if pd_ > 0 and mc.get("dcf_per_share") is not None:
         pp = mc["ctx"]["params"]
@@ -1125,6 +1163,29 @@ def _effective_tax(fin):
     return v, ("FY" + str(yrs[0]) if len(yrs) == 1 else f"average of FY{yrs[0]} to FY{yrs[-1]}")
 
 
+PARS = (0.01, 0.1, 0.2, 0.25, 0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0)
+
+
+def _shares_from_capital(fin):
+    """(shares in millions at the year end, how) from the issued capital line: capital / par value, the par chosen as
+    the one whose count is nearest to profit / basic EPS (within 30%). None when the lines are not there."""
+    last = fin.years[-1]
+    cap, eps, ni = (fin.value(k, last) for k in ("share_capital", "eps", "net_income"))
+    if not cap or not eps or not ni or eps <= 0 or ni <= 0:
+        return None
+    capc, nic = abs(cap) * fin.scale, ni * fin.scale
+    implied = nic / eps
+    par = min(PARS, key=lambda x: abs(capc / x / implied - 1))
+    n = capc / par
+    if abs(n / implied - 1) > 0.30:
+        return None
+    return n / 1e6, (f"Issued and paid-up capital {capc / 1e6:,.1f} m at a par value of {par:g} = {n / 1e6:,.1f} m shares "
+                     f"at the end of FY{last}; the par is the one that agrees with profit / basic EPS "
+                     f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m, which uses the weighted average and profit "
+                     "after appropriations). Treasury shares and dilution were not read: give shares_outstanding_m to "
+                     "replace it.")
+
+
 def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
     """The local 10-year yield the user gave, as the risk-free rate: less the sovereign default spread (Damodaran), so
     default risk is not counted twice once the country risk premium is added."""
@@ -1165,8 +1226,10 @@ def _dividends_since(fin, answers: dict, stub: float) -> tuple:
     d = fin.value("dividends", last)
     if d is None:
         return 0.0, "not read: zero until answered", "0 (no dividend line was read)"
-    v = abs(d) * fin.scale / 1e6 * min(1.0, stub)
-    return v, f"estimate: FY{last} dividends paid x {stub:.2f} years", f"{v:,.0f} m (last year's dividends, pro rata)"
+    v = abs(d) * fin.scale / 1e6
+    if stub >= 0.4:                  # one annual dividend, paid after the AGM within about five months of the year end
+        return v, f"Statements: FY{last} dividends paid, taken as paid again after this year's AGM", ""
+    return 0.0, "the AGM dividend is not yet due", ""
 
 
 def stub_years(fin, market: dict) -> float:
@@ -1220,6 +1283,16 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if getattr(mkt[0], "shares_m", None):          # check computes them
         p.shares = mkt[0].shares_m
     unread = []                                    # estimated or asked: reviews with the question, never a refusal
+    accepted = set((A.get("_answers") or {}).get("accept") or [])
+    y = GT._year_n(p)                              # growth that destroys value in perpetuity: ask, do not guess
+    if p.rs is None and y["nopat"] > 0 and y["reinvestment"] > 0 and "nwc_end" not in A and "ronic" not in accepted:
+        ron = p.gt / (y["reinvestment"] / y["nopat"])
+        if ron < p.wacc_t * 0.999:
+            questions.append({"key": "nwc_long_run", "ask": f"Working capital is {p.nwc:.0%} of revenue, so in "
+                              f"perpetuity new capital earns {ron:.1%} against a {p.wacc_t:.1%} cost of capital and growth "
+                              "destroys value. What share of revenue do you expect working capital to be in the long "
+                              "run (for example 0.30)? Or answer accept=[\"ronic\"] to keep today's level.",
+                              "used": f"{p.nwc:.0%}, today's level"})
     missing = [k for k in PATH_KEYS["fcff"] if aset.get(k) is None or aset[k].status.value == "missing"]
     per_exit = None
     em = A.get("exit_multiple")
@@ -1246,7 +1319,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         stale = max(0, (vd.year - end.year) * 12 + vd.month - end.month)
     del fy, last
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
-                                    "per_share_exit": per_exit, "review_score": score, "stale_months": stale})
+                                    "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
+                                    "accepted": sorted(accepted) + (["ronic"] if "nwc_end" in A else [])})
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
     from engines.valuation.records import Flag, Severity
