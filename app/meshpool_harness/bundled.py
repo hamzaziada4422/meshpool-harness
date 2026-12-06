@@ -114,6 +114,42 @@ def bundled_git() -> str | None:
     return None
 
 
+def git_exe() -> str | None:
+    """The Git every part of the app runs, one that will not pop up the macOS 'install developer tools' dialog. In
+    the app: the Git that ships inside it (Contents/Resources/git/bin/git, MinGit on Windows), never a Homebrew or
+    Xcode one the customer has. From source: Homebrew's, else PATH's (Apple's /usr/bin/git shim only when the
+    developer tools are installed). None when there is no usable Git."""
+    import shutil
+    if packaged():
+        return bundled_git()
+    if os.name == "nt":
+        return shutil.which("git")
+    for c in ("/opt/homebrew/bin/git", "/usr/local/bin/git"):
+        if os.path.exists(c):
+            return c
+    g = shutil.which("git")
+    if not g:
+        return None
+    if sys.platform == "darwin" and g == "/usr/bin/git" and not _xcode_tools():
+        return None
+    return g
+
+
+_XCODE: list = []
+
+
+def _xcode_tools() -> bool:
+    """macOS: the command line developer tools are installed (asked once per run: /usr/bin/git is only a shim)."""
+    if not _XCODE:
+        import subprocess
+        try:
+            r = subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True, timeout=10)
+            _XCODE.append(r.returncode == 0)
+        except (OSError, subprocess.SubprocessError):
+            _XCODE.append(False)
+    return _XCODE[0]
+
+
 def bundled_bash() -> str | None:
     """Windows: the bash inside MinGit (git/usr/bin/bash.exe, which the build copies from MinGit's sh.exe; git/bin/
     bash.exe in a full Git; else sh.exe itself, the same bash running in POSIX mode)."""

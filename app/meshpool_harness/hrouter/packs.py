@@ -526,7 +526,8 @@ def quick_check(ws, path: str) -> str:
                                     "--quiet", rel], cwd=ws.root, capture_output=True, text=True, timeout=15)
                 lines += [l for l in r.stdout.splitlines() if re.match(r".+:\d+:\d+: ", l)]
         elif rel.endswith((".js", ".mjs", ".cjs")):
-            node = shutil.which("node")
+            from meshpool_harness import bundled
+            node = bundled.node_exe()             # the bundled Node (in a source checkout MH_NODE or PATH)
             from meshpool_harness.core.tools import node_check_known
             if node and not node_check_known(p, node):       # the edit tool checked this very text already
                 r = subprocess.run([node, "--check", rel], cwd=ws.root, capture_output=True, text=True, timeout=15)
@@ -538,8 +539,8 @@ def quick_check(ws, path: str) -> str:
             exe = newest_python()
             if exe:
                 lines += _syntax_lines(ws, exe, "config_syntax.py", CONFIG_SYNTAX, rel)
-        elif rel.endswith((".sh", ".bash")) and shutil.which("bash"):
-            r = subprocess.run(["bash", "-n", rel], cwd=ws.root, capture_output=True, text=True, timeout=15)
+        elif rel.endswith((".sh", ".bash")) and _bash():
+            r = subprocess.run([_bash(), "-n", rel], cwd=ws.root, capture_output=True, text=True, timeout=15)
             lines += [l.strip() for l in r.stderr.splitlines() if l.strip()][:3]
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -549,6 +550,12 @@ def quick_check(ws, path: str) -> str:
     if unused_only:
         return ""                                     # an unused import is not worth the model's attention mid-edit
     return "\n[check after this edit: fix before moving on]\n" + "\n".join(l for l in lines if " F401 " not in l)[:1200]
+
+
+def _bash() -> str | None:
+    """The bash the agent's shell uses (Git Bash on Windows, never WSL's System32 bash)."""
+    from meshpool_harness import config as C
+    return C.find_bash()
 
 
 from .signals import cap_text as _cap_text   # noqa: E402

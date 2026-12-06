@@ -494,24 +494,10 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
 
 
 def git_exe() -> str | None:
-    """A Git that will not pop up the macOS 'install developer tools' dialog. In the app: the Git that ships inside it
-    (Contents/Resources/git/bin/git, MinGit on Windows), never a Homebrew or Xcode one the customer has."""
+    """A Git that will not pop up the macOS 'install developer tools' dialog (bundled.git_exe: the one inside the
+    app when packaged). Kept here for the workbench's callers."""
     from meshpool_harness import bundled
-    if bundled.packaged():
-        return bundled.bundled_git()
-    if os.name == "nt":
-        return shutil.which("git")
-    for c in ("/opt/homebrew/bin/git", "/usr/local/bin/git"):
-        if os.path.exists(c):
-            return c
-    g = shutil.which("git")
-    if not g:
-        return None
-    if sys.platform == "darwin" and g == "/usr/bin/git":
-        r = subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True)
-        if r.returncode != 0:
-            return None
-    return g
+    return bundled.git_exe()
 
 
 _NET_CMDS = {"push", "pull", "fetch", "clone", "ls-remote"}
