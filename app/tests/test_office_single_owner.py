@@ -26,7 +26,6 @@ SUB = {"run", "Popen", "call", "check_output", "check_call", "system", "spawnv",
 WORD = re.compile(r"soffice|libreoffice|--convert-to", re.I)
 
 PENDING = {
-    "app/engines/forge/kb_ingest.py",                         # agent A: forge
     "app/meshpool_harness/soffice_cli.py",                    # agent C: the agents' soffice, conversions to the runtime
     "testkit/practical/practical.py",                         # phase 3: the practical testkit
     "testkit/make_preview_fixtures.py",

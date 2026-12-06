@@ -456,7 +456,8 @@ def _render_check(deck_path, prs, cat, findings):
         return
     with tempfile.TemporaryDirectory() as td:
         try:                                   # the shared LibreOffice launcher: clean environment, own profile, kept session
-            pdf = soffice_convert(deck_path, "pdf", td)
+            from . import deck_pdf                # in a forge job: the PDF already made of this version
+            pdf = deck_pdf.pdf(deck_path, td, convert=soffice_convert)
         except Exception:  # noqa: BLE001 - an optional check never fails the deck
             return
         if not pdf.exists():

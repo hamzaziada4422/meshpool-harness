@@ -26,6 +26,7 @@ from engines.forge.render import _PERIOD, ARCHETYPES, render  # noqa: E402
 from engines.forge.common import SCALE as _SCALE, numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
 from engines.forge import vizgraph as VG  # noqa: E402
+from engines.forge import deck_pdf as _DP  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
 from meshpool_harness.providers import configured_model  # noqa: E402
@@ -2739,6 +2740,7 @@ TOPIC_WORDS = {"situation overview": r"overview|situation|the (?:asset|target|co
                "precedent transactions": r"precedent|deals paid"}
 
 
+@_DP.per_job                                     # one LibreOffice render per deck version (deck_pdf.py)
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
@@ -3818,7 +3820,8 @@ slide JSON.
         ref_on, ref_k = RV.references_on(rules)             # golden library pictures beside each slide (off)
         _stage("partner review")
         rv = RV.review_deck(str(pptx), slides=slides, client=client, out_dir=str(out / ".review"),
-                            task_id=f"{task_id}-review", references=ref_k if ref_on else 0)
+                            task_id=f"{task_id}-review", references=ref_k if ref_on else 0,
+                            pdf_path=_DP.made(str(pptx)))   # the validator's PDF of this version: no new render
         reviews.append(rv)
         calls += 1
         asks = RV.as_failures(rv, scopes=("content",))
@@ -3831,7 +3834,8 @@ slide JSON.
                 rounds.append({"round": "review", "rules": res["rules"],
                                "content_failures": sum(len(v) for v in fails.values())})
                 rv = RV.review_deck(str(pptx), slides=slides, client=client, out_dir=str(out / ".review"),
-                                    task_id=f"{task_id}-review-final", references=ref_k if ref_on else 0)
+                                    task_id=f"{task_id}-review-final", references=ref_k if ref_on else 0,
+                                    pdf_path=_DP.made(str(pptx)))
                 reviews.append(rv)
                 calls += 1
         for n, msgs in RV.as_failures(rv, severities=("high",)).items():   # what is still high goes to the notes
@@ -3903,7 +3907,8 @@ slide JSON.
         try:
             from engines.forge import review as RV
             _stage("looking at how the slides are laid out")
-            lr = RV.layout_review(str(pptx), client=client, out_dir=str(out / ".layout"), task_id=f"{task_id}-layout")
+            lr = RV.layout_review(str(pptx), client=client, out_dir=str(out / ".layout"), task_id=f"{task_id}-layout",
+                                  pdf_path=_DP.made(str(pptx)))      # the deck as last validated: no new render
             calls += max(1, len(lr.get("slides") or {}) // 4)
             (out / "layout_look.json").write_text(json.dumps(lr, indent=1, default=str))
             for n, msgs in RV.layout_notes(lr).items():

@@ -106,91 +106,42 @@ Total stockholders' equity,42,51
 
 
 # ---------------------------------------------------------------------------------------------------- PA-forge-07
-def _fake_soffice(tmp_path: Path) -> tuple[Path, Path]:
-    """A stand-in soffice that records its arguments and its pid, then hangs as LibreOffice does on a bad file."""
-    log = tmp_path / "soffice.log"
-    exe = tmp_path / "soffice"
-    exe.write_text(f"#!/bin/sh\necho \"$$ $*\" >> '{log}'\nexec sleep 60\n")
-    exe.chmod(0o755)
-    return exe, log
-
-
-@pytest.mark.skipif(os.name == "nt", reason="the stand-in soffice is a POSIX shell script")
-def test_kb_thumbnails_kill_a_hung_libreoffice_and_use_a_file_uri_profile(tmp_path, monkeypatch):
-    """PA-forge-07: `kb ingest` when LibreOffice hangs on a file. The hung process is killed, the batch moves on, and
-    the profile is passed as Path.as_uri() (a valid file URI on every system), not as "file://" + a raw path."""
+def test_kb_thumbnails_go_through_the_office_runtime_and_a_failed_file_does_not_stop_the_batch(tmp_path, monkeypatch):
+    """PA-forge-07: `kb ingest` when LibreOffice fails or hangs on a file. kb_ingest no longer runs soffice itself (the
+    hung-process kill, the profile and the retry are the office runtime's, tests/test_office_runtime.py): each file is
+    one office_runtime.convert with the short timeout, a file that fails has no thumbnail and the batch moves on, and
+    soffice is never run again by kb_ingest after the runtime gave up."""
     pytest.importorskip("pypdfium2")
-    from engines.forge import common as FC
+    from reportlab.pdfgen import canvas
+    from meshpool_harness import office_runtime as OR
     from engines.forge import kb_ingest as K
-    exe, log = _fake_soffice(tmp_path)
-    monkeypatch.setattr(FC, "find_soffice", lambda: str(exe))
-    deck = tmp_path / "one.pptx"
-    deck.write_bytes(b"x")
-    t0 = time.time()
-    assert K.thumbnails([deck], tmp_path / "thumbs", timeout=1, single_timeout=1) == {}
-    assert time.time() - t0 < 8
-    rows = log.read_text().splitlines()
-    # the chunk, its one cold-start retry (lo_run.run_soffice), then the file alone with the short timeout; a run that
-    # hung twice is not a cold start, so the file alone gets no second retry
-    assert len(rows) == 3
-    for row in rows:
-        pid, args = row.split(" ", 1)
-        prof = next(a for a in args.split() if a.startswith("-env:UserInstallation="))[len("-env:UserInstallation="):]
-        assert prof.startswith("file:///") and prof.endswith("/profile")
-        assert prof == Path(prof[len("file://"):]).as_uri()
-        with pytest.raises(ProcessLookupError):           # the hung process is gone, not left running
-            os.kill(int(pid), 0)
+    calls = []
 
+    def convert(src, to, out_dir, timeout=240, **kw):
+        calls.append((Path(src).name, to, timeout))
+        if Path(src).name == "bad.pptx":
+            raise OR.ConvertFailed("LibreOffice could not convert bad.pptx: it did not answer")
+        pdf = Path(out_dir) / (Path(src).stem + ".pdf")
+        c = canvas.Canvas(str(pdf), pagesize=(960, 540))
+        c.drawString(72, 300, "slide")
+        c.showPage()
+        c.save()
+        return pdf
+    monkeypatch.setattr(OR, "available", lambda: True)
+    monkeypatch.setattr(OR, "convert", convert)
+    decks = [tmp_path / "bad.pptx", tmp_path / "good.pptx"]
+    for d in decks:
+        d.write_bytes(b"x")
+    got = K.thumbnails(decks, tmp_path / "thumbs", timeout=1, single_timeout=7)
+    assert list(got) == ["good"] and got["good"].is_file()
+    assert calls == [("bad.pptx", "pdf", 7), ("good.pptx", "pdf", 7)]        # once each: no retry of our own
 
-def test_kb_thumbnails_on_windows_kill_the_process_tree_with_taskkill(tmp_path, monkeypatch):
-    """PA-forge-07 (Windows branch, simulated): no start_new_session (POSIX only), and a hang is ended with
-    taskkill /F /T so LibreOffice's child process dies too; os.killpg is never used."""
-    pytest.importorskip("pypdfium2")
-    from engines.forge import common as FC
-    from engines.forge import kb_ingest as K
-    monkeypatch.setattr(FC, "find_soffice", lambda: "C:/Program Files/LibreOffice/program/soffice.exe")
-    popen_kw, runs, killed = [], [], []
-
-    class P:
-        pid = 4321
-        returncode = 1
-
-        def __init__(self, cmd, **kw):
-            popen_kw.append(kw)
-            self.n = 0
-
-        def communicate(self, timeout=None):
-            self.n += 1
-            if self.n == 1:
-                raise subprocess.TimeoutExpired("soffice", timeout)
-            return "", ""
-
-        def kill(self):
-            killed.append(self.pid)
-
-    fake_sub = types.SimpleNamespace(Popen=P, run=lambda cmd, **kw: runs.append(cmd), DEVNULL=subprocess.DEVNULL,
-                                     PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired,
-                                     SubprocessError=subprocess.SubprocessError,
-                                     CompletedProcess=subprocess.CompletedProcess)
-
-    class _OS:
-        name = "nt"
-
-        def __getattr__(self, k):
-            if k == "killpg":
-                raise AssertionError("os.killpg does not exist on Windows")
-            return getattr(os, k)
-    from meshpool_harness import lo_run as LR             # every LibreOffice run goes through lo_run (0.0.24)
-    monkeypatch.setattr(LR, "subprocess", fake_sub)
-    monkeypatch.setattr(LR, "os", _OS())
-    monkeypatch.setattr(LR, "_WARM", set())
-    deck = tmp_path / "one.pptx"
-    deck.write_bytes(b"x")
-    assert K.thumbnails([deck], tmp_path / "thumbs", timeout=1, single_timeout=1) == {}
-    assert popen_kw and all("start_new_session" not in kw for kw in popen_kw)
-    # the chunk, its cold-start retry, then the file alone: each hang ends with taskkill /F /T, never os.killpg
-    assert runs == [["taskkill", "/F", "/T", "/PID", "4321"]] * 3
-    assert killed == [4321] * 3
+    def gone(*a, **k):
+        raise OR.Unavailable()
+    monkeypatch.setattr(OR, "convert", gone)
+    assert K.thumbnails(decks, tmp_path / "thumbs2") == {}                   # no LibreOffice: no thumbnails, no error
+    monkeypatch.setattr(OR, "available", lambda: False)
+    assert K.thumbnails(decks, tmp_path / "thumbs3") == {}
 
 
 # ---------------------------------------------------------------------------------------------------- PA-forge-12
@@ -680,49 +631,25 @@ def test_forge_brand_master_and_template_are_built_in_forge_cache(tmp_path, monk
     assert not any(shared.rglob("*.pptx")), sorted(shared.rglob("*"))   # nothing written to the shared folder
 
 
-@pytest.mark.skipif(os.name == "nt", reason="a POSIX path; Windows URIs are checked by Path.as_uri itself")
-def test_kb_thumbnails_profile_uri_is_escaped_for_spaces_and_non_ascii(tmp_path, monkeypatch):
-    """PA-forge-07 (profile URI): the LibreOffice profile is passed as Path.as_uri(), so a temp folder with a space
-    or a non-ASCII letter (a user name like "José Smith") gives a valid, percent-escaped file URI. "file://" + the
-    raw path would put the space and the raw letter into the URI and LibreOffice would not use the profile."""
+def test_kb_thumbnails_work_from_a_temp_folder_with_a_space_and_a_non_ascii_letter(tmp_path, monkeypatch):
+    """PA-forge-07 (profile URI): a temp folder like "José Smith tmp" once gave LibreOffice an unusable profile URI.
+    The profile is the office runtime's now (passed as Path.as_uri()); the thumbnails still come out of such a folder."""
     pytest.importorskip("pypdfium2")
+    from meshpool_harness import office_runtime as OR
+    if not OR.available():
+        pytest.skip("LibreOffice not available")
     import tempfile as _tf
-    from urllib.parse import unquote
-    from engines.forge import common as FC
+    from pptx import Presentation
     from engines.forge import kb_ingest as K
     odd = tmp_path / "José Smith tmp"
     odd.mkdir()
     monkeypatch.setattr(_tf, "tempdir", str(odd))
-    monkeypatch.setattr(FC, "find_soffice", lambda: "/usr/bin/soffice")
-    cmds = []
-
-    class P:
-        pid = 4321
-        returncode = 0
-
-        def __init__(self, cmd, **kw):
-            cmds.append(cmd)
-
-        def communicate(self, timeout=None):
-            return "", ""
-
-    from meshpool_harness import lo_run as LR             # every LibreOffice run goes through lo_run (0.0.24)
-    monkeypatch.setattr(LR, "subprocess", types.SimpleNamespace(Popen=P, DEVNULL=subprocess.DEVNULL,
-                                                                PIPE=subprocess.PIPE,
-                                                                TimeoutExpired=subprocess.TimeoutExpired,
-                                                                SubprocessError=subprocess.SubprocessError,
-                                                                CompletedProcess=subprocess.CompletedProcess))
-    deck = tmp_path / "one.pptx"
-    deck.write_bytes(b"x")
-    assert K.thumbnails([deck], tmp_path / "thumbs", timeout=1, single_timeout=1) == {}
-    assert cmds
-    for cmd in cmds:
-        prof = next(a for a in cmd if a.startswith("-env:UserInstallation="))[len("-env:UserInstallation="):]
-        assert prof.startswith("file:///") and prof.endswith("/profile")
-        assert " " not in prof and "é" not in prof                           # escaped, not raw
-        assert "Jos%C3%A9%20Smith%20tmp/kbthumb_" in prof
-        local = Path(unquote(prof[len("file://"):]))
-        assert local.parent.parent == odd and prof == local.as_uri()
+    prs = Presentation()
+    prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "Hello"
+    deck = odd / "one.pptx"
+    prs.save(deck)
+    got = K.thumbnails([deck], odd / "thumbs")
+    assert got["one"].is_file()
 
 
 def test_forge_cache_folder_is_made_on_windows_too(tmp_path, monkeypatch):

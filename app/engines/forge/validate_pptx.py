@@ -304,9 +304,10 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
             master_text = re.sub(r"\s+", "", master_text)
     except Exception:  # noqa: BLE001
         master_text = ""
+    from . import deck_pdf
     with tempfile.TemporaryDirectory() as td:
-        try:
-            pdf = soffice_convert(path, "pdf", td, R["render"]["timeout_s"])
+        try:                                          # inside a forge job: one render per deck version (deck_pdf.py)
+            pdf = deck_pdf.pdf(path, td, R["render"]["timeout_s"], convert=soffice_convert)
         except Exception as e:
             # LibreOffice did not draw the deck (not installed, did not start, timed out): the render check could not
             # run. That is not a fault found in the deck, and it is not a pass either: it is reported as not checked,
