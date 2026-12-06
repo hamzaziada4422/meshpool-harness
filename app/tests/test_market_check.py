@@ -1226,3 +1226,20 @@ def test_a_valuation_date_after_today_is_not_used(tmp_path):
     res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "valuation_date": "2099-01-01",
                                                         "answers": _all_answered()})
     assert any(q["key"] == "valuation_date" and "target price" in q["ask"] for q in res["questions"])
+
+
+# round 21: the industry is one lever (beta, debt weight, margin target), and the margin cap is the company's own
+
+@pytest.mark.parametrize("ind", ["Utility (Water)", "Transportation (Railroads)"])
+def test_relabelling_the_industry_never_carries_the_value_to_ready(tmp_path, ind):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "industry": ind, "answers": _all_answered()})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_a_relabelled_blocked_company_stays_short_of_ready(tmp_path):
+    a = _all_answered(revenue_mix={"Egypt": 1.0})
+    a.pop("nwc_long_run")
+    a["confirm"].pop("nwc_long_run")
+    a.pop("capex_end")
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "industry": "Utility (Water)", "answers": a})
+    assert res["gate"]["status"] != "ready"

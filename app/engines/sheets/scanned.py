@@ -903,10 +903,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     em_a, em_v = aset.get("ebitda_margin"), answers.get("ebitda_margin_end")
     if isinstance(em_v, float) and em_a is not None:     # the user's long-run margin: within what the company or its
         hist_m = [f.value for f in em_a.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
-        hi_m = max(hist_m + [getattr(em_a, "_industry", None) or 0.0])   # industry has earned
+        hi_m = max(hist_m) if hist_m else 0.0     # what the company itself has earned, never the industry's
         if hist_m and em_v > hi_m + 0.0005:
             questions.append({"key": "ebitda_margin_end", "ask": f"The answer given for ebitda_margin_end ({em_v:.1%}) "
-                              f"was not used: it is above the company's best year and the industry margin ({hi_m:.1%}). "
+                              f"was not used: it is above the company's best year ({hi_m:.1%}). "
                               "What is it?", "used": f"the researched {em_a.path[-1]:.1%}"})
             answers.pop("ebitda_margin_end")
         else:
@@ -1153,8 +1153,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if expr and answers.get(key) is not None and read is not None:
             A["_" + key] = float(answers[key])
             A["_ov" + key] = True
-            if abs(A["_" + key] - read) > 0.05 * max(abs(read), 1.0):
-                A.setdefault("_overrides", []).append((key, read, A["_" + key]))
+            if abs(A["_" + key] - read) > 0.05 * max(abs(read), 1.0) and key != "nci_m":
+                A.setdefault("_overrides", []).append((key, read, A["_" + key]))   # minorities: valued at their share
             book.add(label, A["_" + key], "usd", name, _ans_label(key, answers), why + f" The statements read {read:,.0f} m.")
         elif expr:
             link(label, expr, "usd", name, "Historicals", why)
@@ -1574,13 +1574,13 @@ def _lever_questions(p, aset, A, ans, base) -> list:
     em = aset.get("ebitda_margin")
     if em is not None and "ebitda_margin_end" not in ans:
         hist = [f.value for f in em.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
-        hi = max(hist + [getattr(em, "_industry", None) or 0.0]) if hist else None
+        hi = max(hist) if hist else None
         if hi and hi > em.path[-1] + 0.001:
             q = _c.copy(p)
             q.dm = hi - q.m
             v = val(q)
             out.append({"key": "ebitda_margin_end", "ask": f"What long-run EBITDA margin can the business earn? The "
-                        f"forecast ends at {em.path[-1]:.1%}; at most {hi:.1%} (its best year or the industry), which "
+                        f"forecast ends at {em.path[-1]:.1%}; at most {hi:.1%} (its best year), which "
                         f"would give about {v:,.2f} a share" + (f" against {base:,.2f}" if base else "") + ". Say why with "
                         "the figure (cost programme, pricing recovery, mix).", "used": f"{em.path[-1]:.1%}"})
     f0 = A.get("_fixed0")
@@ -1649,7 +1649,11 @@ def _lever_value(p, A, ans, applied: set):
         elif k_ == "investments_m":
             q.inv += read_ - v_
     if "industry" not in applied and A.get("_beta_market") is not None:
-        q.bu = A["_beta_market"]                 # the market's beta, as without the industry argument
+        q.bu = A["_beta_market"]                 # the market's beta and debt weight, as without the industry
+        if A.get("_dw_market") is not None and 0 <= A["_dw_market"] < 1:
+            q.dw = A["_dw_market"]
+        if "ebitda_margin_end" not in applied:
+            q.dm = 0.0                           # the margin held at the company's own, not moved toward the industry's
     if "local_yield" not in applied and A.get("_yield_low"):
         d_ = A["_yield_low"][1] - A["_yield_low"][0]
         q.rf += d_                               # the long-run rate plus default risk, as without the low yield
@@ -2215,8 +2219,14 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         tot_b = float(_VFi.industry_row("")[1].get("bu_cash") or _VFi.industry_row("")[1].get("bu"))
     except Exception:  # noqa: BLE001
         tot_b = None
-    if tot_b and p.bu < 0.85 * tot_b:          # an industry beta well under the market's: the industry is a lever
+    # the industry sets the beta, the debt weight and the margin target: one lever, valued against the market's
+    # beta and debt weight with the margin held at the company's own, and counted whenever it raises the value
+    if tot_b:
         A["_beta_market"] = tot_b
+        try:
+            A["_dw_market"] = float(_VFi.industry_row("")[1].get("dv"))
+        except (TypeError, ValueError):
+            A["_dw_market"] = None
         lev.append("industry")
     if A.get("_yield_low"):
         lev.append("local_yield")
