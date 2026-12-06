@@ -809,11 +809,20 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         dest = _dest(filename, "dcf.xlsx", ".xlsx")
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
-        res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
-                                                                     "lookup": bool(set(given) - {"revenue_mix"} or mf), "answers": answers or {},
-                                                                     "guidance_docs": _GUIDANCE_DOCS.pop(company or "", [])},
-                                statements_url=src_url if statements_url else "",
-                                brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
+        gdocs = _GUIDANCE_DOCS.pop(company or "", [])
+
+        def _build(ans):
+            return scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
+                                     "lookup": bool(set(given) - {"revenue_mix"} or mf), "answers": ans,
+                                     "guidance_docs": gdocs},
+                                     statements_url=src_url if statements_url else "",
+                                     brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
+        from engines.valuation import partner as _PT
+        client = scanned._review_client() if _PT.enabled() else None
+        if client is not None:                  # the model works the gate's findings and the questions, then rebuilds
+            res, _ = _PT.run(_build, client, company=company or p.stem, answers=answers or {})
+        else:
+            res = _build(answers or {})
     except Exception as e:  # noqa: BLE001
         return f"Could not build the DCF from {p.name}: {e}", True
     a = res.get("assumptions") or {}
@@ -829,6 +838,11 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
            + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "
            "tab." + (f" Not found, so left as placeholders: {', '.join(missing)}." if missing else "")
            + (f" Worth a look: {' '.join(review[:3])}" if review else ""))
+    pr = res.get("partner") or {}
+    if pr.get("by_model"):
+        out += " The model worked the gate's findings itself: " + "; ".join(
+            f"{k} " + (f"found at {v.get('source')}" if v.get("how") == "found" else f"judged ({v.get('why', '')[:120]})")
+            for k, v in pr["by_model"].items()) + ". Tell the user which are the model's judgements to confirm."
     qs = res.get("questions") or []
     if qs:
         out += (" The model is built; some inputs are estimates until the user answers. Ask the user these in one "

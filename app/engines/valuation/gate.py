@@ -67,6 +67,11 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         B("inputs", "No researched value for " + ", ".join(ex["missing"]) + "; a placeholder would ship.")
     for q in ex.get("questions") or []:
         R("question", f"Estimated until answered: {q['ask']} (used {q['used']}).")
+    for k, b in (ex.get("by_model") or {}).items():   # what the model found or judged: on the record, to confirm
+        if b.get("how") == "judgement":
+            R("model_judgement", f"The model judged {k.replace('_', ' ')}: {b.get('why', '')} Confirm it.")
+        else:
+            R("model_found", f"The model found {k.replace('_', ' ')} at {b.get('source', '')}: \"{b.get('quote', '')}\".")
     for lab in ex.get("estimated_zero") or []:
         R("estimated_zero", f"{lab} was not in the statements read and went in as zero until answered.")
     for lab in ex.get("bridge_unread") or []:

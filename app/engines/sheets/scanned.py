@@ -843,7 +843,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         rf_a0.reason = (f"The 10-year {cur} government bond yield the user gave ({_rf_pct(answers['local_yield'])}), less "
                         "the sovereign default spread (Damodaran) so default risk is not counted twice once the country "
                         "risk premium is added.")
-        rf_a0._source_label = "Given by the user: 10-year yield less the default spread"
+        rf_a0._source_label = _ans_label("local_yield", answers) + ": 10-year yield less the default spread"
     for k, src in (("_crp", "country_risk_premium"), ("_erp", "equity_risk_premium")):
         if R.get(src) is not None and not isinstance(R[src], list):
             A[k] = R[src]
@@ -947,7 +947,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if isinstance(answers.get("nwc_long_run"), (int, float)):
         A["nwc_end"] = float(answers["nwc_long_run"])
         book.add("Working capital / revenue, long run (reached by the last forecast year)", A["nwc_end"], "pct",
-                 "nwc_end", "Given by the user", "The level moves in a straight line from today's; the perpetuity ties "
+                 "nwc_end", _ans_label("nwc_long_run", answers), "The level moves in a straight line from today's; the perpetuity ties "
                  "up working capital at this level.")
     if has_tx:
         ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
@@ -976,7 +976,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     td = h("total_debt")
     if answers.get("debt_m") is not None:
         A["_debt_m"] = float(answers["debt_m"])
-        book.add("Debt (millions)", A["_debt_m"], "usd", "total_debt", "Given by the user",
+        book.add("Debt (millions)", A["_debt_m"], "usd", "total_debt", _ans_label("debt_m", answers),
                  "Total borrowing the user gave (bank loans, bonds, overdrafts, leases).")
     elif td:
         link("Debt (millions)", f"={td}*h_to_m", "usd", "total_debt", "Historicals")
@@ -993,7 +993,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             link(label, expr, "usd", name, "Historicals", why)
         elif answers.get(key) is not None:
             A["_" + key] = float(answers[key])
-            book.add(label, A["_" + key], "usd", name, "Given by the user", why)
+            book.add(label, A["_" + key], "usd", name, _ans_label(key, answers), why)
         else:
             A["_" + key] = 0.0
             A.setdefault("_zeroed", []).append(label.split(" (")[0])
@@ -1222,6 +1222,12 @@ def _shares_from_capital(fin):
                      "replace it.")
 
 
+def _ans_label(key: str, answers: dict) -> str:
+    """"Given by the user", or where the model found it, or that it is the model's judgement to confirm."""
+    from engines.valuation import partner as _PT
+    return _PT.label(key, answers)
+
+
 def _rf_pct(y) -> str:
     y = float(y)
     return f"{(y / 100 if y > 1 else y):.2%}"
@@ -1262,7 +1268,7 @@ def _valuation_dates(fin, market: dict) -> tuple:
 def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -> tuple:
     """(dividends paid since the year end, source, what the question says was used, or "" when answered)."""
     if answers.get("dividends_since_m") is not None:
-        return float(answers["dividends_since_m"]), "Given by the user", ""
+        return float(answers["dividends_since_m"]), _ans_label("dividends_since_m", answers), ""
     last = fin.years[-1]
     d = fin.value("dividends", last)
     if d is None:
@@ -1388,6 +1394,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "estimated_zero": A.get("_zeroed") or [],
                                     "sector_multiple": A.get("_ind_mult"),
                                     "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
+                                    "by_model": (A.get("_answers") or {}).get("_by_model") or {},
                                     "accepted": sorted(accepted) + (["ronic"] if "nwc_end" in A else [])})
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
