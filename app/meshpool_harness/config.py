@@ -1003,7 +1003,7 @@ _OFFICE_BIN: dict = {}
 
 def office_launcher_dir(env: dict | None = None) -> str:
     """A folder in the user's cache with `soffice` and `libreoffice` programs that run meshpool's LibreOffice through
-    soffice_cli.py (a fresh profile and a clean environment for every command, as Hermes Agent's skills do), or ""
+    soffice_cli.py (every conversion on the app session's one LibreOffice, office_runtime), or ""
     when it cannot be made. It goes on every agent's PATH in place of LibreOffice's own program folder, which also
     holds LibreOffice's python (python.exe on Windows) that a `python` typed in the shell would otherwise run.
     Windows gets .cmd programs for cmd and PowerShell and plain ones for Git Bash."""

@@ -1,10 +1,8 @@
-"""LibreOffice for the agents, the way Hermes Agent runs it: one `soffice` for every agent's shell, a fresh profile and a
-clean environment per command, LibreOffice's own folder (and its python) off PATH, and conversions that run outside
+"""LibreOffice for the agents: one `soffice` for every agent's shell whose conversions run on the app session's one
+LibreOffice (office_runtime), LibreOffice's own folder (and its python) off PATH, and conversions that run outside
 the sandbox where LibreOffice cannot start. Reports: "LibreOffice python is failing and does not always work"."""
 import os
-import stat
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -15,55 +13,75 @@ posix = pytest.mark.skipif(os.name == "nt", reason="POSIX shell programs")
 
 
 # ------------------------------------------------------------------------------------------------ the command line
-def test_each_command_gets_its_own_profile_and_no_window():
-    prof = str(Path(tempfile.gettempdir()) / "p")                      # an absolute folder on every system
-    cmd = S.build("/x/soffice", ["--convert-to", "pdf", "a.docx"], prof)
-    assert cmd[0] == "/x/soffice" and cmd[-3:] == ["--convert-to", "pdf", "a.docx"]
-    assert f"-env:UserInstallation={Path(prof).as_uri()}" in cmd and "--norestore" in cmd and "--headless" in cmd
-    # the agent's own profile, flags and order stay as typed
-    own = S.build("/x/soffice", ["-env:UserInstallation=file:///mine", "--headless", "--norestore", "--cat", "a.docx"],
-                  prof)
-    assert own == ["/x/soffice", "-env:UserInstallation=file:///mine", "--headless", "--norestore", "--cat", "a.docx"]
-    # opening a file for the user is not made headless; with the sandbox's profile no other is added
-    assert "--headless" not in S.build("/x/soffice", ["a.docx"], prof)
-    assert not any(a.startswith("-env:") for a in S.build("/x/soffice", ["--convert-to", "pdf", "a.docx"], None))
+# The agents' soffice used to start a LibreOffice of its own per command (a fresh profile each time, see the Dec 2026
+# office audit). Conversions now go to office_runtime.convert, which runs them on the app session's one LibreOffice
+# with its own profile and the clean environment (tests/test_office_runtime.py covers those); anything that is not a
+# conversion is refused, so nothing outside office_runtime starts LibreOffice.
+def test_conversions_are_read_and_everything_else_is_refused():
+    assert S.parse(["--headless", "--convert-to", "pdf", "--outdir", "out", "a.docx", "b.pptx"]) == {
+        "mode": "convert", "to": "pdf", "outdir": "out", "infilter": "", "files": ["a.docx", "b.pptx"]}
+    one_dash = S.parse(["-headless", "-convert-to", "pdf:writer_pdf_Export", "-outdir", "o", "a.docx"])
+    assert one_dash["to"] == "pdf:writer_pdf_Export" and one_dash["outdir"] == "o"
+    own = S.parse(["-env:UserInstallation=file:///mine", "--norestore", "--infilter=writer_pdf_import",
+                   "--convert-to=docx", "s.pdf"])
+    assert own["to"] == "docx" and own["infilter"] == "writer_pdf_import" and own["files"] == ["s.pdf"]
+    assert S.parse(["--cat", "a.docx"])["mode"] == "cat"
+    assert S.parse(["--version"])["mode"] == "version"
+    for refused in (["a.docx"], ["--headless", "macro:///Standard.Module1.Main", "a.docx"],
+                    ["--print-to-file", "a.docx"], ["--accept=socket,port=2002;urp;"], ["--convert-to", "pdf"],
+                    ["--convert-to"], ["--show", "a.odp"], ["-env:SomethingElse=1", "--convert-to", "pdf", "a.docx"], []):
+        assert S.parse(refused) is None, refused
 
 
-@posix
-def test_the_launcher_runs_libreoffice_cleanly_and_tidies_up(tmp_path, monkeypatch):
-    """A stand-in soffice that records what it got: a fresh profile that is gone afterwards, no PYTHONHOME or PYTHONPATH
-    from meshpool's Python, the output and exit code passed through."""
-    log = tmp_path / "log.txt"
-    fake = tmp_path / "soffice"
-    fake.write_text("#!/bin/sh\n"
-                    f'echo "args: $*" > "{log}"\necho "home: ${{PYTHONHOME:-none}} path: ${{PYTHONPATH:-none}}" >> "{log}"\n'
-                    'echo "convert a.docx -> a.pdf"\nexit 3\n')
-    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-    from meshpool_harness import lo_run, office_runtime
-    monkeypatch.setattr(office_runtime, "find_soffice", lambda: str(fake))
-    monkeypatch.setattr(lo_run, "mark_warm", lambda exe: None)
-    monkeypatch.setattr(lo_run, "is_warm", lambda exe: True)
-    monkeypatch.setenv("PYTHONHOME", "/app/python")
-    monkeypatch.setenv("PYTHONPATH", "/app/code")
-    monkeypatch.delenv("UserInstallation", raising=False)
-    made = []
-    real = S.tempfile.mkdtemp
-    monkeypatch.setattr(S.tempfile, "mkdtemp", lambda **kw: made.append(real(**kw)) or made[-1])
-    assert S.main(["soffice", "--convert-to", "pdf", "a.docx"]) == 3
-    text = log.read_text()
-    assert f"-env:UserInstallation={Path(made[0]).as_uri()}" in text and "--headless" in text
-    assert "home: none path: none" in text
-    assert made and not Path(made[0]).exists()                          # the profile is removed
-    # in the sandbox (it sets UserInstallation to a folder it made writable) the profile is made inside that folder
-    # and passed on the command line: LibreOffice never sees the variable (soffice_env drops it), so leaving it to
-    # the variable started LibreOffice on the default profile, which the sandbox forbids writing (it crashed)
-    box = tmp_path / "sandbox-profile"
-    monkeypatch.setenv("UserInstallation", box.as_uri())
-    made.clear()
-    assert S.main(["soffice", "--convert-to", "pdf", "a.docx"]) == 3
-    assert made and Path(made[0]).parent == box
-    assert f"-env:UserInstallation={Path(made[0]).as_uri()}" in log.read_text()
-    assert not Path(made[0]).exists()
+def test_the_launcher_converts_on_the_one_libreoffice(tmp_path, monkeypatch, capsys):
+    from meshpool_harness import office_runtime
+    seen = []
+
+    def convert(src, to, out_dir, **kw):
+        seen.append((Path(src), to, Path(out_dir), kw.get("recalc"), kw.get("infilter")))
+        if Path(src).name == "bad.docx":
+            raise office_runtime.ConvertFailed("LibreOffice could not convert bad.docx: LibreOffice made no file")
+        Path(out_dir).mkdir(parents=True, exist_ok=True)
+        out = Path(out_dir) / (Path(src).stem + "." + to.split(":")[0])
+        out.write_text("a,b\n" if to == "csv" else "made")
+        return out
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: "/opt/lo/soffice")
+    monkeypatch.setattr(office_runtime, "convert", convert)
+    monkeypatch.chdir(tmp_path)
+    for n in ("a.docx", "bad.docx", "m.xlsx"):
+        (tmp_path / n).write_text("x")
+    assert S.main(["soffice", "--headless", "--convert-to", "pdf", "--outdir", "out", "a.docx"]) == 0
+    assert seen[-1] == (tmp_path / "a.docx", "pdf", tmp_path / "out", False, "")
+    assert f"convert {tmp_path / 'a.docx'} -> {tmp_path / 'out' / 'a.pdf'}" in capsys.readouterr().out
+    assert S.main(["soffice", "--convert-to", "xlsx", "m.xlsx", "--outdir", "r"]) == 0
+    assert seen[-1][1:4] == ("xlsx", tmp_path / "r", True)                # a workbook to a workbook: recalculated
+    assert S.main(["soffice", "--convert-to", "pdf", "m.xlsx"]) == 0 and seen[-1][2:4] == (tmp_path, False)
+    assert S.main(["soffice", "--convert-to", "pdf", "a.docx", "bad.docx", "gone.docx"]) == 1
+    err = capsys.readouterr().err
+    assert "LibreOffice could not convert bad.docx: LibreOffice made no file" in err and "gone.docx: there is no" in err
+    assert S.main(["soffice", "--cat", "m.xlsx"]) == 0 and capsys.readouterr().out == "a,b\n"
+    n = len(seen)
+    assert S.main(["soffice", "a.docx"]) == 2 and len(seen) == n           # opening a window: refused, nothing runs
+    assert "runs conversions only" in capsys.readouterr().err
+
+
+def test_the_launcher_with_the_real_libreoffice(tmp_path, monkeypatch, capsys):
+    from meshpool_harness import office_runtime
+    if not office_runtime.find_soffice():
+        pytest.skip("LibreOffice is not installed here")
+    from docx import Document
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_OFFICE_JOB", "job-cli")
+    monkeypatch.chdir(tmp_path)
+    d = Document()
+    d.add_paragraph("hello from the agent")
+    d.save(str(tmp_path / "a.docx"))
+    assert S.main(["soffice", "--headless", "--convert-to", "pdf", "--outdir", "out", "a.docx"]) == 0
+    assert (tmp_path / "out" / "a.pdf").read_bytes()[:4] == b"%PDF"
+    assert S.main(["soffice", "--cat", "a.docx"]) == 0 and "hello from the agent" in capsys.readouterr().out
+    st = office_runtime.job_stats("job-cli")
+    assert st["conversions"] + st["cache_hits"] == 2
+    office_runtime.shutdown()
 
 
 def test_harmless_libreoffice_noise_is_left_out():

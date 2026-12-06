@@ -29,7 +29,6 @@ PENDING = {
     "app/engines/forge/kb_ingest.py",                         # agent A: forge
     "app/meshpool_harness/agent/core.py",                     # agent B: _recalc_formulas
     "app/meshpool_harness/xl_values.py",                      # agent B
-    "app/meshpool_harness/soffice_cli.py",                    # agent C: the agents' soffice, conversions to the runtime
     "testkit/practical/practical.py",                         # phase 3: the practical testkit
     "testkit/make_preview_fixtures.py",
     "testkit/ocr/real_dcf.py",
