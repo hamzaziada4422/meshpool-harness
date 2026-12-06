@@ -418,3 +418,30 @@ def test_retry_notice_is_resolved_when_the_call_succeeds(A):
     s._end_turn(tok)
     s.emit({"type": "usage", "in": 3})
     assert s.events[-1]["type"] == "usage" and s.events[-2]["type"] != "retry_ok"
+
+
+# ---- polish audit F12 -------------------------------------------------------------------------------------------
+def test_a_restart_mid_reply_keeps_the_reply_so_far(A):
+    """F12: meshpool closed while a reply streamed; on reopen the note said "Everything done so far is kept" and the
+    partly written reply was gone. It comes back, marked as cut off, in the chat and in the agent's history."""
+    s = mk(A)
+
+    def deltas(n):
+        for part in ("Here is the plan. ", "First, read the file."):
+            s.agent.emit({"type": "text_delta", "text": part})
+    t = Turns(s, on_send=deltas)
+    s.send("hello")
+    wait_for(lambda: any(e.get("type") == "text_delta" for e in s.events), what="the reply to stream")
+    s._persist()
+    assert (A.SESSIONS / s.id / "partial.txt").read_text(encoding="utf-8") == "Here is the plan. First, read the file."
+    s2 = A.Session(resume_id=s.id)                                   # a restart while the reply was streaming
+    said = [e for e in s2.events if e.get("type") == "assistant"]
+    assert said and said[-1]["text"].startswith("Here is the plan. First, read the file.")
+    assert "cut off" in said[-1]["text"]
+    note = [e for e in s2.events if e.get("restarted")][-1]["text"]
+    assert "The reply so far is above." in note and "Everything done so far" not in note
+    assert s2.agent.messages[-1] == {"role": "assistant", "content": said[-1]["text"]}
+    assert not (A.SESSIONS / s.id / "partial.txt").exists()
+    t.release()
+    idle(s)
+    assert not (A.SESSIONS / s.id / "partial.txt").exists()             # a finished reply leaves no partial behind

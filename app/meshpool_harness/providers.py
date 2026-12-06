@@ -17,6 +17,15 @@ from urllib.parse import quote, urlparse
 from meshpool_harness import config as C
 from meshpool_harness import fsio
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 PREFIXED = ("chatgpt",)
 PROVIDERS = ("key", "chatgpt")
 
@@ -364,7 +373,7 @@ def key_problem(k: str | None) -> str:
         return (f"The API key in {var}, set in your shell's environment, contains characters a key never has ("
                 + " ".join(repr(c) for c in bad[:4]) + f"). Fix or remove {var} where your shell sets it.")
     return ("The API key contains characters a key never has (" + " ".join(repr(c) for c in bad[:4]) + "). Paste it "
-            "again in Settings, Models and providers (or run meshpool login), straight from your provider.")
+            "again in Settings, Account and models (or run meshpool login), straight from your provider.")
 
 
 def _shell_key_var(k: str) -> str:
@@ -376,8 +385,8 @@ def _shell_key_var(k: str) -> str:
             for var in ("OPENAI_API_KEY", "AZURE_OPENAI_API_KEY"):
                 if (os.environ.get(var) or "").strip() == k:
                     return var
-    except Exception:  # noqa: BLE001 - the message falls back to the general one
-        pass
+    except Exception as _e:  # noqa: BLE001 - the message falls back to the general one
+        swallowed(_e, "providers._shell_key_var")
     return ""
 
 

@@ -223,7 +223,7 @@ def final_gate(path: str | Path) -> dict:
             if nf and any(f.get("rule") == "P13" for f in fails):
                 return {"file": p.name, "status": "fail", "why": nf, "not_finished": True}
         except Exception as _e:  # noqa: BLE001
-            pass
+            swallowed(_e, "engines.forge.integrity.final_gate")
         rules = sorted({f["rule"] for f in fails})
         return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''} ({', '.join(rules[:6])}): "

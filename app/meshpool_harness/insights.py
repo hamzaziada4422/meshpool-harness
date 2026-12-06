@@ -31,6 +31,15 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 TYPES = ("schedule", "skill", "project", "route", "connect", "rerun", "teach", "remember", "followup")
 LABELS = {"schedule": "Repeat a task on a schedule", "skill": "Turn a routine into a skill",
           "project": "Make a project from repeated background", "route": "Pick a better agent or a cheaper one",
@@ -277,8 +286,8 @@ def _folder_files(chats: list[dict]) -> dict:
                     except OSError:
                         pass
             out[p["id"]] = rows
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "insights._folder_files")
     return out
 
 
@@ -306,8 +315,8 @@ def _connector_state(service: str) -> dict | None:
             if service in (c["id"], c["name"].lower()) or (service == "jira" and c["id"] == "atlassian"):
                 return {"name": c["name"], "connected": bool(c["connected"] and c["enabled"]), "id": c["id"],
                         "type": "none"}
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "insights._connector_state")
     return None
 
 
@@ -933,8 +942,8 @@ def scan(c: Corpus | None = None, force: bool = False, chat_id: str | None = Non
                 for card in detect_followup(c, chat_id):
                     if card["id"] not in acted:
                         fresh[card["id"]] = card
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "insights.scan")
         merged = []
         for cid, card in fresh.items():
             prev = old.get(cid)
@@ -1085,8 +1094,8 @@ def act(card_id: str, event: str, now: float | None = None) -> dict:
                     p = card["action"]["payload"]
                     f = MS.notice(p["text"], p.get("evidence"), p.get("category"))
                     res["fact_id"] = f["id"] if f else None
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "insights.act")
         if event in ("accepted", "dismissed", "muted"):
             _save_cards([x for x in _cards() if x["id"] != card_id])
         _check_throttle(card["type"])

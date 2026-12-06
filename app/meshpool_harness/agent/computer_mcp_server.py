@@ -23,6 +23,15 @@ from pathlib import Path
 
 from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, image_png, serve, text
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MAX_W = int(os.environ.get("MH_SCREEN_MAX_W", "1366"))
 STATE = {"scale": None}                      # screen units per screenshot pixel; None until known (see _scale)
 
@@ -203,8 +212,8 @@ class Win:
         except Exception:  # noqa: BLE001
             try:
                 ctypes.windll.user32.SetProcessDPIAware()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.computer_mcp_server.Win.__init__")
         self.u = ctypes.windll.user32
 
         class KEYBDINPUT(ctypes.Structure):
@@ -586,8 +595,8 @@ TOOLS = {
 def main():
     try:
         _scale()                                         # known from the start, not only after the first screenshot
-    except Exception:  # noqa: BLE001  unsupported platform or no permission yet: the tools say so when called
-        pass
+    except Exception as _e:  # noqa: BLE001  unsupported platform or no permission yet: the tools say so when called
+        swallowed(_e, "agent.computer_mcp_server.main")
     TOOLS["type_text"].fn = lambda text="": type_text(text_=text)
     serve("meshpool-computer", TOOLS, serial=True,
           instructions="Take a screenshot first, act with pixel coordinates from it, then take another to check.")

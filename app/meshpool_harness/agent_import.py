@@ -23,6 +23,15 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from meshpool_harness import config as C
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MAX_FILE = 400_000                 # bytes read from any one file
 MAX_FACTS_PER_FILE = 60
 MAX_INSTRUCTIONS = 3000            # characters taken from one instruction file
@@ -190,8 +199,8 @@ def _servers(agent: dict, base: Path, root: Path) -> list[tuple[str, dict]]:
         try:
             from meshpool_harness.importer import toml_loads
             found += list((toml_loads(_read(base / fname) or "").get("mcp_servers") or {}).items())
-        except Exception:  # noqa: BLE001 - a broken file is skipped
-            pass
+        except Exception as _e:  # noqa: BLE001 - a broken file is skipped
+            swallowed(_e, "agent_import._servers")
     for fname in agent.get("mcp_yaml", []):
         try:
             import yaml
@@ -199,8 +208,8 @@ def _servers(agent: dict, base: Path, root: Path) -> list[tuple[str, dict]]:
             sv = d.get("mcp_servers") or d.get("mcpServers") or {}
             if isinstance(sv, dict):
                 found += list(sv.items())
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent_import._servers")
     return found
 
 

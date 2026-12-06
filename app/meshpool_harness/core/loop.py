@@ -14,6 +14,14 @@ from .metrics import CacheMeter
 from .tools import CORE, ToolError, Workspace, schemas, validate
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 EXPLORATION_LOCK = 25   # hard guard: soft nudges at 12/20 were ignored on django-15098 (60 turns, no edit)
 
 
@@ -172,8 +180,8 @@ def _stage_step(turn: int, calls: list) -> None:
         what = ", ".join(dict.fromkeys(_STAGE_WORDS.get(n, n.replace("_", " ")) for n in names if n))[:60]
         from meshpool_harness import checks as CK
         CK.stage(f"{label}: step {turn}" + (f", {what}" if what else ""))
-    except Exception:  # noqa: BLE001 - a progress line never breaks a job
-        pass
+    except Exception as _e:  # noqa: BLE001 - a progress line never breaks a job
+        swallowed(_e, "core.loop._stage_step")
 
 
 def run(*a, **kw):
@@ -195,8 +203,8 @@ def run(*a, **kw):
                                         "model_s": round(res.usage.get("model_s", 0.0), 1),
                                         "tool_s": round(res.usage.get("tool_s", 0.0), 1),
                                         "model_calls": res.usage.get("model_calls", 0), "reason": res.reason}) + "\n")
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "core.loop.run")
         try:
             ws, ctx = kw.get("ws"), kw.get("ctx") or {}
             if ws is not None and box.get("messages") is not None:
@@ -205,8 +213,8 @@ def run(*a, **kw):
                 with open(d / f"transcript-{ctx.get('task_id', 'run')}.jsonl", "w") as f:
                     for m in box["messages"]:
                         f.write(json.dumps(m)[:20000] + "\n")
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "core.loop.run")
     return res
 
 

@@ -11,6 +11,15 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 BUILTIN = [
     {"id": "meshpool-code", "name": "meshpool code", "mode": "code", "type": "builtin", "default": True,
      "models": "meshpool", "tagline": "Coding in your project: more fixes solved, for less, than Codex CLI",
@@ -412,8 +421,8 @@ def prepare_hermes(model: str | None = None) -> dict:
         from meshpool_harness import skills as SK
         with fsio.file_lock(home / "skills"):              # two launches must not copy over each other
             SK.sync_to(home / "skills" / "meshpool")       # the user's Meshpool skills, for Hermes too
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "harnesses.__init__.prepare_hermes")
     text = yaml.safe_dump(cfg, sort_keys=False)
     with fsio.file_lock(p):
         try:
@@ -634,7 +643,7 @@ def claude_state() -> dict:
                signed_in=st["ok"] and st["method"] == "claude.ai", account=st["email"] if st["ok"] else None,
                claude_plan=st["plan"] if st["ok"] else None)
     if not st["ok"]:
-        out["setup"] = "Sign in with Claude: Settings, Models and providers."
+        out["setup"] = "Sign in with Claude: Settings, Account and models."
         out["setup_reason"] = st["reason"]
     run = login_progress("claude")
     if run:
@@ -714,8 +723,8 @@ def _kill_tree(proc) -> None:
             pass
     try:
         proc.wait(timeout=5)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "harnesses.__init__._kill_tree")
 
 
 def _clear_login(proc) -> None:
@@ -744,8 +753,8 @@ def _login_watchdog(proc) -> None:
         proc.wait(timeout=LOGIN_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         _kill_tree(proc)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "harnesses.__init__._login_watchdog")
     _clear_login(proc)
 
 

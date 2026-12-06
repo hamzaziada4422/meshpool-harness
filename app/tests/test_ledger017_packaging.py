@@ -287,10 +287,11 @@ def test_readme_has_a_linux_download():
 
 
 def test_release_notes_do_not_say_chatgpt_sign_in_is_not_offered():
-    """PA-packaging-15: the stale 0.0.7 sentence is gone; the notes say ChatGPT sign-in works."""
+    """PA-packaging-15: the stale 0.0.7 sentence is gone. Since the sign-ins are off by default (3 Dec 2026), the notes
+    offer what onboarding offers: the meshpool key or the user's own OpenAI-compatible key."""
     notes = _text("packaging/release-notes.md")
     assert not re.search(r"ChatGPT sign-in is not offered|not offered in the app", notes)
-    assert "sign in with ChatGPT" in notes
+    assert "meshpool API key" in notes and "your own OpenAI-compatible key" in notes
 
 
 def test_build_all_checks_winres_only_for_the_windows_build():

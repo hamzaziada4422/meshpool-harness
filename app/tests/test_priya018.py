@@ -487,7 +487,7 @@ def test_front_end_nits_are_gone():
     assert 'classList.add("kbd")' not in shell_js and 'classList.remove("kbd")' not in shell_js and "kbdnav" in shell_js
     assert not re.search(r"(^|\s)\.kbd\s+\.", shell_css) and "html.kbd," not in shell_css and ".kbdnav .composer:focus-within" in shell_css
     assert "memAddEmpty" not in (ui / "memory.js").read_text()
-    s2 = (ui / "settings2.js").read_text()
+    s2 = (ui / "settings.js").read_text()
     i = s2.index("// Base URL and key -> Test connection")
     assert s2[i:].split("\n")[2].startswith("async function providerPage"), s2[i:i + 400]
     assert "// Plan and billing: what this computer runs on" in s2 and s2.index("// Plan and billing") < s2.index("function billingText")

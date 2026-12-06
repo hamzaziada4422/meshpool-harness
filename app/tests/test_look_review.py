@@ -307,7 +307,7 @@ def test_off_switch(proj, monkeypatch):
 
 
 def test_settings_switch_turns_it_off(monkeypatch):
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     monkeypatch.delenv("MH_LOOK_REVIEW", raising=False)
     assert L.enabled()                                                  # on by default
     row = next(c for c in SV.capabilities() if c["id"] == "look")

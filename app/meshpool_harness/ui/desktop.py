@@ -20,6 +20,15 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 NO_WINDOW = 0x08000000
 
 
@@ -238,8 +247,8 @@ def _native_window(url: str) -> bool:
             try:
                 import ctypes
                 ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(WIN_AUMID)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.desktop._native_window")
         menu = mac_menus(webview) if sys.platform == "darwin" else None
         try:
             webview.start(**kw, **({"menu": menu} if menu else {}))
@@ -365,8 +374,8 @@ def show_window() -> bool:
         w.show()
         w.on_top = True
         w.on_top = False
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.desktop.show_window")
     return True
 
 
@@ -376,14 +385,14 @@ def close_window() -> None:
     if p is not None:
         try:
             p.terminate()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.desktop.close_window")
     w = WINDOW[0]
     if w:
         try:
             w.destroy()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.desktop.close_window")
 
 
 def run() -> int:
@@ -469,8 +478,8 @@ def choose_folder(start: str = "") -> str:
         try:
             r = w.create_file_dialog(20, directory=start)
             return str(r[0]) if r else ""
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.desktop.choose_folder")
     try:
         if sys.platform == "darwin":
             q = str(start).replace("\\", "\\\\").replace('"', '\\"')
@@ -583,8 +592,8 @@ def ensure_cli() -> None:
             return                             # a copy outside Applications (a download, a build): leave PATH alone
         if st.get("available") and not st.get("installed"):
             install_cli()
-    except Exception:  # noqa: BLE001  best effort; Settings shows the button if this did not work
-        pass
+    except Exception as _e:  # noqa: BLE001  best effort; Settings shows the button if this did not work
+        swallowed(_e, "ui.desktop.ensure_cli")
 
 
 def install_cli(admin: bool = False) -> dict:
@@ -793,8 +802,8 @@ def notify(title: str, body: str = "") -> None:
             subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
                              env=dict(os.environ, MP_T=title, MP_B=body, MP_ID=sender), stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, creationflags=0x08000000)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.desktop.notify")
 
 
 def permissions() -> dict:
@@ -841,8 +850,8 @@ def request_permission(pid: str) -> dict:
         for one in ("folders", "notifications", "accessibility", "screen"):
             try:
                 request_permission(one)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.desktop.request_permission")
         return permissions()
     try:
         if pid == "folders":

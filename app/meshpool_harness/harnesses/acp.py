@@ -31,8 +31,16 @@ from meshpool_harness import config as C
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 
-PROTOCOL_VERSION = 1
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
+PROTOCOL_VERSION = 1
 
 
 def _kill_group(proc) -> None:
@@ -44,12 +52,12 @@ def _kill_group(proc) -> None:
         else:
             import signal
             os.killpg(proc.pid, signal.SIGKILL)      # started with start_new_session: its pid is the group id
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "harnesses.acp._kill_group")
     try:
         proc.kill()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "harnesses.acp._kill_group")
 
 
 # ---------- an idle outside agent gives its helpers back (audit 0.0.23, B4) -------------------------------------------
@@ -99,8 +107,8 @@ def park_idle(now: float | None = None) -> int:
         try:
             if a.park_if_idle(now or time.time(), limit):
                 n += 1
-        except Exception:  # noqa: BLE001 - one chat's agent must never stop the others being parked
-            pass
+        except Exception as _e:  # noqa: BLE001 - one chat's agent must never stop the others being parked
+            swallowed(_e, "harnesses.acp.park_idle")
     return n
 
 
@@ -159,8 +167,8 @@ def _kill_tree(proc) -> None:
     for k in kids:
         try:
             k.kill()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "harnesses.acp._kill_tree")
 
 
 def stop_file(chat: str) -> Path:
@@ -593,8 +601,8 @@ class ACPAgent:
             _kill_tree(dead)
             try:
                 dead.kill()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "harnesses.acp.ACPAgent._start")
             if isinstance(e, ACPError) and not isinstance(e, ACPStopped):
                 why = self._install_failed(cmd)
                 if why:
@@ -751,13 +759,13 @@ class ACPAgent:
         for pr in procs:
             try:
                 pr.kill()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "harnesses.acp.ACPAgent._hard_restart")
         if not procs and self._p:
             try:
                 self._p.kill()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "harnesses.acp.ACPAgent._hard_restart")
         if sid:
             self.loaded_from, self.acp_session = sid, None
 
@@ -1166,15 +1174,15 @@ class ACPAgent:
                 try:
                     from meshpool_harness.hrouter import health
                     health.start_failed(hid, str(e))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "harnesses.acp.ACPAgent._ensure_session_tracked")
             raise
         if hid:
             try:
                 from meshpool_harness.hrouter import health
                 health.start_ok(hid)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "harnesses.acp.ACPAgent._ensure_session_tracked")
 
     def _ensure_session(self):
         if self.manifest.get("model_in_config") and self._p and self._p.poll() is None and \
@@ -1367,8 +1375,8 @@ class ACPAgent:
         for c in procs:
             try:
                 c.kill()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "harnesses.acp.ACPAgent._kill_new_children")
 
     def _prompt_call(self, prompt: list) -> dict:
         """One session/prompt request; its usage goes to the ledger once (_record_usage)."""
@@ -1399,8 +1407,8 @@ class ACPAgent:
                 self._emit({"type": "error", "text": str(USAGE.over_budget(self.usage_task)) + " The agent was "
                             "stopped. Raise the limit in Settings or send a message to continue."})
                 self.stop()
-        except Exception:  # noqa: BLE001 - accounting never breaks a turn
-            pass
+        except Exception as _e:  # noqa: BLE001 - accounting never breaks a turn
+            swallowed(_e, "harnesses.acp.ACPAgent._record_usage")
 
     def send(self, text: str, images: list | None = None) -> str:
         over = USAGE.over_budget(self.usage_task) if self.usage_task else None
@@ -1428,8 +1436,8 @@ class ACPAgent:
             from meshpool_harness import fsio
             prev = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"][-2:]
             fsio.atomic_write_text(asked_file(self.id), latest_first(prev + [shown]), fsync=False)
-        except Exception:  # noqa: BLE001 - a nicety for the slides engine; the turn goes on without it
-            pass
+        except Exception as _e:  # noqa: BLE001 - a nicety for the slides engine; the turn goes on without it
+            swallowed(_e, "harnesses.acp.ACPAgent.send")
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
         self._turn_t0 = time.time()                      # what this turn made (a malformed reply ends on it)
         self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
@@ -1508,7 +1516,7 @@ class ACPAgent:
             if _auth_failure(final):
                 # Some harnesses (Hermes) reply with the raw HTTP error as plain text. Say what to do instead.
                 self._emit({"type": "error", "text": "The endpoint rejected the API key. Change it in Settings, "
-                                                     "Models and providers, or run meshpool login in a terminal, "
+                                                     "Account and models, or run meshpool login in a terminal, "
                                                      "then send your message again."})
             if stop == "cancelled" or self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
@@ -1639,16 +1647,16 @@ class ACPAgent:
         _kill_tree(p)                                 # commands it started must not outlive the thread
         try:
             p.stdin.close()
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "harnesses.acp.ACPAgent.close")
         try:
             p.terminate()
             p.wait(timeout=5)
         except Exception:
             try:
                 p.kill()
-            except Exception:
-                pass
+            except Exception as _e:
+                swallowed(_e, "harnesses.acp.ACPAgent.close")
 
     def save(self):
         if getattr(self, "deleted", False):           # the user deleted this thread; never bring it back

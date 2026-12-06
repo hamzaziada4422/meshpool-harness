@@ -22,10 +22,10 @@ def test_every_account_and_billing_link_goes_to_the_signin_page():
     """U-S1: "Open your account" opened the meshpool.ai homepage. Every account and billing link goes to the
     sign-in page now; a new user's "No key yet?" goes to sign-up (U-OB1); nothing links to chat.meshpool.ai."""
     from meshpool_harness.agent import onboard
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     assert SV.BILLING_URL == SIGNIN and onboard.KEY_URL == "https://meshpool.ai/auth/signup"
     assert f'const ACCOUNT_URL = "{SIGNIN}"' in JS["app.js"]
-    s2 = JS["settings2.js"]
+    s2 = JS["settings.js"]
     assert 'sp.billing_url || ACCOUNT_URL' in s2 and 'keys_url || ACCOUNT_URL' in s2 and '"https://meshpool.ai")' not in s2
     assert 'No key yet? <a href="${MP_SIGNUP}"' in JS["app.js"]                      # onboarding: sign up for a key
     hub = (UI / "hub.py").read_text(encoding="utf-8")
@@ -48,7 +48,7 @@ def test_about_has_no_releases_link_and_says_made_by_meshpool():
 def test_model_lists_never_show_the_raw_provider_prefixed_id():
     """U-S4: the provider's model list showed "anthropic/claude-haiku-4.5" under the name, the default-model toast
     named the id, and tooltips carried it. The pretty name everywhere now."""
-    s2, a = JS["settings2.js"], JS["app.js"]
+    s2, a = JS["settings.js"], JS["app.js"]
     assert "<small>${esc(m.id)}</small>" not in s2 and 'New chats use " + modelName(model)' in s2
     assert 'title="${esc(dm)}"' not in s2 and 'title="${esc(m.id)}"' not in a and '<td title="${esc(m)}">' not in a
     assert "${bareModel(id)}" not in a                       # a shared name adds the source in words, not the id
@@ -58,10 +58,10 @@ def test_model_lists_never_show_the_raw_provider_prefixed_id():
 # ------------------------------------------------------------------------------------------------ U-S5, U-N1, U-N2
 def test_one_home_for_plugins_scheduled_tasks_and_files():
     """U-S5, U-N1, U-N2: two pages called Plugins, two Scheduled entry points with different layouts, and "Your
-    work" next to Artifacts. Settings' Plugins page is "Plugin settings" (its bundle tab "Plugin bundles"), Settings'
-    Scheduled tasks opens the sidebar page, and Your work is Recap, which points to Artifacts for files."""
-    s2, a, pages, shell = JS["settings2.js"], JS["app.js"], JS["pages.js"], JS["shell.js"]
-    assert '["plugins", "Plugin settings", "plug"' in s2 and 'plugins: "Plugin bundles"' in s2
+    work" next to Artifacts. Settings' Plugins page is "Connectors and tools" (its bundle tab "Plugin bundles"),
+    Settings' Scheduled tasks opens the sidebar page, and Your work is Recap, which points to Artifacts for files."""
+    s2, a, pages, shell = JS["settings.js"], JS["app.js"], JS["pages.js"], JS["shell.js"]
+    assert '["plugins", "Connectors and tools", "plug"' in s2 and 'plugins: "Plugin bundles"' in s2
     assert "const SET_PAGES = {scheduled: \"scheduled\"}" in s2
     assert 'sec === "scheduled"' not in a                     # the Settings copy of the page is gone
     assert '["cron", "Custom (cron)"]' in pages and 'id="tkCron"' in pages and 'id="tkKind"' in pages and 'id="tkFolder"' in pages
@@ -74,7 +74,7 @@ def test_today_spend_adds_only_todays_priced_calls(tmp_path, monkeypatch):
     """U-C3: the running total for the day comes from the call ledger: today's calls only, known prices only, and
     the unpriced ones counted apart (never as $0)."""
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     now = time.time()
     lt = time.localtime(now)
     midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
@@ -98,7 +98,7 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     monkeypatch.delenv("MH_RUNS_DIR", raising=False)
     monkeypatch.delenv("MH_CHECKPOINT_MAX_MB", raising=False)
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     return SV
 
 
@@ -157,7 +157,7 @@ def test_retention_settings_default_to_keep_everything_and_stay_out_of_advanced(
     from meshpool_harness import config as C
     f = {k: d for k, _l, d, _h in C.FIELDS}
     assert f["MH_KEEP_DAYS"] == "0" and f["MH_CHECKPOINT_MAX_MB"] == "0"
-    s2 = JS["settings2.js"]
+    s2 = JS["settings.js"]
     assert '[[0, "Keep everything"]' in s2 and '[[0, "No limit"]' in s2
     assert 'if (v > 0 && !await ask(msg(v)))' in s2 and 'await ask({title: "Delete these?"' in s2
     assert '"MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB"].includes(x.key)' in JS["app.js"]
@@ -198,10 +198,11 @@ def test_billing_about_and_model_names_in_the_app(page):
 def test_one_home_each_for_plugins_scheduled_and_recap(page):
     page.evaluate("() => openSettings()")
     nav = page.evaluate("() => Object.fromEntries([...document.querySelectorAll('.mnav [data-g]')].map(b => [b.dataset.g, b.textContent.trim()]))")
-    assert nav["plugins"] == "Plugin settings" and nav["scheduled"] == "Scheduled tasks"
+    assert nav["plugins"] == "Connectors and tools" and nav["scheduled"] == "Scheduled tasks"
     page.click(".mnav [data-g='plugins']")
     page.wait_for_selector("#subtabs [data-sub='plugins']")
     assert page.inner_text("#subtabs [data-sub='plugins']") == "Plugin bundles"
+    page.click("#madv summary")                               # Scheduled tasks is under Advanced (polish 2026-12)
     page.click(".mnav [data-g='scheduled']")                  # opens the one Scheduled page, Settings closes
     page.wait_for_function("() => !document.querySelector('.modal') && S.view === 'page' && S.page === 'scheduled'")
     page.wait_for_selector(".gh h1:has-text('Scheduled tasks')")
@@ -214,7 +215,12 @@ def test_one_home_each_for_plugins_scheduled_and_recap(page):
     assert page.is_visible("#tkCron") and page.is_visible("#tkKind") and page.is_visible("#tkFolder")
     page.click(".dlg [data-a='0']")
     side = page.evaluate("() => [...document.querySelectorAll('.nav [data-nv]')].map(b => b.textContent.trim())")
-    assert "Recap" in side and "Your work" not in side and side.count("Plugins") == 1, side
+    assert "Your work" not in side and side.count("Plugins") <= 1, side
+    page.click(".nav [data-nv='more']")                       # Recap and Plugins are under More (polish 2026-12)
+    page.wait_for_selector("#ctx .mi")
+    more = page.inner_text("#ctx")
+    assert "Recap" in more and "Your work" not in more and (side + [more]).count("Plugins") <= 1, more
+    page.keyboard.press("Escape")
     data = {"empty": False, "range": 3, "totals": {"chats": 1, "turns": 1, "deliverables": 1}, "usage": {"tokens": 1, "measured_turns": 1, "note": "n"},
             "topics": [], "kinds": [], "agents": [], "models": [{"name": "anthropic/claude-haiku-4.5", "chats": 1}], "when": {"hour": [0] * 24, "busiest_hour": None, "busiest_weekday": ""},
             "gallery": [{"name": "Deck.pptx", "path": "Deck.pptx", "root": page.app["work"], "type": "Slides", "updated": 1, "title": "t"}],

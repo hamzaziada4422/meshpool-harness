@@ -3,6 +3,7 @@ browser, Git, a terminal, and usage totals. server.py exposes them as /api/... r
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -18,6 +19,17 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness.core import http as _mhttp
+
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
+log = logging.getLogger(__name__)
 
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -109,8 +121,8 @@ def known_roots() -> list[Path]:
     try:                                           # folders linked to a project
         from meshpool_harness import project_store as PS
         roots += [Path(x) for x in PS.linked_paths()]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.workbench.known_roots")
     return roots
 
 
@@ -144,7 +156,28 @@ _VENDORS = {"openai": "OpenAI", "anthropic": "Anthropic", "google": "Google", "d
             "zhipu": "Zhipu", "minimax": "MiniMax", "amazon": "Amazon", "cohere": "Cohere", "nvidia": "NVIDIA"}
 
 
+# Ids the endpoint lists that are not chat models (images, speech, embeddings): left out of the chat model list.
+_NOT_CHAT = re.compile(r"(^|/)(gpt-image|dall-e|whisper|tts-|text-embedding|embed|omni-moderation|text-moderation|"
+                       r"flux|sdxl|stable-diffusion|imagen|veo|sora)", re.I)
+
+
+def _good_for(mid: str) -> str:
+    """One short "good for" line for the picker, from model_hints.json "good_for" (first matching pattern)."""
+    try:
+        rows = json.loads((C.APP / "defaults" / "model_hints.json").read_text(encoding="utf-8")).get("good_for") or []
+    except (OSError, ValueError) as e:
+        log.debug("model hints unreadable: %s", e)
+        return ""
+    bare = mid.rsplit("/", 1)[-1]
+    for r in rows:
+        if isinstance(r, dict) and re.search(r.get("match", "$^"), bare, re.I):
+            return str(r.get("text") or "")
+    return ""
+
+
 def _provider_of(mid: str, owned: str) -> str:
+    if mid.lower().startswith("meshpool"):
+        return "meshpool"                            # meshpool's own fast, balanced and max: not OpenAI's
     if "/" in mid:
         v = mid.split("/", 1)[0]
         return _VENDORS.get(v.lower(), v)
@@ -189,9 +222,10 @@ def models(refresh: bool = False) -> dict:
             with _EP.urlopen(req, timeout=20) as r:
                 data = json.loads(r.read().decode("utf-8"))
             items = data.get("data") if isinstance(data, dict) else data
+            from meshpool_harness.core import usage as _U
             for it in items or []:
                 mid = it.get("id") if isinstance(it, dict) else str(it)
-                if not mid:
+                if not mid or _NOT_CHAT.search(mid):
                     continue
                 caps = []
                 meta = it if isinstance(it, dict) else {}
@@ -207,6 +241,16 @@ def models(refresh: bool = False) -> dict:
                              "provider": _provider_of(mid, meta.get("owned_by", "")),
                              "context": meta.get("context_length") or meta.get("context_window")
                              or meta.get("max_input_tokens"), "caps": caps})
+                pr = _U.price_for(mid, base)
+                if pr.get("in") is not None and pr.get("out") is not None:
+                    rows[-1]["price"] = {"in": pr["in"], "out": pr["out"]}
+                gf = _good_for(mid)
+                if gf:
+                    rows[-1]["good_for"] = gf
+            # The same model under a bare id and a vendor-prefixed one ("deepseek-v4.1-flash" and
+            # "deepseek/deepseek-v4.1-flash") is one row: the bare id stays.
+            bare_ids = {r["id"].lower() for r in rows if "/" not in r["id"]}
+            rows = [r for r in rows if "/" not in r["id"] or r["id"].rsplit("/", 1)[-1].lower() not in bare_ids]
             rows.sort(key=lambda r: (r["provider"].lower(), r["id"].lower()))
             if _PV.is_azure(base) and "/openai/v1" not in base:      # Azure lists base models, not your deployments
                 rows = []
@@ -350,8 +394,8 @@ def write_file(root: str, rel: str, text: str) -> dict:
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(root, str(p), "workbench")
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "ui.workbench.write_file")
     return {"ok": True, "path": rel, "size": p.stat().st_size}
 
 
@@ -417,8 +461,8 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(str(r), str(p), "attach")
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "ui.workbench.attach_to")
     return {"path": (sub + "/" if sub else "") + p.name}
 
 
@@ -919,15 +963,15 @@ def _term_kill(t: dict, wait: float = 3.0) -> None:
     except Exception:  # noqa: BLE001
         try:
             p.kill()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.workbench._term_kill")
     for k in kids:
         if PT._alive(k):
             try:
                 import psutil
                 psutil.Process(k).kill()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.workbench._term_kill")
 
 
 def term_stop(tid: str) -> dict:
@@ -1580,8 +1624,8 @@ def model_window(model: str) -> tuple[int, str]:
         from meshpool_harness.core import context as CTX
         n, src = CTX.window_info(model, probe_endpoint="cache")
         return n, ("estimate" if src in ("default", "table", "profile") else src)
-    except Exception:  # noqa: BLE001 - a panel never fails on this
-        pass
+    except Exception as _e:  # noqa: BLE001 - a panel never fails on this
+        swallowed(_e, "ui.workbench.model_window")
     for rx, n in _WINDOWS:
         if re.search(rx, bare, re.I):
             return n, "estimate"
@@ -1595,8 +1639,8 @@ def context_info(s) -> dict:
     model = ""
     try:
         model = (a.current_model() if hasattr(a, "current_model") else getattr(a, "model", "")) or ""
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.workbench.context_info")
     ctx = getattr(a, "context", None)
     if isinstance(ctx, dict) and ctx.get("size"):
         used, size, src = int(ctx.get("used") or 0), int(ctx["size"]), "agent"
@@ -1612,8 +1656,8 @@ def context_info(s) -> dict:
             try:
                 from meshpool_harness.agent.core import _context_size
                 used, src = _context_size(getattr(a, "messages", []) or []) // 4, src + "+chars"
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.workbench.context_info")
     pct = min(100, round(100 * used / size)) if size else 0
     return {"used": used, "size": size, "percent": pct, "model": model, "source": src}
 
@@ -1842,8 +1886,8 @@ def session_connectors(s) -> dict:
     st = []
     try:
         st = s.mcp.status() if getattr(s, "mcp", None) else []
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.workbench.session_connectors")
     rows = [{"name": r["name"], "status": r["status"], "tools": len(r.get("tools") or []),
              "error": r.get("error") or "", "used": used.get(r["name"], {}).get("calls", 0)}
             for r in st if r["status"] != "disabled"]

@@ -16,6 +16,15 @@ import sys
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -172,8 +181,8 @@ def solve(task: str, *, workdir: str, task_id: str, files: list[str] | None = No
                     req[k_out] = d[k_in]
             if d.get("refinance_existing") is True:
                 req["refinance_existing"] = True
-        except Exception:                                      # noqa: BLE001 - the regex result stands
-            pass
+        except Exception as _e:                                      # noqa: BLE001 - the regex result stands
+            swallowed(_e, "engines.credit.engine.solve")
     tables = [f for f in files or [] if Path(f).suffix.lower() in (".xlsx", ".xlsm", ".csv")]
     if tables:
         fin = A.from_table(tables[0], name=req.get("borrower"))

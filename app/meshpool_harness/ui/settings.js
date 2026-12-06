@@ -6,19 +6,25 @@
 "use strict";
 // Navigation: [page, label, icon, [the sections it holds]]. A page with several sections gets tabs under the header.
 const SET_NAV = [
-  [["account", "Account", "user", ["profile"]], ["billing", "Billing", "card", ["billing"]], ["usage", "Usage", "bolt", ["usage"]]],
-  [["appearance", "Appearance", "palette", ["appearance"]], ["personal", "Your meshpool", "brain", ["personal", "styles", "import"]], ["caps", "Capabilities", "tool", ["caps", "suggest", "web"]],
-   ["notify", "Notifications", "bell", ["notify"]], ["permissions", "Permissions", "lock", ["permissions"]], ["privacy", "Privacy", "shield", ["data"]]],
-  // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each kind
-  // up, so it is "Plugin settings". Scheduled tasks has one page, the sidebar's; this entry opens it.
-  [["plugins", "Plugin settings", "plug", ["connectors", "skills", "plugins", "mcp", "office"]], ["scheduled", "Scheduled tasks", "clock", ["scheduled"]],
-   ["library", "Slide library", "fdeck", ["library"]], ["company", "Company and brand", "stack", ["company"]], ["about", "About and updates", "help", ["about"]]],
+  [["account", "Account and models", "user", ["profile", "general", "models", "billing", "usage"]],
+   ["appearance", "Appearance", "palette", ["appearance", "notify"]],
+   ["personal", "Memory and instructions", "brain", ["personal", "styles", "import"]],
+   // One home for each (U-S5, U-N1): the sidebar's Plugins page shows what you have and can add, this page sets each
+   // kind up.
+   ["plugins", "Connectors and tools", "plug", ["connectors", "skills", "plugins", "mcp", "office", "web", "library"]],
+   ["permissions", "Permissions and privacy", "lock", ["permissions", "data"]]],
 ];
-// The technical pages sit together under "Advanced" in the list, closed until someone opens it or searches for them.
-const SET_ADV = [["models", "Models and providers", "cpu", ["general", "models", "harnesses"]], ["code", "Code", "codebr", ["terminal", "advanced"]]];
-const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV].map(([k, lb, , subs]) => [k, lb, subs]);       // kept for company.js and old callers
+// Pages for the few who need them sit under "Advanced", closed until someone opens it or searches for them. Scheduled
+// tasks has one page, the sidebar's; its entry here opens it.
+const SET_ADV = [["agents", "Agents", "cpu", ["harnesses"]], ["caps", "Features", "tool", ["caps", "suggest"]],
+  ["code", "Code", "codebr", ["terminal", "advanced"]], ["company", "Company and brand", "stack", ["company"]],
+  ["scheduled", "Scheduled tasks", "clock", ["scheduled"]]];
+// Old addresses (#settings/privacy, #settings/models) still open the page that holds them now.
+const SET_ALIAS = {privacy: "permissions", models: "account", billing: "account", usage: "account", notify: "appearance"};
+const SET_ABOUT = ["about", "About and updates", "help", ["about"]];
+const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV, SET_ABOUT].map(([k, lb, , subs]) => [k, lb, subs]);       // kept for company.js and old callers
 const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Connection", models: "Models", harnesses: "Agents",
+  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Key and connection", models: "Models", harnesses: "Agents",
   usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
   about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
 // company.js adds "Company and brand" to this list, as it did before.
@@ -57,10 +63,10 @@ const setWords = k => (setName(k) + " " + (SET_WORDS[k] || "")).toLowerCase();
 const setMatch = (hay, q) => q.split(/\s+/).filter(Boolean).every(w => (" " + hay).includes(" " + w));
 const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] || k;
 
-function groupOfSection(sec) { return SET_GROUPS.find(g => g[2].includes(sec)) || SET_GROUPS.find(g => g[0] === sec) || SET_GROUPS[0]; }
+function groupOfSection(sec) { return SET_GROUPS.find(g => g[2].includes(sec)) || SET_GROUPS.find(g => g[0] === (SET_ALIAS[sec] || sec)) || SET_GROUPS[0]; }
 function markSettings(sec) {
   const g = groupOfSection(sec);
-  $$(".mnav [data-g]").forEach(x => x.setAttribute("aria-selected", x.dataset.g === g[0]));
+  $$(".mnav [data-g]").forEach(x => x.setAttribute("aria-current", x.dataset.g === g[0] ? "page" : "false"));
   const st = $("#subtabs"); if (!st) return;
   const subs = g[2].filter(k => SECTIONS.some(x => x[0] === k));
   st.hidden = subs.length < 2;
@@ -78,13 +84,13 @@ function openSettings(sec = "profile") {
   if (!SECTIONS.some(x => x[0] === sec)) sec = groupOfSection(sec)[2].find(k => SECTIONS.some(x => x[0] === k)) || "profile";     // a group id (#settings/privacy) opens its first page
   const g0 = groupOfSection(sec);
   const sc = document.createElement("div"); sc.className = "scrim";
-  const item = ([k, lb, ic, subs]) => `<button data-g="${k}" data-first="${subs[0]}" data-l="${esc((lb + " " + subs.map(setName).join(" ") + " " + (SET_WORDS[k] || "")).toLowerCase())}" aria-selected="${k === g0[0]}">${ICON[ic] || ""}<span>${lb}</span></button>`;
+  const item = ([k, lb, ic, subs]) => `<button data-g="${k}" data-first="${subs[0]}" data-l="${esc((lb + " " + subs.map(setName).join(" ") + " " + (SET_WORDS[k] || "")).toLowerCase())}" aria-current="${k === g0[0] ? "page" : "false"}">${ICON[ic] || ""}<span>${lb}</span></button>`;
   sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Settings"><header class="mhead2"><h2 id="mtitle">Settings</h2><button class="iconbtn mx" aria-label="Close settings">${ICON.x}</button></header>
     <nav class="mnav" aria-label="Settings sections"><label class="msearch">${ICON.search}<input id="mnavq" placeholder="Search" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>
       ${SET_NAV.map(grp => `<div class="mgrp">${grp.map(item).join("")}</div>`).join("")}
       <details class="mgrp madv" id="madv" ${SET_ADV.some(a => a[0] === g0[0]) ? "open" : ""}><summary>Advanced<span class="mch">${ICON.chev}</span></summary>${SET_ADV.map(item).join("")}
         <button class="mext" id="apiKeys">API keys<span>${ICON.ext}</span></button></details>
-      <span class="sp"></span>${MP.desktop && !S.settings?.native ? `<button id="quitApp">${ICON.logout}<span>Quit meshpool</span></button>` : ""}</nav>
+      <span class="sp"></span><div class="mgrp">${item(SET_ABOUT)}</div>${MP.desktop && !S.settings?.native ? `<button id="quitApp">${ICON.logout}<span>Quit meshpool</span></button>` : ""}</nav>
     <div class="mmain"><div class="subtabs" id="subtabs" role="tablist" aria-label="Pages"></div><div class="mbody" id="mbody"></div></div></div>`;
   document.body.appendChild(sc);
   sc.addEventListener("mousedown", e => { if (e.target === sc) closeSettings(); });
@@ -181,10 +187,10 @@ function claudeRow(l) {
 // Base URL and key -> Test connection -> the endpoint's models -> pick the default -> Save. Logins already on this
 // computer come first. The key is never shown: a saved one reads "•••• 1234" with a Change link.
 async function providerPage(b, close) {
-  b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p><div class="pnote">Loading…</div>`;
+  b.innerHTML = `${close}<h3>Key and connection</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p><div class="pnote">Loading…</div>`;
   let cur, lg;
   try { [cur, lg] = await Promise.all([api("/api/provider"), api("/api/provider/logins").catch(() => ({logins: []})), loadSettings()]); }
-  catch (e) { b.innerHTML = `${close}<h3>Models and providers</h3><div class="res bad">${esc(e.message)}</div>`; return; }
+  catch (e) { b.innerHTML = `${close}<h3>Key and connection</h3><div class="res bad">${esc(e.message)}</div>`; return; }
   const cat = cur.catalog || [];
   const isMesh = /(^|\.)meshpool\.ai(:\d+)?$/i.test(String(cur.host || PV_host(cur.base_url) || "")) && cur.provider !== "chatgpt" && cur.provider !== "custom";
   const st = {base: isMesh ? "" : cur.base_url || "", wire: isMesh ? "auto" : cur.wire || "auto", env: "", changeKey: !cur.key_set || isMesh, models: null, picked: "", typed: "", q: "", ok: false,
@@ -207,7 +213,7 @@ async function providerPage(b, close) {
   const advOpen = cur.provider === "custom" || (cur.key_set && !isMesh && cur.provider !== "chatgpt");   // a meshpool key needs none of it
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
-  b.innerHTML = `${close}<h3>Models and providers</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
+  b.innerHTML = `${close}<h3>Key and connection</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
     <h4 class="sr-h first">meshpool API key</h4>
     <div class="field"><span>Your key</span><span class="keyrow" id="mpKeyRow">${isMesh && cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="Saved key"><button class="btn" id="mpChange" type="button">Change</button>` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your meshpool key"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
     <div class="pvact"><button class="btn primary" id="mpSave"${isMesh && cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${isMesh && cur.key_set ? "Your key is saved." : ""}</span></div>

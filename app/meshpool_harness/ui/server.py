@@ -29,6 +29,15 @@ from meshpool_harness.settings_api import _key_follows_host  # noqa: F401  (test
 from meshpool_harness.ui import workbench as W
 from meshpool_harness.ui import pty_term as PT
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 APP = C.APP
 HERE = Path(__file__).resolve().parent
 RUNS = C.runs_dir()
@@ -193,13 +202,13 @@ def prewarm() -> None:
     for part in (lambda: C.system_check(probe=False), _prewarm_skills, lambda: A.harness_info(), _measure_size):
         try:
             part()
-        except Exception:  # noqa: BLE001 - only a head start: the request does the work itself if this failed
-            pass
+        except Exception as _e:  # noqa: BLE001 - only a head start: the request does the work itself if this failed
+            swallowed(_e, "ui.server.prewarm")
 
 
 def _measure_size() -> None:
     """The data folder's size, for the one-time prompt when it passes about 2 GB (at most once a day)."""
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     SV.measure_size()
 
 
@@ -225,7 +234,7 @@ def get_settings() -> dict:
 
 def _storage_notice():
     try:
-        from meshpool_harness.ui import settings_v2 as SV
+        from meshpool_harness.ui import account_api as SV
         return SV.size_notice()
     except Exception:  # noqa: BLE001 - a notice must never break the settings
         return None
@@ -505,8 +514,8 @@ def _restart_or_recover(UP, AU) -> None:
         A.resume()
         try:
             AU.install_finished(False, _RESTART_FAILED)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.server._restart_or_recover")
 
 
 class MissingField(KeyError):
@@ -631,8 +640,8 @@ class Handler(BaseHTTPRequestHandler):
                 if miss and post_only(path):           # a POST route asked for with GET: say which method it takes (B11)
                     code, body = 405, {"error": f"{path} takes POST, not GET."}
                     extra = {**(extra or {}), "Allow": "POST"}
-            except Exception:  # noqa: BLE001 - the 404 still goes out
-                pass
+            except Exception as _e:  # noqa: BLE001 - the 404 still goes out
+                swallowed(_e, "ui.server.Handler._send")
         data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -706,8 +715,8 @@ class Handler(BaseHTTPRequestHandler):
                         put("data: " + json.dumps(A.view(sid, cursor), default=str) + "\n\n")
                     except (BrokenPipeError, ConnectionResetError):
                         raise
-                    except Exception:  # noqa: BLE001 - no second HTTP answer may go into this stream
-                        pass
+                    except Exception as _e:  # noqa: BLE001 - no second HTTP answer may go into this stream
+                        swallowed(_e, "ui.server.Handler._event_stream")
                     put("event: end\ndata: {}\n\n")
                     return
                 if n > cursor or state != last_state:
@@ -779,7 +788,7 @@ class Handler(BaseHTTPRequestHandler):
             if keyed:
                 extra["Set-Cookie"] = f"mp_s={SESSION}; HttpOnly; SameSite=Strict; Path=/"
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra)
-        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings2\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat010\.js|goal\.js|home010\.js|worktree\.js)", u.path)
+        m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat\.js|goal\.js|home\.js|worktree\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
             return self._send(200, (HERE / m.group(1)).read_bytes(), ctype)
@@ -817,11 +826,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
         if u.path == "/favicon.svg":
             return self._send(200, (HERE / "favicon.svg").read_bytes(), "image/svg+xml")
-        m = re.fullmatch(r"/brand/((?:fonts/)?[\w.-]+\.(png|woff2))", u.path)
+        m = re.fullmatch(r"/brand/((?:fonts/)?[\w.-]+\.(png|woff2|css))", u.path)
         if m and (HERE / "brand" / m.group(1)).is_file():
-            return self._send(200, (HERE / "brand" / m.group(1)).read_bytes(),
-                              "image/png" if m.group(2) == "png" else "font/woff2",
-                              {"Cache-Control": "max-age=86400"})
+            kind = {"png": "image/png", "woff2": "font/woff2", "css": "text/css; charset=utf-8"}[m.group(2)]
+            return self._send(200, (HERE / "brand" / m.group(1)).read_bytes(), kind,
+                              {"Cache-Control": "no-cache" if m.group(2) == "css" else "max-age=86400"})
         if u.path == "/raw":                          # a project file, for image and PDF previews
             q = parse_qs(u.query)
             if q.get("t", [""])[0] != TOKEN:
@@ -944,6 +953,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/import-status":        # the background read of an export's context: working, done or failed
                 from meshpool_harness import chat_import as CI
                 return self._send(200, CI.context_status())
+            if u.path == "/api/diagnostics":          # Help > Copy diagnostics: made here, shown before copying, never sent
+                from meshpool_harness import diagnostics as DG
+                return self._send(200, {"text": DG.report()})
             if u.path == "/api/about":
                 import meshpool_harness as MH
 
@@ -984,7 +996,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"projects": W.projects(), "default": str(_default_project())})
             if u.path in ("/api/profile", "/api/capabilities", "/api/spend", "/api/data", "/api/browser-use",
                           "/api/computer-status", "/api/spend/today"):
-                from meshpool_harness.ui import settings_v2 as SV
+                from meshpool_harness.ui import account_api as SV
                 if u.path == "/api/spend/today":
                     return self._send(200, SV.today_spend())
                 if u.path == "/api/browser-use":
@@ -1276,8 +1288,8 @@ class Handler(BaseHTTPRequestHandler):
                         UP.discard_stage(stage)
                     try:
                         AU.install_finished(False, msg)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "ui.server.Handler.do_POST")
                     return self._send(200, {"ok": False, "error": msg})
                 finally:
                     if gate_open:
@@ -1480,7 +1492,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/models/default":
                 return self._send(200, W.set_default_model(self._json().get("id", "")))
             if u.path in ("/api/profile", "/api/capabilities", "/api/data", "/api/notify", "/api/browser-use"):
-                from meshpool_harness.ui import settings_v2 as SV
+                from meshpool_harness.ui import account_api as SV
                 b = self._json()
                 if u.path == "/api/browser-use":
                     return self._send(200, SV.set_browser_use(b.get("mode", "meshpool"), b.get("cdp_url"), b.get("app"), b.get("show_window")))
@@ -1788,8 +1800,8 @@ def _busy() -> bool:
         from meshpool_harness import assistant as AS
         if any(t.get("enabled") for t in AS.tasks()):
             return True
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server._busy")
     return _running()
 
 
@@ -1799,8 +1811,8 @@ def _shutdown():
     for fn in list(ON_QUIT):
         try:
             fn()
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "ui.server._shutdown")
 
 
 def _watchdog(idle_s: float):
@@ -1815,12 +1827,12 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     try:                                                       # OSS-36: old per-chat Codex folders
         from meshpool_harness.harnesses import prune_codex_homes
         prune_codex_homes()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     try:                                                       # uploads nothing points at any more
         prune_uploads()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     global DESKTOP
     DESKTOP = desktop
     if not desktop:                                            # the desktop app has its own single-instance check
@@ -1832,14 +1844,14 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "ui.server.serve")
     threading.Thread(target=prewarm, daemon=True, name="meshpool-prewarm").start()   # B12, N9: before the page asks
     try:                                            # folders and chats from before projects: once, read-only
         from meshpool_harness import project_store as PS
         PS.migrate([r.get("workdir") for r in A.listing() if r.get("workdir")])
-    except Exception:  # noqa: BLE001 - a failed migration never keeps the app from opening
-        pass
+    except Exception as _e:  # noqa: BLE001 - a failed migration never keeps the app from opening
+        swallowed(_e, "ui.server.serve")
     httpd = None
     for p in range(port, port + 20):
         try:
@@ -1867,15 +1879,15 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         from meshpool_harness.agent import mcp as _M
         _M.raise_file_limit()                       # 30 chats = hundreds of pipes; macOS allows 256 by default
         _M.start_reaper()                           # helpers of chats reopened after a restart are reaped when idle
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     threading.Thread(target=A.probe_mcp, daemon=True).start()
     office = _start_office()
     ON_QUIT.append(HR.stop_login)                   # an unfinished ChatGPT sign-in does not outlive the app
     try:
         HR.reap_stale_login()                       # nor one a meshpool that was killed left running
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server.serve")
     threading.Thread(target=A.recover_worktrees, daemon=True).start()   # copies a crash or a deleted chat left
     threading.Thread(target=A.resume_goals, daemon=True).start()        # goals that were running resume by themselves
     if desktop:                                     # background update checks and downloads; install on quit
@@ -1883,8 +1895,8 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
             from meshpool_harness import autoupdate as AU
             ON_QUIT.append(AU.on_quit)
             AU.start_background(busy=_running)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.server.serve")
     if on_ready:
         on_ready(port)
     print("")

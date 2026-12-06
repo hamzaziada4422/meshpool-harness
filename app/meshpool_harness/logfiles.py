@@ -12,6 +12,15 @@ import threading
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MAX_BYTES = 5_000_000
 BACKUPS = 3
 
@@ -62,8 +71,8 @@ class RotatingFile:
         with self._lock:
             try:
                 self._h.flush()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "logfiles.RotatingFile.flush")
 
     def tell(self) -> int:
         try:
@@ -79,8 +88,8 @@ class RotatingFile:
         with self._lock:
             try:
                 self._h.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "logfiles.RotatingFile.close")
 
 
 def scrub_lines(path, needle: str = "?k=", backups: int = BACKUPS) -> int:

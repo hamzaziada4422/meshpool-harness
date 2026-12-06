@@ -9,7 +9,7 @@ import pytest
 
 from meshpool_harness.core import errtext as ET
 from meshpool_harness.ui import server as S
-from meshpool_harness.ui import settings_v2 as SV
+from meshpool_harness.ui import account_api as SV
 from tests.test_provider_setup import home  # noqa: F401  (fixture)
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
@@ -159,12 +159,12 @@ def test_key_spend_unknown_when_nothing_answers(home, gw, monkeypatch):
 
 # ---- the page ---------------------------------------------------------------------------------------------------------
 def test_page_code_for_credit_and_starters():
-    s2 = (UI / "settings2.js").read_text()
+    s2 = (UI / "settings.js").read_text()
     assert "Credit left: " in s2 and "meshpool.ai shows your credit" in s2 and "Open my account" in s2
     assert "doesn’t report spending" not in s2
     app = (UI / "app.js").read_text()
     assert 'openSettings(ev.quota ? "billing" : "general")' in app
     assert "Your key works, but your account has no credit left." in app and 'id="oBack"' in app
-    home010 = (UI / "home010.js").read_text()
+    home010 = (UI / "home.js").read_text()
     block = home010[home010.index('b.dataset.fr === "samples"'):home010.index('b.dataset.fr === "more"')]
     assert "sendNow" not in block and "inp.focus()" in block

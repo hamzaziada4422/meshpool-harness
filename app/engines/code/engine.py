@@ -9,6 +9,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
@@ -144,8 +153,8 @@ def solve(task: str, *, workdir: str, task_id: str, max_turns: int = 60, model: 
             tc = discover(workdir, cont, cdir)
             if tc:
                 task += "\n\n<how_to_run_tests>" + tc + "</how_to_run_tests>"
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "engines.code.engine.solve")
     if os.environ.get("MH_MODE") == "terminal":
         task += ("\n\n<terminal_mode>\nThis is a terminal task: changes made with shell commands count as progress. "
                  "Commands may run up to 1800 s (set timeout_s). For anything slower (large builds, training, servers), "
@@ -202,8 +211,8 @@ def solve(task: str, *, workdir: str, task_id: str, max_turns: int = 60, model: 
                               "cargo --version; java -version) 2>&1 | grep -v 'not found' | head -12; echo '---'; "
                               "df -h . 2>/dev/null | tail -1; free -m 2>/dev/null | sed -n 2p", 30, "bash", record=False)
             task += "\n\n<environment_snapshot>\n" + snap[-2500:] + "\n</environment_snapshot>"
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "engines.code.engine.solve")
     if os.environ.get("MH_TEMPERATURE") is not None:          # "" = the model's own default (the default)
         temperature = float(os.environ["MH_TEMPERATURE"]) if os.environ["MH_TEMPERATURE"] else None
     system = SYSTEM

@@ -14,6 +14,14 @@ import urllib.parse
 from pathlib import Path
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 HOME = Path.home()
 
 
@@ -44,8 +52,8 @@ def skill_sources() -> list[tuple[str, Path]]:
             for sub, label in ((".claude/skills", "Project (Claude)"), (".codex/skills", "Project (Codex)"),
                                (".agents/skills", "Project")):
                 rows.append((f"{label}: {p['name']}", Path(p["path"]) / sub))
-    except Exception:  # noqa: BLE001 - projects are optional here
-        pass
+    except Exception as _e:  # noqa: BLE001 - projects are optional here
+        swallowed(_e, "importer.skill_sources")
     return rows
 
 
@@ -262,8 +270,8 @@ def mcp_sources() -> list[tuple[str, dict]]:
             servers = toml_loads(codex.read_text(encoding="utf-8")).get("mcp_servers") or {}
             if servers:
                 found.append(("Codex", servers))
-        except Exception:  # noqa: BLE001 - a broken config file is skipped
-            pass
+        except Exception as _e:  # noqa: BLE001 - a broken config file is skipped
+            swallowed(_e, "importer.mcp_sources")
     return found
 
 

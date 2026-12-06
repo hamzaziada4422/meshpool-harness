@@ -15,6 +15,15 @@ import re
 import threading
 from urllib.parse import urlparse
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 CHARS_PER_TOKEN = 3.5
 DEFAULT_LOCAL = 8192            # an unknown model on this computer or LAN: small until the server says otherwise
 DEFAULT_HOSTED = 200_000        # an unknown hosted model (defaults/model_windows.json: default_hosted)
@@ -123,8 +132,8 @@ def _route_absent(base: str, kind: str) -> bool:
         if _mc()._mem_get(base, "*", kind):
             _NO_SHOW.add((base, kind))
             return True
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.context._route_absent")
     return False
 
 
@@ -132,8 +141,8 @@ def _mark_absent(base: str, kind: str) -> None:
     _NO_SHOW.add((base, kind))
     try:
         _mc()._mem_mark(base, "*", kind)           # remembered on disk: the next run does not ask again
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.context._mark_absent")
 
 
 def _plain_404(e) -> bool:
@@ -225,8 +234,8 @@ def probe(base: str, model: str, key: str = "") -> int | None:
         listed = (_listed(base, key) or {}).get(model) or (_listed(base, key) or {}).get(model.split("/")[-1])
         if isinstance(listed, int) and listed > 0:
             return listed
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.context.probe")
     return None
 
 
@@ -255,8 +264,8 @@ def _note_tools(base: str, it: dict) -> None:
         if mid and isinstance(sp, list) and sp and "tools" not in sp:
             from meshpool_harness.core import modelcaps as MC
             MC.learn(base, mid, no_tools=True)
-    except Exception:  # noqa: BLE001 - metadata only
-        pass
+    except Exception as _e:  # noqa: BLE001 - metadata only
+        swallowed(_e, "core.context._note_tools")
 
 
 def models_known(base: str) -> bool:
@@ -274,8 +283,8 @@ def note_models(base: str, key: str = "") -> None:
     try:
         if base and os.environ.get("MH_PROBE_CONTEXT", "1") != "0":
             _listed(base, key)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.context.note_models")
 
 
 def _listed(base: str, key: str) -> dict:
@@ -359,8 +368,8 @@ def window_info(model: str, base: str | None = None, key: str = "", probe_endpoi
         w = ((for_model(bare).get("limits") or {}).get("context_window"))
         if isinstance(w, int) and w > 0 and any(m in bare for m in for_model(bare).get("match", [])):
             return w, "profile"
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.context.window_info")
     hint = _name_hint(bare)
     if hint:
         return hint, "table"
@@ -584,8 +593,8 @@ def tell_once(model: str, win: int, say, source: str | None = None) -> None:
             say(notice(model, win))
         elif source is not None:
             say(describe(model))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.context.tell_once")
 
 
 # ---------- tool schemas ------------------------------------------------------------------------------------------

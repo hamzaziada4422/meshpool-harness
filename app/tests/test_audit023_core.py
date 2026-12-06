@@ -48,7 +48,7 @@ def test_a_chat_on_meshpool_fast_has_a_cost_in_the_receipt_and_the_day():
     rec = U.record("meshpool-fast", {"prompt_tokens": 3227, "completion_tokens": 25}, base=GW_BASE, source="chat")
     assert rec["cost"] is not None and rec["cost"] > 0
     U.flush()
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     today = SV.today_spend()
     assert today["calls"] == 1 and today["unpriced_calls"] == 0 and today["cost"] > 0, today
 
@@ -168,7 +168,7 @@ def test_an_agent_call_records_the_keys_spend_and_the_day_shows_it(monkeypatch, 
     recs = [r for r in U.read_records() if r.get("source") == "chat"]
     assert len(recs) >= 2 and all(r.get("key_spend") is not None and r.get("key_id") for r in recs), recs
     assert all(r["cost"] is not None for r in recs)                  # priced from the table, not from the header
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     day = SV.usage_by_day(3)[0]
     assert day["key_cost"] == pytest.approx(0.01 * (len(recs) - 1), abs=1e-9), day
     assert day["cost"] > 0 and day["unpriced_calls"] == 0

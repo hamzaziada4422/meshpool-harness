@@ -14,6 +14,15 @@ import time
 from meshpool_harness import config as C
 from meshpool_harness import fsio
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 RETRY_AFTER_S = 6 * 3600
 
 
@@ -37,8 +46,8 @@ def start_failed(hid: str, error: str) -> None:
             cur[hid] = {"error": str(error)[:300], "ts": time.time(), "count": n}
             return cur
         fsio.update_json(_path(), fn, {})
-    except Exception:  # noqa: BLE001 - includes CorruptFile: never fail a turn over bookkeeping
-        pass
+    except Exception as _e:  # noqa: BLE001 - includes CorruptFile: never fail a turn over bookkeeping
+        swallowed(_e, "hrouter.health.start_failed")
 
 
 def start_ok(hid: str) -> None:
@@ -46,8 +55,8 @@ def start_ok(hid: str) -> None:
         if hid not in _load():
             return                                  # the usual case: a healthy start writes nothing
         fsio.update_json(_path(), lambda cur: {k: v for k, v in (cur or {}).items() if k != hid}, {})
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "hrouter.health.start_ok")
 
 
 def broken(now: float | None = None) -> dict:

@@ -16,6 +16,14 @@ from . import stream as ST
 from meshpool_harness.core import http as _mhttp
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 def to_responses(body: dict) -> dict:
     """Chat-completions request -> Responses API request (same content, same order: the prefix stays byte-stable).
     Content parts (text and images) convert as for the ChatGPT sign-in (chatgpt._parts); unlike that endpoint, system
@@ -258,8 +266,6 @@ def log_usage_line(tag: str, model: str, usage: dict) -> None:
                 f"{(usage.get('prompt_tokens_details') or {}).get('cached_tokens', 0)},{usage.get('completion_tokens', 0)}\n")
 
 
-
-
 def _first_then_idle(r, idle):
     """Yield SSE lines; after the first one, cut the socket timeout to the idle cutoff."""
     first = True
@@ -269,8 +275,8 @@ def _first_then_idle(r, idle):
             first = False
             try:
                 r.fp.raw._sock.settimeout(idle)
-            except Exception:                            # noqa: BLE001 - best effort
-                pass
+            except Exception as _e:                            # noqa: BLE001 - best effort
+                swallowed(_e, "core.wire._first_then_idle")
 
 
 def _decode_sse_data(data: str) -> list:

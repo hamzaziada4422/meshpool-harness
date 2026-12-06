@@ -160,7 +160,7 @@ def test_maker_table():
 def test_settings_data_info_and_capability(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_MCP", str(tmp_path / "mcp.json"))
     monkeypatch.delenv("MH_INTERNET", raising=False)
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     rows = SV.capabilities()
     assert rows[0]["id"] == "internet" and rows[0]["on"] is True and not rows[0]["advanced"]
     SV.set_capability("internet", False)

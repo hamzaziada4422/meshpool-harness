@@ -43,6 +43,15 @@ import threading
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MAX_ROUNDS = 2
 FROZE = "could not finish the check: the page froze"
 DESKTOP = (1280, 800)
@@ -206,8 +215,8 @@ def _changed(agent, g: dict) -> list[Path]:
                         continue                          # another chat's work, or a file that is gone
                     q = base / c["path"]
                     seen.setdefault(str(q), q)
-        except Exception:  # noqa: BLE001 - a damaged journal: the file tools' own record still counts
-            pass
+        except Exception as _e:  # noqa: BLE001 - a damaged journal: the file tools' own record still counts
+            swallowed(_e, "agent.look._changed")
     return [q for q in seen.values() if not _skipped(q, root)][:200]
 
 
@@ -640,8 +649,8 @@ class Site:
                 try:
                     self.srv.shutdown()
                     self.srv.server_close()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.look.Site.close.down")
             threading.Thread(target=down, name="meshpool-look-site-close", daemon=True).start()
 
 
@@ -686,8 +695,8 @@ def eval_bounded(page, js: str, arg=None, cap: float | None = None):
     finally:
         try:
             h.dispose()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.look.eval_bounded")
 
 
 def _context(browser, w: int, h: int, phone: bool, allowed: set, blocked: list | None = None):
@@ -739,14 +748,14 @@ def _web_once(browser, url: str, out_dir: Path, tag: str, request: str, allowed:
                 found += [f for f in eval_bounded(page, UA.AUDIT_JS)["findings"] if f["sev"] == "must"]
             except Frozen:
                 raise
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.look._web_once")
             try:
                 found += eval_bounded(page, EXTRA_JS)
             except Frozen:
                 raise
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.look._web_once")
             if view == "desktop":                  # a form that thanks the visitor while it sends nothing
                 try:
                     srcs = eval_bounded(page, FORM_SRC_JS) or ""
@@ -755,8 +764,8 @@ def _web_once(browser, url: str, out_dir: Path, tag: str, request: str, allowed:
                         found.append({"rule": "fake-form", "msg": msg, "sel": "form"})
                 except Frozen:
                     raise
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.look._web_once")
             for p_ in dict.fromkeys(probs):
                 merged.setdefault(("console", "", p_), {"rule": "console", "msg": p_, "sel": "",
                                                         "views": []})["views"].append(view)
@@ -772,8 +781,8 @@ def _web_once(browser, url: str, out_dir: Path, tag: str, request: str, allowed:
                 page.screenshot(path=str(f), full_page=True, type="jpeg", quality=70, timeout=8000,
                                 clip={"x": 0, "y": 0, "width": w, "height": max(h, min(int(full or 0), SHOT_MAX_H))})
                 shots.append((f"{view} {w}x{h}", f))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.look._web_once")
             res["views"].append(view)
         except Frozen:
             frozen = True
@@ -782,8 +791,8 @@ def _web_once(browser, url: str, out_dir: Path, tag: str, request: str, allowed:
             if not frozen:
                 try:
                     ctx.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.look._web_once")
     left = deadline - time.monotonic() - 3
     it = {}
     if left > 5 and not (stop and stop()):
@@ -807,8 +816,8 @@ def _web_once(browser, url: str, out_dir: Path, tag: str, request: str, allowed:
 def _dismiss(d) -> None:
     try:
         d.dismiss()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.look._dismiss")
 
 
 def render_web(url: str, out_dir, tag: str = "r1", request: str = "", launch=None, timeout: float | None = None,
@@ -869,8 +878,8 @@ def render_web(url: str, out_dir, tag: str = "r1", request: str = "", launch=Non
             if not worker.killed:
                 try:
                     browser.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.look.render_web.work")
 
     def end(why: str | None = None) -> None:
         if why:
@@ -1357,8 +1366,8 @@ def gate(agent, g: dict, final: str, **kw) -> tuple[bool, str]:
     goes back to the agent (agent/claims.py)."""
     try:
         _tidy_scratch(agent, final)
-    except Exception:  # noqa: BLE001 - tidying never stops a turn
-        pass
+    except Exception as _e:  # noqa: BLE001 - tidying never stops a turn
+        swallowed(_e, "agent.look.gate")
     again, final = _gate(agent, g, final, **kw)
     if again:
         return again, final
@@ -1429,8 +1438,8 @@ def _tidy_scratch(agent, final: str) -> list[Path]:
     if moved:
         try:
             agent._trace_note("look", "moved check pictures out of the project: " + ", ".join(p.name for p in moved))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.look._tidy_scratch")
     return moved
 
 
@@ -1464,8 +1473,8 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
                                       f"behind \"{x['text']}\" is filled gray (#{x['color']}). The user ruled out "
                                       "gray for this chat: fill it with a tint of the accent colour.", "sel": "",
                                       "views": []})
-            except Exception:  # noqa: BLE001 - a deck the checks cannot read: the render still shows it
-                pass
+            except Exception as _e:  # noqa: BLE001 - a deck the checks cannot read: the render still shows it
+                swallowed(_e, "agent.look._measured_extra")
         elif no_gray and ext in IMG_EXT - {".svg", ".gif"}:
             from meshpool_harness import imgcheck as IC
             for line in IC.gray_text_lines(f):
@@ -1539,8 +1548,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             if not res.get("error"):
                 try:
                     _measured_extra(agent, g, target, res)
-                except Exception:  # noqa: BLE001 - a measurement that cannot run adds nothing
-                    pass
+                except Exception as _e:  # noqa: BLE001 - a measurement that cannot run adds nothing
+                    swallowed(_e, "agent.look._gate")
         agent._check_stop()
         if (st.get("first") or {}).get("error"):          # the first try could not look: this one is the first look
             st.pop("first")
@@ -1549,8 +1558,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         st.setdefault("shots", []).append([str(f) for _, f in res.get("shots") or []])
         try:
             agent._trace_note("look", f"{kind} round {st['rounds'] + 1}: {len(res.get('findings') or [])} findings")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.look._gate")
         if res.get("error") and not st["rounds"]:
             # The look could not be made (LibreOffice did not draw the file, the browser did not start). Once, when
             # the reply does not already say so: the builder is told it was not checked, may fix the cause, and must
@@ -1617,8 +1626,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if hold is not None:                               # Stop, the budget or a failure: the browser goes now
             try:
                 hold.close(wait=1.0)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.look._gate")
 
 
 OUT_EXT = {".pdf"} | IMG_EXT

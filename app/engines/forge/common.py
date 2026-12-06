@@ -540,8 +540,8 @@ def _office_roots() -> list:
         exe = office_runtime.find_soffice()
         if exe:
             roots.append(Path(exe).resolve().parent.parent)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "engines.forge.common._office_roots")
     return roots
 
 

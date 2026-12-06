@@ -24,6 +24,15 @@ import os
 import time
 import traceback
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ENGINES = ("code", "browser", "data", "sheets", "slides", "forge", "agent", "agent-work")
 
 
@@ -92,8 +101,8 @@ def usage_dict(a) -> dict:
                                    "cost_usd": round(b["cost"], 6) if b["calls"] > b["unpriced_calls"] else None,
                                    "unpriced_calls": b["unpriced_calls"]}
                                for m, b in t.totals()["by_model"].items()}
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "api.usage_dict")
     return out
 
 

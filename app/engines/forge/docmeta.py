@@ -16,7 +16,7 @@ LIBS = re.compile(r"(?i)python-docx|python-pptx|openpyxl|xlsxwriter|generated (?
 def author() -> str:
     """The user's name from their profile, or "" (never a library or product name)."""
     try:
-        from meshpool_harness.ui import settings_v2 as SV
+        from meshpool_harness.ui import account_api as SV
         return (SV.profile().get("name") or "").strip()
     except Exception:  # noqa: BLE001 - installed without the app: no profile
         return ""

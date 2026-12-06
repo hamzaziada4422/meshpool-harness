@@ -1,4 +1,4 @@
-"""Front-end fixes (pages.js, settings2.js, app.js, shell.js): checked in a real browser against the real app server."""
+"""Front-end fixes (pages.js, settings.js, app.js, shell.js): checked in a real browser against the real app server."""
 from __future__ import annotations
 
 import os

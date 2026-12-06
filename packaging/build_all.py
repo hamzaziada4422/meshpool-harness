@@ -354,6 +354,7 @@ def app_code(dst: Path):
     for name in ("meshpool_harness", "engines", "profiles", "defaults"):
         shutil.copytree(APP_SRC / name, dst / name, ignore=IGN)
     shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", dst / "THIRD_PARTY_NOTICES.md")
+    shutil.copy2(ROOT / "LICENSE", dst / "LICENSE")              # Apache-2.0 asks for the licence to travel with copies
     # Start-up recovery of an interrupted in-place update (M11-06): beside the code folders, not inside them, so it
     # still works when meshpool_harness/ is missing. sitecustomize.py runs it when the app folder is on PYTHONPATH.
     for name in ("meshpool_recover.py", "sitecustomize.py"):

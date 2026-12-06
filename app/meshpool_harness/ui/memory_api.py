@@ -24,6 +24,14 @@ from meshpool_harness import assistant as AS
 from meshpool_harness import memstore as MS
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 def _chat_title(cid: str) -> str:
     try:
         from meshpool_harness.ui import agent_api as AG
@@ -108,8 +116,8 @@ def view(q: dict) -> dict:
             projects.append({"id": p["id"], "name": p["name"], "instructions": bool(dt["instructions"]),
                              "instructions_text": dt["instructions"][:240],
                              "knowledge": len(dt["knowledge"]), "files": [k["name"] for k in dt["knowledge"]][:8]})
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.memory_api.view")
     by = {f["id"]: f for f in rows}
     conflicts = [dict(c, a_fact=_row(by[c["a"]], used), b_fact=_row(by[c["b"]], used)) for c in MS.conflicts()
                  if c["a"] in by and c["b"] in by]
@@ -134,8 +142,8 @@ def xray(q: dict) -> dict:
     try:
         from meshpool_harness.ui import agent_api as AG
         meta = AG.read_meta(cid) if cid else {}
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.memory_api.xray")
     exclude = meta.get("memory_exclude") or []
     incog = bool(meta.get("incognito")) or g("incognito") == "1"
     started = bool(MS.context_snapshot(cid)) if cid else False

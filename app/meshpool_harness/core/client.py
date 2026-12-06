@@ -9,6 +9,15 @@ from pathlib import Path
 
 from meshpool_harness.core import usage
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -443,8 +452,8 @@ class LiveClient:
             if c.no_tools:
                 ex.pop("tools", None)
                 ex.pop("tool_choice", None)
-        except Exception:  # noqa: BLE001 - what was learned is an optimisation
-            pass
+        except Exception as _e:  # noqa: BLE001 - what was learned is an optimisation
+            swallowed(_e, "core.client.LiveClient._apply_learned")
         return max_tokens, temperature
 
     @staticmethod
@@ -469,8 +478,8 @@ class LiveClient:
         try:
             from meshpool_harness import providers as PV
             MC.learn(PV.key_base(), model, **d["learn"])
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "core.client.LiveClient._adapt_refusal")
         return d
 
     def _check_silent_cut(self, model, sent, tools, resp, win) -> None:
@@ -480,8 +489,8 @@ class LiveClient:
             from meshpool_harness.core import context as CTX
             CTX.observe_silent_cut(model, CTX.estimate(sent) + CTX.estimate(tools or []), (resp or {}).get("usage") or {},
                                    win, getattr(self.ledger, "base_url", None))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "core.client.LiveClient._check_silent_cut")
 
     def spent(self) -> float | None:
         st = getattr(self.ledger, "state", None)          # SimpleLedger (stand-alone install) has no spend state
@@ -514,8 +523,8 @@ def _log_event(task_id: str, role: str, model: str, resp: dict) -> None:
               "in": u.get("prompt_tokens", 0), "cached": cached, "out": u.get("completion_tokens", 0)}
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(ev) + "\n")
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "core.client._log_event")
 
 
 class MockClient:

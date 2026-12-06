@@ -265,11 +265,11 @@ def test_pf07_search_finds_every_word_in_any_order(imported):
 def test_pf08_settings_counts_chats_as_the_sidebar_does(imported):
     from meshpool_harness.ui import agent_api as A
     from meshpool_harness.ui import hub as HUB
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     rows = A.listing()
     sidebar_chats = [r for r in rows if not HUB.is_code_session(r)]
     d = SV.data_info()
     assert len(sidebar_chats) == 1 and d["chats"] == 1          # it said "2 chats" next to a list of one
     assert d["code"] == 1 and d["total"] == 2
-    js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "settings2.js").read_text(encoding="utf-8")
+    js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "settings.js").read_text(encoding="utf-8")
     assert "code session${d.code === 1" in js and "d.total" in js

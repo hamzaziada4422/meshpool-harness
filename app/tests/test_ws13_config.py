@@ -272,14 +272,14 @@ def test_F_02_per_chat_mode_is_not_the_default():
     fn = js[js.index("async function setMode("):]
     fn = fn[:fn.index("\n}\n")]
     assert 'store("mode"' not in fn, "choosing an access level for one chat must not be remembered for later chats"
-    assert 'store("mode"' not in js and 'store("mode"' not in (UI / "settings2.js").read_text(encoding="utf-8")
+    assert 'store("mode"' not in js and 'store("mode"' not in (UI / "settings.js").read_text(encoding="utf-8")
     assert re.search(r'draft: \{[^}]*mode: ""', js)                    # a new draft has no mode of its own
     assert 'S.draft.mode = "";' in js                                 # and a new chat resets it
 
 
 # ---- F-19: one set of names ----------------------------------------------------------------------------------------------
 def test_F_19_one_set_of_permission_names():
-    for f in ("app.js", "composer.js", "settings2.js"):
+    for f in ("app.js", "composer.js", "settings.js"):
         s = (UI / f).read_text(encoding="utf-8")
         for old in ("Supervised", "Auto-accept", '"Manual"'):
             body = re.sub(r"const MODE_ALIAS = .*", "", s)

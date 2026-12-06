@@ -29,6 +29,15 @@ from urllib.parse import parse_qs
 from meshpool_harness import config as C
 from meshpool_harness.ui import workbench as W
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 HIDE_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".pytest_cache", ".ruff_cache",
              ".next", ".nuxt", ".gradle", ".tox", ".cache", "Pods", ".DS_Store", "Thumbs.db", ".hg", ".svn"}
 MAX_LIST = 2000
@@ -500,8 +509,8 @@ def save(body: dict) -> dict:
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(str(root), str(p), "editor")
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "ui.files_api.save")
     st = p.stat()
     return {"ok": True, "path": _rel(root, p), "size": st.st_size, "mtime_ns": st.st_mtime_ns, "sha": _sha(new),
             "backup": Path(backup).name if backup else ""}

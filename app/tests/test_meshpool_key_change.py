@@ -73,7 +73,7 @@ def test_a_wrong_key_is_not_saved(home, gateway, monkeypatch):  # noqa: F811
 
 
 def test_settings_saves_the_meshpool_key_in_one_step():
-    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    js = (UI / "settings.js").read_text(encoding="utf-8")
     page = js[js.index("async function providerPage"):js.index("async function stylesPage")]
     assert 'id="mpSave"' in page and 'post("/api/onboard", {provider: "meshpool", key: k})' in page
     mp = page[page.index('<h4 class="sr-h first">meshpool API key</h4>'):page.index("Use another model service instead")]

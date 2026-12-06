@@ -3,7 +3,9 @@
 const MP = window.MP || {token: "", desktop: false};
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// The one escaping helper for text put into HTML: every page and module uses it (window.meshEsc for the modules).
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+window.meshEsc = esc;
 const fmt = n => Number(n || 0).toLocaleString("en-US");
 const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
 const MOD = isMac ? "⌘" : "Ctrl+";
@@ -231,6 +233,17 @@ async function api(path, opts = {}) {
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body || {})});
 // An error for the page: its plain words, and the technical text (exception, file, module) folded under "Details"
 // when the server sent one (errors.friendly_error). Python's own words are never the sentence a person reads.
+/* An error line is one sentence and what to do. The server's text also carries where it happened and the service's
+   own words, "(HTTP 502 bad gateway from host, model m; the service said: ...)", and a request id, for the terminal
+   and for support: in the app those go under Details (polish brief, Phase 4: F10). */
+function splitErrText(t) {
+  let s = String(t || ""), more = [];
+  const rid = /\s*Request id: ([^\s]+?)\.?\s*$/.exec(s);
+  if (rid) { more.push("Request id: " + rid[1]); s = s.slice(0, rid.index); }
+  const m = /\s\(((?:HTTP \d{3}|an error event in the reply|[^()]*\banswered without a model reply|[^()]*, model [^()]*:)[^]*)\)\s*$/.exec(s);
+  if (m && m.index > 20) { more.unshift(m[1]); s = s.slice(0, m.index); }
+  return [s.trim(), more.join("\n")];
+}
 function errHtml(e, detail) {
   const msg = typeof e === "string" ? e : (e && e.message) || "";
   const more = detail !== undefined ? detail : (e && e.detail) || "";
@@ -335,6 +348,27 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
 }
 /* Beta: anything that breaks can be reported in one click, with what a fix needs and nothing from the chat itself. */
 const ISSUES = "https://github.com/hamzaziada4422/meshpool-harness/issues/new";
+/* The diagnostics report (diagnostics.py): made on this computer, shown in full, copied only when the person asks.
+   Nothing is sent anywhere. */
+async function showDiagnostics() {
+  let text;
+  try { text = (await api("/api/diagnostics")).text; } catch (e) { toast("Could not make the report. " + e.message); return; }
+  $("#diagDlg")?.remove();
+  const sc = document.createElement("div"); sc.className = "scrim dlg-scrim"; sc.id = "diagDlg";
+  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="diagH"><h3 id="diagH">Diagnostics</h3>
+    <p class="lead">Made on this computer, with keys and your home folder hidden. No chat content. Nothing is sent: paste it where you choose.</p>
+    <pre class="lic" tabindex="0" style="max-height:44vh">${esc(text)}</pre>
+    <div class="row"><button class="btn" id="diagClose">Close</button><button class="btn primary" id="diagCopy">Copy</button></div></div>`;
+  document.body.appendChild(sc);
+  const close = () => sc.remove();
+  sc.addEventListener("click", e => { if (e.target === sc) close(); });
+  sc.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  $("#diagClose", sc).onclick = close;
+  $("#diagCopy", sc).onclick = async () => {
+    try { await navigator.clipboard.writeText(text); $("#diagCopy", sc).textContent = "Copied"; } catch (e) { toast("Could not copy. Select the text and copy it instead."); }
+  };
+  $("#diagCopy", sc).focus();
+}
 async function reportProblem(what = "") {
   if (!S.version) { try { S.version = (await api("/api/about")).version; } catch (e) { S.version = "unknown"; } }
   const v = S.cur?.view || {};
@@ -792,7 +826,6 @@ async function sendNow(interrupt) {
     return;
   }
   if (!S.settings?.ready) { S.pendingGoal = null; showOnboarding(); return; }
-  if (!S.cur && S.mode === "code" && !S.draft.project) { toast("Choose a folder or a repository first."); $("#envSel")?.click(); return; }
   const atts = S.attachments; S.attachments = []; renderAttach();
   clearTimeout(S.suggT); if ($("#sugg")) $("#sugg").hidden = true;
   // A long message leaves the box as tall as it was until the next key: the box shrinking by 27 px at the press of Send
@@ -803,10 +836,13 @@ async function sendNow(interrupt) {
   let created = null; const draft0 = {project: S.draft.project, pid: S.draft.pid, incognito: !!S.draft.incognito};
   try {
     if (!S.cur) {
-      const v = created = await post("/api/agent", {workdir: S.draft.project || "", project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, no_internet: !!S.draft.noNet, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
+      const v = created = await post("/api/agent", {workdir: S.draft.project || (S.mode === "code" ? S.settings.default_project || "" : ""), project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, no_internet: !!S.draft.noNet, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
       S.draft.style = ""; S.draft.incognito = false; S.draft.noNet = false; S.draft.worktree = false; S.draft.exclude = []; S.draft.plan = !!capOn("plan_first"); S.draft.pid = "";
       if (!draft0.incognito) rememberWhere(draft0);      // the next new chat starts where this one did
       openThread(v.id, true);
+      // the message shows at once where it will stay: the new chat was blank for about 0.4 s until the first poll
+      // brought it back (motion audit, 6 Dec 2026). The first poll's list replaces this one in place.
+      { const col = $("#col"); if (col && S.cur?.id === v.id && S.cur.stage) { const n = document.createElement("div"); n.className = "msg-user"; n.innerHTML = `<div class="b">${userBody(text)}</div>`; col.replaceChildren(n); col.classList.remove("loading"); } }
     }
     const cur = S.cur;                              // before any wait: the user may open another chat meanwhile
     for (const a of atts.filter(a => a.pasted)) text += `\n\n[${a.name}]\n\`\`\`\n${a.text}\n\`\`\``;   // a long paste
@@ -1122,6 +1158,12 @@ async function pickModel(id) {
   }
   setModel(id);
 }
+/* "$0.27 in, $1.08 out per 1M tokens": the price models() found for the model on this endpoint, or "" when unknown. */
+function priceLine(p) {
+  if (!p || p.in == null || p.out == null) return "";
+  const f = v => "$" + (v < 0.1 ? Number(v).toFixed(3) : Number(v).toFixed(2)).replace(/(\.\d\d)0$/, "$1");
+  return `${f(p.in)} in, ${f(p.out)} out per 1M tokens`;
+}
 function modelPop(anchor) {
   const c = cfg(); const h = harness(c.harness);
   const M = S.models || {models: [], favorites: [], groups: []};
@@ -1139,7 +1181,8 @@ function modelPop(anchor) {
     const shown = (TABS.find(t => t[0] === tab) || TABS[0])[2];
     const q = $("#mq").value.trim().toLowerCase();
     const hit = m => !q || m.id.toLowerCase().includes(q) || modelName(m.id).toLowerCase().includes(q) || (m.provider || "").toLowerCase().includes(q);
-    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">default</span>` : ""}${(m.caps || []).map(x => ` <span class="cap">${esc(x)}</span>`).join("")}${note ? `<span class="od">${esc(note)}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
+    const sub = (m, note) => note || [m.good_for, priceLine(m.price)].filter(Boolean).join(" · ");
+    const row = (m, note) => `<button class="opt" data-id="${esc(m.id)}" ${note ? "style='opacity:.7'" : ""}><span class="ol">${esc(modelLabel(m.id, M.models))}${m.id === M.default ? ` <span class="cap">recommended</span>` : ""}${sub(m, note) ? `<span class="od">${esc(sub(m, note))}</span>` : ""}</span>${m.id === c.model ? `<span class="on">${ICON.check}</span>` : ""}${provOf(m.id) === "key" ? `<span class="star ${M.favorites.includes(m.id) ? "f" : ""}" data-star="${esc(m.id)}" title="Favorite">${ICON.star}</span>` : ""}</button>`;
     let html = "";
     if (own.length) html += `<div class="grp">${esc(h.name)} on ${esc(h.runs_on || "its account")}</div>` + own.filter(m => !q || (m.name || m.id).toLowerCase().includes(q)).map(m => `<button class="opt" data-own="${esc(m.id)}"><span class="ol">${esc(m.name)}</span>${m.id === c.model || bareModel(c.model) === m.id ? `<span class="on">${ICON.check}</span>` : ""}</button>`).join("");
     const favs = M.models.filter(m => M.favorites.includes(m.id) && hit(m) && shown.includes(provOf(m.id)));
@@ -1151,7 +1194,10 @@ function modelPop(anchor) {
       if (!g.ready) { if (g.id === "chatgpt" && chatgptSignInGone()) continue; if (!q) html += `<button class="opt" data-connect="${esc(g.id)}"><span class="ol">${g.id === "chatgpt" ? "Sign in with ChatGPT" : "Add a key"}<span class="od">${esc(g.id === "chatgpt" ? "Opens the official sign-in. If you already use Codex on this computer, it is picked up by itself." : g.setup)}</span></span></button>`; continue; }
       const rows = g.models.filter(hit);
       if (g.error && !q) html += `<div class="pe">${esc(g.error)}</div>`;
-      html += rows.map(m => row(m, note)).join("");
+      // one heading per maker when the list has more than one (meshpool, DeepSeek, OpenAI...)
+      const makers = new Set(rows.map(m => m.provider || ""));
+      let last = null;
+      html += rows.map(m => { const head = makers.size > 1 && m.provider !== last ? `<div class="grp sub">${esc(m.provider || "Other")}</div>` : ""; last = m.provider; return head + row(m, note); }).join("");
     }
     if (!html) html = `<div class="pe">No models match.</div>`;
     $("#ml").innerHTML = html; p._place();
@@ -1221,7 +1267,7 @@ function leaveChat(cur) {
   stashChat(cur); EASE.clear(); if (typeof closePreview === "function") closePreview(true);
 }
 function beginStage(cur) {                       // the next events build a detached list; commitStage swaps it in
-  cur.stage = document.createElement("div"); cur.group = null; cur.live = null; cur.liveText = ""; cur.thought = null; cur.plan = null; cur.planEv = null; cur.mcpNote = null; cur.route = null; cur.subs = null; cur.tools = {}; cur.q = []; cur.ready = false;
+  cur.stage = document.createElement("div"); cur.group = null; cur.live = null; cur.liveText = ""; cur.held = null; cur.thought = null; cur.plan = null; cur.planEv = null; cur.mcpNote = null; cur.route = null; cur.subs = null; cur.tools = {}; cur.q = []; cur.ready = false;
   $("#col")?.classList.add("loading");
 }
 function commitStage(cur) {
@@ -1344,7 +1390,8 @@ async function poll() {
     if (/not found/i.test(e.message)) { colEl().insertAdjacentHTML("beforeend", `<div class="note bad">This chat is gone.</div>`); commitStage(cur); return; }
     cur.fails = (cur.fails || 0) + 1;            // keep trying: one dropped request must not freeze a running chat
     let n = $("#pollErr"); if (!n && cur.fails > 1) { ($("#col") || colEl()).insertAdjacentHTML("beforeend", `<div class="note bad" id="pollErr"></div>`); n = $("#pollErr"); }
-    if (n) { n.textContent = `${e.message} Retrying… `; if (!$("button", n)) { const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Reload"; b.onclick = () => location.reload(); n.appendChild(b); } }
+    // One state, said once (F13): the line says it is reconnecting and the footer says the same, not "Writing".
+    if (n) { n.textContent = "meshpool lost touch with this chat. Reconnecting. If it does not come back, reload the window. "; if (!$("button", n)) { const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Reload"; b.onclick = () => location.reload(); n.appendChild(b); } }
     if (cur.fails > 1 && S.stopping) { S.stopping = false; renderBar(); }
     cur.pollT = setTimeout(poll, Math.min(15000, 500 * 2 ** cur.fails));
     return;
@@ -1507,10 +1554,37 @@ function logEv(cur, ev) {
   }
   if (!ev.merged) cur.log.push(ev);
 }
+// The live reply's last line while it is still arriving: syntax that has only half arrived (a table row without its
+// closing pipe, a "**" or "*" whose partner has not come yet, a heading mark with no words) showed as raw symbols for a
+// moment and then jumped into place. Half a row waits for its end; an open bold, italic or code span is closed for now,
+// so the words show styled as they arrive. Only the text on screen changes; the reply itself is untouched.
+function mdLive(text) {
+  const s = String(text || "");
+  if ((s.split("```").length - 1) % 2) return s;              // inside a code fence: the code block draws it as it comes
+  const lines = s.split("\n");
+  let last = lines[lines.length - 1];
+  if (/^\s*\|/.test(last) && !/\|\s*$/.test(last) || /^\s*\|?\s*:?-[-:|\s]*$/.test(last) && last.includes("-") && !/\|\s*$/.test(last)
+      || /^\s*#{1,6}\s*$/.test(last) || /^\s*([-*+]|\d+[.)])\s*$/.test(last) || /^\s*>\s*$/.test(last) || /^\s*`{1,2}$/.test(last)) {
+    lines.pop();
+    return lines.join("\n");
+  }
+  last = last.replace(/(^|\s)(\*\*|\*|`)$/, "$1");            // an opener with nothing after it yet
+  const code = (last.match(/`/g) || []).length % 2;
+  if (code) last += "`";
+  const plain = last.replace(/`[^`]*`/g, "");
+  if ((plain.match(/\*\*/g) || []).length % 2) last += "**";
+  const single = plain.replace(/\*\*/g, "").replace(/^\s*\*\s/, "");
+  if (/(^|[\s(])\*(?=[^\s*])/.test(single) && (single.match(/\*/g) || []).length % 2) last += "*";
+  lines[lines.length - 1] = last;
+  return lines.join("\n");
+}
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
-  try { mdRender(cur.live, hideCtx(cur.liveText)); }
+  // After a failed call the next attempt writes from the start: what was already shown stays until the new text is as
+  // long, so a retry never erases a reply and types it again (motion audit, 6 Dec 2026)
+  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); }
+  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
 function flushThought(cur) { const td = cur.thoughtScroll; if (td) { cur.thoughtScroll = null; if (td.isConnected) td.scrollTop = td.scrollHeight; } }
@@ -1560,7 +1634,7 @@ function workTick(cur) {
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(null);   // a deck build has its own progress card with its own time
-  else if (cur.working && !waiting) setWorking(cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : String(cur.activity || "Working").split(" ").slice(0, 3).join(" ").replace(/[:,]$/, ""), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : String(cur.activity || "Working").split(" ").slice(0, 3).join(" ").replace(/[:,]$/, ""), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
@@ -1575,12 +1649,12 @@ function workTick(cur) {
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
 function downWords(ev) {
   const t = String(ev.text || ""), h = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^localhost\b|^\[|:\d+$/i.test(String(ev.host || "").trim()) ? "" : String(ev.host || "").trim();   // an address and port mean nothing to the reader (qa1-013)
-  if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
-  const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
+  if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The model service");
+  const lead = h ? `Can't reach ${h}.` : "The model service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);
-  if (m) return `${lead} Trying again in ${m[1]} s.`;
+  if (m) return `${lead} Check your internet connection. Trying again in ${m[1]} s.`;   // whose fault it is (F11)
   if (/Another chat/.test(t)) return `${lead} Another chat is already checking it; this one carries on when it is back.`;
-  return t.replace(/The model endpoint isn't answering[^.]*\./, lead).replace(/\bmodel endpoint\b/g, "AI service");
+  return t.replace(/The model endpoint isn't answering[^.]*\./, lead).replace(/\bmodel endpoint\b/g, "model service");
 }
 // The outage line's actions: Retry now (check the service at once, not after the wait), Stop, and Open Settings to
 // switch to another provider.
@@ -1669,7 +1743,20 @@ function setupScroll() {
     jd.hidden = g < 160 || S.view !== "chat" || !S.cur; }, {passive: true});
   // The column growing, and the pane shrinking (a card or chips taking room above the composer), both keep a pinned
   // reader at the end.
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
+  // While a turn runs, the column never gets shorter under a reader at the end: an approval card closing and the
+  // working line giving way to the reply took up to 200 px for a moment, and the page jumped up and back (polish F19).
+  // The old height is held as blank room below the last line until the new content fills it, or 2 s at most.
+  const hold = {h: 0, cur: null, t: 0};
+  const natural = () => { const last = col.lastElementChild; return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top : 0; };
+  const release = () => { clearTimeout(hold.t); hold.t = 0; col.style.minHeight = ""; hold.h = col.offsetHeight; };
+  const recheck = (n = 0) => { hold.t = setTimeout(() => { if (natural() >= hold.h - 1 || n >= 6 || hold.cur !== S.cur) release(); else recheck(n + 1); }, 300); };
+  const keep = () => {
+    const h = col.offsetHeight;
+    if (hold.cur !== S.cur) { release(); hold.cur = S.cur; hold.h = h; return; }
+    if (!col.style.minHeight && h < hold.h - 1 && S.pinned && S.cur?.busy && !S.settling) { col.style.minHeight = hold.h + "px"; recheck(); return; }
+    if (!col.style.minHeight) hold.h = h;
+  };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (S.view !== "chat" || !S.cur) { jd.hidden = true; return; } keep(); if (S.pinned) { conv.scrollTop = conv.scrollHeight; S.convTop = conv.scrollTop; } else { const gap = conv.scrollHeight - conv.scrollTop - conv.clientHeight; jd.hidden = gap < 160; } }); ro.observe(col); ro.observe(conv); }
   wakeFrame();
 }
 
@@ -1747,7 +1834,7 @@ function linkBare(html) {
     return `<a href="${url}" target="_blank" rel="noopener">${url}</a>${m[2]}`;
   })).join("");
 }
-// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat010.js). A lone surrogate (half of an emoji cut by the model,
+// Base64 of a string's UTF-8 bytes (decoded by unb64 in chat.js). A lone surrogate (half of an emoji cut by the model,
 // or typed in maths) is not valid UTF-16: encodeURIComponent threw URIError on it and the live reply stopped drawing.
 // It becomes U+FFFD instead.
 function b64utf8(t) {
@@ -1991,8 +2078,9 @@ function applyEvRaw(ev) {
     case "text_delta":
       if (!cur.live) { closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
       cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; break;
-    case "stream_reset": if (cur.live) { cur.live.remove(); cur.live = null; cur.liveDirty = false; } break;
-    case "retry_ok": clearRetry(); break;
+    // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
+    case "stream_reset": if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } break;
+    case "retry_ok": if (cur.held == null) clearRetry(); break;   // a held reply keeps the line until the new attempt catches up: no jump between attempts
     case "offer": {                                   // a reply that offers a folder: the action is under it
       closeGroup();
       const n = add(`<button class="btn" data-addfolder="1">${esc(ev.label || "Add a folder")}</button>`, "note");
@@ -2005,7 +2093,8 @@ function applyEvRaw(ev) {
         cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
         break; }
       { const txt = stripGoal(ev.text); if (txt) clearRetry();
-      if (cur.live) { if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; }
+      S.sendHold = 0;
+      if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
       else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
       cur.lastText = stripGoal(ev.text || "") || cur.lastText;
       if (cur.foldEl && !ev.append && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
@@ -2072,16 +2161,19 @@ function applyEvRaw(ev) {
       const fname = ev.folder === false || cur.view?.scratch ? "this chat's folder"       // a no-folder chat: never its scratch id
         : ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "this folder";
       const opts = ev.options && ev.options.length ? ev.options.map(o => `<button class="btn ${o.kind === "allow_once" ? "primary" : String(o.kind).startsWith("reject") ? "danger" : ""}" data-d="${esc(o.id)}">${esc(OPT[o.kind] || o.label)}</button>`).join("")
-        : `<button class="btn primary" data-d="yes">Allow just this</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="For the rest of this chat: ${esc(ev.scope || (ev.kind === "edit" ? "all edits" : ev.kind === "bash" ? "all commands" : "this tool"))}">Allow for this whole chat</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="Saves a rule for this folder in your own settings: this command and its subcommand with any arguments, file edits, or this tool. A test or build command that runs project code then runs whatever that code holds.">Always allow in ${esc(fname)}</button>` : ""}<button class="btn danger" data-d="no">Deny</button><input placeholder="Note for the agent (optional)" aria-label="Note for the agent">`;
+        : `<button class="btn primary" data-d="yes">Allow just this</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="For the rest of this chat: ${esc(ev.scope || (ev.kind === "edit" ? "all edits" : ev.kind === "bash" ? "all commands" : "this tool"))}">Allow for this whole chat</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="Saves a rule for this folder in your own settings: this command and its subcommand with any arguments, file edits, or this tool. A test or build command that runs project code then runs whatever that code holds.">Always allow in ${esc(fname)}</button>` : ""}<button class="btn danger" data-d="no">Deny</button><input placeholder="Add a note (optional)" aria-label="Note for the agent (optional)" title="Note for the agent (optional)">`;
       const title = String(ev.title || "").replace(/^(run a command|execute terminal|terminal)\s*:.*$/is, "Run this command?").replace(/^Approve edit:\s*(.+)$/i, "Change $1?");
       const g0 = gKeep;
+      // Work: the plain line is the question ("Read a.csv and calculate the margins?"), not the program's name and its
+      // step count ("Run a Python step on a.csv (2 steps: python3, python)?"): F2. The command stays under Details.
+      const plainHead = chatMode() && ev.kind === "bash" && ev.sum && !ev.file && ev.detail ? String(ev.sum).replace(/[.?]\s*$/, "") + "?" : "";
       // An office card: plain lines of what will change, and the exact call folded under "Details" (0.0.19: the cards
       // showed edit_office_file's raw JSON and the model's own brief).
       const [plain, more] = String(ev.detail || "").split("\n\nDetails:\n");
       const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>Details</summary><pre>${esc(more)}</pre></details>`
-        : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(ev, fname)
+        : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(plainHead ? {...ev, title: plainHead} : ev, fname)
         : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.detail)}</pre>`) : "";
-      const d = add(`<b>${esc(title)}</b>${body}<div class="acts">${opts}</div>`, "appr");
+      const d = add(`<b>${esc(plainHead || title)}</b>${body}<div class="acts">${opts}</div>`, "appr");
       if (g0) { $(".rows", g0).appendChild(d); cur.group = g0; bumpGroup(g0); g0.open = true; }   // the Allow buttons must stay visible
       d.id = "appr-" + ev.id; if (typeof ev.i === "number") d.dataset.i = ev.i;
       $$("button", d).forEach(b => b.onclick = async () => {
@@ -2123,7 +2215,7 @@ function applyEvRaw(ev) {
       break; }
     case "context": if (cur.view) cur.view.context = {used: ev.used, size: ev.size}; break;
     case "job_stage": cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
-    case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat010.js)
+    case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat.js)
     case "goal": { if (cur.view && !cur.stage) { cur.view.goal_state = ev.state; window.renderGoal010?.(cur); } break; }   // live: the goal card (goal.js)
     case "goal_check": { closeGroup(); window.goalCheckLine010?.(ev, add); break; }   // one line per goal check; the card has the detail
     case "goal_rubric": break;                           // the card shows the rubric for edits
@@ -2167,7 +2259,15 @@ function applyEvRaw(ev) {
         break; }
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
       if (ev.look && ev.persona && cur.lookEl && cur.lookEl.isConnected) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
-      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note"); if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
+      // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
+      // attempt, five deep, while the footer still said "Writing"). The line goes once the call goes through.
+      if (ev.retry || RETRY_RX.test(ev.text || "")) {
+        cur.activity = "Reconnecting";
+        const rl = cur.retryEl && cur.retryEl.isConnected ? cur.retryEl : null;
+        if (rl) { rl.textContent = plainStatus(ev.text); colEl().appendChild(rl); break; }
+      }
+      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
+        if (ev.retry || RETRY_RX.test(ev.text || "")) cur.retryEl = nn; if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !cur.gateEl.isConnected) cur.gateEl = null;
       if (ev.state === "waiting") {
@@ -2179,7 +2279,8 @@ function applyEvRaw(ev) {
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
-      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", plainDetail(ev.detail)), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
+      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -2206,6 +2307,7 @@ function applyEvRaw(ev) {
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": {
+      S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
       endLook(cur, "");
       if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = "";      // the check is over: the status line does not keep its words
       cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.down = false; cur.downEl = null;
@@ -3411,7 +3513,7 @@ function openGithubPicker(opts = {}) {
 }
 
 /* ================================== settings ================================== */
-/* The settings window (openSettings, the seven pages and their tabs) is in settings2.js. */
+/* The settings window (openSettings, the seven pages and their tabs) is in settings.js. */
 // Developer details (qa1-009, -010): engineering wording and set-up (agent engines, model addresses, tool commands) stay
 // behind one switch that is off for everyone until they turn it on.
 const devOn = () => { try { return localStorage.getItem("mp_dev") === "1"; } catch (e) { return false; } };
@@ -3491,10 +3593,11 @@ async function renderSection(sec) {
   } else if (sec === "about") {
     const a = await api("/api/about");
     b.innerHTML = `${close}<img class="logo" src="${logoSrc()}" alt="meshpool" style="height:30px;margin-bottom:12px"><h3>meshpool ${esc(a.version)}${/^0\./.test(a.version) ? " beta" : ""}</h3>
-      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutReport">Report a problem</button></p>
+      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutReport">Report a problem</button> · <button class="linkbtn" id="aboutDiag">Copy diagnostics</button></p>
       <div class="updbox" id="updBox"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="updCheck">Check for updates</button><span class="res" id="updRes" style="margin:0"></span></div><div id="updMore"></div></div>
       <details style="margin-top:16px"><summary class="linkbtn" style="display:inline">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
     $("#aboutReport").onclick = () => reportProblem();
+    $("#aboutDiag").onclick = () => showDiagnostics();
     updatePanel(S.upd);
     $("#updCheck").onclick = async () => { RES("updRes").className = "res"; RES("updRes").textContent = "Checking..."; updatePanel(await checkUpdate(true)); };
   } else if (sec === "web") {
@@ -3815,13 +3918,13 @@ async function renderSection(sec) {
 // apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
-const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
-  ["custom", "Another API key", "A key from OpenAI or another model service."],
+const PROVIDERS = [["meshpool", "meshpool key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
+  ["custom", "Your own API key", "Any OpenAI-compatible service, such as OpenAI, OpenRouter or a model on your computer."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
 // Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
 // sign-ins are switched on (MESHPOOL_SIGNINS=1) or this setup already uses them (providers.signins_on).
-const onbProviders = () => PROVIDERS.filter(([id]) => id === "meshpool" || id === S.settings?.provider
+const onbProviders = () => PROVIDERS.filter(([id]) => id === "meshpool" || id === "custom" || id === S.settings?.provider
   || (S.settings?.signins && (id !== "chatgpt" || !chatgptSignInGone())));
 // meshpool's own pages: a new user signs up for a key, an accepted key is topped up after signing in, and the prices.
 const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";
@@ -3831,10 +3934,10 @@ function showOnboarding() {
   const o = document.createElement("div"); o.className = "onb"; o.id = "onb";
   o.innerHTML = `<div class="onb-card" id="onbKey"><div class="onb-body">
     <img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(1)}<h1>${onbProviders().length > 1 ? "Choose what meshpool runs on" : "Connect your meshpool account"}</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
+    <h1>${onbProviders().length > 1 ? "Choose what meshpool runs on" : "Connect your meshpool account"}</h1><p>It stays on this computer, and you can change it any time in Settings.</p>
     <div class="scope prov" role="radiogroup" aria-label="What meshpool runs on"${onbProviders().length > 1 ? "" : " hidden"}>${onbProviders().map(([id, name, desc], i) => `<button class="scopeopt" data-prov="${id}" role="radio" aria-checked="${i === 0}"><b>${name}</b><small>${desc}</small></button>`).join("")}</div>
     <div id="oKeyBox">
-      <p class="credit" id="oCredit">No key yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">Sign up at meshpool.ai</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
+      <p class="credit" id="oCredit">No key yet? <a href="${MP_SIGNUP}" target="_blank" rel="noopener">Get a key at meshpool.ai</a> · <a href="${MP_PRICING}" target="_blank" rel="noopener">Pricing</a></p>
       <label class="field" id="oBaseF" style="max-width:none" hidden><span>Provider address (base URL)</span><input id="oBase" spellcheck="false" placeholder="https://api.openai.com/v1"></label>
       <label class="field" id="oModelF" style="max-width:none" hidden><span>Model</span><input id="oModel" spellcheck="false" placeholder="gpt-4.1-mini"></label>
       <label class="field" style="max-width:none"><span>API key</span><span class="keyrow"><input id="oKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"><button class="btn" id="oShow" type="button">Show</button></span></label>
@@ -3882,7 +3985,7 @@ function showOnboarding() {
     setTimeout(tick, 3000);
   };
   let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); $("#onbKey").hidden = true; permStep(o, {keyOk: prov === "meshpool", spend, noCredit}); };
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o); keyNote(prov === "meshpool", spend, noCredit); };
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = "Sign in first."; return; }
@@ -4167,6 +4270,13 @@ function permStep(host, opts = {}) {
   draw();
 }
 
+/* After the key step: what the key check said, once, as a toast with the way to add credit. */
+function keyNote(mine, spend, noCredit) {
+  if (!mine) return toast("Connected. Ask for anything below.", 3500);
+  if (noCredit || keyEmpty(spend)) return toast("Your key works, but your account has no credit left.", 8000, {label: "Add credit", fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
+  toast(keySpendLine(spend) + " Ask for anything below.", 4500);
+}
+
 /* The end of onboarding, from the last step or from the import page. */
 function endOnboarding(o) {
   store("onbDone", 1); store("onbFull", 0); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});
@@ -4360,7 +4470,7 @@ async function restartApp(bootBefore) {
     loadModels().then(renderBar);
     if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
-    if (!store("onbDone") && get0("MH_ONBOARDED") !== "1" && !S.threads.some(t => !t.terminal)) { if (store("onbStep") === 3 || store("onbStep") === 2) { if (store("onbStep") === 2) { permStep(); } else { const o = Object.assign(document.createElement("div"), {className: "onb", id: "onb"}); document.body.appendChild(o); setupStep(o); } } else if (!store("permsAsked")) permStep(); }
+    if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
     // 21. a thread waiting for the user's OK opens straight away after a restart
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const last = store("last_chat");

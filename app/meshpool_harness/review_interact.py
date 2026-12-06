@@ -20,6 +20,15 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 MAX_SHOTS = 6
 TAB_STOPS = 15
@@ -535,8 +544,8 @@ def guard(ctx, allowed, root: str | None = None, blocked: list | None = None) ->
                     if host not in blocked:
                         blocked.append(host)
                 r.abort("blockedbyclient")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact.guard.route")
     ctx.route("**/*", route)
     if hasattr(ctx, "route_web_socket"):
         def ws_route(ws):
@@ -545,16 +554,16 @@ def guard(ctx, allowed, root: str | None = None, blocked: list | None = None) ->
                     ws.connect_to_server()
                 else:
                     ws.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "review_interact.guard.ws_route")
         try:
             ctx.route_web_socket(re.compile(".*"), ws_route)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact.guard")
     try:
         ctx.add_init_script(NO_RTC_JS)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "review_interact.guard")
 
 
 # Chromium resolves no host name or address but this computer's own: a <link rel=dns-prefetch> or preconnect, which
@@ -590,12 +599,12 @@ def _kill(procs, wait: float = 3.0) -> None:
     for p in procs:
         try:
             p.kill()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._kill")
     try:
         psutil.wait_procs(procs, timeout=wait)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "review_interact._kill")
 
 
 def _exact_driver_pid(manager, sp) -> int:
@@ -624,8 +633,8 @@ def _driver_pids(before: set) -> list:
                 cmd = ""
             if "run-driver" in cmd or "playwright" in cmd.lower():
                 out.append(c.pid)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "review_interact._driver_pids")
     return out
 
 
@@ -725,8 +734,8 @@ class _Run:
             self.events += 1
             try:
                 p.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "review_interact._Run.new_page.on_page")
         page = ctx.new_page()
         ctx.on("page", on_page)
         page.on("console", self._on_console)
@@ -744,8 +753,8 @@ class _Run:
         self.events += 1
         try:
             d.accept()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._Run._on_dialog")
 
     def _err(self, kind: str, text: str):
         text = re.sub(r"\s+", " ", str(text)).strip()[:300]
@@ -761,8 +770,8 @@ class _Run:
             if "ERR_BLOCKED_BY_CLIENT" in t or "favicon.ico" in t or t.startswith("Failed to load resource"):
                 return              # blocked on purpose, or already reported as a failed file
             self._err("console", t)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._Run._on_console")
 
     def _ours(self, r) -> bool:
         """True for a request made by the page under review (not by a page a link led to)."""
@@ -782,8 +791,8 @@ class _Run:
                 return
             if self._ours(r):
                 self.failed.setdefault(r.url, why.replace("net::", "") or "failed")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._Run._on_failed")
 
     def _on_response(self, r):
         try:
@@ -792,8 +801,8 @@ class _Run:
                 self.nav_resp.append((r.url, r.status))
             elif r.status >= 400 and not r.url.endswith("favicon.ico") and self._ours(req):
                 self.failed.setdefault(r.url, f"HTTP {r.status}")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._Run._on_response")
 
     def settle_cap(self, first: bool) -> float:
         return max(1.0, min(8.0, self.total * 0.2)) if first else max(1.0, min(2.5, self.total * 0.08))
@@ -886,15 +895,15 @@ class _Run:
         try:
             page.wait_for_function("() => window.__uxr && window.__uxr.changed()", timeout=self.ms(wait_ms / 1000), polling=50)
             page.wait_for_timeout(extra_ms)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._Run.watch")
         rep = None
         navigated = len(self.nav_resp) > resp0 or len(self.nav_fail) > fail0
         if navigated:
             try:
                 page.wait_for_load_state("load", timeout=self.ms(3))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "review_interact._Run.watch")
         if self.alive(page, 1.5):
             try:
                 rep = self.js(page, "window.__uxr.report()")
@@ -987,8 +996,8 @@ class _Run:
         try:
             page.mouse.move(0, 0)
             self.js(page, "window.__uxr.calm(false)")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._Run.do_hover")
         for lab in flat:
             self.find(f"The {_q(lab)} button does not change when the mouse is over it (add a hover style)")
         names = ", ".join(_q(it["label"]) for it in prim)
@@ -1009,8 +1018,8 @@ class _Run:
             try:
                 self.js(page, "window.__uxr.calm(false)")
                 page.evaluate("() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); scrollTo(0, 0); }")
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "review_interact._Run.do_tab")
         if not seen:
             if (inv.get("focusables") or 0) >= 2:
                 self.find("Pressing Tab does not reach any control on the page, so it cannot be used with a keyboard")
@@ -1082,8 +1091,8 @@ class _Run:
             page.locator(sel).first.scroll_into_view_if_needed(timeout=self.ms(1.5))
             if k in ("button", "dialog"):
                 self.js(page, "window.__uxr.fillNear(a)", sel)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact._Run.do_item")
         mark = self.arm(page, sel)
         err = self.click(page, sel, lab)
         if err:
@@ -1374,8 +1383,8 @@ class _Run:
                 if ctx is not None:
                     try:
                         ctx.close()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "review_interact._Run.run")
 
     def main_width(self, page, width: int) -> None:
         inv = self.js(page, "window.__uxr.inventory()") or {"items": []}
@@ -1528,8 +1537,8 @@ class Worker:
                 if sp is not None:
                     try:
                         sp.stop()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "review_interact.Worker.start.body")
         self.thread = threading.Thread(target=body, name=self.name, daemon=True)
         self.thread.start()
         return self
@@ -1539,8 +1548,8 @@ class Worker:
         try:
             have = {p.pid for p in self.procs}
             self.procs += [p for p in _tree(self.pids) if p.pid not in have]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "review_interact.Worker.note")
 
     def alive(self) -> bool:
         return self.thread is not None and self.thread.is_alive()
@@ -1590,8 +1599,8 @@ def _run_own(run: _Run, deadline: float) -> None:
             if not w.killed:
                 try:
                     b.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "review_interact._run_own.work")
     w.start(work)
     w.join(max(0.5, deadline - time.monotonic()))
     if w.alive():

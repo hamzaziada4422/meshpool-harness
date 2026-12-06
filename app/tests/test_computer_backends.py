@@ -473,7 +473,7 @@ def test_the_check_is_a_tool_and_is_in_the_doctor_and_the_capabilities(monkeypat
                                                                     "items": [{"name": "Accessibility", "fix": "Allow it."}]})
     row = {r["name"]: r for r in C.system_check()}["Computer use"]
     assert row["ok"] is False and "Accessibility: Allow it." in row["fix"]
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     cap = next(c for c in SV.capabilities() if c["id"] == "computer")
     assert cap["computer_status"]["summary"] == "needs attention"

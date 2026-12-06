@@ -35,6 +35,15 @@ from pathlib import Path
 
 from .common import candidates as _cands, numbers as _numbers
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SCALE = {"": 1.0, "k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
 _PCT = ("%", "pp")
 ILLUSTRATIVE_LINE = "Source: Illustrative figures, as you asked"
@@ -1111,8 +1120,8 @@ def refresh_p13(res: dict, pptx: str | Path, rules: dict, rep: dict) -> dict:
                          slide=x["slide"], measured=1, limit=0))
         res["failures"] = keep + new
         res["rules"]["P13"] = "fail" if any(f.get("status", "fail") == "fail" for f in new) else "pass"
-    except Exception:  # noqa: BLE001 - the report still says what is missing
-        pass
+    except Exception as _e:  # noqa: BLE001 - the report still says what is missing
+        swallowed(_e, "engines.forge.trace.refresh_p13")
     return res
 
 

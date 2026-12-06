@@ -164,7 +164,7 @@ def test_engine_errors_are_plain_words_with_the_raw_text_kept():
     assert raw == CODEX_404
     for bit in ("404", "http", "url", "unexpected status", "Codex", "127.0.0.1"):
         assert bit not in plain, (bit, plain)
-    assert plain.startswith("The AI service")
+    assert plain.startswith("The model service")
     assert ET.engine_failed(CODEX_404) and ET.engine_failed("stream disconnected before completion: error sending "
                                                             "request for url (http://127.0.0.1:9/v1/responses)")
     assert ET.engine_failed("exceeded retry limit, last status: 500 Internal Server Error")
@@ -410,7 +410,7 @@ def test_an_engine_that_stopped_before_making_the_file_says_so(home, monkeypatch
     assert failed
     assert text.startswith("The sheets engine stopped before it made the file, so nothing was saved"), text
     assert "quality checks" not in text and "Deliver this file" not in text and "Files:" not in text, text
-    assert "504" not in text and "AI service had a problem" in text, text
+    assert "504" not in text and "model service had a problem" in text, text
     assert "Call the same tool again" in text
 
 

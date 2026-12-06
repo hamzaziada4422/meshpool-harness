@@ -8,6 +8,15 @@
 from __future__ import annotations
 
 import os
+
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
 SETTLE_JS = """(ms) => new Promise(res => { let t = setTimeout(done, 350); const end = setTimeout(done, ms);
   const ob = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 350); });
   function done() { ob.disconnect(); clearTimeout(end); res(true); }
@@ -49,15 +58,14 @@ def smart_fill(loc, value: str, timeout: int) -> str | None:
     return None
 
 
-
 def settle(page, max_ms: int = 1500) -> None:
     """MH_BROWSER_SETTLE=1: return once the DOM has been quiet for 350 ms, or after max_ms. Never raises."""
     if os.environ.get("MH_BROWSER_SETTLE") != "1":
         return
     try:
         page.evaluate(SETTLE_JS, max_ms)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.webfix.settle")
 
 
 # A JavaScript expression over an element `e` that gives the state suffix a person would see.

@@ -136,8 +136,8 @@ from engines.sheets import peers as PEERS            # noqa: E402  (peer figures
 def prepared_by() -> str:
     """The name on the cover: the one in the user's profile, else meshpool. Never an error."""
     try:
-        from meshpool_harness.ui import settings_v2
-        return settings_v2.profile().get("name") or "meshpool"
+        from meshpool_harness.ui import account_api
+        return account_api.profile().get("name") or "meshpool"
     except Exception:  # noqa: BLE001  the cover is a courtesy: never the reason nothing is built
         return "meshpool"
 

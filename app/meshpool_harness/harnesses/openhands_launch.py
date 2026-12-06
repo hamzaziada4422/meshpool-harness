@@ -24,6 +24,14 @@ import threading
 import time
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 def restore_path(env: dict, exe: str) -> str:
     """The PATH for OpenHands and its terminal: meshpool's own (MESHPOOL_AGENT_PATH) when given, else the current
     PATH without the folder of this Python (the uvx environment)."""
@@ -109,8 +117,8 @@ def no_tmux() -> None:
             m = __import__(mod, fromlist=["_is_tmux_available"])
             if hasattr(m, "_is_tmux_available"):
                 m._is_tmux_available = lambda: False
-        except Exception:  # noqa: BLE001 - a later OpenHands without this module: its own default
-            pass
+        except Exception as _e:  # noqa: BLE001 - a later OpenHands without this module: its own default
+            swallowed(_e, "harnesses.openhands_launch.no_tmux")
 
 
 RENAMED = {"kind": "kind_"}      # MCP tool arguments OpenHands cannot hold under their own name
@@ -173,8 +181,8 @@ def main() -> None:
     no_tmux()
     try:
         patch_mcp_arguments()
-    except Exception:  # noqa: BLE001 - a later OpenHands that changed these: as it is
-        pass
+    except Exception as _e:  # noqa: BLE001 - a later OpenHands that changed these: as it is
+        swallowed(_e, "harnesses.openhands_launch.main")
     from openhands_cli.entrypoint import main as openhands_main
     sys.argv = ["openhands", *sys.argv[1:]]
     openhands_main()

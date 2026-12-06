@@ -26,6 +26,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 APP = Path(__file__).resolve().parents[1]                 # the folder that holds meshpool_harness
 HEADLESS_WHEN = ("--convert-to", "--cat", "--print-to-file", "-convert-to", "-cat", "-print-to-file")
 TIMEOUT_S = 900.0
@@ -75,8 +84,8 @@ def main(argv: list[str]) -> int:
             try:
                 from engines.forge.common import _profile_fonts
                 _profile_fonts(Path(own))
-            except Exception:  # noqa: BLE001 - fonts are a nicety; the conversion runs without them
-                pass
+            except Exception as _e:  # noqa: BLE001 - fonts are a nicety; the conversion runs without them
+                swallowed(_e, "soffice_cli.main")
         try:
             r = lo_run.run_soffice(build(exe, args, own), timeout_s())
         except subprocess.TimeoutExpired:
