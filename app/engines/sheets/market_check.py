@@ -307,6 +307,7 @@ class Params:
     dcx: float = 0.0         # capex / revenue, last year minus first
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
     rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
+    tsh: float | None = None  # the tax rate interest saves (corporate rate); None: tax
     nwc_end: float | None = None  # working capital level by year n (moving in a line from nwc); None: held at nwc
     tax0: float | None = None  # first-year tax rate (effective), moving linearly to tax (marginal) by year n
     stub: float = 0.0         # years from the last year end to the valuation date (0 to 1): equity is rolled forward
@@ -314,20 +315,23 @@ class Params:
 
     @property
     def wacc(self) -> float:
-        bl = self.bu * (1 + (1 - self.tax) * self.dw / (1 - self.dw))
+        ts = self.tax if self.tsh is None else self.tsh
+        bl = self.bu * (1 + (1 - ts) * self.dw / (1 - self.dw))
         ke = self.rf + bl * self.erp
-        return (1 - self.dw) * ke + self.dw * self.kd * (1 - self.tax)
+        return (1 - self.dw) * ke + self.dw * self.kd * (1 - ts)
 
     @property
     def ke(self) -> float:
-        return self.rf + self.bu * (1 + (1 - self.tax) * self.dw / (1 - self.dw)) * self.erp
+        ts = self.tax if self.tsh is None else self.tsh
+        return self.rf + self.bu * (1 + (1 - ts) * self.dw / (1 - self.dw)) * self.erp
 
     @property
     def dwt(self) -> float:
         """WACC less the terminal WACC: the risk-free step-down on equity and on debt after tax (the sheet's formula)."""
         if self.rft is None:
             return 0.0
-        return ((1 - self.dw) + self.dw * (1 - self.tax)) * (self.rf - self.rft)
+        ts = self.tax if self.tsh is None else self.tsh
+        return ((1 - self.dw) + self.dw * (1 - ts)) * (self.rf - self.rft)
 
     @property
     def wacc_t(self) -> float:
@@ -564,7 +568,8 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
                   dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"), nwc_end=A.get("nwc_end"),
-                  stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0))
+                  stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"), div=float(A.get("_div_stub") or 0.0),
+                  tsh=A.get("tax_shield_rate"))
 
 
 def history_series(fin) -> dict:
@@ -632,7 +637,7 @@ def critique(p: Params, ctx: dict) -> list:
         # tests; otherwise the long-run carry-over, which matches a WACC built on it
         rfl = ctx.get("rf_local_obs") or local_rf(rf_usd, ct["inflation"], REF.COUNTRIES["united states"]["inflation"])
         erp = ctx.get("erp") or mature_erp()
-        lo, hi = wacc_band(rfl, erp, ct["crp"], p.dw, p.kd, p.tax)
+        lo, hi = wacc_band(rfl, erp, ct["crp"], p.dw, p.kd, p.tax if p.tsh is None else p.tsh)
         add("wacc_band", f"WACC within a sensible band for {ct['currency']}", w, lo, hi, lo <= w <= hi,
             f"WACC is {_pc(w)} against a sensible {ct['currency']} band of {_pc(lo)} to {_pc(hi)}: risk-free "
             f"{_pc(rfl)} in {ct['currency']} plus beta {BETA_LOW} to {BETA_HIGH} times a {_pc(erp)} equity "
@@ -1069,8 +1074,8 @@ def add_market_check(wb, ctx: dict) -> dict:
     ws.cell(row=r, column=1, value="Risk-free rate in the country's currency")
     if ctx.get("rf_local_obs"):
         inp(ws, f"B{r}", ctx["rf_local_obs"], "pct", "mc_rf_local")
-        ws.cell(row=r, column=7, value="Today's local government bond yield less the sovereign default spread, as read "
-                                       "(the band is on today's rates, like the WACC it tests)")
+        ws.cell(row=r, column=7, value=(ctx.get("rf_local_obs_note") or "Today's local rate") +
+                                       " (the band is on today's rates, like the WACC it tests)")
     else:
         put(ws, f"B{r}", '=IF(AND(ISNUMBER(mc_rf_usd),ISNUMBER(mc_infl)),(1+mc_rf_usd)*(1+mc_infl)/(1+mc_infl_us)-1,"n/a")', "pct", "mc_rf_local")
         ws.cell(row=r, column=7, value="The dollar rate carried over with the inflation difference (Damodaran's way to a local risk-free rate)")
@@ -1233,7 +1238,7 @@ def add_market_check(wb, ctx: dict) -> dict:
          f"{WT}-terminal_growth>=mc_min_spread",
          f'"Terminal growth is "&{T_("terminal_growth")}&" and the terminal WACC is "&{T_(WT)}&", a gap of "&{T_(WT + "-terminal_growth")}&"; keep at least "&{T_("mc_min_spread")}&" or the terminal value becomes very large and fragile."',
          "", "FALSE")
-    dw_kd = "debt_weight*cost_of_debt*(1-tax_rate)"
+    dw_kd = "debt_weight*cost_of_debt*(1-" + ("tax_shield_rate" if "tax_shield_rate" in wb.defined_names else "tax_rate") + ")"
     band = lambda beta: f"((1-debt_weight)*(mc_rf_local+{beta}*mc_erp+mc_crp)+{dw_kd})"  # noqa: E731
     crow("wacc_band", "WACC within a sensible band for the currency", "=dcf_wacc", f"={band('mc_beta_low')}", f"={band('mc_beta_high')}",
          f"AND(dcf_wacc>={band('mc_beta_low')},dcf_wacc<={band('mc_beta_high')})",

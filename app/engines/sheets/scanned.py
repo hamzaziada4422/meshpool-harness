@@ -836,6 +836,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if rf_a0 is not None and rf_a0.method in ("local_bond_less_default_spread", "usd_peg", "us_treasury_10y") \
             and "risk_free" not in (assumptions or {}):
         A["_rf_obs"] = rf_a0.at(0)                 # an observed rate: the market check's band stands on it
+        A["_rf_obs_note"] = "Today's local government bond yield less the sovereign default spread, as read"
+    if answers.get("local_yield") is not None and rf_a0 is not None:
+        rf_a0.reason = (f"The 10-year {cur} government bond yield the user gave ({_rf_pct(answers['local_yield'])}), less "
+                        "the sovereign default spread (Damodaran) so default risk is not counted twice once the country "
+                        "risk premium is added.")
+        rf_a0._source_label = "Given by the user: 10-year yield less the default spread"
     for k, src in (("_crp", "country_risk_premium"), ("_erp", "equity_risk_premium")):
         if R.get(src) is not None and not isinstance(R[src], list):
             A[k] = R[src]
@@ -947,6 +953,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                    "Tax and employee profit share (combined rate on operating profit)", "tax_rate")
         fc["tax"] = R["tax_rate"]
         A["_profit_share"] = ps
+        corp = getattr(aset.get("tax_rate"), "_corporate", None)
+        if ps and corp is not None and "tax_rate" not in (assumptions or {}):
+            A["tax_shield_rate"] = round(corp, 6)
+            book.add("Tax rate interest saves (corporate rate, for the debt shield and relevering)", A["tax_shield_rate"],
+                     "pct", "tax_shield_rate", _research_source(aset.get("tax_rate")).split(":")[-1].strip(),
+                     "The employees' profit share comes out of profit after interest but is not a tax: interest saves "
+                     "only the corporate rate, so the cost of debt after tax and the relevered beta use it.")
         eff = _effective_tax(fin)
         if eff:                                              # on the same basis as the marginal rate: profit share in
             eff = (eff[0] + ps * (1 - eff[0]), eff[1] + (f", plus the {ps:.1%} employee profit share" if ps else ""))
@@ -1085,6 +1098,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                              **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),
                              "leases": "lease_liabilities",
                              **({"nwc_end": "nwc_end"} if "nwc_end" in A else {}),
+                             **({"tax_shield": "tax_shield_rate"} if "tax_shield_rate" in A else {}),
                              **({"tax_start": "tax_rate_start"} if "tax_rate_start" in A else {})})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
@@ -1188,6 +1202,11 @@ def _shares_from_capital(fin):
                      f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m, which uses the weighted average and profit "
                      "after appropriations). Treasury shares and dilution were not read: give shares_outstanding_m to "
                      "replace it.")
+
+
+def _rf_pct(y) -> str:
+    y = float(y)
+    return f"{(y / 100 if y > 1 else y):.2%}"
 
 
 def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
@@ -1507,7 +1526,7 @@ def _research_source(a) -> str:
     if a is None:
         return "assumption"
     if a.status.value == "user":
-        return "Given by the user"
+        return getattr(a, "_source_label", None) or "Given by the user"
     ev = [x for x in a.evidence if x.source.source_id != "derived"] or list(a.evidence)
     if not ev:
         return "research"
@@ -1583,6 +1602,7 @@ def _market_check(wb, fin: Financials, A: dict, hist: dict, out: dict, forecast_
                "ev_ebitda": float(A["_ind_mult"]), "basis": A.get("_ind_mult_basis") or "the researched exit multiple"}
     ctx = {"params": p, "market": mi, "currency": fin.currency, "dcf": out, "hist": hist, "last": fin.years[-1],
            "country_ref": ct, "industry_ref": ind, "erp": A.get("_erp"), "rf_local_obs": A.get("_rf_obs"),
+           "rf_local_obs_note": A.get("_rf_obs_note"),
            "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known,
            "profit_share": A.get("_profit_share") or 0.0}
     ctx["sheets"] = MC.add_market_check(wb, ctx)

@@ -46,6 +46,7 @@ def _wacc(a: AssumptionSet) -> float | None:
                     + (crp.at(0) if crp is not None and crp.status != Status.MISSING else 0.0))
         return None
     rf, erp, bu, kd, dw, t = (a[k].at(0) for k in need)
+    t = getattr(a["tax_rate"], "_corporate", None) or t     # interest and relevering at the corporate rate
     if dw >= 1:
         return None
     crp = a["country_risk_premium"].at(0) if a.get("country_risk_premium") and a["country_risk_premium"].status != Status.MISSING else 0.0
@@ -62,6 +63,7 @@ def _wacc_terminal(a: AssumptionSet) -> float | None:
         return w
     dw = a["debt_weight"].at(0) if a.get("debt_weight") and a["debt_weight"].status != Status.MISSING else 0.0
     t = a["tax_rate"].at(0) if a.get("tax_rate") and a["tax_rate"].status != Status.MISSING else 0.0
+    t = getattr(a.get("tax_rate"), "_corporate", None) or t
     return w - ((1 - dw) + dw * (1 - t)) * (rf.at(0) - min(rt.at(0), rf.at(0)))
 
 

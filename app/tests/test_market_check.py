@@ -576,7 +576,8 @@ def test_the_terminal_value_is_discounted_at_the_long_run_rate_in_the_sheet_and_
     two = dict(USD_INPUTS, risk_free=0.25, risk_free_terminal=0.15, terminal_growth=0.08)
     res, wb = _build(tmp_path, market={"market_price": 4.0, "country": "Egypt"}, assumptions=two)
     w, wt = _named(wb, "dcf_wacc"), _named(wb, "dcf_wacc_t")
-    dw, tax = _named(wb, "debt_weight"), _named(wb, "tax_rate")
+    dw = _named(wb, "debt_weight")             # interest saves the corporate rate where a profit share is added
+    tax = _named(wb, "tax_shield_rate") if "tax_shield_rate" in wb.defined_names else _named(wb, "tax_rate")
     assert wt == pytest.approx(w - ((1 - dw) + dw * (1 - tax)) * 0.10, rel=1e-9)
     assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
     assert _named(wb, "mc_dcf") == pytest.approx(res["market"]["dcf_per_share"], rel=1e-9)

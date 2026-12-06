@@ -513,6 +513,7 @@ def tax_rate(ctx: Context):
     a = _A("tax_rate", round(value, 6), "pct", "statutory" if not ps else "statutory_plus_profit_share", reason, ev)
     a._profit_share = ps
     a._statutory = value
+    a._corporate = st.value                         # what interest saves: the profit share is not deductible
     if country_code(ctx.company.country) == "SA":
         a.flag("zakat", Severity.REVIEW, "Saudi companies pay zakat (2.5% of the zakat base) on the Saudi and GCC "
                                          "share and 20% income tax on the foreign share; check the ownership split.")

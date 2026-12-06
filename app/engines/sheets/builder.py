@@ -761,18 +761,19 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     rf = single("rf", "Risk-free rate (%)", f"={N['rf']}", "pct")
     bu = single("beta_u", "Unlevered beta (peer median, x)", f"={N['beta_u']}", "0.00;(0.00)")
     dw = single("dw", "Target debt / total capital (%)", f"={N['debt_weight']}", "pct")
-    bl = single("beta_l", "Relevered beta (x)", f"={bu}*(1+(1-{N['tax']})*{dw}/(1-{dw}))", "0.00;(0.00)")
+    TS = N.get("tax_shield") or N["tax"]   # the rate interest saves: the corporate rate (a profit share is not deductible)
+    bl = single("beta_l", "Relevered beta (x)", f"={bu}*(1+(1-{TS})*{dw}/(1-{dw}))", "0.00;(0.00)")
     erp = single("erp", "Equity risk premium (%)", f"={N['erp']}", "pct")
     ke_expr = f"={rf}+{bl}*{erp}" + (f"+{N['size_premium']}" if N.get("size_premium") else "")
     ke = single("ke", "Cost of equity (%)", ke_expr, "pct", name="ke")
     kd = single("kd", "Pre-tax cost of debt (%)", f"={N['kd']}", "pct")
-    kdat = single("kd_at", "After-tax cost of debt (%)", f"={kd}*(1-{N['tax']})", "pct")
+    kdat = single("kd_at", "After-tax cost of debt (%)", f"={kd}*(1-{TS})", "pct")
     single("wacc", "WACC (%)", f"=(1-{dw})*{ke}+{dw}*{kdat}", "pct", total=True, name="wacc")
     TW = P("wacc")                                # the rate the terminal value is capitalised at
     if N.get("rf_terminal"):                      # two stages: the forecast at today's rate, perpetuity at the long-run one
         rft = single("rf_t", "Terminal risk-free rate (%, long-run inflation)", f"={N['rf_terminal']}", "pct")
         single("wacc_t", "Terminal WACC (%): WACC less the risk-free step-down on equity and on debt after tax",
-               f"={P('wacc')}-((1-{dw})+{dw}*(1-{N['tax']}))*({rf}-{rft})", "pct", total=True, name="wacc_t")
+               f"={P('wacc')}-((1-{dw})+{dw}*(1-{TS}))*({rf}-{rft})", "pct", total=True, name="wacc_t")
         TW = P("wacc_t")
 
     r += 1
@@ -906,7 +907,13 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             else:
                 tf = (f"(${L}${rows['ebitda']}+${L}${rows['tax']}+${L}${rows['capex']}-{N.get('nwc_end') or N['nwc_pct']}*${L}${rows['revenue']}"
                       f"*{gg}/(1+{gg}))") if N.get("show_ronic") else f"${L}${fr}"
-                ev_x = pv_x(w) + f"+{tf}*(1+{gg})/({w}{step}-{gg})*{dfn(w)}"
+                if N.get("show_ronic") and "ronic" in rows:
+                    # growth varies at the last year's return on new capital, so reinvestment moves with growth
+                    rc, nc = _abs(ws, f"B{rows['ronic']}"), _abs(ws, f"B{rows['nopat_n']}")
+                    tv_g = f"IF(ISNUMBER({rc}),{nc}*(1+{gg})*(1-{gg}/{rc}),{tf}*(1+{gg}))"
+                    ev_x = pv_x(w) + f"+{tv_g}/({w}{step}-{gg})*{dfn(w)}"
+                else:
+                    ev_x = pv_x(w) + f"+{tf}*(1+{gg})/({w}{step}-{gg})*{dfn(w)}"
             _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})'
                                f'*{roll}-{divx})/{N["shares"]}))', "usd2")
     centre = f"{gcols[2]}{gh + 3}"
