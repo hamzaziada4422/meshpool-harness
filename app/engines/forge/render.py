@@ -1955,6 +1955,12 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         ch.legend.include_in_layout = False
     try:
         plot.gap_width = _gap_for(kind, len(cats), len(series), w, h)
+        if kind == "waterfall" and not c.get("_no_preset"):
+            try:                                          # a library stacked column style lends its gap only
+                from .library import style_chart
+                style_chart(sl, gf, "waterfall", 1)
+            except Exception as _swx:                     # noqa: BLE001 - a preset never breaks the chart
+                swallowed(_swx, "forge.render._chart")
         c["_gap"] = plot.gap_width / 100                  # the annotations need each bar's real width
         va = ch.value_axis
         va.has_major_gridlines = False
