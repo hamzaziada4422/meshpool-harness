@@ -257,6 +257,11 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             threading.Thread(target=handle, args=(msg,), daemon=True).start()
     except (KeyboardInterrupt, BrokenPipeError, ConnectionResetError):
         pass                                             # stopped (Ctrl+C, app quit) or the app closed the pipe
+    except RuntimeError as e:
+        # Ctrl+C inside Thread.start(): a handler can reply before start() returns, so the interrupt can land in
+        # threading's own lock code, which then raises "release unlocked lock" while handling it. Still a Ctrl+C.
+        if not isinstance(e.__context__, KeyboardInterrupt):
+            raise
     _quiet_exit(wout)
 
 

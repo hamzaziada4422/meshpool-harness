@@ -161,6 +161,30 @@ def test_serve_exits_quietly_on_keyboard_interrupt():
     assert p.returncode == 0
 
 
+def test_ctrl_c_inside_a_thread_start_is_still_a_quiet_stop(monkeypatch):
+    """The reply to a request can be written before Thread.start() returns, so Ctrl+C can land inside start(); Python
+    then raises "release unlocked lock" from its lock code while handling it. serve treats that as the Ctrl+C."""
+    import io
+    import threading
+    from meshpool_harness.agent import mcp_stdio as MS
+    out = io.StringIO()
+    monkeypatch.setattr(MS, "_protocol_streams", lambda: (iter(['{"jsonrpc":"2.0","id":1,"method":"ping"}\n']), out))
+
+    def start(self):
+        try:
+            raise KeyboardInterrupt
+        except KeyboardInterrupt:
+            raise RuntimeError("release unlocked lock")
+    monkeypatch.setattr(threading.Thread, "start", start)
+    MS.serve("t", {})                                    # returns without raising
+
+    def other(self):
+        raise RuntimeError("something else")
+    monkeypatch.setattr(threading.Thread, "start", other)
+    with pytest.raises(RuntimeError):
+        MS.serve("t", {})                                # any other RuntimeError still surfaces
+
+
 def test_serve_exits_quietly_when_the_app_closed_the_reply_pipe():
     p = _server()
     p.stdout.close()                                  # the app went away: every reply hits a closed pipe
