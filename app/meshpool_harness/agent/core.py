@@ -3044,14 +3044,15 @@ def _formulas(path) -> dict:
 
 def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float = 30) -> dict | None:
     """{(sheet, cell): (formula text, value after a LibreOffice recalculation)} for every formula cell of a workbook;
-    None when it cannot be done here (no LibreOffice, no openpyxl, a timeout)."""
+    None when it cannot be done here (no LibreOffice, no openpyxl, a timeout, a file LibreOffice cannot convert).
+    The one LibreOffice (office_runtime.recalc) does it: its profile recalculates on load on every platform (a bare
+    profile on a Mac kept the stale cached values), and after it has failed nothing here runs LibreOffice again."""
     try:
         import openpyxl
-        from meshpool_harness import lo_run, office_runtime
+        from meshpool_harness import office_runtime
     except ImportError:
         return None
-    exe = office_runtime.find_soffice()
-    if not exe:
+    if not office_runtime.available():
         return None
     try:
         forms = _formulas(path) if forms is None else forms
@@ -3059,18 +3060,10 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
             return {} if not forms else None
         out = Path(tmp) / Path(path).parent.name
         out.mkdir(parents=True, exist_ok=True)
-        from meshpool_harness import lo_session          # the kept LibreOffice, else a one-off run
-        made = lo_session.convert(exe, str(path), "xlsx", str(out), max(1, timeout), recalc=True)
-        if made is None:
-            prof = Path(tmp) / "lo-profile"               # its own profile: never blocked by a LibreOffice already open
-            lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",   # clean env
-                                "--convert-to", "xlsx", "--outdir", str(out), str(path)], max(1, timeout))
-            made = out / (Path(path).stem + ".xlsx")
-        if not made.is_file():
-            return None
+        made = office_runtime.recalc(path, out, timeout=max(1, timeout))
         vals = openpyxl.load_workbook(made, data_only=True)
         return {k: (f, vals[k[0]][k[1]].value if k[0] in vals.sheetnames else None) for k, f in forms.items()}
-    except Exception:  # noqa: BLE001 - a check that cannot run says nothing
+    except Exception:  # noqa: BLE001 - a check that cannot run says nothing (Unavailable, ConvertFailed, unreadable)
         return None
 
 
