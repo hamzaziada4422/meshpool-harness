@@ -415,6 +415,216 @@ def has_workflows(root) -> bool:
         return False
 
 
+# ----------------------------------------------------------------------------------- the checks CI will run
+# MH_CI_PREFLIGHT: before the first push of a changed tree, the agent is told which commands the workflow files run, so
+# a red build is caught locally in seconds. meshpool never runs them itself: they come from the repository, and the
+# model runs them with its normal tools and permissions.
+_CI_SKIP = re.compile(
+    r"\$\{\{\s*secrets\.|(?:^|[\s;&|/(])(?:deploy|publish|release)\w*(?:$|[\s;&|).])|\bgh\s+release\b|"
+    r"\btwine\s+upload\b|\bdocker\s+(?:image\s+)?push\b|\b(?:curl|wget)\b[^\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b|"
+    r"(?:^|[\s;&|(])(?:aws|gcloud|gsutil|az|doctl|heroku|flyctl|fly|vercel|netlify|firebase|wrangler|kubectl|helm|"
+    r"terraform|pulumi|sls|serverless)\s", re.I)
+_CI_SETUP = re.compile(
+    r"(?:^|[\s;&|(])(?:(?:python3?\s+-m\s+)?pip3?\s+install|npm\s+(?:ci|install|i)\b|(?:yarn|pnpm|bun)\s+(?:install|i)\b|"
+    r"(?:sudo\s+)?apt(?:-get)?\s|brew\s+install|poetry\s+install|uv\s+(?:sync|pip\s+install)|bundle\s+install|"
+    r"go\s+mod\s+download|cargo\s+fetch|conda\s+install)", re.I)
+_CI_CHECK = re.compile(
+    r"\b(pytest|py\.test|unittest|nosetests|tox|nox|jest|vitest|mocha|karma|playwright\s+test|rspec|phpunit|ctest|"
+    r"go\s+(?:test|vet|build)|cargo\s+(?:test|check|clippy|nextest|build)|(?:npm|yarn|pnpm|bun)\s+(?:run\s+)?"
+    r"(?:test|check|lint|build|typecheck)\w*|bun\s+test|deno\s+(?:test|check|lint)|make\s+(?:test|check|lint|build)\w*|"
+    r"mvn\s+\S*\s*(?:test|verify|package)|gradlew?\s+\S*\s*(?:test|check|build)|dotnet\s+(?:test|build)|swift\s+test|"
+    r"mix\s+test|ruff|flake8|pylint|mypy|pyright|black\s+--check|isort\s+--check|eslint|prettier\s+--check|tsc|"
+    r"python3?\s+-m\s+(?:build|compileall)|tests?|checks?|lint)\b", re.I)
+_CI_EXPR = re.compile(r"\$\{\{\s*(matrix|env)\.([\w.-]+)\s*\}\}")
+_CI_MAX = 8
+
+
+def _ci_on(wf: dict, branch) -> bool:
+    """The workflow runs on a push or a pull request (a branch filter is honoured when it is a plain list)."""
+    on = wf.get("on", wf.get(True))                  # YAML 1.1 reads the key `on` as True
+    if isinstance(on, str):
+        on = [on]
+    if isinstance(on, list):
+        return any(e in ("push", "pull_request") for e in on)
+    if not isinstance(on, dict):
+        return False
+    if "pull_request" in on:
+        return True
+    if "push" not in on:
+        return False
+    push = on.get("push")
+    if branch and isinstance(push, dict):
+        import fnmatch
+        for key, want in (("branches", True), ("branches-ignore", False)):
+            pats = push.get(key)
+            if isinstance(pats, list) and pats and all(isinstance(x, str) for x in pats):
+                if any(fnmatch.fnmatch(branch, x) for x in pats) != want:
+                    return False
+    return True
+
+
+def _ci_vars(job: dict, wf: dict, step: dict) -> dict:
+    """matrix.* from the job's first matrix entry and env.* from the workflow, job and step, as plain strings."""
+    v: dict = {}
+    mx = (job.get("strategy") or {}).get("matrix") if isinstance(job.get("strategy"), dict) else None
+    if isinstance(mx, dict):
+        inc = mx.get("include")
+        for k, val in mx.items():
+            if k not in ("include", "exclude") and isinstance(val, list) and val:
+                v["matrix." + k] = val[0]
+        if not v and isinstance(inc, list) and inc and isinstance(inc[0], dict):
+            v.update({"matrix." + k: x for k, x in inc[0].items()})
+    for src in (wf.get("env"), job.get("env"), step.get("env")):
+        if isinstance(src, dict):
+            v.update({"env." + k: x for k, x in src.items()})
+    return {k: str(x) for k, x in v.items() if isinstance(x, (str, int, float)) and not isinstance(x, bool)
+            and "${{" not in str(x)}
+
+
+def _ci_cwd(step: dict, job: dict, wf: dict) -> str:
+    """working-directory of the step, else the job's defaults.run, else the workflow's ("" is the repository root)."""
+    for d in (step, (job.get("defaults") or {}).get("run") if isinstance(job.get("defaults"), dict) else None,
+              (wf.get("defaults") or {}).get("run") if isinstance(wf.get("defaults"), dict) else None):
+        w = d.get("working-directory") if isinstance(d, dict) else None
+        if isinstance(w, str) and w.strip():
+            w = w.strip().replace("\\", "/")
+            while w.startswith("./"):
+                w = w[2:]
+            return "" if w in (".", "") else w.rstrip("/")
+    return ""
+
+
+def _ci_lines(run: str) -> list[str]:
+    """The command lines of a `run:` block: continuation lines joined, blanks and comments dropped."""
+    out, cur = [], ""
+    for ln in str(run or "").splitlines():
+        ln = ln.rstrip()
+        if ln.endswith("\\"):
+            cur += ln[:-1] + " "
+            continue
+        cur += ln
+        if cur.strip() and not cur.strip().startswith("#"):
+            out.append(cur.strip())
+        cur = ""
+    return out
+
+
+def ci_steps(root, branch=None) -> list[dict]:
+    """The commands the repository's push / pull_request workflows run: [{"workflow", "job", "name", "run", "cwd",
+    "kind"}], kind check (tests, lint, type check, build), setup (installs) or skip (secrets, deploys, publishes,
+    anything with an expression that cannot be resolved). One entry per command line, identical commands
+    de-duplicated, at most 8 checks. Never raises: an unreadable or malformed workflow file gives nothing."""
+    try:
+        import yaml
+        code, top = _git(root, "rev-parse", "--show-toplevel")
+        wd = Path(top if code == 0 and top else str(root)) / ".github" / "workflows"
+        files = sorted(f for f in wd.iterdir() if f.is_file() and f.suffix in (".yml", ".yaml"))
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[dict] = []
+    seen: set = set()
+    for f in files:
+        try:
+            wf = yaml.safe_load(f.read_text(encoding="utf-8", errors="replace"))
+            jobs = wf.get("jobs") if isinstance(wf, dict) else None
+            if not isinstance(jobs, dict) or not _ci_on(wf, branch):
+                continue
+            for jname, job in jobs.items():
+                if not isinstance(job, dict) or not isinstance(job.get("steps"), list):
+                    continue
+                for st in job["steps"]:
+                    if not isinstance(st, dict) or not isinstance(st.get("run"), str):
+                        continue
+                    vars_ = _ci_vars(job, wf, st)
+                    secret = "secrets." in st["run"] or "secrets." in json.dumps(st.get("env") or {}, default=str)
+                    for ln in _ci_lines(st["run"]):
+                        ln = _CI_EXPR.sub(lambda m: vars_.get(f"{m.group(1)}.{m.group(2)}", m.group(0)), ln)
+                        if secret or "${{" in ln or _CI_SKIP.search(ln):
+                            kind = "skip"
+                        elif _CI_SETUP.search(ln):
+                            kind = "setup"
+                        elif _CI_CHECK.search(ln):
+                            kind = "check"
+                        else:
+                            continue
+                        cwd = _ci_cwd(st, job, wf)
+                        if (cwd, ln) in seen:
+                            continue
+                        seen.add((cwd, ln))
+                        out.append({"workflow": f.name, "job": str(jname), "name": str(st.get("name") or ""),
+                                    "run": ln, "cwd": cwd, "kind": kind})
+        except Exception:  # noqa: BLE001 - a broken workflow file is not this feature's problem
+            continue
+    checks, capped = 0, []
+    for s in out:
+        if s["kind"] == "check":
+            checks += 1
+            if checks > _CI_MAX:
+                continue
+        capped.append(s)
+    return capped
+
+
+def _ci_norm(cmd: str) -> str:
+    """A command without what does not change what it runs: spacing, `cd X &&`, env assignments, `python -m`."""
+    c = " ".join(str(cmd or "").split())
+    c = re.sub(r"^(?:cd\s+\S+\s*&&\s*)+", "", c)
+    c = re.sub(r"^(?:\w+=\S+\s+)+", "", c)
+    c = re.sub(r"^(?:(?:uv|poetry|pipenv)\s+run\s+|npx\s+|python3?\s+-m\s+)", "", c)
+    return c.strip()
+
+
+def ci_ran(step: dict, cmd: str, is_test) -> bool:
+    """The shell command `cmd` ran the CI step: the same command once normalised, or the same program as another test
+    or check run (`pytest -q` runs the step `pytest -q tests/`). is_test: the agent's test-command check."""
+    want = _ci_norm(step.get("run", ""))
+    for part in re.split(r"\s*(?:&&|;|\n)\s*", str(cmd or "")):
+        got = _ci_norm(part)
+        if got and want and (got == want or (got.split()[0] == want.split()[0] and is_test(part)
+                                             and is_test(step.get("run", "")))):
+            return True
+    return False
+
+
+def _ci_show(step: dict) -> str:
+    return (f"cd {step['cwd']} && " if step.get("cwd") else "") + step["run"]
+
+
+def ci_preflight(steps: list, commands: list, edits: int, is_test) -> dict:
+    """Which check steps ran locally after the last edit: {"unrun": [steps], "failed": [(step, exit code)], "setup":
+    [commands]}. A step counts as run when a matching command after the last edit exists; it failed when the latest
+    one did not exit 0."""
+    unrun, failed = [], []
+    for s in (x for x in steps if x["kind"] == "check"):
+        hit = [c for c in commands if c.get("after_edit", -1) >= edits and c.get("kind") != "read"
+               and ci_ran(s, str(c.get("cmd", "")), is_test)]
+        if not hit:
+            unrun.append(s)
+        elif hit[-1].get("code") != 0:
+            failed.append((s, hit[-1].get("code")))
+    setup = list(dict.fromkeys(_ci_show(x) for x in steps if x["kind"] == "setup"))[:4]
+    return {"unrun": unrun, "failed": failed, "setup": setup}
+
+
+def ci_preflight_text(res: dict, ahead: bool = False) -> str:
+    """The refusal for what ci_preflight found, or with ahead the note on a push that goes ahead anyway."""
+    left = res["unrun"] + [s for s, _ in res["failed"]]
+    if ahead:
+        return "[meshpool] Pushed without running: " + "; ".join(_ci_show(s) for s in left) + "."
+    if res["failed"]:
+        s, code = res["failed"][0]
+        return (f"[meshpool] Not run: {_ci_show(s)} failed locally after your last edit (exit {code}). Fix it before "
+                "pushing, or say why CI will pass anyway and push again.")
+    by: dict = {}
+    for s in left:
+        by.setdefault(s["workflow"], []).append(_ci_show(s))
+    text = ("[meshpool] Not run: run the checks CI will run before pushing, so a red build is caught here in seconds "
+            "instead of after the push. " + " ".join(f"From {w}: {'; '.join(c)}." for w, c in by.items()))
+    if res["setup"]:
+        text += " (Setup CI does first: " + "; ".join(res["setup"]) + ")"
+    return text + " If one cannot run here, say why in one line and push again."
+
+
 def _final(e: Exception) -> bool:
     """A GitHub answer that waiting will not change: not signed in, no access, no such repository, rate limited."""
     if isinstance(e, urllib.error.HTTPError):
@@ -536,6 +746,31 @@ def failed_detail(gh: "GitHub", slug: str, failed: list) -> list[str]:
                 out.append(log[:budget])
                 budget -= len(log)
     return out
+
+
+LOCAL_PASS = ("[meshpool] These tests pass locally: the CI failure may be flaky or depend on CI's environment. "
+              "Compare the environments before changing code.")
+
+
+def local_pass_note(report: str, commands: list, edits: int, is_test) -> str:
+    """The failed CI tests (named in the report's log excerpts) all passed in a local run of a whole check after the
+    last edit: say so, so the model compares environments first. "" otherwise (also when no test is named)."""
+    from meshpool_harness.agent import flaky as FL
+    if os.environ.get("MH_FLAKE_CHECK", "1") == "0" or not re.search(r"\b\d+ of \d+ failed\.", str(report or "")):
+        return ""
+    ids = FL.failed_ids("", report)
+    files = {i.split("::", 1)[0] for i in ids}
+    if not ids:
+        return ""
+    for c in reversed(commands):
+        cmd = str(c.get("cmd", ""))
+        if c.get("kind") == FL.KIND or c.get("after_edit", -1) < edits or not is_test(cmd):
+            continue
+        if c.get("code") != 0 or re.search(r"::|\s-k\s|\s-m\s+(?!pytest\b)", cmd):
+            return ""                                   # the latest check failed, or ran a part of the suite
+        named = [w for w in cmd.split() if w.endswith(".py") or "/" in w]
+        return LOCAL_PASS if all(f in cmd for f in files) or not named else ""
+    return ""
 
 
 # A request about CI: "why is CI failing", "fix the build", "GitHub Actions is red", "the pipeline broke".
