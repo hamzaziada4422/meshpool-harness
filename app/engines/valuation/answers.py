@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-RATES = ("local_yield", "nwc_long_run", "capex_end")
+RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run")
 AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m")
 DATES = ("valuation_date",)
 

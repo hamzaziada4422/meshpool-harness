@@ -20,6 +20,8 @@ What it checks, and why a valuation partner would:
 """
 from __future__ import annotations
 
+import copy
+
 import math
 
 EXIT_MULTIPLE = (2.0, 25.0)      # EV / EBITDA the Gordon terminal value may imply (outside: block)
@@ -171,22 +173,33 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         else:
             ronic = p.gt / rate
             m["ronic"] = ronic
-            capex_at_da = (p.capex + p.dcx) <= p.da * (1 + p.gt) + 2e-6    # at its floor: D&A at today's prices
-            if ronic < RONIC[0] * w * 0.999 and capex_at_da and "ronic" not in (ex.get("accepted") or []):
-                B("ronic", f"In perpetuity new capital earns {ronic:.1%} against the {w:.1%} terminal WACC: working "
-                           f"capital ({p.nwc:.0%} of revenue) takes {rate:.0%} of terminal NOPAT with capex already at "
-                           "D&A, so growth destroys value. Answer the question on the long-run working capital level, "
-                           "or accept it.")
-            elif ronic < RONIC[0] * w * 0.999 and capex_at_da:
-                R("ronic", f"Working capital alone ({p.nwc:.0%} of revenue, tied up as revenue grows) takes {rate:.0%} "
-                           f"of terminal NOPAT, a {ronic:.1%} return on new capital against the {w:.1%} terminal WACC, with capex "
-                           "already at D&A: on these inputs growth destroys value. Check the working capital level "
-                           "against peers and whether terminal growth this high is earned.")
-            elif ronic < RONIC[0] * w * 0.999:
-                (R if "ronic" in (ex.get("accepted") or []) else B)(
-                    "ronic", f"Terminal reinvestment of {rate:.0%} of NOPAT implies a {ronic:.1%} return on new capital, "
-                             f"below the {w:.1%} terminal WACC: the growth destroys value. Reinvest g / RONIC with RONIC "
-                             "at least the WACC, or accept it explicitly.")
+            lvl = p.nwc_end if p.nwc_end is not None else p.nwc
+            wc_take = lvl * p.gt / (1 + p.gt) * y["revenue"] / y["nopat"]    # working capital's share of NOPAT
+            acc = "ronic" in (ex.get("accepted") or [])
+            if ronic < RONIC[0] * w * 0.999:
+                msg = (f"In perpetuity new capital earns {ronic:.1%} against the {w:.1%} terminal WACC: reinvestment takes "
+                       f"{rate:.0%} of terminal NOPAT, working capital ({lvl:.0%} of revenue) {wc_take:.0%} of it and "
+                       f"net capex {rate - wc_take:.0%}, so on these inputs growth destroys value. The levers: the "
+                       "margin, the capital each unit of revenue needs, terminal growth.")
+                if acc:
+                    R("ronic", msg + " Accepted by the user.")
+                elif ex.get("nwc_answered"):
+                    R("ronic_open", "The long-run working capital was given and growth still earns below its cost of "
+                                    "capital: accept it (accept=[\"ronic\"]) or change the inputs.")
+                    R("ronic", msg)
+                else:
+                    B("ronic", msg + " Answer the question on the long-run working capital level, or accept it.")
+                q_ = copy.copy(p)
+                q_.rs = 0.0                    # growth adds nothing: the terminal value is NOPAT / WACC
+                try:
+                    alt = MC.price_of(q_) if p.shares else None
+                except Exception:  # noqa: BLE001
+                    alt = None
+                if alt is not None:
+                    m["per_share_ronic_wacc"] = alt
+                    R("ronic_alternative", f"With growth adding no value (return on new capital equal to the WACC, "
+                                           f"terminal value NOPAT / WACC) the value is {alt:,.2f} a share: the standard "
+                                           "answer when the perpetuity destroys value.")
             elif ronic > RONIC[1] * w:
                 R("ronic", f"The terminal year implies a {ronic:.1%} return on new capital, over {RONIC[1]:g}x the WACC: "
                            "too little is reinvested for the growth assumed.")
@@ -265,6 +278,10 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         B("country_currency", f"The country given ({cm[0]}) does not use the reporting currency ({cm[1]}, {cm[2]}'s): "
                               "the default spread, the country premium and the tax would come from one country and the "
                               "cash flows from another. Give the country whose currency the statements are in.")
+    if ex.get("fixed_unread"):
+        R("fixed_unread", "Property, plant and equipment was not read, so the capex floor covers worn assets only, not "
+                          "the fixed capital growth needs: check last-year capex against the fixed assets per unit of "
+                          "revenue.")
     if ex.get("listed_no_price"):
         R("market_price_open", "A listed company with no market price: the value has no market cross-check. Give the "
                                "share price (market_price) to make it final.")
@@ -283,13 +300,19 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     s = ex.get("review_score")
     if isinstance(s, (int, float)) and s < REVIEW_PASS:
         B("review", f"The reference reviewer scored the model {s:g}/10 (pass is {REVIEW_PASS}).")
+    if any(b["code"] in ("ronic", "terminal_fcf") for b in block) or m.get("per_share_ronic_wacc") is not None:
+        for b in block:
+            if b["code"] == "market_extreme":
+                b["message"] = (b["message"].split(":")[0] + ": on these inputs growth destroys value (see the return "
+                                "on new capital), so the gap is the economics, not a slip. Change the margin, the "
+                                "capital intensity or terminal growth, or value it with growth adding nothing.")
     return _out(block, review, m)
 
 
 DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
                "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
                "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open", "plug_open",
-               "market_price_open")
+               "market_price_open", "ronic_open", "fixed_long_run_open", "unlisted_open")
 RATE_STEP_REVIEW, RATE_STEP_DRAFT, RATE_STEP_BLOCK = 0.03, 0.06, 0.10   # today's WACC less the terminal WACC
 PLUG_LIMIT = 0.25                # a solved input adding more than this to the value keeps the file a draft until given
 MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)

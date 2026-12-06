@@ -847,10 +847,10 @@ def test_the_capex_floor_carries_the_fixed_capital_growth_needs(tmp_path):
     assert res["gate"]["status"] != "ready"
 
 
-def test_a_capex_typed_under_the_floor_must_be_argued_with_its_figure(tmp_path):
+def test_a_capex_typed_under_the_floor_is_asked_again(tmp_path):
     res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered()})
     assert res["gate"]["status"] != "ready"
-    assert "capex_end_low" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    assert any(q["key"] == "capex_end" and "fixed_long_run" in q["ask"] for q in res["questions"])
 
 
 @pytest.mark.parametrize("extra", [
@@ -899,3 +899,69 @@ def test_no_market_price_is_asked_and_never_ready_unless_unlisted(tmp_path):
     assert "market_price" not in {q["key"] for q in res["questions"]}
     res, _ = _build(_sub(tmp_path, "c"), fin=_orwe_full(), market={**m, "answers": _all_answered(listed=False)})
     assert "market_price" not in {q["key"] for q in res["questions"]}
+
+
+# round 13: the floor cannot be talked away, figures carry their unit, the ledger reads the statements
+
+def test_a_capex_under_the_floor_is_set_aside_whatever_the_sentence(tmp_path):
+    a = _all_answered()
+    a["confirm"]["capex_end_low"] = {"ground": "asset_light", "why": "we keep capex at 5.5% because the plants are "
+                                                                     "fully paid for already"}
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert any(q["key"] == "capex_end" and "was not used" in q["ask"] for q in res["questions"])
+    assert _named(wb, "capex_pct_end") > 0.07
+
+
+def test_a_lower_long_run_fixed_intensity_is_argued_and_its_effect_shown(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered(fixed_long_run=0.25)})
+    assert res["gate"]["status"] != "ready"
+    assert "fixed_long_run" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    assert any(r["code"] == "plug_effect" and "fixed long run" in r["message"] for r in res["gate"]["review"])
+    res, _ = _build(_sub(tmp_path, "low"), fin=_orwe_full(fixed=True),
+                    market={**MKT, "answers": _all_answered(fixed_long_run=0.10)})
+    assert any(q["key"] == "fixed_long_run" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def test_a_list_of_numbers_or_a_bare_number_confirms_nothing(tmp_path):
+    a = _all_answered()
+    a["confirm"]["exit_multiple"] = {"ground": "higher_cost_of_capital",
+                                     "why": "numbers 1 2 3 5 8 13 21 34 55 89 sound fine overall really"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    a["confirm"]["exit_multiple"] = {"ground": "higher_cost_of_capital",
+                                     "why": "about 2.2 because Egyptian funding costs sit above the sector average"}
+    res, _ = _build(_sub(tmp_path, "b"), fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+
+
+@pytest.mark.parametrize("change", [{"company": "Oriental Weavers"}, {"nwc_long_run": 0.3000001},
+                                    {"nwc_long_run": "30%"}])
+def test_the_ledger_reads_the_statements_not_the_name_or_the_spelling(tmp_path, change):
+    from engines.sheets import scanned as SN
+    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    SN.build_dcf(_orwe_full(), _sub(tmp_path, "one") / "dcf.xlsx", market={**MKT, "answers": copy.deepcopy(a)},
+                 company="Oriental Weavers Carpet")
+    a.pop("_by_model")
+    if "nwc_long_run" in change:
+        a["nwc_long_run"] = change["nwc_long_run"]
+    res = SN.build_dcf(_orwe_full(), _sub(tmp_path, "two") / "dcf.xlsx", market={**MKT, "answers": a},
+                       company=change.get("company", "Oriental Weavers Carpet"))
+    assert res["gate"]["status"] != "ready"
+
+
+def test_unlisted_must_be_argued_and_a_price_contradicts_it(tmp_path):
+    m = {k: v for k, v in MKT.items() if k != "market_price"}
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**m, "answers": _all_answered(listed=False)})
+    assert res["gate"]["status"] != "ready"
+    assert "unlisted" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+    res, _ = _build(_sub(tmp_path, "p"), fin=_orwe_full(), market={**MKT, "answers": _all_answered(listed=False)})
+    assert any(q["key"] == "listed" and "was not used" in q["ask"] for q in res["questions"])
+
+
+def test_working_capital_answered_without_accepting_value_destruction_is_a_draft(tmp_path):
+    a = _all_answered()
+    a.pop("accept")
+    res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert res["gate"]["metrics"].get("per_share_ronic_wacc")        # the value with growth adding nothing, shown

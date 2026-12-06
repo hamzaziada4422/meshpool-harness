@@ -720,13 +720,16 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     bm.update(answers.get("_by_model") or {})
     # a value the model gave stays the model's, even when an answer is resent without its record (same value)
     answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
-    # and whatever the file is called: the model's values for this company are kept on this device, so the same value
-    # sent to a new path without its record is still the model's, never "given by the user"
-    for k, rec in (_ledger_read().get(_ledger_key(company, fin)) or {}).items():
-        if k in answers and k not in answers["_by_model"] and _same(answers.get(k), rec.get("value")):
-            answers["_by_model"][k] = dict(rec.get("record") or {"how": "found"})
     _fye = _valuation_dates(fin, {})[1]
     answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    # whatever the file or the company is called: the model's values for these statements are kept on this device, so
+    # the same value (within 2%, however it is written) sent without its record is still the model's
+    for k, rec in (_ledger_read().get(_ledger_key(company, fin)) or {}).items():
+        if k in answers and k not in answers.get("_by_model", {}) and _near(answers.get(k), rec.get("value")):
+            answers.setdefault("_by_model", {})[k] = dict(rec.get("record") or {"how": "found"})
+    if answers.get("listed") is False and (market.get("ticker") or market.get("market_price") or answers.get("market_price")):
+        bad_answers.append({"key": "listed", "given": False, "why": "a ticker or a share price was given, so it is listed"})
+        answers.pop("listed")
     if answers.get("market_price") and not market.get("market_price"):
         market["market_price"] = answers["market_price"]          # the price asked for, answered
     if answers.get("local_yield") is not None:       # a yield the references cannot support is asked again
@@ -872,6 +875,27 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
         aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
     from engines.valuation import derive as _DV
+    fixed0 = _fixed_intensity(fin)                      # fixed assets per unit of revenue today, for the capex floor
+    fixed, fl = fixed0, answers.get("fixed_long_run")
+    if isinstance(fl, float):
+        if fixed0 and fl < 0.6 * fixed0:
+            questions.append({"key": "fixed_long_run", "ask": f"The answer given for fixed_long_run ({fl:.0%}) was not "
+                              f"used: it is under 0.6 times today's {fixed0:.0%} of revenue, which needs the plants "
+                              "sold or leased back. What is it?", "used": f"today's {fixed0:.0%}"})
+            answers.pop("fixed_long_run")
+        else:
+            fixed = fl
+    A["_fixed"], A["_fixed0"] = fixed, fixed0
+    floor_c = _capex_floor(aset, fixed)
+    if isinstance(answers.get("capex_end"), float) and floor_c and answers["capex_end"] < floor_c - 0.002:
+        questions.append({"key": "capex_end", "ask": f"The answer given for capex_end ({answers['capex_end']:.1%}) was "
+                          f"not used: it is under {floor_c:.1%} of revenue, the capex that keeps fixed assets at "
+                          f"{(fixed or 0):.0%} of revenue as revenue grows, and the terminal year cannot shrink them for "
+                          "ever. If the business will need fewer fixed assets per unit of revenue in the long run, give "
+                          "fixed_long_run (fixed assets / revenue"
+                          + (f", at least {0.6 * fixed0:.0%}" if fixed0 else "") + ").",
+                          "used": "the steady-state capex"})
+        answers.pop("capex_end")
     if isinstance(answers.get("capex_end"), float) and aset.get("capex_pct_revenue") is not None:
         cx_a = aset["capex_pct_revenue"]          # the user's last-year capex: the input itself, so nothing is solved
         p0 = cx_a.path[0] if isinstance(cx_a.value, list) else cx_a.at(0)
@@ -879,8 +903,6 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         cx_a.low, cx_a.high = min(cx_a.value), max(cx_a.value)
         cx_a.status = _DV.Status.USER
         cx_a.reason += f" The last forecast year's capex is the user's: {answers['capex_end']:.1%} of revenue."
-    fixed = _fixed_intensity(fin)                       # fixed assets per unit of revenue, for the capex floor
-    A["_fixed"] = fixed
     ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
@@ -1312,7 +1334,7 @@ def _shares_from_capital(fin):
 
 
 WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check",
-                  "dividends_zero", "capex_end_low")
+                  "dividends_zero", "fixed_long_run", "unlisted")
 
 
 GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
@@ -1321,7 +1343,8 @@ GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
     "exit_multiple": ("higher_cost_of_capital", "lower_returns", "smaller_than_peers", "slower_growth"),
     "market_gap": ("market_prices_recovery", "market_overvalues", "information_not_in_statements"),
     "capex_solve": ("maintenance_only", "asset_light", "capacity_in_place"),
-    "capex_end_low": ("asset_light", "capacity_in_place", "assets_sold_or_leased"),
+    "fixed_long_run": ("outsourcing", "assets_sold_or_leased", "asset_light_shift"),
+    "unlisted": ("private_company", "delisted", "listing_suspended"),
     "shares_check": ("treasury_shares", "dilution", "period_end_versus_average"),
     "dividends_zero": ("no_dividend_declared", "dividend_cancelled"),
     "override": ("statements_misread", "later_figure", "restated"),
@@ -1332,17 +1355,33 @@ GROUNDS["judgement"] = ("agree_with_reasoning", "own_analysis", "management_guid
 _NUM = re.compile(r"-?\d+(?:[.,]\d+)?")
 
 
-def _cites(why: str, targets) -> bool:
-    """Whether the sentence names the figure it confirms: a number in it within 15% (or the absolute tolerance) of
-    one of the targets, each (value, tolerance) in the units the confirm question shows."""
-    nums = []
-    for t in _NUM.findall(str(why or "")):
+UNITS = {"rate_step": r"\s*(%|per ?cent|points?|pts?|pp|percentage points?)",
+         "exit_multiple": r"\s*(x|times)\b", "valuation_date": r"\s*months?\b",
+         "market_gap": r"\s*(%|per ?cent)", "capex_solve": r"\s*(%|per ?cent)", "fixed_long_run": r"\s*(%|per ?cent)",
+         "shares_check": r"\s*(m\b|mn\b|million|%|per ?cent)"}
+_NUMU = re.compile(r"(?<![\w.])(-?\d+(?:[.,]\d+)?)")
+
+
+def _cites(why: str, targets, unit: str | None = None, others=()) -> bool:
+    """Whether the sentence names the figure it confirms, as the question shows it: a number within 15% (or the
+    absolute tolerance) of a target, written with its unit (2.2x, 5.7 points, 11 months, 7.8%). A sentence of more
+    than three numbers, or whose figure is another item's too, confirms nothing: a list of numbers is not a reason."""
+    txt = str(why or "")
+    hits = list(_NUMU.finditer(txt))
+    if len(hits) > 3:
+        return False
+    for h in hits:
+        t = h.group(1)
         try:
-            nums.append(float(t.replace(",", ".") if t.count(",") == 1 and "." not in t and len(t.split(",")[1]) != 3
-                              else t.replace(",", "")))
+            n = float(t.replace(",", ".") if t.count(",") == 1 and len(t.split(",")[1]) != 3 else t.replace(",", ""))
         except ValueError:
             continue
-    return any(abs(n - v) <= max(0.15 * abs(v), tol) for n in nums for v, tol in targets)
+        if unit and not re.match(unit, txt[h.end():], re.I):
+            continue
+        if any(abs(n - v) <= max(0.15 * abs(v), tol) for v, tol in targets) and \
+                not any(abs(n - v) <= max(0.15 * abs(v), tol) for v, tol in others):
+            return True
+    return False
 
 
 def _confirmed(conf, figures: dict | None = None, judged=()) -> set:
@@ -1368,15 +1407,20 @@ def _confirmed(conf, figures: dict | None = None, judged=()) -> set:
         g = GROUNDS.get("override" if c.startswith("override_") else "judgement" if c in judged else c, ())
         if not (isinstance(why, dict) and why.get("ground") in g and substantive(why.get("why"))):
             continue
-        if figures.get(c) and not _cites(why.get("why"), figures[c]):
-            continue
+        if figures.get(c):
+            unit = UNITS.get(c) or (r"\s*(%|per ?cent)" if c in judged else None)
+            others = [t for k, ts in figures.items() if k != c and UNITS.get(k) == UNITS.get(c) for t in ts]
+            if not _cites(why.get("why"), figures[c], unit, others):
+                continue
         out.add(c)
     return out
 
 
 def _figure_text(c: str, figures: dict) -> str:
     t = figures.get(c)
-    return f" [name {t[0][0]:g} in the why]" if t else ""
+    u = {"rate_step": " points", "exit_multiple": "x", "valuation_date": " months", "market_gap": "%",
+         "capex_solve": "%", "fixed_long_run": "%"}.get(c, "")
+    return f" [name {t[0][0]:g}{u} in the why]" if t else ""
 
 
 def _yield_floor(country, currency):
@@ -1469,7 +1513,19 @@ def _ledger_file() -> Path:
 
 
 def _ledger_key(company: str, fin) -> str:
-    return f"{_display_name(company, fin).strip().lower()}|{fin.years[-1]}"
+    """The statements themselves, not a name that can be retyped: last year, revenue and total assets."""
+    last = fin.years[-1]
+    rev, ta = fin.value("revenue", last), fin.value("total_assets", last)
+    if rev:
+        return f"{last}|{abs(rev) * fin.scale:.0f}|{abs(ta or 0) * fin.scale:.0f}"
+    return f"{_display_name(company, fin).strip().lower()}|{last}"
+
+
+def _near(a, b) -> bool:
+    try:
+        return abs(float(a) - float(b)) <= 0.02 * max(abs(float(b)), 1e-9)
+    except (TypeError, ValueError):
+        return a == b
 
 
 def _ledger_read() -> dict:
@@ -1711,8 +1767,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]}
     if ssr0.get("changed"):
         figures["capex_solve"] = [(round(ssr0["capex_end"] * 100, 2), 0.3)]
-    if isinstance(ans_.get("capex_end"), float):
-        figures["capex_end_low"] = [(round(ans_["capex_end"] * 100, 2), 0.3)]
+    if isinstance(ans_.get("fixed_long_run"), float):
+        figures["fixed_long_run"] = [(round(ans_["fixed_long_run"] * 100, 1), 1.0)]
     if mx0 is not None:
         figures["exit_multiple"] = [(round(mx0, 2), 0.3)]
     if stale:
@@ -1742,10 +1798,11 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("dividends_zero")
     if ans_.get("_shares_check") and "shares_check" not in confirmed:
         to_confirm.append("shares_check")
-    floor_ = _capex_floor(aset, A.get("_fixed"))
-    if isinstance(ans_.get("capex_end"), float) and floor_ and ans_["capex_end"] < floor_ - 0.002 \
-            and "capex_end_low" not in confirmed:
-        to_confirm.append("capex_end_low")      # the user's capex shrinks the fixed assets per unit of revenue
+    f0_, fl_ = A.get("_fixed0"), ans_.get("fixed_long_run")
+    if isinstance(fl_, float) and f0_ and fl_ < f0_ - 0.005 and "fixed_long_run" not in confirmed:
+        to_confirm.append("fixed_long_run")     # fewer fixed assets per unit of revenue for ever: argued, with its figure
+    if ans_.get("listed") is False and "unlisted" not in confirmed:
+        to_confirm.append("unlisted")
     # what each judgement is worth: the value with the plug and without it, so a person sees what they confirm
     import copy as _cp
     effects = {}
@@ -1758,6 +1815,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         q_ = _cp.copy(p)
         q_.nwc_end = None
         effects["nwc_long_run"] = MC.price_of(q_)
+    if base_ps and isinstance(ans_.get("fixed_long_run"), float) and A.get("_fixed0"):
+        fl0 = _capex_floor(aset, A["_fixed0"])        # the value with today's fixed assets per unit of revenue
+        if fl0 and fl0 > p.capex + p.dcx:
+            q_ = _cp.copy(p)
+            q_.dcx = fl0 - q_.capex
+            effects["fixed_long_run"] = MC.price_of(q_)
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:
             to_confirm.append(f"override_{k_}")
@@ -1792,9 +1855,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                 "tax_ramp": "the effective tax rate rising to the marginal one over the forecast (an incentive ending)",
                 "shares_check": "a share count more than 15% from profit / EPS",
                 "dividends_zero": "no dividend since the year end, though one was paid last year",
-                "capex_end_low": f"your last-year capex of {ans_.get('capex_end') or 0:.1%} of revenue, under the "
-                                 f"{floor_ or 0:.1%} that keeps fixed assets in step with revenue (D&A plus the fixed "
-                                 "capital growth needs)"}
+                "fixed_long_run": f"fixed assets falling from {(f0_ or 0):.0%} of revenue today to "
+                                  f"{(fl_ or 0) if isinstance(fl_, float) else 0:.0%} in the long run",
+                "unlisted": "the company is not listed, so the value has no market cross-check"}
         for k_, v_ in effects.items():
             if k_ in what:
                 what[k_] += f" (value {base_ps:,.2f} a share with it, {v_:,.2f} without)"
@@ -1823,8 +1886,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
                                     "by_model": (A.get("_answers") or {}).get("_by_model") or {},
                                     "country_mismatch": A.get("_country_mismatch"),
-                                    "listed_no_price": not getattr(mkt[0], "price", None) and ans_.get("listed") is not False,
-                                    "accepted": sorted(accepted) + (["ronic"] if "nwc_end" in A else [])})
+                                    "listed_no_price": not getattr(mkt[0], "price", None) and "unlisted" not in confirmed,
+                                    "nwc_answered": "nwc_end" in A,
+                                    "fixed_unread": A.get("_fixed0") is None,
+                                    "accepted": sorted(accepted)})
     del px_mkt
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
     aset.checks["gate"] = g
