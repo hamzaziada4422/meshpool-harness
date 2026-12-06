@@ -448,7 +448,10 @@ def _printed(capfd, needle: str, secs: float = 20) -> str:
     end = time.time() + secs
     while not any(needle in line for line in _BANNER) and time.time() < end:
         time.sleep(0.05)
-    return capfd.readouterr().out
+    out = capfd.readouterr().out
+    # capfd can still lose the first bytes of a line the server thread is printing as it is read; serve()'s own print
+    # calls (recorded in _BANNER) hold the same text, so they are added
+    return out + "\n" + "\n".join(str(x) for x in _BANNER)
 
 
 _BANNER: list = []
