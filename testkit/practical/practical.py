@@ -109,12 +109,14 @@ def sh(cmd, cwd, timeout=120):
 
 
 def recalc(xlsx: Path) -> Path:
-    """LibreOffice recalculation, so formula cells have values to check."""
-    out = xlsx.parent / ".recalc"
-    out.mkdir(exist_ok=True)
-    subprocess.run(["soffice", "--headless", "--convert-to", "xlsx", "--outdir", str(out), str(xlsx)],
-                   capture_output=True, timeout=120)
-    return out / xlsx.name
+    """LibreOffice recalculation, so formula cells have values to check: the independent grader's (gradekit), on a
+    profile that recalculates on load. The bare `soffice --convert-to` this replaced used the default profile, which
+    keeps the values cached in an xlsx, so a stale model could pass."""
+    from gradekit import recalc_xlsx
+    try:
+        return recalc_xlsx(xlsx, xlsx.parent / ".recalc", timeout=120)
+    except RuntimeError:
+        return xlsx.parent / ".recalc" / xlsx.name          # missing: the check that opens it fails, as before
 
 
 # ---------------------------------------------------------------- code cases
@@ -242,8 +244,11 @@ def g_deck(w, v, before):
               if x.left is not None and (x.left + x.width > W * 1.01 or x.top + x.height > H * 1.01))
     out = f.parent / ".render"
     out.mkdir(exist_ok=True)
-    subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(out), str(f)], capture_output=True,
-                   timeout=180)
+    from gradekit import render_pdf
+    try:
+        render_pdf(f, out, timeout=180)                     # for a person to look at; the grade does not depend on it
+    except RuntimeError:
+        pass
     ok = 6 <= n <= 9 and visuals >= 1 and off == 0
     return ok, f"{f.name} named={named} slides={n} charts_or_pictures={visuals} shapes_off_slide={off}"
 

@@ -1,7 +1,5 @@
 """Small files for the in-app preview checks (testkit/ux_previews.js): a deck, a workbook, a PDF, a page, a note, a logo.
 Usage: python testkit/make_preview_fixtures.py DIR   (needs python-pptx, python-docx, openpyxl; LibreOffice for the PDF)"""
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
@@ -38,10 +36,12 @@ doc.add_heading("Quarterly report", 1)
 for _ in range(6):
     doc.add_paragraph("Revenue grew in every region this quarter. " * 8)
 doc.save(d / "report.docx")
-soffice = shutil.which("soffice")
-if soffice:
-    subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(d), str(d / "report.docx")],
-                   capture_output=True, timeout=180)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+try:                                                      # the app's one LibreOffice (office_runtime)
+    from meshpool_harness import office_runtime
+    office_runtime.render_pdf(d / "report.docx", d)
+except Exception:  # noqa: BLE001 - no LibreOffice: a blank three-page PDF below
+    pass
 if not (d / "report.pdf").exists():
     import pypdfium2 as pdfium
     pdf = pdfium.PdfDocument.new()

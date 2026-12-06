@@ -3,7 +3,10 @@
 Rules every grader built on this follows:
   * never touch the workspace under test (work in `scratch_copy`),
   * count real test results across ALL result lines,
-  * never raise (see `safe`).
+  * never raise (see `safe`),
+  * stay independent of the app: its own LibreOffice run, on its own profile that recalculates on load, so a bug in
+    the app's office_runtime (a profile that lost its recalc setting, a stale cache) cannot grade its own output.
+    tests/test_office_single_owner.py names this file as the one place outside office_runtime that runs soffice.
 """
 from __future__ import annotations
 
@@ -176,29 +179,56 @@ _RECALC_XCU = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+def find_soffice() -> str:
+    """The LibreOffice this grader runs: MH_SOFFICE or SOFFICE, else PATH, else the usual install places on a Mac and
+    on Windows. The grader is independent of the app on purpose (module docstring), so it does not ask the app."""
+    for var in ("MH_SOFFICE", "SOFFICE"):
+        if os.environ.get(var) and Path(os.environ[var]).exists():
+            return os.environ[var]
+    for name in ("soffice", "libreoffice"):
+        if shutil.which(name):
+            return shutil.which(name)
+    for p in ("/Applications/LibreOffice.app/Contents/MacOS/soffice",
+              r"C:\Program Files\LibreOffice\program\soffice.exe"):
+        if Path(p).exists():
+            return p
+    return "soffice"
+
+
+def _convert(src: Path, to: str, outdir: Path | None, timeout: int, prefix: str) -> Path:
+    """One headless conversion on a private profile that recalculates every formula on load, in a scratch folder
+    outside the workspace (removed again). Returns the converted file in outdir (or the scratch folder)."""
+    src = Path(src).resolve()
+    work = Path(tempfile.mkdtemp(prefix=prefix))
+    prof = work / "profile"
+    (prof / "user").mkdir(parents=True)
+    (prof / "user" / "registrymodifications.xcu").write_text(_RECALC_XCU)
+    out = Path(outdir) if outdir else work / "out"
+    out.mkdir(parents=True, exist_ok=True)
+    cmd = [find_soffice(), f"-env:UserInstallation={prof.as_uri()}", "--headless", "--norestore", "--nologo",
+           "--convert-to", to, "--outdir", str(out), str(src)]
+    rc, o = run(cmd, cwd=str(work), timeout=timeout, env={"HOME": str(work)})
+    res = out / (src.stem + "." + to.split(":")[0])
+    shutil.rmtree(prof, ignore_errors=True)
+    if outdir:
+        shutil.rmtree(work, ignore_errors=True)
+    if not res.exists():
+        raise RuntimeError(f"LibreOffice conversion to {to} failed (rc={rc}): {o[-300:]}")
+    return res
+
+
 def recalc_xlsx(path, outdir=None, timeout: int = 180) -> Path:
     """Recalculate a workbook with headless LibreOffice and return the converted copy.
 
     The copy goes into a temp dir OUTSIDE the workspace (or `outdir`), with a private profile so
     parallel calls do not collide. Cells with formulas get fresh cached values (recalc mode: always).
     """
-    src = Path(path).resolve()
-    work = Path(tempfile.mkdtemp(prefix="recalc-"))
-    prof = work / "profile"
-    (prof / "user").mkdir(parents=True)
-    (prof / "user" / "registrymodifications.xcu").write_text(_RECALC_XCU)
-    out = Path(outdir) if outdir else work / "out"
-    out.mkdir(parents=True, exist_ok=True)
-    cmd = ["soffice", f"-env:UserInstallation=file://{prof}", "--headless", "--norestore",
-           "--convert-to", "xlsx", "--outdir", str(out), str(src)]
-    rc, o = run(cmd, cwd=str(work), timeout=timeout, env={"HOME": str(work)})
-    res = out / (src.stem + ".xlsx")
-    if not res.exists():
-        raise RuntimeError(f"recalc failed (rc={rc}): {o[-300:]}")
-    shutil.rmtree(prof, ignore_errors=True)
-    if outdir:
-        shutil.rmtree(work, ignore_errors=True)
-    return res
+    return _convert(Path(path), "xlsx", outdir, timeout, "recalc-")
+
+
+def render_pdf(path, outdir=None, timeout: int = 180) -> Path:
+    """A PDF of a deck, document or workbook, drawn the same way (private profile, outside the workspace)."""
+    return _convert(Path(path), "pdf", outdir, timeout, "render-")
 
 
 # --------------------------------------------------------------------------- checklist
