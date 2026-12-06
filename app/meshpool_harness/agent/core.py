@@ -9192,7 +9192,17 @@ class Agent:
             steps = CI.ci_steps(root, branch if code == 0 else None)
             if not any(s["kind"] == "check" for s in steps):
                 return "", ""
-            res = CI.ci_preflight(steps, self.ws.commands, self.ws.edits, _is_test_cmd)
+            # `pytest && git push` in one call: the check runs first and the push only follows if it passed, so the
+            # commands chained before the push with && count as run (they are logged only after the whole call).
+            chained = []
+            for c in PR.commands_of(name, args):
+                parts = re.split(r"\s*&&\s*", str(c))
+                for i, part in enumerate(parts):
+                    if CI.ci_action(part) == "push":
+                        chained += parts[:i]
+                        break
+            done = list(self.ws.commands) + [{"cmd": c, "code": 0, "after_edit": self.ws.edits} for c in chained]
+            res = CI.ci_preflight(steps, done, self.ws.edits, _is_test_cmd)
             if not res["unrun"] and not res["failed"]:
                 return "", ""
             if getattr(self, "_preflight_seen", -1) == self.ws.edits:

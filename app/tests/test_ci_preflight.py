@@ -183,6 +183,12 @@ def test_running_the_listed_check_lets_the_push_through(tmp_path):
     assert "Not run" not in tools[3] and "Pushed without running" not in tools[3]
 
 
+def test_a_check_chained_before_the_push_with_and_counts(tmp_path):
+    # `make check && git push`: the check runs first and the push follows only if it passed
+    a, tools = _chat(_repo(tmp_path), [_write(0), _bash(1, "make check && " + PUSH)])
+    assert "Not run" not in tools[1] and "Pushed without running" not in tools[1]
+
+
 def test_a_check_that_ran_before_the_last_edit_does_not_count(tmp_path):
     a, tools = _chat(_repo(tmp_path), [_write(0), _bash(1, "make check"), _write(2), _bash(3, PUSH)])
     assert tools[3].startswith("[meshpool] Not run: run the checks")
