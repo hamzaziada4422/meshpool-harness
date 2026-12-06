@@ -8,6 +8,7 @@ os.environ.setdefault("MH_GRADER", "0")            # the independent grader has 
 os.environ.setdefault("MH_LEARN", "0")
 os.environ.setdefault("MESHPOOL_SYSTEM_TRUST", "0")   # truststore replaces ssl.SSLContext process-wide: test_system_trust.py
 os.environ.setdefault("MH_LOOK_REVIEW", "0")      # looking at pages it made has its own tests (test_look_review.py)
+os.environ.setdefault("MH_OFFICE_FINISH_GATE", "0")  # the office finish gate has its own tests (test_office_finish_gate.py)
 os.environ.setdefault("MH_UI_OPEN_PAGE", "1")      # UI tests load / directly; test_ui_launch_key.py covers the key            # the learning loop calls a model after a turn: off in tests
 
 import pytest  # noqa: E402
