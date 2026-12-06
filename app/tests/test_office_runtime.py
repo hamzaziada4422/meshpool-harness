@@ -411,22 +411,70 @@ def test_a_stand_in_script_is_never_started_as_a_session(tmp_path):
     assert LS.session(str(fake)) is None
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a shell script stands in for LibreOffice")
 def test_convert_document_never_borrows_the_users_libreoffice(tmp_path, monkeypatch):
     """Without a profile of its own, `soffice --convert-to` handed the job to a LibreOffice the user had open,
-    which then quit."""
+    which then quit. convert_document now goes through the runtime, whose runs always carry its own profile (it used
+    to build its own command; this checks the command the runtime runs for it)."""
     from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_CONVERT_CACHE", "0")
+    log = tmp_path / "args.log"
+    fake = tmp_path / "bin" / "soffice"
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexit 1\n')
+    fake.chmod(0o755)
+    _reset()
     src = _docx(tmp_path / "a.docx", "a")
-    monkeypatch.setattr(OM, "_soffice", lambda: "/opt/lo/program/soffice")
+    monkeypatch.setattr(OM, "_soffice", lambda: str(fake))
     monkeypatch.setattr(OM, "_resolve", lambda p: Path(p))
-    monkeypatch.setattr(LS, "convert", lambda *a, **k: None)
+    msg, err = OM.convert_document(str(src), "pdf")
+    _reset()
+    assert err and "LibreOffice could not convert a.docx" in msg
+    runs = log.read_text().splitlines()
+    assert runs and all("-env:UserInstallation=" in r for r in runs)
+
+
+def test_convert_document_goes_through_the_one_libreoffice(tmp_path, monkeypatch):
+    """convert_document runs no LibreOffice of its own: office_runtime.convert does the work (one LibreOffice and
+    one cache for the whole app session), and the file lands where the tool always put it."""
+    from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    src = _docx(tmp_path / "a.docx", "a")
     seen = []
 
-    def run(cmd, timeout):
-        seen.append(cmd)
-        return subprocess.CompletedProcess(cmd, 1, "", "no")
-    monkeypatch.setattr(OM, "_run_soffice", run)
-    OM.convert_document(str(src), "pdf")
-    assert seen and any(str(a).startswith("-env:UserInstallation=") for a in seen[0])
+    def convert(s, to, out_dir, **kw):
+        seen.append((Path(s).name, to, kw.get("infilter")))
+        out = Path(out_dir) / (Path(s).stem + "." + to)
+        out.write_bytes(b"%PDF-1.4 made")
+        return out
+    monkeypatch.setattr(OM, "_soffice", lambda: "/opt/lo/program/soffice")
+    monkeypatch.setattr(OR, "convert", convert)
+    msg, err = OM.convert_document("a.docx", "pdf")
+    assert not err and seen == [("a.docx", "pdf", "")]
+    assert (tmp_path / "a.pdf").read_bytes() == b"%PDF-1.4 made" and msg == f"Saved: {tmp_path / 'a.pdf'}"
+    pdf = tmp_path / "scan.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    OM.convert_document("scan.pdf", "docx")
+    assert seen[-1] == ("scan.pdf", "docx", "writer_pdf_import")
+
+    def fails(*a, **k):
+        raise OR.ConvertFailed("LibreOffice could not convert a.docx: LibreOffice did not finish within 300 s")
+    monkeypatch.setattr(OR, "convert", fails)
+    msg, err = OM.convert_document("a.docx", "pdf")
+    assert err and "took longer than 300 seconds" in msg and "not converted" in msg
+
+
+def test_convert_document_with_the_real_libreoffice_counts_one_conversion(lo_any, tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    monkeypatch.setenv("MH_OFFICE_JOB", "job-cd")
+    _docx(tmp_path / "a.docx", "hello")
+    msg, err = OM.convert_document("a.docx", "pdf")
+    assert not err, msg
+    assert (tmp_path / "a.pdf").read_bytes()[:4] == b"%PDF"
+    st = OR.job_stats("job-cd")
+    assert st["conversions"] + st["cache_hits"] == 1
 
 
 def test_the_worker_maps_each_target_to_libreoffices_own_filter():

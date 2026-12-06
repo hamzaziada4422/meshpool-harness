@@ -603,30 +603,37 @@ def _renders(p: Path, seconds: int) -> tuple[bool | None, str]:
             why = "LibreOffice is not available"
         return None, f"{why}, so the pages were not drawn and this was not checked"
     import tempfile
-    from meshpool_harness import lo_run, lo_session
-    with tempfile.TemporaryDirectory(prefix="mh-goal-render-") as td, \
-            tempfile.TemporaryDirectory(prefix="mh-goal-lo-") as prof:
-        # the kept LibreOffice first, else a one-off run with a profile of its own: without one, a LibreOffice the
-        # user had open took the job over and made nothing, and the file was reported as not rendering
+    from meshpool_harness import office_runtime as OR
+    with tempfile.TemporaryDirectory(prefix="mh-goal-render-") as td:
+        # the one LibreOffice of the app session (office_runtime): a profile of its own, so a LibreOffice the user had
+        # open never takes the job over (which made nothing, and the file was reported as not rendering)
         try:
-            made = lo_session.convert(exe, str(p), "pdf", td, seconds)
-        except Exception:  # noqa: BLE001 - the one-off run below
-            made = None
-        if made is None:
-            try:
-                r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(prof).as_uri()}", "--headless", "--norestore",
-                                    "--convert-to", "pdf", "--outdir", td, str(p)], seconds)
-            except subprocess.TimeoutExpired:
-                return None, f"LibreOffice took longer than {seconds} seconds, so the pages were not drawn and this was not checked"
-            except OSError as e:
-                return None, f"LibreOffice could not start ({str(e)[:80]}), so the pages were not drawn and this was not checked"
-            if r.returncode != 0:                       # LibreOffice failed: that says nothing about the file
-                return None, (f"{lo_run.failure_reason(r.returncode, r.stderr, exe)[:300]}, "
-                              "so the pages were not drawn and this was not checked")
-        pdf = Path(td) / (p.stem + ".pdf")
+            pdf = OR.convert(p, "pdf", td, timeout=seconds, exe=exe)
+        except OR.Unavailable as e:
+            return None, f"{e}, so the pages were not drawn and this was not checked"
+        except OR.ConvertFailed as e:
+            why = _lo_reason(str(e), p.name)
+            if _made_nothing(why):                      # LibreOffice ran and could not draw this file
+                return False, "it did not render to any page"
+            return None, f"{why[:300]}, so the pages were not drawn and this was not checked"
+        except OSError as e:
+            return None, f"LibreOffice could not start ({str(e)[:80]}), so the pages were not drawn and this was not checked"
         if not pdf.is_file() or pdf.stat().st_size < 200:
             return False, "it did not render to any page"
         return True, "renders to pages"
+
+
+def _lo_reason(msg: str, name: str) -> str:
+    """office_runtime's reason without its "LibreOffice could not convert <name>: " lead."""
+    lead = f"LibreOffice could not convert {name}: "
+    return msg[len(lead):] if msg.startswith(lead) else msg
+
+
+def _made_nothing(why: str) -> bool:
+    """LibreOffice ended normally but wrote no file (office_runtime.proc.failure_reason with a zero exit code): it
+    could not open or draw the file, which is about the file, not about LibreOffice."""
+    w = str(why or "")
+    return w.startswith(("LibreOffice made no file", "LibreOffice ended without making the file"))
 
 
 def chat_gates(root, files: list[str], seconds: int | None = None, render: bool = True) -> list[dict]:

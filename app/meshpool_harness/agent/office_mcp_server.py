@@ -1560,15 +1560,6 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
 CONVERT_TIMEOUT = 300                         # seconds for one convert_document run
 
 
-def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
-    """Run LibreOffice in its own process group (a console-less new group on Windows), so a timeout ends soffice and
-    the soffice.bin it starts, not only the launcher (which left soffice.bin holding the pipes open), in the clean
-    environment every LibreOffice run gets (lo_run.run_soffice). Raises TimeoutExpired once the whole tree is
-    gone."""
-    from meshpool_harness import lo_run
-    return lo_run.run_soffice(cmd, timeout)
-
-
 def _soffice() -> str | None:
     from meshpool_harness import office_runtime      # the copy bundled in the app (never the system's)
     return office_runtime.find_soffice()
@@ -1590,48 +1581,44 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         if output:
             return make_document(text, output, _clarity=False, _named=True, brand="")
         return make_document(text, src.stem + ".docx", _clarity=False, _named=False, brand="")
-    infilter: list[str] = []
+    infilter = ""
     if src.suffix.lower() == ".pdf":
         # LibreOffice opens a PDF in Draw, which has no Word export ("no export filter"). Opened as a text document
         # it can write Word, ODT or RTF: the words and tables come across, the layout is approximate.
         if to in ("docx", "odt", "rtf"):
-            infilter = ["--infilter=writer_pdf_import"]
+            infilter = "writer_pdf_import"
         elif to not in ("png", "jpg", "jpeg", "svg"):
             return (f"A PDF can be converted to Word (docx, odt, rtf) or to a picture (png, jpg, svg), not to {to}. "
                     "Use read_document to read it, then make_spreadsheet or make_deck to build that file."), True
+    from meshpool_harness import office_runtime
     exe = _soffice()
     if not exe:
-        from meshpool_harness import office_runtime
         return (f"Converting Office files needs meshpool's LibreOffice, which is not available: "
                 f"{office_runtime.missing_reason()}. Or build the file directly with make_pdf, make_document, "
                 "make_deck or make_spreadsheet."), True
-    # A throwaway profile: LibreOffice already open on this computer (or a second conversion at the same time) holds
-    # the default profile's lock, and the headless run then hands the job over and makes nothing.
+    # The one LibreOffice of the app session (office_runtime): its own profile, so a LibreOffice the user has open
+    # never takes the job over; a hang or crash is restarted and tried once more there, so nothing is retried here.
     import shutil
     import tempfile
-    from meshpool_harness import lo_session
-    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory(prefix="mh_lo_") as profile:
-        # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
-        # without one, a LibreOffice the user has open took the job over and then quit
-        made = lo_session.convert(exe, str(src), to, tmp, CONVERT_TIMEOUT,
-                                  infilter=infilter[0].split("=", 1)[1] if infilter else "")
-        if made is None:
-            try:
-                r = _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", *infilter,
-                                  "--convert-to", to, "--outdir", tmp, str(src)], CONVERT_TIMEOUT)
-            except subprocess.TimeoutExpired:
-                # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is
-                # guessed, and the agent is told what to do next, never that it can be ignored (0.0.23)
+    with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp:
+        try:
+            made = office_runtime.convert(src, to, tmp, timeout=CONVERT_TIMEOUT, infilter=infilter, exe=exe)
+        except office_runtime.Unavailable as e:
+            return (f"Converting Office files needs meshpool's LibreOffice, which is not available: {e}. Or build "
+                    "the file directly with make_pdf, make_document, make_deck or make_spreadsheet."), True
+        except office_runtime.ConvertFailed as e:
+            # LibreOffice that hangs (a slow first start, a Mac) is as likely as a damaged file: neither is guessed,
+            # and the agent is told what to do next, never that it can be ignored (0.0.23)
+            why = str(e)
+            if "did not finish within" in why:
                 return (f"Converting {src.name} took longer than {CONVERT_TIMEOUT} seconds and was stopped, so it was "
                         f"not converted. {_CONVERT_NEXT}"), True
-            made = Path(tmp) / (src.stem + "." + to)
-            if r.returncode != 0 or not made.exists():
-                from meshpool_harness import lo_run
-                why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
-                return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
+            if not why.startswith("LibreOffice could not convert"):
+                why = f"LibreOffice could not convert {src.name}: {why}"
+            return f"{why}\nIt was not converted. {_CONVERT_NEXT}", True
         key = (_scope(), str(src.resolve()), to)
         with _convert_lock(key):
-            dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
+            dst = _own_conversion(key, output) or _dest(output, made.name, made.suffix, bool(output))
             shutil.move(str(made), str(dst))
             _remember_conversion(key, dst)
     return f"Saved: {dst}", False

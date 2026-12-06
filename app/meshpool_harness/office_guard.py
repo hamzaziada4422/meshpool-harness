@@ -15,7 +15,6 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -75,34 +74,27 @@ def can_convert() -> bool:
 
 
 def convert(src: Path, fmt: str = "pdf", timeout: float = 240) -> tuple[Path | None, str]:
-    """(the file made next to src, "") or (None, a plain reason). Runs meshpool's own LibreOffice outside any command
-    sandbox, with a throwaway profile, so it works on the first try. An older file of the same name is replaced:
-    Undo keeps it."""
+    """(the file made next to src, "") or (None, a plain reason). Runs on meshpool's one LibreOffice
+    (office_runtime: its own profile, outside any command sandbox), so it works on the first try. An older file of
+    the same name is replaced: Undo keeps it."""
     exe = _soffice()
     if not exe:
         return None, "LibreOffice is not available here"
+    from meshpool_harness import office_runtime
     src = Path(src)
-    with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp, tempfile.TemporaryDirectory(prefix="mh_lo_") as prof:
-        made = None
+    with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp:
         try:
-            from meshpool_harness import lo_session
-            made = lo_session.convert(exe, str(src), fmt, tmp, timeout)
-        except Exception:  # noqa: BLE001 - the kept LibreOffice is an optimisation: a one-off run below
-            made = None
-        if made is None or not Path(made).is_file():
-            from meshpool_harness import lo_run
-            try:
-                # the clean environment and a process group of its own (lo_run.run_soffice)
-                r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(prof).as_uri()}", "--headless",
-                                        "--norestore", "--convert-to", fmt, "--outdir", tmp, str(src)], timeout)
-            except subprocess.TimeoutExpired:
+            made = office_runtime.convert(src, fmt, tmp, timeout=timeout, exe=exe)
+        except office_runtime.Unavailable:
+            return None, "LibreOffice is not available here"
+        except office_runtime.ConvertFailed as e:
+            why = str(e)
+            if "did not finish within" in why:
                 return None, f"converting {src.name} took longer than {int(timeout)} seconds"
-            except OSError as e:
-                return None, f"LibreOffice could not start ({e})"
-            made = Path(tmp) / (src.stem + "." + fmt)
-            if r.returncode != 0 or not made.is_file():
-                return None, (f"LibreOffice could not convert {src.name}: "
-                              f"{lo_run.failure_reason(r.returncode, r.stderr or r.stdout, exe)}")
+            return None, why if why.startswith("LibreOffice could not convert") else \
+                f"LibreOffice could not convert {src.name}: {why}"
+        except OSError as e:
+            return None, f"LibreOffice could not start ({e})"
         dst = src.with_suffix("." + fmt)
         shutil.move(str(made), str(dst))
     return dst, ""
