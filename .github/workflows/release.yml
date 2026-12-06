@@ -350,7 +350,8 @@ jobs:
 
   windows:
     if: github.event_name == 'release' || inputs.platforms == 'windows' || inputs.platforms == 'both'
-    runs-on: windows-latest
+    # Windows Server 2025, the Windows 11 24H2 code base: the release gate's Windows 11 leg (install_smoke.sh below).
+    runs-on: windows-2025
     timeout-minutes: 120
     defaults:
       run:
@@ -508,45 +509,9 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
-          VER=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' app/meshpool_harness/__init__.py)
-          D="$PWD/install-test"
-          W=$(cygpath -w "$D")
           # The archive itself first: a damaged archive must not look like a hung installer.
           "/c/Program Files/7-Zip/7z.exe" t -bso0 -bsp0 dist-src/app-win/payload.7z && echo "payload.7z tests clean"
-          # 0.0.21: what made `meshpool` open the desktop app: an older install folder with Meshpool.exe and this install
-          # folder spelled with a variable and a trailing backslash, both in front of bin on the user's Path
-          mkdir -p "$USERPROFILE/old-meshpool" && cp /c/Windows/System32/hostname.exe "$USERPROFILE/old-meshpool/Meshpool.exe"
-          MP_W="$W" powershell -NoProfile -Command '$k = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Environment"); $cur = [string]$k.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames); $k.SetValue("Path", ("%USERPROFILE%\old-meshpool;" + $env:MP_W + "\;" + $cur), [Microsoft.Win32.RegistryValueKind]::ExpandString); $k.Close()'
-          # Silent install in the background, so a hang shows what it is waiting on instead of timing the step out.
-          # Only for the installer: Git Bash would rewrite /S and /D=... as paths and the installer would open its window.
-          # (Not exported: the smoke test below needs Git Bash to convert the app path it passes to python.exe.)
-          MSYS2_ARG_CONV_EXCL="*" ./out/Meshpool-Setup.exe /S "/D=$W" &
-          PID=$!
-          for i in $(seq 1 60); do
-            sleep 15
-            kill -0 $PID 2>/dev/null || break
-            echo "-- $((i * 15))s: installer still running; programs:"
-            tasklist //FI "STATUS eq RUNNING" //FO CSV //NH 2>/dev/null | grep -i -E "7z|powershell|Meshpool|cmd.exe|taskkill|conhost" | head -8 || true
-            # sizes only while 7zr still unpacks: listing the folders while the installer renames them made the rename
-            # fail (a fresh install rolled back, exit code 2)
-            tasklist //FI "IMAGENAME eq 7zr.exe" //NH 2>/dev/null | grep -i 7zr >/dev/null || continue
-            MP_W="$W" powershell -NoProfile -Command 'foreach ($d in ($env:MP_W + ".new"), $env:MP_W) { if (Test-Path $d) { "{0}: {1} MB" -f $d, [math]::Round((Get-ChildItem $d -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB) } }' || true
-          done
-          if kill -0 $PID 2>/dev/null; then
-            echo "The installer did not finish in 15 minutes. Programs it started:"
-            tasklist //FO CSV //NH | head -40
-            exit 1
-          fi
-          wait $PID; echo "installer exit code: $?"
-          for f in Meshpool.exe "Uninstall Meshpool.exe" runtime/python.exe node/node.exe app/meshpool_harness/__init__.py \
-                   app/vendor/libreoffice/program/soffice.exe app/vendor/whisper/base/model.bin bin/meshpool.cmd; do
-            [ -e "$D/$f" ] || { echo "missing after install: $f"; exit 1; }
-          done
-          ls "$D/app/vendor" | head -20
-          "$D/runtime/python.exe" packaging/smoke.py --app "$D/app" --version "$VER"
-          # the terminal command in a new Command Prompt and PowerShell: meshpool, MeshPool and MESHPOOL are
-          # bin\meshpool.cmd (never Meshpool.exe), and the terminal app runs in a console (ConPTY) and ends with /exit
-          "$D/runtime/python.exe" packaging/win_cli_smoke.py "$W"
+          bash packaging/win/install_smoke.sh out/Meshpool-Setup.exe
       - name: Sign the installer
         if: env.AZURE_SIGNING_ENDPOINT != ''
         uses: azure/artifact-signing-action@v2
@@ -706,12 +671,35 @@ jobs:
           (cd check && sha256sum -c Meshpool-Linux-x64.tar.gz.sha256)
           gh release view "$TAG" --json assets -q '.assets[].name' | sort
 
+  windows10-gate:
+    # The release gate's Windows 10 leg: the installer the windows job built, installed and smoke tested on Windows
+    # Server 2022 (the Windows 10 21H2 code base; GitHub has no Windows 10 or 11 desktop images). The same script as
+    # the windows job: a silent install, a chat against the stand-in model, an office file, a clean quit and the
+    # terminal command. publish needs it to pass.
+    needs: [windows]
+    if: github.event_name == 'release' || inputs.platforms == 'windows' || inputs.platforms == 'both'
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: out
+      - name: Install the installer and smoke test what it installed, on the Windows 10 code base
+        timeout-minutes: 30
+        run: bash packaging/win/install_smoke.sh out/Meshpool-Setup.exe
+
   mac-arm64-smoke:
     # The Apple silicon app is built on an Intel Mac, which cannot run it. Here it is started for real on Apple silicon,
     # with the same smoke test as every Mac build (packaging/mac/smoke_dmg.sh), on two macOS versions. GitHub's Apple
     # silicon pool often has no machine (since November 2026): a leg that gets none is cancelled after about 15 minutes
-    # without running a step. publish and mac-arm64-attach then say the app was not started on Apple silicon; a leg
-    # that ran and failed keeps the app out of the release. Nothing here is retried.
+    # without running a step. publish then stops (the release gate) unless the owner ran it by hand with
+    # skip_arm64_smoke; mac-arm64-attach says the app was not started on Apple silicon. A leg that ran and failed keeps
+    # the app out of the release. Nothing here is retried.
     needs: [mac-plan, mac]
     # only where its result decides something (a release, or replacing the Intel stand-in): a build-only trial would just
     # show GitHub's capacity cancellations as a red run
@@ -741,10 +729,15 @@ jobs:
           bash packaging/mac/smoke_dmg.sh "$(find built -path '*mac-arm64-*' -name Meshpool.dmg | head -1)"
 
   publish:
-    needs: [mac, windows, linux, mac-arm64-smoke]
-    # Only a full build publishes: a one-platform trial run builds and checks, and stops there. always(): the Apple
-    # silicon leg of `mac` may end without a runner (see the mac job); what has to exist is checked below, by file.
-    if: always() && (github.event_name == 'release' || inputs.platforms == 'both') && needs.windows.result == 'success'
+    needs: [mac, windows, windows10-gate, linux, mac-arm64-smoke]
+    # The release gate: nothing is published unless every platform was installed from the real build and passed its
+    # smoke test (a chat against the stand-in model, an office file, a clean quit and the terminal command): macOS
+    # Apple silicon (mac-arm64-smoke), macOS Intel (mac), Windows 11 (windows), Windows 10 (windows10-gate) and Ubuntu
+    # (linux). Only a full build publishes: a one-platform trial run builds and checks, and stops there. always(): the
+    # Apple silicon smoke may get no machine; that is decided below, from how it ended.
+    if: >-
+      always() && (github.event_name == 'release' || inputs.platforms == 'both') && needs.windows.result == 'success' &&
+      needs.windows10-gate.result == 'success' && needs.linux.result == 'success' && needs.mac.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -759,29 +752,26 @@ jobs:
           set -euo pipefail
           find built -type f | sort
           mkdir -p dist
-          # Windows and the Intel Mac app are required: each exists only when its job built and smoke-tested it.
+          # Windows, the Intel Mac app and Linux: each exists only when its job built and smoke-tested it.
           [ -s built/windows/Meshpool-Setup.exe ] || { echo "::error::Meshpool-Setup.exe was not built, so nothing is published"; exit 1; }
           [ -s built/mac-x64-macos-15-intel/Meshpool-Intel.dmg ] || { echo "::error::Meshpool-Intel.dmg was not built, so nothing is published"; exit 1; }
-          cp built/windows/Meshpool-Setup.exe built/mac-x64-macos-15-intel/Meshpool-Intel.dmg dist/
-          # Apple silicon: the app cross-built on the Intel pool, unless its smoke test ran on Apple silicon and failed.
-          # Then, or when it was not built, Meshpool.dmg is the Intel app, which runs there under Rosetta.
+          [ -s built/linux/Meshpool-Linux-x64.tar.gz ] || { echo "::error::Meshpool-Linux-x64.tar.gz was not built, so nothing is published"; exit 1; }
+          cp built/windows/Meshpool-Setup.exe built/mac-x64-macos-15-intel/Meshpool-Intel.dmg built/linux/Meshpool-Linux-x64.tar.gz dist/
+          # Apple silicon: the app cross-built on the Intel pool must have been started on Apple silicon and passed.
+          # When GitHub's Apple silicon pool had no machine, the owner can run the workflow by hand with
+          # skip_arm64_smoke; the release page then says the app was not started on Apple silicon.
           smoke=$(bash packaging/mac/arm64_smoke_status.sh "${{ github.repository }}" "$GITHUB_RUN_ID")
           arm=$(find built -path '*mac-arm64-*' -name Meshpool.dmg | head -1)
-          if [ -n "$arm" ] && [ "$smoke" != failed ]; then cp "$arm" dist/; echo "Apple silicon app: $arm (smoke test on Apple silicon: $smoke)"; fi
-          if [ -s dist/Meshpool.dmg ] && [ "$smoke" = not-run ]; then
+          [ -n "$arm" ] || { echo "::error::the Apple silicon app was not built, so nothing is published"; exit 1; }
+          if [ "$smoke" = passed ]; then
+            echo "Apple silicon app: $arm (smoke test on Apple silicon passed)"
+          elif [ "$smoke" = not-run ] && [ "${{ inputs.skip_arm64_smoke }}" = true ]; then
+            echo "::warning::published without the Apple silicon smoke test (skip_arm64_smoke)"
             printf '\n**Apple silicon Macs:** Meshpool.dmg is the native app. It was built and checked on an Intel Mac and was not started on an Apple silicon Mac before release.\n' >> packaging/release-notes.md
-          fi
-          # Linux: in the release when its job built and checked it (a failed Linux leg never stops Mac and Windows)
-          if [ -s built/linux/Meshpool-Linux-x64.tar.gz ]; then
-            cp built/linux/Meshpool-Linux-x64.tar.gz dist/
           else
-            echo "::warning::No Linux build in this run (${{ needs.linux.result }}): this release has no Linux download."
+            echo "::error::the Apple silicon smoke test $smoke, so nothing is published (rerun when GitHub has an Apple silicon machine, or run by hand with skip_arm64_smoke)"; exit 1
           fi
-          if [ ! -s dist/Meshpool.dmg ]; then
-            echo "::warning::No Apple silicon app in this release (build: ${{ needs.mac.result }}, smoke test on Apple silicon: $smoke): Meshpool.dmg is the Intel app, which Apple silicon Macs run under Rosetta."
-            cp dist/Meshpool-Intel.dmg dist/Meshpool.dmg
-            printf '\n**Apple silicon Macs:** this release has no native Apple silicon app, so Meshpool.dmg is the Intel app, which runs under Rosetta. The next release with a native app replaces it automatically.\n' >> packaging/release-notes.md
-          fi
+          cp "$arm" dist/
       - name: Attach to the release
         run: |
           set -euo pipefail

@@ -144,7 +144,9 @@ def test_the_release_builds_check_the_terminal_command_on_every_platform():
     mac = (ROOT / "packaging" / "mac" / "smoke_dmg.sh").read_text(encoding="utf-8")   # every Mac image runs it
     assert "bash packaging/mac/smoke_dmg.sh" in wf and mac.count("packaging/cli_pty_smoke.py") >= 2   # Mac (twice)
     assert wf.count("packaging/cli_pty_smoke.py") >= 2            # Linux root, Linux user
-    assert "packaging/win_cli_smoke.py" in wf and "old-meshpool" in wf
+    win = (ROOT / "packaging" / "win" / "install_smoke.sh").read_text(encoding="utf-8")   # both Windows legs run it
+    assert wf.count("bash packaging/win/install_smoke.sh") >= 2
+    assert "packaging/win_cli_smoke.py" in win and "old-meshpool" in win
 
 
 # ---------- the masked-key message names where the key came from -----------------------------------------------------
