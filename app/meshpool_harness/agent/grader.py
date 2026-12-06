@@ -242,28 +242,34 @@ def code_facts(info: dict) -> str:
             + (f"README present ({readme[0]})" if readme else "NO README among the project files") + ".")
 
 
+def _smoke_cmd(pages: list[str]) -> list[str]:
+    import sys
+    return [sys.executable, "-m", "meshpool_harness.ui_smoke", *pages]
+
+
 def smoke_evidence(info: dict, seconds: float = 100.0) -> str:
-    """Click-through of the web pages the agent made (ui_smoke.py), run here so the grader always sees it."""
+    """Click-through of the web pages the agent made (ui_smoke.py), run here so the grader always sees it. One browser
+    for all the pages, in a process of its own: past `seconds` it is ended with everything it started (Playwright's
+    driver and Chromium), never left running in an abandoned thread."""
     pages = _web_files(info)
     if not pages or os.environ.get("MH_GRADER_SMOKE", "1") in ("0", "off"):
         return ""
-    box: dict = {}
-
-    def work():
-        try:
-            from playwright.sync_api import sync_playwright
-            from meshpool_harness import ui_smoke as US
-            texts = []
-            with sync_playwright() as pw:
-                for pth in pages:
-                    texts.append(US.smoke(pw, pth)["text"])
-            box["t"] = "\n".join(texts)
-        except Exception as e:  # noqa: BLE001 - evidence is optional
-            box["t"] = f"(automatic click-through could not run: {str(e)[:100]})"
-    th = threading.Thread(target=work, daemon=True)
-    th.start()
-    th.join(seconds)
-    return box.get("t") or "(automatic click-through timed out)"
+    import subprocess
+    from meshpool_harness import config as C, proctree
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in (str(C.APP), os.environ.get("PYTHONPATH", "")) if x),
+               PYTHONIOENCODING="utf-8")
+    try:
+        r = proctree.run(_smoke_cmd([str(Path(p).resolve()) for p in pages]), timeout=seconds, capture_output=True,
+                         text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, cwd=str(C.APP),
+                         env=env)
+    except subprocess.TimeoutExpired:
+        return "(automatic click-through timed out)"
+    except OSError as e:
+        return f"(automatic click-through could not run: {str(e)[:100]})"
+    out = (r.stdout or "").strip()
+    if out:
+        return out
+    return f"(automatic click-through could not run: {(r.stderr or '').strip()[-100:] or 'no output'})"
 
 
 def evidence(info: dict, commands: list, maxchars: int = 14000) -> str:

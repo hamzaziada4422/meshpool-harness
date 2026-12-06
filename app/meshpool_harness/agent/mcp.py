@@ -375,9 +375,10 @@ def _read_login_env() -> dict:
             # job control on and makes its own jobs the terminal's foreground: meshpool in the terminal was then a
             # background job, stopped at its next screen update ("zsh: suspended (tty output) meshpool"), and the
             # user's own shell lost the terminal ("error on TTY read"). VS Code reads the env detached for this reason.
-            r = subprocess.run([sh, "-ilc", f"printf '%s' {mark}; env -0; printf '%s' {mark}"], capture_output=True,
-                               timeout=float(os.environ.get("MH_LOGIN_ENV_S", "10")), stdin=subprocess.DEVNULL,
-                               env={**os.environ, "MESHPOOL_RESOLVING_ENV": "1"}, start_new_session=True)
+            from meshpool_harness import proctree      # a timeout ends the login shell and what its rc files started
+            r = proctree.run([sh, "-ilc", f"printf '%s' {mark}; env -0; printf '%s' {mark}"], capture_output=True,
+                             timeout=float(os.environ.get("MH_LOGIN_ENV_S", "10")), stdin=subprocess.DEVNULL,
+                             env={**os.environ, "MESHPOOL_RESOLVING_ENV": "1"}, start_new_session=True)
             out = r.stdout.decode("utf-8", "replace")
             if out.count(mark) >= 2:
                 body = out.split(mark)[1]

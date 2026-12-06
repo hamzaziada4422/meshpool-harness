@@ -316,7 +316,7 @@ def sub_step(st, which: str) -> bool:
         _p(st.dim("    Sign in once from a terminal with `npm install -g @openai/codex` and `codex login`, then run "
                   "`meshpool setup` again, or choose the meshpool API key."))
         return False
-    npx = shutil.which("npx")
+    npx = HR.runner("npx")                        # the bundled Node's npx when there is one, else PATH's
     if not npx:
         _p(st.amber(f"    Signing in to {name} needs Node.js, which is not installed."))
         _p(st.dim("    Install it from https://nodejs.org (the LTS version), then run `meshpool setup` again."))

@@ -110,12 +110,8 @@ def convert(src: Path, fmt: str = "pdf", timeout: float = 240) -> tuple[Path | N
 
 def page_count(pdf: Path) -> int:
     try:
-        import pypdfium2 as pdfium
-        doc = pdfium.PdfDocument(str(pdf))
-        try:
-            return len(doc)
-        finally:
-            doc.close()
+        from meshpool_harness import pdfium_lock as PL
+        return PL.page_count(pdf)                   # under the app-wide PDFium lock
     except Exception:  # noqa: BLE001
         return 0
 

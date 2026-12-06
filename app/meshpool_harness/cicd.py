@@ -28,6 +28,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from meshpool_harness import bundled
+
 OCR_PKG = "@alibaba-group/open-code-review@1.14.5"
 _SEV = {"critical": 4, "blocker": 4, "high": 3, "major": 3, "error": 3, "medium": 2, "moderate": 2, "warning": 2,
         "low": 1, "minor": 1, "info": 0, "nit": 0, "suggestion": 0}
@@ -69,8 +71,8 @@ def starts_ci(cmd: str) -> bool:
 # ------------------------------------------------------------------------------------------------------------ git
 def _git(root, *args, timeout: float = 20) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", "-C", str(root), "-c", "core.fsmonitor=false", *args], capture_output=True,
-                           timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run([bundled.git_exe() or "git", "-C", str(root), "-c", "core.fsmonitor=false", *args],
+                           capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout.decode("utf-8", "replace").strip()
     except (OSError, subprocess.SubprocessError):
         return 1, ""
@@ -105,8 +107,8 @@ def snapshot(root) -> str:
            "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z"}
 
     def run(*a, stdin=None):
-        r = subprocess.run(["git", "-C", top, "-c", "core.fsmonitor=false", *a], capture_output=True, timeout=60,
-                           env=env, input=stdin)
+        r = subprocess.run([bundled.git_exe() or "git", "-C", top, "-c", "core.fsmonitor=false", *a],
+                           capture_output=True, timeout=60, env=env, input=stdin)
         return r.returncode, r.stdout.decode("utf-8", "replace").strip()
     try:
         code, real = _git(top, "rev-parse", "--git-path", "index")

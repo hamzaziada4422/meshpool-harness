@@ -259,6 +259,8 @@ def test_the_login_shell_runs_once_when_servers_start_together(monkeypatch):
         mark = cmd[-1].split("'%s' ")[1].split(";")[0]
         return subprocess.CompletedProcess(cmd, 0, f"{mark}A=1\0{mark}".encode(), b"")
     monkeypatch.setattr(M.subprocess, "run", slow)
+    from meshpool_harness import proctree
+    monkeypatch.setattr(proctree, "run", slow)         # the login shell runs through the tree-killing runner
     got = []
     th = [threading.Thread(target=lambda: got.append(M.login_shell_env())) for _ in range(5)]
     for x in th:

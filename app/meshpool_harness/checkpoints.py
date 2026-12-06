@@ -98,7 +98,8 @@ def undo_turns() -> int:
 
 def _git(root, *args, timeout: float = 10) -> tuple[int, str]:
     import subprocess
-    exe = shutil.which("git")
+    from meshpool_harness import bundled
+    exe = bundled.git_exe()                    # the app's own Git (never the macOS developer-tools prompt)
     if not exe:
         return 127, ""
     try:

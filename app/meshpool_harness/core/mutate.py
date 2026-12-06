@@ -203,14 +203,8 @@ def _run(cmds: list[list[str]], cwd: str, timeout: float, should_stop=None) -> b
         end = time.time() + timeout
         while p.poll() is None:
             if (should_stop and should_stop()) or time.time() > end:
-                try:
-                    if os.name != "nt":
-                        os.killpg(p.pid, 9)
-                    else:
-                        p.kill()
-                except OSError:
-                    pass
-                p.wait()
+                from meshpool_harness import proctree
+                proctree.kill_tree(p)          # the whole tree: killpg on POSIX, taskkill /T on Windows
                 return None
             time.sleep(0.2)
         if p.returncode != 0:

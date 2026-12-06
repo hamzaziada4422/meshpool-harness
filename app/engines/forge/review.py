@@ -23,7 +23,6 @@ import io
 import json
 import os
 import re
-import tempfile
 import threading
 import time
 import uuid
@@ -122,21 +121,27 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
     """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given."""
     import pypdfium2 as pdfium
     from .common import soffice_convert
-    out = Path(out_dir or tempfile.mkdtemp(prefix="review_"))
+    from meshpool_harness import tempdirs                # the default folder is removed again (tempdirs.py)
+    out = Path(out_dir or tempdirs.short_lived("review_"))
     out.mkdir(parents=True, exist_ok=True)
     pdf = Path(pdf_path) if pdf_path else soffice_convert(pptx_path, "pdf", str(out))
-    doc = pdfium.PdfDocument(str(pdf))
-    try:
-        res = []
-        for i in _page_list(pages, len(doc)):
-            page = doc[i]
-            scale = width_px / page.get_width()
-            p = out / f"slide_{i + 1:02d}.png"
-            p.write_bytes(_png_bytes(page.render(scale=scale).to_pil().convert("RGB")))
-            res.append((i + 1, p))
-        return res
-    finally:
-        doc.close()
+    from meshpool_harness import pdfium_lock as PL
+    with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            res = []
+            for i in _page_list(pages, len(doc)):
+                page = doc[i]
+                try:
+                    scale = width_px / page.get_width()
+                    p = out / f"slide_{i + 1:02d}.png"
+                    p.write_bytes(_png_bytes(PL.page_image(page, scale=scale)))
+                finally:
+                    page.close()
+                res.append((i + 1, p))
+            return res
+        finally:
+            doc.close()
 
 
 def image_part(png: Path | bytes) -> dict:

@@ -214,7 +214,12 @@ class Browser:
         cmd = [sys.executable, "-m", "playwright", "install", "chromium"]
         if sys.platform == "linux" and hasattr(os, "geteuid") and os.geteuid() == 0:
             cmd.insert(4, "--with-deps")                    # a server or container: the system libraries too
-        r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ), timeout=900)
+        from meshpool_harness import proctree     # a stalled download is ended with the driver it started
+        try:
+            r = proctree.run(cmd, capture_output=True, text=True, env=dict(os.environ), timeout=900,
+                             stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise ToolFailed("Could not download the browser engine: it took longer than 15 minutes.") from None
         if r.returncode != 0:
             raise ToolFailed("Could not download the browser engine: " + BU.plain_error((r.stderr or r.stdout)[-400:]))
 
