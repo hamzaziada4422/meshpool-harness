@@ -96,7 +96,8 @@ def plan(client, res: dict, company: str, done: dict) -> dict:
     return _ask(client, PLAN.format(facts=facts), user, "dcf_partner_plan") or {}
 
 
-def research(key: str, query: str, client, company: str, search=None, fetch=None, pages: int = 4) -> dict | None:
+def research(key: str, query: str, client, company: str, search=None, fetch=None, pages: int = 4,
+             place: tuple = ()) -> dict | None:
     """{value, source, quote, date} for a fact, kept only when the quote is in the page and the number in the quote."""
     from .guidance import verified
     if search is None or fetch is None:
@@ -128,7 +129,7 @@ def research(key: str, query: str, client, company: str, search=None, fetch=None
             continue
         if not verified({"value": v, "quote": got["quote"]}, text, pct=False):
             continue
-        if not _right_kind(key, got["quote"], url):
+        if not _right_kind(key, got["quote"], url, place, str(got.get("date") or ""), v):
             continue
         val = v / 100 if unit == "pct" and v > 1 else v
         if not lo <= val <= hi:
@@ -141,9 +142,25 @@ TENOR = re.compile(r"(?i)\b10[- ]?(y|yr|year|years)\b|ten[- ]year|10 سنوات|
 SCALE = re.compile(r"(?i)(million|\bmn\b|mln|billion|\bbn\b|thousand|\d\s?m\b)|مليون|مليار|ألف|الف")
 
 
-def _right_kind(key: str, quote: str, url: str) -> bool:
-    """The number is the thing asked for: a blocked site never counts, a yield must be the 10-year one, an amount in
-    millions must be written with its scale (a per-share dividend is not a total)."""
+def _in_millions(quote: str, v: float) -> bool:
+    """The number read, converted by the scale written beside it in the quote, is the value in millions."""
+    for m in re.finditer(r"(\d[\d,]*\.?\d*)\s*(thousand|million|mn|mln|m\b|billion|bn|ألف|الف|مليون|مليار)?", quote or "",
+                         re.I):
+        try:
+            n = float(m.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        w = (m.group(2) or "").lower()
+        mult = 1e-3 if w in ("thousand", "ألف", "الف") else 1e3 if w in ("billion", "bn", "مليار") else 1.0 if w else None
+        if mult is not None and abs(n * mult - v) <= max(0.01, abs(v) * 0.01):
+            return True
+    return False
+
+
+def _right_kind(key: str, quote: str, url: str, place: tuple = (), date: str = "", v: float | None = None) -> bool:
+    """The number is the thing asked for: a blocked site never counts; a yield must be the 10-year one, of this
+    country or currency, dated this year; an amount in millions must read as millions once its written scale is
+    applied (a per-share dividend, or thousands, is not a total in millions)."""
     from . import registry as _reg
     try:
         if _reg.load().classify(url).status == "blocked":
@@ -151,9 +168,16 @@ def _right_kind(key: str, quote: str, url: str) -> bool:
     except Exception:  # noqa: BLE001 - no registry: the other checks still stand
         pass
     if key == "local_yield":
+        import datetime as _dt
+        words = [w.lower() for w in place if w]
+        here = (quote or "").lower() + " " + (url or "").lower()
+        if words and not any(w in here for w in words):
+            return False
+        if str(_dt.date.today().year) not in (date + " " + (quote or "")):
+            return False
         return bool(TENOR.search(quote or ""))
     if key.endswith("_m"):
-        return bool(SCALE.search(quote or ""))
+        return bool(SCALE.search(quote or "")) and (v is None or _in_millions(quote, v))
     return True
 
 
@@ -199,7 +223,7 @@ def run(build, client, company: str = "", answers: dict | None = None, max_round
         for it in (p.get("research") or [])[:4]:
             k, q = (it or {}).get("key"), (it or {}).get("query")
             if k in FACTS and k not in ans and isinstance(q, str) and q.strip():
-                got = research(k, q, client, company, search, fetch)
+                got = research(k, q, client, company, search, fetch, place=_place(res))
                 if got:
                     added[k] = got["value"]
                     by_model[k] = {"how": "found", "source": got["source"], "quote": got["quote"], "date": got["date"]}
@@ -221,9 +245,21 @@ def run(build, client, company: str = "", answers: dict | None = None, max_round
         best = max(best, sc)
         if flat >= 2:
             break
-    res["partner"] = {"rounds": log, "answers": {k: v for k, v in ans.items() if not k.startswith("_")},
+    res["partner"] = {"rounds": log, "answers": {**{k: v for k, v in ans.items() if not k.startswith("_")},
+                                                 "_by_model": by_model},     # resend as is: provenance travels with it
                       "by_model": by_model}
     return res, log
+
+
+def _place(res: dict) -> tuple:
+    """Words a local yield's page must carry: the currency, the country, its code."""
+    mk = res.get("market") or {}
+    cur = str(mk.get("currency") or "")
+    ctx = mk.get("ctx") or {}
+    ct = ctx.get("country_ref") or {}
+    name = str(ct.get("name") or "")
+    code = {"EGP": "eg", "SAR": "sa", "AED": "ae"}.get(cur.upper(), "")
+    return tuple(x for x in (cur, name, f"/{code}" if code else "", "egypt" if cur == "EGP" else "") if x)
 
 
 def label(key: str, answers: dict) -> str:

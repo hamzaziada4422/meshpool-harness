@@ -80,3 +80,15 @@ def test_labels_say_who_answered():
     assert PT.label("local_yield", ans) == "Found by the model: example.org, 2026-12-01"
     assert PT.label("nwc_long_run", ans).startswith("The model's judgement")
     assert PT.label("debt_m", ans) == "Given by the user"
+
+
+def test_an_amount_in_thousands_is_not_taken_as_millions_and_a_yield_must_be_this_countrys():
+    assert not PT._right_kind("dividends_since_m", "dividends of EGP 1,404 thousand were paid", "https://x.org", (), "",
+                              1404.0)
+    assert PT._right_kind("dividends_since_m", "dividends of EGP 1.404 billion were paid", "https://x.org", (), "", 1404.0)
+    assert not PT._right_kind("local_yield", "The US 10-year Treasury yield was 4.3% in 2026", "https://x.org",
+                              ("EGP", "Egypt"), "2026-12-01", 4.3)
+    import datetime as dt
+    yr = str(dt.date.today().year)
+    assert PT._right_kind("local_yield", f"Egypt's 10-year bond yield was 21.4% on 1 December {yr}", "https://x.org",
+                          ("EGP", "Egypt"), "", 21.4)

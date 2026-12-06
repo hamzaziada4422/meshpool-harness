@@ -708,7 +708,7 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
                "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
                "reason_market": "the market prices a recovery in margins the statements do not yet show",
-               "confirm": ["capex_solve", "valuation_date"]}
+               "confirm": ["capex_solve", "valuation_date", "exit_multiple", "rate_step"]}
     res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
                                                          "answers": answers})
@@ -726,3 +726,15 @@ def test_a_bridge_line_not_read_makes_the_verdict_a_draft_not_a_refusal(tmp_path
     res, wb = _build(tmp_path, fin=fin, market={"country": "Egypt", "answers": {"shares_outstanding_m": 665.107268}})
     assert res["path"] and res["gate"]["status"] in ("draft", "blocked")
     assert any(r["code"] == "estimated_zero" and "Non-controlling" in r["message"] for r in res["gate"]["review"])
+
+
+
+@pytest.mark.parametrize("y", [0.10, 0.15, 0.40])
+def test_any_local_yield_given_builds_and_a_big_step_down_is_on_the_record(tmp_path, y):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "valuation_date": "2026-12-04",
+                                                         "answers": {"local_yield": y, "shares_outstanding_m": 665.107268}})
+    assert res["path"] and _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    step = res["gate"]["metrics"]["rate_step"]
+    if step > 0.06:
+        assert res["gate"]["status"] != "ready" and "rate_step" in next(q for q in res["questions"]
+                                                                        if q["key"] == "confirm")["ask"]

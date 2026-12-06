@@ -250,9 +250,12 @@ def terminal_risk_free(ctx: Context):
         return None
     today = rf.at(0)
     mc = money_country(ctx)
-    same = lambda why: _A("terminal_risk_free", today, "pct", "same_as_today",  # noqa: E731
-                          f"The terminal value is discounted at today's risk-free rate ({_pc(today)}): {why}.",
-                          rf.evidence[:1])
+    base_ev = rf.evidence[:1] or [_derived(today, "pct", "today's risk-free rate, as given", [])]   # a given rate has none
+
+    def same(why):
+        a = _A("terminal_risk_free", today, "pct", "same_as_today",
+               f"The terminal value is discounted at today's risk-free rate ({_pc(today)}): {why}.", base_ev)
+        return a
     if mc == "US" or rf.method in ("us_treasury_10y", "inflation_differential", "usd_peg"):
         return same("today's rate already sits on the long-run inflation the terminal growth uses")
     us, inf_l, inf_u = (ctx.fetch("risk_free_usd"), ctx.fetch("inflation", country=mc),

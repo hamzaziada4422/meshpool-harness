@@ -668,7 +668,7 @@ def critique(p: Params, ctx: dict) -> list:
     mg, gr = hist.get("margin") or {}, hist.get("growth") or {}
     if mg:
         lo, hi = min(mg.values()), max(mg.values())
-        add("margin_hist", "Forecast EBITDA margin against the company's history", p.m, lo, hi, lo - 1e-12 <= p.m <= hi + 1e-12,
+        add("margin_hist", "Forecast EBITDA margin against the company's history", p.m, lo, hi, lo - 1e-6 <= p.m <= hi + 1e-6,
             f"The forecast EBITDA margin is {_pc(p.m)} against {_pc(lo) if lo == hi else _pc(lo) + ' to ' + _pc(hi)} "
             f"{_span(len(mg))}.")
     else:
@@ -676,7 +676,7 @@ def critique(p: Params, ctx: dict) -> list:
             "No EBITDA margin history was read from the statements.", True)
     if gr:
         lo, hi = min(gr.values()), max(gr.values())
-        add("growth_hist", "Forecast revenue growth against the company's history", p.g, lo, hi, lo - 1e-12 <= p.g <= hi + 1e-12,
+        add("growth_hist", "Forecast revenue growth against the company's history", p.g, lo, hi, lo - 1e-6 <= p.g <= hi + 1e-6,
             f"The forecast revenue growth is {_pc(p.g)} a year against {_pc(lo) if lo == hi else _pc(lo) + ' to ' + _pc(hi)} "
             f"{_span(len(gr))} (in {cur}, inflation included).")
     else:
@@ -860,7 +860,7 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_roll", "Roll-forward of equity to the valuation date (x)", "dcf_roll" if "dcf_roll" in wb.defined_names else "1", "num"),
              ("rd_div", "Dividends paid since the year end (m)", "dividends_since_fye" if "dividends_since_fye" in wb.defined_names else "0", "usd"),
              ("rd_rs", "Return on new capital less terminal WACC", "ronic_spread" if VDR else "0", "pct"), ("rd_mid", "Mid-year discounting (1 = on)", "mid_year", "int"),
-             ("rd_debt", "Debt, non-controlling interests and leases (m)",
+             ("rd_debt", "Debt and leases, and minorities when they are a claim at book (m)",
               "total_debt" + ("" if "nci_share" in wb.defined_names else "+nci_claims")
               + ("+lease_liabilities" if "lease_liabilities" in wb.defined_names else ""), "usd"),
              ("rd_ncis", "Minorities' share of the equity value", "nci_share" if "nci_share" in wb.defined_names else "0", "pct"),
@@ -1275,12 +1275,12 @@ def add_market_check(wb, ctx: dict) -> dict:
     grange = _hist_range(wb, hist, "Revenue growth")
     crow("margin_hist", "Forecast EBITDA margin against the company's history", "=ebitda_margin",
          f"=MIN({mrange})" if mrange else None, f"=MAX({mrange})" if mrange else None,
-         f"AND(ebitda_margin>=MIN({mrange}),ebitda_margin<=MAX({mrange}))" if mrange else "FALSE",
+         f"AND(ebitda_margin>=MIN({mrange})-0.000001,ebitda_margin<=MAX({mrange})+0.000001)" if mrange else "FALSE",
          (f'"The forecast EBITDA margin is "&{T_("ebitda_margin")}&" against "&{T_(f"MIN({mrange})")}&IF(MIN({mrange})=MAX({mrange}),""," to "&{T_(f"MAX({mrange})")})&IF(COUNT({mrange})=1," in the only reported year"," in the last "&COUNT({mrange})&" reported years")&"."' if mrange else '""'),
          "No EBITDA margin history was read from the statements.", f"COUNT({mrange})=0" if mrange else "TRUE")
     crow("growth_hist", "Forecast revenue growth against the company's history", "=rev_growth",
          f"=MIN({grange})" if grange else None, f"=MAX({grange})" if grange else None,
-         f"AND(rev_growth>=MIN({grange}),rev_growth<=MAX({grange}))" if grange else "FALSE",
+         f"AND(rev_growth>=MIN({grange})-0.000001,rev_growth<=MAX({grange})+0.000001)" if grange else "FALSE",
          (f'"The forecast revenue growth is "&{T_("rev_growth")}&" a year against "&{T_(f"MIN({grange})")}&IF(MIN({grange})=MAX({grange}),""," to "&{T_(f"MAX({grange})")})&IF(COUNT({grange})=1," in the only reported year"," in the last "&COUNT({grange})&" reported years")&" (in {cur}, inflation included)."' if grange else '""'),
          "Fewer than two years of revenue were read, so there is no growth history.", f"COUNT({grange})=0" if grange else "TRUE")
     crow("tax", "Tax rate against the statutory rate", "=tax_rate", "=IF(ISNUMBER(mc_tax_stat),mc_tax_stat-mc_tax_tol,\"n/a\")",

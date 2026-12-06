@@ -75,6 +75,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             R("model_judgement", f"The model judged {k.replace('_', ' ')}: {b.get('why', '')} Confirm it.")
         else:
             R("model_found", f"The model found {k.replace('_', ' ')} at {b.get('source', '')}: \"{b.get('quote', '')}\".")
+    if ex.get("nwc_far"):
+        R("nwc_answer_far", "The long-run working capital given is outside 0.6 to 1.0 times the company's history: "
+                            "say what will free that much capital.")
     mg = ex.get("market_gap")
     if mg is not None and abs(mg) > MARKET_GAP:
         if ex.get("reasons_market"):
@@ -111,6 +114,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         B("exit_multiple", f"The terminal value implies {mult:.1f}x EBITDA, outside {EXIT_MULTIPLE[0]:g}x to "
                            f"{EXIT_MULTIPLE[1]:g}x; no buyer would pay that for a steady-state business.")
     elif mult is not None and not (band[0] <= mult <= band[1]):
+        if "exit_multiple" not in (ex.get("confirmed") or []):
+            R("exit_multiple_open", "Not yet confirmed: the terminal value's multiple is outside the sector band.")
         R("exit_multiple", f"The terminal value implies {mult:.1f}x EBITDA, outside {band[0]:.1f}x to {band[1]:.1f}x "
                            f"({band[2]}): say why (a high discount rate, a mature or a scarce business).")
     ps, px = ex.get("per_share"), ex.get("per_share_exit")
@@ -207,6 +212,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             rb = p.gt / (before / y["nopat"])
             m["ronic_before_solve"] = rb
             if rb < w * 0.98 or rb > RONIC[1] * w:
+                if "capex_solve" not in conf:
+                    R("ronic_before_solve_open", "Not yet confirmed: the researched forecast and the perpetuity disagreed.")
                 R("ronic_before_solve", f"Before the steady-state solve the last year reinvested {before / y['nopat']:.0%} "
                                         f"of NOPAT, a {rb:.1%} return on new capital against the {w:.1%} terminal WACC: "
                                         "the researched forecast and the perpetuity disagreed, and capex was moved to "
@@ -217,7 +224,16 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         R("capex_solve", f"Last-year capex was solved to {ss['capex_end']:.1%} of revenue (from {ss['was']:.1%}) so the "
                          "terminal year reinvests what its growth needs at the cost of capital: say whether the "
                          "business can run on that.")
+    step = p.wacc - p.wacc_t
+    m["rate_step"] = step
+    if step > RATE_STEP_REVIEW:
+        if step > RATE_STEP_DRAFT and "rate_step" not in conf:
+            R("rate_step_open", f"Not yet confirmed: the discount rate falls {step:.1%} from today's to the terminal one.")
+        R("rate_step", f"The discount rate falls from {p.wacc:.1%} today to {p.wacc_t:.1%} in perpetuity ({step:.1%}) "
+                       "within the forecast years, on long-run inflation (IMF): check that the local yield curve "
+                       "supports that fall.")
     if ex.get("stale_months") and ex["stale_months"] > 21:
+        R("valuation_date_old", "The statements are too old to value from.")
         R("valuation_date", f"The latest statements are {ex['stale_months']} months old; the value is rolled forward "
                             "at most a year, and the debt and cash are a year end that old. Use newer statements.")
     elif ex.get("stale_months") and ex["stale_months"] > 6:
@@ -232,7 +248,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
 
 
 DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
-               "market_gap", "capex_solve_open", "valuation_date_open")
+               "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
+               "rate_step_open", "valuation_date_old")
+RATE_STEP_REVIEW, RATE_STEP_DRAFT = 0.03, 0.06   # today's WACC less the terminal WACC
 MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)   # estimates stand: a draft until answered
 
 

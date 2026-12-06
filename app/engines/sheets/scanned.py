@@ -966,6 +966,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         fc["nwc"] = R["nwc_pct_revenue"]
     if isinstance(answers.get("nwc_long_run"), (int, float)):
         A["nwc_end"] = float(answers["nwc_long_run"])
+        hist_nwc = [f.value for f in (aset.get("nwc_pct_revenue").evidence if aset.get("nwc_pct_revenue") else [])
+                    if f.source.source_id == "statements" and isinstance(f.value, (int, float))]
+        if hist_nwc and not 0.6 * min(hist_nwc) <= A["nwc_end"] <= max(hist_nwc):
+            from engines.valuation.records import Severity as _SevN
+            aset["nwc_pct_revenue"].flag("nwc_answer_far", _SevN.REVIEW,
+                                         f"The long-run working capital given ({A['nwc_end']:.0%}) is outside 0.6 to 1.0 "
+                                         f"times the history ({min(hist_nwc):.0%} to {max(hist_nwc):.0%}): say what will "
+                                         "free that much capital.")
+            A["_nwc_far"] = True
         book.add("Working capital / revenue, long run (reached by the last forecast year)", A["nwc_end"], "pct",
                  "nwc_end", _ans_label("nwc_long_run", answers), "The level moves in a straight line from today's; the perpetuity ties "
                  "up working capital at this level.")
@@ -1425,6 +1434,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("capex_solve")
     if stale and stale > 6 and "valuation_date" not in confirmed:
         to_confirm.append("valuation_date")
+    if p.wacc - p.wacc_t > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
+        to_confirm.append("rate_step")
+    if (mx := MC.implied_exit_multiple(p)) is not None and "exit_multiple" not in confirmed:
+        bd = GT.sector_band(A.get("_ind_mult"))
+        if not bd[0] <= mx <= bd[1]:
+            to_confirm.append("exit_multiple")
     px_mkt = getattr(mkt[0], "price", None)
     gap_mkt = (MC.price_of(p) / px_mkt - 1) if px_mkt and p.shares and MC.price_of(p) else None
     if gap_mkt is not None and abs(gap_mkt) > GT.MARKET_GAP and not ans_.get("reason_market") and "market_gap" not in confirmed:
@@ -1434,7 +1449,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                           "or why is the market wrong? It goes into the file.", "used": "no reason given: a draft"})
     if to_confirm:
         what = {"capex_solve": "the solved last-year capex", "valuation_date": "debt and cash at the old year end",
-                "market_gap": "the gap to the market price"}
+                "market_gap": "the gap to the market price", "rate_step": "the fall from today's rate to the long-run one",
+                "exit_multiple": "the terminal value's multiple outside the sector band"}
         questions.append({"key": "confirm", "ask": "Do you confirm these (answer confirm=[...]), or will you correct "
                           "them? " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}" for k in to_confirm),
                           "used": "not confirmed: the file stays a draft"})
@@ -1443,6 +1459,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "reasons_market": ans_.get("reason_market"),
                                     "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
                                     "estimated_zero": A.get("_zeroed") or [],
+                                    "nwc_far": bool(A.get("_nwc_far")),
                                     "sector_multiple": A.get("_ind_mult"),
                                     "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
                                     "by_model": (A.get("_answers") or {}).get("_by_model") or {},
