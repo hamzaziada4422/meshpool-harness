@@ -970,9 +970,10 @@ class Terminal:
             argv = cmd
             if bash:             # a script's own path (a Windows path) would lose its backslashes in bash -c
                 argv = [bash, Path(cmd.strip('"')).as_posix()] if os.path.isfile(cmd.strip('"')) else [bash, "-c", cmd]
-            r = subprocess.run(argv, shell=not bash, input=info, capture_output=True,
-                               text=True, encoding="utf-8", errors="replace", timeout=2 if not bash else 5,
-                               cwd=cwd if os.path.isdir(cwd) else None)
+            from meshpool_harness import proctree     # a timeout ends the command's whole tree
+            r = proctree.run(argv, shell=not bash, input=info, capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=2 if not bash else 5,
+                             cwd=cwd if os.path.isdir(cwd) else None)
             line = (r.stdout or "").strip().splitlines()[:1]
             self._sl_text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]|[\x00-\x1f]", "", line[0])[:120] if line else ""
         except (OSError, subprocess.TimeoutExpired, ValueError):
@@ -1675,8 +1676,9 @@ class Session(SharedCommands, GitCommands):
         message, so it knows what the user saw."""
         t, st = self.term, self.term.st
         try:
-            r = subprocess.run(cmd, shell=True, cwd=str(getattr(self.agent, "root", os.getcwd())), capture_output=True,
-                               text=True, encoding="utf-8", errors="replace", timeout=300)
+            from meshpool_harness import proctree     # after 5 minutes the command and all it started are ended
+            r = proctree.run(cmd, shell=True, cwd=str(getattr(self.agent, "root", os.getcwd())), capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=300)
             out, code = (r.stdout + (("\n" + r.stderr) if r.stderr else "")).rstrip(), r.returncode
         except subprocess.TimeoutExpired:
             out, code = "(stopped after 5 minutes)", 124

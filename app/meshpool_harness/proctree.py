@@ -18,6 +18,11 @@ import time
 
 _NO_WINDOW = 0x08000000
 
+try:                      # imported here, once, on the real platform: a first import from inside a call could happen
+    import psutil as _psutil          # while a test pretends to be another system, and poison the module for good
+except Exception:  # noqa: BLE001
+    _psutil = None
+
 
 def group_kw() -> dict:
     """Popen keyword arguments that give the new process its own group (its pid is the group id on POSIX)."""
@@ -28,10 +33,11 @@ def group_kw() -> dict:
 
 def _descendants(pid: int) -> list:
     """Every live process under pid (psutil), so strays that left the group (setsid) are ended too. [] without it."""
+    if _psutil is None:
+        return []
     try:
-        import psutil
-        return psutil.Process(pid).children(recursive=True)
-    except Exception:  # noqa: BLE001 - no psutil, or the process is gone
+        return _psutil.Process(pid).children(recursive=True)
+    except Exception:  # noqa: BLE001 - the process is gone
         return []
 
 

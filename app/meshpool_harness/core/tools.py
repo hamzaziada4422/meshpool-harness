@@ -14,6 +14,8 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness import proctree as _proctree
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -697,8 +699,7 @@ def _confine(p) -> None:
 def _kill_tree(p) -> None:
     """End a process and everything it started: on POSIX its process group is killed even when the shell itself has
     exited already (the commands it started keep the group alive); on Windows the command's job and taskkill /T."""
-    from meshpool_harness import proctree
-    proctree.kill_tree(p)
+    _proctree.kill_tree(p)
 
 
 def _kill_sessions(sessions: dict) -> None:

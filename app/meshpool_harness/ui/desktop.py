@@ -210,8 +210,9 @@ def _mac_environment() -> None:
     path = os.environ.get("PATH", "")
     try:
         shell = os.environ.get("SHELL") or "/bin/zsh"
-        r = subprocess.run([shell, "-ilc", 'printf "__MP__%s" "$PATH"'], capture_output=True, text=True,
-                           timeout=6, stdin=subprocess.DEVNULL, start_new_session=True)   # never the terminal's (mcp.py)
+        from meshpool_harness import proctree   # its own session (never the terminal's, mcp.py); a timeout ends it whole
+        r = proctree.run([shell, "-ilc", 'printf "__MP__%s" "$PATH"'], capture_output=True, text=True,
+                         timeout=6, stdin=subprocess.DEVNULL, start_new_session=True)
         login = r.stdout.rsplit("__MP__", 1)[-1].strip() if "__MP__" in r.stdout else ""
     except (OSError, subprocess.TimeoutExpired):
         login = ""
