@@ -70,8 +70,9 @@ SLIDE_LAYOUT_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relati
 def repair_package(data: bytes) -> bytes:
     """A .pptx or .potx as a package python-pptx opens: a template's main content type becomes a presentation's;
     relationships to parts that are not in the file are dropped (with the slide list entries that used them), and
-    references to dropped relationships are removed. A slide that lost its own links is not mended (broken() says
-    so). Bytes that are not a readable zip come back unchanged."""
+    references to dropped relationships are removed. A slide that lost the link to its layout is mended by
+    mend_slides (ingest_files does it); broken() says why a package still cannot be used. Bytes that are not a
+    readable zip come back unchanged."""
     import posixpath
     import zipfile
     try:
@@ -132,6 +133,61 @@ def repair_package(data: bytes) -> bytes:
         for n, b in files.items():
             z.writestr(n, b)
     return out.getvalue()
+
+
+CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
+_EMBED = re.compile(rb'<a:blip\b(?![^>]*\br:(?:embed|link)=)[^>]*>|<c:chart\b(?![^>]*\br:id=)[^>]*>')
+
+
+def mend_slides(data: bytes) -> tuple[bytes, bool]:
+    """A (repaired) package whose slides lost the link to their layout, with each such slide pointed at the package's
+    first slide layout: (bytes, partial). partial is True when a slide also lost pictures or charts (their parts are
+    gone; they are left out, never rebuilt). A package with no slide layout at all cannot be mended and comes back
+    unchanged. Bytes that are not a readable zip come back unchanged."""
+    import posixpath
+    import zipfile
+    try:
+        zin = zipfile.ZipFile(io.BytesIO(data))
+        files = {i.filename: zin.read(i.filename) for i in zin.infolist()}
+    except (zipfile.BadZipFile, OSError, ValueError, KeyError):
+        return data, False
+    layouts = sorted((n for n in files if re.fullmatch(r"ppt/slideLayouts/slideLayout\d+\.xml", n)),
+                     key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    slides = [n for n in files if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
+    if not layouts or not slides:
+        return data, False
+    changed, partial = False, False
+    for n in slides:
+        if _EMBED.search(files[n]):
+            partial = True
+        d, b = posixpath.split(n)
+        rn = posixpath.join(d, "_rels", b + ".rels")
+        if rn in files:
+            try:
+                root_ = etree.fromstring(files[rn])
+            except etree.XMLSyntaxError:
+                root_ = etree.Element(f"{{{PKG_REL}}}Relationships", nsmap={None: PKG_REL})
+        else:
+            root_ = etree.Element(f"{{{PKG_REL}}}Relationships", nsmap={None: PKG_REL})
+        if any(r_.get("Type") == SLIDE_LAYOUT_REL for r_ in root_):
+            continue
+        ids = {r_.get("Id") for r_ in root_}
+        k = 1
+        while f"rId{k}" in ids:
+            k += 1
+        rel = etree.SubElement(root_, f"{{{PKG_REL}}}Relationship")
+        rel.set("Id", f"rId{k}")
+        rel.set("Type", SLIDE_LAYOUT_REL)
+        rel.set("Target", posixpath.relpath(layouts[0], d))
+        files[rn] = etree.tostring(root_, xml_declaration=True, encoding="UTF-8", standalone=True)
+        changed = True
+    if not changed:
+        return data, partial
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return out.getvalue(), partial
 
 
 def broken(data: bytes) -> str:
@@ -472,6 +528,13 @@ def ingest_files(files: list[Path], thumbs: bool = True, tier: str = "business",
             src = Path(f).read_bytes()
             fixed = repair_package(src)
             why = broken(fixed)
+            if why:                                        # a slide cut out of its deck: pointed at a layout again
+                mended, part = mend_slides(fixed)
+                if not broken(mended):
+                    fixed, why = mended, ""
+                    stats["mended"] = stats.get("mended", 0) + 1
+                    if part:
+                        stats["partial"] = stats.get("partial", 0) + 1
             if why:                                        # counted with the reason, never a failure
                 stats["broken"] += 1
                 stats.setdefault("broken_files", []).append(str(f))

@@ -10,7 +10,9 @@ same slide. Both are drawn alone into a scratch deck and measured the same way:
 - no leftover template decoration in gray or a ghost tint (gray rims, timeline dots too pale to see);
 - the largest empty area of the body is no bigger than the native slide's (a small allowance);
 - the body text sizes stay inside the deck's own scale: no larger than the native slide's largest body text, and
-  no smaller than its smallest.
+  no smaller than its smallest;
+- it breaks no density cap of the deck rules (P10: body words, bullets, bullet levels for its archetype) that the
+  native slide keeps.
 
 Release report, Nov 2026: a library funnel came out with decorative arrows pointing up inside a funnel that narrows
 down, gray template rims and a quarter of the page empty; a library process had 22 pt callouts and near-invisible
@@ -204,6 +206,25 @@ def _empty_share(rects, W, top, bottom) -> float:
     return area / float(gx * gy)
 
 
+def density(path: str) -> int:
+    """How many P10 density caps (body words, bullets, bullet levels) the one slide breaks, measured and capped as the
+    deck rules do (validate_pptx: the slide's archetype tag and density mode)."""
+    from .common import load_rules
+    from .measure_pptx import measure as M
+    from .validate_pptx import density_caps, slide_density
+    rules = load_rules()
+    R = rules["pptx"]
+    m = M(path, rules)
+    n = 0
+    for sl in m.get("slides") or []:
+        D = density_caps(R, slide_density(sl, R))
+        cap = (D.get("by_archetype") or {}).get(sl.get("archetype"), D["max_body_words"])
+        bcap = (D.get("bullets_by_archetype") or {}).get(sl.get("archetype"), D["max_bullets"])
+        n += int(sl.get("body_words", 0) > cap) + int(sl.get("bullets", 0) > bcap) + \
+            int(sl.get("bullet_levels", 0) > D["max_bullet_levels"])
+    return n
+
+
 def trial(slide: dict, template: str | None = None) -> str | None:
     """The slide drawn alone into a scratch deck (no library step inside): its path, or None when it cannot be drawn.
     The caller removes the folder."""
@@ -237,6 +258,8 @@ def verdict(lib: dict, native: dict) -> list[str]:
     worse = [k for k, v in lk.items() if v > nk.get(k, 0)]
     if worse:
         why.append("fails checks the native slide passes: " + ", ".join(sorted(worse)))
+    if lib.get("density", 0) > native.get("density", 0):
+        why.append("breaks a density cap (P10) the native slide keeps")
     if lib.get("missing", 0) > native.get("missing", 0):
         why.append("not every item of the slide shows on it")
     if lib.get("hidden", 0) > native.get("hidden", 0):
@@ -276,10 +299,12 @@ def compare(lib_slide: dict, native_slide: dict, order_texts: list[str], templat
             return ["the library layout could not be drawn"]
         paths.append(lp)
         lm = measure(lp, order_texts)
+        lm["density"] = density(lp)
         np_ = trial(native_slide, template)
         if np_ is not None:
             paths.append(np_)
             nm = measure(np_, order_texts)
+            nm["density"] = density(np_)
         else:                                           # nothing to compare with: the absolute checks still hold
             nm = {"findings": lm["findings"], "gray": 0, "ghost": 0, "empty": 1.0, "sizes": [], "hidden": 0,
                   "gray_text": 0, "missing": 0}

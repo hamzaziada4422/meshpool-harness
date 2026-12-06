@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import colorsys
 import copy
+import os
 import io
 import re
 
@@ -1213,13 +1214,96 @@ def _dims(prs):
     return int(prs.slide_width), int(prs.slide_height)
 
 
+UNGROUP_BASE = 1000                     # a shape lifted out of top-level group k gets the key UNGROUP_BASE * (k + 1) + j
+
+
+def _ungroup(pairs: list) -> list:
+    """Top-level groups that hold text or another group, as their shapes laid out on the slide: [(k, element)].
+
+    A layout whose words sit inside groups (a cycle's segments with their labels, a pyramid's tiers) shows no text
+    shape at the top level, so its slots could not be read or written, and a group inside a group could not be drawn.
+    Each shape of such a group keeps its look and its place on the page (the group's offset and scale are applied to
+    its position and size; type sizes and line widths are as PowerPoint shows them, which a group does not scale), and
+    a shape filled "as the group" takes the group's fill. A group that is rotated or flipped, or holds only
+    decoration, stays as it is. Shapes lifted out of top-level group k get the keys UNGROUP_BASE * (k + 1) + j, so
+    the keys of the other shapes do not change. MH_LIBRARY_UNGROUP=0 turns this off."""
+    if os.environ.get("MH_LIBRARY_UNGROUP", "1") == "0":
+        return pairs
+    out = []
+    for k, el in pairs:
+        if local(el) != "grpSp" or not _liftable(el):
+            out.append((k, el))
+            continue
+        kids = list(_lift(el, None))
+        if not kids:
+            out.append((k, el))
+            continue
+        out += [(UNGROUP_BASE * (k + 1) + j, ch) for j, ch in enumerate(kids)]
+    return out
+
+
+def _liftable(g) -> bool:
+    """A group worth lifting: it holds text or another group, and no group in it is rotated or flipped."""
+    if g.find(f".//{pn('grpSp')}") is None and not any(_text_of(ch) for ch in g if local(ch) == "sp"):
+        return False
+    for node in [g] + list(g.iter(pn("grpSp"))):
+        xf = _xfrm(node)
+        if xf is None or xf.find(a("chOff")) is None or xf.find(a("chExt")) is None:
+            return False
+        if int(xf.get("rot") or 0) or xf.get("flipH") == "1" or xf.get("flipV") == "1":
+            return False
+        ce = xf.find(a("chExt"))
+        if not int(ce.get("cx") or 0) or not int(ce.get("cy") or 0):
+            return False
+    return True
+
+
+def _lift(g, fill):
+    """The shapes of group g (and of the groups inside it) as copies placed in the coordinates g lives in."""
+    xf = _xfrm(g)
+    o, e, co, ce = xf.find(a("off")), xf.find(a("ext")), xf.find(a("chOff")), xf.find(a("chExt"))
+    ox, oy, ex, ey = int(o.get("x")), int(o.get("y")), int(e.get("cx")), int(e.get("cy"))
+    cx0, cy0, cw, chh = int(co.get("x")), int(co.get("y")), int(ce.get("cx")), int(ce.get("cy"))
+    sx, sy = ex / cw, ey / chh
+    gpr = g.find(pn("grpSpPr"))
+    own = _fill_el(gpr)
+    if own is not None and local(own) != "grpFill":
+        fill = own
+    for ch in g:
+        t = local(ch)
+        if t not in ("sp", "cxnSp", "grpSp", "graphicFrame"):
+            continue
+        c = copy.deepcopy(ch)
+        r = _rect(c)
+        if r is None:
+            continue
+        cx = ox + (r[0] - cx0) * sx
+        cy = oy + (r[1] - cy0) * sy
+        if t == "grpSp":                                   # its own children move with it: place it, then lift it
+            cxf = _xfrm(c)
+            cxf.find(a("off")).set("x", str(int(round(cx))))
+            cxf.find(a("off")).set("y", str(int(round(cy))))
+            cxf.find(a("ext")).set("cx", str(max(0, int(round(r[2] * sx)))))
+            cxf.find(a("ext")).set("cy", str(max(0, int(round(r[3] * sy)))))
+            yield from _lift(c, fill)
+            continue
+        _set_rect(c, cx, cy, r[2] * sx, r[3] * sy)
+        sp = c.find(pn("spPr"))
+        gf = _fill_el(sp) if sp is not None else None
+        if gf is not None and local(gf) == "grpFill":     # "as the group": the group's own fill, or none
+            idx = list(sp).index(gf)
+            sp.remove(gf)
+            sp.insert(idx, copy.deepcopy(fill) if fill is not None else etree.Element(a("noFill")))
+        yield c
+
+
 def _prepare(item_id, ctx_texts=None):
     """Load the item and restyle its shapes at scale 1: (prs, slide, [(k, element)], mapper pieces) or raise Unusable."""
     prs = load(item_id)
     if prs is None:
         raise Unusable("the item is not in the library")
     slide = prs.slides[0]
-    pairs = _bake_placeholders(slide, prs)
+    pairs = _ungroup(_bake_placeholders(slide, prs))
     src, cmap = source_theme(prs)
     kept = restyle(pairs, 1.0, None, finish=False, src_theme=src, clrmap=cmap)
     if not kept:
@@ -1232,7 +1316,7 @@ def analyse(item_id) -> dict:
     p = _path(item_id)
     if p is None:
         return {"ok": False, "reason": "the slide library is off or the item is not in it", "slots": []}
-    key = (str(p), p.stat().st_mtime_ns)
+    key = (str(p), p.stat().st_mtime_ns, os.environ.get("MH_LIBRARY_UNGROUP", "1"))
     if key in _ANALYSIS:
         return _ANALYSIS[key]
     try:

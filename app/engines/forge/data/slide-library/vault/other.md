@@ -1,0 +1,45 @@
+---
+type: "map"
+category: "other"
+---
+# other
+
+- [[3-part-diagram-side-by-side--phics_numbers_infog_s005]]: the slide has 3 parallel items: diagram
+- [[5-part-diagram-side-by-side--es_flow_charts_phas_s023]]: the slide has 5 parallel items: diagram
+- [[2-part-diagram-side-by-side--es_flow_charts_phas_s024]]: the slide has 2 parallel items: diagram
+- [[3-part-diagram-stacked--es_flow_charts_phas_s025]]: the slide has 3 parallel items: diagram
+- [[2-part-diagram-side-by-side--s_diagrams_c_s003_195e55]]: the slide has 2 parallel items: diagram
+- [[6-part-diagram-in-a-grid--elements_sections_c_s002]]: the slide has 6 parallel items: diagram
+- [[4-part-diagram-stacked--s_organizational_ch_s006]]: the slide has 4 parallel items: diagram
+- [[4-part-diagram-side-by-side--s_organizational_ch_s008]]: the slide has 4 parallel items: diagram
+- [[3-part-diagram-side-by-side--phics_numbers_infog_s010]]: the slide has 3 parallel items: diagram
+- [[2-part-diagram-side-by-side--phics_numbers_infog_s011]]: the slide has 2 parallel items: diagram
+- [[3-part-diagram-side-by-side--_template_maps_maps_s001]]: the slide has 3 parallel items: diagram
+- [[diagram--_template_maps_maps_s011]]: diagram
+- [[diagram--_template_maps_maps_s012]]: diagram
+- [[diagram--_template_maps_maps_s013]]: diagram
+- [[diagram--_template_maps_maps_s014]]: diagram
+- [[diagram--_template_maps_maps_s015]]: diagram
+- [[diagram--_template_maps_maps_s016]]: diagram
+- [[diagram--_template_maps_maps_s017]]: diagram
+- [[diagram--_template_maps_maps_s018]]: diagram
+- [[diagram--_template_maps_maps_s019]]: diagram
+- [[diagram--_template_maps_maps_s020]]: diagram
+- [[diagram--_template_maps_maps_s021]]: diagram
+- [[diagram--_template_maps_maps_s022]]: diagram
+- [[diagram--_template_maps_maps_s023]]: diagram
+- [[diagram--_template_maps_maps_s024]]: diagram
+- [[diagram--_template_maps_maps_s025]]: diagram
+- [[2-part-diagram-side-by-side--troductions_contact_s003]]: the slide has 2 parallel items: diagram
+- [[2-part-diagram-stacked--troductions_contact_s009]]: the slide has 2 parallel items: diagram
+- [[diagram--s_diagrams_c_s002_195e55]]: diagram
+- [[diagram--elements_thermomete_s001]]: diagram
+- [[diagram--elements_thermomete_s002]]: diagram
+- [[diagram--elements_thermomete_s003]]: diagram
+- [[diagram--elements_useful_sha_s001]]: diagram
+- [[diagram--s_useful_sha_s002_562422]]: diagram
+- [[diagram--phics_numbers_infog_s004]]: diagram
+- [[diagram--elements_useful_sha_s002]]: diagram
+- [[diagram--s_useful_sha_s002_e49b18]]: diagram
+- [[diagram--elements_useful_sha_s005]]: diagram
+- [[8-part-diagram-side-by-side--s_organizational_ch_s002]]: the slide has 8 parallel items: diagram

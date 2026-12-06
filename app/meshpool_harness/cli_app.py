@@ -38,9 +38,14 @@ HELP = {
     "usage": "Usage: meshpool usage [--days N] [--json]\nWhat the app's Usage page shows, from the one usage ledger.",
     "settings": "Usage: meshpool settings get [KEY] | set KEY=VALUE... | instructions [TEXT]\nSecret values are shown only as 'set'. "
                 "Observability: MH_OTEL=1 MH_OTEL_ENDPOINT=URL (MH_OTEL_CONTENT=1 adds prompt text).",
-    "library": "Usage: meshpool library [status] | add PATH [--no-thumbs] | remove\n"
+    "library": "Usage: meshpool library [status] | add PATH [--no-thumbs] | remove | export PATH | import PATH | sync\n"
                "Your slide library: add a folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Every "
-               "deck meshpool builds uses it.",
+               "deck meshpool builds uses it.\n"
+               "export PATH writes your own library to one .zip or .tar.gz (the built-in library is never "
+               "included). import PATH unpacks one as your library, on a computer that has none.\n"
+               "A company can share one library: set MH_SHARED_LIBRARY to a folder, or to the https address of an "
+               "export plus MH_SHARED_LIBRARY_SHA256 (or a file at <address>.sha256). `sync` downloads it. It is "
+               "read after your own library and before the built-in one, and is never changed.",
     "help": "Usage: meshpool help [COMMAND | telemetry]",
     "login": "Usage: meshpool login [--device | --browser | --key]\nPaste your meshpool API key: it is checked and saved, "
              "replacing the key in use.\nWith Sign in with meshpool turned on (MH_MESHPOOL_SIGNIN=1), meshpool login "

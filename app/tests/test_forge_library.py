@@ -206,7 +206,7 @@ def test_import_zip_is_safe_and_cleans_up(tmp_path, monkeypatch):
         LIB.import_path(tmp_path / "missing")
 
 
-def test_template_repaired_and_cut_slides_skipped_with_a_reason(tmp_path, monkeypatch):
+def test_template_repaired_and_cut_slides_mended(tmp_path, monkeypatch):
     data = _as_template(_deck_bytes(lambda p: (_process_slide(p), _funnel_slide(p))))
     zin = zipfile.ZipFile(io.BytesIO(data))
 
@@ -223,16 +223,19 @@ def test_template_repaired_and_cut_slides_skipped_with_a_reason(tmp_path, monkey
     assert len(Presentation(io.BytesIO(one)).slides) == 1
     cut = kb_ingest.repair_package(without("ppt/slides/slide2.xml", "ppt/slides/_rels/slide1.xml.rels"))
     assert "lost their links" in kb_ingest.broken(cut)
+    assert kb_ingest.broken(kb_ingest.mend_slides(cut)[0]) == ""         # pointed at the deck's first layout
     monkeypatch.setenv("MESHPOOL_KB", str(tmp_path / "lib"))
     monkeypatch.setenv("MH_LIBRARY_THUMBS", "0")
     src = tmp_path / "src"
     src.mkdir()
     (src / "cut-slide01.pptx").write_bytes(without("ppt/slides/slide2.xml", "ppt/slides/_rels/slide1.xml.rels"))
     res = LIB.import_path(src)
-    assert res["added"]["slides"] == 0 and res["errors"] == 0
+    assert res["added"]["slides"] == 1 and res["errors"] == 0 and not res["not_used"]
+    (src / "cut-slide01.pptx").write_bytes(without("ppt/slides/slide2.xml", "ppt/slides/_rels/slide1.xml.rels",
+                                                   *[n for n in zin.namelist() if n.startswith("ppt/slideLayouts/")]))
+    res = LIB.import_path(src)                             # no layout left to point at: skipped, with the reason
     assert res["not_used"] == [{"files": 1, "why": "the slides in them lost their links to their layout, pictures "
                                                     "and charts"}]
-    assert LIB.counts()["decks"] == 0
 
 
 def test_keywords_line_and_help_boxes_are_stripped(home_lib):
@@ -439,8 +442,8 @@ def test_readme_written_on_import_from_what_is_there(home_lib, tmp_path):
     zin = zipfile.ZipFile(io.BytesIO(data))
     with zipfile.ZipFile(more / "cut-slide.pptx", "w") as z:          # a slide that lost its links
         for it in zin.infolist():
-            if it.filename != "ppt/slides/_rels/slide1.xml.rels":
-                z.writestr(it.filename, zin.read(it.filename))
+            if it.filename != "ppt/slides/_rels/slide1.xml.rels" and not it.filename.startswith("ppt/slideLayouts/"):
+                z.writestr(it.filename, zin.read(it.filename))        # and no layout to point it at again
     (more / "catalogue.json").write_text(json.dumps({"templates": []}))  # not a charts file
     LIB.import_path(more)
     p = lib / "00-READ-ME-FIRST.md"

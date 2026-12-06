@@ -29,6 +29,12 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Safer terminal install.** `install.sh` and `install.ps1` now install the latest release, checked against its `SHA256SUMS.txt`, instead of the newest code on main. `MESHPOOL_REF` still installs a branch for testing.
 - **Plainer words.** "meshpool" is lowercase everywhere, setup no longer quotes a discount it cannot back, and several tooltips now say only what the app does.
 - **Optional command check.** `MH_COMMAND_JUDGE=1` lets a quick safety check run harmless commands without a card. It is off by default. It can only skip a card: deny rules, guards and delete checks still apply.
+- **More slides drawn from the slide library.** Two to four text blocks side by side, roadmap timelines and agendas can now be drawn from library layouts, and layouts whose words sit in groups can be read. Each library slide is still measured against meshpool's own drawing and is used only when it is at least as good.
+- **A stricter check on library slides.** A library slide is no longer used when it breaks a density rule that meshpool's own slide keeps.
+- **Better icon matches.** The library's 299 icons are tagged by meaning, so a library icon is found for half of common slide meanings (was 11%). A deck keeps to one icon family.
+- **Chart styles for more chart kinds.** 13 of 24 chart kinds take the library's colours and gaps.
+- **Share one library across a company.** `meshpool library export` and `meshpool library import` move your own library, and `MH_SHARED_LIBRARY` points every user at one shared library. The built-in library is never exported.
+- **The built-in library as a download.** With `MH_LIBRARY_ASSET_URL` set, the app downloads the library, checks it and uses it. Off by default.
 
 **New in 0.0.28**
 - **Change your API key in one step.** In Settings, Models and providers, press Change, paste your meshpool key and press Save: the key is checked and saved together, with no test button, model list or key scheme to fill in. In a terminal, run `meshpool login` (or type `/login` in a session) and paste the key. A model, key header or scheme left by another model service no longer makes the right key look refused, and it is cleared when you switch back to meshpool.

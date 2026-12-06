@@ -1,0 +1,4418 @@
+{
+ "slides": [
+  {
+   "deck": "01_market_entry",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 3,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 6,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 8,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "01_market_entry",
+   "slide": 9,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 6,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "02_due_diligence",
+   "slide": 9,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 6,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "03_cost_reduction",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 6,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "04_post_merger_integration",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 6,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 8,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "06_bank_strategy_refresh",
+   "slide": 9,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 6,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "07_pricing_review",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 3,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 6,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "09_digital_roadmap",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 6,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 8,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "11_product_launch",
+   "slide": 9,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 6,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "05_investor_update",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 3,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 6,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 7,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "08_org_redesign",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 2,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 4,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 6,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 7,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "10_esg_assessment",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 0,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 1,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 2,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 3,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 4,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 5,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 6,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 7,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "12_board_pack",
+   "slide": 8,
+   "kind": "none",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_2_0",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s001",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s027"
+   ],
+   "won": "ing_01_thinkcell_template_processes_flow_charts_phas_s027",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s001",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_2_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_2_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_2_0",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_2_0",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_2_0",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s016",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s017",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s018",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s020"
+   ],
+   "won": "ing_01_thinkcell_template_mental_models_frameworks_c_s020",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s016",
+     "why": [
+      "fails checks the native slide passes: fit",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s017",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 19.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s018",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 19.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_2_0",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_2_1",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s027",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s028"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s027",
+     "why": [
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)",
+      "text set at 10.5 pt, smaller than the deck's scale (12 pt)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s028",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)",
+      "text set at 10 pt, smaller than the deck's scale (12 pt)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_2_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_2_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_2_1",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_2_1",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_2_1",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s016",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s017",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s018",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s020"
+   ],
+   "won": "ing_01_thinkcell_template_mental_models_frameworks_c_s020",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s016",
+     "why": [
+      "fails checks the native slide passes: fit",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s017",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 19.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s018",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 19.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_2_1",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_2_2",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s001",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s027"
+   ],
+   "won": "ing_01_thinkcell_template_processes_flow_charts_phas_s027",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s001",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_2_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_2_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_2_2",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_2_2",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_2_2",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s016",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s017",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s018",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s020"
+   ],
+   "won": "ing_01_thinkcell_template_mental_models_frameworks_c_s020",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s016",
+     "why": [
+      "fails checks the native slide passes: fit",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s017",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 19.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s018",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 19.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_2_2",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_2_3",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s001",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s027"
+   ],
+   "won": "ing_01_thinkcell_template_processes_flow_charts_phas_s027",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s001",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_2_3",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_2_0",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_team_introductions_contact_s001"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (61% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (56% of the body against 47%)",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+     "why": [
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_team_introductions_contact_s001",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (53% of the body against 47%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_2_0",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_2_1",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_team_introductions_contact_s001",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+     "why": [
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_team_introductions_contact_s001",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (53% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (61% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (56% of the body against 47%)",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_2_1",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_2_2",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_team_introductions_contact_s001",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+     "why": [
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_team_introductions_contact_s001",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (53% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (61% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (56% of the body against 47%)",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_2_2",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_2_3",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_team_introductions_contact_s001",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+     "why": [
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_team_introductions_contact_s001",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (53% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (61% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (56% of the body against 47%)",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_2_3",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_2_4",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_team_introductions_contact_s001",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+     "why": [
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_team_introductions_contact_s001",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (53% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (61% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (56% of the body against 47%)",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:text_2_5",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_team_introductions_contact_s001",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s004",
+     "why": [
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_team_introductions_contact_s001",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (53% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s011",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (61% of the body against 47%)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (56% of the body against 47%)",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:table_2_0",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_2_1",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_3_0",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s013",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_3_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_3_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_3_0",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001",
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+     "why": [
+      "3 decorative arrow(s) point against the diagram's order",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 21 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (17% of the body against 7%)",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_3_0",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s001"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+     "why": [
+      "3 decorative arrow(s) point against the diagram's order",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 21 pt, larger than the deck's scale (17 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:cycle_3_0",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s020",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s022"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s020",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 17.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s022",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_3_0",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s003",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s002"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s003",
+     "why": [
+      "fails checks the native slide passes: fit",
+      "text set at 35 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s002",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see",
+      "more empty space (33% of the body against 28%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:process_3_1",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s013",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 19.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_3_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_3_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_3_1",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001",
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+     "why": [
+      "3 decorative arrow(s) point against the diagram's order",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 21 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (17% of the body against 7%)",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_3_1",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s001"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+     "why": [
+      "3 decorative arrow(s) point against the diagram's order",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 21 pt, larger than the deck's scale (17 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:cycle_3_1",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s020",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s022"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s020",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 17.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s022",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_3_1",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s003",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s002"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s003",
+     "why": [
+      "fails checks the native slide passes: fit",
+      "text set at 35 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s002",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see",
+      "more empty space (33% of the body against 28%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:process_3_2",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s013",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_3_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_3_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_3_2",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001",
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+     "why": [
+      "3 decorative arrow(s) point against the diagram's order",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 21 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "more empty space (17% of the body against 7%)",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_3_2",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s001"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+     "why": [
+      "3 decorative arrow(s) point against the diagram's order",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 21 pt, larger than the deck's scale (17 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:cycle_3_2",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s020",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s022"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s020",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 17.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s022",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_3_2",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s003",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s002"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s003",
+     "why": [
+      "fails checks the native slide passes: fit",
+      "text set at 35 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s002",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see",
+      "more empty space (33% of the body against 28%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:process_3_3",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s013",
+     "why": [
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_3_3",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_3_0",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s038"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_3_0",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_3_1",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_3_1",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_3_2",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_3_2",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_3_3",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:venn_3_3",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_3_4",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:text_3_5",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s013"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s009",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+     "why": [
+      "leftover template decoration in gray"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "leftover template decoration in gray",
+      "marks in a tint too pale to see"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 23.5 pt, larger than the deck's scale (19 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:table_3_0",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_3_1",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_4_0",
+   "slide": 0,
+   "kind": "process",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_4_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_4_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_4_0",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (27% of the body against 7%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_4_0",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_4_0",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s021"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s021",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (38% of the body against 12%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_4_0",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_4_1",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s003",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s026",
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s027"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s003",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 22 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s026",
+     "why": [
+      "2 text(s) covered by a shape drawn over them",
+      "more text in gray than the native slide",
+      "marks in a tint too pale to see",
+      "more empty space (44% of the body against 36%)",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s027",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "marks in a tint too pale to see",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_4_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_4_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_4_1",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (27% of the body against 7%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_4_1",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_4_1",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s021"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s021",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (38% of the body against 12%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_4_1",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_4_2",
+   "slide": 0,
+   "kind": "process",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_4_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_4_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_4_2",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [
+    "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (27% of the body against 7%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:funnel_4_2",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_4_2",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [
+    "ing_01_thinkcell_template_mental_models_frameworks_c_s021"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_mental_models_frameworks_c_s021",
+     "why": [
+      "marks in a tint too pale to see",
+      "more empty space (38% of the body against 12%)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:agenda_4_2",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_4_3",
+   "slide": 0,
+   "kind": "process",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_4_3",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_4_0",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_team_introductions_contact_s001"
+   ],
+   "won": "ing_01_thinkcell_template_team_introductions_contact_s001",
+   "lost": []
+  },
+  {
+   "deck": "gen:venn_4_0",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_4_1",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_team_introductions_contact_s001"
+   ],
+   "won": "ing_01_thinkcell_template_team_introductions_contact_s001",
+   "lost": []
+  },
+  {
+   "deck": "gen:venn_4_1",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_4_2",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_team_introductions_contact_s001"
+   ],
+   "won": "ing_01_thinkcell_template_team_introductions_contact_s001",
+   "lost": []
+  },
+  {
+   "deck": "gen:venn_4_2",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_4_3",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_team_introductions_contact_s001"
+   ],
+   "won": "ing_01_thinkcell_template_team_introductions_contact_s001",
+   "lost": []
+  },
+  {
+   "deck": "gen:venn_4_3",
+   "slide": 0,
+   "kind": "venn",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_4_4",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_team_introductions_contact_s001"
+   ],
+   "won": "ing_01_thinkcell_template_team_introductions_contact_s001",
+   "lost": []
+  },
+  {
+   "deck": "gen:text_4_5",
+   "slide": 0,
+   "kind": "text",
+   "tried": [
+    "ing_01_thinkcell_template_team_introductions_contact_s001"
+   ],
+   "won": "ing_01_thinkcell_template_team_introductions_contact_s001",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_4_0",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_4_1",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_5_0",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s002"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s002",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_5_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_5_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_5_0",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_5_0",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_5_0",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_5_0",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s005",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s001",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s006"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s005",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s001",
+     "why": [
+      "fails checks the native slide passes: overlap",
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s006",
+     "why": [
+      "fails checks the native slide passes: overlap",
+      "marks in a tint too pale to see",
+      "text set at 32 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:process_5_1",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s002"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s002",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_5_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_5_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_5_1",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_5_1",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_5_1",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_5_1",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s005",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s001",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s006"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s005",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s001",
+     "why": [
+      "fails checks the native slide passes: overlap",
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s006",
+     "why": [
+      "fails checks the native slide passes: overlap",
+      "marks in a tint too pale to see",
+      "text set at 32 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:process_5_2",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s002"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s002",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_5_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_5_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_5_2",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_5_2",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_5_2",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_5_2",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s005",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s001",
+    "ing_01_thinkcell_template_agendas_schedules_timetabl_s006"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s005",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s001",
+     "why": [
+      "fails checks the native slide passes: overlap",
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_agendas_schedules_timetabl_s006",
+     "why": [
+      "fails checks the native slide passes: overlap",
+      "marks in a tint too pale to see",
+      "text set at 32 pt, larger than the deck's scale (22 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:process_5_3",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_processes_flow_charts_phas_s002"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_processes_flow_charts_phas_s002",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_5_3",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_5_0",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_5_1",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_6_0",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s007"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s007",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_6_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_6_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_6_0",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_6_0",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_6_0",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_6_0",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_6_1",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s006"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 17 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_6_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_6_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_6_1",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_6_1",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_6_1",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_6_1",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_6_2",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s007"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s007",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_6_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_6_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_6_2",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_6_2",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_6_2",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_6_2",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_6_3",
+   "slide": 0,
+   "kind": "process",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s007"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+     "why": [
+      "marks in a tint too pale to see",
+      "text set at 31 pt, larger than the deck's scale (16 pt for words)"
+     ]
+    },
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s007",
+     "why": [
+      "marks in a tint too pale to see"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:timeline_6_3",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_6_0",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_6_1",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_7_0",
+   "slide": 0,
+   "kind": "process",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_7_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_7_0",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_7_0",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_7_0",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_7_0",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_7_0",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_7_1",
+   "slide": 0,
+   "kind": "process",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_7_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_7_1",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_7_1",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_7_1",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_7_1",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_7_1",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_7_2",
+   "slide": 0,
+   "kind": "process",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_7_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_part_7_2",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:pyramid_7_2",
+   "slide": 0,
+   "kind": "pyramid",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:funnel_7_2",
+   "slide": 0,
+   "kind": "funnel",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:cycle_7_2",
+   "slide": 0,
+   "kind": "cycle",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:agenda_7_2",
+   "slide": 0,
+   "kind": "agenda",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:process_7_3",
+   "slide": 0,
+   "kind": "process",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:timeline_7_3",
+   "slide": 0,
+   "kind": "timeline",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_7_0",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:table_7_1",
+   "slide": 0,
+   "kind": "table",
+   "tried": [],
+   "won": "native",
+   "lost": []
+  },
+  {
+   "deck": "gen:matrix_0",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_1",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_2",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_3",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_4",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_5",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_6",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_7",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_8",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_9",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_10",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_11",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_12",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_13",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_14",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_15",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_16",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_17",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_18",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  },
+  {
+   "deck": "gen:matrix_19",
+   "slide": 0,
+   "kind": "matrix",
+   "tried": [
+    "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+   ],
+   "won": "native",
+   "lost": [
+    {
+     "item": "ing_01_thinkcell_template_text_boxes_text_boxes_s011",
+     "why": [
+      "breaks a density cap (P10) the native slide keeps"
+     ]
+    }
+   ]
+  }
+ ],
+ "kinds": {
+  "none": {
+   "slides": 97,
+   "tried": 0,
+   "won": 0,
+   "losses": {},
+   "pick_rate": 0.0,
+   "win_rate": null
+  },
+  "table": {
+   "slides": 21,
+   "tried": 0,
+   "won": 0,
+   "losses": {},
+   "pick_rate": 0.0,
+   "win_rate": null
+  },
+  "timeline": {
+   "slides": 48,
+   "tried": 0,
+   "won": 0,
+   "losses": {},
+   "pick_rate": 0.0,
+   "win_rate": null
+  },
+  "process": {
+   "slides": 24,
+   "tried": 17,
+   "won": 3,
+   "losses": {
+    "marks in a tint too pale to see": 18,
+    "text set at N, larger than the deck's scale": 14,
+    "leftover template decoration in gray": 5,
+    "breaks a density cap the native slide keeps": 5,
+    "text set at N, smaller than the deck's scale": 2
+   },
+   "pick_rate": 0.125,
+   "win_rate": 0.176
+  },
+  "pyramid": {
+   "slides": 18,
+   "tried": 9,
+   "won": 0,
+   "losses": {
+    "marks in a tint too pale to see": 15,
+    "leftover template decoration in gray": 9,
+    "text set at N, larger than the deck's scale": 9,
+    "more empty space": 6,
+    "Ndecorative arrow point against the diagram's order": 3
+   },
+   "pick_rate": 0.0,
+   "win_rate": 0.0
+  },
+  "funnel": {
+   "slides": 18,
+   "tried": 3,
+   "won": 0,
+   "losses": {
+    "Ndecorative arrow point against the diagram's order": 3,
+    "leftover template decoration in gray": 3,
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   },
+   "pick_rate": 0.0,
+   "win_rate": 0.0
+  },
+  "cycle": {
+   "slides": 18,
+   "tried": 9,
+   "won": 3,
+   "losses": {
+    "marks in a tint too pale to see": 18,
+    "text set at N, larger than the deck's scale": 12,
+    "fails checks the native slide passes": 3,
+    "leftover template decoration in gray": 3,
+    "more empty space": 3
+   },
+   "pick_rate": 0.167,
+   "win_rate": 0.333
+  },
+  "agenda": {
+   "slides": 18,
+   "tried": 6,
+   "won": 0,
+   "losses": {
+    "text set at N, larger than the deck's scale": 12,
+    "marks in a tint too pale to see": 12,
+    "fails checks the native slide passes": 9,
+    "breaks a density cap the native slide keeps": 3,
+    "more empty space": 3
+   },
+   "pick_rate": 0.0,
+   "win_rate": 0.0
+  },
+  "text": {
+   "slides": 18,
+   "tried": 18,
+   "won": 6,
+   "losses": {
+    "marks in a tint too pale to see": 48,
+    "leftover template decoration in gray": 30,
+    "more empty space": 18,
+    "text set at N, larger than the deck's scale": 18,
+    "breaks a density cap the native slide keeps": 18
+   },
+   "pick_rate": 0.333,
+   "win_rate": 0.333
+  },
+  "venn": {
+   "slides": 12,
+   "tried": 0,
+   "won": 0,
+   "losses": {},
+   "pick_rate": 0.0,
+   "win_rate": null
+  },
+  "matrix": {
+   "slides": 20,
+   "tried": 20,
+   "won": 0,
+   "losses": {
+    "breaks a density cap the native slide keeps": 20
+   },
+   "pick_rate": 0.0,
+   "win_rate": 0.0
+  }
+ },
+ "items": {
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s001": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s027": {
+   "tried": 5,
+   "won": 3,
+   "reasons": {
+    "text set at N, larger than the deck's scale": 2,
+    "text set at N, smaller than the deck's scale": 1,
+    "breaks a density cap the native slide keeps": 1
+   }
+  },
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010": {
+   "tried": 6,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 6,
+    "more empty space": 3
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s016": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "fails checks the native slide passes": 3,
+    "leftover template decoration in gray": 3,
+    "marks in a tint too pale to see": 3
+   }
+  },
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s017": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s018": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s020": {
+   "tried": 3,
+   "won": 3,
+   "reasons": {}
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s028": {
+   "tried": 1,
+   "won": 0,
+   "reasons": {
+    "leftover template decoration in gray": 1,
+    "marks in a tint too pale to see": 1,
+    "text set at N, larger than the deck's scale": 1
+   }
+  },
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s011": {
+   "tried": 6,
+   "won": 0,
+   "reasons": {
+    "leftover template decoration in gray": 6,
+    "marks in a tint too pale to see": 6,
+    "more empty space": 6
+   }
+  },
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s013": {
+   "tried": 12,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 12,
+    "more empty space": 6,
+    "text set at N, larger than the deck's scale": 6
+   }
+  },
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s004": {
+   "tried": 6,
+   "won": 0,
+   "reasons": {
+    "text set at N, larger than the deck's scale": 6
+   }
+  },
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s010": {
+   "tried": 12,
+   "won": 0,
+   "reasons": {
+    "leftover template decoration in gray": 12
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s037": {
+   "tried": 12,
+   "won": 0,
+   "reasons": {
+    "leftover template decoration in gray": 12,
+    "marks in a tint too pale to see": 12,
+    "breaks a density cap the native slide keeps": 6
+   }
+  },
+  "ing_01_thinkcell_template_team_introductions_contact_s001": {
+   "tried": 12,
+   "won": 6,
+   "reasons": {
+    "marks in a tint too pale to see": 6,
+    "more empty space": 6
+   }
+  },
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s013": {
+   "tried": 4,
+   "won": 0,
+   "reasons": {
+    "leftover template decoration in gray": 4,
+    "marks in a tint too pale to see": 4,
+    "text set at N, larger than the deck's scale": 4
+   }
+  },
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "leftover template decoration in gray": 3,
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_diagrams_funnels_funnels_s001": {
+   "tried": 6,
+   "won": 0,
+   "reasons": {
+    "Ndecorative arrow point against the diagram's order": 6,
+    "leftover template decoration in gray": 6,
+    "marks in a tint too pale to see": 6
+   }
+  },
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "leftover template decoration in gray": 3,
+    "marks in a tint too pale to see": 3,
+    "more empty space": 3
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s020": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s022": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s003": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "fails checks the native slide passes": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s002": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "breaks a density cap the native slide keeps": 3,
+    "marks in a tint too pale to see": 3,
+    "more empty space": 3
+   }
+  },
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s009": {
+   "tried": 6,
+   "won": 0,
+   "reasons": {
+    "breaks a density cap the native slide keeps": 6,
+    "marks in a tint too pale to see": 6
+   }
+  },
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s008": {
+   "tried": 6,
+   "won": 0,
+   "reasons": {
+    "breaks a density cap the native slide keeps": 6
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s038": {
+   "tried": 6,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 6,
+    "text set at N, larger than the deck's scale": 6
+   }
+  },
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s021": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3,
+    "more empty space": 3
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s003": {
+   "tried": 1,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 1,
+    "text set at N, larger than the deck's scale": 1
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s026": {
+   "tried": 1,
+   "won": 0,
+   "reasons": {
+    "Ntext covered by a shape drawn over them": 1,
+    "more text in gray than the native slide": 1,
+    "marks in a tint too pale to see": 1
+   }
+  },
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s002": {
+   "tried": 4,
+   "won": 0,
+   "reasons": {
+    "breaks a density cap the native slide keeps": 4,
+    "text set at N, larger than the deck's scale": 1
+   }
+  },
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s005": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s001": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "fails checks the native slide passes": 3,
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s006": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "fails checks the native slide passes": 3,
+    "marks in a tint too pale to see": 3,
+    "text set at N, larger than the deck's scale": 3
+   }
+  },
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s006": {
+   "tried": 4,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 4,
+    "text set at N, larger than the deck's scale": 4
+   }
+  },
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s007": {
+   "tried": 3,
+   "won": 0,
+   "reasons": {
+    "marks in a tint too pale to see": 3
+   }
+  },
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s011": {
+   "tried": 20,
+   "won": 0,
+   "reasons": {
+    "breaks a density cap the native slide keeps": 20
+   }
+  }
+ },
+ "total": {
+  "slides": 312,
+  "from_library": 12,
+  "tried": 82,
+  "win_rate": 0.146
+ },
+ "seconds": 50.0
+}
