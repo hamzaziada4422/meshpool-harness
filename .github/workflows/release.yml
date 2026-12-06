@@ -792,6 +792,9 @@ jobs:
           fi
           # the in-app code update installs this archive, checked against SHA256SUMS.txt
           git archive --format=tar.gz --prefix=meshpool-harness/ -o dist/Meshpool-src.tar.gz HEAD
+          # install.sh and install.ps1 read the newest tag from releases/latest/download/latest.txt, then install that
+          # release's Meshpool-src.tar.gz, checked against its SHA256SUMS.txt
+          echo "$TAG" > dist/latest.txt
           # update-manifest.json (docs/plan/AUTO_UPDATE.md): runtime_changed is true when a bundled program changed (the
           # packages the bundled Python gets (requirements-cli.txt, the Mac constraints, Hermes' requirements), the Hermes
           # patch, the LibreOffice, Chromium and Git pins in bundled_tools.py, the LibreOffice prune list), so the app
@@ -806,7 +809,7 @@ jobs:
             --runtime-file packaging/hermes_requirements.py --runtime-file packaging/hermes-acp-server.patch \
             --previous prev/update-manifest.json -o dist/update-manifest.json
           LINUX=(); [ -s dist/Meshpool-Linux-x64.tar.gz ] && LINUX=(Meshpool-Linux-x64.tar.gz)
-          (cd dist && sha256sum Meshpool.dmg Meshpool-Intel.dmg Meshpool-Setup.exe "${LINUX[@]}" Meshpool-src.tar.gz update-manifest.json > SHA256SUMS.txt)
+          (cd dist && sha256sum Meshpool.dmg Meshpool-Intel.dmg Meshpool-Setup.exe "${LINUX[@]}" Meshpool-src.tar.gz latest.txt update-manifest.json > SHA256SUMS.txt)
           # Updates check every download against SHA256SUMS.txt, so a release users can see must never be half
           # uploaded or have its files swapped one by one (a new installer next to the old checksums fails every
           # update until the last file lands). A new version is built as a draft, which the updater ignores, and made
@@ -823,10 +826,10 @@ jobs:
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
           fi
           gh release edit "$TAG" --title "meshpool $VER beta" --notes-file packaging/release-notes.md
-          gh release upload "$TAG" dist/Meshpool.dmg dist/Meshpool-Intel.dmg dist/Meshpool-Setup.exe ${LINUX[@]/#/dist/} dist/Meshpool-src.tar.gz dist/update-manifest.json dist/SHA256SUMS.txt --clobber
+          gh release upload "$TAG" dist/Meshpool.dmg dist/Meshpool-Intel.dmg dist/Meshpool-Setup.exe ${LINUX[@]/#/dist/} dist/Meshpool-src.tar.gz dist/latest.txt dist/update-manifest.json dist/SHA256SUMS.txt --clobber
           # every file is up and matches the checksums before anyone can see the release
           gh release view "$TAG" --json assets -q '.assets[].name' | sort > uploaded.txt
-          printf '%s\n' Meshpool-Intel.dmg Meshpool-Setup.exe "${LINUX[@]}" Meshpool-src.tar.gz Meshpool.dmg SHA256SUMS.txt update-manifest.json | sed '/^$/d' | sort | diff - uploaded.txt
+          printf '%s\n' Meshpool-Intel.dmg Meshpool-Setup.exe "${LINUX[@]}" Meshpool-src.tar.gz Meshpool.dmg SHA256SUMS.txt latest.txt update-manifest.json | sed '/^$/d' | sort | diff - uploaded.txt
           mkdir -p check && gh release download "$TAG" --dir check --pattern 'SHA256SUMS.txt' --pattern 'Meshpool-src.tar.gz'
           (cd check && grep Meshpool-src.tar.gz SHA256SUMS.txt | sha256sum -c -)
           gh release edit "$TAG" --draft=false --latest
