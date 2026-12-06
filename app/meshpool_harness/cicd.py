@@ -538,6 +538,31 @@ def failed_detail(gh: "GitHub", slug: str, failed: list) -> list[str]:
     return out
 
 
+LOCAL_PASS = ("[meshpool] These tests pass locally: the CI failure may be flaky or depend on CI's environment. "
+              "Compare the environments before changing code.")
+
+
+def local_pass_note(report: str, commands: list, edits: int, is_test) -> str:
+    """The failed CI tests (named in the report's log excerpts) all passed in a local run of a whole check after the
+    last edit: say so, so the model compares environments first. "" otherwise (also when no test is named)."""
+    from meshpool_harness.agent import flaky as FL
+    if os.environ.get("MH_FLAKE_CHECK", "1") == "0" or not re.search(r"\b\d+ of \d+ failed\.", str(report or "")):
+        return ""
+    ids = FL.failed_ids("", report)
+    files = {i.split("::", 1)[0] for i in ids}
+    if not ids:
+        return ""
+    for c in reversed(commands):
+        cmd = str(c.get("cmd", ""))
+        if c.get("kind") == FL.KIND or c.get("after_edit", -1) < edits or not is_test(cmd):
+            continue
+        if c.get("code") != 0 or re.search(r"::|\s-k\s|\s-m\s+(?!pytest\b)", cmd):
+            return ""                                   # the latest check failed, or ran a part of the suite
+        named = [w for w in cmd.split() if w.endswith(".py") or "/" in w]
+        return LOCAL_PASS if all(f in cmd for f in files) or not named else ""
+    return ""
+
+
 # A request about CI: "why is CI failing", "fix the build", "GitHub Actions is red", "the pipeline broke".
 CI_ASK = re.compile(r"\b(ci|ci/cd|github actions|gh actions|workflow runs?|pipelines?|checks? (are|is) (failing|red)|"
                     r"(the )?build (is )?(failing|broken|red)|failing (build|checks?|jobs?|runs?)|actions? (run|job)s?)\b",
