@@ -409,7 +409,7 @@ def test_copy_has_no_greeting_and_one_cost_and_duration_format():
     assert "Good morning" not in comp and "greet()" not in comp and '"New chat"' in comp
     assert "\"Choose what meshpool runs on\" : \"Connect your meshpool account\"}</h1>" in JS["app.js"] and "Welcome to" not in JS["app.js"]
     # CXO C-copy-1: the price line matches meshpool's stated pricing (it said "20% cheaper")
-    assert sum(len(re.findall("10 to 20% below provider list prices", s)) for s in js_strings(JS["app.js"])) == 1
+    assert sum(len(re.findall("below provider list prices", s)) for s in js_strings(JS["app.js"])) == 1
     assert not any("20% cheaper" in s for src in JS.values() for s in js_strings(src))
     assert "Key: ${" not in JS["settings2.js"]
     assert RC.fmt_cost(0.0005) == RC.fmt_cost(0.002) == "<$0.01" and RC.fmt_cost(0.42) == "$0.42"

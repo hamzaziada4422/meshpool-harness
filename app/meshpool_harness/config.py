@@ -44,6 +44,8 @@ FIELDS = [
      "OpenAI-compatible key) or chatgpt (your ChatGPT sign-in)."),
     ("MH_REASONING_EFFORT", "Reasoning effort", "", "How hard models that take an effort level think: off, low, medium, "
      "high or xhigh. Empty: each model's own default. A chat can override it (/effort, --effort)."),
+    ("MH_GATEWAY_PRICING_INFO", "Show the gateway's pricing note", "0", "1 asks the gateway for a short pricing note "
+     "to show in setup. Off by default; nothing is sent when off."),
     ("MH_OTEL", "OpenTelemetry export", "0", "1 sends spans and metrics (ids, names, counts, durations, cost; no text) to "
      "the endpoint below. Off by default; nothing is sent without an endpoint."),
     ("MH_OTEL_ENDPOINT", "OpenTelemetry endpoint", "", "An OTLP/HTTP collector, e.g. http://localhost:4318. "

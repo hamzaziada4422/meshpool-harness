@@ -220,7 +220,15 @@ def get_settings() -> dict:
             "has_key": bool(PV.key()), "key_name": PV.key_name(),
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
-            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice()}
+            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(), "pricing_note": _pricing_note()}
+
+
+def _pricing_note():
+    try:
+        from meshpool_harness.core import meshpool_info as MI
+        return MI.pricing_note()
+    except Exception:  # noqa: BLE001 - setup text must never break the settings
+        return "Every model on one key, below provider list prices."
 
 
 def _storage_notice():
