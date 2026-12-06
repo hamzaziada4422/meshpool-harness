@@ -738,6 +738,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         answers.pop("listed")
     if answers.get("market_price") and not market.get("market_price"):
         market["market_price"] = answers["market_price"]          # the price asked for, answered
+        A["_price_typed"] = True
     if answers.get("local_yield") is not None:       # a yield the references cannot support is asked again
         lo_y, why_y = _yield_floor(market.get("country"), fin.currency)
         if lo_y and answers["local_yield"] < lo_y:
@@ -1652,8 +1653,8 @@ def _lever_value(p, A, ans, applied: set):
         q.bu = A["_beta_market"]                 # the market's beta and debt weight, as without the industry
         if A.get("_dw_market") is not None and 0 <= A["_dw_market"] < 1:
             q.dw = A["_dw_market"]
-        if "ebitda_margin_end" not in applied:
-            q.dm = 0.0                           # the margin held at the company's own, not moved toward the industry's
+        if "ebitda_margin_end" not in applied and A.get("_margin_cf_end") is not None:
+            q.dm = A["_margin_cf_end"] - q.m     # the margin moving toward the market's margin, not the industry's
     if "local_yield" not in applied and A.get("_yield_low"):
         d_ = A["_yield_low"][1] - A["_yield_low"][0]
         q.rf += d_                               # the long-run rate plus default risk, as without the low yield
@@ -2223,10 +2224,18 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     # beta and debt weight with the margin held at the company's own, and counted whenever it raises the value
     if tot_b:
         A["_beta_market"] = tot_b
+        tot_row = _VFi.industry_row("")[1]
         try:
-            A["_dw_market"] = float(_VFi.industry_row("")[1].get("dv"))
+            A["_dw_market"] = float(tot_row.get("dv"))
         except (TypeError, ValueError):
             A["_dw_market"] = None
+        em_r = aset.get("ebitda_margin")
+        tm = tot_row.get("ebitda_margin")
+        if em_r is not None and tm is not None:
+            st_ = em_r.path[0]
+            from engines.valuation.derive import MARGIN_CONVERGENCE as _MCV
+            full = "loss-making" in (em_r.reason or "")     # the loss-making route goes all the way, for both
+            A["_margin_cf_end"] = float(tm) if full else st_ + _MCV * (float(tm) - st_)
         lev.append("industry")
     if A.get("_yield_low"):
         lev.append("local_yield")
@@ -2238,27 +2247,39 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if ans_.get("shares_outstanding_m") and A.get("_shares_read") and \
             abs(ans_["shares_outstanding_m"] / A["_shares_read"] - 1) > 0.01:
         lev.append("shares_outstanding_m")
+    base_set: set = set()
+    if base_ps and "industry" in lev:           # an industry that lowers the value is part of the base, not a lever
+        vi_, v0_ = _lever_value(p, A, ans_, {"industry"}), _lever_value(p, A, ans_, set())
+        if vi_ is not None and v0_ is not None and vi_ <= v0_:
+            base_set = {"industry"}
+            lev.remove("industry")
+    user_lev = [k_ for k_ in lev if k_ != "industry"]
     if base_ps and lev:
-        v0 = _lever_value(p, A, ans_, set())
+        v0 = _lever_value(p, A, ans_, base_set)
         if v0 is not None and not _m.isfinite(v0):
             v0 = None
-        ref = max(v0 or 0.0, 0.5 * (px0 or 0.0))
+        # half the market price stands in for a depressed base only when the price was not typed in the answers
+        px_ref = px0 if px0 and not A.get("_price_typed") else 0.0
+        ref = max(v0 or 0.0, 0.5 * px_ref)
         unv = [k_ for k_ in lev if facts.get(k_, {}).get(((conf_d.get(k_) or {}) if isinstance(conf_d.get(k_), dict)
                                                              else {}).get("ground")) is not True]
+        if set(unv) == set(lev) and v0 is not None and ref > 0 and base_ps / ref - 1 > LEVER_LIMIT and len(unv) > 1:
+            unverified.extend((k_, v0) for k_ in unv)          # the file's own value, every lever applied
         for k_ in unv:
-            vk = _lever_value(p, A, ans_, {k_})
+            vk = _lever_value(p, A, ans_, {k_} | base_set)
             if v0 is not None and vk is not None and ref > 0 and vk / ref - 1 > LEVER_LIMIT:
                 unverified.append((k_, v0))
-        vj = _lever_value(p, A, ans_, set(unv)) if len(unv) > 1 else None
+        vj = _lever_value(p, A, ans_, set(unv) | base_set) if len(unv) > 1 else None
         if vj is not None and v0 is not None and ref > 0 and vj / ref - 1 > LEVER_LIMIT:
             unverified.extend((k_, v0) for k_ in unv if k_ not in {u[0] for u in unverified})
-        vj1 = _lever_value(p, A, ans_, set(unv)) if unv else None
+        vj1 = _lever_value(p, A, ans_, set(unv) | base_set) if unv else None
         if (v0 is None or v0 <= 0) and vj1 is not None and vj1 > 0:
             # from a researched value at or below zero, no unverified answer alone can make it worth something
             unverified.extend((k_, v0 if v0 is not None else 0.0) for k_ in unv
                               if k_ not in {u[0] for u in unverified})
         A["_lever_base"] = v0
-        if px0 and v0 and base_ps and abs(base_ps / px0 - 1) < 0.5 * abs(v0 / px0 - 1) and abs(v0 / px0 - 1) > 0.25:
+        if user_lev and px0 and v0 and base_ps and abs(base_ps / px0 - 1) < 0.5 * abs(v0 / px0 - 1) and \
+                abs(v0 / px0 - 1) > 0.25:
             A["_levers_close_gap"] = (v0, base_ps, px0)
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:

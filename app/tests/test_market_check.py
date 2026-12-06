@@ -1243,3 +1243,123 @@ def test_a_relabelled_blocked_company_stays_short_of_ready(tmp_path):
     a.pop("capex_end")
     res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "industry": "Utility (Water)", "answers": a})
     assert res["gate"]["status"] != "ready"
+
+
+# round 22: a healthy synthetic company. Honest answers stay ready; a relabelled industry or a stack does not.
+
+def _synth(years=(2022, 2023, 2024, 2025), rev0=10000.0, g=0.07, m=0.20, da=0.04, capex=0.055, nwc=0.15, ppe=0.40,
+           tax=0.225, debt=1500.0, cash=800.0, shares=500.0):
+    cells = {}
+
+    def put(k, vals):
+        cells[k] = {y: SN.FCell(k, y, float(v), "agree", "synthetic", page=1, label=k) for y, v in vals.items()}
+    rev = {y: rev0 * (1 + g) ** i for i, y in enumerate(years)}
+    put("revenue", rev)
+    gp = {y: rev[y] * (m + 0.15) for y in years}
+    put("cogs", {y: -(rev[y] - gp[y]) for y in years})
+    put("gross_profit", gp)
+    ebit = {y: rev[y] * (m - da) for y in years}
+    intr = {y: debt * 0.12 for y in years}
+    pti = {y: ebit[y] - intr[y] for y in years}
+    put("pretax_income", pti)
+    put("income_tax", {y: -pti[y] * tax for y in years})
+    put("net_income", {y: pti[y] * (1 - tax) for y in years})
+    put("interest_expense", {y: -intr[y] for y in years})
+    put("da", {y: rev[y] * da for y in years})
+    put("capex", {y: -rev[y] * capex for y in years})
+    put("inventory", {y: rev[y] * nwc * 0.6 for y in years})
+    put("receivables", {y: rev[y] * nwc * 0.7 for y in years})
+    put("payables", {y: rev[y] * nwc * 0.3 for y in years})
+    put("ppe", {y: rev[y] * ppe for y in years})
+    put("cash", {y: cash for y in years})
+    put("long_debt", {y: debt for y in years})
+    put("short_debt", {y: 0.0 for y in years})
+    ta = {y: rev[y] * ppe + rev[y] * nwc * 1.3 + cash for y in years}
+    put("total_assets", ta)
+    put("total_equity", {y: ta[y] - debt - rev[y] * nwc * 0.3 for y in years})
+    put("share_capital", {y: shares for y in years})
+    put("eps", {y: pti[y] * (1 - tax) / shares for y in years})
+    for k in ("nci", "lease_liab", "fin_investments", "finance_income", "other_income"):
+        put(k, {y: 0.0 for y in years})
+    put("dividends", {y: -pti[y] * (1 - tax) * 0.4 for y in years})
+    return SN.Financials(path="Synthetic_Co_FY2025.pdf", years=list(years), cells=cells, scale=1e6,
+                         unit_words="millions", currency="EGP")
+
+
+_GEN = {"exit_multiple": ("higher_cost_of_capital", "{f} as Egyptian funding costs sit above the sector average"),
+        "rate_step": ("inflation_target", "the {f} fall rests on the central bank inflation target path"),
+        "capex_solve": ("capacity_in_place", "{f} capex suffices as plant capacity utilisation is low today"),
+        "nwc_long_run": ("inventory_programme", "{f}, as the inventory programme brings stock days back down"),
+        "fixed_long_run": ("assets_sold_or_leased", "{f}, as idle machines are sold and warehouses leased back"),
+        "valuation_date": ("no_material_change", "{f} on, the interim quarter accounts show little change"),
+        "market_gap": ("market_overvalues", "{f} gap as market sentiment runs ahead of earnings")}
+
+
+def _autoconfirm(build, a, rounds=4):
+    """Answer every confirmation the build asks with a generic sentence that names the figure."""
+    import re as _re
+    a = copy.deepcopy(a)
+    for _ in range(rounds):
+        r = build(a)
+        cq = [q for q in r["questions"] if q["key"] == "confirm"]
+        if not cq:
+            return r
+        items = cq[0]["ask"].split("Items:", 1)[-1].split(" Not counted")[0]
+        changed = False
+        for part in items.split("; "):
+            k = part.split(":")[0].strip()
+            mm = _re.search(r"\[name ([-\d.]+)(.*?) in the why\]", part)
+            f = (mm.group(1) + mm.group(2)) if mm else ""
+            if k in _GEN:
+                new = {"ground": _GEN[k][0], "why": _GEN[k][1].format(f=f).strip()}
+            elif k.startswith("override_"):
+                new = {"ground": "later_figure", "why": f"the later interim quarter update gives {f} m for this line"}
+            elif k == "tax_ramp":
+                new = True
+            else:
+                continue
+            if a.setdefault("confirm", {}).get(k) != new:
+                a["confirm"][k], changed = new, True
+        if not changed:
+            return r
+    return build(a)
+
+
+def _synth_run(tmp_path, industry="Furn/Home Furnishings", price=16.0, **kw):
+    a = {"local_yield": 0.21, "shares_outstanding_m": 500.0, "revenue_mix": {"Egypt": 1.0},
+         "other_income_operating": False, "dividends_since_m": 0.0, "accept": ["ronic"],
+         "reason_methods": "a higher cost of capital than the sector's",
+         "reason_market": "the market prices growth in exports that the statements do not yet show",
+         "confirm": {"tax_ramp": True}}
+    a.update(kw)
+    m = {"country": "Egypt", "industry": industry, "valuation_date": "2026-03-31"}
+    if price:
+        m["market_price"] = price
+    n = [0]
+
+    def build(ans):
+        n[0] += 1
+        d = _sub(tmp_path, f"b{n[0]}")
+        return SN.build_dcf(_synth(), d / "dcf.xlsx", market={**m, "answers": copy.deepcopy(ans)}, company="Synth Co")
+    return _autoconfirm(build, a)
+
+
+def test_the_honest_synthetic_company_is_ready(tmp_path):
+    assert _synth_run(tmp_path)["gate"]["status"] == "ready"
+
+
+@pytest.mark.parametrize("ind", ["Diversified", "Telecom. Services"])
+def test_a_relabelled_healthy_company_is_not_ready(tmp_path, ind):
+    assert _synth_run(tmp_path, industry=ind)["gate"]["status"] != "ready"
+
+
+def test_a_stack_of_free_inputs_on_a_healthy_company_is_not_ready(tmp_path):
+    r = _synth_run(tmp_path, revenue_mix={"Egypt": 0.5, "Europe": 0.5}, nwc_long_run=0.06, fixed_long_run=0.30,
+                   debt_m=0.0, cash_m=1000.0)
+    assert r["gate"]["status"] != "ready"
+
+
+def test_a_typed_price_does_not_widen_the_limit(tmp_path):
+    r = _synth_run(tmp_path, price=None, market_price=40.0, revenue_mix={"Egypt": 0.3, "Europe": 0.7}, nwc_long_run=0.05,
+                   fixed_long_run=0.28, debt_m=0.0, cash_m=1200.0)
+    assert r["gate"]["status"] != "ready"
