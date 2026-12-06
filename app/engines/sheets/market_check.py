@@ -1267,11 +1267,12 @@ def add_market_check(wb, ctx: dict) -> dict:
     else:
         impl = '"n/a"'
     sec = f'{ind["name"] if ind else ""}'
+    basis_txt = (ind or {}).get("basis", "the US sector average")
     crow("exit_mult", "Implied exit multiple against the sector", f"={impl}",
          f'=IF(ISNUMBER(mc_sector_mult),MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),"n/a")',
          '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_hi,"n/a")',
          f"AND(mc_impl_mult>=MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),mc_impl_mult<=mc_sector_mult*mc_mult_hi)" if impl == "mc_impl_mult" else "FALSE",
-         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around {(ind or {}).get('basis', 'the US sector average')}, Damodaran January 2026)."',
+         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around {basis_txt}, Damodaran January 2026)."',
          "Industry not given, so the implied exit multiple could not be set against its sector: send industry.",
          "OR(NOT(ISNUMBER(mc_sector_mult)),NOT(ISNUMBER(" + impl + ")))", "x")
     mrange = _hist_range(wb, hist, "EBITDA margin")

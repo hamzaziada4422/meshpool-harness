@@ -825,8 +825,9 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     em = single("exit_mult", "Exit multiple (EV / EBITDA, x)", f"={N['exit_multiple']}", "x")
     ebn = single("ebitda_n", "Final-year EBITDA ($m)", f"={L}{rows['ebitda']}")
     tvx = single("tv_exit", "Terminal value, exit multiple ($m)", f"={ebn}*{em}")
+    t_cell = f"{L}{rows['t']}"
     evx = single("ev_exit", "Enterprise value, exit multiple ($m)",
-                 f"={spv}+{tvx}*EXP(-{disc_exp(f'{L}{rows['t']}', P('wacc'), TW, N['mid_year'], nn, True)})" if PATH
+                 f"={spv}+{tvx}*EXP(-{disc_exp(t_cell, P('wacc'), TW, N['mid_year'], nn, True)})" if PATH
                  else f"={spv}+{tvx}/(1+{P('wacc')})^{tn}",
                  name="ev_exit")
     single("impl_mult", "Implied exit multiple from Gordon value (x)", f'=IF({ebn}<=0,"NM",{tv}/{ebn})', "x")
