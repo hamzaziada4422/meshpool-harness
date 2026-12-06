@@ -154,7 +154,18 @@ def test_office_jobs_get_their_own_folder_and_report_only_their_files(tmp_path):
     assert "Model.xlsx" in text and "sales.xlsx" not in text
 
 
-def test_sheet_checks_read_macro_workbooks():
+def test_sheet_checks_read_macro_workbooks(tmp_path, monkeypatch):
+    """A macro workbook (.xlsm) is recalculated into an .xlsx the checks can read. This read qa.recalc's source for
+    '.stem + ".xlsx"'; since phase 1 the runtime names the output, so the test now runs it."""
+    import openpyxl
     from engines.sheets import qa
-    import inspect
-    assert '.stem + ".xlsx"' in inspect.getsource(qa.recalc)
+    from meshpool_harness import office_runtime
+    if not office_runtime.available():
+        pytest.skip("LibreOffice is not installed")
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    wb = openpyxl.Workbook()
+    wb.active["A1"], wb.active["A2"] = 4, "=A1*3"
+    src = tmp_path / "model.xlsm"
+    wb.save(src)
+    out = qa.recalc(str(src), str(tmp_path / "out"))
+    assert out.endswith("model.xlsx") and openpyxl.load_workbook(out, data_only=True).active["A2"].value == 12

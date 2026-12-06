@@ -21,5 +21,6 @@ def test_the_release_smoke_reads_the_bundled_rows_in_any_case():
 
 def test_the_bundled_rows_name_the_product_in_lowercase():
     src = (ROOT / "app" / "meshpool_harness" / "config.py").read_text(encoding="utf-8")
-    src += (ROOT / "app" / "meshpool_harness" / "office_runtime.py").read_text(encoding="utf-8")
+    for f in sorted((ROOT / "app" / "meshpool_harness" / "office_runtime").glob("*.py")):   # a package since phase 1
+        src += f.read_text(encoding="utf-8")
     assert "ships with Meshpool\"" not in src and "ships with Meshpool)" not in src
