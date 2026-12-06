@@ -236,7 +236,8 @@ def test_retry_notice_cleared(page, app):
     # an old transcript has no flag: the text gives it away, and the reply that follows clears it
     ap({"type": "status", "text": "Rate limited by the endpoint. Waiting 10 s."})
     ap({"type": "status", "text": "The model is busy. Trying again (1 of 5)…"})
-    assert n() == 2
+    assert n() == 1                                   # one line, updated in place at each attempt (polish Phase 4)
+    assert "1 of 5" in page.evaluate("document.querySelector('#col .note.retry').textContent")
     ap({"type": "assistant", "text": "Done."})
     assert n() == 0
     # a step that starts means the call went through
