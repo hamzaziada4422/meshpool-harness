@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
-CSS_FILES = ("app.css", "shell.css", "memory.css")
+CSS_FILES = ("brand/tokens.css", "app.css", "shell.css", "memory.css")     # tokens first, as index.html loads them
 
 
 def _css(name: str) -> str:

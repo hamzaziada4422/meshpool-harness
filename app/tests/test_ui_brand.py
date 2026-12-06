@@ -29,7 +29,7 @@ def test_no_other_brand_names_in_the_ui():
 
 
 def test_the_other_brand_colour_and_fonts_are_gone():
-    css = (UI / "app.css").read_text() + (UI / "shell.css").read_text()
+    css = (UI / "brand" / "tokens.css").read_text() + (UI / "app.css").read_text() + (UI / "shell.css").read_text()
     assert "d37358" not in css.lower() and "anthropic sans" not in css.lower()
 
 
@@ -38,6 +38,7 @@ def test_the_shell_files_are_served_and_loaded_in_order():
     order = [html.index(f"/ui/{f}") for f in ("shell.js", "composer.js", "pages.js", "app.js", "projects.js", "settings2.js", "company.js")]
     assert order == sorted(order), "shell.js, composer.js and pages.js define what app.js boots with"
     assert "/ui/shell.css" in html
+    assert html.index("/brand/tokens.css") < html.index("/ui/app.css")          # the one token file, before the rest
     server = (UI / "server.py").read_text()
     for f in ("shell\\.js", "composer\\.js", "pages\\.js", "shell\\.css"):
         assert f in server, f"server.py must serve {f}"

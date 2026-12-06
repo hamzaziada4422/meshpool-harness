@@ -817,11 +817,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
         if u.path == "/favicon.svg":
             return self._send(200, (HERE / "favicon.svg").read_bytes(), "image/svg+xml")
-        m = re.fullmatch(r"/brand/((?:fonts/)?[\w.-]+\.(png|woff2))", u.path)
+        m = re.fullmatch(r"/brand/((?:fonts/)?[\w.-]+\.(png|woff2|css))", u.path)
         if m and (HERE / "brand" / m.group(1)).is_file():
-            return self._send(200, (HERE / "brand" / m.group(1)).read_bytes(),
-                              "image/png" if m.group(2) == "png" else "font/woff2",
-                              {"Cache-Control": "max-age=86400"})
+            kind = {"png": "image/png", "woff2": "font/woff2", "css": "text/css; charset=utf-8"}[m.group(2)]
+            return self._send(200, (HERE / "brand" / m.group(1)).read_bytes(), kind,
+                              {"Cache-Control": "no-cache" if m.group(2) == "css" else "max-age=86400"})
         if u.path == "/raw":                          # a project file, for image and PDF previews
             q = parse_qs(u.query)
             if q.get("t", [""])[0] != TOKEN:
