@@ -305,6 +305,28 @@ def test_office_guard_convert_names_the_reason(one_off, tmp_path):
     assert dst is None and "exit code 1" in why and "source file could not be loaded" in why
 
 
+def test_office_guard_convert_goes_through_the_one_libreoffice(tmp_path, monkeypatch):
+    from meshpool_harness import office_guard as OG
+    from meshpool_harness import office_runtime as OR
+    seen = []
+
+    def convert(src, to, out_dir, **kw):
+        seen.append((Path(src).name, to))
+        out = Path(out_dir) / (Path(src).stem + "." + to)
+        out.write_bytes(b"%PDF")
+        return out
+    monkeypatch.setattr(OG, "_soffice", lambda: "/opt/lo/soffice")
+    monkeypatch.setattr(OR, "convert", convert)
+    src = tmp_path / "Board.pptx"
+    src.write_bytes(b"deck")
+    assert OG.convert(src, "pdf") == (tmp_path / "Board.pdf", "") and seen == [("Board.pptx", "pdf")]
+
+    def hangs(*a, **k):
+        raise OR.ConvertFailed("LibreOffice could not convert Board.pptx: LibreOffice did not finish within 5 s")
+    monkeypatch.setattr(OR, "convert", hangs)
+    assert OG.convert(src, "pdf", timeout=5) == (None, "converting Board.pptx took longer than 5 seconds")
+
+
 def test_a_failed_recalculation_says_why_in_plain_words(one_off, tmp_path):
     from engines.sheets import qa as Q
     one_off('echo "Error: source file could not be loaded" >&2; exit 1\n')
