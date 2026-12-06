@@ -1255,3 +1255,10 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .devrow .switch{margin-top:0}
 
 .dlgerr{color:var(--del);font-size:13px;margin:8px 0 0}
+
+/* connector brand tiles */
+#cnl > li { align-items: center; }
+.clogo { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center;
+  justify-content: center; margin-right: 12px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.clogo.mono { background: var(--panel2, #eef0f3); color: var(--fg, #222); font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: .02em; }

@@ -3505,7 +3505,13 @@ async function renderSection(sec) {
     $("#wSave").onclick = async () => { const values = {}; $$("[data-wk]", b).forEach(x => { if (x.value.trim() || x.dataset.wk === "SEARXNG_URL") values[x.dataset.wk] = x.value.trim(); }); try { await post("/api/settings", {values}); RES("wRes").className = "res ok"; RES("wRes").textContent = "Saved."; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
     $("#wTest").onclick = async () => { RES("wRes").className = "res"; RES("wRes").textContent = "Searching..."; try { const r = await post("/api/web-test"); RES("wRes").className = "res " + (r.ok ? "ok" : "bad"); RES("wRes").textContent = r.ok ? `Search works: ${r.count} results in ${r.seconds} s, first: ${r.first}` : r.error; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
   } else if (sec === "connectors") {
-    const cats = ["Connected", "Engineering", "Work and documents", "Sales and marketing", "Finance and data", "Yours"];
+    if (!S.brandIcons) fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {icons: {}}).then(j => {
+      S.brandIcons = j.icons || {};
+      document.querySelectorAll("#cnl > li").forEach(li => { const t = li.querySelector(".clogo"); if (t) t.outerHTML = connLogo({id: li.dataset.id, name: li.querySelector("b")?.textContent || ""}); });
+    }).catch(() => { S.brandIcons = {}; });
+    const cats = ["Connected", "Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings",
+      "CRM and sales", "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
+      "Automation", "Developer tools", "Cloud and databases", "Yours"];
     const redirect = `${location.origin}/oauth/callback`;
     const say = (t, cls = "") => { RES("cnRes").className = "res " + cls; RES("cnRes").textContent = t; };
     const clientForm = c => `<span class="ownclient" data-cf="${esc(c.id)}"><small>${esc(c.client_help || "This app only signs in apps it knows. Create an OAuth app in its developer settings with the redirect URL below, then paste its client ID (and secret, if it gives you one).")}</small>
@@ -3516,15 +3522,22 @@ async function renderSection(sec) {
       const own = c.needs_client && !c.own_client && !c.connected;
       const btn = c.connected ? `<label class="chk" title="Chats can read from it but not change anything: its create, update, delete and send tools are left out"><input type="checkbox" data-ro="${esc(c.id)}" ${c.read_only ? "checked" : ""}> Read only</label><label class="switch" title="Use in new chats"><input type="checkbox" data-on="${esc(c.id)}" ${c.enabled ? "checked" : ""} aria-label="Use ${esc(c.name)}"><span></span></label><button class="btn" data-test="${esc(c.id)}">Test</button><button class="btn" data-off="${esc(c.id)}">${c.auth === "none" ? "Turn off" : "Disconnect"}</button>`
         : c.auth === "none" ? `<button class="btn primary" data-turnon="${esc(c.id)}">Turn on</button>`
-        : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>` : "";
-      return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "")).toLowerCase())}"><span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
+        : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
+        : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>` : "";
+      return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "") + " " + (c.keywords || "")).toLowerCase())}" data-name="${esc(c.name.toLowerCase())}">${connLogo(c)}<span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
         ${c.id === "github" && !c.connected ? `<span class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${c.can_sign_in ? `<button class="btn primary" data-ghdev="1">Sign in with GitHub</button>` : ""}<button class="btn ${c.can_sign_in ? "" : "primary"}" data-ghfound="1">Use the GitHub login on this computer</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">Create a token</a></span>` : ""}
         ${c.auth === "token" && !c.connected ? `<span class="keyrow" style="margin-top:4px"><input type="password" data-tok="${esc(c.id)}" placeholder="Paste a token" autocomplete="off" spellcheck="false"><button class="btn" data-save="${esc(c.id)}">Save</button></span><small>${esc(c.token_help)}</small>` : ""}
         ${own || S.cnNeedClient === c.id ? clientForm(c) : ""}</span>${btn}</li>`;
     };
     const filter = () => {
       const q = ($("#cnq")?.value || "").trim().toLowerCase(), cat = S.cnCat || "";
-      $$("#cnl > li", b).forEach(li => { li.hidden = (q && !li.dataset.text.includes(q)) || (cat && li.dataset.cat !== cat); });
+      const lis = $$("#cnl > li", b);
+      lis.forEach(li => {
+        const sc = q ? fuzzyScore(q, li.dataset.name || "", li.dataset.text) : 1;
+        li.dataset.score = sc;
+        li.hidden = sc <= 0 || (cat && li.dataset.cat !== cat);
+      });
+      if (q) lis.sort((x, z) => z.dataset.score - x.dataset.score).forEach(li => li.parentNode.appendChild(li));   // best match first
       $$("[data-cncat]", b).forEach(x => x.classList.toggle("primary", x.dataset.cncat === cat));
     };
     const signIn = (r, id) => {                       // poll until the browser sign-in finished
@@ -3600,6 +3613,19 @@ async function renderSection(sec) {
           setTimeout(tick, (q.interval || r.interval || 5) * 1000);
         };
         setTimeout(tick, (r.interval || 5) * 1000);
+      });
+      $("[data-msdev]", b)?.addEventListener("click", async e => {
+        e.target.disabled = true; say("Starting the Microsoft sign-in...");
+        const r = await act({action: "ms365_device", id: "microsoft-365"}); e.target.disabled = false; if (!r) return;
+        RES("cnRes").className = "res"; RES("cnRes").innerHTML = `Enter this code on Microsoft's page: <b class="ucode">${esc(r.user_code)}</b> <a href="${esc(r.url)}" target="_blank" rel="noopener">Open the sign-in page</a>`;
+        const tick = async () => {
+          if (!$("#cnl")) return;
+          let q; try { q = await post("/api/connectors", {action: "ms365_poll", id: "microsoft-365"}); } catch (err) { return; }
+          if (q.status === "done") { S.connCache = q.connectors; draw(q.connectors); say("Connected to Microsoft 365. New chats can read your mail, calendar and files.", "ok"); return; }
+          if (q.status === "failed") { say(q.error, "bad"); return; }
+          setTimeout(tick, (q.interval || 3) * 1000);
+        };
+        setTimeout(tick, 3000);
       });
       $$("[data-save]", b).forEach(x => x.onclick = async () => { const v = $(`[data-tok="${x.dataset.save}"]`, b).value.trim(); if (!v) return; const r = await act({action: "token", id: x.dataset.save, token: v}); if (r) { S.connCache = r.connectors; draw(r.connectors); const t = await act({action: "check", id: x.dataset.save}); if (t) say(t.ok ? `Connected: ${t.tools.length} tools.` : t.error, t.ok ? "ok" : "bad"); } });
       $$("[data-on]", b).forEach(x => x.onchange = async () => { const r = await act({action: "enable", id: x.dataset.on, on: x.checked}); if (r) draw(r.connectors); });
@@ -4549,4 +4575,49 @@ async function prPreview(p, i, det) {
     fb.insertAdjacentHTML("beforeend", `<div class="prv-pvbar"><button class="linkbtn" data-diff="1">Show the diff</button></div>`);
     $("[data-diff]", fb).onclick = () => { fb.innerHTML = f.patch ? diffHTML(f.patch) : `<div class="stat" style="padding:12px">No text diff.</div>`; };
   } catch (e) { fb.innerHTML = `<div class="stat" style="padding:12px">${esc(e.message)}</div>`; }
+}
+
+// A connector's brand mark (simple-icons, CC0, in brand/connectors.json) on a tile of its colour; a letter tile
+// when there is none. The marks only identify each connector.
+function connLogo(c) {
+  const ic = (S.brandIcons || {})[c.id];
+  const mono = c.id === "microsoft-365" ? "M365" : (c.name || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2) || "?";
+  if (!ic) return `<span class="clogo mono" aria-hidden="true">${esc(mono)}</span>`;
+  return `<span class="clogo" aria-hidden="true" style="background:#${esc(ic.hex)}"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="${contrastOn(ic.hex)}" d="${esc(ic.path)}"/></svg></span>`;
+}
+function contrastOn(hex) {
+  const n = parseInt(hex, 16), r = n >> 16 & 255, g = n >> 8 & 255, bl = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * bl) > 170 ? "#111" : "#fff";
+}
+
+// Typo-tolerant search for the connector list: every word typed must match a word of the name, description, group or
+// search words, exactly, as a prefix, or within one typo (two from five letters); the name counts most. 0 = no match.
+function fuzzyScore(q, name, text) {
+  const words = text.split(/[^a-z0-9]+/).filter(Boolean), nameWords = name.split(/[^a-z0-9]+/).filter(Boolean);
+  let total = 0;
+  for (const t of q.split(/\s+/).filter(Boolean)) {
+    let best = 0;
+    for (const w of words) {
+      const s = w === t ? 3 : w.startsWith(t) ? 2.5 : (t.length >= 4 && editWithin(t, w.slice(0, t.length + 1), t.length >= 5 ? 2 : 1)) ? 1.5 : 0;
+      if (s > best) best = s;
+    }
+    if (!best) return 0;
+    if (nameWords.some(w => w === t || w.startsWith(t))) best += 3;
+    total += best;
+  }
+  return total;
+}
+function editWithin(a, b, k) {
+  if (Math.abs(a.length - b.length) > k + 1) return false;
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      rowMin = Math.min(rowMin, cur[j]);
+    }
+    if (rowMin > k) return false;
+    prev = cur;
+  }
+  return Math.min(prev[b.length], prev[Math.max(0, b.length - 1)] ?? 99) <= k;
 }
