@@ -209,7 +209,8 @@ def front_matter(**kv) -> str:
 # the new one; an edited copy is left alone. {skill: SHA-256 of every earlier shipped SKILL.md}.
 REFRESHED_DEFAULTS = {
     "transcribe-audio": {"3e9a05eb613a601a3209285f2713f169b8edcd8694fee67151699df706332dfb"},
-    "convert-files": {"31921397babd7efde4b533297328b4835119c7e23820bf4f86aca81dd87bcc7d", "7208b2af222dc3274042665c9004888e0af0c86e21b9204606f7541085feda3d"},
+    "convert-files": {"31921397babd7efde4b533297328b4835119c7e23820bf4f86aca81dd87bcc7d", "7208b2af222dc3274042665c9004888e0af0c86e21b9204606f7541085feda3d",
+                      "ba7330fc12e26f273fc704f4be16a1e6acaf182212de2819f9652514549310c2"},   # Dec 2026: convert_document, not soffice
     "pdf-tools": {"6bda4b25570556d043a9654ccf0df38ec61f90723de60e4a38d3907780737ff0"},
     "image-tools": {"221c5aa55b774d466a4c6b2274655dac71b792ee7d6328ea2272fe28904ef576"},
     "notebooks": {"a15b7391182d52e2b2bf66363a2962d84f02da8bbd7c6f47df556e16c9299d29"},

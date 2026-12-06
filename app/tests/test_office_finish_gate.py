@@ -234,6 +234,16 @@ def test_acp_harnesses_get_the_same_gate(tmp_path, fix):
     assert json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"]["rounds"] == len(a.prompts)
 
 
+def test_openhands_runs_through_the_acp_harness_and_its_gate():
+    """harnesses/openhands_launch.py only starts `openhands acp` on OpenHands' own Python and imports nothing from
+    meshpool; meshpool drives OpenHands as an ACP agent, so ACPAgent.send's gate covers it."""
+    import inspect
+    from meshpool_harness.harnesses import OPENHANDS
+    from meshpool_harness.harnesses.acp import ACPAgent
+    assert OPENHANDS["type"] == "acp" and "openhands_launch.py" in " ".join(OPENHANDS["args"])
+    assert "self._office_finish(final)" in inspect.getsource(ACPAgent.send)
+
+
 def test_pi_gets_the_same_gate(tmp_path):
     import threading
     from meshpool_harness.harnesses.pi_rpc import PiAgent
