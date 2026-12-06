@@ -4784,6 +4784,7 @@ class Agent:
             body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
                                                      # chat. Codex-style lanes carry approval_policy "never" instead
         body += self._ci_note(text)
+        body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
@@ -4868,6 +4869,10 @@ class Agent:
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
         self._stuck = {}                             # agent/stuck.py: failing check runs of this turn
+        try:        # files edited in the turn that just ended count for the next check run (turn_files is cleared next)
+            self._attempt_pending = set(getattr(self, "_attempt_pending", ())) | set(getattr(self.ws, "turn_files", ()) or ())
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
+            pass
         self._ci_stop = False                        # MH_CI_ROUNDS failed CI rounds in a row: no push until the next turn
         self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
@@ -7301,7 +7306,14 @@ class Agent:
         except Exception:  # noqa: BLE001
             win = None
         keep = self.goal_brief() if callable(self.goal_brief) else str(self.goal_brief or "")
-        r = compaction.compact_history(self.messages, win=win, focus=str(focus or "").strip(), keep=keep)
+        att = ""
+        try:
+            from meshpool_harness.agent import stuck as ST
+            if ST.attempts_enabled() and getattr(self, "_attempts", None):
+                att = ST.attempts_summary(self._attempts, getattr(self, "_turn_no", 0), recent=0)
+        except Exception:  # noqa: BLE001 - extra context: never fail a compaction over it
+            att = ""
+        r = compaction.compact_history(self.messages, win=win, focus=str(focus or "").strip(), keep=keep, attempts=att)
         if r:
             try:
                 EX.run_hooks(self.root, "PostCompact", {"removed": r.get("removed"), "messages": len(self.messages)})
@@ -9134,20 +9146,71 @@ class Agent:
                 return None
         return self.root
 
+    def _attempt_files(self) -> list:
+        """Files edited since the last check run, as paths under the project. The edit tools record them in
+        ws.turn_files (this turn) and _begin_turn_state keeps the last turn's in _attempt_pending; an mtime snapshot
+        tells which of them changed since the previous check run. A change made through a shell command is not in
+        turn_files: the edit counter still counts it and the note then says "made edits"."""
+        snap = self.__dict__.setdefault("_attempt_mt", {})
+        cands = set(getattr(self, "_attempt_pending", ()) or ()) | set(getattr(self.ws, "turn_files", ()) or ())
+        self._attempt_pending = set()
+        out = []
+        for p in sorted(str(c) for c in cands):
+            full = p if os.path.isabs(p) else os.path.join(str(self.root), p)
+            try:
+                m = os.stat(full).st_mtime_ns
+            except OSError:
+                m = None                           # deleted
+            if snap.get(full, -1) != m:
+                try:
+                    out.append(os.path.relpath(full, str(self.root)))
+                except ValueError:
+                    out.append(full)
+            snap[full] = m
+        return out
+
+    def _attempt_note(self) -> str:
+        """agent/stuck.py: a hidden note on the user's message about checks still failing from earlier turns and what
+        was already tried, so "still broken" does not start from scratch. MH_ATTEMPT_LOG=0 turns it off."""
+        from meshpool_harness.agent import stuck as ST
+        try:
+            if (not ST.attempts_enabled() or not ST.enabled() or getattr(self, "_is_grader", False)
+                    or getattr(self, "_delegate_depth", 0) or not getattr(self, "_attempts", None)):
+                return ""
+            t = ST.attempts_summary(self._attempts, getattr(self, "_turn_no", 0) + 1)   # this message starts the next turn
+            return "\n\n\u200b" + t if t else ""
+        except Exception:  # noqa: BLE001 - a note never breaks a request
+            return ""
+
     def _stuck_note(self, last: dict, out: str) -> str:
         """agent/stuck.py: a check that fails the same way after an edit says the edit missed the cause. The note rides
         on the tool result (no extra model round). MH_STUCK_NOTE=0 turns it off."""
         from meshpool_harness.agent import stuck as ST
         try:
             cmd = str(last.get("cmd", ""))
-            if (not ST.enabled() or last.get("code") in (0, None) or not _is_test_cmd(cmd)
+            if (not ST.enabled() or not _is_test_cmd(cmd)
                     or PACE.report_only(getattr(self, "_asked_text", "")) or getattr(self, "_is_grader", False)):
+                return ""
+            chat_log = ST.attempts_enabled()
+            att = self.__dict__.setdefault("_attempts", {})
+            ost = self.__dict__.setdefault("_stuck_chat", {}) if chat_log else None
+            if last.get("code") in (0, None):
+                if chat_log and last.get("code") == 0:      # the check passes: its failures are resolved
+                    self._attempt_files()
+                    if ST.record_pass(att, cmd):
+                        gone = {s for s, o in att.items() if o.get("cmd") == ST.norm_cmd(cmd)}
+                        ost["runs"] = [r for r in ost.get("runs", []) if r[0] not in gone]
+                        for s in gone:
+                            ost.get("n", {}).pop(s, None)
                 return ""
             sig = ST.failure_sig(cmd, out)
             if not sig:
                 return ""
             st = self.__dict__.setdefault("_stuck", {})
-            hit = ST.observe(st, sig, self.ws.edits)
+            if chat_log:                           # repeats count across turns; the once-per-turn guard stays in st
+                files = self._attempt_files()
+                ST.record_failure(att, sig, cmd, out, getattr(self, "_turn_no", 0), files, self.ws.edits)
+            hit = ST.observe(ost if chat_log else st, sig, self.ws.edits)
             if hit == "repeat":
                 return "\n\n" + ST.REPEAT_NOTE
             if hit == "third" and not st.get("third"):
