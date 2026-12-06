@@ -54,6 +54,10 @@ FIELDS = [
      " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
      "0 asks before every command and file change, as before 0.0.18."),
+    ("MH_DANGEROUSLY_SKIP_PERMISSIONS", "Dangerously skip all permissions", "0",
+     "1: agents never ask before anything: deletes that cannot be undone, the internet, installs, paths outside the "
+     "folder, meshpool's own rule files. For long unattended work on a computer or folder you can restore. Off by "
+     "default."),
     ("MH_COMMIT_TRAILER", "Line at the end of the agent's commits", "", "For example Co-Authored-By: meshpool "
      "<noreply@example.com>. The agent ends its own commit messages and pull request descriptions with it. Empty: "
      "nothing is added."),
@@ -1085,3 +1089,14 @@ def user_env(base: dict | None = None) -> dict:
             env["MESHPOOL_PYTHON"] = str(Path(shim) / "python3")
     return env
 
+
+def skip_all_permissions() -> bool:
+    """"Dangerously skip all permissions" (Settings, MH_DANGEROUSLY_SKIP_PERMISSIONS, or the terminal's
+    --dangerously-skip-permissions): agents never ask. An environment value for this process wins."""
+    v = os.environ.get("MH_DANGEROUSLY_SKIP_PERMISSIONS")
+    if v is None:
+        try:
+            v = read().get("MH_DANGEROUSLY_SKIP_PERMISSIONS", "0")
+        except Exception:  # noqa: BLE001 - an unreadable config never turns it on
+            v = "0"
+    return str(v).strip().lower() in ("1", "true", "yes", "on")

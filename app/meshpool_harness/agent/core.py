@@ -8754,6 +8754,8 @@ class Agent:
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
+        if C.skip_all_permissions():           # the user chose "Dangerously skip all permissions": nothing asks
+            return True, ""
         if name == "run_code":                 # a program: allowed or asked for exactly as the same code run with python3
             code = str(args.get("code") or "")  # through bash (each MCP call inside it is checked again, on its own)
             return self._permit("bash", {"command": "python3 - <<'MESHPOOL_RUN_CODE'\n" + code + "\nMESHPOOL_RUN_CODE"},
