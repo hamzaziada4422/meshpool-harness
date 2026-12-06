@@ -45,11 +45,20 @@ KINDS = {"funnel": (("pyramid_funnel",), r"funnel"),
          "timeline": (("timeline_roadmap",), r"timeline|roadmap|milestone|history|year|phase|stage|step|plan"),
          "matrix": (("matrix_framework",), r"matrix|swot|quadrant|block|2x2|framework|area"),
          "venn": (("venn_overlap",), r"venn|intersect|overlap|common|aspect|values|circle"),
-         "agenda": (("agenda_toc",), r"agenda|contents|schedule|toc")}
-# library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked
-DENY: set = set()
+         # a vertical list of text blocks (labelled "col<N>" by testkit/library_label.py) also lists sections
+         "agenda": (("agenda_toc", "text_layout"), r"agenda|contents|schedule|toc|\bcol\d"),
+         # two to four text blocks side by side ("three pillars", "key messages", "options"): any text layout
+         "text": (("text_layout",), r".")}
+# each kind added after the first eight has its own switch, MH_LIBRARY_KIND_<NAME>=0 turns it off
+KIND_SWITCH = {"text": "TEXT_LAYOUT", "timeline_part": "TIMELINE_PART", "agenda_list": "AGENDA_TOC"}
+# library items that drew badly with real content (see testkit/forge_pick_kinds.py): never picked. Pruned with
+# testkit/library_winrate.py: an item tried at least 10 times that never won (Dec 2026, docs/deck-engine/library-report.md)
+DENY: set = {
+    "ing_01_thinkcell_template_diagrams_funnels_funnels_s003",     # 11 tries: gray template rims, ghost tints, 21 pt
+    "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",   # 20 tries: gray template decoration
+}
 # how many sets, sections or points a kind takes: the library holds layouts of those sizes only
-SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7)}
+SIZES = {"timeline": (3, 6), "matrix": (4, 4), "venn": (2, 4), "agenda": (3, 7), "text": (2, 4)}
 DATEY = re.compile(r"(?i)^\s*(?:(?:19|20)\d{2}\b|q[1-4]\b|h[12]\b|fy\s?\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
                    r"|(?:week|month|day|year)\s?\d+|(?:phase|stage|wave)\s?\d+\b)")
 MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\bmatrix\b")
@@ -57,7 +66,14 @@ CONTENT_KEYS = ("stages", "levels", "steps", "parts", "layout", "look", "center"
                 "blocks", "takeaway", "bullets", "sets", "overlap", "sections")
 _STRUCT: dict = {}
 TRIAL: dict = {"depth": 0}             # libcheck draws slides alone to measure them: no library step inside those
+TRIES = 6                              # layouts measured per slide before the native slide is kept (each is checked)
 LAST: list = []                        # (slide title, item, why it lost) of the last deck: what prefer decided
+
+
+def kind_on(name: str) -> bool:
+    """A kind added after the first eight, unless its switch MH_LIBRARY_KIND_<NAME> is 0."""
+    sw = KIND_SWITCH.get(name)
+    return not sw or os.environ.get(f"MH_LIBRARY_KIND_{sw}", "1") != "0"
 
 
 def on() -> bool:
@@ -114,7 +130,35 @@ def units_of(s: dict):
             steps = items(proc[0].get("steps"), "title", "text")
             dated = bool(steps) and all(DATEY.match(u["head"] or "") for u in steps)
             return ("timeline" if dated else "process"), steps, side
+        tl = [p for p in parts if p.get("type") == "timeline"]
+        side_p = [p for p in parts if p.get("type") != "timeline"]
+        if len(tl) == 1 and not proc and len(side_p) <= 1 and all(p.get("type") in ("text", "callout") for p in side_p) \
+                and kind_on("timeline_part"):                # a roadmap part: each milestone's date, then what happens
+            if side_p:
+                side = {"takeaway": {"text": _t(side_p[0].get("lead") or side_p[0].get("text") or ""),
+                                     "prov": side_p[0].get("prov")},
+                        "bullets": side_p[0].get("bullets") or []}
+            else:
+                side = {"takeaway": None, "bullets": []}
+            ms = [m for m in tl[0].get("milestones") or [] if isinstance(m, dict)]
+            steps = [{"head": _t(m.get("date") or m.get("when")), "value": "",
+                      "body": _t(m.get("label") or m.get("text") or m.get("title")), "prov": m.get("prov")}
+                     for m in ms]
+            if steps and all(DATEY.match(u["head"] or "") for u in steps):
+                return "timeline", steps, side
         quad = [p for p in parts if p.get("type") in ("text", "callout")]
+        if 2 <= len(parts) <= 4 and len(quad) == len(parts) and kind_on("text") and not (
+                len(parts) == 4 and MATRIX_WORDS.search(" ".join(str(s.get(k) or "") for k in ("title", "subtitle")))) \
+                and s.get("layout") in ("halves", "thirds", "quarters") and not _team(quad):   # blocks side by side
+            blocks = []
+            for p_ in quad:
+                bl = [_t(b) for b in p_.get("bullets") or []]
+                head = _t(p_.get("heading") or p_.get("title") or p_.get("lead"))
+                lead = _t(p_.get("lead")) if _t(p_.get("heading") or p_.get("title")) else ""
+                body = "\n".join(x for x in [lead] + bl if x) or (_t(p_.get("text")) if head != _t(p_.get("text"))
+                                                                   else "")
+                blocks.append({"head": head, "value": "", "body": body, "prov": p_.get("prov")})
+            return "text", blocks, {"takeaway": None, "bullets": []}
         if len(parts) == 4 and len(quad) == 4 and MATRIX_WORDS.search(
                 " ".join(str(s.get(k) or "") for k in ("title", "subtitle"))):
             cells = []
@@ -124,6 +168,17 @@ def units_of(s: dict):
                               "body": "\n".join(b for b in bl if b) or _t(p_.get("text")), "prov": p_.get("prov")})
             return "matrix", cells, side
     return None
+
+
+def _team(parts: list) -> bool:
+    """Parts that name people with their roles ("CEO" over "Sara"): the native slide draws them as a team (initials,
+    names and roles), which no text layout does."""
+    try:
+        from .compose import person
+    except ImportError:
+        return False
+    return bool(parts) and all(person(f"{_t(p.get('heading') or p.get('title'))}: {_t(p.get('lead'))}".replace("*", ""))
+                               for p in parts)
 
 
 # ------------------------------------------------------------------ how a layout is built
@@ -139,7 +194,7 @@ def structure(item_id: str) -> dict | None:
     p = kb.item_file(item_id)
     if p is None:
         return None
-    key = (str(p), p.stat().st_mtime_ns)
+    key = (str(p), p.stat().st_mtime_ns, os.environ.get("MH_LIBRARY_UNGROUP", "1"))
     if key in _STRUCT:
         return _STRUCT[key]
     res = None
@@ -446,6 +501,8 @@ def choose(s: dict, used: set | None = None) -> dict | None:
     best, best_key = None, None
     seen = set()
     for cat in cats:
+        if kind == "agenda" and cat == "text_layout" and not kind_on("agenda_list"):
+            continue
         for it in kb.search(category=cat, scope="full_slide", limit=400):
             iid = it["id"]
             if iid in seen or iid in DENY or (used and iid in used):
@@ -524,8 +581,15 @@ def market_sizing(s: dict) -> dict | None:
 
 
 def _order_texts(s: dict) -> list[str]:
+    """The texts that must show, in order: each unit's name; for text blocks every line of each block as well (a
+    block that loses a bullet loses to the native slide)."""
     got = units_of(s)
-    return [u["head"] or u["value"] for u in got[1]] if got else []
+    if not got:
+        return []
+    out = [u["head"] or u["value"] for u in got[1]]
+    if got[0] == "text":
+        out += [ln for u in got[1] for ln in (u["body"] or "").split("\n") if ln.strip()]
+    return out
 
 
 def prefer(slides: list) -> list:
@@ -545,8 +609,8 @@ def prefer(slides: list) -> list:
             continue
         lib = None
         tried: set = set()
-        for _ in range(3 if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
-                       else 0):                            # the best fitting layout, then the next, at most three
+        for _ in range(TRIES if on() and isinstance(s, dict) and not s.get("fixed") and s.get("library") is not False
+                       else 0):                            # the best fitting layout, then the next, at most TRIES
             try:
                 lib = choose(s, used | tried)
             except Exception:                              # noqa: BLE001 - the planner never breaks a deck

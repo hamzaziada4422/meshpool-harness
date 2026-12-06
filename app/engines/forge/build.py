@@ -2757,6 +2757,11 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     rewritten as asked, in the same layout family unless the user names another form, and every check runs again
     (the sizing arithmetic included). engine.revise_deck uses it for "fix the funnel", "no gray text", "the numbers
     don't add up"."""
+    try:                                               # the built-in library as a download (off unless set);
+        from meshpool_harness import library_asset as _LA   # once per process, never stops the build
+        _LA.ensure_once()
+    except Exception as e:                             # noqa: BLE001
+        swallowed(e, "forge.build.library_asset")
     density = _density(density) or DEFAULT_DENSITY
     help_ = arch_help(density)
     global CONSULTING                                  # the decision type's playbook joins the house style for
