@@ -66,7 +66,7 @@ const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] |
 function groupOfSection(sec) { return SET_GROUPS.find(g => g[2].includes(sec)) || SET_GROUPS.find(g => g[0] === (SET_ALIAS[sec] || sec)) || SET_GROUPS[0]; }
 function markSettings(sec) {
   const g = groupOfSection(sec);
-  $$(".mnav [data-g]").forEach(x => x.setAttribute("aria-selected", x.dataset.g === g[0]));
+  $$(".mnav [data-g]").forEach(x => x.setAttribute("aria-current", x.dataset.g === g[0] ? "page" : "false"));
   const st = $("#subtabs"); if (!st) return;
   const subs = g[2].filter(k => SECTIONS.some(x => x[0] === k));
   st.hidden = subs.length < 2;
@@ -84,7 +84,7 @@ function openSettings(sec = "profile") {
   if (!SECTIONS.some(x => x[0] === sec)) sec = groupOfSection(sec)[2].find(k => SECTIONS.some(x => x[0] === k)) || "profile";     // a group id (#settings/privacy) opens its first page
   const g0 = groupOfSection(sec);
   const sc = document.createElement("div"); sc.className = "scrim";
-  const item = ([k, lb, ic, subs]) => `<button data-g="${k}" data-first="${subs[0]}" data-l="${esc((lb + " " + subs.map(setName).join(" ") + " " + (SET_WORDS[k] || "")).toLowerCase())}" aria-selected="${k === g0[0]}">${ICON[ic] || ""}<span>${lb}</span></button>`;
+  const item = ([k, lb, ic, subs]) => `<button data-g="${k}" data-first="${subs[0]}" data-l="${esc((lb + " " + subs.map(setName).join(" ") + " " + (SET_WORDS[k] || "")).toLowerCase())}" aria-current="${k === g0[0] ? "page" : "false"}">${ICON[ic] || ""}<span>${lb}</span></button>`;
   sc.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Settings"><header class="mhead2"><h2 id="mtitle">Settings</h2><button class="iconbtn mx" aria-label="Close settings">${ICON.x}</button></header>
     <nav class="mnav" aria-label="Settings sections"><label class="msearch">${ICON.search}<input id="mnavq" placeholder="Search" aria-label="Search settings" autocomplete="off" spellcheck="false"></label>
       ${SET_NAV.map(grp => `<div class="mgrp">${grp.map(item).join("")}</div>`).join("")}

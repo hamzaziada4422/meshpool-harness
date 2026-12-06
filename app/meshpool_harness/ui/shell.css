@@ -62,7 +62,7 @@
 .th{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px 0 12px;border-radius:var(--r-m);cursor:pointer;color:var(--ink);font-size:var(--fs-m);position:relative;outline-offset:-2px;transition:background-color var(--t-hover) var(--ease)}
 .th:hover{background:var(--hover)}
 .th.on{background:var(--sel);box-shadow:inset 0 0 0 1px var(--sel-ring)}   /* the open chat: a stronger fill, weight 500 and a hairline */
-.th.on .tt,.nv.on>span,.mnav button[aria-selected="true"]{font-weight:500}
+.th.on .tt,.nv.on>span,.mnav button[aria-current="page"]{font-weight:500}
 .th .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
 .th:not(:hover):not(.on) .tt{mask-image:none;-webkit-mask-image:none}
 .th .tt small.tf{display:block;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.2}
@@ -196,6 +196,8 @@
 .ctx .msep{margin:4px 2px}
 .ctx.modelmenu{min-width:300px}.ctx.permmenu{width:min(400px,calc(100vw - 16px));max-width:none}
 .ctx .mi.sel .ml{font-weight:500}.ctx .mi.sel .ml small{font-weight:400}
+/* a hovered or focused row is a step lighter in dark, where muted text falls under 4.5:1; it reads as secondary there */
+.ctx .mi:is(:hover,:focus,.sel,[aria-checked="true"]) :is(small,kbd){color:var(--ink-2)}
 .ctx.acctmenu{min-width:260px}
 .opt{border-radius:var(--r-m);min-height:36px}
 .pop .grp{padding:8px 12px 4px}
@@ -356,7 +358,7 @@
 .mnav button{display:flex;align-items:center;gap:8px;height:32px;white-space:nowrap;padding:0 12px;border-radius:var(--r-m);color:var(--ink);font-size:var(--fs-m);font-weight:400;transition:background-color var(--t-hover) var(--ease)}
 .mnav button svg{width:16px;height:16px;color:var(--ink-2);flex:none}
 .mnav button:hover{background:var(--hover);color:var(--ink)}
-.mnav button[aria-selected="true"]{background:var(--sel);color:var(--ink);box-shadow:inset 0 0 0 1px var(--sel-ring)}
+.mnav button[aria-current="page"]{background:var(--sel);color:var(--ink);box-shadow:inset 0 0 0 1px var(--sel-ring)}
 .madv>summary{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 12px;border-radius:var(--r-m);color:var(--ink-2);font-size:var(--fs-m);cursor:pointer;list-style:none}
 .madv>summary::-webkit-details-marker{display:none}.madv>summary:hover{background:var(--hover);color:var(--ink)}
 .madv .mch{display:inline-grid;transition:transform var(--t-hover) var(--ease)}.madv .mch svg{width:16px;height:16px}.madv[open] .mch{transform:rotate(180deg)}

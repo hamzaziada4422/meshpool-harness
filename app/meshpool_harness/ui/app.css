@@ -434,7 +434,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .mnav h2{font:600 var(--fs-l)/1.2 var(--body);margin:0 8px 12px}
 .mnav button{border:0;background:none;text-align:left;border-radius:var(--r-s);padding:8px 12px;color:var(--ink-2);font-size:var(--fs-s);font-weight:500}
 .mnav button:hover{background:var(--hover);color:var(--ink)}
-.mnav button[aria-selected="true"]{background:var(--sel);color:var(--ink)}
+.mnav button[aria-current="page"]{background:var(--sel);color:var(--ink)}
 .mnav .sp{flex:1}
 .mbody{overflow:auto;padding:24px 32px 32px;position:relative}
 .mbody.loading{opacity:.55;transition:opacity var(--t-fast) var(--ease)}
