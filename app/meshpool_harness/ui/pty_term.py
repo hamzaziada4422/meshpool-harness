@@ -1,7 +1,12 @@
 """The Terminal panel's shell, in a real pseudo-terminal: colours, prompts that wait for an answer (sudo, git, npm init)
-and full-screen programs work, and the window size follows the panel. ptyprocess runs it on Mac and Linux, pywinpty
-on Windows. When neither can be imported, backend() is "" and the panel keeps the one-command mode
-(workbench.term_run).
+and full-screen programs work, and the window size follows the panel. On Mac and Linux the app opens the terminal
+itself (os.openpty) and starts the shell with subprocess, which forks and execs at once (_PosixPty); pywinpty runs it on
+Windows. When neither is available, backend() is "" and the panel keeps the one-command mode (workbench.term_run).
+
+No Python runs in a forked copy of the app on Mac and Linux. The app is a multithreaded Cocoa/WebKit process there, and
+a child that runs code between fork and exec can be aborted by the Objective-C runtime's fork-safety check or deadlock
+on a lock another thread held (ptyprocess and pty.fork do exactly that). The shell's session and controlling terminal
+are set after exec instead, by a freshly started helper (_CTTY_HELPER).
 
 Only the person at the keyboard types into it. The page sends their keys to the /api/pty routes, which need the page's
 token like /api/term does. The agent never writes here: its commands go through its own tools and their permission and
@@ -14,7 +19,9 @@ it started, on Windows too (kill_tree).
 from __future__ import annotations
 
 import codecs
+import errno
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -42,15 +49,19 @@ PTYS: dict[str, "Pty"] = {}
 
 
 def backend() -> str:
-    """"ptyprocess", "pywinpty", or "" when the panel must use the one-command mode. MH_TERMINAL_PTY=0 forces ""."""
+    """"openpty" (Mac, Linux), "pywinpty" (Windows), or "" when the panel must use the one-command mode.
+    MH_TERMINAL_PTY=0 forces ""."""
     if os.environ.get("MH_TERMINAL_PTY", "").strip().lower() in ("0", "off", "no", "false"):
         return ""
     try:
         if os.name == "nt":
             import winpty  # noqa: F401
             return "pywinpty"
-        import ptyprocess  # noqa: F401
-        return "ptyprocess"
+        import fcntl  # noqa: F401
+        import termios
+        if not hasattr(os, "openpty") or not hasattr(termios, "TIOCSWINSZ"):
+            return ""
+        return "openpty"
     except Exception:  # noqa: BLE001 - missing, or a broken native part: the one-command mode still works
         return ""
 
@@ -169,6 +180,163 @@ def kill_tree(pid: int, grace: float = 1.0) -> None:
                 pass
 
 
+# ---------------------------------------------------------------- the pseudo-terminal on Mac and Linux
+# Run by a new Python after exec (never in a forked copy of the app): it already leads a new session
+# (start_new_session), takes the terminal on its stdin as its controlling terminal so job control and Ctrl+C work,
+# puts back the signals Python ignores at start (a shell must not inherit SIGPIPE ignored), and becomes the shell.
+_CTTY_HELPER = ("import fcntl, os, signal, sys, termios\n"
+                "for n in ('SIGPIPE', 'SIGXFSZ', 'SIGXFZ'):\n"
+                "    if hasattr(signal, n):\n"
+                "        signal.signal(getattr(signal, n), signal.SIG_DFL)\n"
+                "try:\n"
+                "    fcntl.ioctl(0, termios.TIOCSCTTY, 0)\n"
+                "except OSError:\n"
+                "    pass\n"
+                "os.execvp(sys.argv[1], sys.argv[1:])\n")
+# Without a usable Python: /bin/sh opens the terminal again by name. A session leader that opens a terminal without
+# O_NOCTTY makes it its controlling terminal; then sh becomes the shell.
+_CTTY_SH = 'exec "$@" <"$MP_PTY_SLAVE" >"$MP_PTY_SLAVE" 2>&1'
+
+
+def _helper_python() -> str:
+    """A Python that can run _CTTY_HELPER: the app's own python3. Never a launcher binary that would start the app."""
+    try:
+        from meshpool_harness import config as C
+        py = C.bundled_python()
+    except Exception:  # noqa: BLE001
+        py = sys.executable or ""
+    name = os.path.basename(py).lower()
+    return py if py and os.path.isfile(py) and name.startswith("python") else ""
+
+
+def _ctty_argv(argv: list[str], slave_name: str, env: dict) -> list[str]:
+    py = _helper_python()
+    if py:
+        return [py, "-I", "-S", "-c", _CTTY_HELPER, *argv]
+    env["MP_PTY_SLAVE"] = slave_name
+    return ["/bin/sh", "-c", _CTTY_SH, "sh", *argv]
+
+
+def _readable(fd: int, timeout: float) -> bool:
+    if hasattr(select, "poll") and sys.platform != "darwin":       # no limit on the descriptor's number
+        p = select.poll()
+        p.register(fd, select.POLLIN | select.POLLERR | select.POLLHUP)
+        return bool(p.poll(int(timeout * 1000)))
+    try:
+        return bool(select.select([fd], [], [], timeout)[0])
+    except ValueError:                                              # a descriptor past FD_SETSIZE: read and block
+        return True
+
+
+def _set_winsize(fd: int, rows: int, cols: int):
+    import fcntl
+    import struct
+    import termios
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", int(rows), int(cols), 0, 0))
+
+
+class _PosixPty:
+    """The shell on a pseudo-terminal the app opened itself, with the calls Pty made on ptyprocess's PtyProcess:
+    read, write, setwinsize, isalive, wait, exitstatus, signalstatus, close. subprocess forks and execs at once
+    (_posixsubprocess: no Python runs in the child); stdin, stdout and stderr are the terminal; the shell leads a new
+    session, so kill_tree finds everything it started."""
+
+    def __init__(self, argv: list[str], cwd: str, env: dict, rows: int, cols: int):
+        master, slave = os.openpty()                  # both not inheritable: no other child keeps the terminal open
+        try:
+            _set_winsize(master, rows, cols)
+            env = dict(env)
+            run = _ctty_argv(argv, os.ttyname(slave), env)
+            self.popen = subprocess.Popen(run, cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=slave,
+                                          start_new_session=True, close_fds=True)
+        except BaseException:
+            os.close(master)
+            raise
+        finally:
+            os.close(slave)                           # the shell has it; the reader sees the end once it closes it
+        self.pid = self.popen.pid
+        self.fd = master
+        self._lock = threading.Lock()
+        self._closed = False
+
+    def _release(self):
+        with self._lock:
+            if self.fd >= 0:
+                try:
+                    os.close(self.fd)
+                except OSError:
+                    pass
+                self.fd = -1
+
+    def read(self, n: int) -> bytes:
+        """What the shell printed, waiting for it. EOFError at the end, or once close() was called: the reader closes
+        the descriptor itself, so it never reads from a number another file was given meanwhile."""
+        while True:
+            fd = self.fd
+            if self._closed or fd < 0:
+                self._release()
+                raise EOFError("closed")
+            if not _readable(fd, 0.25):
+                continue
+            try:
+                data = os.read(fd, n)
+            except OSError as e:
+                if e.errno in (errno.EIO, errno.EBADF):   # Linux: every copy of the terminal's other end is closed
+                    self._release()
+                    raise EOFError("end") from e
+                raise
+            if not data:                                   # macOS says the same with an empty read
+                self._release()
+                raise EOFError("end")
+            return data
+
+    def write(self, data: bytes) -> int:
+        with self._lock:
+            if self.fd < 0:
+                raise OSError(errno.EBADF, "the terminal is closed")
+            view = memoryview(data)
+            while view:
+                view = view[os.write(self.fd, view):]
+        return len(data)
+
+    def setwinsize(self, rows: int, cols: int):
+        with self._lock:
+            if self.fd >= 0:
+                _set_winsize(self.fd, rows, cols)      # the kernel sends SIGWINCH to the program in front
+
+    def isalive(self) -> bool:
+        return self.popen.poll() is None
+
+    def wait(self):
+        return self.popen.wait()
+
+    @property
+    def exitstatus(self):
+        rc = self.popen.returncode
+        return rc if rc is not None and rc >= 0 else None
+
+    @property
+    def signalstatus(self):
+        rc = self.popen.returncode
+        return -rc if rc is not None and rc < 0 else None
+
+    def close(self, force: bool = True):
+        """End the shell if it is still there; the reader closes the terminal within a quarter of a second."""
+        self._closed = True
+        if not self.isalive():
+            return
+        for sig in (signal.SIGHUP, signal.SIGCONT, signal.SIGINT) + ((signal.SIGKILL,) if force else ()):
+            try:
+                os.kill(self.pid, sig)
+            except OSError:
+                pass
+            try:
+                self.popen.wait(0.1)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+
+
 # ---------------------------------------------------------------- one shell
 class Pty:
     def __init__(self, root: str, owner: str, shell: str, cols: int, rows: int):
@@ -186,9 +354,8 @@ class Pty:
         self.kind = backend()
         self.argv = shell_argv(shell)
         env = _env(self.argv)
-        if self.kind == "ptyprocess":
-            from ptyprocess import PtyProcess
-            self.proc = PtyProcess.spawn(self.argv, cwd=root, env=env, dimensions=(self.rows, self.cols))
+        if self.kind == "openpty":
+            self.proc = _PosixPty(self.argv, root, env, self.rows, self.cols)
         elif self.kind == "pywinpty":
             from winpty import PtyProcess as WinPty
             self.proc = WinPty.spawn(self.argv, cwd=root, env=env, dimensions=(self.rows, self.cols))
@@ -234,7 +401,7 @@ class Pty:
                 break
             time.sleep(0.05)
         try:
-            if self.kind == "ptyprocess" and not self._isalive():
+            if self.kind == "openpty" and not self._isalive():
                 self.proc.wait()
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.pty_term.Pty._exit_code")
@@ -282,7 +449,7 @@ class Pty:
         data = str(data or "")[:MAX_INPUT]
         if not data:
             return
-        if self.kind == "ptyprocess":
+        if self.kind == "openpty":
             self.proc.write(data.encode("utf-8"))
         else:
             self.proc.write(data)
@@ -301,7 +468,7 @@ class Pty:
         if self.rc is None:
             kill_tree(self.pid, grace)
         try:
-            if self.kind == "ptyprocess":
+            if self.kind == "openpty":
                 self.proc.close(force=True)
             else:
                 self.proc.terminate(True)
