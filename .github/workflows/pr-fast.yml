@@ -1,5 +1,5 @@
 # The fast tier for pull requests: lint, the UI budget, the flags page and the tests that need neither LibreOffice nor
-# Chromium, in under 10 minutes. The full suite (tests.yml) still runs on main and by hand before a release; the tests
+# Chromium, in about 10 minutes. The full suite (tests.yml) still runs on main and by hand before a release; the tests
 # that need LibreOffice or Chromium skip here because neither is installed.
 name: pr-fast
 on:
@@ -34,8 +34,15 @@ jobs:
         run: python testkit/flags_doc.py --check
 
   tests:
+    # The suite takes about 20 minutes on one 4-core runner, so it runs in 4 parts at once (testkit/pr_shard.py splits
+    # the files the same way every time), each part in parallel on its runner's cores.
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    name: tests (${{ matrix.part }} of 4)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,11 +53,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Python packages (pytest-xdist only here, to run the tests in parallel)
+      - name: Python packages (pytest-xdist only here, to run the tests in parallel; no browser download)
         run: |
           python -m pip install --upgrade pip
-          pip install -r packaging/requirements-cli.txt pytest pytest-xdist jsonschema
-      - name: Tests without LibreOffice or Chromium, in parallel
+          pip install -r packaging/requirements-cli.txt pytest pytest-xdist jsonschema playwright pymupdf
+      - name: Tests without LibreOffice or Chromium, part ${{ matrix.part }} of 4, in parallel
         working-directory: app
-        # --durations lists the slowest tests, so the tier can be kept under 10 minutes as the suite grows
-        run: python -m pytest -q -p no:cacheprovider -n auto --durations=20 tests
+        # -rfE lists each failure and error by name; --durations lists the slowest, to keep each part short
+        run: python -m pytest -q -p no:cacheprovider -n auto -rfE --durations=15 $(python ../testkit/pr_shard.py 4 ${{ matrix.part }})
