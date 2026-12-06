@@ -556,7 +556,10 @@ def similar(item_id: str, k: int = 5, include_uploads: bool = False) -> list[tup
         for r in con.execute("SELECT id, dhash, vec FROM lab.features WHERE id != ?", (item_id,)):
             if not include_uploads and grp.get(r["id"]) == UPLOADS:
                 continue
-            s = 0.7 * _cos(mv, json.loads(r["vec"])) + 0.3 * (1 - hamming(md, int(r["dhash"], 16)) / 64)
+            ov = json.loads(r["vec"])
+            if len(ov) != len(mv):                         # a structure vector (library_label) against a picture's
+                continue
+            s = 0.7 * _cos(mv, ov) + 0.3 * (1 - hamming(md, int(r["dhash"], 16)) / 64)
             out.append((r["id"], round(s, 4)))
         out.sort(key=lambda x: -x[1])
         return out[:k]
