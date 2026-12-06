@@ -139,8 +139,11 @@ def route(text: str, kind: str = "cowork", category: str | None = None, model: s
     if not scored:
         hid = HR.default_for(kind if kind in HR.MODES else "cowork")
         _nm = ready.get(hid, {}).get("name") or next((d.get("name") for d in HR.load_all() if d.get("id") == hid), hid)
-        return {"harness": hid, "name": _nm, "category": cat,
-                "reason": "No ranked agent is ready, so the mode's default is used.", "ranking": []}
+        # an unmeasured category has no scores at all (testkit/routing_evidence.py): Auto does not rank agents on a
+        # guess, it uses the mode's default and says why
+        reason = (f"No benchmark yet for a {cat} task, so the mode's default agent is used." if c.get("unmeasured")
+                  else "No ranked agent is ready, so the mode's default is used.")
+        return {"harness": hid, "name": _nm, "category": cat, "reason": reason, "ranking": []}
     best = max(scored.values())
     band = float(t.get("quality_band", DEFAULT_BAND))
     inf = float("inf")
