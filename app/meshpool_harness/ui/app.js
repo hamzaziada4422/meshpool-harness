@@ -1507,10 +1507,34 @@ function logEv(cur, ev) {
   }
   if (!ev.merged) cur.log.push(ev);
 }
+// The live reply's last line while it is still arriving: syntax that has only half arrived (a table row without its
+// closing pipe, a "**" or "*" whose partner has not come yet, a heading mark with no words) showed as raw symbols for a
+// moment and then jumped into place. Half a row waits for its end; an open bold, italic or code span is closed for now,
+// so the words show styled as they arrive. Only the text on screen changes; the reply itself is untouched.
+function mdLive(text) {
+  const s = String(text || "");
+  if ((s.split("```").length - 1) % 2) return s;              // inside a code fence: the code block draws it as it comes
+  const lines = s.split("\n");
+  let last = lines[lines.length - 1];
+  if (/^\s*\|/.test(last) && !/\|\s*$/.test(last) || /^\s*\|?\s*:?-[-:|\s]*$/.test(last) && last.includes("-") && !/\|\s*$/.test(last)
+      || /^\s*#{1,6}\s*$/.test(last) || /^\s*([-*+]|\d+[.)])\s*$/.test(last) || /^\s*>\s*$/.test(last) || /^\s*`{1,2}$/.test(last)) {
+    lines.pop();
+    return lines.join("\n");
+  }
+  last = last.replace(/(^|\s)(\*\*|\*|`)$/, "$1");            // an opener with nothing after it yet
+  const code = (last.match(/`/g) || []).length % 2;
+  if (code) last += "`";
+  const plain = last.replace(/`[^`]*`/g, "");
+  if ((plain.match(/\*\*/g) || []).length % 2) last += "**";
+  const single = plain.replace(/\*\*/g, "").replace(/^\s*\*\s/, "");
+  if (/(^|[\s(])\*(?=[^\s*])/.test(single) && (single.match(/\*/g) || []).length % 2) last += "*";
+  lines[lines.length - 1] = last;
+  return lines.join("\n");
+}
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
-  try { mdRender(cur.live, hideCtx(cur.liveText)); }
+  try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
 function flushThought(cur) { const td = cur.thoughtScroll; if (td) { cur.thoughtScroll = null; if (td.isConnected) td.scrollTop = td.scrollHeight; } }
@@ -1991,7 +2015,8 @@ function applyEvRaw(ev) {
     case "text_delta":
       if (!cur.live) { closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
       cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; break;
-    case "stream_reset": if (cur.live) { cur.live.remove(); cur.live = null; cur.liveDirty = false; } break;
+    // The half reply of a call that failed fades out rather than vanishing in one frame; the next attempt writes anew.
+    case "stream_reset": if (cur.live) { const gone = cur.live; gone.classList.add("fading"); setTimeout(() => gone.remove(), 200); cur.live = null; cur.liveDirty = false; } break;
     case "retry_ok": clearRetry(); break;
     case "offer": {                                   // a reply that offers a folder: the action is under it
       closeGroup();
@@ -2167,7 +2192,15 @@ function applyEvRaw(ev) {
         break; }
       if (ev.look) cur.activity = String(ev.text || "").replace(/\.+$/, "");   // the footer names the wait (agent/look.py)
       if (ev.look && ev.persona && cur.lookEl && cur.lookEl.isConnected) { cur.lookEl.textContent = ev.text; break; }   // the same note says who is checking it
-      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note"); if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
+      // A model call that is being tried again is one line, updated in place at each attempt (it stacked a new line per
+      // attempt, five deep, while the footer still said "Writing"). The line goes once the call goes through.
+      if (ev.retry || RETRY_RX.test(ev.text || "")) {
+        cur.activity = "Reconnecting";
+        const rl = cur.retryEl && cur.retryEl.isConnected ? cur.retryEl : null;
+        if (rl) { rl.textContent = plainStatus(ev.text); colEl().appendChild(rl); break; }
+      }
+      { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
+        if (ev.retry || RETRY_RX.test(ev.text || "")) cur.retryEl = nn; if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !cur.gateEl.isConnected) cur.gateEl = null;
       if (ev.state === "waiting") {
