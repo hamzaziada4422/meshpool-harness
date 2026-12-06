@@ -43,3 +43,32 @@ def test_a_listed_parent_of_a_private_namesake_is_dropped():
     assert not listed_namesake("Meridian Bank wants to sell its asset manager", ident)
     ident["companies"][0]["exchange"] = ""                     # not known to be private: nothing to judge
     assert not listed_namesake("Meridian pays a quarterly dividend", ident)
+
+
+def test_only_a_us_listed_subject_is_looked_up_in_sec_filings(tmp_path, monkeypatch):
+    """Two live decks carried a US namesake's filings as the subject's figures: "Agility" (listed in Kuwait) matched
+    Agility Robotics and "ValU" (private, Egypt) matched the ticker of Value Line Inc."""
+    from engines.research import dossier as D
+    from engines.forge import research as RS
+    assert D.sec_filer({"name": "Apple", "ticker": "AAPL", "exchange": "NASDAQ", "country": "United States"})
+    assert D.sec_filer({"name": "Costco", "ticker": "COST", "exchange": "", "country": "US"})
+    assert not D.sec_filer({"name": "Agility", "ticker": "AGLTY", "exchange": "Kuwait Stock Exchange", "country": "Kuwait"})
+    assert not D.sec_filer({"name": "ValU", "ticker": "", "exchange": "private", "country": "Egypt"})
+    assert not D.sec_filer({"name": "Acme", "ticker": "", "exchange": "private", "country": "United States"})
+    ident = {"companies": [{"name": "ValU", "short": "ValU", "exchange": "private", "country": "Egypt"},
+                           {"name": "Agility", "short": "Agility", "ticker": "AGLTY", "exchange": "Kuwait Stock Exchange",
+                            "country": "Kuwait"}], "decision": "", "market": {"name": "", "geography": ""}, "questions": []}
+    seen = {}
+    monkeypatch.setattr(D, "identify", lambda *a, **k: ident)
+    monkeypatch.setattr(D, "questions_for", lambda *a, **k: [{"question": "ValU loan book", "kind": "brief"}])
+    monkeypatch.setattr(D, "sizing_questions", lambda *a, **k: [])
+    monkeypatch.setattr(D, "_queries", lambda q, i: ["ValU loan book"])
+    monkeypatch.setattr(RS, "market_facts", lambda *a, **k: [])
+
+    def investigate(qs, facts, **kw):
+        seen["names"] = kw.get("names")
+        return {"facts": [], "questions": []}
+    monkeypatch.setattr(RS, "investigate", investigate)
+    D.build_dossier("Should ValU and Agility ...", [], client=None, models=["m"], out_dir=str(tmp_path),
+                    search_fn=lambda *a, **k: [])
+    assert seen["names"] == []                     # no SEC filer among them: a market, never a US namesake

@@ -1237,6 +1237,13 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures.append(F("P29", "invented", "No sources given; slides were not checked against them.",
                           status="not_run", severity="info", fix_scope="content"))
 
+    try:                                    # the hand-drawn look: shadowed cards, accent bars (handmade.py)
+        from .handmade import findings as _handmade
+        for hf in _handmade(str(path)):
+            failures.append(F("P9", hf["check"], hf["message"], slide=hf["slide"]))
+    except Exception as e:  # noqa: BLE001 - a check that cannot run never stops the others
+        failures.append(F("P9", "handmade", f"Not checked: the look check could not run ({type(e).__name__}).",
+                          status="not_run", severity="info", fix_scope="renderer"))
     follows = False
     try:                                    # a deck built on the company's own master: does it obey it? (master_check.py)
         from .master_check import is_strict_deck, check as _master_check
