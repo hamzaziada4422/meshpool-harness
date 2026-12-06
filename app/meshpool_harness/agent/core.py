@@ -18,6 +18,7 @@ import difflib
 import http.client
 import itertools
 import json
+import logging
 import os
 import platform
 import fnmatch
@@ -1281,6 +1282,9 @@ def _patch_step(script) -> str:
 
 
 def _summary_of(name: str, args: dict) -> str:
+    if name == "write_stdin":
+        typed = str(args.get("chars") or "")
+        return f"session {args.get('session_id', '')}" + (f": {typed[:80]!r}" if typed else " (poll)")
     if name in ("shell", "exec_command"):
         script = T.shell_script(args.get("command")) if name == "shell" else str(args.get("cmd") or "")
         plain = _patch_step(script)
@@ -4290,7 +4294,10 @@ class Agent:
     def _tool_names_base(self) -> list:
         if self._codex():
             if self._c171():
-                return ["exec_command"] + self._web_tools()
+                # write_stdin polls (or types into) an exec_command that outlived its wait. Without sessions (switch
+                # off, or a container, where commands run to the end) there is nothing for it to poll.
+                sessions = os.environ.get("MH_EXEC_SESSIONS", "1") != "0" and not getattr(self.ws, "container", None)
+                return ["exec_command"] + (["write_stdin"] if sessions else []) + self._web_tools()
             # an Office panel chat: the user is in Excel, Word or PowerPoint and the panel shows ask_user questions;
             # the lean Work route had no ask_user since 0.0.16, so the panel's questions never came. Before
             # office_task, which is appended later, so the list only grows at its end.
@@ -4316,6 +4323,8 @@ class Agent:
         return [n for n in names if n not in drop] if drop else names
 
     def current_model(self) -> str:
+        if getattr(self, "_stuck_model", ""):
+            return self._stuck_model           # same failure three times this turn (agent/stuck.py), until it ends
         if self.model:
             return self.model
         fast = os.environ.get("MH_MODEL_FAST", "").strip()
@@ -4857,6 +4866,10 @@ class Agent:
         self._pace_wrapped = False                   # the quick-turn wrap (no more tools) is on for this turn
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
+        self._stuck = {}                             # agent/stuck.py: failing check runs of this turn
+        self._ci_stop = False                        # MH_CI_ROUNDS failed CI rounds in a row: no push until the next turn
+        self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
+        self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
 
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
                                  # stop a turn that goes round in circles); MH_MAX_STEPS sets one
@@ -4898,7 +4911,8 @@ class Agent:
         keys = [str(c.get("function", {}).get("name", "")) + ":" + str(c.get("function", {}).get("arguments", ""))[:2000]
                 for c in calls]
         made = g.setdefault("call_keys", set())
-        fresh = any(k not in made for k in keys)
+        fresh = any(k not in made for k in keys) or any(
+            c.get("function", {}).get("name") == "write_stdin" for c in calls)   # polling a long build is not circling
         made.update(keys)
         g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
         seen = g.setdefault("b_seen", set())
@@ -4957,6 +4971,12 @@ class Agent:
         return text
 
     def _turn(self) -> str:
+        try:
+            return self._turn_inner()
+        finally:
+            self._stuck_model = ""                   # an escalated model lasts for one turn only
+
+    def _turn_inner(self) -> str:
         self._begin_turn_state()
         turn = self._turn_usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}   # sub-agents add theirs
         self.budget_stopped = False
@@ -5193,16 +5213,19 @@ class Agent:
                         continue
                     if (self.mode == "auto" and not self.plan and self._turn_steps and g.get("auto_go", 0) < 2
                             and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
-                            and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)):
+                            and _ASKS_TO_GO_ON.search(content[-500:]) and not self._look_only(g)
+                            and self._nudge_ok(g, "auto_go")):
+                        self._nudged(g, "auto_go")
                         g["auto_go"] = g.get("auto_go", 0) + 1   # Full access: "Shall I proceed?" is not a stop
                         self.messages.append({"role": "user", "content": AUTO_GO})
                         continue
                     if (os.environ.get("MH_SCOPE_CHECK") == "1" and self.profile == "code" and not self.plan and not cx
-                            and self.ws.edits > g["edits0"] and not g.get("scope_shown")):
+                            and self.ws.edits > g["edits0"] and not g.get("scope_shown") and self._nudge_ok(g, "scope")):
                         g["scope_shown"] = True     # once per request: the same check as the benchmark loop's finish
                         from meshpool_harness.core.finishing import scope_report
                         rep = scope_report(self.ws, done="reply")
                         if rep:
+                            self._nudged(g, "scope")
                             self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
@@ -5273,9 +5296,17 @@ class Agent:
                         continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
-                    if (route is not None and route.family == "code" and not self.plan and not cx
-                            and self.ws.edits > g["edits0"]
-                            and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")):
+                    # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code),
+                    # never on a look-only request (pace.report_only): a report is not pushed into edits
+                    if cx:                                   # Codex lanes: a real check only, not a grep with no
+                        after = [c for c in after if _is_test_cmd(str(c.get("cmd", "")))]   # match (exit 1)
+                    if (((route is not None and route.family == "code" and not cx)
+                         or (self.profile == "code" and _CRITIC.enabled_verify() and not self._look_only(g)
+                             and (cx or route is None)))
+                            and not self.plan and self.ws.edits > g["edits0"]
+                            and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")
+                            and self._nudge_ok(g, "verify")):
+                        self._nudged(g, "verify")
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
                         last = after[-1]
                         self.messages.append({"role": "user", "content": (
@@ -5287,13 +5318,14 @@ class Agent:
                             and self.ws.edits > g["edits0"]):
                         # Codex style too: the profile decides (codex: review and mutation off; codex+review: review on).
                         # Eval: every Meshpool-only wrong answer was a short run whose own check passed, unreviewed.
-                        if not g.get("review_done"):
+                        if not g.get("review_done") and self._nudge_ok(g, "review"):
                             g["review_done"] = True    # once per request: a second reader checks it against the ask
                             found = self._review_change(g, turn)
                             if found:
+                                self._nudged(g, "review")
                                 self.messages.append({"role": "user", "content": found})
                                 continue
-                        if not g.get("autocheck_done") and self.ws.turn_files:
+                        if not g.get("autocheck_done") and self.ws.turn_files and self._nudge_ok(g, "autocheck"):
                             g["autocheck_done"] = True     # G-15: once per request, off unless MH_AUTO_CHECK is set
                             try:
                                 from meshpool_harness.core import autocheck as AC
@@ -5301,18 +5333,20 @@ class Agent:
                             except Exception:  # noqa: BLE001
                                 bad = ""
                             if bad:
+                                self._nudged(g, "autocheck")
                                 self.messages.append({"role": "user", "content": bad})
                                 continue
-                        if not g.get("mutation_done") and self.hsettings()["mutation"]:
+                        if not g.get("mutation_done") and self.hsettings()["mutation"] and self._nudge_ok(g, "mutation"):
                             g["mutation_done"] = True  # once per request: do the tests notice deliberately broken code?
                             fb = self._mutation_feedback()
                             if fb:
+                                self._nudged(g, "mutation")
                                 self.messages.append({"role": "user", "content": fb})
                                 continue
                     if (route is not None and route.family == "code" and not self.plan and not tools_off
                             and not self._pace_wrapped and not g.get("critic_nudged") and self._turn_ask_is_own(g)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
-                            and _CRITIC.enabled(self._plan_needed)):
+                            and _CRITIC.enabled(self._plan_needed) and self._nudge_ok(g, "critic")):
                         # OpenHands' finish critics, rule-based and once per turn: no change after a request for one,
                         # or source edited after the last test run (agent/critic.py). No model call.
                         g["critic_nudged"] = True
@@ -5324,11 +5358,34 @@ class Agent:
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
                         if why:
+                            self._nudged(g, "critic")
+                            self.messages.append({"role": "user", "content": why})
+                            continue
+                    if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
+                            and g.get("check_nudged", 0) < 2 and self._turn_ask_is_own(g)
+                            and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
+                            and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
+                            and _CRITIC.asks_for_change(getattr(self, "_asked_text", ""))
+                            and not self._look_only(g) and self._nudge_ok(g, "check")):
+                        # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
+                        # model that says "Done" on code it never ran). No model call; twice per turn at most.
+                        try:
+                            from meshpool_harness.agent import grader as GR
+                            changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
+                            why = _CRITIC.unchecked_verdict(changed, self.ws.commands[g.get("cmds0", 0):],
+                                                            self.ws.edits, _is_test_cmd, self.root)
+                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
+                            why = ""
+                        if why:
+                            g["check_nudged"] = g.get("check_nudged", 0) + 1
+                            self._nudged(g, "check")
                             self.messages.append({"role": "user", "content": why})
                             continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
                     if (V3 or self._plan_needed) and left and self._todo_touched and not g["todo_nudged"] \
-                            and not self.plan and not cx:
+                            and not self.plan and not cx \
+                            and self._nudge_ok(g, "todo"):
+                        self._nudged(g, "todo")
                         g["todo_nudged"] = True     # once per request: finish the list, or say why not
                         where = (_PLAN.reminder(self._todos) + "\n") if self._plan_needed else ""
                         self.messages.append({"role": "user", "content": (
@@ -5340,7 +5397,7 @@ class Agent:
                     if self.has_steers():           # added while the checks above ran
                         continue
                     if (not g.get("lang_nudged") and not self._pace_wrapped and not getattr(self, "_is_grader", False)
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0"):
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._nudge_ok(g, "lang")):
                         # Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). Before
                         # the turn ends, a reply mostly in another script than the user's messages is asked for
                         # again in the user's language: once per turn, a character count, no model call. It runs
@@ -5349,6 +5406,7 @@ class Agent:
                         wrong = _RT.wrong_language(self._user_texts(), final)
                         if wrong:
                             g["lang_nudged"] = len(self.messages)
+                            self._nudged(g, "lang")
                             self.messages.append({"role": "user", "content": _RT.language_nudge(*wrong)})
                             continue
                     pushed = g.get("act_nudged") or g.get("push_at")
@@ -5366,25 +5424,29 @@ class Agent:
                             and not cx and not getattr(self, "goal_active", False) and self._turn_ask_is_own(g)
                             and not _FIN.is_question(getattr(self, "_asked_text", ""))
                             and "get_capability" not in self._turn_tools(g)
-                            and self._cap_missing_in_reply(final) and self._cap_offered()):
+                            and self._cap_missing_in_reply(final) and self._cap_offered() and self._nudge_ok(g, "tools")):
                         # 0.0.21: "I don't have a tool for Jira" mid-task: find or add one now, in this turn, instead
                         # of ending it and offering get_capability only from the next message
                         g["tools_nudged"] = len(self.messages)    # one "missing tool" nudge per turn, of either kind
+                        self._nudged(g, "tools")
                         self.messages.append({"role": "user", "content": CAP_NUDGE})
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
-                            and claims_no_tools(final)):
+                            and claims_no_tools(final) and self._nudge_ok(g, "tools")):
                         try:
                             offered = [t["function"]["name"] for t in self.tool_schemas()]
                         except Exception:  # noqa: BLE001
                             offered = []
                         if offered:                     # once per turn: "the tool I need isn't available" with tools
                             g["tools_nudged"] = len(self.messages)
+                            self._nudged(g, "tools")
                             self.messages.append({"role": "user", "content": tools_nudge(offered)})
                             continue
                     if (E2E and not self.plan and not cx and g.get("promise_n", 0) < 2 and not g.get("act_nudged")
                             and _stopped_early(_prose_before_call(final)) and self._tool_msgs_since(g["msg0"])
-                            and not (self._look_only(g) and (_ASKS_TO_GO_ON.search(final[-500:]) or offers_instead(final)))):
+                            and not (self._look_only(g) and (_ASKS_TO_GO_ON.search(final[-500:]) or offers_instead(final)))
+                            and self._nudge_ok(g, "promise")):
+                        self._nudged(g, "promise")
                         g["promise_n"] = g.get("promise_n", 0) + 1   # E2E-AUTONOMY: a promise or a permission question
                         g["push_at"] = len(self.messages)
                         self.messages.append({"role": "user", "content": (     # mid-task is not a finished turn
@@ -5400,16 +5462,20 @@ class Agent:
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not getattr(self, "reports_to_agent", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final) and not self._look_only(g)):
+                            and self._tool_msgs_since(g["msg0"]) and offers_instead(final) and not self._look_only(g)
+                            and self._nudge_ok(g, "offer")):
+                        self._nudged(g, "offer")
                         g["offer_nudged"] = len(self.messages)     # once per turn: act instead of offering
                         self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
                             said=offers_instead(final).replace('"', "'"))})
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
-                            and _announces_action(_prose_before_call(final)) and self._tools_offered()):
+                            and _announces_action(_prose_before_call(final)) and self._tools_offered()
+                            and self._nudge_ok(g, "act")):
                         # the same in every wire style (Codex too) and before any tool ran: "I'll check the folder
                         # and read the current deck..." after a malformed call ended the turn (Daniel, 0.0.18)
                         g["act_nudged"] = len(self.messages)   # once per turn
+                        self._nudged(g, "act")
                         self.messages.append({"role": "user", "content": ACT_NUDGE})
                         continue
                     if (tools_off or self._pace_wrapped or self.plan) and g.get("made") and _announces_action(final):
@@ -5423,10 +5489,12 @@ class Agent:
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not any(g.get(k) for k in ("finish_nudged", "todo_nudged", "tools_nudged", "act_nudged",
                                                            "promise_n", "malformed_nudged"))
-                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)):
+                            and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._turn_ask_is_own(g)
+                            and self._nudge_ok(g, "finish")):
                         missing = _FIN.unaddressed(getattr(self, "_asked_text", ""), self._turn_said(g), self.root)
                         if missing:                     # 0.0.21: a reply that ends the turn with part of the ask
                             g["finish_nudged"] = len(self.messages)    # untouched: once per turn, then it ends
+                            self._nudged(g, "finish")
                             self.messages.append({"role": "user", "content": (
                                 "[meshpool] Part of the request has no trace in your work yet:\n- "
                                 + "\n- ".join(missing) + "\nDo it now. If it is done, not needed, or needs the "
@@ -5438,14 +5506,17 @@ class Agent:
                     if (steps and not any(steps) and not g.get("fail_nudged") and not self.plan and not tools_off
                             and not self._pace_wrapped and claims_done(final)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")):
+                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")
+                            and self._nudge_ok(g, "fail")):
+                        self._nudged(g, "fail")
                         g["fail_nudged"] = len(self.messages)  # once per turn; the page flags a claim that stays
                         self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
                         continue
                     if (not g.get("unchecked_nudged") and not g.get("fail_nudged") and not self.plan and not tools_off
                             and not self._pace_wrapped and not getattr(self, "_is_grader", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
-                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")):
+                            and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")
+                            and self._nudge_ok(g, "unchecked")):
                         try:
                             from meshpool_harness import checks as _CK
                             note = unchecked_nudge(unchecked_items(getattr(self, "_turn_office_fails", None),
@@ -5454,6 +5525,7 @@ class Agent:
                             note = ""
                         if note:                        # once per turn: done (or "ignore it") over a failed check
                             g["unchecked_nudged"] = len(self.messages)
+                            self._nudged(g, "unchecked")
                             self.messages.append({"role": "user", "content": note})
                             self.emit({"type": "review_round", "not_checked": True})
                             continue
@@ -5783,6 +5855,38 @@ class Agent:
                 out.append(t)
         return out
 
+    @staticmethod
+    def _nudge_limit() -> int:
+        """MH_NUDGE_BUDGET: how many soft end-of-turn nudges one turn may spend; 0 is unlimited."""
+        try:
+            return max(0, int(os.environ.get("MH_NUDGE_BUDGET", "3") or 0))
+        except ValueError:
+            return 3
+
+    # Checks of the work itself: a failed or missing check, a part of the request left undone, a review the user
+    # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
+    # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
+    _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
+                             "mutation", "scope"})
+
+    def _nudge_ok(self, g, name: str = "") -> bool:
+        """True while this turn has soft nudges left. Hard checks (a reply cut off, a malformed call, a steer, an
+        office file that is wrong) never ask, nor do checks of the work (_NUDGE_WORK). A skip is logged at debug
+        level only."""
+        lim = self._nudge_limit()
+        if name in self._NUDGE_WORK or not lim or g.get("nudges", 0) < lim:
+            return True
+        skipped = g.setdefault("nudges_skipped", [])
+        if name and name not in skipped:
+            skipped.append(name)
+            logging.getLogger("meshpool.nudge").debug("nudge '%s' skipped: budget of %d used up", name, lim)
+        return False
+
+    def _nudged(self, g, name: str = "") -> None:
+        """Count one soft nudge against this turn's budget (checks of the work do not count)."""
+        if name not in self._NUDGE_WORK:
+            g["nudges"] = g.get("nudges", 0) + 1
+
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
         since. Then an offer of more work closing the reply ends the turn: the go-ahead nudges must not turn a
@@ -6095,6 +6199,8 @@ class Agent:
         try:
             f = c.get("function", {})
             name, args = f.get("name", ""), str(f.get("arguments", ""))
+            if name == "write_stdin":                  # a poll of a running command: its output changes with no edit,
+                return self._run_tool(c, cut=cut)      # so the same call again is not a repeat
             bg = self.ws.__dict__.get("_bg") or {}
             if any(e["p"].poll() is None for e in list(bg.values())) or not self._inspection(name, args):
                 # a background command is running (its output changes with no edit), or the call is not a read-only
@@ -6318,7 +6424,7 @@ class Agent:
     # error says, and two calls taking turns with the same results 3 times each. Replayed against meshpool 0.0.24 the
     # looping call ran 10 times out of 10 in each of these (tests/test_stuck_patterns.py); now the next run is refused
     # with the reason, as the other guards do. A changed file resets it, and polls (status, wait, logs) may repeat.
-    _STUCK_SKIP = {"bash", "bash_many", "shell", "exec_command", "bash_start", "bash_output", "todo_write",
+    _STUCK_SKIP = {"bash", "bash_many", "shell", "exec_command", "write_stdin", "bash_start", "bash_output", "todo_write",
                    "update_plan", "ask_user", "finish", "think", "wait", "sleep",
                    "apply_patch", "edit", "write_file", "notebook_edit", "multi_edit"}   # edits: their own guards
     _STUCK_POLL = re.compile(r"status|wait|poll|progress|watch|logs?\b|get_run|check_run|job|queue|sleep", re.I)
@@ -6633,14 +6739,15 @@ class Agent:
         notes = []
         for c in calls:
             f = c.get("function", {})
-            g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
+            if f.get("name") != "write_stdin":           # polling a long command is waiting, not repeating
+                g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
         if E2E:                                          # the same lookup over and over, spread among other calls
             seen = g.setdefault("dups", {})
             for c in calls:
                 f = c.get("function", {})
                 if f.get("name") in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write",
                                      "update_plan", "edit", "write_file", "apply_patch", "shell", "exec_command",
-                                     "probe", "trace"):
+                                     "write_stdin", "probe", "trace"):
                     continue
                 k = f.get("name", "") + ":" + str(f.get("arguments", ""))[:500]
                 seen[k] = seen.get(k, 0) + 1
@@ -8818,6 +8925,8 @@ class Agent:
         only = getattr(self, "_only_names", None)
         if not _part and only is not None and name not in only:
             return False, f"{name} is not one of the tools this agent may use."
+        if name == "write_stdin":
+            return True, ""                    # it only reads or types into a command that was already approved to run
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
@@ -9093,11 +9202,42 @@ class Agent:
                 return None
         return self.root
 
+    def _stuck_note(self, last: dict, out: str) -> str:
+        """agent/stuck.py: a check that fails the same way after an edit says the edit missed the cause. The note rides
+        on the tool result (no extra model round). MH_STUCK_NOTE=0 turns it off."""
+        from meshpool_harness.agent import stuck as ST
+        try:
+            cmd = str(last.get("cmd", ""))
+            if (not ST.enabled() or last.get("code") in (0, None) or not _is_test_cmd(cmd)
+                    or PACE.report_only(getattr(self, "_asked_text", "")) or getattr(self, "_is_grader", False)):
+                return ""
+            sig = ST.failure_sig(cmd, out)
+            if not sig:
+                return ""
+            st = self.__dict__.setdefault("_stuck", {})
+            hit = ST.observe(st, sig, self.ws.edits)
+            if hit == "repeat":
+                return "\n\n" + ST.REPEAT_NOTE
+            if hit == "third" and not st.get("third"):
+                st["third"] = True                 # once per turn
+                model = ST.escalation_model()
+                if model:
+                    self._stuck_model = model
+                    self.emit({"type": "status", "text": f"Same failure three times: switching to {model} for this task"})
+                    return "\n\n" + ST.ESCALATED_NOTE
+                return "\n\n" + ST.THIRD_NOTE
+        except Exception:  # noqa: BLE001 - a note never breaks a tool call
+            return ""
+        return ""
+
     def _ci_gate(self, name: str, args: dict) -> tuple[str, str]:
         """Before a CI/CD step (push, pull request, release, publish, deploy), Open Code Review checks the change
         (cicd.py). -> (text that stops the call, "") when it found something serious; ("", note for the result)
         otherwise. A review that cannot run never stops anything: the note says it was not reviewed."""
         from meshpool_harness import cicd as CI
+        if getattr(self, "_ci_stop", False) and isinstance(args, dict) and CI.ci_rounds() \
+                and any(CI.ci_action(c) == "push" for c in PR.commands_of(name, args)):
+            return "[meshpool] Not run: " + self._ci_stop_text(CI.ci_rounds())[len("[meshpool] "):], ""
         if os.environ.get("MH_PRE_CI_REVIEW", "1") == "0" or self.plan or not isinstance(args, dict):
             return "", ""
         cmds = [c for c in PR.commands_of(name, args) if CI.ci_action(c)]
@@ -9173,7 +9313,41 @@ class Agent:
             raise
         except Exception as e:  # noqa: BLE001 - CI status is extra: never fail the push over it
             return f"\n\n[meshpool] Could not read GitHub Actions: {e}"
-        return ("\n\n" + res) if res else ""
+        return ("\n\n" + res + self._ci_compare(res)) if res else ""
+
+    @staticmethod
+    def _ci_stop_text(limit: int) -> str:
+        n = {2: "Two", 3: "Three", 4: "Four", 5: "Five"}.get(limit, str(limit))
+        return (f"[meshpool] {n} pushes in a row have failed CI. Do not push again in this turn: report what fails, what "
+                "you tried and what you think the cause is.")
+
+    def _ci_compare(self, res: str) -> str:
+        """MH_CI_ROUNDS: after a push whose CI failed, say whether it is the same failure as on the previous push, a new
+        one, or the third round in a row (then no further push this turn). A pass clears the count."""
+        from meshpool_harness import cicd as CI
+        limit = CI.ci_rounds()
+        if not limit or getattr(self, "_is_grader", False):
+            return ""
+        sigs = self.__dict__.setdefault("_ci_fail_sigs", [])
+        sig = CI.ci_failure_sig(res)
+        if not sig:
+            if "all passed" in res:
+                sigs.clear()                      # a pass: the next failure starts a new count
+                self._ci_fails_turn = 0
+            return ""
+        prev = sigs[-1] if sigs else ""          # the comparison spans turns: "fix it" after a report still compares
+        sigs[:] = sigs[-4:] + [sig]
+        self._ci_fails_turn = getattr(self, "_ci_fails_turn", 0) + 1
+        if self._ci_fails_turn >= limit:          # the limit counts this request's pushes only
+            self._ci_stop = True                  # refused by _ci_gate until the turn ends
+            return "\n\n" + self._ci_stop_text(limit)
+        if prev == sig:
+            return ("\n\n[meshpool] CI failed the same way as on the previous push, so that fix did not work. "
+                    "Reproduce the failing step locally and change approach before pushing again.")
+        if prev:
+            return ("\n\n[meshpool] CI now fails differently from the previous push: the earlier failure looks fixed. "
+                    "Work on this one.")
+        return ""
 
     def _irreversible(self, name: str, args: dict) -> bool:
         """Full access: this shell call deletes or overwrites something that cannot be brought back (permrules.
@@ -9332,9 +9506,11 @@ class Agent:
         if is_mcp and hasattr(self.mcp, "coerce"):
             args = self.mcp.coerce(name, args)         # typed as the server gets them: the approval judges what runs
         T._LIVE.cid = cid                              # a command's output shows under this step as it comes
+        n_cmds0 = len(self.ws.commands)
         self.ws.on_output = self._live_output
         if E2E and name not in ("bash", "bash_many", "bash_start", "bash_output", "bash_stop", "todo_write", "update_plan",
-                                "edit", "write_file", "apply_patch", "shell", "exec_command", "probe", "trace"):
+                                "edit", "write_file", "apply_patch", "shell", "exec_command", "write_stdin", "probe",
+                                "trace"):
             rep = self.__dict__.setdefault("_hard_rep", {})
             tno = getattr(self, "_turn_no", 0)         # a run_tool outside send() has no turn counter yet
             if rep.get("turn") != tno:
@@ -9526,14 +9702,25 @@ class Agent:
                 before = pre[1] if pre and pre[0] == id(c) else self._tree_sig()
                 n_edits = self.ws.edits
                 out = self.ws.exec_command(**args)
-                ok = T.exec_exit_code(out) == 0
+                sid = T.exec_session_id(out)           # still running: a session write_stdin polls, not a failure
+                ok = T.exec_exit_code(out) == 0 or sid is not None
                 after = self._tree_sig() if before is not None else None
                 self._sig_post = (id(c), after)
                 if before is not None and after != before and not _leaves_tree_as_it_was(args.get("cmd")) \
                         and self.ws.edits == n_edits:      # a patch in the same step already counted its edit
                     self.ws.edits += 1                 # a heredoc write is an edit: the loop guards see the progress
-                    if _tests_after_own_edit(args.get("cmd")) and self.ws.commands:
-                        self.ws.commands[-1]["after_edit"] = self.ws.edits    # it tested what it had just written
+                    if _tests_after_own_edit(args.get("cmd")):
+                        if sid is not None:            # not logged yet: it is logged when it ends, with this count
+                            self.ws.exec_session_after_edit(sid, self.ws.edits)
+                        elif self.ws.commands:
+                            self.ws.commands[-1]["after_edit"] = self.ws.edits    # it tested what it had just written
+            elif name == "write_stdin":                # Codex 0.171: poll or type into a running exec_command session
+                before = self._tree_sig()              # a build that ends during the poll may have written files
+                n_edits = self.ws.edits
+                out = self.ws.write_stdin(**args)
+                ok = T.exec_exit_code(out) == 0 or T.exec_session_id(out) is not None
+                if before is not None and self._tree_sig() != before and self.ws.edits == n_edits:
+                    self.ws.edits += 1                 # as for a heredoc write: the loop guards see the progress
             else:
                 out = getattr(self.ws, name)(**args)
                 route = getattr(self, "route", None)
@@ -9555,11 +9742,14 @@ class Agent:
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
-                if name == "bash_start" and ok and not denied:
+                if ok and not denied and (name == "bash_start" or (
+                        name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files
         out = clean(str(out))
         if ci_note:
             out += "\n\n" + ci_note
+        if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:
+            out += self._stuck_note(self.ws.commands[-1], out)
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:

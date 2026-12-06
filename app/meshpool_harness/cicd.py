@@ -486,6 +486,31 @@ def wait_for_runs(root, sha: str = "", since: float = 0.0, event: str = "", stop
     return "\n".join(out)
 
 
+def ci_failure_sig(report: str) -> str:
+    """A short hash of what failed in a wait_for_runs report: the failed runs, the failed jobs and steps, and the lines
+    of each log excerpt that say what failed (agent/stuck.py picks them). "" when the report shows no failure. Run
+    links, timings and numbers are left out, so the same failure on a later push has the same signature."""
+    text = str(report or "")
+    if not re.search(r"\b\d+ of \d+ failed\.", text):
+        return ""
+    from meshpool_harness.agent import stuck as ST
+    runs = [re.sub(r"\s*\(https?://[^)]*\)", "", ln) for ln in text.splitlines()
+            if re.match(r"- .+: (?!success|skipped|neutral)\S+", ln)]
+    jobs = [ln.strip() for ln in text.splitlines() if ln.startswith("Failed job:")]
+    steps = [ln.strip() for ln in text.splitlines() if ln.startswith("Failing step:")]
+    key = "\n".join(sorted(runs) + jobs + steps + ST.failure_lines(text))
+    return hashlib.sha1(key.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def ci_rounds() -> int:
+    """MH_CI_ROUNDS: failed CI rounds in a row after which the agent stops pushing (default 3; 0 turns the comparison
+    notes and the stop off)."""
+    try:
+        return max(0, int(os.environ.get("MH_CI_ROUNDS", "3") or 0))
+    except ValueError:
+        return 3
+
+
 _OK = ("success", "skipped", "neutral")
 REPRO = ("Reproduce the failing step on this machine with its command before changing code (an error you cannot "
          "reproduce here: read its log line by line, do not guess). Fix the cause, not the test or the workflow, run "
