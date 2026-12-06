@@ -427,12 +427,20 @@ def test_points_mark_the_bars_they_explain(tmp_path):
     assert R.chart_marks(same["chart"], same["blocks"]) == {}                # one number on every bar says nothing
 
 
-def test_the_evidence_points_to_its_so_what(tmp_path):
+def test_the_evidence_points_to_its_so_what(tmp_path, monkeypatch):
+    """Off by default (a chevron on every slide read as a generated deck, user review Dec 2026); when switched on it
+    sits between the exhibit and its so-what with air on each side."""
     grid = {"archetype": "grid", "title": "Renewal prices rose 22% against 9% for new quotes", "layout": "halves_v",
             "parts": [{"type": "chart", "heading": "Price change, %", "chart": {
                 "kind": "column", "categories": ["Renewal", "New quotes"], "series": [{"name": "Change", "values": [22, 9]}],
                 "unit": "%", "decimals": 0}},
                 {"type": "callout", "heading": "So what", "text": "**Reprice renewals**, not service."}], "source": SRC}
+    (tmp_path / "off").mkdir()
+    (tmp_path / "on").mkdir()
+    _, prs, _ = _deck([grid], tmp_path / "off")
+    assert not any(sh.name.startswith("ov_FlowPointer") for sh in prs.slides[0].shapes)
+    monkeypatch.setenv("MH_FLOW_POINTER", "1")
+    tmp_path = tmp_path / "on"
     _, prs, _ = _deck([grid], tmp_path)
     shapes = {sh.name: sh for sh in prs.slides[0].shapes}
     ptr, call = shapes["ov_FlowPointer"], next(v for k, v in shapes.items() if k.startswith("Callout"))

@@ -15,6 +15,8 @@ more air), bold (accent tab headings).
 """
 from __future__ import annotations
 
+import os
+
 import math
 import re
 
@@ -46,7 +48,9 @@ LOOKS = {
 }
 DEFAULT_LOOK = "panel"
 FRAMELESS = ("insights", "impact_flow")   # parts that draw their own box and title: no card, no band
-NOCARD = ("callout",)                      # a callout is its own box; its heading (if any) still sits above it
+NOCARD = ("callout", "stats")             # a callout is its own box; its heading (if any) still sits above it.
+# Figures are set as type with hairlines between them, never as tiles in a card: a stack of boxed big numbers
+# beside every chart is the look of a generated deck (user review, Dec 2026)
 
 PART_TYPES = ("chart", "table", "stats", "text", "callout", "process", "timeline", "matrix2x2", "harvey", "quote",
               "shift", "evidence")        # panels.py adds label_rows, kpi_tiles, chevrons, badge_list, insights,
@@ -219,8 +223,9 @@ def _frame(ctx, sl, n, part, box, look, i, s):
         h = h - L["inset"]
     head = _plain(part.get("heading") or "").strip()
     used = 0.0
+    style = "rule" if L["heading"] == "tab" and card is None else L["heading"]   # no card: no band over nothing
     if head:
-        if L["heading"] == "tab":
+        if style == "tab":
             tsz, tmin = R.bump(L.get("tab_size", 13)), L.get("tab_h", 0.36)
             bl = [{"text": head, "size": tsz, "bold": True, "numbers": False, "color": TC.BACKGROUND_1}]
             bl, ok = R._fit(bl, w - 0.24, 0.62, 11)
@@ -238,7 +243,7 @@ def _frame(ctx, sl, n, part, box, look, i, s):
             if not ok:
                 ctx.miss(n, f"the heading of part {i}", 3)
             used = hh
-            if L["heading"] == "rule":
+            if style == "rule":
                 R._rule(sl, x, y + hh + 0.03, w, TC.TEXT_1, 0.75, f"HeadingRule{i}")
                 used += 0.03
         used += L["after"]
@@ -480,7 +485,7 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     if len(raw) > 6:
         _note(s, f"part {i}: {len(raw) - 6} figures left out: " + "; ".join(_txt(v) for v in raw[6:]))
     items = raw[:6]
-    boxed = LOOKS[look]["card"]
+    boxed = False                                         # figures as type, hairlines between them: no tiles
     P = stats_plan(items, w, boxed, h, up=int(part.get("_bump") or 0))
     cols, rows, gap, pad = P["cols"], P["rows"], P["gap"], P["pad"]
     th = min(P["th"] * (STAT_GROW if boxed else 3.0), max(P["th"], (h - gap * (rows - 1)) / rows))   # no card: the
@@ -1214,8 +1219,9 @@ def _overhead(part, w, look) -> tuple[float, float]:
     head = _plain(part.get("heading") or "").strip()
     used = 0.0
     ww = w                                           # the minimal look's inset is vertical only (_frame)
+    style = "rule" if L["heading"] == "tab" and card is None else L["heading"]   # no card: no band over nothing
     if head:
-        if L["heading"] == "tab":
+        if style == "tab":
             bl, _ = R._fit([{"text": head, "size": R.bump(L.get("tab_size", 13)), "bold": True}], ww - 0.24, 0.62, 11)
             used = max(L.get("tab_h", 0.36), R._need(bl, ww - 0.24) + 0.1)
         else:
@@ -1644,8 +1650,10 @@ EVIDENCE_PARTS = ("chart", "table", "stats", "process", "timeline", "matrix2x2",
 
 def _flow_pointer(sl, placed) -> None:
     """BCG's flat chevron from the evidence to its so-what: in the gutter, pointing right, when the callout sits
-    beside an exhibit; in the gap, pointing down, when it sits under one. The reader's eye goes from the proof to
-    the conclusion (consulting decks point the way; the user asked for it)."""
+    beside an exhibit; in the gap, pointing down, when it sits under one. Off by default: on every slide it read as
+    the mark of a generated deck (user review, Dec 2026). MH_FLOW_POINTER=1 brings it back."""
+    if os.environ.get("MH_FLOW_POINTER", "0") != "1":
+        return
     calls = [(j, b) for j, b, p in placed if p.get("type") == "callout"]
     ev = [b for j, b, p in placed if p.get("type") in EVIDENCE_PARTS]
     if len(calls) != 1 or not ev:
