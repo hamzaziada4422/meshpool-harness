@@ -113,3 +113,33 @@ def test_render_qa_frees_the_text_it_removes_before_the_document_closes(tmp_path
     render_qa.analyse(str(_pdf(tmp_path / "q.pdf", pages=2)))
     gc.collect()
     assert seen == []
+
+
+def test_title_pass_opens_the_pdf_once_and_reads_one_page_at_a_time_without_a_model(tmp_path, monkeypatch):
+    import pypdfium2
+    from meshpool_harness import pdfpages as PP, scanread as SR
+    pdf = _pdf(tmp_path / "s.pdf", pages=4)
+    opens, pools = [], []
+    real_doc, real_pool = pypdfium2.PdfDocument, SR.ThreadPoolExecutor
+
+    class Counting(real_doc):
+        def __init__(self, *a, **k):
+            opens.append(1)
+            super().__init__(*a, **k)
+
+    def pool(max_workers=None, **k):
+        pools.append(max_workers)
+        return real_pool(max_workers=max_workers, **k)
+    monkeypatch.setattr(pypdfium2, "PdfDocument", Counting)
+    monkeypatch.setattr(SR, "ThreadPoolExecutor", pool)
+    monkeypatch.setattr(SR, "say", lambda *a, **k: None)
+    infos = PP.classify(pdf)
+    opens.clear()
+    got = SR.find_statement_pages(str(pdf), infos, {"vision": False})
+    assert sorted(got) == [0, 1, 2, 3]
+    assert opens == [1]                             # one open for the whole call, not one per page
+    assert pools == [1]                             # the local reader is CPU-bound: one page at a time
+    pools.clear()
+    monkeypatch.setattr(SR.VR, "ask_json", lambda *a, **k: {"kind": "notes", "title": ""})
+    SR.find_statement_pages(str(pdf), infos, {"vision": True})
+    assert pools == [4]
