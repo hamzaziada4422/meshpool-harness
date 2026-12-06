@@ -6,7 +6,7 @@
 // The three things a chat may do without asking. The keys are what the server stores; the words are for people.
 const MODE_NAME = {ask: "Asks before changes", edits: "Edits files freely", auto: "Works on its own"};
 // U5: one line on what each level lets the agent do without asking (MODES in app.js has the full sentences)
-const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, goes online or leaves the folder", edits: "Edits files freely: changes files here without asking; other risky steps still ask", auto: "Works on its own: keeps going until done. Asks only questions, or before a delete it can't undo."};
+const MODE_TIP = {ask: "Asks before changes: checks with you before it deletes, installs or leaves the folder", edits: "Edits files freely: changes files here without asking; other risky steps still ask", auto: "Works on its own: keeps going until done. Asks before a delete it can't undo or if a rule says to."};
 
 /* ---------- a searchable list in a popover: project, environment and repository selectors ---------- */
 // groups: [{label, items: [{id, label, desc, icon, check, note, fn}]}], footer: same item shape. Arrow keys, Enter, Esc.
@@ -123,7 +123,7 @@ const EFFORT_NAME = {auto: "Auto", low: "Low", medium: "Medium", high: "High"};
 function effortMenuItems(c) {
   if (S.cur && c.effort == null) return [{head: "Effort"}, {label: "Set by this agent", desc: "This agent chooses its own effort.", checked: true, fn: () => {}}];
   const cur = c.effort || "auto";
-  const rows = [["auto", "meshpool sizes the effort to each request: quick questions stay quick, big jobs get more steps."],
+  const rows = [["auto", "Quick questions get a short answer in fewer steps. Everything else uses the model's own default."],
     ["low", "Least thinking: fastest and cheapest. For simple, clear asks."], ["medium", "More thinking before it acts."],
     ["high", "The most thinking the model offers. Slower and uses more tokens. Models without effort levels ignore it."]];
   return [{head: "Effort"}, ...rows.map(([id, desc]) => ({label: EFFORT_NAME[id], desc, checked: id === cur ? true : undefined, fn: () => setEffort(id)}))];
@@ -151,7 +151,7 @@ function modelMenu(anchor) {
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? "Model · this chat" : "Model · new chats"},
-    ...(M.default ? [{label: "Auto (recommended)", desc: "meshpool picks the best setup for each request, so you do not have to", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: "Auto (recommended)", desc: "Your default model, with the agent that suits each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: "Choose a model"},
     ...(rows.length ? rows : [{label: "No models yet", desc: "Add a key in Settings to see models", fn: () => openSettings("general")}]),
     {label: "All models", more: true, fn: () => modelPop(anchor)},
@@ -188,7 +188,7 @@ function renderSel() {
   const auto = modelIsAuto(c);                       // Auto chosen: the chip says "Auto"; the model is in the tooltip
   const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
   const label = auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
-  const mtip = auto && !code && !devOn() ? "Recommended: meshpool chooses the best model for each request. Click to change." : auto ? `Auto: meshpool uses ${modelName(mid)} and sizes the effort to each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
+  const mtip = auto && !code && !devOn() ? `Recommended: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : auto ? `Auto: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || MODE_NAME.ask;   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
