@@ -689,6 +689,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         market["shares_outstanding_m"] = answers["shares_outstanding_m"]
     questions: list = []
     A["_stub"] = stub_years(fin, market)                  # the value is rolled forward from the year end to today
+    A["_vd"] = _valuation_dates(fin, market)[0]
     guidance_docs = [d for d in (market.pop("guidance_docs", None) or []) if d]   # presentations found with the filing
     last = fin.years[-1]
     prev = fin.years[-2] if len(fin.years) > 1 else None
@@ -1235,7 +1236,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
            if e.source.source_id == "statements" and (e.source.as_of or "")[:4].isdigit()]
     if yrs:
         end = _dt.date(max(yrs), 12, 31)
-        stale = max(0, (_dt.date.today().year - end.year) * 12 + _dt.date.today().month - end.month)
+        vd = A.get("_vd") or _dt.date.today()     # measured to the valuation date, not to the day the file is built
+        stale = max(0, (vd.year - end.year) * 12 + vd.month - end.month)
     del fy, last
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
                                     "per_share_exit": per_exit, "review_score": score, "stale_months": stale})
@@ -1413,11 +1415,27 @@ def _research_source(a) -> str:
         return "assumption"
     if a.status.value == "user":
         return "Given by the user"
-    e = next((x for x in a.evidence if x.source.source_id != "derived"), a.evidence[0] if a.evidence else None)
-    if e is None:
+    ev = [x for x in a.evidence if x.source.source_id != "derived"] or list(a.evidence)
+    if not ev:
         return "research"
+    e = ev[0]
+    if a.key == "terminal_growth" and "risk-free" in (a.reason or "").split(".")[0]:
+        e = ev[-1]                                 # capped by the rate: the rate's source binds, not the IMF's
+    if e.source.source_id == "statements":        # a median of several years: dated by the latest year it uses
+        e = max((x for x in ev if x.source.source_id == "statements"), key=lambda x: str(x.source.as_of))
     who = e.source.publisher or e.source.source_id.replace("_", " ")
-    return f"{who}, {e.source.as_of}" if e.source.as_of else who
+    how = METHOD_WORDS.get(a.method, "")
+    lab = f"{who}, {e.source.as_of}" if e.source.as_of else who
+    return f"{how}: {lab}" if how else lab
+
+
+METHOD_WORDS = {"min_gdp_rf": "capped at nominal GDP and the rate", "statutory_plus_profit_share": "statutory tax plus "
+                "employee profit share", "synthetic_rating": "synthetic rating", "convention": "convention",
+                "revenue_weighted": "weighted by revenue", "industry_ev_ebitda_risk_adjusted": "industry multiple, "
+                "risk-adjusted", "history_level_latest": "latest year", "inflation_floor_fade": "history, floored at "
+                "implied inflation", "long_run_inflation": "US rate with long-run inflation",
+                "local_bond_less_default_spread": "local bond less default spread", "inflation_differential":
+                "fallback: US rate with long-run inflation"}
 
 
 def _research_note(a, aset, key: str) -> str:

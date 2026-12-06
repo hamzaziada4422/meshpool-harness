@@ -147,6 +147,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
             R("crp_exposure", "The whole home-country premium is applied because no revenue split was found; an "
                               "exporter's premium weighted by where it sells is lower.")
         rf = aset.get("risk_free")
+        if rf is not None and any(f.code == "short_tenor" for f in rf.flags):
+            R("short_tenor", "The local rate is from a bond shorter than ten years; long cash flows want a 10-year or "
+                             "longer yield (give it to replace the rate).")
         if rf is not None and p.dwt <= 1e-9 and any(f.code == "rate_inflation_gap" for f in rf.flags):
             R("inflation_basis", "The discount rate carries today's inflation while terminal growth uses long-run "
                                  "inflation, so the terminal value is discounted at today's rate in perpetuity.")
@@ -168,5 +171,7 @@ def summary(g: dict) -> str:
     if g["passed"] and not g["review"]:
         return "Release gate: passed."
     parts = [x["message"] for x in g["block"]] + [x["message"] for x in g["review"]]
-    head = "Not ready to send" if not g["passed"] else "Ready, with points to check"
+    asked = any(x["code"] in ("question", "rate", "short_tenor") for x in g["review"])
+    head = ("Not ready to send" if not g["passed"] else
+            "Draft: built with estimates, answer the questions before sending" if asked else "Ready, with points to check")
     return f"{head} (gate score {g['score']}/100): " + " ".join(parts[:4])
