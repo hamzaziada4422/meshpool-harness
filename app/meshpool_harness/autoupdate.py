@@ -1132,8 +1132,9 @@ def finish_quit(on_quit=()) -> None:
     for f in on_quit:
         try:
             f()
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "autoupdate.finish_quit")
+        except Exception:  # noqa: BLE001
+            pass
+    U.run_exit_cleanup()                  # os._exit skips atexit: no MCP server, office job or LibreOffice outlives it
     time.sleep(0.5)
     os._exit(0)
 
