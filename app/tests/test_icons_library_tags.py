@@ -95,10 +95,11 @@ def _sources(prs):
     return out
 
 
-def test_a_deck_keeps_one_icon_family():
+def test_a_deck_keeps_one_icon_family(monkeypatch):
     from pptx import Presentation
     from pptx.enum.dml import MSO_THEME_COLOR
     from engines.forge import render as R
+    monkeypatch.setitem(R.ICON_SET, "name", None)                       # no set named: library first
     prs = Presentation()
     for keys in (["rocket", "bank"], ["rocket", "zzzqqxx"]):            # a library-only slide, then a mixed one
         sl = prs.slides.add_slide(prs.slide_layouts[6])
@@ -110,10 +111,11 @@ def test_a_deck_keeps_one_icon_family():
     assert R._one_icon_family(prs) == 0                                 # nothing left to change
 
 
-def test_a_deck_of_all_library_icons_is_left_alone():
+def test_a_deck_of_all_library_icons_is_left_alone(monkeypatch):
     from pptx import Presentation
     from pptx.enum.dml import MSO_THEME_COLOR
     from engines.forge import render as R
+    monkeypatch.setitem(R.ICON_SET, "name", None)                       # no set named: library first
     prs = Presentation()
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     for i, k in enumerate(["rocket", "bank"]):
