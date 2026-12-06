@@ -161,7 +161,7 @@ def _crash_log() -> None:
         f.flush()
         faulthandler.enable(file=f, all_threads=True)
         _CRASH.append(f)
-    except Exception:  # noqa: BLE001 - never the reason the app does not open
+    except Exception:  # noqa: BLE001, S110 - never the reason the app does not open
         pass
 
 
