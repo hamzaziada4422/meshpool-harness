@@ -53,6 +53,7 @@ def test_a_late_step_that_breaks_a_slide_is_sent_back_and_fixed(tmp_path, monkey
 def test_close_out_is_off_with_zero_rounds_and_the_failure_is_reported(tmp_path, monkeypatch):
     _late_step_breaks_slide_2(monkeypatch)
     monkeypatch.setenv("MH_CLOSEOUT_ROUNDS", "0")
+    monkeypatch.setenv("MH_FIT", "0")                   # the fit step would cut the title (test_forge_fit.py)
     rules = load_rules()
     rules["repair"]["max_rounds"] = 0
     stub = FP.Stub(FP._signoff, fix=_short)
