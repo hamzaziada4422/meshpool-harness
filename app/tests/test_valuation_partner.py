@@ -62,7 +62,7 @@ def test_the_model_researches_a_fact_and_judges_a_question_then_the_real_gate_sc
     assert log and log[0]["added"]
     codes = {r["code"] for r in res["gate"]["review"]}
     assert {"model_found", "model_judgement"} <= codes          # on the record, for the user to confirm
-    assert not any(b["code"] == "ronic" for b in res["gate"]["block"])
+    assert res["market"]["ctx"]["params"].nwc_end == pytest.approx(0.30)   # the rebuild used the model's judgement
 
 
 def test_a_number_the_page_does_not_say_is_not_kept(tmp_path):

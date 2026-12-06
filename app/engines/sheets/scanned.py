@@ -41,7 +41,7 @@ LINES = [
     ("sga", "Selling, general and administrative expenses", "pl"), ("other_income", "Other income", "pl"),
     ("finance_income", "Finance income", "pl"), ("fx_differences", "Foreign exchange differences", "pl"),
     ("associates_income", "Share of profit of associates", "pl"),
-    ("rou_da", "Depreciation of right-of-use assets", "cf"),
+    ("rou_da", "Depreciation of right-of-use assets", "cf"), ("disposal_gains", "Gains on disposals", "pl"),
     ("total_noncurrent_assets", "Total non-current assets", "bs"), ("intangibles", "Intangible assets and goodwill", "bs"),
     ("total_noncurrent_liabilities", "Total non-current liabilities", "bs"), ("lease_liab", "Lease liabilities", "bs"),
     ("employee_benefits", "Employee end-of-service benefits", "bs"),
@@ -54,7 +54,8 @@ LINE = {k: (lab, st) for k, lab, st in LINES}
 # have none: then pre-tax profit, plus finance costs, less finance income, less other income, exchange differences
 # and the share of associates' profit (none of them operating) as far as they were read, plus D&A. The label says what
 # was taken out and what could not be.
-NONOP = (("finance_income", "finance income", True), ("other_income", "other income", False),
+NONOP = (("finance_income", "finance income", True), ("disposal_gains", "gains on disposals", False),
+         ("other_income", "other income", False),
          ("fx_differences", "exchange differences", False), ("associates_income", "share of associates' profit", False))
 
 
@@ -716,6 +717,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
     _fye = _valuation_dates(fin, {})[1]
     answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    if answers.get("local_yield") is not None:       # a yield the references cannot support is asked again
+        lo_y, why_y = _yield_floor(market.get("country"), fin.currency)
+        if lo_y and answers["local_yield"] < lo_y:
+            bad_answers.append({"key": "local_yield", "given": answers.pop("local_yield"), "why": why_y})
     vd_raw = market.get("valuation_date")
     if vd_raw:
         vd_ok = _AN._date(vd_raw)
@@ -854,6 +859,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
         aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
     from engines.valuation import derive as _DV
+    if isinstance(answers.get("capex_end"), float) and aset.get("capex_pct_revenue") is not None:
+        cx_a = aset["capex_pct_revenue"]          # the user's last-year capex: the input itself, so nothing is solved
+        p0 = cx_a.path[0] if isinstance(cx_a.value, list) else cx_a.at(0)
+        cx_a.value = _DV._ramp(p0, answers["capex_end"], forecast_years)
+        cx_a.low, cx_a.high = min(cx_a.value), max(cx_a.value)
+        cx_a.status = _DV.Status.USER
+        cx_a.reason += f" The last forecast year's capex is the user's: {answers['capex_end']:.1%} of revenue."
     ss0 = _DV.steady_state(aset, forecast_years)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
@@ -1283,7 +1295,20 @@ def _shares_from_capital(fin):
                      "replace it.")
 
 
-WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check")
+WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check",
+                  "dividends_zero")
+
+
+GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
+    "valuation_date": ("no_material_change", "interim_checked"),
+    "rate_step": ("curve_inverted", "policy_easing", "inflation_target"),
+    "exit_multiple": ("higher_cost_of_capital", "lower_returns", "smaller_than_peers", "slower_growth"),
+    "market_gap": ("market_prices_recovery", "market_overvalues", "information_not_in_statements"),
+    "capex_solve": ("maintenance_only", "asset_light", "capacity_in_place"),
+    "shares_check": ("treasury_shares", "dilution", "period_end_versus_average"),
+    "dividends_zero": ("no_dividend_declared", "dividend_cancelled"),
+    "override": ("statements_misread", "later_figure", "restated"),
+}
 
 
 def _confirmed(conf) -> set:
@@ -1296,12 +1321,40 @@ def _confirmed(conf) -> set:
         items = ((c, "") for c in conf)
     else:
         return set()
+    from engines.valuation.answers import substantive
     out = set()
     for c, why in items:
-        heavy = str(c).startswith("override_") or c in WEIGHTY_PREFIX
-        if not heavy or (isinstance(why, str) and len(why.strip()) >= 30 and len(why.split()) >= 5):
-            out.add(str(c))
+        c = str(c)
+        heavy = c.startswith("override_") or c in WEIGHTY_PREFIX
+        if not heavy:
+            out.add(c)
+            continue
+        # a weighty item: confirm={code: {"ground": one of GROUNDS[code], "why": "a sentence"}}
+        g = GROUNDS.get("override" if c.startswith("override_") else c, ())
+        if isinstance(why, dict) and why.get("ground") in g and substantive(why.get("why")):
+            out.add(c)
     return out
+
+
+def _yield_floor(country, currency):
+    """The lowest local 10-year yield the references can support: above long-run inflation (IMF) plus one point,
+    and above the sovereign default spread (Damodaran) plus two points, else the risk-free rate would be negative or
+    below inflation."""
+    from engines.valuation import fetchers as _VF
+    try:
+        name = _VF.country_name(country or "") if country else ""
+        row = (_VF.imf()["rows"].get(name.lower()) or {}) if name else {}
+        if not row and currency:
+            row = next((r for r in _VF.imf()["rows"].values() if r.get("currency") == str(currency).upper()), {})
+            name = next((n for n, r in _VF.imf()["rows"].items() if r is row), name)
+        sp = float((_VF.damodaran()["countries"]["rows"].get(name.title() if name else "", {}) or
+                    _VF.damodaran()["countries"]["rows"].get(name, {}) or {}).get("default_spread") or 0.0)
+    except Exception:  # noqa: BLE001
+        return None, ""
+    infl = float(row.get("inflation") or 0.0)
+    lo = max(infl + 0.01, sp + 0.02)
+    return lo, (f"a 10-year yield under {lo:.1%} would put the risk-free rate below long-run inflation ({infl:.1%}) "
+                f"once the {sp:.1%} default spread is taken off")
 
 
 def _read_m(fin, keys) -> float | None:
@@ -1533,6 +1586,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("capex_solve")
     if stale and stale > 6 and "valuation_date" not in confirmed:
         to_confirm.append("valuation_date")
+    if ans_.get("dividends_since_m") == 0 and (A.get("_stub") or 0) >= 0.4 and fin.value("dividends", fin.years[-1]) \
+            and "dividends_zero" not in confirmed:
+        to_confirm.append("dividends_zero")
     if ans_.get("_shares_check") and "shares_check" not in confirmed:
         to_confirm.append("shares_check")
     # what each judgement is worth: the value with the plug and without it, so a person sees what they confirm
@@ -1575,19 +1631,25 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                 "market_gap": "the gap to the market price", "rate_step": "the fall from today's rate to the long-run one",
                 "exit_multiple": "the terminal value's multiple outside the sector band",
                 "tax_ramp": "the effective tax rate rising to the marginal one over the forecast (an incentive ending)",
-                "shares_check": "a share count more than 15% from profit / EPS"}
+                "shares_check": "a share count more than 15% from profit / EPS",
+                "dividends_zero": "no dividend since the year end, though one was paid last year"}
         for k_, v_ in effects.items():
             if k_ in what:
                 what[k_] += f" (value {base_ps:,.2f} a share with it, {v_:,.2f} without)"
         what.update({f"override_{k_}": f"your {k_} of {v_:,.0f} m against {read_:,.0f} m in the statements"
                      for k_, read_, v_ in A.get("_overrides") or []})
         questions.append({"key": "confirm", "ask": "Do you confirm these, or will you correct them? Answer "
-                          "confirm={code: \"why, in a sentence\"}; " + ", ".join(sorted(WEIGHTY_PREFIX)) + " and overrides "
-                          "need the reason. " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}"
-                                                          for k in to_confirm),
+                          "confirm={code: true} for light items, and for weighty ones confirm={code: {\"ground\": ..., "
+                          "\"why\": \"a sentence\"}} with a ground from: "
+                          + "; ".join(f"{k}: {', '.join(GROUNDS.get('override' if k.startswith('override_') else k, ()))}"
+                                      for k in to_confirm if k.startswith("override_") or k in WEIGHTY_PREFIX)
+                          + ". Items: " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}"
+                                                    for k in to_confirm),
                           "used": "not confirmed: the file stays a draft"})
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
                                     "confirmed": sorted(confirmed), "market_gap": gap_mkt, "plug_effects": effects,
+                                    "supplied": [k for k in ("capex_end", "nwc_long_run") if ans_.get(k) is not None]
+                                                + (["capex_solve"] if ans_.get("capex_end") is not None else []),
                                     "per_share_base": base_ps,
                                     "implied_inflation": getattr(aset.get("revenue_growth"), "_implied", None),
                                     "reasons_market": ans_.get("reason_market"),

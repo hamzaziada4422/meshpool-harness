@@ -544,7 +544,7 @@ def terminal_growth(ctx: Context):
     a = _A("terminal_growth", round(v, 6), "pct", "min_gdp_rf",
            f"Terminal growth is capped by {why} ({_pc(v)}). Long-run nominal GDP growth for "
            f"{COUNTRY_NAMES.get(mc, mc)} is {_pc(ng)} (IMF WEO October 2026, 2031): no company outgrows its economy "
-           "forever.", ev, low=max(0.0, v - 0.01), high=v)
+           "forever.", ev, low=min(v, max(0.0, v - 0.01)), high=v)
     a._nominal_gdp = round(ng, 6)
     return a
 
@@ -936,8 +936,9 @@ def steady_state(aset, years: int | None = None) -> dict | None:
         return None
     need = g / w * nopat                           # reinvestment / revenue at RONIC = WACC
     wc = nwc * g / (1 + g)                         # the working capital that growth ties up, per unit of revenue
-    end = max(da, da + need - wc)
-    end = math.ceil(end * 1e6) / 1e6                # six places, as the sheet holds it, and never under D&A there
+    floor = da * (1 + g)        # replacing worn assets at today's prices: D&A is at historical cost, so at least D&A
+    end = max(floor, da + need - wc)                # grown by inflation and real growth (terminal growth)
+    end = math.ceil(end * 1e6) / 1e6                # six places, as the sheet holds it, and never under the floor
     path = cx.path
     n = years or len(path)
     old = path[-1]
@@ -949,8 +950,9 @@ def steady_state(aset, years: int | None = None) -> dict | None:
             f"{need / nopat:.0%}), the return on new capital held at the cost of capital, so capex is D&A "
             f"({_pc(da)}) plus {_pc(need)} of revenue less the {_pc(wc)} working capital takes ({_pc(end)}, was "
             f"{_pc(old)}).")
-    if da + need - wc < da:
-        note += " Working capital alone absorbs the growth's reinvestment, so capex ends at D&A."
+    if da + need - wc < floor:
+        note += (" Working capital alone absorbs the growth's reinvestment, so capex ends at its floor: D&A grown by "
+                 f"terminal growth ({_pc(floor)}), the cost of replacing worn assets at today's prices.")
     cx.reason += note
     cx.flag("steady_state", Severity.INFO, f"Last-year capex {_pc(old)} -> {_pc(end)} so the terminal year reinvests "
                                            "what its growth needs at a return equal to the cost of capital.")

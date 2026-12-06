@@ -644,7 +644,8 @@ def _orwe_full():
     put("interest_expense", [("pl", "Finance expenses")])
     put("finance_income", [("pl", "Interest income"), ("pl", "Treasury bills returns"),
                            ("pl", "Financial assets at amortized cost - returns"), ("pl", "Financial investments income")])
-    put("other_income", [("pl", "Other revenues"), ("pl", "Capital gain")])
+    put("other_income", [("pl", "Other revenues")])
+    put("disposal_gains", [("pl", "Capital gain")])
     put("fx_differences", [("pl", "Foreign exchange differences")])
     put("share_capital", [("bs", "Issued and paid up capital")])
     put("eps", [("pl", "Basic earnings per share")])
@@ -708,11 +709,16 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
                "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
                "reason_market": "the market prices a recovery in margins the statements do not yet show",
-               "confirm": {"capex_solve": "the steady state reinvests what growth needs at the cost of capital",
-                           "valuation_date": "no interim statements change debt or cash materially since the year end",
-                           "exit_multiple": "a higher cost of capital than the sector explains the lower multiple",
-                           "rate_step": "the local curve is inverted and prices the fall in inflation to the target",
-                           "tax_ramp": ""}}
+               "accept": ["ronic"], "capex_end": 0.055,
+               "confirm": {"capex_solve": {"ground": "maintenance_only", "why": "the plants run below capacity, so "
+                                           "spending only replaces worn assets"},
+                           "valuation_date": {"ground": "no_material_change", "why": "the nine month accounts show debt "
+                                              "and cash close to the year end"},
+                           "exit_multiple": {"ground": "higher_cost_of_capital", "why": "Egyptian funding costs sit well "
+                                             "above the emerging market sector average"},
+                           "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation "
+                                         "falling toward seven percent by 2028"},
+                           "tax_ramp": True}}
     res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
                                                          "answers": answers})
@@ -773,11 +779,16 @@ def _all_answered(**extra):
          "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
          "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
          "reason_market": "the market prices a recovery in margins the statements do not yet show",
-         "confirm": {"capex_solve": "the steady state reinvests what growth needs at the cost of capital",
-                     "valuation_date": "no interim statements change debt or cash materially since the year end",
-                     "exit_multiple": "a higher cost of capital than the sector explains the lower multiple",
-                     "rate_step": "the local curve is inverted and prices the fall in inflation to the target",
-                     "tax_ramp": ""}}
+         "accept": ["ronic"], "capex_end": 0.055,
+         "confirm": {"capex_solve": {"ground": "maintenance_only", "why": "the plants run below capacity, so spending "
+                                     "only replaces worn assets"},
+                     "valuation_date": {"ground": "no_material_change", "why": "the nine month accounts show debt and "
+                                        "cash close to the year end"},
+                     "exit_multiple": {"ground": "higher_cost_of_capital", "why": "Egyptian funding costs sit well above "
+                                       "the emerging market sector average"},
+                     "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation falling "
+                                   "toward seven percent by 2028"},
+                     "tax_ramp": True}}
     a.update(extra)
     return a
 
@@ -795,3 +806,21 @@ def test_an_adversarial_answer_never_makes_the_file_ready(tmp_path, extra):
 def test_a_yes_written_as_text_is_read_as_yes(tmp_path):
     res, wb = _build(tmp_path, fin=_orwe_full(), market={"country": "Egypt", "answers": {"other_income_operating": "yes"}})
     assert "other_income_operating" not in {q["key"] for q in res["questions"]}
+
+
+GIB = "xx yy zz ww vv uu tt ss rr qq pp"
+
+
+@pytest.mark.parametrize("extra", [
+    {"confirm": {k: {"ground": "maintenance_only", "why": GIB} for k in ("capex_solve", "valuation_date", "exit_multiple",
+                                                                          "rate_step")}},
+    {"reason_market": GIB}, {"reason_methods": GIB}, {"local_yield": 0.07}, {"local_yield": "1%"},
+    {"revenue_mix": {"Egypt": -3, "Europe": 4}}, {"dividends_since_m": 0}, {"capex_end": None}])
+def test_filler_and_unsupported_answers_never_make_the_file_ready_and_never_crash(tmp_path, extra):
+    ans = _all_answered(**{k: v for k, v in extra.items() if v is not None})
+    if extra.get("capex_end", 1) is None:
+        ans.pop("capex_end", None)                                   # the solve stands, not given: never final
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
+                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+                                                         "answers": ans})
+    assert res["path"] and res["gate"]["status"] != "ready", (extra, res["gate"]["status"])

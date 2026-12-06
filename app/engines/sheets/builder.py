@@ -852,13 +852,15 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
         if N.get(key) and not (NS and key == "minorities"):
             single(f"b_{key}", lab, f"={'-' if sign < 0 else ''}{N[key]}")
             claims += f"{'-' if sign < 0 else '+'}{N[key]}"
-    keep = "1"
+    keep, keep_add = "1", ""
     if NS:
         pre = single("equity_pre", "Equity value before minorities ($m)", f"=SUM(B{b0}:B{r - 1})")
-        single("b_minorities", "Less: minorities, their share of that value (book share of equity) ($m)",
-               f"=-{pre}*{NS}")
-        eq = single("equity", "Equity value ($m)", f"={pre}*(1-{NS})", total=True, name="equity")
+        inv = N.get("investments") or "0"
+        single("b_minorities", "Less: minorities, their share of the operating value (book share of equity; the "
+               "parent's non-operating investments excluded) ($m)", f"=-({pre}-{inv})*{NS}")
+        eq = single("equity", "Equity value ($m)", f"={pre}-({pre}-{inv})*{NS}", total=True, name="equity")
         keep = f"(1-{NS})"
+        keep_add = f"+{inv}*{NS}"
     else:
         eq = single("equity", "Equity value ($m)", f"=SUM(B{b0}:B{r - 1})", total=True, name="equity")
     # valued at the last year end, where the debt and cash are; rolled to the valuation date at the cost of equity,
@@ -879,7 +881,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     sh = single("shares", "Diluted shares (m)", f"={N['shares']}", "num")
     single("per_share", "Value per share ($)", f"=IF({sh}=0,0,{eqv}/{sh})", "usd2", total=True, name="per_share")
     single("per_share_exit", "Value per share, exit multiple ($)",
-           f"=IF({sh}=0,0,(({evx}-{N['debt']}+{N['cash']}{claims})*{keep}*{roll}-{divx})/{sh})", "usd2", name="per_share_exit")
+           f"=IF({sh}=0,0,((({evx}-{N['debt']}+{N['cash']}{claims})*{keep}{keep_add})*{roll}-{divx})/{sh})", "usd2", name="per_share_exit")
 
     r += 1
     section(ws, r, "Sensitivity: value per share ($), WACC (rows) x terminal growth (columns)", width)
@@ -923,8 +925,8 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                     ev_x = pv_x(w) + f"+{tv_g}/({w}{step}-{gg})*{dfn(w)}"
                 else:
                     ev_x = pv_x(w) + f"+{tf}*(1+{gg})/({w}{step}-{gg})*{dfn(w)}"
-            _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})'
-                               f'*{keep}*{roll}-{divx})/{N["shares"]}))', "usd2")
+            _f(ws, f"{c}{rr}", f'=IF({w}{step}<={gg},"NM",IF({N["shares"]}=0,0,((({ev_x}-{N["debt"]}+{N["cash"]}{other})'
+                               f'*{keep}{keep_add})*{roll}-{divx})/{N["shares"]}))', "usd2")
     centre = f"{gcols[2]}{gh + 3}"
     r = gh + 6
     out_extra = {}
@@ -945,7 +947,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             for c in gcols:
                 w, m = f"$A{rr}", f"{c}${xh}"
                 ev_x = pv_x(w) + f"+${L}${er_}*{m}*{dfx(w)}"
-                _f(ws, f"{c}{rr}", f'=IF({N["shares"]}=0,0,(({ev_x}-{N["debt"]}+{N["cash"]}{other})*{keep}*{roll}-{divx})'
+                _f(ws, f"{c}{rr}", f'=IF({N["shares"]}=0,0,((({ev_x}-{N["debt"]}+{N["cash"]}{other})*{keep}{keep_add})*{roll}-{divx})'
                                    f'/{N["shares"]})', "usd2")
         out_extra = {"grid_exit": f"{_q(ws.title)}!B{xh + 1}:F{xh + 5}",
                      "grid_exit_centre": f"{_q(ws.title)}!{gcols[2]}{xh + 3}"}

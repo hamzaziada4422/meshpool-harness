@@ -171,7 +171,7 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         else:
             ronic = p.gt / rate
             m["ronic"] = ronic
-            capex_at_da = (p.capex + p.dcx) <= p.da + 1e-6
+            capex_at_da = (p.capex + p.dcx) <= p.da * (1 + p.gt) + 2e-6    # at its floor: D&A at today's prices
             if ronic < RONIC[0] * w * 0.999 and capex_at_da and "ronic" not in (ex.get("accepted") or []):
                 B("ronic", f"In perpetuity new capital earns {ronic:.1%} against the {w:.1%} terminal WACC: working "
                            f"capital ({p.nwc:.0%} of revenue) takes {rate:.0%} of terminal NOPAT with capex already at "
@@ -183,9 +183,10 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                            "already at D&A: on these inputs growth destroys value. Check the working capital level "
                            "against peers and whether terminal growth this high is earned.")
             elif ronic < RONIC[0] * w * 0.999:
-                B("ronic", f"Terminal reinvestment of {rate:.0%} of NOPAT implies a {ronic:.1%} return on new capital, "
-                           f"below the {w:.1%} terminal WACC: the growth destroys value. Reinvest g / RONIC with RONIC at least "
-                           "the WACC.")
+                (R if "ronic" in (ex.get("accepted") or []) else B)(
+                    "ronic", f"Terminal reinvestment of {rate:.0%} of NOPAT implies a {ronic:.1%} return on new capital, "
+                             f"below the {w:.1%} terminal WACC: the growth destroys value. Reinvest g / RONIC with RONIC "
+                             "at least the WACC, or accept it explicitly.")
             elif ronic > RONIC[1] * w:
                 R("ronic", f"The terminal year implies a {ronic:.1%} return on new capital, over {RONIC[1]:g}x the WACC: "
                            "too little is reinvested for the growth assumed.")
@@ -239,6 +240,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                                   f"({pi1:.1%}): the cash flows and the rate carry different inflation.")
     base, eff = ex.get("per_share_base"), ex.get("plug_effects") or {}
     for k, v in eff.items():
+        if base and v and v > 0 and base / v - 1 > PLUG_LIMIT and k not in (ex.get("supplied") or []):
+            R("plug_open", f"{k.replace('_', ' ')} adds {base / v - 1:.0%} to the value and was solved, not given: give "
+                           "the input itself (for the capex solve, capex_end as a share of revenue) to make it final.")
         if base and v is not None:
             R("plug_effect", f"{k.replace('_', ' ')} moves the value from {v:,.2f} to {base:,.2f} a share "
                              f"({base / v - 1:+.0%}).")
@@ -250,6 +254,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         R("rate_step", f"The discount rate falls from {p.wacc:.1%} today to {p.wacc_t:.1%} in perpetuity ({step:.1%}) "
                        "within the forecast years, on long-run inflation (IMF): check that the local yield curve "
                        "supports that fall.")
+    if ex.get("stale_months") and ex["stale_months"] > 30:
+        B("valuation_date_far", f"The valuation date is {ex['stale_months']} months after the last statements: value "
+                                "from newer statements or an earlier date.")
     if ex.get("stale_months") and ex["stale_months"] > 21:
         R("valuation_date_old", "The statements are too old to value from.")
         R("valuation_date", f"The latest statements are {ex['stale_months']} months old; the value is rolled forward "
@@ -267,8 +274,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
 
 DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
                "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
-               "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open")
+               "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open", "plug_open")
 RATE_STEP_REVIEW, RATE_STEP_DRAFT = 0.03, 0.06   # today's WACC less the terminal WACC
+PLUG_LIMIT = 0.25                # a solved input adding more than this to the value keeps the file a draft until given
 MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)
 MARKET_EXTREME = 0.75            # this far, or a value at or below zero: an input is wrong, and nothing clears it   # estimates stand: a draft until answered
 

@@ -141,6 +141,8 @@ _L = r"(المطلوبات|الخصوم|الالتزامات)"
 _Q = r"(حقوق (الملكيه|المساهمين|الشركاء|الملاك))"
 _T = r"(اجمالي|مجموع|الاجمالي|المجموع)"
 ROLES: list[tuple[str, str]] = [
+    ("disposal_gains", r"(^capital gains?|gains? on (the )?(sale|disposal)|profit on (sale|disposal)|ارباح (بيع|رأسمالية|راسماليه)|"
+                       r"أرباح رأسمالية)"),
     ("other_income", r"(^other (operating )?(income|revenues?|gains?)$|^ايرادات اخري|^ايرادات اخرى|^دخل اخر)"),
     ("total_liab_equity", r"(total (liabilities and (share ?holders'? |owners'? )?equity|equity and liabilities)|" + _T + " " + _L + r" و" + _Q
                           + "|" + _T + " " + _Q + r" و" + _L + ")"),

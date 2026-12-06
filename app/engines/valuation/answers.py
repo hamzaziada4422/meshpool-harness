@@ -11,7 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 
-RATES = ("local_yield", "nwc_long_run")
+RATES = ("local_yield", "nwc_long_run", "capex_end")
 AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m")
 DATES = ("valuation_date",)
 
@@ -56,6 +56,18 @@ def _date(v):
     return None
 
 
+WORD = re.compile(r"[A-Za-z\u0600-\u06FF]{4,}")
+
+
+def substantive(v) -> bool:
+    """A sentence that says something: 30 characters or more, and at least four different words of four letters or
+    more (filler such as "xx yy zz" or a word repeated does not count)."""
+    if not isinstance(v, str) or len(v.strip()) < 30:
+        return False
+    words = {w.lower() for w in WORD.findall(v)}
+    return len(words) >= 4
+
+
 def _bool(v):
     if isinstance(v, bool):
         return v
@@ -93,12 +105,27 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
                 out[k] = b
             continue
         if k.startswith("reason_"):
-            if not isinstance(v, str) or len(v.strip()) < 30 or len(v.split()) < 5:
-                drop(k, "a reason needs a sentence that says why (30 characters or more)")
+            if not substantive(v):
+                drop(k, "a reason needs a sentence that says why (several real words, 30 characters or more)")
             else:
                 out[k] = v.strip()
             continue
-        if k.startswith("_") or k in ("confirm", "accept", "revenue_mix"):
+        if k == "revenue_mix":
+            if not isinstance(v, dict):
+                drop(k, "not a split by country or region")
+                continue
+            try:
+                vals = {str(n): float(w) for n, w in v.items()}
+            except (TypeError, ValueError):
+                drop(k, "the shares are not numbers")
+                continue
+            if any(w < 0 for w in vals.values()) or sum(vals.values()) <= 0:
+                drop(k, "shares cannot be negative and must add to more than zero")
+                continue
+            tot = sum(vals.values())
+            out[k] = {n: w / tot for n, w in vals.items() if w > 0}
+            continue
+        if k.startswith("_") or k in ("confirm", "accept"):
             out[k] = v
             continue
         if k in RATES:
