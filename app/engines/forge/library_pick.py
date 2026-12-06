@@ -139,7 +139,7 @@ def structure(item_id: str) -> dict | None:
     p = kb.item_file(item_id)
     if p is None:
         return None
-    key = (str(p), p.stat().st_mtime_ns)
+    key = (str(p), p.stat().st_mtime_ns, os.environ.get("MH_LIBRARY_UNGROUP", "1"))
     if key in _STRUCT:
         return _STRUCT[key]
     res = None
