@@ -283,6 +283,12 @@ def _strip_style(shape):
         shape._element.remove(st)
 
 
+def tiles() -> bool:
+    """Number tiles (filled discs and squares with a number in them) and chevron bands: off unless MH_TILES=1. The
+    owner's review of app decks: they read as a generated template, not a deck a person made."""
+    return os.environ.get("MH_TILES", "0") == "1"
+
+
 def chevron_arrow(sl, cx, cy, length, depth, direction="down", name="ov_Chevron", color=TC.ACCENT_1, angle=None):
     """BCG's pointer: a wide, flat chevron with a hollow back ("V"), centred on (cx, cy). length runs across the
     direction it points, depth along it. A shape, never a typed character (user review, with the BCG deck as the
@@ -319,7 +325,12 @@ def head_chevron(sl, x0, y0, x1, y1, color=TC.ACCENT_1, size=0.17, name="ov_Head
 
 def circled_chevron(sl, cx, cy, d, name="ov_Chevron", color=TC.ACCENT_1):
     """BCG's sideways pointer: a filled disc with a white chevron in it, centred on (cx, cy) (a bare thin chevron
-    read as a typed character: user review)."""
+    read as a typed character: user review). With tiles off: a plain arrow in the accent colour, no disc."""
+    if not tiles():
+        tb = _box(sl, cx - d / 2 - 0.05, cy - d / 2, d + 0.1, d, name, MSO_ANCHOR.MIDDLE)
+        _write(tb, [{"text": "\u2192", "size": max(12, round(d * 72 * 0.8)), "numbers": False, "color": color,
+                     "align": PP_ALIGN.CENTER}])
+        return tb
     disc = _fill(sl, cx - d / 2, cy - d / 2, d, d, color, name, MSO_SHAPE.OVAL)
     chevron_arrow(sl, cx + d * 0.04, cy, d * 0.5, d * 0.3, "right", "ov_PointerMark", TC.BACKGROUND_1)
     return disc
@@ -762,7 +773,8 @@ class Ctx:
         if not text or not ids:
             return
         for raw, _, _ in number_tokens(re.sub(r"\*\*|\^\w+", "", text)):     # the extractor P13 reads with
-            self.prov.setdefault(str(n), []).append({"text": raw, "prov": ids[0]})
+            for i in dict.fromkeys(ids):                    # every cited id: the trace looks for the figure in each
+                self.prov.setdefault(str(n), []).append({"text": raw, "prov": i})
 
 
 def CH_logo_reserve() -> float:
@@ -1600,6 +1612,7 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         _write(_box(sl, lx, ly + 0.2 - lab_h, tw, lab_h, f"{pre}MarkerLabel{k + 1}", MSO_ANCHOR.BOTTOM),
                [{"text": lab, "size": T["label"], "bold": True, "align": PP_ALIGN.CENTER, "numbers": False,
                  "color": TC.ACCENT_1 if k == len(marks) - 1 else TC.TEXT_1}], ctx, n)
+        ctx.track(n, lab, mk.get("prov") or c.get("prov"))
         ln = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(mx), Inches(ly + 0.21), Inches(mx),
                                      Inches(top + ph + 0.02))
         ln.name = f"{pre}Marker{k + 1}"
@@ -1620,6 +1633,7 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         bx.fill.fore_color.theme_color = TC.BACKGROUND_1
         _write(bx, [{"text": txt, "size": T["label"], "align": PP_ALIGN.RIGHT if right else PP_ALIGN.LEFT,
                      "numbers": False}], ctx, n)
+        ctx.track(n, txt, c.get("prov"))                       # the bar ends keep the chart's sources (P13)
     for j, (lo, hi) in enumerate(zip(lows, highs)):
         cy = top + band * (j + 0.5)
         if abs(hi - lo) < 1e-12:                               # one figure, once, beside the bar
@@ -1735,6 +1749,17 @@ def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> lis
     return placed
 
 
+def _words_of(o) -> str:
+    """Every string in a slide spec (title, points, so-whats, part texts), for checks on what the slide says."""
+    if isinstance(o, str):
+        return o
+    if isinstance(o, dict):
+        return " ".join(_words_of(v) for k, v in o.items() if k not in ("prov", "id", "node", "archetype"))
+    if isinstance(o, list):
+        return " ".join(_words_of(v) for v in o)
+    return ""
+
+
 def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     """The total change over the bridge, think-cell's difference arrow: a leg up from the start total, a run over
     every bar and label between, a leg down with its head onto the end total, and the change in a white pill on the
@@ -1758,6 +1783,8 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     j0, j1 = min(j0, j1), max(j0, j1)
     a, b = G["run"][j0], G["run"][j1]
     fmt = str(d.get("format") or "pct").lower()
+    if str(c.get("unit") or "").strip() == "%" and fmt in ("pct", "multiple"):
+        fmt = "abs"                                       # a change of a rate is in points, not a % of a %
     lab = _txt(d.get("label") or "") or CF.delta_label(a, b, fmt, dec, usfx, str(c.get("unit") or ""))
     tops = [G["y"](max(G["run"][j], G["run"][j - 1] if j else 0)) for j in range(j0, j1 + 1)]
     tops += [y0 for x0, y0, x1, y1 in labels if G["cx"](j0) - G["half"] <= (x0 + x1) / 2 <= G["cx"](j1) + G["half"]]
@@ -1918,7 +1945,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         va.visible = False
         ca = ch.category_axis
         ca.tick_labels.font.size = Pt(T["label"])
-        if kind in ("column", "stacked_column", "line") and not _cats_fit(cats, w):
+        if kind in ("column", "stacked_column", "line", "waterfall") and not _cats_fit(cats, w):
             _flat_labels(ca)                                    # long names on an annotated chart wrap, never tilt
         ca.format.line.color.theme_color = TC.TEXT_1
         if kind in ("bar", "stacked_bar"):
@@ -2142,14 +2169,16 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         pw -= names_w
         ml.find(qn("c:w")).set("val", str(round(pw / w, 4)))
     dh = 0.0
+    cat_h = 0.0
     if any(desc):                                         # what each category is, in a line or three under its name
         dz = max(9, T["label"] - 2)
         dh = max(_need([{"text": d_, "size": dz}], w / k - 0.12) for d_ in desc if d_) + 0.06
-        cat_extra = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) - \
-            _need([{"text": "A", "size": T["label"]}], 1.0)       # measured narrower than the band: the chart
-        # engine wraps a category name sooner, and "Germany, downside case" ran into its caption (blind review)
-        dh += max(0.0, cat_extra) + 0.04                 # a category name that wraps never runs into its descriptor
-        dh = min(dh, h * 0.28)
+        cat_h = max(_need([{"text": str(cv), "size": T["label"]}], w / k * 0.78) for cv in cats) + 0.06
+        # measured narrower than the band: the chart engine wraps a category name sooner, and "Germany, downside
+        # case" ran into its caption (blind review); the descriptor starts under the name, however many lines it takes
+        dh += cat_h + 0.04
+        dh = min(dh, h * 0.34)
+        cat_h = min(cat_h, dh * 0.5)
         ph -= dh
         ml.find(qn("c:h")).set("val", str(round(ph / h, 4)))
     lift = T["label"] * 1.2 / 72 + 0.03 + 0.15            # an arrow ends this far above a bar: over its value label
@@ -2161,7 +2190,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
     cx = lambda j: px + band * (j + 0.5)                  # noqa: E731
     yv = lambda v: py + ph * (1 - v / M)                  # noqa: E731
     prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]   # derived from the chart's sourced data
-    for j, m in sorted(marks.items()):                    # the number of the point that explains this bar, at
+    for j, m in (sorted(marks.items()) if tiles() else ()):   # the number of the point that explains this bar, at
         d_ = min(0.3, band * 0.45)                        # the bar's foot, inside it: the reader goes from the
         if yv(0) - yv(vals[j]) >= d_ + 0.16 and j not in tcat:   # point "01" to the bar marked 1 (consulting
             ov = _fill(sl, cx(j) - d_ / 2, yv(0) - d_ - 0.08, d_, d_, TC.BACKGROUND_1, f"ov_BarMark{j + 1}",
@@ -2272,11 +2301,12 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         dz = max(9, T["label"] - 2)
         for j, d_ in enumerate(desc):
             if d_:
-                _write(_box(sl, px + band * j + 0.04, y + h - dh, band - 0.08, dh, f"ov_CatNote{j + 1}",
+                _write(_box(sl, px + band * j + 0.04, y + h - dh + cat_h, band - 0.08, dh - cat_h, f"ov_CatNote{j + 1}",
                             MSO_ANCHOR.TOP),              # right under its category name, not at the frame's foot
                                                           # (a caption row stranded below the axis: blind review)
                        [{"text": d_, "size": dz, "numbers": False, "color": TC.TEXT_2, "align": PP_ALIGN.CENTER}],
                        ctx, n)
+                ctx.track(n, d_, c.get("prov"))           # a descriptor's figures keep the chart's sources (P13)
     if target is not None and any(abs(v - target) <= 1e-9 + 0.002 * abs(target) and _TARGET_CAT.search(str(cv))
                                   for v, cv in zip(vals, cats)):
         target = None                                     # a target bar already stands at the target: a line at
@@ -2308,28 +2338,30 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         lw_ = _need_w(lab, T["label"], True) + 0.1
         bw_half = band / (1 + (c.get("_gap") if c.get("_gap") is not None else 1.5)) / 2
 
-        def clash(xa, xb):                                # a bar's value label under the target label's span,
-            return any(abs(yt - (yv(v) - 0.2)) < 0.4 and xa - band / 2 < cx(j) < xb + band / 2   # or a difference
-                       for j, v in enumerate(vals)) or (delta is not None and any(   # arrow's end there
-                           abs(yt - 0.15 - (yv(vals[j_]) - 0.34)) < 0.45 and xa - 0.1 < cx(j_) < xb + 0.1
-                           for j_ in delta[:2])) or any(    # or the bar itself: "Target 47%" was drawn on the
-                           yv(v) < yt - 0.04 and xa < cx(j) + bw_half and cx(j) - bw_half < xb   # Germany bar
-                           for j, v in enumerate(vals))     # (Daniel, 0.0.19)
+        def clash(xa, xb, ya=None):                       # the label's box [xa, xb] x [ya, ya + 0.28] against a
+            ya = yt - 0.3 if ya is None else ya           # bar's value label (just above its bar), a difference
+            yb = ya + 0.28                                # arrow's end, or a bar itself ("Target 47%" was drawn on
+            return any(yv(v) - 0.3 < yb and yv(v) > ya and cx(j) - lab_w / 2 < xb and xa < cx(j) + lab_w / 2
+                       for j, v in enumerate(vals)) or (delta is not None and any(   # the Germany bar, Daniel,
+                           abs(ya + 0.15 - (yv(vals[j_]) - 0.34)) < 0.45 and xa - 0.1 < cx(j_) < xb + 0.1   # 0.0.19)
+                           for j_ in delta[:2])) or any(
+                           yv(v) < yb and xa < cx(j) + bw_half and cx(j) - bw_half < xb
+                           for j, v in enumerate(vals))
         if any(abs(v - target) <= 1e-9 + 0.002 * abs(target) for v in vals):
             return                                        # a bar (a peer, a plan) stands at the line: its value label
                                                           # and the footnote name it; a "Target" label overprinted
                                                           # the bar labels beside it (blind review, real-path deck)
-        lx_ = px                                          # at the line's start; at its end when a value label sits
-        if clash(px, px + lw_):                           # there; then in a free run of the line; above all of them
-            lx_ = px + pw - lw_                           # when every place is taken
-            if clash(lx_, lx_ + lw_):
-                free = [(a_, b_) for a_, b_ in runs if b_ - a_ >= lw_ and not clash(a_, a_ + lw_)]
-                if free:
-                    lx_ = max(free, key=lambda r_: r_[1] - r_[0])[0]
-                else:                                     # above every bar: the line's label rides over the plot
-                    lx_ = px + pw - lw_
-                    yt = min(yt, min(yv(v) for v in vals) - 0.36)
-                    yt = max(yt, py + 0.3)
+        # where the label goes: over the line at its start, at its end, in a free run of it; then under the line at
+        # the same places (the 25% value label and "Hurdle 15%" printed over each other when every place above was
+        # taken and the label was pushed up against the top of the plot); last, over every bar
+        spots = [(px, yt - 0.3), (px + pw - lw_, yt - 0.3)] + \
+            [(a_, yt - 0.3) for a_, b_ in runs if b_ - a_ >= lw_] + \
+            [(px, yt + 0.03), (px + pw - lw_, yt + 0.03)] + [(a_, yt + 0.03) for a_, b_ in runs if b_ - a_ >= lw_]
+        spot = next(((x_, y_) for x_, y_ in spots if y_ >= py - 0.05 and not clash(x_, x_ + lw_, y_)), None)
+        if spot is None:                                  # above every bar: the line's label rides over the plot
+            spot = (px + pw - lw_, max(min(yt, min(yv(v) for v in vals) - 0.36), py + 0.3) - 0.3)
+        lx_, ly_ = spot
+        yt = ly_ + 0.3
         _write(_box(sl, lx_, yt - 0.3, lw_, 0.26, "ov_TargetLabel", MSO_ANCHOR.BOTTOM),
                [{"text": lab, "size": T["label"], "bold": True, "numbers": False, "color": TC.ACCENT_1}], ctx, n)
         ctx.track(n, lab, prov)
@@ -2840,7 +2872,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                     fv = _cellnum(v)
                     q = sum(1 for z in vals if z <= fv) / len(vals)
                     band = min(3, int(q * 4 - 1e-9))
-                    shade = [(TC.ACCENT_3, 0.65), (TC.ACCENT_3, 0.0), (TC.ACCENT_4, 0.0), (TC.TEXT_2, 0.0)][band]
+                    # one hue, light to dark: on a client's theme accent 3 and 4 can be unrelated colours (a mint,
+                    # a green and a blue in one grid read as categories, not as more and less)
+                    shade = [(TC.ACCENT_1, 0.85), (TC.ACCENT_1, 0.6), (TC.ACCENT_1, 0.0), (TC.ACCENT_1, -0.4)][band]
                     cell.fill.solid()
                     cell.fill.fore_color.theme_color = shade[0]
                     if shade[1]:
@@ -3187,7 +3221,8 @@ def range_markers(c: dict) -> list[dict]:
     out = []
     for m in ms:
         if isinstance(m, dict) and isinstance(m.get("value"), (int, float)):
-            out.append({"label": str(m.get("label") or "").strip(), "value": float(m["value"])})
+            out.append({"label": str(m.get("label") or "").strip(), "value": float(m["value"]),
+                        "prov": m.get("prov") if isinstance(m.get("prov"), list) else None})
     return out
 
 
@@ -5028,6 +5063,12 @@ def a_benchmark(ctx, s, sl, n):
     ctx.notes_top = FOOT_RULE_Y - 0.03 - notes_h if notes else None
 
 
+def _source_prov(s: dict) -> list:
+    """The ids the slide's source line cites: the sources of a chart drawn without its own."""
+    src = s.get("source")
+    return [p for p in (src.get("prov") or []) if p] if isinstance(src, dict) and isinstance(src.get("prov"), list) else []
+
+
 def a_football_field(ctx, s, sl, n):
     """Valuation summary: the football field across the full width (methods sorted, reference prices as labelled
     lines), the takeaway band directly under it. Only reached with >= 3 methods in one unit (else football_fallback)."""
@@ -5041,7 +5082,8 @@ def a_football_field(ctx, s, sl, n):
     notes_h = _notes_h(notes) if notes else 0
     bottom = FOOT_RULE_Y - 0.04 - notes_h
     need = _panel(ctx, s, sl, n, LEFT, 0, RIGHT - LEFT, 0.5 * (bottom - BODY_Y), lead, bl, dry=True, grow=False)
-    gf = _range_chart(ctx, sl, n, dict(s["chart"], kind="range"), LEFT, BODY_Y, RIGHT - LEFT,
+    gf = _range_chart(ctx, sl, n, dict(s["chart"], kind="range", prov=s["chart"].get("prov") or _source_prov(s)),
+                      LEFT, BODY_Y, RIGHT - LEFT,
                       bottom - BODY_Y - need - 0.25)
     top = BODY_Y + gf.drawn_h + 0.25
     _panel(ctx, s, sl, n, LEFT, top, RIGHT - LEFT, bottom - top, lead, bl, shrink=True)
@@ -5091,10 +5133,16 @@ def a_agenda(ctx, s, sl, n):
         if cur and on:
             _fill(sl, LEFT - 0.15, y + 0.04, RIGHT - LEFT + 0.3, rh - 0.08, TC.BACKGROUND_2, f"ov_Current{i + 1}")
         cy = y + (rh - d) / 2
-        disc = _fill(sl, LEFT, cy, d, d, TC.ACCENT_1 if on else TC.ACCENT_5, f"ov_AgendaNo{i + 1}", MSO_SHAPE.OVAL)
-        _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
-                            "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
-                    ctx, n, (LEFT, cy, d, d), MSO_ANCHOR.MIDDLE)
+        if tiles():
+            disc = _fill(sl, LEFT, cy, d, d, TC.ACCENT_1 if on else TC.ACCENT_5, f"ov_AgendaNo{i + 1}",
+                         MSO_SHAPE.OVAL)
+            _shape_text(disc, [{"text": no.zfill(2) if no.isdigit() else no, "size": 15 if big else 13, "bold": True,
+                                "numbers": False, "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}],
+                        ctx, n, (LEFT, cy, d, d), MSO_ANCHOR.MIDDLE)
+        else:                                              # the number as type in the accent, no disc under it
+            _write(_box(sl, LEFT, y, d + 0.3, rh, f"ov_AgendaNo{i + 1}", MSO_ANCHOR.MIDDLE),
+                   [{"text": no.zfill(2) if no.isdigit() else no, "size": name_sz, "bold": True, "heading": True,
+                     "numbers": False, "color": TC.ACCENT_1 if on else TC.ACCENT_5}], ctx, n)
         if icons:
             ic = next((icon_name(c) for c in (sec.get("icon"), sec["title"], sec.get("detail"))
                        if c and icon_name(c) != "circle-dot"), "circle-dot")
@@ -5669,6 +5717,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         chart_ = s.get("chart") if isinstance(s.get("chart"), dict) else {}
         ctx.slide_prov = chart_.get("prov") or s.get("title_prov") or src_.get("prov")   # what derived figures
                                                                                           # drawn on the slide cite
+        ctx.slide_words = _words_of({k: v for k, v in s.items() if k not in ("chart", "notes")})
         global BODY_B
         body_b0 = BODY_B
         if src_.get("text") and s.get("footnotes"):         # a note that only repeats the source line goes: slide 7

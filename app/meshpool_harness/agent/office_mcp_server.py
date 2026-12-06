@@ -182,6 +182,62 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     return _report(jid)
 
 
+_ASSUMED = re.compile(r"(?i)\b(?:illustrative|hypothetical|placeholder|dummy|made[- ]up|for illustration|"
+                      r"(?:planning|management|working|indicative) (?:assumptions?|figures|estimates)|"
+                      r"assumptions? (?:to be|for) (?:validated|confirmed|discussion))\b")
+_FIG = re.compile(r"(?<![\w.])(?:[$£€]\s?)?\d[\d,]*(?:\.\d+)?(?:\s?(?:%|bn|b|m|mn|k|x|pp|million|billion))?(?!\w|\.\d)", re.I)
+
+
+def _material(tok: str) -> bool:
+    """A figure that states an amount: a %, a currency or scale, or a number of 100 or more that is not a year."""
+    t = tok.strip()
+    num = re.sub(r"[^\d.]", "", t.split()[0] if " " in t else t) or "0"
+    try:
+        v = float(num.rstrip(".") or 0)
+    except ValueError:
+        return False
+    if re.search(r"(?i)[$£€%]|bn|mn|million|billion|\d\s?[bmkx]$|pp$", t):
+        return True
+    return v >= 100 and not (1900 <= v <= 2100 and float(v).is_integer())
+
+
+def invented_figures(request: str, asked: str, file_texts: list[str] | None = None) -> list[str]:
+    """Lines of an engine request that give figures marked as assumptions (illustrative, planning or management
+    assumptions) which neither the user's own words nor their files hold. A live board deck on a digital lending app
+    was built on a loan book, yields, credit losses and a break-even month the chat agent made up and labelled
+    "management assumptions": the user had given none of them. Empty when the user asked for illustrative figures."""
+    if _ASSUMED.search(asked or "") or re.search(r"(?i)\b(?:make up|invent|example numbers|sample (?:data|numbers))\b",
+                                                 asked or ""):
+        return []
+    pool = " ".join([asked or ""] + list(file_texts or []))
+    have = {re.sub(r"[^\d.]", "", m.group(0)).rstrip(".") for m in _FIG.finditer(pool)}
+    out, block = [], False
+    for raw in (request or "").splitlines():
+        line = raw.strip()
+        if not line:
+            block = False
+            continue
+        bullet = bool(re.match(r"^(?:[-*\u2022]|\d+[.)])\s", line))
+        own = bool(_ASSUMED.search(line))
+        if own and not bullet:
+            block = True                       # a heading such as "Financial case (illustrative assumptions):"
+        elif not bullet:
+            block = False
+        if not (own or (block and bullet)):
+            continue
+        new = [m.group(0) for m in _FIG.finditer(line) if _material(m.group(0))
+               and re.sub(r"[^\d.]", "", m.group(0)).rstrip(".") not in have]
+        if new:
+            out.append(line[:160])
+    return out
+
+
+def _input_texts(files: list | None) -> list[str]:
+    from meshpool_harness.agent.honesty import read_text
+    paths, _ = OJ.resolve_files(_project(), files)
+    return [read_text(Path(p)) for p in paths]
+
+
 def make_deck(request: str, files: list | None = None, audience: str | None = None, purpose: str | None = None,
               density: str | None = None, slides: int | None = None, theme: str | None = None,
               opening: str | None = None, closing: str | None = None, sources: str | None = None,
@@ -189,6 +245,14 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     """Settle the brief first (engines/forge/brief.py): if the request and fields leave audience, density, length
     or look open, return the questions (BRIEF NEEDED) instead of building. brief_ok, "use defaults" in the request,
     or a headless run (MH_ASK_AUTO=1) builds with the recommended answers."""
+    made_up = invented_figures(request, str(getattr(_CALL, "asked", None) or ""), _input_texts(files))
+    if made_up:                                    # never a deck built on the user's figures that the user never gave
+        return ("Refused, nothing was built: the request gives figures for the user's own business that the user did "
+                "not give and no file or source holds, marked as assumptions:\n" + "\n".join(f"- {x}" for x in made_up[:6])
+                + "\nNever invent the user's numbers. Ask the user for them in one ask_user call (offer: give the "
+                "figures, leave that part out, or use researched industry ranges with their sources). With no answer, "
+                "call make_deck again without these lines and say in the deck and your reply what the user must "
+                "supply."), True
     if icon_set:                                   # one icon set for the deck (engines/forge/engine.py icon_set_from)
         request = f"{request}\nIcon set: {icon_set}"
     fields = {k: v for k, v in dict(audience=audience, purpose=purpose, density=density, slides=slides, theme=theme,

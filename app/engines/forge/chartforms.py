@@ -584,6 +584,22 @@ def cagr_label(g: float, style: str, dec: int) -> str:
     return f"CAGR {'+' if pct >= 0 else ''}{pct:.{dec}f}%"
 
 
+def _slide_says(words: str, label: str) -> bool:
+    """Does the slide's text state the figure in a difference label ("+6 pp" in "West leads North by 6 points")?"""
+    m = re.search(r"\d[\d,]*(?:\.\d+)?", label or "")
+    if not m:
+        return True
+    want = float(m.group(0).replace(",", ""))
+    for t in re.findall(r"\d[\d,]*(?:\.\d+)?", words or ""):
+        try:
+            v = float(t.replace(",", ""))
+        except ValueError:
+            continue
+        if abs(v - want) <= max(0.051, 0.005 * want) or round(v) == round(want):
+            return True
+    return False
+
+
 def delta_label(a: float, b: float, fmt: str, dec: int, usfx: str, unit: str) -> str:
     if fmt == "multiple" and a:
         q = b / a
@@ -637,7 +653,19 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             P.notes.append("a difference arrow points at a value the chart does not have")
             continue
         fmt = str(d.get("format") or ("abs" if unit.strip() == "%" else "pct")).lower()
+        if unit.strip() == "%" and fmt in ("pct", "multiple"):
+            # Edita: "+684%" between biscuits' 8.2% growth and rusks' 64.3%: a change of a rate is in points
+            fmt = "abs"
         lab = R._txt(d.get("label") or "") or delta_label(a, b, fmt, G.dec, G.usfx, unit)
+        said = getattr(ctx, "slide_words", None)
+        if G.ns >= 2 and not G.stacked and not all(R._PERIOD.match(cv) for cv in cats) and said is not None \
+                and not d.get("label") and not _slide_says(said, lab):
+            # Edita FY2025: "-4,970.2" from Cakes' FY2025 bar to Bakery's on a chart whose story is each segment's
+            # change from FY2024: a gap between two categories of a grouped chart is drawn only when the slide makes
+            # that point (its figure is in the words)
+            P.notes.append(f"a difference arrow from {d.get('from')!r} to {d.get('to')!r} ({lab}) was left out: the "
+                           "slide's words do not make that comparison")
+            continue
         _plan_elbow(P, G, obs, j0, j1, which, lab, size, prov, dashed=bool(d.get("implied")), arrow=True)
     for br in [b_ for b_ in _as_list(c.get("brackets")) if isinstance(b_, dict)]:
         j0, j1 = _cat_index(cats, br.get("from")), _cat_index(cats, br.get("to"))
@@ -671,6 +699,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
     if cg is None and G.stacked and G.totals_on and vert and G.ns >= 2 and G.kind not in AREAS + PCT and periods:
         cg = True                                          # stacked periods: the CAGR of the totals, the consulting grammar
     specs = [] if cg is False else ([{}] if cg is True else _as_list(cg))
+    shown_rates: list[float] = []                          # growth rates an arrow already shows
     for sp in specs if vert else []:
         if not isinstance(sp, dict):
             continue
@@ -691,6 +720,7 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         dec = int(dec) if isinstance(dec, int) else (0 if st == "arrow" else 1)
         lab = sp.get("label") or cagr_label(g, st, dec)
         _plan_cagr(P, G, obs, j0, j1, which, lab, st, size, prov)
+        shown_rates.append(g * 100)
     lv = c.get("level_delta")
     if isinstance(lv, dict) and vert:
         j0 = _cat_index(cats, lv.get("from", lv.get("at", G.k - 1)))
@@ -713,9 +743,25 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
         _plan_value_line(P, G, obs, float(vl["value"]), R._txt(vl.get("label") or "") or
                          fmt_num(float(vl["value"]), G.dec, G.usfx), size, prov)
     co = c.get("callout")
+    if isinstance(co, dict) and shown_rates and _restates_rate(R._txt(co.get("text") or ""), shown_rates):
+        P.notes.append("the callout repeated the growth rate the CAGR arrow shows and was left out")
+        co = None                                          # "Revenue up 8% a year" under "CAGR +8.4%": said twice
     if isinstance(co, dict) and R._txt(co.get("text") or "").strip() and G.kind not in AREAS:
         _plan_callout(P, G, obs, co, vl if isinstance(vl, dict) else None, size, prov, c)
     return P
+
+
+def _restates_rate(text: str, rates: list[float]) -> bool:
+    """A callout whose point is a growth rate an arrow on the same chart already shows (8% against +8.4%)."""
+    t = re.sub(r"\*\*", "", text or "")
+    if not re.search(r"(?i)\b(?:a year|per year|annual(?:ly)?|cagr|compound|p\.a\.|a yr|yoy)\b", t):
+        return False
+    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*%", t):
+        v = float(m.group(1))
+        dec = len(m.group(1).split(".")[1]) if "." in m.group(1) else 0
+        if any(abs(v - r) <= 0.5 * 10 ** -dec + 0.05 for r in rates):
+            return True
+    return False
 
 
 def _wrap_words(text: str, width: float, size: float) -> list[str]:
@@ -1477,6 +1523,11 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         colors = {j: c["_colors"][j] for j in range(len(cats))}
     centre = R._txt(c.get("center") or "").strip() if kind == "doughnut" else ""
     said = next((j for j in range(len(cats)) if centre and centre == f"{vals[j] / tot * 100:.0f}%"), None)
+    named = None                                          # "46% institutional": the share and what it is of
+    if said is None and centre:
+        m = re.match(r"\s*(\d+(?:\.\d+)?)\s*%", centre)
+        if m:
+            named = next((j for j in range(len(cats)) if abs(float(m.group(1)) - vals[j] / tot * 100) < 0.6), None)
     for j in range(len(cats)):
         pt = ser.points[j]
         pt.format.fill.solid()
@@ -1485,7 +1536,7 @@ def pie(ctx, sl, n, c, x, y, w, h, name="Chart", hole=None):
         pt.format.line.width = Pt(1.5)
         share = vals[j] / tot
         text = f"{share * 100:.0f}%"
-        if share < 0.035 or j == said:                    # the centre already names this slice's share
+        if share < 0.035 or j in (said, named):          # the centre already names this slice's share
             _delete_label(pt)
             continue
         inside = TC.BACKGROUND_1 if colors[j] in DARK else TC.TEXT_1

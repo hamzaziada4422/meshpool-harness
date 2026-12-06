@@ -9,6 +9,8 @@ Kinds and their skeletons (the consulting shapes the BCG and McKinsey decks use)
 - decision: the answer and the ask, where we stand, why it matters now, the options on the same measures, the
   economics of the recommendation, the plan with owners and dates.
 - diagnosis: the answer, the symptom sized, the drivers ranked, the root cause proven, what to do.
+- results: the period's results, revenue and its drivers, profitability, segments, cash and the balance sheet, what to
+  watch. A results release or an earnings deck reports; it gets no decision, options or plan unless the user asks.
 - update: the headline, results against plan, what moved them, what is next.
 - explainer: the point, the context, the mechanism, the evidence, what it means for the reader.
 """
@@ -28,6 +30,12 @@ KINDS = {
                   "The drivers, ranked by impact",
                   "The root cause, proven with evidence",
                   "What to do about it, with owners and dates"],
+    "results": ["Executive summary: the period's results in one line, with the headline numbers",
+                "Revenue: how much it grew and what drove it (price, volume, mix)",
+                "Profitability: the margins and what moved them",
+                "Segments or regions: which grew and which lagged",
+                "Cash, debt and the balance sheet",
+                "What to watch: the outlook and the risks the source itself states"],
     "update": ["The headline: results against plan",
                "What moved the results",
                "Risks and issues",
@@ -39,11 +47,25 @@ KINDS = {
                   "What it means for the reader"],
 }
 PRIORITY = {6: [2, 0, 3, 1], 5: [2, 0, 1], 4: [0, 1]}   # decision: options, situation, economics, urgency
+ORDER = {"results": [0, 1, 3, 2]}                      # a short results deck: revenue, profit, cash, segments
 _QUESTION = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|recommend\w*|choose)\b|\?")
 _DECIDE = re.compile(r"(?i)\b(decid\w*|whether|should (?:we|the|it)|options?\b|choose|choice|approve|recommend\w*|"
-                     r"invest|fund|buy|sell|go/no-go)\b")
+                     r"go/no-go)\b")
+_DECIDE_VERB = re.compile(r"\b(invest|fund|buy|sell)\b")   # in lower case only: "Quantum Invest", "Kingsway Fund" are names
 _DIAG = re.compile(r"(?i)\b(why (?:is|are|did|do|has|have)|root cause|diagnos\w*|what is driving|driven by|decline|"
                    r"falling|dropp\w*|underperform\w*)\b")
+# A results deck: an earnings release, the period's results. Only the user asking for a decision makes it one (the
+# Edita FY2025 release came out as a board decision on a capital plan the release never mentions).
+_RESULTS = re.compile(r"(?i)\b(earnings(?: release| deck| call| update| presentation)?|results (?:deck|story|release|"
+                      r"presentation|summary|review|announcement)|financial results|(?:full[- ]year|annual|quarterly|"
+                      r"half[- ]year|interim|first[- ]half|q[1-4]|[1-4]q|h[12]|fy)\s?(?:20\d\d\s)?results|"
+                      r"(?:q[1-4]|[1-4]q|h[12]|fy)\s?20\d\d results|investor (?:results|update|presentation))\b")
+_ASK = re.compile(r"(?i)\b(decid(?:e|es|ing)\s+(?:whether|on|between|if|to)|whether to|should (?:we|the|it)|"
+                  r"recommend\w*|approv(?:e|al)|go/no-go|choose between|which option)\b")
+# Labels the app puts round the brief: "The user's own words (they decide; ...)" made every deck from the app a
+# decision deck. They are taken off before the brief is read.
+_LABELS = re.compile(r"The user's own words \([^)]*\):|The assistant's request \([^)]*\):|Latest message:|"
+                     r"Earlier messages:")
 _UPDATE = re.compile(r"(?i)\b(update|progress|status|quarterly review|results against|month(?:ly)? review|qbr)\b")
 _AUD = re.compile(r"(?i)\bfor (?:the )?((?:board|leadership team|executive committee|investment committee|investors|"
                   r"management|ceo|cfo|steering committee|partners|team)(?: of [A-Z][\w&.\- ]{1,60}?)?)(?=[,.;:]| who| "
@@ -59,8 +81,15 @@ def _options(brief: str) -> list[str]:
     return [p.strip(" .") for p in parts if 2 <= len(p.split()) <= 18][:5]
 
 
+def unlabel(brief: str) -> str:
+    return " ".join(_LABELS.sub(" ", str(brief or "")).split())
+
+
 def kind_of(brief: str) -> str:
-    if _DECIDE.search(brief):
+    brief = unlabel(brief)
+    if _RESULTS.search(brief) and not _ASK.search(brief):
+        return "results"
+    if _DECIDE.search(brief) or _DECIDE_VERB.search(brief):
         return "decision"
     if _DIAG.search(brief):
         return "diagnosis"
@@ -69,7 +98,7 @@ def kind_of(brief: str) -> str:
     return "explainer"
 
 
-def _fit(skel: list[str], n: int) -> list[str]:
+def _fit(skel: list[str], n: int, kind: str = "decision") -> list[str]:
     """The skeleton for n content slides: the first and the last beats always; the middle ones merged or repeated
     (the evidence beats split in two when there is room)."""
     if n <= 0:
@@ -84,19 +113,20 @@ def _fit(skel: list[str], n: int) -> list[str]:
                 out.append(b + " (continued: a second angle with new evidence)")
                 extra -= 1
         while extra > 0:
-            out.append("Further evidence for the recommendation (a new angle, not a repeat)")
+            out.append("Further evidence for the recommendation (a new angle, not a repeat)" if kind == "decision"
+                       else "Further evidence (a new angle, not a repeat)")
             extra -= 1
         return out + [skel[-1]]
     if n == 1:
         return [skel[0]]
     mid = skel[1:-1]
-    order = PRIORITY.get(len(skel), list(range(len(mid))))   # the beats a short deck keeps, most needed first
+    order = ORDER.get(kind) or PRIORITY.get(len(skel), list(range(len(mid))))   # the beats a short deck keeps, most needed first
     pick = sorted(order[: max(0, n - 2)])
     return [skel[0]] + [mid[i] for i in pick if i < len(mid)] + [skel[-1]]
 
 
 def frame_brief(brief: str, slides: int) -> dict:
-    b = " ".join((brief or "").split())
+    b = unlabel(brief)
     no_cover = bool(re.search(r"(?i)\bno (?:cover|title) (?:slide|page)\b|\bwithout a cover\b", b))
     k = kind_of(b)
     aud = _AUD.search(b)
@@ -106,7 +136,7 @@ def frame_brief(brief: str, slides: int) -> dict:
              re.split(r"(?<=[.?!])\s+", b)[0] if b else "")
     return {"kind": k, "audience": aud.group(1).strip() if aud else "", "question": q[:300],
             "options": _options(b), "no_cover": no_cover, "slides": slides,
-            "skeleton": _fit(KINDS[k], content)}
+            "skeleton": _fit(KINDS[k], content, k)}
 
 
 def frame_block(fr: dict) -> str:
@@ -120,6 +150,10 @@ def frame_block(fr: dict) -> str:
     lines.append(f"- {fr['slides']} slides" + (", no cover" if fr["no_cover"] else ", starting with the cover") + ".")
     lines.append("- Slide by slide after the cover (each is one message; its title states the takeaway with its number):")
     lines += [f"  {i}. {beat}" for i, beat in enumerate(fr["skeleton"], 1)]
+    if fr["kind"] != "decision":
+        lines.append("- No decision, recommendation, options or plan unless the user's words ask for one: report what "
+                     "the sources say. Never propose figures the sources do not state (a capital plan, a budget, a "
+                     "target, a buffer).")
     lines.append("- Every fact appears once in the deck; later slides add new evidence. The insight is drawn on each "
                  "exhibit (gap arrow, target line, descriptors), the so-what is stated beside it.")
     return "\n".join(lines)

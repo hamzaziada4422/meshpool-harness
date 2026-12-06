@@ -359,7 +359,8 @@ def _next_for(text: str, status: int, host: str) -> str:
     low = (text or "").lower()
     if status in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|authenticat|invalid token|bad token|"
                                          r"permission|forbidden", low):
-        return f"Check the API key for {host or 'this endpoint'} in Settings, then send your message again."
+        return (f"Check the API key for {host or 'this endpoint'}: change it in Settings, Models and providers, or run "
+                "meshpool login in a terminal, then send your message again.")
     if status != 429 and re.search(r"context (?:length|window)|maximum context|prompt is too long|too many tokens|"
                                    r"input is too long|reduce the length of the messages", low):
         return ("The chat is longer than this model can take in one request. Start a new chat for the next step, or "
@@ -450,7 +451,7 @@ def outside(raw: str) -> tuple[str, str]:
     code = _code_of(t)
     low = t.lower()
     if code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
-        plain = "The AI service did not accept the API key. Check it in Settings, then send your message again."
+        plain = "The AI service did not accept the API key. Change it in Settings, Models and providers, or run meshpool login in a terminal, then send your message again."
     elif code == 402 or re.search(r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)", low):
         plain = out_of_credit()
     elif code == 429 or re.search(r"rate.?limit|too many requests|quota", low):

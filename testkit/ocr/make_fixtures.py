@@ -17,7 +17,6 @@ import random
 import sys
 from pathlib import Path
 
-import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -183,6 +182,7 @@ def text_page(kind: str, lang: str, W: int = 1700, H: int = 2200):
 
 
 def scan(im: Image.Image, angle=0.8, noise=7, blur=1.0, contrast=0.8, jpeg=42, scale=1.0, light=0.9) -> Image.Image:
+    import cv2        # only the scan effects need OpenCV, so the statement data loads without it
     a = np.asarray(im.convert("L"))
     if scale != 1.0:
         a = cv2.resize(a, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)

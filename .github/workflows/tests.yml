@@ -26,7 +26,7 @@ jobs:
   pytest:
     if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'linux'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90                       # the whole suite took 50 to 60 minutes on 3 December and passed 60 on 5 December
     strategy:
       fail-fast: false
       matrix:

@@ -970,12 +970,23 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                 for cat in c.get("categories") or []:  # the chart: its axis says it
                     derived.update(v for _, v, _u in _numbers(str(cat), ignore))
             tol = R["agreement"]["rel_tolerance"]
+            kinds = set()                              # what the chart measures, read from its number formats
+            for c in s["charts"]:
+                for f in c.get("formats") or []:
+                    kinds.add("pct" if "%" in f else "amount" if re.search(r"[$€£]|\[\$", f) else
+                              "multiple" if re.search(r'"x"|x$', f) else "plain")
+
+            def other_measure(raw, u):                 # "+$3.4B" beside a chart of revenue shares is not a quote
+                k = "pct" if u in ("%", "pp") else "multiple" if u == "x" else \
+                    "amount" if re.search(r"[$€£]", raw) or u in ("bn", "b", "mm", "m", "k", "million", "billion") \
+                    else None
+                return bool(kinds) and k is not None and k not in kinds and not (k == "amount" and "plain" in kinds)
             quoted = []
             for sh in s["shapes"]:
                 if sh["role"] in ("title", "title_inferred", "body", "subtitle") and sh["text"]:
                     quoted += _numbers(sh["text"], ignore)
-            mismatch = [raw for raw, v, u in quoted
-                        if not any(_close(c, d, tol) or _rounded(raw, u, c, d)
+            mismatch = [raw for raw, v, u in quoted if not other_measure(raw, u)
+                        and not any(_close(c, d, tol) or _rounded(raw, u, c, d)
                                    for c in _candidates(abs(v), u) for d in {abs(x) for x in derived})]
             if mismatch:
                 failures.append(F("P14", "text_chart_mismatch", f"Slide {n}: {', '.join(mismatch[:5])} in the text "
@@ -1226,6 +1237,13 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures.append(F("P29", "invented", "No sources given; slides were not checked against them.",
                           status="not_run", severity="info", fix_scope="content"))
 
+    try:                                    # the hand-drawn look: shadowed cards, accent bars (handmade.py)
+        from .handmade import findings as _handmade
+        for hf in _handmade(str(path)):
+            failures.append(F("P9", hf["check"], hf["message"], slide=hf["slide"]))
+    except Exception as e:  # noqa: BLE001 - a check that cannot run never stops the others
+        failures.append(F("P9", "handmade", f"Not checked: the look check could not run ({type(e).__name__}).",
+                          status="not_run", severity="info", fix_scope="renderer"))
     follows = False
     try:                                    # a deck built on the company's own master: does it obey it? (master_check.py)
         from .master_check import is_strict_deck, check as _master_check

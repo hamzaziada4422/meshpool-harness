@@ -42,6 +42,11 @@ figures with different words. Fix: keep it once, where it is proved; use the fre
 **S7. The closing slide has no ask.** Spot: the last content slide summarises but names no decision, owner or date.
 Fix: state the decision needed and the next steps with owners and timing.
 
+**S8. A figure said three or more times on one slide.** Spot: the same number (or the same rate rounded, 8% and
+"CAGR +8.4%") appears in the title, a chart callout, an arrow and the commentary. Fix: say it at most twice, once in
+the title or the exhibit and once in the commentary; use the freed space for what the chart cannot show (the driver,
+the comparison, the implication).
+
 ## 2. Visual evidence
 
 **V1. Words-only content slide.** Spot: a content slide (not the cover, a divider or the closing page) is only text
@@ -81,6 +86,18 @@ units. Fix: show at least three methods in one unit with the offer or current pr
 
 **V8. Unneeded legend or clutter.** Spot: a legend for a single series; gridlines, borders, 3D, shadows or
 decorative shapes that carry no information. Fix: remove the legend (label the series directly) and the clutter.
+
+**V9. Exhibit with no argument.** Spot: the body is one chart (or one table) and nothing else: no takeaway beside
+or under it, no reading of what it means, so the reader has to work out the point alone. The reference decks pair
+every exhibit with its commentary: the chart on one side, two or three numbered points or a framed takeaway that say
+what it shows, why, and what follows for the decision. Fix: add the so-what panel (the driver, the comparison with
+peers or plan, the implication), or merge the chart onto the slide whose argument it supports. A full-width chart
+alone is right only when the chart itself carries the annotations that make the point (a football field with the
+price guide marked, a bridge whose steps are the argument).
+
+**V10. An exhibit that adds nothing.** Spot: two near-equal bars, a flat line, the same chart or the same figures as
+another slide, big-number tiles that repeat a chart's values. Fix: replace it with evidence the deck does not show
+yet, or cut the slide.
 
 ## 3. Layout
 

@@ -25,6 +25,7 @@ from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE
 from engines.forge.render import _PERIOD, ARCHETYPES, render  # noqa: E402
 from engines.forge.common import SCALE as _SCALE, numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
+from engines.forge import fit as FT  # noqa: E402
 from engines.forge import vizgraph as VG  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
@@ -36,7 +37,13 @@ _COVER_LINE = """"date" (today's month and year; an occasion only when the brief
 _COVER_METRICS = """
   "metrics": 2-3 of {"value", "label" (<= 6 words), "prov"}: the figures that size the decision, shown on the cover."""
 
-_ARCH = """Archetypes (pick the one that best PROVES the title; never more than 3 of the same in a row). The
+_ARCH = """The standard is the reference decks a top bank or consulting firm sends: every content slide pairs an exhibit with
+its argument. A slide that is only a chart rarely meets it: put the chart beside two or three numbered points or a framed
+takeaway that say what it shows, why, and what it means for the decision (exhibit_argument, or grid main_side with a
+chart part and a callout or label_rows part). A chart alone is right only when its annotations make the point.
+A figure is stated at most twice on a slide: once in the title or the exhibit, once in the commentary. A chart that
+shows a CAGR arrow needs no callout or bullet repeating that growth rate; use the space for a point the chart cannot make.
+Archetypes (pick the one that best PROVES the title; never more than 3 of the same in a row). The
 renderer applies a strict consulting design; you only fill fields.
 - cover: title, subtitle, "date" (today's month and year; an occasion only when the brief names one).
 - grid: a slide assembled from PARTS on a grid when one exhibit is not enough (or too much). "layout": full, halves,
@@ -192,7 +199,7 @@ and the premium, a change, a ratio, a share) goes in "calcs": [{"id": "C1", "val
 "48.42 * (1 + 0.35)", "from": ["F33"]}] and is cited by its C id in prov. The formula uses only numbers written in the
 "from" facts (plus 1, 2, 4, 12, 100, 1000), + - * / and parentheses; the engine recomputes every calc and rejects one
 that does not match. Never estimate: no calc, no number.
-A recommendation must be sized. The sizes the board would choose between (a buyback amount, a reserve in months of
+Only a decision deck (DECK FRAME kind: decision) recommends. Its recommendation must be sized. The sizes the board would choose between (a buyback amount, a reserve in months of
 capex, a payout ratio, a price) are not facts: declare them as "options": [{"id": "O1", "value": "$5B", "label":
 "buyback size proposed"}], cite them by O id, label them as options or illustrative choices on the page, and use them
 in calcs with facts ("20.21 - 5" from F5 and O1) to show what each choice implies. Recommend one, with the reason."""
@@ -1237,16 +1244,149 @@ def _fill_targets(s, a, density) -> list[str]:
     return msgs
 
 
+_FIG = re.compile(r"(?<![\w.])([$€£]\s?)?(\d+(?:,\d{3})*(?:\.\d+)?)\s?(%|pp|bp|x\b|[MBK]\b|bn\b|m\b)?", re.I)
+_RS_SKIP = {"source", "footnotes", "notes", "prov", "title_prov", "id", "node", "archetype", "section", "section_icon",
+            "tags", "layout", "look", "icon", "kind", "type", "unit", "date", "calcs", "calc", "_qa", "_viz",
+            "alternatives", "style", "form", "options", "values", "series", "categories", "rows", "columns", "table",
+            "descriptors", "heading", "tracker", "section_no", "subtitle", "evidence", "highlight_categories"}
+
+
+_RS_NAMES = {"parts": "the panels", "bullets": "the bullets", "points": "the summary points", "metrics": "the big numbers",
+             "blocks": "the blocks", "steps": "the steps", "decision": "the decision box", "callout": "the callout",
+             "takeaway": "the takeaway", "lead": "the lead", "text": "the text", "items": "the items"}
+
+
+def _figs(text: str) -> list[tuple[str, float, int, str]]:
+    """(kind, value, decimals, as written) for each figure with a unit: 8%, $1,960M, 8.4x, 150bp."""
+    out = []
+    for m in _FIG.finditer(re.sub(r"\*\*", "", str(text or ""))):
+        cur, num, unit = m.group(1), m.group(2), (m.group(3) or "").lower()
+        if not (cur or unit):
+            continue
+        kind = ("$" if cur else "") + {"bn": "b", "m": "m"}.get(unit, unit)
+        v = float(num.replace(",", ""))
+        out.append((kind, v, len(num.split(".")[1]) if "." in num else 0, m.group(0).strip()))
+    return out
+
+
+def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
+    """A figure stated more than `most` times on one slide (title, takeaway, callout, CAGR arrow, bullets, tiles): the
+    reader is told 8% four times. Once in the title or the exhibit and once in the commentary is enough."""
+    out: dict[int, list[str]] = {}
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict) or s.get("archetype") in ("agenda", "section_divider"):
+            continue                                       # the cover counts: title and subtitle say a figure twice at most
+        texts: list[tuple[str, str]] = []
+
+        def walk(node, where):
+            if isinstance(node, str):
+                texts.append((where, node))
+            elif isinstance(node, list):
+                for x in node:
+                    walk(x, where)
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    if (k in _RS_SKIP and not (k == "subtitle" and s.get("archetype") == "cover")) or k.startswith("_"):
+                        continue
+                    if k == "chart" and isinstance(v, dict):
+                        co = v.get("callout")
+                        if isinstance(co, dict):
+                            walk(co.get("text"), "the chart callout")
+                        cats = [str(x) for x in v.get("categories") or []]
+                        ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
+                        vals = (ser[0].get("values") or []) if ser else []
+                        periods = len(cats) >= 3 and all(re.match(r"^(?:FY|CY)?\s?'?\d{2,4}[A-Z]?$", c) for c in cats)
+                        if v.get("cagr") is not False and periods and len(ser) == 1 and v.get("kind", "column") in (
+                                "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
+                            g = (vals[-1] / vals[0]) ** (1 / (len(vals) - 1)) - 1
+                            texts.append(("the CAGR arrow", f"{g * 100:.1f}%"))
+                        continue
+                    walk(v, "the title" if k == "title" and where == "slide" else where if where != "slide" else k)
+        walk(s, "slide")
+        groups: list[dict] = []
+        for where, t in texts:
+            seen_here = set()
+            for kind, v, dec, raw in _figs(t):
+                g = next((g_ for g_ in groups if g_["kind"] == kind
+                          and abs(g_["v"] - v) <= 0.5 * 10 ** -min(g_["dec"], dec) + 1e-9), None)
+                if g is None:
+                    g = {"kind": kind, "v": v, "dec": dec, "raw": raw, "where": []}
+                    groups.append(g)
+                if id(g) in seen_here:
+                    continue
+                seen_here.add(id(g))
+                g["where"].append(where)
+        for t in [s.get("table")] + [p_.get("table") if isinstance(p_.get("table"), dict) else p_
+                                     for p_ in s.get("parts") or [] if isinstance(p_, dict) and
+                                     (p_.get("type") == "table" or isinstance(p_.get("table"), dict))]:
+            rows = [r for r in (t or {}).get("rows") or [] if isinstance(r, list)] if isinstance(t, dict) else []
+            cols = (t or {}).get("columns") or [] if isinstance(t, dict) else []
+            for ci in range(1, max([len(r) for r in rows] or [0])):
+                cells = [re.sub(r"\*\*", "", str((r[ci].get("text") or r[ci].get("lead") or "") if isinstance(r[ci], dict)
+                                                 else r[ci])).strip() for r in rows if ci < len(r)]
+                if len(cells) >= 3 and len(set(cells)) == 1 and len(cells[0].split()) >= 2:
+                    head = cols[ci] if ci < len(cols) else f"column {ci + 1}"
+                    head = head.get("text") if isinstance(head, dict) else head
+                    out.setdefault(n, []).append(
+                        f"the table column '{head}' says the same thing in every row ('{cells[0][:60]}'): state it "
+                        "once (in a note or the column heading) and use the column for what differs between the rows")
+        cap = most + 1 if s.get("archetype") in ("executive_summary", "exec_summary") else most
+        for g in groups:
+            if len(g["where"]) > cap:
+                places = ", ".join(dict.fromkeys(_RS_NAMES.get(w, w) for w in g["where"]))
+                out.setdefault(n, []).append(
+                    f"{g['raw']} is stated {len(g['where'])} times on this slide ({places}): say a figure at most "
+                    f"{cap} times, once in the title or the exhibit and once in the commentary. Cut the other "
+                    "mentions, or use that space for a different point")
+    return out
+
+
+def lone_exhibits(slides) -> dict[int, list[str]]:
+    """A content slide whose body is one chart and nothing else: the reference decks pair every exhibit with its
+    argument (what to read off it, why it matters), so the reader is never left to work out the point alone."""
+    out: dict[int, list[str]] = {}
+    talk = ("bullets", "takeaway", "callout", "text", "items", "stats", "metrics", "points", "body", "insight", "rows")
+    for n, s in enumerate(slides, 1):
+        if not isinstance(s, dict) or s.get("archetype") in ("cover", "agenda", "section_divider", "appendix") \
+                or s.get("fixed"):
+            continue
+        parts = [p for p in s.get("parts") or [] if isinstance(p, dict)]
+        charts = ([s["chart"]] if isinstance(s.get("chart"), dict) else []) + \
+                 [p for p in parts if p.get("type") == "chart" or isinstance(p.get("chart"), dict)]
+        others = [p for p in parts if not (p.get("type") == "chart" or isinstance(p.get("chart"), dict))]
+        said = any(s.get(k) for k in talk) or any(any(p.get(k) for k in talk) or p.get("type") not in (None, "chart")
+                                                  for p in others)
+        if len(charts) == 1 and not said:
+            out[n] = ["the body is one chart and nothing else: pair the exhibit with its argument (a takeaway box or "
+                      "two or three short points beside it saying what to read off the chart and why it matters), "
+                      "without restating the chart's figures more than once"]
+    return out
+
+
 def chart_checks(slides) -> dict[int, list[str]]:
     """Pre-render chart sanity: one measure in one unit per chart, enough points for the chart kind."""
     out: dict[int, list[str]] = {}
     seen: dict = {}                                      # chart data -> the slide that drew it first
+    plotted: list = []                                   # (slide, the values a chart there plots)
+    tile_sets: list = []                                 # (slide, the figures of a row of three or more tiles)
     for n, s in enumerate(slides, 1):
         charts = [c for c in ([s.get("chart")] + list(s.get("charts") or [])
                               + [p.get("chart") for p in s.get("parts") or [] if isinstance(p, dict)])
                   if isinstance(c, dict)]
         tiles = [it for p in s.get("parts") or [] if isinstance(p, dict) and p.get("type") == "stats"
                  for it in p.get("items") or []] + list(s.get("metrics") or [])
+        figs = []
+        for it in tiles:
+            for raw_, v_, u_ in _numbers(str(it.get("value") if isinstance(it, dict) else it or ""), None):
+                figs.append(v_ * (1000 if str(u_).lower() in ("b", "bn", "billion") else 1))
+        if len(tiles) >= 3 and len(figs) == len(tiles):
+            tile_sets.append((n, figs))
+        labels = [str(it.get("label") or "").strip() if isinstance(it, dict) else "" for it in tiles]
+        if len(tiles) >= 4 and all(re.fullmatch(r"(?:FY|CY)?\s?(?:19|20)\d\d[AEFP]?", lb) for lb in labels):
+            out.setdefault(n, []).append(
+                f"{len(tiles)} big numbers labelled only by year ({labels[0]} to {labels[-1]}) are a time series "
+                "shown as tiles: the reader has to compare them one by one. Plot them as a line or column chart, "
+                "or keep only the first and last figure and say what changed")
         for it in tiles:
             v = str(it.get("value") if isinstance(it, dict) else it or "").strip()
             if re.fullmatch(r"(?:FY|[QH][1-4]\s*)?(?:19|20)\d\d|(?:Month|Week|Day|Year)\s+\d{1,2}|[QH][1-4]", v, re.I):
@@ -1258,12 +1398,18 @@ def chart_checks(slides) -> dict[int, list[str]]:
             series = [se for se in c.get("series") or [] if isinstance(se, dict)]
             kind = c.get("kind", "column")
             sig = (tuple(cats), tuple(tuple(se.get("values") or []) for se in series))
+            flat = tuple(v for se in series for v in se.get("values") or [])
+            if len(flat) >= 4 and (kind, flat) in seen and seen[(kind, flat)] != n:
+                sig = (kind, flat)                       # the same values under reworded categories ("2025 EBITDA")
             if len(cats) >= 3 and series:
                 if sig in seen and seen[sig] != n:
                     out.setdefault(n, []).append(
                         f"chart repeats the chart on slide {seen[sig]} (same categories and values): the reader sees "
                         "the same exhibit twice. Show different evidence here, or refer to that slide in the text")
                 seen.setdefault(sig, n)
+                if len(flat) >= 4:
+                    seen.setdefault((kind, flat), n)
+                    plotted.append((n, {round(float(v), 6) for v in flat if isinstance(v, (int, float))}))
             vals = [abs(float(v)) for se in series for v in se.get("values") or [] if isinstance(v, (int, float)) and v]
             hints = {m.group(0).lower() for cat in cats for m in UNIT_HINT.finditer(cat)}
             if len(hints) > 1 or (len(series) == 1 and vals and max(vals) / max(min(vals), 1e-9) > 40 and kind != "waterfall"
@@ -1320,6 +1466,13 @@ def chart_checks(slides) -> dict[int, list[str]]:
                     f"chart has no value for {', '.join(map(str, missing[:4]))}; never draw an empty bar: chart only "
                     "categories the facts give a number for (>= 3), or switch to an archetype that fits what is known "
                     "(kpi tiles, argument) and fill the slide with the evidence that exists")
+    for n, figs in tile_sets:                            # big numbers that are another slide's chart, re-read
+        for m, vals in plotted:
+            if m != n and all(round(f, 6) in vals for f in figs):
+                out.setdefault(n, []).append(
+                    f"the big numbers repeat the values the chart on slide {m} plots: the reader sees that exhibit "
+                    "twice. Give this slide its own evidence, or make the point in words that refer to that slide")
+                break
     return out
 
 
@@ -1483,12 +1636,20 @@ def unify_figures(slides, client, models: list[str], task_id: str = "consistency
         olds = [str(v).strip() for v in c.get("values") or [] if _NUMTOK.match(str(v).strip()) and str(v).strip() != use]
         ns = {int(x) for x in c.get("slides") or [] if str(x).isdigit() and 1 <= int(x) <= len(slides)}
         for v in olds:
-            tail = use[len(v):] if use.startswith(v) else ""      # "52" -> "52%": not again where it already reads 52%
-            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])" + (f"(?!{re.escape(tail)})" if tail else ""))
+            at = use.find(v)                                       # "52" -> "52%", "3.4" -> "$3.4B": never again
+            head, tail = (use[:at], use[at + len(v):]) if at >= 0 else ("", "")   # where it already reads $3.4B
+            pat = re.compile(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])")
+
+            def one(m, head=head, tail=tail):
+                t_ = m.string
+                if at >= 0 and t_[max(0, m.start() - len(head)):m.start()] == head and \
+                        t_[m.end():m.end() + len(tail)] == tail:
+                    return m.group(0)
+                return use
 
             def sub(node):
                 if isinstance(node, str):
-                    return pat.sub(use, node)
+                    return pat.sub(one, node)
                 if isinstance(node, list):
                     return [sub(x) for x in node]
                 if isinstance(node, dict):
@@ -1960,6 +2121,9 @@ def tie_checks(slides) -> dict[int, list[str]]:
                 hits += [(m, m.group(1).replace(",", ""), " per share") for m in
                          re.finditer(r"\$(\d[\d,]*(?:\.\d+)?)\s*(?:per|a)\s+share\b", clause)]
                 for m, num, unit in hits:
+                    if unit == "%" and (re.match(r"\s*(?:to|-|–)\s*-?\d+(?:\.\d+)?%", clause[m.end():])
+                                        or re.search(r"\d%\s*(?:to|-|–)\s*$", clause[:m.start()])):
+                        continue                           # "margin 14.1% to 16.8%": a change over time, not one value
                     yr = " ".join(re.findall(r"\b(?:19|20)\d\d\b", clause))
                     def words(txt):
                         return [w for w in re.findall(r"[a-z][a-z'-]*", txt.lower()) if w not in _TIE_STOP]
@@ -2157,7 +2321,11 @@ def _slide_score(msgs) -> tuple[int, int]:
     """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
     from engines.forge.critics import CONTENT_BLOCKERS
     tags = tuple(CONTENT_BLOCKERS)
-    return sum(1 for m in msgs if str(m).startswith(tags)), len(msgs)
+    from engines.forge.critics import is_blank
+    blank = any(is_blank(m) for m in msgs)
+    # a slide with no body has no figure that can fail, so it would score as the cleanest version of itself: an
+    # empty slide is never kept over one that says something
+    return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
 
 
 def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
@@ -2285,12 +2453,35 @@ def substance_hint(slides, facts, limit: int = 14) -> str:
             + (f"\n  (+{len(left) - len(pick)} more unused)" if len(left) > len(pick) else ""))
 
 
+def _has_standard() -> bool:
+    """The user has added reference decks (Settings, quality bar): the reviewers hold every slide to them."""
+    try:
+        from engines.forge import refbar as RB
+        return bool(RB.references())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _reader_on(client) -> bool:
+    """The reader check runs on every live build (one text call per deck state, cached): MH_READER=0 turns it off,
+    MH_READER=1 turns it on for any client (tests)."""
+    env = os.environ.get("MH_READER", "").strip()
+    if env in ("0", "1"):
+        return env == "1"
+    try:
+        from meshpool_harness.core.client import LiveClient
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(client, LiveClient)
+
+
 def _review_on(client, rules) -> bool:
     """The partner review runs on live builds (it needs a vision model): off with MH_REVIEW=0 or rules review.enabled
     false, and for stub clients in tests."""
     env = os.environ.get("MH_REVIEW", "").strip()
-    if env == "0" or (env != "1" and not (rules.get("review") or {}).get("enabled", True)):
-        return False                  # MH_REVIEW=1 turns it on for a build even while rules have it off
+    if env == "0" or (env != "1" and not (rules.get("review") or {}).get("enabled", True) and not _has_standard()):
+        return False                  # MH_REVIEW=1 turns it on for a build even while rules have it off, and so does
+                                      # a reference deck the user added: decks are then held to it by the reviewers
     try:
         from meshpool_harness.core.client import LiveClient
     except Exception:  # noqa: BLE001
@@ -2637,8 +2828,17 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     opening = ('slide 1 MUST be the cover (node "0", archetype cover; the brief asks for an opening slide); '
                if ends["opening"] else "no cover slide (the brief says so); " if bare
                else 'slide 1 is the cover (node "0"); ')
+    from engines.forge.frame import kind_of as _kind_of
+    deck_kind = _kind_of(brief)
     closing = ("the LAST slide MUST be archetype closing with the next steps (the brief asks for a closing slide)."
-               if ends["closing"] else "end with what to do next.")
+               if ends["closing"] else "end with what to do next." if deck_kind in ("decision", "diagnosis", "update")
+               else "end with what to watch: the outlook and risks the sources state (no recommendation, no plan)."
+               if deck_kind == "results" else "end with what it means for the reader.")
+    if deck_kind != "decision" and not fixed:
+        # the Edita FY2025 release: a results deck came out as a board decision on a capital plan nobody mentioned
+        fixed_txt += ("\nThis deck reports; it does not decide. Declare no options and recommend nothing (no plan, no "
+                      "approval, no budget, no buffer) unless the user's words ask for a decision; every number comes "
+                      "from the facts or a calc on them.")
     if outline:
         opening = ("the request names every slide, so plan exactly these, one slide per topic, in this order, each "
                    "titled with its point on that topic: "
@@ -2677,8 +2877,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                     models=_CR.text_models(_CR.settings(rules)) or [MODEL], out_dir=str(out),
                                     rules=rules, task_id=f"{task_id}-dossier")
             facts.extend(dossier["facts"])
+            from engines.research.dossier import sec_filer     # SEC and US quotes only for US-listed subjects
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
-                           or [] if isinstance(c, dict)]
+                           or [] if isinstance(c, dict) and sec_filer(c)]
     calls = 0
     findings = ""
     if dossier:
@@ -3008,6 +3209,21 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[fill] {m}" for m in msgs)
         for n, msgs in chart_checks(slides).items():
             fails.setdefault(n, []).extend(f"[chart] {m}" for m in msgs)
+        for n, msgs in restated_figures(slides).items():
+            fails.setdefault(n, []).extend(f"[restated] {m}" for m in msgs)
+        for n, msgs in lone_exhibits(slides).items():
+            fails.setdefault(n, []).extend(f"[exhibit] {m}" for m in msgs)
+        if _reader_on(client):                             # the finished file read the way a client reads it, cold
+            try:
+                from engines.forge import reader as RD
+                intents_ = {str(x.get("node")): x.get("title") for x in (story.get("slides") or [])
+                            if isinstance(x, dict)} if isinstance(story, dict) else {}
+                for n, msgs in RD.read(pptx, slides, client, critics.text_models(critics.settings(rules)) or [MODEL],
+                                       intents=intents_, call=_call, task_id=f"{task_id}-reader").items():
+                    if not is_fixed(n - 1):
+                        fails.setdefault(n, []).extend(f"[read] {m}" for m in msgs)
+            except Exception as _swx:  # noqa: BLE001 - a reader that cannot run adds nothing
+                swallowed(_swx, "forge.build.reader")
         for n, msgs in chart_fact_checks(slides, known, rules).items():
             fails.setdefault(n, []).extend(f"[P13] {m}" for m in msgs)
         for n, msgs in prose_checks(slides).items():
@@ -3059,6 +3275,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                 fails.setdefault(int(m.group(1)), []).append(
                     "[P5] the content is longer than one slide (rows spilled onto a continuation slide); cut every "
                     "bullet to <= 16 words and keep at most 2 bullets per cell")
+            m = re.match(r"slide (\d+): (.+?) does not fit at the minimum size; cut about (\d+) words", e)
+            if m and int(m.group(1)) - 1 < len(slides):  # text the renderer had to cut ("...") is the writer's to
+                fails.setdefault(int(m.group(1)), []).append(   # shorten, never shipped with its end missing
+                    f"[P5] {m.group(2)} does not fit and its end was cut off: shorten it by about {m.group(3)} words")
         from engines.forge.render import normalize, schema_errors
         for i, sl_ in enumerate(slides, 1):
             for e in schema_errors(normalize(sl_)) if sl_.get("archetype") not in ("cover", "section_divider") else []:
@@ -3146,6 +3366,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
                 for k in ("section", "section_no", "tracker"):
                     s_.pop(k, None)
 
+    _last_v: dict = {}                      # what the last draw checked against, for the fit step's re-checks
+
     def draw():
         _stage("drawing and checking the slides")
         try:                                  # one value per figure across the deck, fixed in code where mechanical
@@ -3172,6 +3394,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             follow_ = {"template": template, "rules": house_rules} if strict else None
             res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes}, render=True,
                            density=density, follow=follow_)
+            _last_v.update(qbrief=qbrief, prov=prov, follow=follow_)
             if asked and res["rules"].get("P28") == "fail":   # the request's brand did not hold: fixed in this job,
                 done = RQ.enforce(str(pptx), asked)            # then checked again
                 if done:
@@ -3310,46 +3533,45 @@ slide JSON.
         repair(pre, "sizing")                                # writer gets the exact error
     import copy as _copy
     max_repair = _cap(rules["repair"]["max_rounds"])     # MH_ENGINE_MAX_TURNS caps it (engines.max_turns)
-    per_best: dict = {}                                      # (index, node) -> (score, slide)
-    best = None                                              # (score, round, slides): a repair round can make the deck
-    for rnd in range(max_repair + 1):                        # worse (live build: P10 and P11 passed in rounds 2-3 and
-        r, res = draw()                                      # failed again in round 4); the best round is kept
+    # One deck, improved in place. The storyline and the visual plan fix what each slide says and shows before
+    # anything is written; each round then fixes what the checks flag on that same deck. A rewrite that leaves a slide
+    # worse than it was (more blockers, or its exhibit gone) is undone at once and the writer is told why, so the
+    # deck only ever moves forward: no pile of versions to choose from at the end.
+    undone: dict[int, list[str]] = {}                        # slide -> what its undone rewrite had broken
+    prev_slides, prev_score, edited = None, {}, []
+    for rnd in range(max_repair + 1):
+        r, res = draw()
         fails = collect(r, res)
-        rounds.append({"round": rnd, "rules": res["rules"], "content_failures": sum(len(v) for v in fails.values())})
-        score = (sum(1 for v in res["rules"].values() if v == "fail"), rounds[-1]["content_failures"])
-        if best is None or score < best[0]:
-            best = (score, rnd, _copy.deepcopy(slides))
-        for i_, s_ in enumerate(slides):                     # each slide's own best version, by its blockers then
-            sc_ = _slide_score(fails.get(i_ + 1, []))        # its failures: a round fixes slide 3 and breaks slide 7
-            key_ = (i_, s_.get("node"))
-            if key_ not in per_best or sc_ < per_best[key_][0]:
-                per_best[key_] = (sc_, _copy.deepcopy(s_))
+        if edited and prev_slides is not None and len(prev_slides) == len(slides):
+            back = [i_ for i_ in edited if _slide_score(fails.get(i_ + 1, []))[0] > prev_score.get(i_, (0, 0))[0]]
+            for i_ in back:
+                old_ = set(prev_msgs.get(i_ + 1, []))
+                undone[i_ + 1] = [m for m in fails.get(i_ + 1, []) if m not in old_][:4]
+                slides[i_] = prev_slides[i_]
+            if back:
+                r, res = draw()
+                fails = collect(r, res)
+        cf_ = sum(len(v) for v in fails.values())
+        for n_, why in undone.items():                       # the writer sees what its last attempt broke
+            if n_ in fails and why:
+                fails[n_].append("[undone] your last rewrite of this slide was undone because it introduced: "
+                                 + " | ".join(w[:160] for w in why)
+                                 + ". Fix the issues above on this version and keep its exhibit and argument")
+        undone = {}
+        rounds.append({"round": rnd, "rules": res["rules"], "content_failures": cf_,
+                       "undone": [i_ + 1 for i_ in (back if edited and prev_slides is not None
+                                                     and len(prev_slides) == len(slides) else [])]})
         if not fails or rnd == max_repair:
             break
         if len(rounds) >= 3 and rounds[-1]["content_failures"] >= rounds[-3]["content_failures"]:
             break                                            # two rounds without progress: stop paying for repairs
+        prev_slides = _copy.deepcopy(slides)
+        prev_msgs = {k: list(v) for k, v in fails.items()}
+        prev_score = {i_: _slide_score(fails.get(i_ + 1, [])) for i_ in range(len(slides))}
         repair(fails, f"r{rnd}")
-    if best is not None and best[1] != rounds[-1]["round"]:
-        slides[:] = best[2]                                  # back to the best round, drawn again
-        r, res = draw()
-        fails = collect(r, res)
-        rounds.append({"round": f"best={best[1]}", "rules": res["rules"],
-                       "content_failures": sum(len(v) for v in fails.values())})
-    mixed = [_copy.deepcopy(per_best[(i_, s_.get("node"))][1]) if (i_, s_.get("node")) in per_best else s_
-             for i_, s_ in enumerate(slides)]
-    if any(json.dumps(a, sort_keys=True, default=str) != json.dumps(b, sort_keys=True, default=str)
-           for a, b in zip(mixed, slides)):
-        keep_ = (_copy.deepcopy(slides), r, res, fails)
-        before_ = (sum(1 for v in res["rules"].values() if v == "fail"), sum(len(v) for v in fails.values()))
-        slides[:] = mixed
-        r, res = draw()
-        fails = collect(r, res)
-        after_ = (sum(1 for v in res["rules"].values() if v == "fail"), sum(len(v) for v in fails.values()))
-        rounds.append({"round": "per-slide", "rules": res["rules"], "content_failures": after_[1]})
-        if after_ >= before_:                                # each slide at its best did not make a better deck
-            slides[:] = keep_[0]
-            r, res = draw()
-            fails = collect(r, res)
+        edited = [i_ for i_ in range(min(len(slides), len(prev_slides)))
+                  if json.dumps(slides[i_], sort_keys=True, default=str)
+                  != json.dumps(prev_slides[i_], sort_keys=True, default=str)]
     if any("[repeat]" in m for v in fails.values() for m in v):
         keep_d = (_copy.deepcopy(slides), r, res, fails)
         cut = drop_repeats(slides)                           # what the writer left repeated is cut, not shipped
@@ -3682,7 +3904,8 @@ slide JSON.
 
     def trace_research(qs_):
         got = RS.investigate(qs_, facts, client=client, models=critics.text_models(critics.settings(rules)),
-                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace")
+                             out_dir=str(out), rules=rules, task_id=f"{task_id}-research-trace",
+                             names=subjects if dossier is not None else None)
         research_log.append(dict(got, step="figure tracing"))
         return got["facts"]
     r, res, trace_rep = TR.finish_build(pptx, r, res, slides=slides, brief=brief, facts=facts, rules=rules, draw=draw,
@@ -3704,7 +3927,91 @@ slide JSON.
             swallowed(_swx, "forge.build.layout_look")
     # what is left goes to qa.json, slides.json and the engine's answer: nothing passes silently, and nothing of it
     # goes into the speaker notes, which are for the presenter only (engines/forge/notes.py)
+    # close-out: the panel rewrites, the quality gate and figure tracing all run after the last full repair round, and
+    # nothing sent what they broke back to the writer. Three decks asked for in the app (bank, cold chain, retail)
+    # shipped with titles over the limit, seven bullets and a slide that repeats another (P10, P11, P15), which the
+    # harness's final check (integrity.final_gate) then reported to the user as failed. The same errors go back to the
+    # writer here, a bounded number of times; a rewrite that leaves a slide with more errors is undone.
+    def gate_errors(res_):
+        out_: dict[int, list[str]] = {}
+        for f in res_.get("failures") or []:
+            if f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content" \
+                    and str(f.get("slide") or "").isdigit() and 0 < int(f["slide"]) <= len(slides) \
+                    and not is_fixed(int(f["slide"]) - 1):
+                out_.setdefault(int(f["slide"]), []).append(f"[{f['rule']}] {f['message']}")
+        return out_
+    co_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_CLOSEOUT_ROUNDS") or 2)))
+    ge, co_ran = gate_errors(res), False
+    for k in range(co_max):
+        if not ge:
+            break
+        before, n_before = _copy.deepcopy(slides), sum(len(v) for v in ge.values())
+        # the writer was told "cut to 130" and came back with 131: these already survived earlier rounds, so it is
+        # asked for a clear margin under each limit, keeping what the slide argues and shows
+        repair({n: list(v) + ["[final pass] these checks still fail after earlier rewrites. Land clearly inside every "
+                              "limit (about 15% under a word, line or bullet limit), keep the slide's argument, its "
+                              "exhibit and every source"] for n, v in ge.items()}, f"closeout{k}")
+        co_ran = True
+        r, res = draw()
+        ge2 = gate_errors(res)
+        if len(slides) == len(before):
+            worse = [n for n in range(1, len(slides) + 1) if len(ge2.get(n, [])) > len(ge.get(n, []))]
+            if worse:                                        # the deck only moves forward
+                for n in worse:
+                    slides[n - 1] = _copy.deepcopy(before[n - 1])
+                r, res = draw()
+                ge2 = gate_errors(res)
+        if sum(len(v) for v in ge2.values()) > n_before:     # worse overall (a new repeat across slides): undo it all
+            slides[:] = _copy.deepcopy(before)
+            r, res = draw()
+            ge2 = gate_errors(res)
+        rounds.append({"round": f"closeout{k}", "rules": res["rules"], "gate_errors": sum(len(v) for v in ge2.values()),
+                       "before": n_before})
+        if sum(len(v) for v in ge2.values()) >= n_before:   # no progress: stop paying for rewrites
+            ge = ge2
+            break
+        ge = ge2
+    if co_ran:                                               # what is left is measured on the deck as it now stands
+        fails = collect(r, res)
+        if trace_rep and not trace_rep.get("done", True):
+            for x in trace_rep["missing"]:
+                fails.setdefault(x["slide"], []).append(
+                    f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
+    # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
+    # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
+    fit_max = 0 if os.environ.get("MH_FIT", "1") == "0" else 3
+    fit_ran = False
+    for k in range(fit_max):
+        todo = FT.fixable(res, skip=lambda i: i < len(slides) and bool(slides[i].get("fixed")))   # the user's own pages
+        if not todo or not _last_v:
+            break
+        try:
+            done_ = FT.apply(str(pptx), todo, rules)
+        except Exception as _swx:  # noqa: BLE001 - a fit that cannot run leaves the deck as checked
+            swallowed(_swx, "forge.build.fit")
+            break
+        if not done_:
+            break
+        fit_ran = True
+        _stage("fitting the text to the slides")
+        res = validate(str(pptx), rules, brief=_last_v["qbrief"], provenance=_last_v["prov"],
+                       storyline={"nodes": nodes}, render=True, density=density, follow=_last_v["follow"])
+        content_check(res, pptx)
+        rounds.append({"round": f"fit{k}", "rules": res["rules"], "fixed": done_,
+                       "left": len(FT.fixable(res))})
+        r.setdefault("remarks", []).extend(f"fitted: {d}" for d in done_)
+    if fit_ran:                                              # what is left is measured on the fitted deck
+        fails = collect(r, res)
+        if trace_rep and not trace_rep.get("done", True):
+            for x in trace_rep["missing"]:
+                fails.setdefault(x["slide"], []).append(
+                    f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
     left = {n: list(v) for n, v in fails.items()}
+    for tag_, check_ in (("[restated]", restated_figures), ("[exhibit]", lone_exhibits)):   # the slides as shipped:
+        for n, msgs in check_(slides).items():              # a late step (tracing, a kept version) can change them
+            if not is_fixed(n - 1):                         # after the last full check
+                left.setdefault(n, []).extend(f"{tag_} {m}" for m in msgs if f"{tag_} {m}" not in left.get(n, []))
     for n, msgs in layout_left.items():                     # what the re-layout and the look could not clear
         left.setdefault(n, []).extend(m for m in msgs if m not in left.get(n, []))
     if quality is not None:                                 # a deck with a figure that is wrong is not ready either

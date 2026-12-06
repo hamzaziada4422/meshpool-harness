@@ -409,7 +409,10 @@ def test_no_so_what_box_has_a_bar_down_its_left(tmp_path):
             assert not (sh.width < 0.12 * 914400 and sh.height > 0.3 * 914400 and sh.shape_type == 1), sh.name
 
 
-def test_points_mark_the_bars_they_explain(tmp_path):
+def test_points_mark_the_bars_they_explain(tmp_path, monkeypatch):
+    """With number tiles on (MH_TILES=1) each bar carries the number of the point about it; by default the discs are
+    not drawn (owner review: number tiles read as a generated template)."""
+    monkeypatch.setenv("MH_TILES", "1")
     s = {"archetype": "exhibit_argument", "title": "Berlin and Munich rents sit 13-20% below London",
          "chart": {"kind": "column", "categories": ["London", "Munich", "Berlin"],
                    "series": [{"name": "Rent", "values": [120, 104, 96]}], "unit": "£k", "decimals": 0},
@@ -422,17 +425,29 @@ def test_points_mark_the_bars_they_explain(tmp_path):
     _, prs, _ = _deck([s], tmp_path)                                         # passing mention
     marks = {sh.name: sh.text_frame.text for sh in prs.slides[0].shapes if sh.name.startswith("ov_BarMark")}
     assert marks == {"ov_BarMark1": "3", "ov_BarMark2": "2", "ov_BarMark3": "1"}
+    monkeypatch.delenv("MH_TILES")
+    (tmp_path / "off").mkdir()
+    _, prs, _ = _deck([s], tmp_path / "off")
+    assert not [sh for sh in prs.slides[0].shapes if sh.name.startswith("ov_BarMark")]
     same = dict(s, blocks=[{"label": "Both", "text": "London and Munich and Berlin all matter."},
                            {"label": "Other", "text": "Something else."}])
     assert R.chart_marks(same["chart"], same["blocks"]) == {}                # one number on every bar says nothing
 
 
-def test_the_evidence_points_to_its_so_what(tmp_path):
+def test_the_evidence_points_to_its_so_what(tmp_path, monkeypatch):
+    """Off by default (a chevron on every slide read as a generated deck, user review Dec 2026); when switched on it
+    sits between the exhibit and its so-what with air on each side."""
     grid = {"archetype": "grid", "title": "Renewal prices rose 22% against 9% for new quotes", "layout": "halves_v",
             "parts": [{"type": "chart", "heading": "Price change, %", "chart": {
                 "kind": "column", "categories": ["Renewal", "New quotes"], "series": [{"name": "Change", "values": [22, 9]}],
                 "unit": "%", "decimals": 0}},
                 {"type": "callout", "heading": "So what", "text": "**Reprice renewals**, not service."}], "source": SRC}
+    (tmp_path / "off").mkdir()
+    (tmp_path / "on").mkdir()
+    _, prs, _ = _deck([grid], tmp_path / "off")
+    assert not any(sh.name.startswith("ov_FlowPointer") for sh in prs.slides[0].shapes)
+    monkeypatch.setenv("MH_FLOW_POINTER", "1")
+    tmp_path = tmp_path / "on"
     _, prs, _ = _deck([grid], tmp_path)
     shapes = {sh.name: sh for sh in prs.slides[0].shapes}
     ptr, call = shapes["ov_FlowPointer"], next(v for k, v in shapes.items() if k.startswith("Callout"))
@@ -441,3 +456,23 @@ def test_the_evidence_points_to_its_so_what(tmp_path):
     # a stray mark. The stack now leaves the pointer 0.12 in of air on each side, and the checks hold it.
     from engines.forge.visual_check import check
     assert not [f for f in check(str(tmp_path / "deck.pptx")) if f["rule"] == "P31" and f["status"] == "fail"]
+
+
+def test_difference_arrows_compare_like_with_like(tmp_path):
+    """Live Edita deck: "-4,970.2" from Cakes' FY2025 bar to Bakery's on a FY2024-vs-FY2025 chart, and "+684%"
+    between biscuits' 8.2% growth and rusks' 64.3%. The first is left out; the second is a gap in points."""
+    seg = {"archetype": "grid", "layout": "full", "source": SRC, "title": "Cakes and bakery carried FY2025 growth",
+           "parts": [{"type": "chart", "heading": "Revenue by segment, EGP mn", "chart": {
+               "kind": "bar", "categories": ["Cakes", "Bakery", "Wafers"], "unit": "EGP mn", "decimals": 1,
+               "series": [{"name": "FY2024", "values": [8272.2, 4657.4, 1734.8]},
+                          {"name": "FY2025", "values": [10855.6, 5885.4, 2018.6]}],
+               "deltas": [{"from": "Cakes", "to": "Bakery", "series": "FY2025", "format": "abs"}]}}]}
+    rate = {"archetype": "grid", "layout": "full", "source": SRC, "title": "Rusks grew fastest in 4Q2025",
+            "parts": [{"type": "chart", "heading": "4Q2025 revenue growth, %", "chart": {
+                "kind": "bar", "categories": ["Rusks", "Bakery", "Biscuits"], "unit": "%", "decimals": 1,
+                "series": [{"name": "Growth", "values": [64.3, 58.0, 8.2]}],
+                "deltas": [{"from": "Biscuits", "to": "Rusks", "format": "pct"}]}}]}
+    _, prs, _ = _deck([seg, rate], tmp_path)
+    texts = [[sh.text_frame.text for sh in sl.shapes if sh.has_text_frame] for sl in prs.slides]
+    assert not any("4,970" in t for t in texts[0]), texts[0]
+    assert not any("684" in t for t in texts[1]) and any("56.1 pp" in t for t in texts[1]), texts[1]

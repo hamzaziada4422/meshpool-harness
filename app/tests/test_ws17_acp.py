@@ -19,7 +19,7 @@ from meshpool_harness.harnesses import acp as ACP  # noqa: E402
 from meshpool_harness.harnesses.acp import ACPAgent  # noqa: E402
 
 FAKE_ACP = textwrap.dedent('''
-    import json, os, sys, threading
+    import json, os, sys, threading, time
     store, log = sys.argv[1], sys.argv[2]
     lock = threading.Lock()
     def send(o):
@@ -28,7 +28,24 @@ FAKE_ACP = textwrap.dedent('''
     def upd(sid, u): send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
     def known(): return json.load(open(store)) if os.path.exists(store) else []
     def note(m):
-        with open(log, "a") as f: f.write(json.dumps(m) + "\\n")
+        # two fakes started at once both append here; Windows appends are not atomic between processes, so a line
+        # could overwrite the other's. A lock file keeps one writer at a time (given up after 5 s, never a hang).
+        end = time.time() + 5
+        while True:
+            try:
+                fd = os.open(log + ".lock", os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                break
+            except OSError:
+                if time.time() > end:
+                    fd = None
+                    break
+                time.sleep(0.005)
+        try:
+            with open(log, "a") as f: f.write(json.dumps(m) + "\\n")
+        finally:
+            if fd is not None:
+                os.close(fd)
+                os.remove(log + ".lock")
     mine, slow, ask = set(), {}, {}
     for line in sys.stdin:
         m = json.loads(line)

@@ -487,9 +487,8 @@ office_task: it returns a finished, checked file. For memos, reports, letters an
 (.docx) with the make_document tool (or python-docx through bash for edits to an existing .docx); write Markdown only \
 when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
-Research budget: when the request or its files already hold sourced research, use it and only look up what they \
-mark as a gap; otherwise prefer a few authoritative sources (filings, the company's releases) over many pages, and \
-stop researching once each number you need has a source. A scanned or photographed financial report (English or Arabic) goes to spread_from_scanned for Excel; never read its pages with the shell, OCR or by eye, or retype a number. To value any company, call dcf_from_scanned at once; it finds the filings. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
+When the request or its files already hold sourced research, use it and look up only its gaps; prefer filings \
+and company releases over many pages. A scanned or photographed financial report (English or Arabic) goes to spread_from_scanned for Excel or dcf_from_scanned for a DCF; never read its pages with the shell, OCR or by eye, or retype a number. To value any company, call dcf_from_scanned at once; it finds the filings. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
 office_task can make it: the engines carry the design system and the checks. To add or change slides in a deck the \
 user already has, use add_slides (it keeps that deck's look); to change \
 slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
@@ -537,7 +536,8 @@ Rules
 - Copy values the request gives (dates, amounts, labels, names) exactly as written, unless it asks you to reformat them: do not rewrite an ISO date, add a note such as "(excl. VAT)" or round a figure the user gave.
 - Save a result at the exact path and file name the request names (for example ./deck.pptx); when it names none, give it a plain name in the working folder. Never make a folder of your own for results.
 - To fill in or change a workbook, document or deck the user already has, use edit_office_file with direct edits (cell references such as Assumptions!B2 on the named sheets); build with an engine only for a new file.
-- Use facts from the user's files and fetched sources. Never invent numbers, quotes or sources; say what is missing.
+- Use facts from the user's files and fetched sources. Never invent numbers, quotes or sources, nor the user's own \
+figures (budgets, costs, prices) even as "illustrative": ask once with ask_user, else leave them out and say what is missing.
 - You can only write inside the working folder. Ask before deleting or overwriting the user's files.
 - Never print or store secrets such as API keys or tokens.
 - If the user denies a tool call, do not retry it. Take another approach or ask.
@@ -5269,6 +5269,10 @@ class Agent:
                             g["office_checks"].add("orphan")
                             self.messages.append({"role": "user", "content": "[meshpool] " + miss})
                             continue
+                    back = Agent._gate_send_back(self, g)    # meshpool's own final check failed: back to the model
+                    if back:
+                        self.messages.append({"role": "user", "content": back})
+                        continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
                     if (route is not None and route.family == "code" and not self.plan and not cx
@@ -5595,7 +5599,7 @@ class Agent:
                     own = False
                 msg = _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
-                msg = "The endpoint rejected the API key. Check it in Settings, then send your message again."
+                msg = "The endpoint rejected the API key. Change it in Settings, Models and providers, or run meshpool login in a terminal, then send your message again."
             elif isinstance(e, _ModelFailing):       # every retry got a server error: waiting a moment will not help
                 msg = ("The model keeps failing: it returned a server error on every try. Everything done so far is "
                        "kept. Switch to another model and send \"continue\", or try this one again later.")
@@ -6876,6 +6880,72 @@ class Agent:
         except OSError:
             pass
         return sorted(out)
+
+    def _gate_send_back(self, g: dict) -> str:
+        """Before a turn that made or changed a deck, workbook or document ends, meshpool runs the same final check the
+        receipt reports (integrity.final_gate). A failure goes back to the model with every problem by slide, up to
+        MH_GATE_ROUNDS times (default 2), instead of reaching the user as "Not verified": three decks asked for in the
+        app shipped that way (titles over the limit, seven bullets, a slide repeating another). It stops when the model
+        changed nothing since it was told. MH_GATE_ROUNDS=0 or MH_FINISH_CHECK=0 turns it off."""
+        if os.environ.get("MH_FINISH_CHECK", "1") == "0" or getattr(self, "_is_grader", False):
+            return ""
+        try:
+            limit = max(0, int(os.environ.get("MH_GATE_ROUNDS") or 2))
+        except ValueError:
+            limit = 2
+        sent = g.setdefault("gate_sent", [])
+        if len(sent) >= limit:
+            return ""
+        root = str(getattr(self, "root", "") or "")
+        files = [f if os.path.isabs(str(f)) else os.path.join(root, str(f))
+                 for f in sorted(getattr(getattr(self, "ws", None), "turn_files", None) or set())]
+        try:
+            files += Agent._office_made_by_script(self, files)
+        except Exception as e:  # noqa: BLE001 - the send-back never breaks a turn
+            swallowed(e, "agent.gate_send_back")
+        office = list(dict.fromkeys(f for f in files if str(f).lower().endswith(Agent._GATE_EXT)
+                                    and not os.path.basename(f).startswith("~$") and os.path.isfile(f)))
+        # only what this turn made, or what an engine built: a user's own deck with nine bullets on slide 7 is not
+        # rewritten because they asked for one word on slide 2 (the receipt still reports its check)
+        new = {os.path.abspath(str(c)) for c in getattr(getattr(self, "ws", None), "turn_new", None) or set()}
+        try:
+            from meshpool_harness.agent.office_jobs import engine_made
+            chat = str(getattr(getattr(self, "mcp", None), "chat", "") or "")
+            office = [f for f in office if os.path.abspath(f) in new or engine_made(f, chat)]
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "agent.gate_send_back")
+            office = [f for f in office if os.path.abspath(f) in new]
+        bad, cache = [], self.__dict__.setdefault("_gate_cache", {})
+        for f in office[:6]:
+            try:
+                st = os.stat(f)
+                key = (f, st.st_mtime_ns, st.st_size)
+                if key not in cache:
+                    from engines.forge.integrity import final_gate
+                    cache[key] = final_gate(f)
+            except Exception as e:  # noqa: BLE001
+                swallowed(e, "agent.gate_send_back")
+                continue
+            if cache[key].get("status") == "fail":
+                bad.append((key, cache[key]))
+        if not bad:
+            return ""
+        stamp = tuple(k for k, _ in bad)
+        if sent and sent[-1] == stamp:          # nothing changed since the model was told: the receipt says what is left
+            return ""
+        sent.append(stamp)
+        lines = []
+        for _, r in bad:
+            probs = r.get("problems") or [r.get("why", "")]
+            lines.append(f"{r['file']}:\n" + "\n".join(f"  - {p}" for p in probs if p))
+        deck = any(str(r["file"]).lower().endswith(".pptx") for _, r in bad)
+        how = ("For a deck the slides engine made, call revise_slides on it with those slide numbers and the problems "
+               "above as the request, then check_deck. " if deck else "")
+        return (f"[meshpool] meshpool's own final check failed on what you made (check {len(sent)} of {limit}), so "
+                "the job is not finished. Fix every problem below now, and do not tell the user it is done while any "
+                "remain.\n" + "\n".join(lines) + "\n" + how
+                + "For a workbook or document, fix the file and check it again. If a problem truly cannot be fixed, "
+                  "say which one and why in one line of your reply.")
 
     def _final_gate_line(self, files: list, check: str) -> str:
         """After a turn that made or changed a deck, workbook or document, meshpool itself runs the matching checker,

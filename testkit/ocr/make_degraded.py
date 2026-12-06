@@ -16,7 +16,6 @@ import random
 import sys
 from pathlib import Path
 
-import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -194,6 +193,7 @@ def stamp(im: Image.Image, cx: int, cy: int, signature: bool = False, ar: bool =
 
 
 def perspective(img: Image.Image, k: float = 0.035) -> Image.Image:
+    import cv2        # only the phone-photo warp needs OpenCV, so the label dictionary loads without it
     a = np.asarray(img.convert("L"))
     h, w = a.shape
     src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])

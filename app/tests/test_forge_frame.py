@@ -33,3 +33,27 @@ def test_kinds():
 def test_the_block_is_the_same_for_the_same_brief():
     assert frame_block(frame_brief(FLEET, 4)) == frame_block(frame_brief(FLEET, 4))
     assert "DECK FRAME" in frame_block(frame_brief(FLEET, 4)) and "no cover" in frame_block(frame_brief(FLEET, 4))
+
+
+EDITA = ("The user's own words (they decide; follow every instruction in them):\nLatest message:\nmake a deck from this\n\n"
+         "The assistant's request (notes; where it differs from the user's words, the user's words win):\nInvestor "
+         "results deck from Edita Food Industries' FY2025 earnings release. Shareholder structure: Quantum Invest BV "
+         "49%, Kingsway Fund 5%.")
+
+
+def test_a_results_release_is_reported_not_turned_into_a_decision():
+    """Live Edita run: the app's label round the user's words ("they decide") and the shareholders' names ("Quantum
+    Invest", "Kingsway Fund") made a results release a board decision on a capital plan the release never mentions."""
+    fr = frame_brief(EDITA, 12)
+    assert fr["kind"] == "results" and "they decide" not in fr["question"]
+    assert fr["skeleton"][0].startswith("Executive summary") and fr["skeleton"][-1].startswith("What to watch")
+    assert not any("option" in b.lower() or "recommend" in b.lower() for b in fr["skeleton"])
+    block = frame_block(fr)
+    assert "No decision, recommendation, options or plan" in block
+    assert len(frame_brief(EDITA, 5)["skeleton"]) == 4
+    assert kind_of("Q3 2025 results deck for investors") == "results"
+    assert kind_of("deck from the 4Q2025 earnings release") == "results"
+    assert kind_of("FY2025 results: should we raise the dividend?") == "decision"     # the user asks for one
+    assert kind_of("Shareholders: Quantum Invest BV 49%, Kingsway Fund 5%") == "explainer"
+    assert kind_of("Should we fund the new plant?") == "decision"
+    assert "No decision, recommendation" not in frame_block(frame_brief(FLEET, 4))

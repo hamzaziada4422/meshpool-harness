@@ -358,13 +358,13 @@ def key_problem(k: str | None) -> str:
                     f"saved one, so the desktop app (which has no shell environment) can still work. Fix or remove "
                     f"{var} where your shell sets it (for example ~/.zshrc or ~/.zprofile), or unset it.")
         return ("The API key looks masked (it contains \u2022 or \u2026), so it was copied as shown, not the key "
-                "itself. Copy the full key with your provider's Copy button, then paste it in Settings, Endpoint and "
-                "key.")
+                "itself. Copy the full key with your provider's Copy button, then paste it in Settings, Models and "
+                "providers, or run meshpool login in a terminal.")
     if var:
         return (f"The API key in {var}, set in your shell's environment, contains characters a key never has ("
                 + " ".join(repr(c) for c in bad[:4]) + f"). Fix or remove {var} where your shell sets it.")
     return ("The API key contains characters a key never has (" + " ".join(repr(c) for c in bad[:4]) + "). Paste it "
-            "again in Settings, Endpoint and key, straight from your provider.")
+            "again in Settings, Models and providers (or run meshpool login), straight from your provider.")
 
 
 def _shell_key_var(k: str) -> str:

@@ -81,6 +81,11 @@ _OUT_FILE = re.compile(r"\b(?:make|create|build|write|produce|generate|prepare|d
                        r"\s+(?:a\s+|an\s+|the\s+|me\s+|new\s+)?[\"'`]?[\w][\w.()-]*\.(?:pptx?|docx?|xlsx|xlsm|pdf)\b", re.I)
 
 
+_DECK_OUT = re.compile(r"\b(?:make|create|build|write|produce|generate|prepare|draft|output|save(?:\s+it)?\s+as|named|called)"
+                       r"\s+(?:a\s+|an\s+|the\s+|me\s+|new\s+)?[\"'`]?[\w][\w.()-]*\.pptx?\b", re.I)
+_DECK_ASK = re.compile(r"\b(?:decks?|presentations?|slides?|slideshows?|power ?points?|pptx|ppts?)\b", re.I)
+
+
 def names_output(text: str) -> bool:
     """The request names the file to make ("Make deck.pptx, 4 to 6 slides ...", "make budget.xlsx: a 12-month
     budget"): a concrete file the agent builds itself, as Codex does."""
@@ -92,8 +97,16 @@ def engines_wanted(text: str) -> bool:
     user describes without naming the file ("Make a 10-slide pitch deck for investors"). Frozen round on 1c0b6df5,
     Office-7: pptx_chart ("Make deck.pptx, 4 to 6 slides ...") ran the slides engine for 33 and 84 calls, $0.27 of
     the arm's $0.39, where Codex built the deck by hand for $0.02; xlsx_budget ("make budget.xlsx: a 12-month
-    budget") took 26 and 18 calls against Codex's 10 and 5. Both grade the same when built by hand."""
-    return styled_deliverable(text) and not names_output(text)
+    budget") took 26 and 18 calls against Codex's 10 and 5. Both grade the same when built by hand.
+    A deck is the exception: a new deck always goes to the slides engine, file name or not. Built by hand it skips the
+    storyline, the checks, the rewrites and the fit, and that is what users got in the desktop app when they wrote
+    "save it as board.pptx": text over its boxes, overlaps and no final check. A benchmark grade is not their deck."""
+    if not styled_deliverable(text):
+        return False
+    t = str(text or "").split(SEP)[0]
+    if _DECK_OUT.search(t) or _DECK_ASK.search(_FILE.sub(" ", t)):
+        return True
+    return not names_output(text)
 
 
 _STMT = re.compile(r"\b(?:financial\s+)?statements?\b|\bfinancials\b|\bbalance\s+sheet\b|\bincome\s+statement\b|"

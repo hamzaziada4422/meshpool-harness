@@ -358,12 +358,18 @@ def onboard(body: dict) -> dict:
         return {"ok": False, "detail": str(e)}
     if which == "custom" and not model:
         return {"ok": False, "detail": "Enter a model the provider serves."}
+    from meshpool_harness import providers as PV
+    was_meshpool = (C.read().get("MH_PROVIDER") or "meshpool") == "meshpool" and (
+        PV.host(PV.key_base()).endswith("meshpool.ai") or bool(local))
+    probe = model or (PV.DEFAULT_MODEL if which == "meshpool" else "")
+    # a meshpool key is checked on meshpool's default model: the check is about the key, and a model saved for another
+    # provider made meshpool answer 404, so the right key read as refused
     r, used = {"ok": False, "detail": ""}, base
     spend: dict = {}
     for cand in PS._candidates(base):
         vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": cand}
-        if model:
-            vals["MH_MODEL"] = model
+        if probe:
+            vals["MH_MODEL"] = probe
         r, used = test_connection(vals, fresh=True), cand
         spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
@@ -378,7 +384,8 @@ def onboard(body: dict) -> dict:
             **HR.provider_values(which)}
     if which == "custom":
         vals["MH_MODEL"] = model
-    from meshpool_harness import providers as PV
+    elif not was_meshpool:
+        vals["MH_MODEL"] = ""                            # a model of the previous provider: meshpool's default instead
     kind = r.get("kind") or "generic"
     vals.update(MH_API_WIRE=r.get("wire") or "openai", MH_AUTH_HEADER="", MH_AUTH_SCHEME="",
                 MH_API_KIND="" if kind == "generic" else kind,        # nothing of the previous endpoint stays
@@ -1168,11 +1175,14 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(200, {"ok": False, "wire": "", "models": [], "latency_ms": 0, "base_url": "",
                                                 "error": f"The test could not finish: {type(e).__name__}: {e}"})
                 if u.path.endswith("/save"):
-                    return self._send(200, dict(PS.save(j.get("base_url", ""), j.get("api_key"), j.get("wire", "auto"),
-                                                        j.get("default_model", ""), bool(j.get("allow_custom")),
-                                                        j.get("env", ""), bool(j.get("confirm_env")),
-                                                        j.get("auth_header"), j.get("auth_scheme"),
-                                                        j.get("api_version", ""), j.get("kind", "")), ok=True))
+                    # by name: in order, the provider kind landed in the key scheme ("The key scheme must be
+                    # bearer, basic, token or raw" on every Save) and the key header in the API version
+                    return self._send(200, dict(PS.save(
+                        j.get("base_url", ""), j.get("api_key"), wire=j.get("wire", "auto"),
+                        default_model=j.get("default_model", ""), allow_custom=bool(j.get("allow_custom")),
+                        env=j.get("env", ""), confirm_env=bool(j.get("confirm_env")),
+                        api_version=j.get("api_version", ""), kind=j.get("kind", ""),
+                        auth_header=j.get("auth_header"), auth_scheme=j.get("auth_scheme")), ok=True))
                 return self._send(200, PS.use(j.get("kind", "")))
             if u.path == "/api/provider":            # the provider picked at sign-up or in Settings
                 HR.use_provider((self._json() or {}).get("provider", ""))

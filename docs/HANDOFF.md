@@ -8,10 +8,11 @@ The sections after this one are an older handoff (the November harness-router sp
   (finance decks and models). `main` already holds everything up to PR #52 (0.0.26 LibreOffice, scroll and slide
   fixes). PR #53 merges cleanly into `main`; until it is merged, start new work from this branch, or merge #53 first
   and branch from `main`, so the next change does not conflict with it.
-- **Version:** 0.0.26 in `app/meshpool_harness/__init__.py`, `app/pyproject.toml`, the Windows winres file and the
-  README. **0.0.26 is not released.** Release notes for it are in `packaging/release-notes.md` and
+- **Version:** 0.0.27 in `app/meshpool_harness/__init__.py`, `app/pyproject.toml`, the Windows winres file and the
+  README (0.0.26 is released). Release notes for 0.0.27 are in `packaging/release-notes.md` and
   `docs/RELEASE_HISTORY.md`. A release is one run of `.github/workflows/release.yml` from `main`
-  (`platforms=both`, `skip_arm64_smoke=true` was used for 0.0.25); only the owner decides when.
+  (`platforms=both`, `skip_arm64_smoke=true` was used for 0.0.25); only the owner decides when. The DCF and
+  research engine is developed separately on `claude/dcf-research-engine` (`app/engines/valuation/`).
 - **CI:** the test workflow runs on pushes to `main`, not on pull requests. GitHub Actions minutes are tight: run
   the suite locally first and push to `main` once.
 

@@ -231,7 +231,9 @@ def test_clustered_and_bar_forms_take_deltas_and_value_lines(tmp_path):
          "series": [{"name": "2024", "values": [38, 41, 35, 44]}, {"name": "2025", "values": [41, 44, 38, 47]}],
          "deltas": [{"from": "North", "to": "West", "series": "2025"}], "value_line": {"value": 45,
                                                                                     "label": "Target 45%"}}
-    r, prs, out = _render([_slide(c)], tmp_path)
+    # a gap between two categories of a grouped chart is drawn when the slide makes that point (Edita: "-4,970.2"
+    # between two segments the slide never compared)
+    r, prs, out = _render([_slide(c, takeaway={"text": "West leads North by 6 points", "prov": ["F1"]})], tmp_path)
     txt = {sh.name: sh.text_frame.text for sh in prs.slides[0].shapes if sh.has_text_frame}
     assert txt["ov_DeltaLabel"] == "+6 pp" and txt["ov_ValueLabel"] == "Target 45%"
     assert [f for f in VC.check(str(out)) if f["rule"] in ("P23", "P31")] == []
@@ -331,3 +333,19 @@ def test_a_doughnut_centre_that_repeats_a_slice_names_it_once(tmp_path):
     labels = [p.data_label.text_frame.text if p.data_label.has_text_frame else ""
               for p in g.chart.plots[0].series[0].points]
     assert "52%" not in labels and "28%" in labels
+
+
+def test_a_doughnut_centre_with_its_share_and_name_drops_that_slice_label(tmp_path):
+    s = {"archetype": "grid", "id": "s", "node": "1", "title": "Institutions hold 46% of the register",
+         "layout": "full", "parts": [{"type": "chart", "heading": "Shareholders 2025", "chart": {
+             "kind": "doughnut", "categories": ["Institutional", "Founders", "Retail"],
+             "series": [{"name": "Share", "values": [46, 34, 20]}], "unit": "%", "center": "46% institutional",
+             "prov": ["F1"]}}], "source": "Source: register"}
+    r, prs, _ = _render([s], tmp_path)
+    sl = prs.slides[0]
+    centre = next(sh for sh in sl.shapes if sh.name == "ov_DonutCentre")
+    assert centre.text_frame.text == "46% institutional"
+    g = next(sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart)
+    labels = [p.data_label.text_frame.text if p.data_label.has_text_frame else ""
+              for p in g.chart.plots[0].series[0].points]
+    assert "46%" not in labels and "34%" in labels and "20%" in labels

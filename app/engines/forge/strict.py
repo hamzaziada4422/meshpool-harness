@@ -837,7 +837,8 @@ class _Ctx:
         if not text or not ids:
             return
         for raw, _, _ in number_tokens(re.sub(r"\*\*|\^\w+", "", str(text))):
-            self.deck.prov.setdefault(str(n), []).append({"text": raw, "prov": ids[0]})
+            for i in dict.fromkeys(ids):
+                self.deck.prov.setdefault(str(n), []).append({"text": raw, "prov": i})
 
 
 def _graft(ph, gf) -> None:
