@@ -170,7 +170,9 @@ def broker_enabled() -> bool:
 
 
 def current_job() -> str:
-    return os.environ.get("MH_OFFICE_JOB", "")
+    """The job conversions are counted under: MH_OFFICE_JOB, else this process (one `meshpool run` is one job), so a
+    job's counters never include another process's conversions on the shared broker."""
+    return os.environ.get("MH_OFFICE_JOB", "") or f"pid-{os.getpid()}"
 
 
 def _apps() -> list:

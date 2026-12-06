@@ -588,3 +588,11 @@ def test_a_broken_link_is_answered_by_one_restart_and_retry(monkeypatch):
     monkeypatch.setattr(s, "_send", fail)
     with pytest.raises(LS.ConvertError):
         s._convert("a", "b", "pdf", "", "", "", False, 5)
+
+
+def test_without_a_job_name_the_counters_are_this_process_s(monkeypatch):
+    """Two jobs on the shared broker with no MH_OFFICE_JOB used to be counted together under ""."""
+    monkeypatch.delenv("MH_OFFICE_JOB", raising=False)
+    assert OR.current_job() == f"pid-{os.getpid()}"
+    monkeypatch.setenv("MH_OFFICE_JOB", "deck-7")
+    assert OR.current_job() == "deck-7"
