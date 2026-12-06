@@ -1405,7 +1405,6 @@ class Terminal:
     def ask_questions(self, qid: str, questions: list):
         """ask_user in the terminal: arrow-key choices (numbers in a pipe), Enter takes the recommended one, any other
         text is the user's own answer. No terminal: None (the agent goes on with its recommendations)."""
-        st = self.st
         if not (sys.stdin.isatty() or self.keys_factory):
             return None
         self._hold_keys(1.0)

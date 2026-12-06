@@ -2984,7 +2984,6 @@ def _unchanged_output_miss(asked: str, root, since: float) -> str:
                   str(getattr(getattr(c.fill, "fgColor", None), "rgb", "")) if c.fill else "", c.number_format)
                  for c in row] for ws in wb.worksheets for row in ws.iter_rows()]
     try:
-        names = {n.lower() for n in re.findall(_names_re("xlsx"), text)}
         outs = _recent_office(root, since, ".xlsx")
         if not outs:
             return ""
@@ -7829,7 +7828,6 @@ class Agent:
         self.emit({"type": "model_end"})
         self._n429 = 0
         u = resp.get("usage") or {}
-        d_in = u.get("prompt_tokens", 0) or 0
         if not hasattr(self, "_meter"):
             from meshpool_harness.core.metrics import CacheMeter
             self._meter = CacheMeter()

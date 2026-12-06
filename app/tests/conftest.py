@@ -17,8 +17,25 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "needs_kb: needs the private slide knowledge base (MESHPOOL_KB); skipped when absent")
 
 
+def _fast_files():
+    """Test file names listed in tests/fast_tests.txt (one per line, # comments allowed)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fast_tests.txt")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = [ln.split("#", 1)[0].strip() for ln in fh]
+    except OSError:
+        return set()
+    return {ln for ln in lines if ln}
+
+
 def pytest_collection_modifyitems(config, items):
-    """Tests marked needs_kb are skipped when MESHPOOL_KB is unset or missing, so CI stays green without it."""
+    """Tests marked needs_kb are skipped when MESHPOOL_KB is unset or missing, so CI stays green without it.
+    Tests in the files listed in fast_tests.txt get the fast marker (the pull-request job runs only those)."""
+    fast = _fast_files()
+    if fast:
+        for it in items:
+            if os.path.basename(str(getattr(it, "path", it.fspath))) in fast:
+                it.add_marker(pytest.mark.fast)
     kb = os.environ.get("MESHPOOL_KB", "")
     if kb and os.path.isdir(kb):
         return

@@ -144,7 +144,7 @@ class _State:
     def user_messages(self) -> list:
         """[(message_index, text, steer)] for the conversation."""
         if self.outside:
-            A = _api()
+            _api()
             out, n = [], 0
             for e in self.events:
                 if e.get("type") in ("user", "assistant") and str(e.get("text") or "").strip():

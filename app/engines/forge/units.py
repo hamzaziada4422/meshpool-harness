@@ -196,7 +196,7 @@ def drop_invented_units(slides: list, request: str, corpus: str, words: str | No
     its files and the facts) use it. With the user's own words (words): a slide that charts the user's own figures
     keeps only a unit the user, an attached file or a sourced fact gives (the agent's request does not count: it
     wrote "GBP m" for a user who gave no unit). Returns what was taken off, per slide, for the build log."""
-    have_cur, have_sc = currencies(corpus) | currencies(request), scales(corpus) | scales(request)
+    have_cur, _have_sc = currencies(corpus) | currencies(request), scales(corpus) | scales(request)
     if words:
         files = corpus.split("\n--- ", 1)[1] if "\n--- " in corpus else ""
         own_cur = currencies(words) | currencies(files)     # the user's figures: their unit is the user's (or

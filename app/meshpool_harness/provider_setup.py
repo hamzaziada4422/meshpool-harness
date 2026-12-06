@@ -22,7 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urlparse
 
 from meshpool_harness import config as C
 from meshpool_harness import providers as PV

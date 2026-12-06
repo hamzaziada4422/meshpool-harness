@@ -655,7 +655,7 @@ def _font(role: str, bold: bool = False):
 def _need(blocks, w, safety: float = 0.98) -> float:
     """Height the blocks need at their set sizes (Arial metrics via Liberation Sans). Rows ruled underneath measure
     with safety 0.94: the renderer can set a line about 5% wider than measured, and a wrap there crosses the rule."""
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     reg, bold = _font("body"), _font("body", True)
     h = 0.05
     for b in blocks:
@@ -722,7 +722,7 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
 
 def _title_size(text: str, width: float, lines_max: int = 2):
     """25 pt, then 22, then 20: the largest size at which the title fits in two lines (Georgia Bold metrics)."""
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f = _font("head", True)
     for size in (T["title"], 22, 20):
         if wrap_lines(text, width - 0.2, size, f, 0.97) <= lines_max:
@@ -1391,7 +1391,7 @@ def _place(p, i, size, focus, cx, cy, r, circles, occupied, leaders, cost):
 
 
 def _need_w(text, size, bold=False) -> float:
-    from .common import font_file, text_width_in
+    from .common import text_width_in
     f = _font("body", bold)
     return text_width_in(re.sub(r"\*\*|\^\w+", "", text), size, f)
 
@@ -2006,7 +2006,6 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
         else:                                             # inside a stacked segment: the colour that reads on its fill
-            from .chartforms import ink as _ink
             s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
@@ -2643,7 +2642,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     hdr = 2 if groups else 1
     nrows = hdr + len(rows)
     size_ = t.get("size") or T["cell"]
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f_reg, f_bold = _font("body"), _font("body", True)
     lf = _line_factor(f_reg)                                      # 1.15 for Arial; taller faces (Segoe UI) more
     pad_r = 0.045
@@ -2978,7 +2977,6 @@ def _table_gaps(t: dict, s: dict) -> dict:
     na = lambda c: _is_na(c)                               # noqa: E731
     keyval = len(cols) <= 4 and any(_VALUE_HEAD.match(c) for c in cols[1:2])
     note = lambda m: NT.qa(s, m)  # noqa: E731
-    hl = set(t.get("highlight_rows") or [])
     keep, gone = [], []
     for i, r in enumerate(rows):
         vals = r[1:len(cols)]
@@ -3535,7 +3533,7 @@ def a_cover(ctx, s, sl, n):
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     mets = [] if secs else mets                            # the sections list owns the right half when it is there
     x, w = LEFT, (colx24(14) if secs else colx24(15 if mets else 17)) - LEFT   # the title keeps the left
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f = _font("head", True)
     size = next((z for z in ((52, 48, 44, 40, 36, 32, 28) if COVER_DARK and secs else
                              (44, 40, 36, 32, 28) if COVER_DARK else (36, 32, 28))
