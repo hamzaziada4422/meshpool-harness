@@ -23,6 +23,7 @@ project folder, under its own name.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -334,7 +335,7 @@ def analyze_data(request: str, files: list | None = None):
 
 def office_job_status(job_id: str):
     if job_id not in JOBS:
-        return f"No job with id {job_id} (jobs are kept while this server runs).", True
+        return f"No job with id {job_id} (a finished job is kept for an hour while this server runs).", True
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout
         if j.get("event") is not None:
@@ -1825,7 +1826,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         with _convert_lock(key):
             dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
             shutil.move(str(made), str(dst))
-            CONVERTED[key] = (str(dst), _sha_of(dst))
+            _remember_conversion(key, dst)
     return f"Saved: {dst}", False
 
 
@@ -1833,13 +1834,37 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
 # its own earlier output instead of adding "name (2).pdf" (Sara: two identical calls made Board_Update_Q3.pdf and
 # Board_Update_Q3 (2).pdf). Only while that file still holds what the conversion wrote: one the user changed stays.
 CONVERTED: dict = {}
-_CONVERT_LOCKS: dict = {}
+CONVERTED_MAX = 1000                  # conversions remembered (the server runs for days); the oldest go first
+_CONVERT_LOCKS: dict = {}             # key -> [lock, users]: only while a conversion of that key holds or waits for it
 _CONVERT_GUARD = threading.Lock()
 
 
-def _convert_lock(key) -> threading.Lock:
+@contextlib.contextmanager
+def _convert_lock(key):
+    """One conversion of a (chat, source, format) at a time. The lock is dropped once nobody holds or waits for it,
+    so the table does not grow with every file ever converted."""
     with _CONVERT_GUARD:
-        return _CONVERT_LOCKS.setdefault(key, threading.Lock())
+        gate = _CONVERT_LOCKS.get(key)
+        if gate is None:
+            gate = _CONVERT_LOCKS[key] = [threading.Lock(), 0]
+        gate[1] += 1
+    try:
+        with gate[0]:
+            yield
+    finally:
+        with _CONVERT_GUARD:
+            gate[1] -= 1
+            if gate[1] == 0 and _CONVERT_LOCKS.get(key) is gate:
+                del _CONVERT_LOCKS[key]
+
+
+def _remember_conversion(key, dst: Path) -> None:
+    sha = _sha_of(dst)
+    with _CONVERT_GUARD:
+        CONVERTED.pop(key, None)                      # the newest last: the oldest go first past CONVERTED_MAX
+        CONVERTED[key] = (str(dst), sha)
+        while len(CONVERTED) > CONVERTED_MAX:
+            CONVERTED.pop(next(iter(CONVERTED)))
 
 
 def _sha_of(p: Path) -> str:
