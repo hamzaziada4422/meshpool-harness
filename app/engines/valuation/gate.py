@@ -228,9 +228,11 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
     if ss.get("changed") and abs(ss.get("capex_end", 0) - ss.get("was", 0)) > 0.015 and "capex_solve" not in conf:
         R("capex_solve_open", "Not yet confirmed by the user.")
     if ss.get("changed") and abs(ss.get("capex_end", 0) - ss.get("was", 0)) > 0.015:
-        R("capex_solve", f"Last-year capex was solved to {ss['capex_end']:.1%} of revenue (from {ss['was']:.1%}) so the "
-                         "terminal year reinvests what its growth needs at the cost of capital: say whether the "
-                         "business can run on that.")
+        R("capex_solve", f"Last-year capex was set to {ss['capex_end']:.1%} of revenue (from {ss['was']:.1%}): " + (
+            "its floor, D&A plus the fixed capital growth needs, so returns on new capital stay below the cost of "
+            "capital" if ss.get("at_floor") else
+            "the terminal year reinvests what its growth needs at the cost of capital") + ": say whether the business "
+                         "can run on that.")
     if p.tax0 is not None and "tax_ramp" not in conf:
         R("tax_ramp_open", f"The tax rate rises from {p.tax0:.1%} (effective) to {p.tax:.1%} (marginal) over the forecast: "
                            "the incentive behind the low rate is assumed to end. Confirm it, or say until when it lasts.")
@@ -248,12 +250,24 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                              f"({base / v - 1:+.0%}).")
     step = p.wacc - p.wacc_t
     m["rate_step"] = step
+    if step > RATE_STEP_BLOCK:
+        B("rate_step_far", f"The discount rate falls {step:.1%} (from {p.wacc:.1%} to {p.wacc_t:.1%}) within the forecast "
+                           "years: no yield curve supports a fall that large, so the local yield or long-run inflation "
+                           "is wrong. Check the yield given, or lengthen the forecast so the rate falls over more years.")
     if step > RATE_STEP_REVIEW:
         if step > RATE_STEP_DRAFT and "rate_step" not in conf:
             R("rate_step_open", f"Not yet confirmed: the discount rate falls {step:.1%} from today's to the terminal one.")
         R("rate_step", f"The discount rate falls from {p.wacc:.1%} today to {p.wacc_t:.1%} in perpetuity ({step:.1%}) "
                        "within the forecast years, on long-run inflation (IMF): check that the local yield curve "
                        "supports that fall.")
+    cm = ex.get("country_mismatch")
+    if cm:
+        B("country_currency", f"The country given ({cm[0]}) does not use the reporting currency ({cm[1]}, {cm[2]}'s): "
+                              "the default spread, the country premium and the tax would come from one country and the "
+                              "cash flows from another. Give the country whose currency the statements are in.")
+    if ex.get("listed_no_price"):
+        R("market_price_open", "A listed company with no market price: the value has no market cross-check. Give the "
+                               "share price (market_price) to make it final.")
     if ex.get("stale_months") and ex["stale_months"] > 30:
         B("valuation_date_far", f"The valuation date is {ex['stale_months']} months after the last statements: value "
                                 "from newer statements or an earlier date.")
@@ -274,8 +288,9 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
 
 DRAFT_CODES = ("question", "rate", "short_tenor", "estimated_zero", "methods_reasoned", "model_judgement", "model_found",
                "market_gap", "capex_solve_open", "valuation_date_open", "exit_multiple_open", "ronic_before_solve_open",
-               "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open", "plug_open")
-RATE_STEP_REVIEW, RATE_STEP_DRAFT = 0.03, 0.06   # today's WACC less the terminal WACC
+               "rate_step_open", "valuation_date_old", "nwc_answer_far", "tax_ramp_open", "inflation_basis_open", "plug_open",
+               "market_price_open")
+RATE_STEP_REVIEW, RATE_STEP_DRAFT, RATE_STEP_BLOCK = 0.03, 0.06, 0.10   # today's WACC less the terminal WACC
 PLUG_LIMIT = 0.25                # a solved input adding more than this to the value keeps the file a draft until given
 MARKET_GAP = 0.25                # the value this far from the market price needs a reason (a draft until given)
 MARKET_EXTREME = 0.75            # this far, or a value at or below zero: an input is wrong, and nothing clears it   # estimates stand: a draft until answered

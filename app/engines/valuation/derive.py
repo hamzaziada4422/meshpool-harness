@@ -912,7 +912,7 @@ def payout_ratio(ctx: Context):
 
 
 # ---------------------------------------------------------------------------------------------- the terminal year
-def steady_state(aset, years: int | None = None) -> dict | None:
+def steady_state(aset, years: int | None = None, fixed: float | None = None) -> dict | None:
     """Make the last forecast year a steady state (Damodaran, stable growth): it reinvests what its growth needs and no
     more, g / RONIC of NOPAT, with the return on new capital at the cost of capital (excess returns fade to zero in
     perpetuity). Capex in the last year is set from that, net of the working capital the growth ties up, and never
@@ -936,24 +936,37 @@ def steady_state(aset, years: int | None = None) -> dict | None:
         return None
     need = g / w * nopat                           # reinvestment / revenue at RONIC = WACC
     wc = nwc * g / (1 + g)                         # the working capital that growth ties up, per unit of revenue
-    floor = da * (1 + g)        # replacing worn assets at today's prices: D&A is at historical cost, so at least D&A
-    end = max(floor, da + need - wc)                # grown by inflation and real growth (terminal growth)
+    # the floor: worn assets replaced at today's prices (D&A grown by terminal growth), and, when the fixed assets per
+    # unit of revenue are known (fixed = net PP&E and right-of-use assets / revenue), the fixed capital growth needs
+    # to keep that intensity: net capex of fixed * g / (1 + g) of revenue. Growth does not come with free assets.
+    fx = fixed * g / (1 + g) if fixed and fixed > 0 else 0.0
+    floor = max(da * (1 + g), da + fx)
+    end = max(floor, da + need - wc)
     end = math.ceil(end * 1e6) / 1e6                # six places, as the sheet holds it, and never under the floor
     path = cx.path
     n = years or len(path)
     old = path[-1]
+    at_floor = da + need - wc < floor
     if abs(end - old) < 1e-6:
-        return {"capex_end": end, "changed": False}
+        return {"capex_end": end, "changed": False, "floor": floor, "at_floor": at_floor}
     cx.value = _ramp(path[0], end, n)
     cx.low, cx.high = min(cx.value), max(cx.value)
-    note = (f" The last year is set to a steady state: it reinvests g / RONIC of NOPAT ({_pc(g)} / {_pc(w)} = "
-            f"{need / nopat:.0%}), the return on new capital held at the cost of capital, so capex is D&A "
-            f"({_pc(da)}) plus {_pc(need)} of revenue less the {_pc(wc)} working capital takes ({_pc(end)}, was "
-            f"{_pc(old)}).")
-    if da + need - wc < floor:
-        note += (" Working capital alone absorbs the growth's reinvestment, so capex ends at its floor: D&A grown by "
-                 f"terminal growth ({_pc(floor)}), the cost of replacing worn assets at today's prices.")
+    if not at_floor:
+        note = (f" The last year is set to a steady state: it reinvests g / RONIC of NOPAT ({_pc(g)} / {_pc(w)} = "
+                f"{need / nopat:.0%}), the return on new capital held at the cost of capital, so capex is D&A "
+                f"({_pc(da)}) plus {_pc(need)} of revenue less the {_pc(wc)} working capital takes ({_pc(end)}, was "
+                f"{_pc(old)}).")
+    elif fx and da + fx >= da * (1 + g):
+        note = (f" The last year's capex is set at its floor ({_pc(end)}, was {_pc(old)}): D&A ({_pc(da)}) plus the "
+                f"fixed capital growth needs to keep fixed assets at {_pc(fixed)} of revenue ({_pc(fixed)} x {_pc(g)} / "
+                f"(1 + {_pc(g)}) = {_pc(fx)}). That reinvests more than a return equal to the cost of capital "
+                "would need, so growth here earns below its cost of capital.")
+    else:
+        note = (f" The last year's capex is set at its floor ({_pc(end)}, was {_pc(old)}): D&A grown by terminal "
+                "growth, the cost of replacing worn assets at today's prices.")
     cx.reason += note
-    cx.flag("steady_state", Severity.INFO, f"Last-year capex {_pc(old)} -> {_pc(end)} so the terminal year reinvests "
-                                           "what its growth needs at a return equal to the cost of capital.")
-    return {"capex_end": end, "was": old, "changed": True, "reinvestment_rate": need / nopat}
+    cx.flag("steady_state", Severity.INFO, f"Last-year capex {_pc(old)} -> {_pc(end)}: " + (
+        "its floor, the fixed capital growth needs." if at_floor else
+        "the terminal year reinvests what its growth needs at a return equal to the cost of capital."))
+    return {"capex_end": end, "was": old, "changed": True, "reinvestment_rate": need / nopat, "floor": floor,
+            "at_floor": at_floor}

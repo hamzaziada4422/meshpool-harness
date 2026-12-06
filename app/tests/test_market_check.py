@@ -625,7 +625,7 @@ def test_bridge_items_not_read_are_asked_and_an_answer_is_deducted(tmp_path):
     assert all(x == "OK" for x in status), status
 
 
-def _orwe_full():
+def _orwe_full(fixed=False):
     """ORWE FY2025 with the lines a full read of the statements gives: finance costs and income, minorities, leases,
     the investments (financial assets and treasury bills), and the current portion of long-term loans."""
     t = json.loads((ORWE / "truth_FY2025.json").read_text(encoding="utf-8"))
@@ -656,6 +656,9 @@ def _orwe_full():
     put("fin_investments", [("bs", "Investments at fair value through other comprehensive income"), ("bs", "Treasury bills"),
                             ("bs", "Financial assets at amortized cost"), ("bs", "Financial assets at fair value through profit or loss")])
     put("short_debt", [("bs", "Banks-Credit accounts"), ("bs", "Long term liabilities - current portion")])
+    if fixed:                     # the fixed assets too: the capex floor then carries the fixed capital growth needs
+        put("ppe", [("bs", "Fixed assets"), ("bs", "Projects in progress")])
+        put("rou_asset", [("bs", "Right of use assets")])
     return fin
 
 
@@ -712,10 +715,10 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
                "accept": ["ronic"], "capex_end": 0.055,
                "confirm": {"capex_solve": {"ground": "maintenance_only", "why": "the plants run below capacity, so "
                                            "spending only replaces worn assets"},
-                           "valuation_date": {"ground": "no_material_change", "why": "the nine month accounts show debt "
-                                              "and cash close to the year end"},
-                           "exit_multiple": {"ground": "higher_cost_of_capital", "why": "Egyptian funding costs sit well "
-                                             "above the emerging market sector average"},
+                           "valuation_date": {"ground": "no_material_change", "why": "11 months on, the nine month accounts "
+                                              "show debt and cash close to the year end"},
+                           "exit_multiple": {"ground": "higher_cost_of_capital", "why": "2.2x: Egyptian funding costs sit "
+                                             "well above the emerging market sector average"},
                            "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation "
                                          "falling toward seven percent by 2028"},
                            "tax_ramp": True}}
@@ -782,10 +785,10 @@ def _all_answered(**extra):
          "accept": ["ronic"], "capex_end": 0.055,
          "confirm": {"capex_solve": {"ground": "maintenance_only", "why": "the plants run below capacity, so spending "
                                      "only replaces worn assets"},
-                     "valuation_date": {"ground": "no_material_change", "why": "the nine month accounts show debt and "
-                                        "cash close to the year end"},
-                     "exit_multiple": {"ground": "higher_cost_of_capital", "why": "Egyptian funding costs sit well above "
-                                       "the emerging market sector average"},
+                     "valuation_date": {"ground": "no_material_change", "why": "11 months on, the nine month accounts "
+                                        "show debt and cash close to the year end"},
+                     "exit_multiple": {"ground": "higher_cost_of_capital", "why": "2.2x: Egyptian funding costs sit well "
+                                       "above the emerging market sector average"},
                      "rate_step": {"ground": "inflation_target", "why": "the central bank targets inflation falling "
                                    "toward seven percent by 2028"},
                      "tax_ramp": True}}
@@ -824,3 +827,75 @@ def test_filler_and_unsupported_answers_never_make_the_file_ready_and_never_cras
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
                                                          "answers": ans})
     assert res["path"] and res["gate"]["status"] != "ready", (extra, res["gate"]["status"])
+
+
+# round 12: growth needs fixed capital, confirmations are for a size, provenance is not a file name, one country
+
+def _sub(p, name):
+    (p / name).mkdir(exist_ok=True)
+    return p / name
+
+
+MKT = {"market_price": 27.5, "country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04"}
+
+
+def test_the_capex_floor_carries_the_fixed_capital_growth_needs(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": {"nwc_long_run": 0.30}})
+    fixed = (8145992227 + 432892831 + 518695424) / 26622797999          # PP&E, projects and right-of-use / revenue
+    g, da = _named(wb, "terminal_growth"), _named(wb, "da_pct")
+    assert _named(wb, "capex_pct_end") >= da + fixed * g / (1 + g) - 1e-6
+    assert res["gate"]["status"] != "ready"
+
+
+def test_a_capex_typed_under_the_floor_must_be_argued_with_its_figure(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": _all_answered()})
+    assert res["gate"]["status"] != "ready"
+    assert "capex_end_low" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+
+
+@pytest.mark.parametrize("extra", [
+    {"local_yield": 0.35, "confirm": {"rate_step": {"ground": "inflation_target", "why": "the 5.65 point fall rests on "
+                                                    "the central bank's inflation target for 2028"}, "tax_ramp": True}},
+    {"confirm": {**_all_answered()["confirm"], "exit_multiple": {"ground": "higher_cost_of_capital",
+                                                                 "why": "6.5x reflects Egyptian funding costs above the "
+                                                                        "emerging market sector average"}}},
+    {"confirm": {k: {"ground": g, "why": "This value is correct and fine, trust me please"}
+                 for k, g in (("valuation_date", "no_material_change"), ("exit_multiple", "higher_cost_of_capital"),
+                              ("rate_step", "inflation_target"), ("capex_solve", "maintenance_only"))}}])
+def test_a_confirmation_counts_only_for_the_figure_it_names(tmp_path, extra):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered(**extra)})
+    assert res["gate"]["status"] != "ready", extra
+
+
+def test_a_big_fall_in_the_rate_blocks_whatever_is_confirmed(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={**MKT, "answers": _all_answered(local_yield=0.35)})
+    assert res["gate"]["metrics"]["rate_step"] > GT.RATE_STEP_BLOCK
+    assert any(b["code"] == "rate_step_far" for b in res["gate"]["block"])
+
+
+def test_the_models_values_stay_the_models_under_a_new_file_name(tmp_path):
+    a = _all_answered(_by_model={"nwc_long_run": {"how": "judgement", "why": "peers run at 30%"}})
+    _build(_sub(tmp_path, "one"), fin=_orwe_full(), market={**MKT, "answers": copy.deepcopy(a)})
+    a.pop("_by_model")
+    res, wb = _build(_sub(tmp_path, "two"), fin=_orwe_full(), market={**MKT, "answers": a})
+    assert res["gate"]["status"] != "ready"
+    assert "nwc_long_run" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+
+
+def test_a_missing_country_is_the_reporting_currencys_and_a_wrong_one_blocks(tmp_path):
+    ans = {"local_yield": 0.21, "shares_outstanding_m": 665.107268}
+    r1, w1 = _build(_sub(tmp_path, "a"), fin=_orwe_full(), market={"answers": dict(ans)})
+    r2, w2 = _build(_sub(tmp_path, "b"), fin=_orwe_full(), market={"country": "Egypt", "answers": dict(ans)})
+    assert _named(w1, "risk_free") == pytest.approx(_named(w2, "risk_free"))       # the spread taken off both times
+    r3, _ = _build(_sub(tmp_path, "c"), fin=_orwe_full(), market={"country": "Saudi Arabia", "answers": dict(ans)})
+    assert any(b["code"] == "country_currency" for b in r3["gate"]["block"])
+
+
+def test_no_market_price_is_asked_and_never_ready_unless_unlisted(tmp_path):
+    m = {k: v for k, v in MKT.items() if k != "market_price"}
+    res, _ = _build(_sub(tmp_path, "a"), fin=_orwe_full(), market={**m, "answers": _all_answered()})
+    assert res["gate"]["status"] != "ready" and "market_price" in {q["key"] for q in res["questions"]}
+    res, _ = _build(_sub(tmp_path, "b"), fin=_orwe_full(), market={**m, "answers": _all_answered(market_price="27.5")})
+    assert "market_price" not in {q["key"] for q in res["questions"]}
+    res, _ = _build(_sub(tmp_path, "c"), fin=_orwe_full(), market={**m, "answers": _all_answered(listed=False)})
+    assert "market_price" not in {q["key"] for q in res["questions"]}

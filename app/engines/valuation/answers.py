@@ -97,7 +97,14 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         issues.append({"key": k, "given": a.get(k), "why": why})
 
     for k, v in a.items():
-        if k == "other_income_operating":
+        if k == "market_price":
+            x = _num(v)
+            if x is None or x <= 0:
+                drop(k, "not a share price")
+            else:
+                out[k] = x
+            continue
+        if k in ("other_income_operating", "listed"):
             b = _bool(v)
             if b is None:
                 drop(k, "not a yes or no")

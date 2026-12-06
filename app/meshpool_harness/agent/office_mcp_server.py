@@ -847,7 +847,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     if qs:
         out += (" The model is built; some inputs are estimates until the user answers. Ask the user these in one "
                 "short message, then call dcf_from_scanned again with the same arguments and answers={key: value}. "
-                "Put a key in confirm=[...] only when the user has said, in their own words, that they confirm it: "
+                "Put a key in confirm=[...] only when the user has said, in their own words, that they confirm it, "
+                "and for a weighty one pass the user's own sentence (with the figure) as the why, never one you wrote: "
                 + " ".join(f"[{q['key']}] {q['ask']} (now: {q['used']})" for q in qs))
     gt = res.get("gate") or {}
     if gt and (not gt.get("passed") or gt.get("review")):

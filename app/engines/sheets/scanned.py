@@ -709,14 +709,26 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    home, given_cur = _country_of_currency(fin.currency), _currency_of_country(market.get("country"))
+    if not market.get("country") and home:        # one country for the spread, the premium and the tax, never half
+        market["country"] = home
+    country_mismatch = (market.get("country"), fin.currency, home) if home and given_cur and given_cur != \
+        str(fin.currency or "").upper() else None
     from engines.valuation import answers as _AN
     prov = _provenance(out_path)                      # what the model found or judged, and the gap a reason was for
     bm = dict(prov.get("by_model") or {})
     bm.update(answers.get("_by_model") or {})
     # a value the model gave stays the model's, even when an answer is resent without its record (same value)
     answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
+    # and whatever the file is called: the model's values for this company are kept on this device, so the same value
+    # sent to a new path without its record is still the model's, never "given by the user"
+    for k, rec in (_ledger_read().get(_ledger_key(company, fin)) or {}).items():
+        if k in answers and k not in answers["_by_model"] and _same(answers.get(k), rec.get("value")):
+            answers["_by_model"][k] = dict(rec.get("record") or {"how": "found"})
     _fye = _valuation_dates(fin, {})[1]
     answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    if answers.get("market_price") and not market.get("market_price"):
+        market["market_price"] = answers["market_price"]          # the price asked for, answered
     if answers.get("local_yield") is not None:       # a yield the references cannot support is asked again
         lo_y, why_y = _yield_floor(market.get("country"), fin.currency)
         if lo_y and answers["local_yield"] < lo_y:
@@ -731,6 +743,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         else:
             market["valuation_date"] = vd_ok.isoformat()
     A["_answers"] = answers
+    A["_country_mismatch"] = country_mismatch
     A["_prov"] = prov
     if isinstance(answers.get("revenue_mix"), dict) and not mix:
         mix = answers["revenue_mix"]
@@ -866,13 +879,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         cx_a.low, cx_a.high = min(cx_a.value), max(cx_a.value)
         cx_a.status = _DV.Status.USER
         cx_a.reason += f" The last forecast year's capex is the user's: {answers['capex_end']:.1%} of revenue."
-    ss0 = _DV.steady_state(aset, forecast_years)     # the reviewer judges the model as it will ship
+    fixed = _fixed_intensity(fin)                       # fixed assets per unit of revenue, for the capex floor
+    A["_fixed"] = fixed
+    ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
         RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
                        client, yardsticks=getattr(aset, "_yardsticks", None))
     from engines.valuation import derive as _DV
-    ss = _DV.steady_state(aset, forecast_years)     # the terminal year reinvests what its growth needs, no more
+    ss = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the terminal year reinvests what growth needs
     if ss and ss.get("changed"):
         aset.checks["steady_state"] = ss
     elif ss0:                                        # the first solve's record: what the research had, what it became
@@ -1249,6 +1264,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                     "distress_equity_m": de, "per_share": w / pp.shares if pp.shares else None}
         aset.checks["distress"] = distress
     _save_provenance(out_path, A.get("_answers") or {}, A.get("_gap_mkt"))
+    _ledger_save(_ledger_key(company, fin), A.get("_answers") or {})
     p = mc["ctx"]["params"]
     eva, fcff = MC.ev_excess_return(p, ic0=0.0), MC.ev_fcff_year_end(p)
     if eva is not None and fcff:
@@ -1296,7 +1312,7 @@ def _shares_from_capital(fin):
 
 
 WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check",
-                  "dividends_zero")
+                  "dividends_zero", "capex_end_low")
 
 
 GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
@@ -1305,16 +1321,36 @@ GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
     "exit_multiple": ("higher_cost_of_capital", "lower_returns", "smaller_than_peers", "slower_growth"),
     "market_gap": ("market_prices_recovery", "market_overvalues", "information_not_in_statements"),
     "capex_solve": ("maintenance_only", "asset_light", "capacity_in_place"),
+    "capex_end_low": ("asset_light", "capacity_in_place", "assets_sold_or_leased"),
     "shares_check": ("treasury_shares", "dilution", "period_end_versus_average"),
     "dividends_zero": ("no_dividend_declared", "dividend_cancelled"),
     "override": ("statements_misread", "later_figure", "restated"),
 }
 
 
-def _confirmed(conf) -> set:
-    """The codes a person confirmed. A list is enough for light items; the weighty ones (the age of the balance sheet,
+GROUNDS["judgement"] = ("agree_with_reasoning", "own_analysis", "management_guidance")
+_NUM = re.compile(r"-?\d+(?:[.,]\d+)?")
+
+
+def _cites(why: str, targets) -> bool:
+    """Whether the sentence names the figure it confirms: a number in it within 15% (or the absolute tolerance) of
+    one of the targets, each (value, tolerance) in the units the confirm question shows."""
+    nums = []
+    for t in _NUM.findall(str(why or "")):
+        try:
+            nums.append(float(t.replace(",", ".") if t.count(",") == 1 and "." not in t and len(t.split(",")[1]) != 3
+                              else t.replace(",", "")))
+        except ValueError:
+            continue
+    return any(abs(n - v) <= max(0.15 * abs(v), tol) for n in nums for v, tol in targets)
+
+
+def _confirmed(conf, figures: dict | None = None, judged=()) -> set:
+    """The codes a person confirmed. A list is enough for light items. The weighty ones (the age of the balance sheet,
     the fall in the rate, the terminal multiple, the gap to the market, the capex solve, an override of the
-    statements) count only with a reason of substance: confirm={code: "why"}."""
+    statements, the model's judgements) count only as confirm={code: {"ground": one of GROUNDS, "why": a sentence}},
+    and the sentence must name the figure confirmed (figures[code]), so a confirmation is tied to its size: when the
+    figure moves, the old sentence no longer confirms it."""
     if isinstance(conf, dict):
         items = conf.items()
     elif isinstance(conf, (list, tuple, set)):
@@ -1322,18 +1358,25 @@ def _confirmed(conf) -> set:
     else:
         return set()
     from engines.valuation.answers import substantive
-    out = set()
+    figures, out = figures or {}, set()
     for c, why in items:
         c = str(c)
-        heavy = c.startswith("override_") or c in WEIGHTY_PREFIX
+        heavy = c.startswith("override_") or c in WEIGHTY_PREFIX or c in judged
         if not heavy:
             out.add(c)
             continue
-        # a weighty item: confirm={code: {"ground": one of GROUNDS[code], "why": "a sentence"}}
-        g = GROUNDS.get("override" if c.startswith("override_") else c, ())
-        if isinstance(why, dict) and why.get("ground") in g and substantive(why.get("why")):
-            out.add(c)
+        g = GROUNDS.get("override" if c.startswith("override_") else "judgement" if c in judged else c, ())
+        if not (isinstance(why, dict) and why.get("ground") in g and substantive(why.get("why"))):
+            continue
+        if figures.get(c) and not _cites(why.get("why"), figures[c]):
+            continue
+        out.add(c)
     return out
+
+
+def _figure_text(c: str, figures: dict) -> str:
+    t = figures.get(c)
+    return f" [name {t[0][0]:g} in the why]" if t else ""
 
 
 def _yield_floor(country, currency):
@@ -1357,6 +1400,51 @@ def _yield_floor(country, currency):
                 f"once the {sp:.1%} default spread is taken off")
 
 
+def _capex_floor(aset, fixed) -> float | None:
+    """The last-year capex that keeps the fixed assets in step with revenue: D&A plus fixed x g / (1 + g), and never
+    under D&A grown by terminal growth (see derive.steady_state)."""
+    try:
+        g, da = aset["terminal_growth"].at(0), aset["da_pct_revenue"].at(0)
+    except (KeyError, TypeError, AttributeError):
+        return None
+    fx = fixed * g / (1 + g) if fixed and fixed > 0 else 0.0
+    return max(da * (1 + g), da + fx)
+
+
+def _country_of_currency(currency) -> str | None:
+    """The country a local reporting currency belongs to, when exactly one does (EGP: Egypt; EUR or USD: none)."""
+    from engines.valuation import fetchers as _VF
+    try:
+        hits = [n for n, r in _VF.imf()["rows"].items() if r.get("currency") == str(currency or "").upper()]
+        return _VF.country_name(hits[0]) if len(hits) == 1 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _currency_of_country(country) -> str | None:
+    from engines.valuation import fetchers as _VF
+    if not country:
+        return None
+    try:
+        return (_VF.imf()["rows"].get(_VF.country_name(country).lower()) or {}).get("currency")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _fixed_intensity(fin) -> float | None:
+    """Net fixed assets per unit of revenue at the last year end: property, plant and equipment, plus the right-of-use
+    assets when right-of-use depreciation is in D&A (taken at the lease liability when no asset line was read, the two
+    being close for a running lease book). None when PP&E or revenue was not read."""
+    last = fin.years[-1]
+    ppe, rev = fin.value("ppe", last), fin.value("revenue", last)
+    if not ppe or not rev:
+        return None
+    rou = 0.0
+    if fin.value("rou_da", last):
+        rou = abs(fin.value("rou_asset", last) or fin.value("lease_liab", last) or 0)
+    return (abs(ppe) + rou) / abs(rev)
+
+
 def _read_m(fin, keys) -> float | None:
     """The statements' value of these lines at the last year end, millions; None when none was read."""
     last = fin.years[-1]
@@ -1373,6 +1461,44 @@ def _provenance(out_path) -> dict:
         return _json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def _ledger_file() -> Path:
+    from meshpool_harness import config as _C
+    return _C.home() / "valuation" / "model_values.json"
+
+
+def _ledger_key(company: str, fin) -> str:
+    return f"{_display_name(company, fin).strip().lower()}|{fin.years[-1]}"
+
+
+def _ledger_read() -> dict:
+    import json as _json
+    try:
+        d = _json.loads(_ledger_file().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _ledger_save(key: str, answers: dict) -> None:
+    """What the model found or judged for this company (value and record), on this device only, under the app's data
+    folder: nothing leaves the machine, and a later build recognises the model's values by company, not file path."""
+    import json as _json
+    bm = answers.get("_by_model") or {}
+    if not bm:
+        return
+    d = _ledger_read()
+    cur = d.setdefault(key, {})
+    for k, rec in bm.items():
+        if k in answers and not k.startswith("_"):
+            cur[k] = {"value": answers.get(k), "record": rec}
+    try:
+        f = _ledger_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(_json.dumps(d, default=str), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _save_provenance(out_path, answers: dict, gap) -> None:
@@ -1464,7 +1590,6 @@ def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -
     # the bridge) and, in Egypt, the employees' profit share paid with the dividend
     nci, te = fin.value("nci", last), fin.value("total_equity", last)
     parent = 1 - abs(nci) / abs(te) if nci and te else 1.0
-    ps = float(prof_share or 0.0)
     v = v * parent
     how = (f"Statements: FY{last} dividends paid {abs(d) * fin.scale / 1e6:,.0f} m, the parent's share "
            f"({parent:.0%}, by equity; the line may also carry the employees' profit share), taken as paid again after "
@@ -1577,7 +1702,33 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         stale = max(0, int((vd - end).days / 30.44))   # whole months elapsed
     del fy, last
     ans_ = A.get("_answers") or {}
-    confirmed = _confirmed(ans_.get("confirm"))
+    # the figure each weighty confirmation must name, in the units the question shows: a confirmation is for a size
+    ssr0, px0 = aset.checks.get("steady_state") or {}, getattr(mkt[0], "price", None)
+    gap0 = (MC.price_of(p) / px0 - 1) if px0 and p.shares and MC.price_of(p) else None
+    mx0 = MC.implied_exit_multiple(p)
+    bm_ = ans_.get("_by_model") or {}
+    judged = {k for k, b in bm_.items() if isinstance(b, dict) and b.get("how") == "judgement"}
+    figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]}
+    if ssr0.get("changed"):
+        figures["capex_solve"] = [(round(ssr0["capex_end"] * 100, 2), 0.3)]
+    if isinstance(ans_.get("capex_end"), float):
+        figures["capex_end_low"] = [(round(ans_["capex_end"] * 100, 2), 0.3)]
+    if mx0 is not None:
+        figures["exit_multiple"] = [(round(mx0, 2), 0.3)]
+    if stale:
+        figures["valuation_date"] = [(float(stale), 1.0)]
+    if gap0 is not None:
+        figures["market_gap"] = [(round(abs(gap0) * 100, 1), 3.0)]
+    if ans_.get("_shares_check"):
+        x_, imp_ = ans_["_shares_check"]
+        figures["shares_check"] = [(round(x_, 1), 0.0), (round(abs(x_ / imp_ - 1) * 100, 1), 2.0)]
+    for k_, read_, v_ in A.get("_overrides") or []:
+        figures[f"override_{k_}"] = [(round(v_, 1), 0.0)]
+    for k_ in judged:
+        v_ = ans_.get(k_)
+        if isinstance(v_, (int, float)) and not isinstance(v_, bool):
+            figures[k_] = [(round(v_ * 100, 2), 1.0)] if abs(v_) <= 1 else [(round(v_, 2), 0.0)]
+    confirmed = _confirmed(ans_.get("confirm"), figures, judged)
     # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
     # value far from the market. Each holds the file at draft until confirmed (answers={"confirm": [...]}) or answered.
     to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
@@ -1591,6 +1742,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         to_confirm.append("dividends_zero")
     if ans_.get("_shares_check") and "shares_check" not in confirmed:
         to_confirm.append("shares_check")
+    floor_ = _capex_floor(aset, A.get("_fixed"))
+    if isinstance(ans_.get("capex_end"), float) and floor_ and ans_["capex_end"] < floor_ - 0.002 \
+            and "capex_end_low" not in confirmed:
+        to_confirm.append("capex_end_low")      # the user's capex shrinks the fixed assets per unit of revenue
     # what each judgement is worth: the value with the plug and without it, so a person sees what they confirm
     import copy as _cp
     effects = {}
@@ -1621,6 +1776,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             pv_.get("gap_for_reason") is not None and gap_mkt is not None and abs(gap_mkt - pv_["gap_for_reason"]) > 0.10:
         ans_ = {**ans_, "reason_market": None}      # the gap moved by more than 10 points: the reason is asked again
     A["_gap_mkt"] = gap_mkt
+    if not px_mkt and ans_.get("listed") is not False:
+        questions.append({"key": "market_price", "ask": f"What is the share price today, in {fin.currency or 'the reporting currency'}"
+                          "? It is the value's market cross-check. If the company is not listed, answer listed=false.",
+                          "used": "no market price: no cross-check, a draft"})
     if gap_mkt is not None and abs(gap_mkt) > GT.MARKET_GAP and not ans_.get("reason_market") and "market_gap" not in confirmed:
         to_confirm.append("market_gap")
         questions.append({"key": "reason_market", "ask": f"The DCF value ({MC.price_of(p):,.2f}) is {gap_mkt:+.0%} from the "
@@ -1632,7 +1791,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                 "exit_multiple": "the terminal value's multiple outside the sector band",
                 "tax_ramp": "the effective tax rate rising to the marginal one over the forecast (an incentive ending)",
                 "shares_check": "a share count more than 15% from profit / EPS",
-                "dividends_zero": "no dividend since the year end, though one was paid last year"}
+                "dividends_zero": "no dividend since the year end, though one was paid last year",
+                "capex_end_low": f"your last-year capex of {ans_.get('capex_end') or 0:.1%} of revenue, under the "
+                                 f"{floor_ or 0:.1%} that keeps fixed assets in step with revenue (D&A plus the fixed "
+                                 "capital growth needs)"}
         for k_, v_ in effects.items():
             if k_ in what:
                 what[k_] += f" (value {base_ps:,.2f} a share with it, {v_:,.2f} without)"
@@ -1641,10 +1803,11 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         questions.append({"key": "confirm", "ask": "Do you confirm these, or will you correct them? Answer "
                           "confirm={code: true} for light items, and for weighty ones confirm={code: {\"ground\": ..., "
                           "\"why\": \"a sentence\"}} with a ground from: "
-                          + "; ".join(f"{k}: {', '.join(GROUNDS.get('override' if k.startswith('override_') else k, ()))}"
-                                      for k in to_confirm if k.startswith("override_") or k in WEIGHTY_PREFIX)
-                          + ". Items: " + "; ".join(f"{k}: {what.get(k, 'found or judged by the model')}"
-                                                    for k in to_confirm),
+                          + "; ".join(f"{k}: {', '.join(GROUNDS.get('override' if k.startswith('override_') else 'judgement' if k in judged else k, ()))}"
+                                      for k in to_confirm if k.startswith("override_") or k in WEIGHTY_PREFIX or k in judged)
+                          + ". The why must name the figure it confirms. Items: "
+                          + "; ".join(f"{k}: {what.get(k, 'judged by the model' if k in judged else 'found by the model')}"
+                                      f"{_figure_text(k, figures)}" for k in to_confirm),
                           "used": "not confirmed: the file stays a draft"})
     g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
                                     "confirmed": sorted(confirmed), "market_gap": gap_mkt, "plug_effects": effects,
@@ -1659,6 +1822,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "sector_multiple": A.get("_ind_mult"),
                                     "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
                                     "by_model": (A.get("_answers") or {}).get("_by_model") or {},
+                                    "country_mismatch": A.get("_country_mismatch"),
+                                    "listed_no_price": not getattr(mkt[0], "price", None) and ans_.get("listed") is not False,
                                     "accepted": sorted(accepted) + (["ronic"] if "nwc_end" in A else [])})
     del px_mkt
     g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
