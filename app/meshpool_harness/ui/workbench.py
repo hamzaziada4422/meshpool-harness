@@ -94,10 +94,19 @@ def rename_project(path: str, name: str):
     _save_projects(rows)
 
 
+_ALLOWED: set[str] = set()                         # folders this process was started in (the terminal app's folder)
+
+
+def allow_root(path: str) -> None:
+    """The terminal app's /git, /pr and /ci work on the folder meshpool was started in, which the user chose by
+    starting it there; it need not be one of the desktop app's projects."""
+    _ALLOWED.add(str(Path(path).expanduser().resolve()))
+
+
 def known_roots() -> list[Path]:
     from meshpool_harness.ui import agent_api as A
     from meshpool_harness.ui.desktop import default_project
-    roots = [Path(r["path"]) for r in projects()]
+    roots = [Path(r["path"]) for r in projects()] + [Path(x) for x in sorted(_ALLOWED)]
     d = default_project()
     try:
         d.mkdir(parents=True, exist_ok=True)       # the built-in projects folder is always usable

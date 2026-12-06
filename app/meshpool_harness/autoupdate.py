@@ -708,8 +708,17 @@ try {{
   if ($p) {{ $null = $p.WaitForExit(120000) }}
   if (Get-Process -Id $appPid -ErrorAction SilentlyContinue) {{ throw 'meshpool did not close in time' }}
   if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLower() -ne $want) {{ throw 'The installer changed after it was checked' }}
-  $sig = (Get-AuthenticodeSignature -LiteralPath $installer).Status.ToString()
+  $as = Get-AuthenticodeSignature -LiteralPath $installer
+  $sig = $as.Status.ToString()
   if ($sig -eq 'HashMismatch' -or $sig -eq 'NotTrusted') {{ throw "The installer's signature is not valid ($sig)" }}
+  # A signed copy only takes a signed installer from the same publisher (as the Mac update requires the same team).
+  # An unsigned copy (the beta line) cannot ask that; the SHA-256 checked above is what protects it.
+  $cur = $null
+  if (Test-Path -LiteralPath $exe) {{ $cur = Get-AuthenticodeSignature -LiteralPath $exe }}
+  if ($cur -and $cur.Status.ToString() -eq 'Valid') {{
+    if ($sig -ne 'Valid') {{ throw "This copy of meshpool is signed and the installer is not ($sig)" }}
+    if ($as.SignerCertificate.Subject -ne $cur.SignerCertificate.Subject) {{ throw 'The installer is signed by a different publisher than this copy of meshpool' }}
+  }}
   Say "running the installer silently into $dir"
   $run = Start-Process -FilePath $installer -ArgumentList '/S', ('/D=' + $dir) -Wait -PassThru
   if ($run.ExitCode -ne 0) {{ throw "The installer stopped with code $($run.ExitCode)" }}
