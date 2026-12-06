@@ -88,3 +88,36 @@ Recommendation: in Work chats only, list a new .py, .sh or .js file the turn cre
 files" (collapsed) instead of with the results, and offer Delete helper files. Nothing is moved or deleted without
 the click. The amber "2 to look at" on a one-slide summary needs a real run to see which checks fired; I left it for
 the next run with a key.
+
+## D10. Splitting app.js into ES modules
+
+app.js is 446 KB with 267 top-level functions, and 16 more plain scripts share its global scope. Phase 5 merged the
+versioned files (chat010.js, home010.js, settings2.js, settings_v2.py), made `esc` the one escaping helper
+(`window.meshEsc` for the scripts that load before it), and added `testkit/ui_lint.py` to CI: every script parses, no
+global is defined twice, no console.log, and every file stays within `testkit/ui_budget.json`. It did not convert
+app.js to ES modules. The scripts call each other's functions by global name in hundreds of places, and inline
+handlers in the generated HTML call globals too, so a one-step conversion would touch most of the 1.1 MB and could
+break a page that no test opens.
+
+Recommendation: split in stages, one pull request each, with the motion audit and the journeys rerun after each.
+1. Load the scripts as `type="module"` in their current order, each assigning what others use to `window`
+   explicitly. The lint already lists every shared name.
+2. Move self-contained parts out of app.js into modules (markdown rendering, the scroll handling, the error card,
+   Settings sections), importing instead of reading globals.
+3. Replace inline `onclick` strings with listeners, then drop the `window` assignments a module no longer needs.
+Lower the budget in `ui_budget.json` as app.js shrinks, so it cannot grow back.
+
+## D11. The release gate's runners and the Apple silicon pool
+
+GitHub has no Windows 10 or Windows 11 desktop images. The gate uses windows-2022 (the Windows 10 21H2 code base) and
+windows-2025 (the Windows 11 24H2 code base). A real Windows 10 and 11 desktop needs a self-hosted runner.
+
+GitHub's Apple silicon pool has often had no machine since November 2026. Before this branch, a release then went out
+with the native app untested on Apple silicon, and a failed or missing Linux build only gave a warning. Now publishing
+stops unless all five legs pass. The one exception is the existing skip_arm64_smoke input, which only the owner can
+set when running the workflow by hand. The release page then says the app was not started on Apple silicon.
+
+Recommendation: keep the strict gate. If the pool stays empty, add a self-hosted Apple silicon runner (a Mac mini is
+enough) rather than relaxing the gate. The gate has not run yet, because it runs only on a release or a workflow run
+by hand, and I did not start either. A `platforms: both` run by hand on this branch builds and checks all five
+without publishing.
