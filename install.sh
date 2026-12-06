@@ -18,6 +18,10 @@ set -eu
 REPO="hamzaziada4422/meshpool-harness"
 # Where releases are published. Only the installer's own tests change it (they point it at a local fake release).
 RELEASES="${MESHPOOL_RELEASE_BASE:-https://github.com/$REPO/releases}"
+case "$RELEASES" in
+  https://*) ;;
+  *) [ "${MESHPOOL_INSTALL_TEST:-}" = "1" ] || { echo "  x MESHPOOL_RELEASE_BASE must start with https://" >&2; exit 1; } ;;
+esac
 PBS="https://github.com/astral-sh/python-build-standalone/releases/download/20241016"
 PBS_PY="cpython-3.12.7+20241016"
 

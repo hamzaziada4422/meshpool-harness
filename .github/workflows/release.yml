@@ -830,8 +830,8 @@ jobs:
           # every file is up and matches the checksums before anyone can see the release
           gh release view "$TAG" --json assets -q '.assets[].name' | sort > uploaded.txt
           printf '%s\n' Meshpool-Intel.dmg Meshpool-Setup.exe "${LINUX[@]}" Meshpool-src.tar.gz Meshpool.dmg SHA256SUMS.txt latest.txt update-manifest.json | sed '/^$/d' | sort | diff - uploaded.txt
-          mkdir -p check && gh release download "$TAG" --dir check --pattern 'SHA256SUMS.txt' --pattern 'Meshpool-src.tar.gz'
-          (cd check && grep Meshpool-src.tar.gz SHA256SUMS.txt | sha256sum -c -)
+          mkdir -p check && gh release download "$TAG" --dir check --pattern 'SHA256SUMS.txt' --pattern 'Meshpool-src.tar.gz' --pattern 'latest.txt'
+          (cd check && grep -E ' (Meshpool-src.tar.gz|latest.txt)$' SHA256SUMS.txt | sha256sum -c -)
           gh release edit "$TAG" --draft=false --latest
 
   mac-arm64-attach:

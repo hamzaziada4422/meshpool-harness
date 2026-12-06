@@ -7,7 +7,7 @@
 Please report security problems privately. Do not open a public issue.
 
 - On GitHub: open the repository's **Security** tab and choose **Report a vulnerability** (private vulnerability reporting).
-- By email: security@meshpool.ai
+<!-- add security@meshpool.ai once the mailbox exists (OWNER_ACTIONS.md) -->
 
 Tell us what you found, how to reproduce it, and which version you use (in the terminal, `meshpool --version` prints it). We confirm that we got it and tell you when a fix is out.
 
@@ -17,7 +17,7 @@ Only the latest release gets security fixes. The app updates itself, so the fix 
 
 ## How the downloads are checked
 
-Every release publishes `SHA256SUMS.txt` next to its files. The app's updater and both terminal installers (`install.sh`, `install.ps1`) check each download against it and stop if it does not match. The terminal installers install the latest release by default. `MESHPOOL_REF` installs a branch instead; that is for testing only and is not checked against a checksum.
+Every release publishes `SHA256SUMS.txt` next to its files. The app's updater and both terminal installers (`install.sh`, `install.ps1`) check each download against it and stop if it does not match. `SHA256SUMS.txt` comes from the same GitHub release as the archive, so it catches corrupted or mismatched downloads but not a compromised release; code signing (see docs/RELEASING.md) covers that once in place. The terminal installers install the latest release by default. `MESHPOOL_REF` installs a branch instead; that is for testing only and is not checked against a checksum.
 
 ## For people who use the app
 

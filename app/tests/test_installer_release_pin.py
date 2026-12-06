@@ -102,7 +102,7 @@ def _env(tmp_path: Path, **extra) -> dict:
     home.mkdir(exist_ok=True)
     env = {k: v for k, v in os.environ.items() if "proxy" not in k.lower() and not k.startswith("MESHPOOL")}
     env.update(HOME=str(home), MESHPOOL_DIR=str(tmp_path / "cli"), MESHPOOL_BIN=str(tmp_path / "bin"),
-               MESHPOOL_NO_SETUP="1", NO_COLOR="1", SHELL="/bin/sh", PIP_NO_INDEX="1")
+               MESHPOOL_NO_SETUP="1", MESHPOOL_INSTALL_TEST="1", NO_COLOR="1", SHELL="/bin/sh", PIP_NO_INDEX="1")
     env.update(extra)
     # A working venv already there: the installer reuses it, and its python fakes pip so nothing is downloaded.
     vbin = tmp_path / "cli" / "venv" / "bin"
@@ -128,6 +128,21 @@ def test_default_installs_the_latest_release_checked(tmp_path, served):
     assert f"Downloading meshpool ({TAG})" in out and "Checksum matches" in out
     assert (tmp_path / "cli" / "app" / "meshpool_harness" / "__init__.py").read_text() == '__version__ = "9.9.9"\n'
     assert (tmp_path / "bin" / "meshpool").exists()
+
+
+@needs_sh
+def test_http_release_base_is_refused_without_the_test_flag(tmp_path, served):
+    web, base = served
+    _release(web)
+    assert base.startswith("http://")
+    r = _install(_env(tmp_path, MESHPOOL_RELEASE_BASE=base, MESHPOOL_INSTALL_TEST=""))
+    assert r.returncode != 0 and "must start with https://" in r.stderr
+    assert not (tmp_path / "bin" / "meshpool").exists()
+
+
+def test_install_ps1_refuses_http_base_without_the_test_flag():
+    ps = (ROOT / "install.ps1").read_text(encoding="utf-8")
+    assert "MESHPOOL_INSTALL_TEST" in ps and "must start with https://" in ps
 
 
 @needs_sh
