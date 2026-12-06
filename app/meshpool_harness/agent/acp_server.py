@@ -29,7 +29,11 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 
 KINDS = {"read_file": "read", "grep": "search", "glob": "search", "web_search": "search", "web_research": "search", "fetch_url": "fetch", "edit": "edit",
-         "write_file": "edit", "bash": "execute", "todo_write": "think", "office_task": "other"}
+         "write_file": "edit", "bash": "execute", "todo_write": "think", "office_task": "other",
+         # the Code agent's default request is Codex CLI's (one exec_command tool, or shell + apply_patch): an editor
+         # shows these as commands and edits, not "other"
+         "exec_command": "execute", "shell": "execute", "bash_many": "execute", "apply_patch": "edit",
+         "update_plan": "think"}
 
 
 class Server:

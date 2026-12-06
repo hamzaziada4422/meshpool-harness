@@ -116,12 +116,12 @@ No. A meshpool key gives you every model on one key, but your own OpenAI-compati
 - **Not signed by Apple or Microsoft yet.** Your computer asks you to confirm it once.
 - **The download is large** (0.0.28: 705 MB for Apple silicon, 754 MB for Intel Macs, 818 MB for Windows, 1.1 GB for Linux), because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
 - **OCR is optional.** For scanned PDFs and pictures, run `pip install rapidocr onnxruntime` in the Python meshpool uses.
-- **`meshpool acp` has not been checked** in Zed, JetBrains or T3 Code yet.
+- **`meshpool acp` has not been checked inside Zed, JetBrains or T3 Code yet.** The protocol itself is tested end to end on every test run ([what is checked](docs/setup/acp.md#what-is-checked)).
 - **The benchmarks** use one model (DeepSeek V4.1 Flash) and public samples of some suites. Read the losses as well as the wins.
 
 ## More
 
-- **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs, and bring the Git, pull request and CI panels to the terminal app.
+- **Next:** check the terminal command and `meshpool acp` on real Macs and Windows PCs and inside Zed and JetBrains (the protocol itself is tested on every run). The terminal app has the Git, pull request and CI panels as `/git`, `/pr` and `/ci`.
 - **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
 - **License:** Apache 2.0 ([LICENSE](LICENSE)).
 - **Open source:** what meshpool took from other projects, and how, is in [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md).

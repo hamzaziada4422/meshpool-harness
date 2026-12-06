@@ -82,6 +82,9 @@ COMMANDS = [
     ("checks", "", "what the checks found on the last piece of work"),
     ("tips", "[on|off]", "show or hide tips and the example prompt (Settings, Show tips)"),
     ("worktree", "[list|diff ID|merge ID|discard ID]", "isolated copies of this folder"),
+    ("git", "[stage|unstage|commit|push|pull|switch|branch]", "Git status, staging, commits and branches"),
+    ("pr", "[N|open|merge N|ready N|comment N|diff N]", "pull requests on GitHub: list, details, open, merge"),
+    ("ci", "[rerun [RUN_ID]]", "this branch's checks, workflow runs and deployments"),
     ("doctor", "", "find problems in settings, hooks, rules, MCP servers, skills and sub-agents"),
     ("agents", "", "saved sub-agents (agents/*.md)"),
     ("btw", "<question>", "a quick side question; not added to the conversation"),
@@ -1557,9 +1560,10 @@ def _mcp_status(term: Terminal, mcp):
 # ---------- the session: commands and the turn loop --------------------------------------------------------------
 
 from meshpool_harness.agent.tui_session import SharedCommands, TermFrontend  # noqa: E402
+from meshpool_harness.agent.tui_git import GitCommands  # noqa: E402
 
 
-class Session(SharedCommands):
+class Session(SharedCommands, GitCommands):
     """One interactive session: the input loop, the slash commands and sending a message to the agent.
     With `front` (a TermFrontend) the chat is the app's Session and everything goes through it; without, `agent` is
     driven directly (tests, embedders)."""
