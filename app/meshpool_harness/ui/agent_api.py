@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import json
+import logging
 import re
 import os
 import threading
@@ -21,6 +22,8 @@ from meshpool_harness import harnesses as HR
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
+
+_LOG = logging.getLogger(__name__)
 
 LIVE: dict[str, "Session"] = {}
 
@@ -865,9 +868,11 @@ class Session:
                     self.events = [dict(e, i=i) for i, e in enumerate(tr["events"])]
                 if tr.get("running"):
                     last = next((e.get("text") for e in reversed(tr["events"]) if e.get("type") == "user"), "")
+                    kept = self._restore_partial()
                     self.emit({"type": "interrupted", "restarted": True, "resend": last,
-                               "text": "meshpool closed while this was running, so it stopped. Everything done so far "
-                                       "is kept: press Continue to pick it up, or send your message again."})
+                               "text": "meshpool closed while this was running, so it stopped. "
+                                       + ("The reply so far is above. " if kept else "")
+                                       + "Press Continue to pick it up, or send your message again."})
                     self._persist(running=False)
             try:                                     # an approval, question or step left open when the app closed
                 self._close_open_items(turns=bool(tr and tr.get("events")))
@@ -1187,7 +1192,7 @@ class Session:
             self._turn_open = False
         if ev.get("type") in ("user", "turn_end", "interrupted", "error", "approval"):
             self._persist()                          # moments a restart must not lose: write now
-        elif ev.get("type") in _KEEP:
+        elif ev.get("type") in _KEEP or ev.get("type") == "text_delta":   # a streaming reply: kept as partial.txt
             self._persist_soon()
         for fn in list(self.listeners):                  # outside the lock: a listener may call back into the Session
             try:
@@ -1319,6 +1324,30 @@ class Session:
                     and not evs[p].get("final"):
                 evs[p] = _THOUGHT_GONE
 
+    def _restore_partial(self) -> bool:
+        """After a restart mid-reply: the reply as far as it had streamed (partial.txt, written by _persist) goes back
+        into the chat and the agent's history, marked as cut off. True when there was one."""
+        pf = SESSIONS / str(getattr(self, "id", "")) / "partial.txt"
+        try:
+            text = pf.read_text(encoding="utf-8").rstrip() if pf.exists() else ""
+            if pf.exists():
+                pf.unlink()
+        except OSError as e:
+            _LOG.warning("partial reply unreadable: %s", e)
+            return False
+        if not text:
+            return False
+        kept = text + "\n\n(This reply was cut off when meshpool closed.)"
+        msgs = getattr(self.agent, "messages", None)
+        if isinstance(msgs, list):
+            msgs.append({"role": "assistant", "content": kept})
+            try:
+                self.agent.save()
+            except Exception as e:  # noqa: BLE001 - the chat still shows the text
+                _LOG.warning("could not save the restored reply: %s", e)
+        self.emit({"type": "assistant", "text": kept, "streamed": False, "has_tools": False})
+        return True
+
     def _persist_soon(self):
         """Steps arrive many per second: write the transcript at most once every two seconds instead of on every step."""
         with self.lock:
@@ -1353,6 +1382,9 @@ class Session:
                     n = getattr(self, "_tlog_n", None)
                     replace = n is None or epoch != getattr(self, "_tlog_epoch", None) or total < n
                     src = self.events if replace else self.events[n:]
+                    # the reply still streaming, so a restart mid-reply keeps what was written (polish audit F12)
+                    partial = "".join(str(self.events[p].get("text") or "") for p in (self._open_deltas or ())
+                                      if 0 <= p < total and not self.events[p].get("gone")) if run else ""
                     evs = [{k: v for k, v in e.items() if k != "i"} for e in src if e.get("type") not in _SKIP
                            and not e.get("gone")
                            and not (e.get("type") == "subagent" and e.get("kind") == "tool")]   # live only
@@ -1362,6 +1394,11 @@ class Session:
                     log.append(evs)
                     log.set_running(run)
                 self._tlog_n, self._tlog_epoch = total, epoch
+                pf = d / "partial.txt"
+                if partial.strip():
+                    pf.write_text(partial, encoding="utf-8")
+                elif pf.exists():
+                    pf.unlink()
         except OSError as e:
             first = not getattr(self, "_persist_err", None)
             self._persist_err = e.strerror or str(e) or "write failed"

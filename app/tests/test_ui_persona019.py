@@ -160,7 +160,7 @@ def test_service_down_line_is_plain_has_stop_and_never_shows_still_waiting(app, 
         workTick(S.cur);
         const n = [...document.querySelectorAll('#col .note.retry')];
         return {text: n.map(x => x.querySelector('.dn')?.textContent), stop: !!n[0]?.querySelector('[data-dstop]'), wait: !!document.querySelector('#waitNote'), all: document.querySelector('#col').textContent}; }""")
-    assert got["text"] == ["The AI service is not answering. Trying again in 30 s."] and got["stop"] and not got["wait"], got
+    assert got["text"] == ["The AI service is not answering. Check your internet connection. Trying again in 30 s."] and got["stop"] and not got["wait"], got
     assert "endpoint" not in got["all"] and "attempt" not in got["all"] and "refused" not in got["all"], got
 
 

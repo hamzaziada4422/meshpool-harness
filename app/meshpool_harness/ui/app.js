@@ -231,6 +231,17 @@ async function api(path, opts = {}) {
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body || {})});
 // An error for the page: its plain words, and the technical text (exception, file, module) folded under "Details"
 // when the server sent one (errors.friendly_error). Python's own words are never the sentence a person reads.
+/* An error line is one sentence and what to do. The server's text also carries where it happened and the service's
+   own words, "(HTTP 502 bad gateway from host, model m; the service said: ...)", and a request id, for the terminal
+   and for support: in the app those go under Details (polish brief, Phase 4: F10). */
+function splitErrText(t) {
+  let s = String(t || ""), more = [];
+  const rid = /\s*Request id: ([^\s]+?)\.?\s*$/.exec(s);
+  if (rid) { more.push("Request id: " + rid[1]); s = s.slice(0, rid.index); }
+  const m = /\s\(((?:HTTP \d{3}|an error event in the reply|[^()]*\banswered without a model reply|[^()]*, model [^()]*:)[^]*)\)\s*$/.exec(s);
+  if (m && m.index > 20) { more.unshift(m[1]); s = s.slice(0, m.index); }
+  return [s.trim(), more.join("\n")];
+}
 function errHtml(e, detail) {
   const msg = typeof e === "string" ? e : (e && e.message) || "";
   const more = detail !== undefined ? detail : (e && e.detail) || "";
@@ -1356,7 +1367,8 @@ async function poll() {
     if (/not found/i.test(e.message)) { colEl().insertAdjacentHTML("beforeend", `<div class="note bad">This chat is gone.</div>`); commitStage(cur); return; }
     cur.fails = (cur.fails || 0) + 1;            // keep trying: one dropped request must not freeze a running chat
     let n = $("#pollErr"); if (!n && cur.fails > 1) { ($("#col") || colEl()).insertAdjacentHTML("beforeend", `<div class="note bad" id="pollErr"></div>`); n = $("#pollErr"); }
-    if (n) { n.textContent = `${e.message} Retrying… `; if (!$("button", n)) { const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Reload"; b.onclick = () => location.reload(); n.appendChild(b); } }
+    // One state, said once (F13): the line says it is reconnecting and the footer says the same, not "Writing".
+    if (n) { n.textContent = "meshpool lost touch with this chat. Reconnecting. If it does not come back, reload the window. "; if (!$("button", n)) { const b = document.createElement("button"); b.className = "linkbtn"; b.textContent = "Reload"; b.onclick = () => location.reload(); n.appendChild(b); } }
     if (cur.fails > 1 && S.stopping) { S.stopping = false; renderBar(); }
     cur.pollT = setTimeout(poll, Math.min(15000, 500 * 2 ** cur.fails));
     return;
@@ -1599,7 +1611,7 @@ function workTick(cur) {
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(null);   // a deck build has its own progress card with its own time
-  else if (cur.working && !waiting) setWorking(cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : String(cur.activity || "Working").split(" ").slice(0, 3).join(" ").replace(/[:,]$/, ""), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : String(cur.activity || "Working").split(" ").slice(0, 3).join(" ").replace(/[:,]$/, ""), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
@@ -1617,7 +1629,7 @@ function downWords(ev) {
   if (ev.down === false) return h ? `${h} is answering again. Picking up where it left off.` : t.replace(/^The model endpoint\b/, "The AI service");
   const lead = h ? `Can't reach ${h}.` : "The AI service is not answering.";
   const m = t.match(/Checking again in (\d+) s/);
-  if (m) return `${lead} Trying again in ${m[1]} s.`;
+  if (m) return `${lead} Check your internet connection. Trying again in ${m[1]} s.`;   // whose fault it is (F11)
   if (/Another chat/.test(t)) return `${lead} Another chat is already checking it; this one carries on when it is back.`;
   return t.replace(/The model endpoint isn't answering[^.]*\./, lead).replace(/\bmodel endpoint\b/g, "AI service");
 }
@@ -2228,7 +2240,8 @@ function applyEvRaw(ev) {
       // ev.again: the engine stopped answering mid-turn (harnesses/acp.py STALL_TEXT). Try again runs the message once
       // more with the files as they are now (Session.retry), so it is the first thing on the line.
       // ev.detail: the technical text (errors.friendly_error, errtext.outside), folded under Details, never the sentence.
-      const n = add(esc(ev.text) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", plainDetail(ev.detail)), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
+      const [errSay, errMore] = splitErrText(ev.text), errDet = [plainDetail(ev.detail), errMore].filter(Boolean).join("\n");
+      const n = add(esc(errSay) + (ev.again ? ` <button class="linkbtn" data-again="1" type="button">Try again</button>` : "") + (ev.settings || /settings/i.test(ev.text || "") ? ` <button class="linkbtn" data-os="1">Open Settings</button>` : "") + (ev.again ? "" : ` <button class="linkbtn" data-rp="1" title="Opens a GitHub issue with this error, your version and system. Your chat is not included.">Report this</button>`) + errHtml("", errDet), "note bad"); $("[data-os]", n)?.addEventListener("click", () => openSettings(ev.quota ? "billing" : "general")); $("[data-rp]", n)?.addEventListener("click", () => reportProblem(ev.text + (plainDetail(ev.detail) ? "\n\n" + plainDetail(ev.detail) : ""))); $("[data-again]", n)?.addEventListener("click", () => { if (S.cur?.busy) return toast("Wait for it to finish, or stop it first."); retryLast(); }); break; }
     case "interrupted": {
       endLook(cur, "it was stopped");
       cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
