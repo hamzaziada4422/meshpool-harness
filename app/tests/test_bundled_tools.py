@@ -397,30 +397,31 @@ def test_auto_routing_never_picks_codex_or_opencode_in_the_packaged_app(app, mon
 
 
 def test_convert_document_opens_a_pdf_as_text_for_word_and_refuses_what_cannot_work(tmp_path, monkeypatch):
-    """soffice cannot write Word from a PDF opened in Draw ("no export filter"); the PDF import filter makes it work."""
-    import subprocess
+    """soffice cannot write Word from a PDF opened in Draw ("no export filter"); the PDF import filter makes it work.
+    The conversion runs in office_runtime (the one LibreOffice), so the filter is checked on the call it gets."""
+    from meshpool_harness import office_runtime as OR
     from meshpool_harness.agent import office_mcp_server as O
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     monkeypatch.setattr(O, "_soffice", lambda: "/x/soffice")
     (tmp_path / "a.pdf").write_bytes(b"%PDF-1.4")
     calls = []
 
-    def fake(cmd, *a, **kw):
-        calls.append(cmd)
-        out = Path(cmd[cmd.index("--outdir") + 1])
-        (out / (Path(cmd[-1]).stem + "." + cmd[cmd.index("--convert-to") + 1])).write_bytes(b"x")
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-    monkeypatch.setattr(O, "_run_soffice", fake)        # the LibreOffice run (its own process group since OF-12)
+    def fake(src, to, out_dir, **kw):
+        calls.append(kw.get("infilter") or "")
+        out = Path(out_dir) / (Path(src).stem + "." + to)
+        out.write_bytes(b"x")
+        return out
+    monkeypatch.setattr(OR, "convert", fake)
     msg, err = O.convert_document(str(tmp_path / "a.pdf"), "docx")
-    assert not err and "--infilter=writer_pdf_import" in calls[-1]
+    assert not err and calls[-1] == "writer_pdf_import"
     msg, err = O.convert_document(str(tmp_path / "a.pdf"), "png")
-    assert not err and not any(a.startswith("--infilter") for a in calls[-1])
+    assert not err and calls[-1] == ""
     n = len(calls)
     msg, err = O.convert_document(str(tmp_path / "a.pdf"), "pptx")
     assert err and "not to pptx" in msg and len(calls) == n                          # never reaches LibreOffice
     (tmp_path / "b.docx").write_bytes(b"x")
     msg, err = O.convert_document(str(tmp_path / "b.docx"), "pdf")
-    assert not err and not any(a.startswith("--infilter") for a in calls[-1])
+    assert not err and calls[-1] == ""
 
 
 def test_windows_build_gives_mingit_a_bash_exe(tmp_path, monkeypatch):
