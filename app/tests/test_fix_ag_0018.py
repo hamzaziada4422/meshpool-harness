@@ -279,7 +279,10 @@ def test_hook_timeout_kills_the_whole_process_tree(env):
             os.kill(pid, 0)
         except ProcessLookupError:
             break
-        if Path(f"/proc/{pid}/stat").exists() and Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z":
+        try:                                          # reaped between the two calls: gone, which is the pass
+            if Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z":
+                break
+        except FileNotFoundError:
             break
         time.sleep(0.1)
     else:
