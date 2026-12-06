@@ -953,6 +953,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/import-status":        # the background read of an export's context: working, done or failed
                 from meshpool_harness import chat_import as CI
                 return self._send(200, CI.context_status())
+            if u.path == "/api/diagnostics":          # Help > Copy diagnostics: made here, shown before copying, never sent
+                from meshpool_harness import diagnostics as DG
+                return self._send(200, {"text": DG.report()})
             if u.path == "/api/about":
                 import meshpool_harness as MH
 

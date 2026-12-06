@@ -348,6 +348,27 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
 }
 /* Beta: anything that breaks can be reported in one click, with what a fix needs and nothing from the chat itself. */
 const ISSUES = "https://github.com/hamzaziada4422/meshpool-harness/issues/new";
+/* The diagnostics report (diagnostics.py): made on this computer, shown in full, copied only when the person asks.
+   Nothing is sent anywhere. */
+async function showDiagnostics() {
+  let text;
+  try { text = (await api("/api/diagnostics")).text; } catch (e) { toast("Could not make the report. " + e.message); return; }
+  $("#diagDlg")?.remove();
+  const sc = document.createElement("div"); sc.className = "scrim dlg-scrim"; sc.id = "diagDlg";
+  sc.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="diagH"><h3 id="diagH">Diagnostics</h3>
+    <p class="lead">Made on this computer, with keys and your home folder hidden. No chat content. Nothing is sent: paste it where you choose.</p>
+    <pre class="lic" tabindex="0" style="max-height:44vh">${esc(text)}</pre>
+    <div class="row"><button class="btn" id="diagClose">Close</button><button class="btn primary" id="diagCopy">Copy</button></div></div>`;
+  document.body.appendChild(sc);
+  const close = () => sc.remove();
+  sc.addEventListener("click", e => { if (e.target === sc) close(); });
+  sc.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  $("#diagClose", sc).onclick = close;
+  $("#diagCopy", sc).onclick = async () => {
+    try { await navigator.clipboard.writeText(text); $("#diagCopy", sc).textContent = "Copied"; } catch (e) { toast("Could not copy. Select the text and copy it instead."); }
+  };
+  $("#diagCopy", sc).focus();
+}
 async function reportProblem(what = "") {
   if (!S.version) { try { S.version = (await api("/api/about")).version; } catch (e) { S.version = "unknown"; } }
   const v = S.cur?.view || {};
@@ -3572,10 +3593,11 @@ async function renderSection(sec) {
   } else if (sec === "about") {
     const a = await api("/api/about");
     b.innerHTML = `${close}<img class="logo" src="${logoSrc()}" alt="meshpool" style="height:30px;margin-bottom:12px"><h3>meshpool ${esc(a.version)}${/^0\./.test(a.version) ? " beta" : ""}</h3>
-      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutReport">Report a problem</button></p>
+      <p class="lead">Made by meshpool. <a href="https://meshpool.ai" target="_blank" rel="noopener">meshpool.ai</a> · <button class="linkbtn" id="aboutReport">Report a problem</button> · <button class="linkbtn" id="aboutDiag">Copy diagnostics</button></p>
       <div class="updbox" id="updBox"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="updCheck">Check for updates</button><span class="res" id="updRes" style="margin:0"></span></div><div id="updMore"></div></div>
       <details style="margin-top:16px"><summary class="linkbtn" style="display:inline">Third-party software</summary><pre class="lic">${esc(a.third_party)}</pre></details>`;
     $("#aboutReport").onclick = () => reportProblem();
+    $("#aboutDiag").onclick = () => showDiagnostics();
     updatePanel(S.upd);
     $("#updCheck").onclick = async () => { RES("updRes").className = "res"; RES("updRes").textContent = "Checking..."; updatePanel(await checkUpdate(true)); };
   } else if (sec === "web") {
