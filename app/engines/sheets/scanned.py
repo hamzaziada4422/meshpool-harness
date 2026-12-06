@@ -832,6 +832,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             a = aset.get(k) or (aset.get("terminal_risk_free") if k == "risk_free_terminal" else None) or aset.get("risk_free")
             A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
     _terminal_rate(A, srcs, assumptions)
+    rf_a0 = aset.get("risk_free")
+    if rf_a0 is not None and rf_a0.method in ("local_bond_less_default_spread", "usd_peg", "us_treasury_10y") \
+            and "risk_free" not in (assumptions or {}):
+        A["_rf_obs"] = rf_a0.at(0)                 # an observed rate: the market check's band stands on it
     for k, src in (("_crp", "country_risk_premium"), ("_erp", "equity_risk_premium")):
         if R.get(src) is not None and not isinstance(R[src], list):
             A[k] = R[src]
@@ -1567,7 +1571,7 @@ def _market_check(wb, fin: Financials, A: dict, hist: dict, out: dict, forecast_
         ind = {**(ind or {}), "name": (ind or {}).get("name") or mi.industry or "the industry",
                "ev_ebitda": float(A["_ind_mult"]), "basis": A.get("_ind_mult_basis") or "the researched exit multiple"}
     ctx = {"params": p, "market": mi, "currency": fin.currency, "dcf": out, "hist": hist, "last": fin.years[-1],
-           "country_ref": ct, "industry_ref": ind, "erp": A.get("_erp"),
+           "country_ref": ct, "industry_ref": ind, "erp": A.get("_erp"), "rf_local_obs": A.get("_rf_obs"),
            "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known,
            "profit_share": A.get("_profit_share") or 0.0}
     ctx["sheets"] = MC.add_market_check(wb, ctx)

@@ -627,7 +627,9 @@ def critique(p: Params, ctx: dict) -> list:
         f"Terminal growth is {_pc(p.gt)} and the terminal WACC is {_pc(wt)}, a gap of {_pc(wt - p.gt)}; keep at least {_pc(MIN_SPREAD)} "
         f"or the terminal value becomes very large and fragile.")
     if ct and rf_usd is not None:
-        rfl = local_rf(rf_usd, ct["inflation"], REF.COUNTRIES["united states"]["inflation"])
+        # today's observed local yield (less the default spread) when it was read: the same basis as the WACC it
+        # tests; otherwise the long-run carry-over, which matches a WACC built on it
+        rfl = ctx.get("rf_local_obs") or local_rf(rf_usd, ct["inflation"], REF.COUNTRIES["united states"]["inflation"])
         erp = ctx.get("erp") or mature_erp()
         lo, hi = wacc_band(rfl, erp, ct["crp"], p.dw, p.kd, p.tax)
         add("wacc_band", f"WACC within a sensible band for {ct['currency']}", w, lo, hi, lo <= w <= hi,
@@ -1063,8 +1065,13 @@ def add_market_check(wb, ctx: dict) -> dict:
     rf_usd = ctx.get("rf_usd")
     yard("Risk-free rate in US dollars", rf_usd, "pct", "mc_rf_usd", ctx.get("rf_source") or "Not available")
     ws.cell(row=r, column=1, value="Risk-free rate in the country's currency")
-    put(ws, f"B{r}", '=IF(AND(ISNUMBER(mc_rf_usd),ISNUMBER(mc_infl)),(1+mc_rf_usd)*(1+mc_infl)/(1+mc_infl_us)-1,"n/a")', "pct", "mc_rf_local")
-    ws.cell(row=r, column=7, value="The dollar rate carried over with the inflation difference (Damodaran's way to a local risk-free rate)")
+    if ctx.get("rf_local_obs"):
+        inp(ws, f"B{r}", ctx["rf_local_obs"], "pct", "mc_rf_local")
+        ws.cell(row=r, column=7, value="Today's local government bond yield less the sovereign default spread, as read "
+                                       "(the band is on today's rates, like the WACC it tests)")
+    else:
+        put(ws, f"B{r}", '=IF(AND(ISNUMBER(mc_rf_usd),ISNUMBER(mc_infl)),(1+mc_rf_usd)*(1+mc_infl)/(1+mc_infl_us)-1,"n/a")', "pct", "mc_rf_local")
+        ws.cell(row=r, column=7, value="The dollar rate carried over with the inflation difference (Damodaran's way to a local risk-free rate)")
     r += 1
     yard("Mature-market equity risk premium", ctx.get("erp") or mature_erp(), "pct", "mc_erp",
          "The model's researched premium" if ctx.get("erp") else
