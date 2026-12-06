@@ -1612,7 +1612,6 @@ def _lever_questions(p, aset, A, ans, base) -> list:
 
 LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
 INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
-PRICE_BASE_CAP = 3.0   # half the market price may stand in for the base only up to this multiple of it
 YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
 
 
@@ -2267,10 +2266,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             return v if v is not None and _m.isfinite(v) else None
         v0r = fin_(_lever_value(p, A, ans_, base_set))            # the fully researched value
         v0 = fin_(_lever_value(p, A, ans_, base_set | ver))
-        # half the market price stands in for a depressed base only when the price was not typed in the answers
-        px_ref = px0 if px0 and not A.get("_price_typed") else 0.0
-        # and it can at most triple the base: a tiny researched value is not measured as if it were the market's
-        ref = max(v0 or 0.0, min(0.5 * px_ref, PRICE_BASE_CAP * v0)) if v0 and v0 > 0 else 0.5 * px_ref
+        # the yardstick is the researched value itself; the market price never widens it (a base at or below zero
+        # is caught by the rule below)
+        ref = v0 if v0 and v0 > 0 else 0.0
         flagged = set()
 
         def flag(keys):

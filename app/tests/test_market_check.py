@@ -707,7 +707,7 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
 
 
 
-def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_on_the_given_rate(tmp_path):
+def test_with_every_question_answered_unverified_levers_keep_a_draft_and_the_band_stands_on_the_given_rate(tmp_path):
     answers = {"revenue_mix": {"Egypt": 0.36, "Europe": 0.64}, "nwc_long_run": 0.30, "local_yield": 0.21,
                "dividends_since_m": 1100.0, "shares_outstanding_m": 665.107268,
                "reason_methods": "a higher cost of capital than the sector's", "other_income_operating": False,
@@ -728,8 +728,11 @@ def test_with_every_question_answered_the_verdict_is_ready_and_the_band_stands_o
                                                          "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
                                                          "answers": answers})
     assert res["questions"] == [], res["questions"]
-    assert res["gate"]["status"] == "ready", res["gate"]
-    assert wb["Checks"]["A2"].value.startswith("Release gate (economics): READY")
+    # every question answered, but long-run working capital and the revenue split lift the researched value by far
+    # more than half on grounds the statements cannot show: a draft until they are backed (owner-approved change)
+    assert res["gate"]["status"] == "draft", res["gate"]
+    assert any(r["code"] == "lever_unverified" for r in res["gate"]["review"])
+    assert wb["Checks"]["A2"].value.startswith("Release gate (economics): DRAFT")
     band = next(c for c in res["market"]["critique"] if c["key"] == "wacc_band")
     assert band["status"] == "OK", band["line"]                       # the band is on the yield given, like the WACC
     assert _named(wb, "mc_rf_local") == pytest.approx(res["market"]["ctx"]["rf_local_obs"], rel=1e-9)
