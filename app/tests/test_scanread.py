@@ -153,35 +153,38 @@ def test_dcf_historicals_match_the_report(tmp_path):
     assert any(n.startswith("h_revenue_") for n in wb.defined_names)
 
 
-def _page_router():
-    """Answers with the right fixture's rows by looking at which statement the page title is (via the page order of the
-    report: income statement, balance sheet, cash flow)."""
-    order = ["en_pl.jpg", "en_bs.jpg", "en_cf.jpg"]
-    kinds = {"en_pl.jpg": "income", "en_bs.jpg": "balance", "en_cf.jpg": "cashflow"}
-    oracles = {k: _oracle(k) for k in order}
-    seen = {"i": 0}
+def _page_router(report="report_en.pdf"):
+    """Answers each request with the rows of the statement printed on the page it is about. The page is the one the
+    scanread call that made the request is working on (read_one's `index`, or the `info` of a page whose title is
+    looked at), found on the call stack, so the answer does not depend on the order the pages are read in. They are
+    read on several threads at once, and the old guess by the order of first sight gave a page another statement's
+    rows whenever the threads ran in another order: a flaky DCF under load."""
+    pages = TRUTH["fixtures"][report]["pages"]                # e.g. cover, pl, bs, cf, notes
+    tag = report[len("report_"):-len(".pdf")]
+    kinds = {"pl": "income", "bs": "balance", "cf": "cashflow"}
+    oracles = {k: _oracle(f"{tag}_{k}.jpg") for k in kinds}
+    blank = {"title": "", "rotation": 0, "columns": [], "units": "", "rows": []}
+
+    def page_kind():
+        f = sys._getframe(1)
+        while f is not None:
+            if f.f_code is SR.read_one.__code__:
+                return pages[f.f_locals["index"]]
+            if f.f_code.co_filename == SR.__file__ and hasattr(f.f_locals.get("info"), "index"):
+                return pages[f.f_locals["info"].index]
+            f = f.f_back
+        raise AssertionError("a model request that does not come from reading a page")
 
     def transport(body):
+        k = page_kind()
         text = body["messages"][0]["content"][0]["text"]
         if "page heading" in text:
-            k = order[min(seen["i"], 2)]
-            seen["i"] += 1
-            return {"choices": [{"message": {"content": json.dumps({"title": k, "kind": kinds[k], "table": True})}}]}
-        # a page read: find which statement by the number of calls so far is unreliable; use the image hash instead
-        import base64, hashlib
-        url = body["messages"][0]["content"][1]["image_url"]["url"].split(",", 1)[1]
-        h = hashlib.sha256(base64.b64decode(url)).hexdigest()
-        return oracles[_which(h)](body)
+            return {"choices": [{"message": {"content": json.dumps(
+                {"title": k, "kind": kinds.get(k, "notes" if k == "notes" else "other"), "table": k in kinds})}}]}
+        if k in oracles:
+            return oracles[k](body)
+        return {"choices": [{"message": {"content": json.dumps(dict(blank, title=k))}}]}
     return transport
-
-
-_SEEN = {}
-
-
-def _which(h):
-    if h not in _SEEN:
-        _SEEN[h] = ["en_pl.jpg", "en_bs.jpg", "en_cf.jpg"][len(_SEEN) % 3]
-    return _SEEN[h]
 
 
 # ---- settings and model hints ---------------------------------------------------------------------------------------------
