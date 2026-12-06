@@ -3815,13 +3815,13 @@ async function renderSection(sec) {
 // apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
-const PROVIDERS = [["meshpool", "meshpool API key", "Recommended. Every model on one key, 10 to 20% below provider list prices."],
+const PROVIDERS = () => [["meshpool", "meshpool API key", "Recommended. " + (S.settings?.pricing_note || "Every model on one key, below provider list prices.")],
   ["custom", "Another API key", "A key from OpenAI or another model service."],
   ["chatgpt", "ChatGPT subscription", "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed."]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
 // Setup offers the meshpool key. Another API key and the ChatGPT sign-in stay in the code and are offered only when the
 // sign-ins are switched on (MESHPOOL_SIGNINS=1) or this setup already uses them (providers.signins_on).
-const onbProviders = () => PROVIDERS.filter(([id]) => id === "meshpool" || id === S.settings?.provider
+const onbProviders = () => PROVIDERS().filter(([id]) => id === "meshpool" || id === S.settings?.provider
   || (S.settings?.signins && (id !== "chatgpt" || !chatgptSignInGone())));
 // meshpool's own pages: a new user signs up for a key, an accepted key is topped up after signing in, and the prices.
 const MP_SIGNUP = "https://meshpool.ai/auth/signup", MP_SIGNIN = "https://meshpool.ai/auth/signin", MP_PRICING = "https://meshpool.ai/pricing";

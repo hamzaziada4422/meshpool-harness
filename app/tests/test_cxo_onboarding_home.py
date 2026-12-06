@@ -23,11 +23,11 @@ SIGNUP, SIGNIN, PRICING = "https://meshpool.ai/auth/signup", "https://meshpool.a
 
 # ================================================================================================ copy and links
 def test_c_copy_1_the_price_line_matches_meshpools_stated_pricing():
-    """C-copy-1: onboarding said "Every model on one key, 20% cheaper." meshpool's pricing is 10 to 20% below provider
-    list prices; the app and the terminal setup now say that, and no "20% cheaper" is left."""
-    assert "Every model on one key, 10 to 20% below provider list prices." in APP_JS
+    """C-copy-1: onboarding said "Every model on one key, 20% cheaper." The price line has no number now: the gateway's
+    note is shown when it gives one (core/meshpool_info.py), and no "20% cheaper" is left."""
+    assert "Every model on one key, below provider list prices." in APP_JS
     onboard = (PKG / "agent" / "onboard.py").read_text(encoding="utf-8")
-    assert "10 to 20% below provider list prices" in onboard
+    assert "10 to 20%" not in onboard and "meshpool_info" in onboard
     for p in list(UI.glob("*.js")) + [PKG / "agent" / "onboard.py", UI / "index.html"]:
         assert "20% cheaper" not in p.read_text(encoding="utf-8"), p
 
@@ -136,7 +136,7 @@ def test_u_ob1_c_copy_1_the_provider_step_links_sign_up_and_pricing(app, page): 
     page.wait_for_selector("#onbKey")
     links = page.evaluate("() => [...document.querySelectorAll('#oCredit a')].map(a => [a.textContent, a.href])")
     assert links == [["Sign up at meshpool.ai", SIGNUP], ["Pricing", PRICING]], links
-    assert "10 to 20% below provider list prices" in page.inner_text("[data-prov=meshpool]")
+    assert "below provider list prices" in page.inner_text("[data-prov=meshpool]")
     assert "chat.meshpool.ai" not in page.content()
     _onb_clear(page)
     assert page.errors == [], page.errors
