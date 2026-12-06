@@ -1199,3 +1199,30 @@ def test_from_a_researched_value_under_zero_unverified_answers_alone_never_reach
                                                                            "stock days back"}
     res, _ = _build(tmp_path, fin=_orwe_full(fixed=True), market={**MKT, "answers": a})
     assert res["gate"]["status"] != "ready"
+
+
+# round 20: the industry is a lever, a bank or insurer string needs a bank, a later date is a target price
+
+def test_a_low_beta_industry_is_measured_as_a_lever(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "industry": "Trucking",
+                                                        "answers": _all_answered(nwc_long_run=0.25)})
+    assert res["gate"]["status"] != "ready"
+
+
+def test_an_insurer_string_on_a_carpet_maker_is_gated_and_flagged(tmp_path):
+    from engines.sheets import scanned as SN
+    res = SN.build_dcf(_orwe_full(), tmp_path / "dcf.xlsx", market={**MKT, "industry": "Insurance (General)",
+                                                                   "answers": _all_answered()})
+    assert res.get("gate") and res["gate"]["status"] != "ready"
+    assert any(r["code"] == "financial_route_check" for r in res["gate"]["review"])
+
+
+def test_an_industry_word_matches_whole_words_only():
+    from engines.valuation import fetchers as F
+    assert not F.industry_row("Rugs")[0].startswith("Drugs")
+
+
+def test_a_valuation_date_after_today_is_not_used(tmp_path):
+    res, _ = _build(tmp_path, fin=_orwe_full(), market={**MKT, "valuation_date": "2099-01-01",
+                                                        "answers": _all_answered()})
+    assert any(q["key"] == "valuation_date" and "target price" in q["ask"] for q in res["questions"])

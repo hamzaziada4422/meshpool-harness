@@ -745,7 +745,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     vd_raw = market.get("valuation_date")
     if vd_raw:
         vd_ok = _AN._date(vd_raw)
-        if vd_ok is None or vd_ok < _fye:
+        import datetime as _dtv
+        if vd_ok is not None and vd_ok > _dtv.date.today():
+            bad_answers.append({"key": "valuation_date", "given": vd_raw, "why": "a date after today values a target "
+                                "price, not today's value"})
+            market.pop("valuation_date", None)
+        elif vd_ok is None or vd_ok < _fye:
             bad_answers.append({"key": "valuation_date", "given": vd_raw, "why": "not a date on or after the last year "
                                 f"end ({_fye})" if vd_ok is None or vd_ok < _fye else ""})
             market.pop("valuation_date", None)
@@ -850,7 +855,18 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                 v = FN.value(pp) if pp is not None and pp.ke > pp.g else None
                 return {k: x for k, x in (v or {}).items() if k != "rows"}
             RV.review_loop(aset, _pv, client or _review_client(), yardsticks=getattr(aset, "_yardsticks", None))
-        return FN.build(fin, out_path, aset, company=company, market=mkt[0], assumptions=assumptions)
+        res_f = FN.build(fin, out_path, aset, company=company, market=mkt[0], assumptions=assumptions)
+        if not res_f.get("gate"):          # the excess-return model has no release gate of its own yet: a draft
+            res_f["gate"] = {"passed": True, "status": "draft", "score": 0, "block": [], "metrics": {},
+                             "review": [{"code": "financial_ungated", "message": "Valued as a financial firm by "
+                                         "excess returns; this model has no release gate yet, so it stays a draft "
+                                         "for a person to check."}]}
+        if any(fin.value(k, fin.years[-1]) for k in ("inventory", "cogs")):
+            res_f["gate"]["review"].append({"code": "financial_route_check", "message": "The statements carry "
+                                            "inventory or cost of sales, which a bank or insurer does not: check the "
+                                            "industry given, or value it as an operating company."})
+        res_f.setdefault("questions", [])
+        return res_f
     if "placeholder" in (mkt[2] or ""):                    # the market check's yardsticks: the real US rate, dated
         from engines.valuation.engine import reference_us_rate
         us = reference_us_rate()
@@ -1632,6 +1648,13 @@ def _lever_value(p, A, ans, applied: set):
             q.cash += read_ - v_
         elif k_ == "investments_m":
             q.inv += read_ - v_
+    if "industry" not in applied and A.get("_beta_market") is not None:
+        q.bu = A["_beta_market"]                 # the market's beta, as without the industry argument
+    if "local_yield" not in applied and A.get("_yield_low"):
+        d_ = A["_yield_low"][1] - A["_yield_low"][0]
+        q.rf += d_                               # the long-run rate plus default risk, as without the low yield
+        if q.rft is not None:
+            q.rft += d_
     if "shares_outstanding_m" not in applied and A.get("_shares_read") and ans.get("shares_outstanding_m"):
         q.shares = A["_shares_read"]            # the shares the statements give
     try:
@@ -2187,6 +2210,16 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             conf_d = {**conf_d, "revenue_mix": {"ground": "segment_note"}}
     if ans_.get("other_income_operating") is True and A.get("_oi_share"):
         lev.append("other_income_operating")
+    from engines.valuation import fetchers as _VFi
+    try:
+        tot_b = float(_VFi.industry_row("")[1].get("bu_cash") or _VFi.industry_row("")[1].get("bu"))
+    except Exception:  # noqa: BLE001
+        tot_b = None
+    if tot_b and p.bu < 0.85 * tot_b:          # an industry beta well under the market's: the industry is a lever
+        A["_beta_market"] = tot_b
+        lev.append("industry")
+    if A.get("_yield_low"):
+        lev.append("local_yield")
     lev += [f"override_{k_}" for k_, read_, v_ in A.get("_overrides") or []
             if k_ in ("debt_m", "leases_m", "cash_m", "investments_m")]
     sr_ = _shares_from_capital(fin)

@@ -150,7 +150,8 @@ def industry_row(industry: str) -> tuple:
     names = [n for n in rows if not n.startswith("Total Market")]
     low = (industry or "").strip().lower()
     if low:
-        hit = next((n for n in names if n.lower() == low), None) or next((n for n in names if low in n.lower()), None)
+        hit = next((n for n in names if n.lower() == low), None) or next(
+            (n for n in names if re.search(r"(?<![a-z])" + re.escape(low) + r"(?![a-z])", n.lower())), None)
         if hit is None:
             close = difflib.get_close_matches(industry, names, n=1, cutoff=0.6)
             hit = close[0] if close else None
