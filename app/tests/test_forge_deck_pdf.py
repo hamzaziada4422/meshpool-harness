@@ -117,3 +117,54 @@ def test_validator_review_and_layout_look_share_one_render(tmp_path, monkeypatch
         RV.render_pngs(str(deck), str(tmp_path / "rv"), pdf_path=str(pdf))
         RV.render_pngs(str(deck), str(tmp_path / "lay"), width_px=1400)   # no PDF handed over: still the same one
     assert len(renders) == 1, renders
+
+
+def test_a_forge_build_renders_its_deck_once_and_writes_the_counters_into_qa_json(tmp_path, monkeypatch):
+    """An offline build (stub model): the repair rounds and the re-layout redraw the same slides, so the deck is one
+    version and LibreOffice draws it once. The job's office counters land in qa.json under "office"."""
+    import json
+    import re
+    import uuid
+    from meshpool_harness import office_runtime as OR
+    import engines.forge.build as B
+    monkeypatch.setenv("MH_OFFICE_JOB", f"forge-{uuid.uuid4().hex[:8]}")
+    asked = []
+    real = OR.convert
+
+    def spy(src, to, out_dir, **kw):
+        asked.append(Path(src).name)
+        return real(src, to, out_dir, **kw)
+    monkeypatch.setattr(OR, "convert", spy)
+
+    class Stub:
+        def chat(self, *, model, messages, **kw):
+            sys_, user = messages[0]["content"], messages[1]["content"]
+            if "engagement manager" in sys_:
+                n = int(re.search(r"Exactly (\d+) slides", sys_).group(1))
+                body = [{"node": f"1.{i + 1}", "title": f"North revenue grew 18% in part {i + 1}",
+                         "archetype": "bar_takeaway", "evidence": []} for i in range(n - 1)]
+                out = {"slides": [{"node": "0", "title": "Northwind growth plan", "archetype": "cover"}] + body}
+            elif "ONE consulting slide" in sys_:
+                x = json.loads(user.split("This slide: ", 1)[1].split("\n\nFacts", 1)[0])
+                out = dict(x, subtitle="Board discussion") if x["archetype"] == "cover" else dict(
+                    x, subtitle="Revenue by region, $m, 2025", source={"text": "Company accounts"},
+                    chart={"kind": "bar", "categories": ["North", "South", "East"],
+                           "series": [{"name": "Revenue", "values": [420, 310, 220]}], "unit": "$m"},
+                    takeaway={"text": "North carries the growth"}, bullets=[{"text": "North grew 18% on new stores"}])
+            elif "Fix this one consulting slide" in sys_:
+                out = json.loads(user.split("Slide:\n", 1)[1].split("\n\nFacts", 1)[0])
+            else:
+                out = {"edits": []}
+            return {"choices": [{"message": {"content": json.dumps(out)}}]}
+    monkeypatch.setattr(B, "MODEL", "main")
+    monkeypatch.setattr(B, "STORY_MODEL", "main")
+    res = B.build("Northwind revenue was $420m in the North, $310m in the South and $220m in the East in 2025; "
+                  "North grew 18%.", str(tmp_path), 4, client=Stub(), task_id="t")
+    qa = json.loads((tmp_path / "qa.json").read_text())
+    assert set(qa["office"]) >= {"launches", "conversions", "cache_hits", "failures", "queue_s", "convert_s"}
+    assert len(res["rounds"]) >= 2                          # the deck was drawn and validated more than once
+    if OR.available():
+        assert asked.count("deck.pptx") == 1, asked
+        assert qa["office"]["conversions"] + qa["office"]["cache_hits"] == 1 and qa["office"]["launches"] <= 1
+    else:
+        assert asked == [] and qa["office"]["conversions"] == 0 and qa["rules"]["P1"] == "not_run"
