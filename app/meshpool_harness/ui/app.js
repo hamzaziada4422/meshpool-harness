@@ -806,6 +806,9 @@ async function sendNow(interrupt) {
       S.draft.style = ""; S.draft.incognito = false; S.draft.noNet = false; S.draft.worktree = false; S.draft.exclude = []; S.draft.plan = !!capOn("plan_first"); S.draft.pid = "";
       if (!draft0.incognito) rememberWhere(draft0);      // the next new chat starts where this one did
       openThread(v.id, true);
+      // the message shows at once where it will stay: the new chat was blank for about 0.4 s until the first poll
+      // brought it back (motion audit, 6 Dec 2026). The first poll's list replaces this one in place.
+      { const col = $("#col"); if (col && S.cur?.id === v.id && S.cur.stage) { const n = document.createElement("div"); n.className = "msg-user"; n.innerHTML = `<div class="b">${userBody(text)}</div>`; col.replaceChildren(n); col.classList.remove("loading"); } }
     }
     const cur = S.cur;                              // before any wait: the user may open another chat meanwhile
     for (const a of atts.filter(a => a.pasted)) text += `\n\n[${a.name}]\n\`\`\`\n${a.text}\n\`\`\``;   // a long paste
@@ -1220,7 +1223,7 @@ function leaveChat(cur) {
   stashChat(cur); EASE.clear(); if (typeof closePreview === "function") closePreview(true);
 }
 function beginStage(cur) {                       // the next events build a detached list; commitStage swaps it in
-  cur.stage = document.createElement("div"); cur.group = null; cur.live = null; cur.liveText = ""; cur.thought = null; cur.plan = null; cur.planEv = null; cur.mcpNote = null; cur.route = null; cur.subs = null; cur.tools = {}; cur.q = []; cur.ready = false;
+  cur.stage = document.createElement("div"); cur.group = null; cur.live = null; cur.liveText = ""; cur.held = null; cur.thought = null; cur.plan = null; cur.planEv = null; cur.mcpNote = null; cur.route = null; cur.subs = null; cur.tools = {}; cur.q = []; cur.ready = false;
   $("#col")?.classList.add("loading");
 }
 function commitStage(cur) {
@@ -1533,6 +1536,9 @@ function mdLive(text) {
 function flushLive(cur) {
   if (!(cur.live && cur.liveDirty)) return;
   cur.liveDirty = false;                          // cleared first: a reply that cannot be drawn must not be retried every frame
+  // After a failed call the next attempt writes from the start: what was already shown stays until the new text is as
+  // long, so a retry never erases a reply and types it again (motion audit, 6 Dec 2026)
+  if (cur.held != null) { if (cur.liveText.length < cur.held.length) return; cur.held = null; cur.live.classList.remove("held"); clearRetry(); }
   try { mdRender(cur.live, mdLive(hideCtx(cur.liveText))); }
   catch (e) { console.warn("meshpool: could not draw the reply", e); try { cur.live.textContent = cur.liveText; } catch (_) {} }
 }
@@ -2014,9 +2020,9 @@ function applyEvRaw(ev) {
     case "text_delta":
       if (!cur.live) { closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); if (!cur.stage) easeStart(cur.live); }
       cur.liveText += ev.text; cur.liveDirty = true; cur.activity = "Writing"; break;
-    // The half reply of a call that failed fades out rather than vanishing in one frame; the next attempt writes anew.
-    case "stream_reset": if (cur.live) { const gone = cur.live; gone.classList.add("fading"); setTimeout(() => gone.remove(), 200); cur.live = null; cur.liveDirty = false; } break;
-    case "retry_ok": clearRetry(); break;
+    // The half reply of a call that failed stays on screen, dimmed, while the next attempt catches up with it.
+    case "stream_reset": if (cur.live) { if (cur.held == null || cur.liveText.length > cur.held.length) cur.held = cur.liveText; cur.liveText = ""; cur.liveDirty = false; cur.live.classList.add("held"); } break;
+    case "retry_ok": if (cur.held == null) clearRetry(); break;   // a held reply keeps the line until the new attempt catches up: no jump between attempts
     case "offer": {                                   // a reply that offers a folder: the action is under it
       closeGroup();
       const n = add(`<button class="btn" data-addfolder="1">${esc(ev.label || "Add a folder")}</button>`, "note");
@@ -2029,7 +2035,8 @@ function applyEvRaw(ev) {
         cur.lookEl?.remove(); cur.lookEl = null;       // "Looking at the result..." is over: the line under the reply says what it saw
         break; }
       { const txt = stripGoal(ev.text); if (txt) clearRetry();
-      if (cur.live) { if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; }
+      S.sendHold = 0;
+      if (cur.live) { cur.live.classList.remove("held"); if (txt) { mdRender(cur.live, txt); easeEnd(cur.live); cur.lastAi = cur.live; } else if (cur.held) { cur.lastAi = cur.live; } else cur.live.remove(); cur.live = null; cur.liveDirty = false; cur.held = null; }
       else if (txt) { closeGroup(); cur.lastAi = add("", "msg-ai"); mdRender(cur.lastAi, txt); } }
       cur.lastText = stripGoal(ev.text || "") || cur.lastText;
       if (cur.foldEl && !ev.append && stripGoal(ev.text || "")) { dropRepeatedFold(cur, stripGoal(ev.text)); }
@@ -2238,6 +2245,7 @@ function applyEvRaw(ev) {
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": {
+      S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
       endLook(cur, "");
       if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = "";      // the check is over: the status line does not keep its words
       cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.down = false; cur.downEl = null;

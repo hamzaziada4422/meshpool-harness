@@ -164,7 +164,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-user .attfiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .msg-user .tag{display:inline-block;font-size:var(--fs-xs);font-weight:500;color:var(--pool-text);margin-bottom:4px}
 .msg-ai{margin:8px 0 12px;line-height:1.65;word-break:break-word}
-.msg-ai.fading{opacity:0;transition:opacity var(--t-med) var(--ease)}
+.msg-ai.held{opacity:.55;transition:opacity var(--t-med) var(--ease)}
 .msg-ai p{margin:0 0 12px}
 .msg-ai h1,.msg-ai h2,.msg-ai h3{font:600 var(--fs-l)/1.4 var(--body);margin:16px 0 8px}
 .msg-ai ul,.msg-ai ol{margin:0 0 12px;padding-left:24px}
