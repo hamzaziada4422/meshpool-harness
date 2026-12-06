@@ -306,6 +306,7 @@ class Params:
     dcx: float = 0.0         # capex / revenue, last year minus first
     rft: float | None = None  # terminal risk-free rate (long-run inflation); None: today's rate in perpetuity too
     rs: float | None = None   # return on new capital less terminal WACC (value-driver terminal value); None: FCF Gordon
+    tax0: float | None = None  # first-year tax rate (effective), moving linearly to tax (marginal) by year n
     stub: float = 0.0         # years from the last year end to the valuation date (0 to 1): every period is that much shorter
 
     @property
@@ -334,10 +335,16 @@ def _rev(p: Params, g: float, t: int) -> float:
     return p.rb * math.exp(t * l0 + p.fade * (lt - l0) * t * (t - 1) / (2 * max(1, p.n - 1)))
 
 
+def _tax(p: Params, t: int) -> float:
+    if p.tax0 is None:
+        return p.tax
+    return p.tax0 + (p.tax - p.tax0) * (t - 1) / max(1, p.n - 1)
+
+
 def _fcf(p: Params, g: float, m: float, t: int) -> float:
     s = (t - 1) / max(1, p.n - 1)
     mt, cx = m + p.dm * s, p.capex + p.dcx * s
-    k = mt - p.tax * max(0.0, mt - p.da) - cx
+    k = mt - _tax(p, t) * max(0.0, mt - p.da) - cx
     r = _rev(p, g, t)
     return r * k - p.nwc * (r - _rev(p, g, t - 1))
 
@@ -345,7 +352,7 @@ def _fcf(p: Params, g: float, m: float, t: int) -> float:
 def _nopat(p: Params, g: float, m: float, t: int) -> float:
     s = (t - 1) / max(1, p.n - 1)
     e = _rev(p, g, t) * (m + p.dm * s - p.da)
-    return e - p.tax * max(0.0, e)
+    return e - _tax(p, t) * max(0.0, e)
 
 
 def terminal_value(p: Params, g=None, m=None, w=None, gt=None) -> float:
@@ -406,7 +413,7 @@ def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
         s = (t - 1) / max(1, p.n - 1)
         r, r0 = _rev(p, p.g, t), _rev(p, p.g, t - 1)
         mt, cx = p.m + p.dm * s, p.capex + p.dcx * s
-        nopat = r * mt - r * p.da - p.tax * max(0.0, r * (mt - p.da))
+        nopat = r * mt - r * p.da - _tax(p, t) * max(0.0, r * (mt - p.da))
         pv += (nopat - w * ic) / (1 + w) ** t
         ic += r * cx - r * p.da + p.nwc * (r - r0)
     tv = terminal_value(p, w=w)
@@ -497,7 +504,7 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
         debt = float(A["_debt_m"])
     cash = v("cash") * sm if has("cash") else float(A.get("_cash_m") or 0.0)
     debt += abs(v("nci") or 0) * sm if has("nci") else float(A.get("_nci_m") or 0.0)   # the outside shareholders' share
-    debt += abs(v("lease_liabilities") or 0) * sm if has("lease_liabilities") else float(A.get("_leases_m") or 0.0)
+    debt += abs(v("lease_liab") or 0) * sm if has("lease_liab") else float(A.get("_leases_m") or 0.0)
     inv = [k for k in ("associates", "fin_investments") if has(k)]
     cash += sum((v(k) or 0) for k in inv) * sm if inv else float(A.get("_investments_m") or 0.0)   # non-operating assets
     shares_read = bool(has("shares") and v("shares"))
@@ -514,7 +521,7 @@ def params_from_scanned(fin, names: dict, A: dict, forecast_years: int = 5, rev_
                   shares_read=shares_read, ebitda_ltm=ebitda * sm if ebitda is not None else None, revenue_ltm=rev * sm,
                   net_income_ltm=ni, fade=float(fc.get("fade", 0)), gtf=A["terminal_growth"], dm=m_end - m,
                   dcx=cap_end - cap, rft=A.get("risk_free_terminal"), rs=A.get("ronic_spread"),
-                  stub=float(A.get("_stub") or 0.0))
+                  stub=float(A.get("_stub") or 0.0), tax0=A.get("tax_rate_start"))
 
 
 def history_series(fin) -> dict:
@@ -579,10 +586,11 @@ def critique(p: Params, ctx: dict) -> list:
         f"or the terminal value becomes very large and fragile.")
     if ct and rf_usd is not None:
         rfl = local_rf(rf_usd, ct["inflation"], REF.COUNTRIES["united states"]["inflation"])
-        lo, hi = wacc_band(rfl, mature_erp(), ct["crp"], p.dw, p.kd, p.tax)
+        erp = ctx.get("erp") or mature_erp()
+        lo, hi = wacc_band(rfl, erp, ct["crp"], p.dw, p.kd, p.tax)
         add("wacc_band", f"WACC within a sensible band for {ct['currency']}", w, lo, hi, lo <= w <= hi,
             f"WACC is {_pc(w)} against a sensible {ct['currency']} band of {_pc(lo)} to {_pc(hi)}: risk-free "
-            f"{_pc(rfl)} in {ct['currency']} plus beta {BETA_LOW} to {BETA_HIGH} times a {_pc(mature_erp())} equity "
+            f"{_pc(rfl)} in {ct['currency']} plus beta {BETA_LOW} to {BETA_HIGH} times a {_pc(erp)} equity "
             f"risk premium plus {_pc(ct['crp'])} country risk, at {_pc(p.dw, 0)} debt (Damodaran, January 2026).")
     else:
         add("wacc_band", "WACC within a sensible band", w, None, None, True, "",
@@ -596,7 +604,7 @@ def critique(p: Params, ctx: dict) -> list:
         lo, hi = a * MULT_LOW, a * MULT_HIGH
         add("exit_mult", "Implied exit multiple against the sector", im, lo, hi, lo <= im <= hi,
             f"The terminal value implies {_mx(im)} EV/EBITDA at exit against {_mx(a)} for {ind['name']} "
-            f"({_mx(lo)} to {_mx(hi)} band around the US sector average, Damodaran January 2026).")
+            f"({_mx(lo)} to {_mx(hi)} band around {ind.get('basis', 'the US sector average')}, Damodaran January 2026).")
     else:
         add("exit_mult", "Implied exit multiple against the sector", im, None, None, True, "",
             "Industry not given, so the implied exit multiple could not be set against its sector: send industry.", True)
@@ -784,7 +792,9 @@ def add_market_check(wb, ctx: dict) -> dict:
              ("rd_cx", "Capex / revenue, first forecast year", "capex_pct", "pct"),
              ("rd_dcx", "Capex / revenue, last year less first", "capex_pct_end-capex_pct", "pct"),
              ("rd_nw", "Working capital / change in revenue", "nwc_pct", "pct"),
-             ("rd_tax", "Tax rate", "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
+             ("rd_tax", "Tax rate (marginal, the last year)", "tax_rate", "pct"),
+             ("rd_tax0", "Tax rate, first forecast year", "tax_rate_start" if "tax_rate_start" in wb.defined_names
+              else "tax_rate", "pct"), ("rd_gt", "Terminal growth", "terminal_growth", "pct"),
              ("rd_w", "WACC", "dcf_wacc", "pct"),
              ("rd_dwt", "WACC less terminal WACC (the long-run risk-free step-down)",
               "dcf_wacc-dcf_wacc_t" if "dcf_wacc_t" in wb.defined_names else "0", "pct"),
@@ -829,7 +839,8 @@ def add_market_check(wb, ctx: dict) -> dict:
         def k(t):                                              # cash margin: EBITDA margin less tax on EBIT less capex
             mt = f"({m}+rd_dm*(({t})-1)/{nm1})"
             cx = f"(rd_cx+rd_dcx*(({t})-1)/{nm1})"
-            return f"({mt}-rd_tax*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
+            tx = f"(rd_tax0+(rd_tax-rd_tax0)*(({t})-1)/{nm1})"
+            return f"({mt}-{tx}*(({mt}-rd_da)+ABS({mt}-rd_da))/2-{cx})"
         fcf = lambda t: f"({rev(t)}*{k(t)}-rd_nw*({rev(t)}-{rev(f'({t})-1')}))"  # noqa: E731
         pv = f"SUMPRODUCT({fcf(T)}/(1+{w})^{DP})"
         if VDR:                                                # NOPAT(n) x (1+g)(1 - g / RONIC) / (WACC_t - g)
@@ -1007,8 +1018,11 @@ def add_market_check(wb, ctx: dict) -> dict:
     put(ws, f"B{r}", '=IF(AND(ISNUMBER(mc_rf_usd),ISNUMBER(mc_infl)),(1+mc_rf_usd)*(1+mc_infl)/(1+mc_infl_us)-1,"n/a")', "pct", "mc_rf_local")
     ws.cell(row=r, column=7, value="The dollar rate carried over with the inflation difference (Damodaran's way to a local risk-free rate)")
     r += 1
-    yard("Mature-market equity risk premium", mature_erp(), "pct", "mc_erp", REF.COUNTRY_SOURCE + " (United States total premium less its country premium)")
-    yard("Country risk premium", ct["crp"] if ct else nan_, "pct", "mc_crp", REF.COUNTRY_SOURCE)
+    yard("Mature-market equity risk premium", ctx.get("erp") or mature_erp(), "pct", "mc_erp",
+         "The model's researched premium" if ctx.get("erp") else
+         REF.COUNTRY_SOURCE + " (United States total premium less its country premium)")
+    yard("Country risk premium", ct["crp"] if ct else nan_, "pct", "mc_crp",
+         REF.COUNTRY_SOURCE + ("; " + ct["crp_note"] if ct and ct.get("crp_note") else ""))
     ps_ = ctx.get("profit_share") or 0.0
     yard("Statutory corporate tax rate" + (" plus employee profit share" if ps_ else ""),
          (ct["tax"] + ps_ * (1 - ct["tax"])) if ct else nan_, "pct", "mc_tax_stat",
@@ -1177,7 +1191,7 @@ def add_market_check(wb, ctx: dict) -> dict:
     crow("exit_mult", "Implied exit multiple against the sector", f"={impl}", '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_lo,"n/a")',
          '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_hi,"n/a")',
          "AND(mc_impl_mult>=mc_sector_mult*mc_mult_lo,mc_impl_mult<=mc_sector_mult*mc_mult_hi)" if impl == "mc_impl_mult" else "FALSE",
-         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(mc_sector_mult*mc_mult_lo,"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around the US sector average, Damodaran January 2026)."',
+         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(mc_sector_mult*mc_mult_lo,"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around {(ind or {}).get('basis', 'the US sector average')}, Damodaran January 2026)."',
          "Industry not given, so the implied exit multiple could not be set against its sector: send industry.",
          "OR(NOT(ISNUMBER(mc_sector_mult)),NOT(ISNUMBER(" + impl + ")))", "x")
     mrange = _hist_range(wb, hist, "EBITDA margin")

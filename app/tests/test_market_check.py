@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from engines.sheets import market_check as MC, scanned as SN, qa  # noqa: E402
+from engines.valuation import gate as GT  # noqa: E402
 from meshpool_harness import visionread as VR  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -616,4 +617,52 @@ def test_bridge_items_not_read_are_asked_and_an_answer_is_deducted(tmp_path):
     assert _named(wb2, "dcf_equity") == pytest.approx(eq0 - 350.0, rel=1e-9)
     assert ans["market"]["dcf_per_share"] == pytest.approx(_named(wb2, "dcf_per_share"), rel=1e-9)
     status = [r[2].value for r in wb2["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
+    assert all(x == "OK" for x in status), status
+
+
+def _orwe_full():
+    """ORWE FY2025 with the lines a full read of the statements gives: finance costs and income, minorities, leases,
+    the investments (financial assets and treasury bills), and the current portion of long-term loans."""
+    t = json.loads((ORWE / "truth_FY2025.json").read_text(encoding="utf-8"))
+    rows = {(st, r["label"]): r["values"] for st, v in t["statements"].items() for r in v}
+    fin = _orwe()
+    yrs = [2025, 2024]
+
+    def put(k, labels, sign=1.0):
+        vals = {}
+        for i, y in enumerate(yrs):
+            xs = [rows[lab][i] for lab in labels if rows[lab][i] is not None]
+            if xs:
+                vals[y] = sign * sum(xs)
+        fin.cells[k] = {y: SN.FCell(k, y, float(v), "agree", "truth_FY2025.json", page=1, label=" + ".join(lab[1] for lab in labels))
+                        for y, v in vals.items()}
+    put("interest_expense", [("pl", "Finance expenses")])
+    put("finance_income", [("pl", "Interest income"), ("pl", "Treasury bills returns"),
+                           ("pl", "Financial assets at amortized cost - returns"), ("pl", "Financial investments income")])
+    put("nci", [("bs", "Non controlling interest")])
+    put("lease_liab", [("bs", "Lease contracts liabilities"), ("bs", "Lease contracts liabilities - current portion")])
+    put("fin_investments", [("bs", "Investments at fair value through other comprehensive income"), ("bs", "Treasury bills"),
+                            ("bs", "Financial assets at amortized cost"), ("bs", "Financial assets at fair value through profit or loss")])
+    put("short_debt", [("bs", "Banks-Credit accounts"), ("bs", "Long term liabilities - current portion")])
+    return fin
+
+
+def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
+    res, wb = _build(tmp_path, fin=_orwe_full(), market={"market_price": 27.5, "country": "Egypt",
+                                                         "industry": "Furn/Home Furnishings", "valuation_date": "2026-12-04",
+                                                         "answers": {"shares_outstanding_m": 665.107268,
+                                                                     "revenue_mix": {"Egypt": 0.36, "Europe": 0.64}}})
+    assert not {q["key"] for q in res["questions"]} & {"debt_m", "nci_m", "leases_m", "investments_m", "cash_m"}
+    g = res["gate"]
+    assert not [b for b in g["block"] if b["code"] != "review"], g["block"]
+    m = g["metrics"]
+    assert GT.EXIT_MULTIPLE[0] <= m["implied_exit_multiple"] <= GT.EXIT_MULTIPLE[1]
+    assert m.get("methods_gap", 0) <= GT.METHODS_BLOCK
+    assert _named(wb, "tax_rate_start") < _named(wb, "tax_rate")       # effective today, marginal in perpetuity
+    assert m["ronic"] >= m["wacc_terminal"] - 1e-9
+    assert GT.TV_SHARE[0] <= m["tv_share"] <= GT.TV_SHARE[1]
+    assert _named(wb, "lease_liabilities") == pytest.approx((443662340 + 182414674) / 1e6)
+    assert _named(wb, "mc_shadow_base") == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    assert res["market"]["dcf_per_share"] == pytest.approx(_named(wb, "dcf_per_share"), rel=1e-9)
+    status = [r[2].value for r in wb["Checks"].iter_rows(min_row=4) if r[0].value and r[2].value]
     assert all(x == "OK" for x in status), status

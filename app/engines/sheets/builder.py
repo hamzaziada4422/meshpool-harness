@@ -677,7 +677,14 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     line("ebitda", "EBITDA ($m)", "={revenue}*{margin}", None, "usd", total=True)
     line("da", "Depreciation and amortisation ($m, negative)", f"=-{{revenue}}*{N['da_pct']}")
     line("ebit", "EBIT ($m)", "={ebitda}+{da}")
-    line("tax", "Tax on EBIT ($m, negative; none on losses)", f"=-MAX(0,{{ebit}})*{N['tax']}")
+    if N.get("tax_start"):                  # the effective rate today, moving to the marginal rate by the last year
+        tr = f"${F0}${rows['t']}:${L}${rows['t']}"
+        ts = N["tax_start"]
+        line("tax_rate", "Tax rate on EBIT (%): effective, moving to the marginal rate",
+             f"={ts}+({N['tax']}-{ts})*({{t}}-1)/MAX(1,COUNT({tr})-1)", None, "pct")
+        line("tax", "Tax on EBIT ($m, negative; none on losses)", "=-MAX(0,{ebit})*{tax_rate}")
+    else:
+        line("tax", "Tax on EBIT ($m, negative; none on losses)", f"=-MAX(0,{{ebit}})*{N['tax']}")
     if isinstance(capex, (tuple, list)):
         a, b = capex
         tr = f"${F0}${rows['t']}:${L}${rows['t']}"

@@ -804,6 +804,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             a = aset.get(k) or (aset.get("terminal_risk_free") if k == "risk_free_terminal" else None) or aset.get("risk_free")
             A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
     _terminal_rate(A, srcs, assumptions)
+    for k, src in (("_crp", "country_risk_premium"), ("_erp", "equity_risk_premium")):
+        if R.get(src) is not None and not isinstance(R[src], list):
+            A[k] = R[src]
+    if "exit_multiple" in srcs and "exit_multiple" not in (assumptions or {}):
+        A["_ind_mult"] = A["exit_multiple"]
+        em_a = aset.get("exit_multiple")
+        A["_ind_mult_basis"] = ("the Emerging Markets industry multiple scaled to this company's cost of capital"
+                                if em_a is not None and em_a.method.endswith("risk_adjusted")
+                                else "the Emerging Markets industry average")
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -901,6 +910,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                    "Tax and employee profit share (combined rate on operating profit)", "tax_rate")
         fc["tax"] = R["tax_rate"]
         A["_profit_share"] = ps
+        eff = _effective_tax(fin)
+        if eff and eff[0] < R["tax_rate"] - 0.02:          # today's effective rate, moving to the marginal rate
+            A["tax_rate_start"] = round(eff[0], 6)
+            book.add("Tax rate, first forecast year (effective, moving to the marginal rate)", A["tax_rate_start"], "pct",
+                     "tax_rate_start", "Statements", f"Income tax / pre-tax profit, {eff[1]}. The rate moves in a "
+                     "straight line to the marginal rate by the last forecast year, which also prices the debt tax "
+                     "shield and the terminal value: an incentive is not assumed to last forever (Damodaran).")
     A["_forecast"] = fc
     book.section("Balance sheet claims")
     td = h("total_debt")
@@ -953,12 +969,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         questions.append({"key": "shares_outstanding_m", "ask": "How many shares does the company have outstanding, in "
                           "millions? The enterprise and equity values stand without it; the value per share needs it.",
                           "used": "1 (so the value per share is the equity value until the count is given)"})
-    if not sh and mkt[0].shares_m:                      # no share count in the statements: the one the user gave stands in, said so
+    if mkt[0].shares_m:                                 # a count the user gave (period-end, diluted) wins over the average
         book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
-                 "The statements' weighted average share count was not read, so the count given is used.")
+                 "The count given is used: the statements give only the weighted average for the year."
+                 if sh else "The statements' weighted average share count was not read, so the count given is used.")
     else:
-        link("Diluted shares (millions)", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
-             "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read")
+        link("Shares (millions): the year's weighted average, not the period-end diluted count", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
+             "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read",
+             "Give shares_outstanding_m (period-end, less treasury shares, plus options and convertibles in the money) "
+             "to replace it." if sh else "")
     book.section("Cost of capital and terminal value (researched unless marked placeholder)")
     for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
                            ("risk_free_terminal", "Terminal risk-free rate (long-run inflation, country risk included)",
@@ -1005,7 +1024,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                       capex=("capex_pct", "capex_pct_end"),
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
                              "rf_terminal": "risk_free_terminal", "ronic_spread": "ronic_spread", "stub": "stub_years",
-                             "leases": "lease_liabilities"})
+                             "leases": "lease_liabilities",
+                             **({"tax_start": "tax_rate_start"} if "tax_rate_start" in A else {})})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
         if isinstance(c.value, str) and "($m" in c.value:
@@ -1027,8 +1047,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         B.section(dcf, r0, "Distress-weighted value (Damodaran): going concern x survival + distress sale x failure", 6)
         rows = [("Distress sale value of the firm", "=cash+distress_sale_fraction*(total_assets_m-cash)", "usd",
                  "distress_firm_value"),
-                ("Equity left after lenders and minorities in a distress sale (never above the going concern)",
-                 "=MIN(dcf_equity,MAX(0,distress_firm_value-total_debt-nci_claims))", "usd", "distress_equity"),
+                ("Equity left after lenders, lessors and minorities in a distress sale (never above the going concern)",
+                 "=MIN(dcf_equity,MAX(0,distress_firm_value-total_debt-nci_claims-lease_liabilities))", "usd",
+                 "distress_equity"),
                 ("Equity value, weighted for distress", "=dcf_equity*(1-distress_prob)+distress_equity*distress_prob",
                  "usd", "dcf_equity_distress"),
                 ("Value per share, weighted for distress", "=dcf_equity_distress/diluted_shares", "usd2",
@@ -1046,11 +1067,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if pd_ > 0 and mc.get("dcf_per_share") is not None:
         pp = mc["ctx"]["params"]
         m = fin.scale / 1e6
-        cash_m = (fin.value("cash", last) or 0) * m
+        cash_m = (fin.value("cash", last) or 0) * m if fin.value("cash", last) is not None else float(A.get("_cash_m") or 0)
         ta_m = (fin.value("total_assets", last) or 0) * m
         fv = cash_m + dd["distress_sale_fraction"] * (ta_m - cash_m)
-        nci_m = (fin.value("nci", last) or 0) * m
-        debt_m = sum(abs(fin.value(k, last) or 0) for k in ("short_debt", "long_debt")) * m
+        # the same claims the sheet subtracts: debt as linked, given or estimated; minorities; leases
+        nci_m = abs(fin.value("nci", last) or 0) * m if fin.value("nci", last) is not None else float(A.get("_nci_m") or 0)
+        nci_m += abs(fin.value("lease_liab", last) or 0) * m if fin.value("lease_liab", last) is not None \
+            else float(A.get("_leases_m") or 0)
+        debt_m = float(A["_debt_m"]) if A.get("_debt_m") is not None else \
+            sum(abs(fin.value(k, last) or 0) for k in ("short_debt", "long_debt")) * m
         gc = mc["dcf_per_share"] * pp.shares
         de = min(gc, max(0.0, fv - debt_m - nci_m))     # a forced sale is never worth more than the going concern
         w = gc * (1 - pd_) + de * pd_
@@ -1068,6 +1093,16 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
             "broker_targets": targets, "gate": gate, "questions": questions}
+
+
+def _effective_tax(fin):
+    """(average effective tax rate, the years) over the last three years with a profit, from the statements."""
+    yrs = [y for y in fin.years[-3:] if (fin.value("pretax_income", y) or 0) > 0 and fin.value("income_tax", y) is not None]
+    if not yrs:
+        return None
+    r = [abs(fin.value("income_tax", y)) / fin.value("pretax_income", y) for y in yrs]
+    v = max(0.0, min(0.6, sum(r) / len(r)))
+    return v, ("FY" + str(yrs[0]) if len(yrs) == 1 else f"average of FY{yrs[0]} to FY{yrs[-1]}")
 
 
 def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
@@ -1150,7 +1185,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     from engines.valuation import gate as GT
     from engines.valuation.engine import PATH_KEYS
     p = MC.params_from_scanned(fin, hist["names"], A, forecast_years)    # the inputs the sheet links, as the market
-    if not p.shares_read and getattr(mkt[0], "shares_m", None):          # check computes them
+    if getattr(mkt[0], "shares_m", None):          # check computes them
         p.shares = mkt[0].shares_m
     unread = []                                    # estimated or asked: reviews with the question, never a refusal
     missing = [k for k in PATH_KEYS["fcff"] if aset.get(k) is None or aset[k].status.value == "missing"]
@@ -1308,8 +1343,11 @@ def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
                   (k in A or k == "risk_free_terminal")}}
     _terminal_rate(A2, {"risk_free_terminal": ""} if "risk_free_terminal" in A2 else {}, assumptions)
     A2["_forecast"] = _forecast_of(aset.values(), assumptions)
+    eff, tx = _effective_tax(fin), A2["_forecast"].get("tax")
+    if eff and tx is not None and eff[0] < tx - 0.02:     # as the workbook will: effective today, marginal at the end
+        A2["tax_rate_start"] = round(eff[0], 6)
     p = MC.params_from_scanned(fin, names, A2, forecast_years)
-    if not p.shares_read and mkt[0].shares_m:
+    if mkt[0].shares_m:
         p.shares = mkt[0].shares_m
     ev = MC.ev_of(p)
     out = {"wacc": round(p.wacc, 4), "terminal_growth": round(p.gt, 4), "enterprise_value_m": round(ev, 1),
@@ -1376,10 +1414,16 @@ def _market_check(wb, fin: Financials, A: dict, hist: dict, out: dict, forecast_
     from engines.sheets import market_check as MC
     mi, rf, rf_src = mkt
     p = MC.params_from_scanned(fin, hist["names"], A, forecast_years)
-    if not p.shares_read and mi.shares_m:
+    if mi.shares_m:
         p.shares = mi.shares_m
+    ct, ind = MC.country_ref(mi.country, fin.currency), MC.industry_ref(mi.industry)
+    if ct and A.get("_crp") is not None:              # the yardsticks use the model's own researched inputs
+        ct = {**ct, "crp": float(A["_crp"]), "crp_note": "revenue-weighted, as in the model"}
+    if A.get("_ind_mult"):
+        ind = {**(ind or {}), "name": (ind or {}).get("name") or mi.industry or "the industry",
+               "ev_ebitda": float(A["_ind_mult"]), "basis": A.get("_ind_mult_basis") or "the researched exit multiple"}
     ctx = {"params": p, "market": mi, "currency": fin.currency, "dcf": out, "hist": hist, "last": fin.years[-1],
-           "country_ref": MC.country_ref(mi.country, fin.currency), "industry_ref": MC.industry_ref(mi.industry),
+           "country_ref": ct, "industry_ref": ind, "erp": A.get("_erp"),
            "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known,
            "profit_share": A.get("_profit_share") or 0.0}
     ctx["sheets"] = MC.add_market_check(wb, ctx)
