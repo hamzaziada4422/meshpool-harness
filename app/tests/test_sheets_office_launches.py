@@ -65,3 +65,26 @@ def test_the_checker_prints_the_stats_of_its_one_check(tmp_path, monkeypatch, ca
     monkeypatch.setattr(Q, "check", lambda *a, **k: pytest.fail("checked a second time"))
     assert CLI.main([str(tmp_path / "x.xlsx")]) == 0
     assert capsys.readouterr().out.startswith("PASS: 3 formulas")
+
+
+def test_no_recalc_scratch_folder_is_left(mac_mode, tmp_path, monkeypatch):
+    """qa.recalc used to put a copy made without out_dir in a recalc_* folder removed only at exit (the app runs for
+    days); validate_xlsx removed its own only on the normal path. Every scratch copy now lives in a with-block."""
+    import tempfile
+    from engines.forge.validate_xlsx import validate
+    from engines.sheets import check as CLI
+    from engines.sheets import qa as Q
+    scratch = tmp_path / "tmp"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    p = tmp_path / "model.xlsx"
+    shutil.copy(BANKER, p)
+    CLI.main([str(p)])
+    assert Q.recalc_values(str(p)).sheetnames
+    monkeypatch.setattr(OR, "convert", lambda *a, **k: (_ for _ in ()).throw(OR.ConvertFailed("crashed twice")))
+    assert any(f["rule"] == "X5" and f["status"] == "not_run" for f in validate(str(p))["failures"])
+    assert "recalc_failed" in {i["check"] for i in Q.check(str(p))["issues"]}
+    import inspect
+    assert inspect.signature(Q.recalc).parameters["out_dir"].default is inspect.Parameter.empty   # the caller's
+    OR.shutdown()                                  # the runtime's own runner profile (meshpool-lo-*) is its to remove
+    assert list(scratch.iterdir()) == []

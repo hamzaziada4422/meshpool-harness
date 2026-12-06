@@ -337,11 +337,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     vals = None
     if do_recalc is None:
         do_recalc = R["recalc"]["enabled"]
-    tmp = tempfile.TemporaryDirectory()
     recalc_failed = ""
     if do_recalc:
-        try:
-            vals = load_workbook(recalc(path, tmp.name, R["recalc"]["timeout_s"]), data_only=True)
+        try:                                        # read whole into memory: the scratch copy goes at once
+            with tempfile.TemporaryDirectory(prefix="recalc_") as tmp:
+                vals = load_workbook(recalc(path, tmp, R["recalc"]["timeout_s"]), data_only=True)
         except Exception as e:
             recalc_failed = _why(e)
             failures.append(F("X5", "recalc", "Not checked: LibreOffice could not recalculate the workbook "
@@ -776,7 +776,6 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 failures.append(F("X12", "checks_failing", f"{sum(1 for o in others if not o)} integrity checks are FALSE.",
                                   measured=sum(1 for o in others if not o), limit=0))
 
-    tmp.cleanup()
     stats = {"sheets": sheet_stats, "defined_names": len(names_raw), "cycles": len(sccs), "iterative_calc": iterate,
              "balance_sheet_found": bs_found, "errors_after_recalc": len(errors_found),
              "formulas": sum(s["formulas"] for s in sheet_stats.values()),
