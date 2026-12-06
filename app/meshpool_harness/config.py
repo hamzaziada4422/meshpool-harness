@@ -97,6 +97,11 @@ FIELDS = [
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
     ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "A task stops when it reaches this. 0 means no limit. It "
      "needs a cost: the endpoint's own figure per request, or your prices (MH_PRICE_IN and MH_PRICE_OUT)."),
+    ("MH_COMMAND_JUDGE", "Safety check for commands", "0", "On: a command that would ask first gets a short check on "
+     "your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, "
+     "new files in the folder). It never clears deletes, installs, the network, secrets, paths outside the folder or "
+     "anything your rules say to ask about, and costs one small request per new command. Off: every such command "
+     "asks."),
     ("MH_MAX_STEPS", "Max steps per reply", "0", "The most tool steps the agent takes for one message. 0 (the default) "
      "means no limit: a long task runs to the end. With a limit it stops there and keeps its work; send a message to "
      "continue."),
