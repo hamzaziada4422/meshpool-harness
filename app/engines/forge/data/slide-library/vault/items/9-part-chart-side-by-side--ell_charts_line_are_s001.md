@@ -1,0 +1,30 @@
+---
+type: "library-item"
+id: "ing_01_thinkcell_template_think_cell_charts_line_are_s001"
+category: "chart"
+subcategory: "think-cell, chart, charts, graph, graphs, lines, comment"
+quality: 3
+golden: false
+tier: "business"
+density: "medium"
+framework: ""
+forge_archetype: "column_trend"
+pairs_with: []
+aspect: 1.99
+---
+# 9-part chart side by side
+
+Use when: the slide has 9 parallel items: chart
+
+Structure: 9 units row
+
+Slots:
+- none
+
+Drawn natively by: [[column_trend]]
+
+Similar: [[9-part-gantt-schedule-side-by-side--ell_charts_timeline_s003]], [[9-part-chart-side-by-side--ell_charts_annotati_s005]], [[9-part-chart-side-by-side--ell_charts_bar_colu_s001]]
+
+Category: [[chart]]
+
+Thumbnail: 

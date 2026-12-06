@@ -1,0 +1,57 @@
+---
+type: "map"
+category: "text_layout"
+---
+# text layout
+
+- [[3-part-text-blocks-side-by-side--models_frameworks_c_s002]]: the slide has 3 parallel items: text blocks
+- [[5-part-text-blocks-stacked--models_frameworks_c_s018]]: the slide has 5 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--troductions_contact_s001]]: the slide has 4 parallel items: text blocks
+- [[6-part-text-blocks-in-a-grid--elements_sections_c_s003]]: the slide has 6 parallel items: text blocks
+- [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s002]]: the slide has 3 parallel items: text blocks
+- [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s003]]: the slide has 3 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--s_organizational_ch_s001]]: the slide has 4 parallel items: text blocks
+- [[6-part-text-blocks-in-a-grid--s_organizational_ch_s007]]: the slide has 6 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid-numbered--s_sunbursts_spiderw_s001]]: the slide has 4 parallel items: text blocks
+- [[3-part-text-blocks-side-by-side--phics_numbers_infog_s003]]: the slide has 3 parallel items: text blocks
+- [[4-part-text-blocks-stacked-numbered--_template_maps_maps_s002]]: the slide has 4 parallel items: text blocks
+- [[2-part-text-blocks-side-by-side--models_frameworks_c_s004]]: the slide has 2 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--models_frameworks_c_s005]]: the slide has 4 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid--models_frameworks_c_s010]]: the slide has 4 parallel items: text blocks
+- [[5-part-text-blocks-stacked--models_frameworks_c_s011]]: the slide has 5 parallel items: text blocks
+- [[2-part-text-blocks-side-by-side--es_flow_charts_phas_s029]]: the slide has 2 parallel items: text blocks
+- [[2-part-text-blocks-side-by-side--es_flow_charts_phas_s034]]: the slide has 2 parallel items: text blocks
+- [[6-part-text-blocks-in-a-grid--es_flow_charts_phas_s035]]: the slide has 6 parallel items: text blocks
+- [[6-part-text-blocks-in-a-grid--es_flow_charts_phas_s036]]: the slide has 6 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid--es_flow_charts_phas_s037]]: the slide has 4 parallel items: text blocks
+- [[3-part-text-blocks-stacked--es_flow_charts_phas_s038]]: the slide has 3 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid--es_flow_charts_phas_s039]]: the slide has 4 parallel items: text blocks
+- [[6-part-text-blocks-in-a-grid--plate_quotes_quotes_s003]]: the slide has 6 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side-numbered--plate_tables_tables_s001]]: the slide has 5 parallel items: text blocks
+- [[8-part-text-blocks-stacked--troductions_contact_s002]]: the slide has 8 parallel items: text blocks
+- [[3-part-text-blocks-side-by-side--troductions_contact_s004]]: the slide has 3 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--troductions_contact_s005]]: the slide has 4 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side--troductions_contact_s006]]: the slide has 5 parallel items: text blocks
+- [[2-part-text-blocks-side-by-side--xt_boxes_text_boxes_s001]]: the slide has 2 parallel items: text blocks
+- [[3-part-text-blocks-side-by-side--xt_boxes_text_boxes_s002]]: the slide has 3 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side--xt_boxes_text_boxes_s003]]: the slide has 4 parallel items: text blocks
+- [[3-part-text-blocks-stacked--xt_boxes_text_boxes_s004]]: the slide has 3 parallel items: text blocks
+- [[3-part-text-blocks-stacked--xt_boxes_text_boxes_s008]]: the slide has 3 parallel items: text blocks
+- [[3-part-text-blocks-stacked--xt_boxes_text_boxes_s009]]: the slide has 3 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid-numbered--xt_boxes_text_boxes_s013]]: the slide has 4 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid-numbered--xt_boxes_text_boxes_s014]]: the slide has 4 parallel items: text blocks
+- [[5-part-text-blocks-side-by-side--s_organizational_ch_s004]]: the slide has 5 parallel items: text blocks
+- [[8-part-text-blocks-side-by-side--s_organizational_ch_s005]]: the slide has 8 parallel items: text blocks
+- [[4-part-text-blocks-in-a-grid-numbered--models_frameworks_c_s001]]: the slide has 4 parallel items: text blocks
+- [[9-part-text-blocks-stacked--models_frameworks_c_s019]]: the slide has 9 parallel items: text blocks
+- [[text-blocks-numbered--es_flow_charts_phas_s042]]: text blocks
+- [[text-blocks--es_flow_charts_phas_s043]]: text blocks
+- [[text-blocks--plate_quotes_quotes_s001]]: text blocks
+- [[text-blocks--plate_quotes_quotes_s002]]: text blocks
+- [[4-part-text-blocks-stacked--troductions_contact_s010]]: the slide has 4 parallel items: text blocks
+- [[4-part-text-blocks-side-by-side-numbered--xt_boxes_text_boxes_s005]]: the slide has 4 parallel items: text blocks
+- [[12-part-text-blocks-stacked--ell_charts_mekko_me_s001]]: the slide has 12 parallel items: text blocks
+- [[10-part-text-blocks-stacked-numbered--ell_charts_mekko_me_s002]]: the slide has 10 parallel items: text blocks
+- [[9-part-text-blocks-stacked--elements_tables_tab_s001]]: the slide has 9 parallel items: text blocks
+- [[9-part-text-blocks-stacked--elements_tables_tab_s003]]: the slide has 9 parallel items: text blocks
+- [[12-part-text-blocks-stacked--troductions_contact_s007]]: the slide has 12 parallel items: text blocks
