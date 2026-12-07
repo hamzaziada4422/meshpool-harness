@@ -425,6 +425,24 @@ def name(prov: str) -> str:
 DEFAULT_MODEL = "deepseek-v4.1-flash"
 
 
+def helper_model(chat_id: str = "", chat_model: str = "") -> str:
+    """The model for meshpool's own helper calls about a chat (its summary, what to remember, compaction): the fast
+    model the user set (MH_MODEL_FAST), else the model the chat itself runs on, else the default model in settings.
+    QA report: helper and summary jobs called DeepSeek, the built-in default, while the chat ran on another model the
+    user had picked, so they went to a model the user never chose."""
+    fast = (os.environ.get("MH_MODEL_FAST") or "").strip()
+    if fast:
+        return fast
+    m = (chat_model or "").strip()
+    if not m and chat_id:
+        try:
+            from meshpool_harness.ui.agent_api import read_meta
+            m = str(read_meta(chat_id).get("model") or "").strip()
+        except Exception:  # noqa: BLE001 - no meta: the settings default
+            m = ""
+    return m or (os.environ.get("MH_MODEL") or "").strip() or DEFAULT_MODEL
+
+
 def configured_model(explicit: str | None = None) -> str:
     """The one resolver for every engine: the explicit model, else MH_MODEL (environment, then saved settings), else the default."""
     saved = ""

@@ -82,7 +82,8 @@ def after_turn(chat_id: str, text: str, reply: str = "", client=None, model: str
     if client is None:
         from meshpool_harness.core.client import LiveClient
         client = LiveClient("learn")
-    model = model or os.environ.get("MH_MODEL_FAST") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness import providers as PV
+    model = model or PV.helper_model(chat_id)
     from meshpool_harness import memstore as MS
     have = [x for x in A.memory().splitlines() if x.strip()]
     added, ids = [], []

@@ -169,7 +169,7 @@ def _chat(system: str, user: str, model: str = "") -> str:
     """One fresh model call (no tools, no history). Monkeypatched in tests."""
     from meshpool_harness.agent import grader as GR
     from meshpool_harness.core.client import LiveClient
-    m = model or GR._cfg("MH_GRADER_MODEL") or GR._cfg("MH_MODEL_FAST") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    m = model or GR._cfg("MH_GRADER_MODEL") or GR._cfg("MH_MODEL_FAST") or __import__("meshpool_harness.providers", fromlist=["x"]).helper_model()
     r = LiveClient("claims_verifier").chat(model=m, messages=[{"role": "system", "content": system},
                                                                {"role": "user", "content": user}],
                                            max_tokens=3000, temperature=0.0, role="verifier",

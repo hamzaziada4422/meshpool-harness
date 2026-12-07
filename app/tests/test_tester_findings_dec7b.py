@@ -248,3 +248,54 @@ def test_a_health_check_is_counted_with_its_reported_usage(tmp_path, monkeypatch
                           b'{"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":1}}')
     recs = task._all
     assert len(recs) == 1 and recs[0]["source"] == "probe" and recs[0]["in"] == 7 and recs[0]["reported"]
+
+
+# QA report: helper and summary jobs called DeepSeek while the chat ran on another model the user picked.
+
+def test_helpers_follow_the_chats_model(monkeypatch):
+    from meshpool_harness import providers as PV
+    from meshpool_harness.ui import agent_api as A
+    monkeypatch.delenv("MH_MODEL_FAST", raising=False)
+    monkeypatch.setenv("MH_MODEL", "settings-default")
+    monkeypatch.setattr(A, "read_meta", lambda sid: {"model": "picked-model"} if sid == "c1" else {})
+    assert PV.helper_model("c1") == "picked-model"
+    assert PV.helper_model(chat_model="other") == "other"
+    assert PV.helper_model("nochat") == "settings-default"
+    monkeypatch.delenv("MH_MODEL")
+    assert PV.helper_model() == PV.DEFAULT_MODEL
+    monkeypatch.setenv("MH_MODEL_FAST", "fast-one")
+    assert PV.helper_model("c1") == "fast-one"           # a fast model the user set still wins
+
+
+def test_a_chat_summary_goes_to_the_chats_model(monkeypatch):
+    from meshpool_harness import summaries as SU
+    from meshpool_harness.ui import agent_api as A
+    monkeypatch.delenv("MH_MODEL_FAST", raising=False)
+    monkeypatch.setenv("MH_MODEL", "settings-default")
+    monkeypatch.setattr(A, "read_meta", lambda sid: {"model": "picked-model"})
+    seen = []
+
+    class C:
+        def chat(self, model, **kw):
+            seen.append(model)
+            return {"choices": [{"message": {"content": '{"summary": "x"}'}}]}
+    SU._json_call(C(), "s", "u", "chat-summary", 50, sid="c9")
+    assert seen == ["picked-model"]
+
+
+def test_agent_compaction_uses_the_chats_model(tmp_path, monkeypatch):
+    from meshpool_harness.agent import compaction
+    core, a = _agent(tmp_path, monkeypatch)
+    monkeypatch.delenv("MH_MODEL_FAST", raising=False)
+    monkeypatch.setattr(a, "current_model", lambda: "picked-model")
+    got = {}
+
+    def fake(messages, **kw):
+        got.update(kw)
+        return None
+    monkeypatch.setattr(compaction, "compact_history", fake)
+    try:
+        a.compact_now()
+    except Exception:  # noqa: BLE001 - only the model it asked for matters here
+        pass
+    assert got.get("model") == "picked-model"

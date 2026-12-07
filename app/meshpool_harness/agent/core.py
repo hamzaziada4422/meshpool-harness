@@ -6542,7 +6542,9 @@ class Agent(GuardsMixin):
         except Exception:  # noqa: BLE001
             win = None
         keep = self.goal_brief() if callable(self.goal_brief) else str(self.goal_brief or "")
-        r = compaction.compact_history(self.messages, win=win, focus=str(focus or "").strip(), keep=keep)
+        from meshpool_harness import providers as PV
+        r = compaction.compact_history(self.messages, model=PV.helper_model(chat_model=self.current_model()), win=win,
+                                       focus=str(focus or "").strip(), keep=keep)
         if r:
             try:
                 EX.run_hooks(self.root, "PostCompact", {"removed": r.get("removed"), "messages": len(self.messages)})
