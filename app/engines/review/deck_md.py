@@ -39,7 +39,7 @@ def story_consult(call, story: dict, brief: str, project=None, syn_text: str = "
                 + (f"THE ANALYSIS:\n{syn_text[:3000]}\n\n" if syn_text else "")
                 + "STORYLINE:\n" + json.dumps(slides)[:9000])
         got = call(P.PERSONAS["md"]["who"] + " " + P.PERSONAS["md"]["voice"] + "\n\n" + ASK, user,
-                   f"{task_id}-md-story", 1500) or {}
+                   f"{task_id}-md-consult", 1500) or {}
     except Exception:  # noqa: BLE001 - advice only
         return {}
     if not isinstance(got, dict) or "accept" not in got:
