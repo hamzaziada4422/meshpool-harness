@@ -11,6 +11,7 @@ run on Linux:
 - A failed run says what happened in plain words, not an empty "could not convert x:" or a command line.
 """
 import json
+import time
 import os
 import subprocess
 import sys
@@ -99,7 +100,7 @@ def mac_lo(tmp_path):
     (app / "Info.plist").parent.mkdir(parents=True)
     (app / "Info.plist").write_text("<plist/>")
     exe = _script(app / "MacOS" / "soffice", f"""\
-        env > "{state}/soffice-env.txt"
+        env > "{state}/soffice-env.tmp" && mv "{state}/soffice-env.tmp" "{state}/soffice-env.txt"
         exec sleep 120
         """)
     worker = tmp_path / "fake_worker.py"
@@ -133,7 +134,14 @@ def test_the_kept_session_starts_under_the_mac_launchers_environment(mac_lo, tmp
     assert LS.lo_python(mac_lo["exe"]) is not None
     made = LS.convert(mac_lo["exe"], str(src), "pdf", str(tmp_path / "out"))
     assert made is not None and made.read_bytes().startswith(b"%PDF")
-    env = (mac_lo["state"] / "soffice-env.txt").read_text()
+    # soffice runs beside the worker, so the conversion can finish before it has written its environment: wait for
+    # the file, which appears whole (written aside, then moved)
+    envf = mac_lo["state"] / "soffice-env.txt"
+    for _ in range(200):
+        if envf.exists():
+            break
+        time.sleep(0.05)
+    env = envf.read_text()
     assert "PYTHONHOME=" not in env and "PYTHONPATH=" not in env and "DYLD_INSERT_LIBRARIES" not in env
     assert "PYTHONDONTWRITEBYTECODE=1" in env
 

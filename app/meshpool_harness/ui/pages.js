@@ -183,6 +183,9 @@ async function pageScheduled() {
 
 /* ---------- Plugins ---------- */
 const PLUGIN_SUB = {connector: "Connector", skill: "Skill", plugin: "Plugin"};
+// A skill's folder name as a title for the Plugins page: "analyse-data" reads "Analyse data" (UI audit, Dec 2026).
+// Names with capitals or spaces are the author's own and stay as written.
+const skillTitle = n => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(n || "") ? (n.charAt(0).toUpperCase() + n.slice(1)).replace(/[-_]+/g, " ") : (n || "");
 async function pagePlugins() {
   if (!G.plg) shell0(`<header class="gh"><h1>Plugins</h1></header><div class="gskel">${Array(4).fill(`<div class="gcard sk"><div class="gm"></div></div>`).join("")}</div>`);
   try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: []}))]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || []}; }
@@ -192,9 +195,9 @@ async function pagePlugins() {
     const {conns, skills, plugins} = G.plg, tab = G.tab.plugins || "all", q = (G.q.plugins || "").toLowerCase();
     const mine = [
       ...(tab !== "skills" ? conns.filter(c => c.connected).map(c => ({kind: "connector", id: c.id, name: c.name, by: c.custom ? (() => { try { return new URL(c.url || "https://custom.local").host; } catch { return c.name || "Custom"; } })() : "meshpool directory", on: c.enabled, desc: c.description})) : []),
-      ...(tab !== "connectors" ? skills.filter(s => s.enabled).map(s => ({kind: "skill", id: s.id, name: s.name, by: "On this computer", on: true, desc: s.description})) : []),
+      ...(tab !== "connectors" ? skills.filter(s => s.enabled).map(s => ({kind: "skill", id: s.id, name: skillTitle(s.name), by: "On this computer", on: true, desc: s.description, slug: s.name})) : []),
       ...(tab === "all" ? plugins.map(p => ({kind: "plugin", id: p.name, name: p.name, by: p.version ? "v" + p.version : "Installed", on: p.enabled, desc: p.description || ""})) : []),
-    ].filter(x => !q || (x.name + x.desc).toLowerCase().includes(q));
+    ].filter(x => !q || (x.name + x.desc + (x.slug || "")).toLowerCase().includes(q));
     const more = conns.filter(c => !c.connected && (tab !== "skills") && (!q || (c.name + c.description).toLowerCase().includes(q)));
     const row = x => `<li class="prow" data-k="${x.kind}:${esc(x.id)}"><span class="plogo">${esc(x.name.slice(0, 1).toUpperCase())}</span><span class="pt"><b>${esc(x.name)}${x.on ? `<i class="vchk" title="Active">${ICON.check}</i>` : ""}</b><small>${PLUGIN_SUB[x.kind]} · ${esc(x.by)}</small></span><button class="iconbtn more" data-pm="${x.kind}:${esc(x.id)}" aria-label="Options for ${esc(x.name)}">${ICON.more}</button></li>`;
     const shown = G.plgAll ? mine : mine.slice(0, 6);

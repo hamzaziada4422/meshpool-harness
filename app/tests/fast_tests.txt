@@ -97,3 +97,5 @@ test_ws08_onboarding.py
 test_ws20_cli_route.py
 test_ws23_cli_commands.py
 test_fast_list.py
+test_ui_audit_dec26.py
+test_tester_findings_dec7.py

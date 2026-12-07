@@ -65,7 +65,7 @@ def test_one_home_for_plugins_scheduled_tasks_and_files():
     assert "const SET_PAGES = {scheduled: \"scheduled\"}" in s2
     assert 'sec === "scheduled"' not in a                     # the Settings copy of the page is gone
     assert '["cron", "Custom (cron)"]' in pages and 'id="tkCron"' in pages and 'id="tkKind"' in pages and 'id="tkFolder"' in pages
-    assert '["work", "Recap", "star"]' in shell and 'work: "Recap"' in pages and "Your work" not in shell + pages
+    assert '["work", T("shell.recap"), "star"]' in shell and 'work: "Recap"' in pages and "Your work" not in shell + pages
     assert "<h1>Recap</h1>" in JS["yourwork.js"] and 'id="mwArt"' in JS["yourwork.js"]
 
 

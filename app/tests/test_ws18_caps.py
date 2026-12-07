@@ -66,8 +66,8 @@ def test_browser_use_without_playwright_is_not_offered(home, monkeypatch):
     real = importlib.util.find_spec
     monkeypatch.setattr(importlib.util, "find_spec", lambda n, *a: None if n == "playwright" else real(n, *a))
     row = {c["id"]: c for c in SV.capabilities()}["browser"]
-    assert row["available"] is False and row["on"] is False and "Playwright" in row["reason"]
-    with pytest.raises(ValueError, match="Playwright"):
+    assert row["available"] is False and row["on"] is False and "Browser use is missing" in row["reason"]
+    with pytest.raises(ValueError, match="Browser use is missing"):
         SV.set_capability("browser", True)
 
 
