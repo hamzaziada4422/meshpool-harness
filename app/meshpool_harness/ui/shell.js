@@ -41,7 +41,7 @@ function shell() {
       <nav class="side-list" id="sideList" aria-label="Chats and pages"></nav>
       <button class="updbar" id="updBar" hidden></button>
       <div class="side-foot">
-        <button class="acct" id="acctBtn" aria-label="Settings" data-tip="Settings" data-tip-pos="above">${ICON.gear}<span class="an">Settings</span><span class="ap" id="acctPlan"></span></button>
+        <button class="acct" id="acctBtn" aria-label="Settings" data-tip="Settings" data-tip-pos="above">${ICON.gear}<span class="an">${T("shell.settings")}</span><span class="ap" id="acctPlan"></span></button>
         <button class="iconbtn" id="footBtn" aria-label="Get apps and command line tool"></button>
         <span class="kdot" id="kdot" hidden></span>
       </div>
@@ -205,8 +205,8 @@ const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "
 
 /* ================================== sidebar ================================== */
 const NAV = {
-  chat: [["new", "New", "plus"], ["search", "Search", "search"], ["projects", "Projects", "stack"], ["artifacts", "Artifacts", "cube"], ["scheduled", "Scheduled", "clock"], ["memory", "Memory", "brain"], ["work", "Recap", "star"], ["plugins", "Plugins", "plug"]],
-  code: [["new", "New", "plus"], ["search", "Search", "search"], ["artifacts", "Artifacts", "cube"], ["plugins", "Plugins", "plug"], ["more", "More", "more"]],
+  chat: [["new", T("shell.new"), "plus"], ["search", T("shell.search"), "search"], ["projects", T("shell.projects"), "stack"], ["artifacts", T("shell.artifacts"), "cube"], ["scheduled", T("shell.scheduled"), "clock"], ["memory", T("shell.memory"), "brain"], ["work", T("shell.recap"), "star"], ["plugins", T("shell.plugins"), "plug"]],
+  code: [["new", T("shell.new"), "plus"], ["search", T("shell.search"), "search"], ["artifacts", T("shell.artifacts"), "cube"], ["plugins", T("shell.plugins"), "plug"], ["more", T("shell.more"), "more"]],
 };
 // A chat's state as the sidebar draws it: running (a pool blue dot that fades), waiting for you (amber), finished and unread (pool blue).
 const stateOf = t => t.state === "working" ? "run" : t.state === "waiting" ? "wait" : t.unread && !(S.cur?.id === t.id && S.view === "chat") ? "done" : "";
@@ -271,7 +271,7 @@ function renderSide() {
     const tools = `<button class="iconbtn flt ${S.codeFind || q ? "on" : ""}" id="codeFind" data-tip="Search sessions" aria-label="Search sessions">${ICON.search}</button><button class="iconbtn flt ${fl !== "all" || by !== "folder" ? "on" : ""}" id="codeFilter" data-tip="Group and filter" aria-label="Group and filter sessions">${ICON.filter}</button>`;
     const waiting = mine.filter(t => t.state === "waiting");
     html += (waiting.length && fl !== "waiting" ? `<button class="cwait" data-cfilter="waiting"><span class="dot wait"></span>${waiting.length} waiting for you</button>` : "")
-      + secHead("recents", by === "folder" ? "Sessions by folder" : "Recents", tools)
+      + secHead("recents", by === "folder" ? T("shell.sessions_by_folder") : T("shell.recents"), tools)
       + (S.codeFind || q ? `<div class="cfind"><input id="codeQ" value="${esc(S.codeQ || "")}" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off" spellcheck="false"></div>` : "");
     if (open("recents")) html += list.length ? (by === "folder" ? codeGroupsHTML(list) : `<ul class="threads">${list.map(t => thHTML(t)).join("")}</ul>`)
       : `<div class="empty-side">${mine.length ? "Nothing matches." : "Sessions show up here, grouped by folder. Start one with New."}</div>`;
@@ -280,12 +280,12 @@ function renderSide() {
     const underPj = t => !!t.project_id && inPj.has(t.project_id);   // shown under its pinned project: not again in Pinned or Recents
     const pinnedChats = mine.filter(t => t.pinned && !underPj(t)), rest = mine.filter(t => !t.pinned && !underPj(t));
     if (pjs.length || pinnedChats.length) {
-      html += secHead("pinned", "Pinned");
+      html += secHead("pinned", T("shell.pinned"));
       // a project's row lists all its chats, Code sessions too: a question Auto turned into a Code session stays under it
       if (open("pinned")) html += `<ul class="threads prj">${pjs.map(p => pjRowHTML(p, all)).join("")}${pinnedChats.map(t => thHTML(t, {})).join("")}</ul>`;
     }
-    html += `<button class="linkbtn addfolder" id="sideAddFolder" title="Work in a folder on this computer: it becomes a project here">${ICON.folder}<span>Add a folder</span></button>`;
-    html += secHead("recents", "Recents");
+    html += `<button class="linkbtn addfolder" id="sideAddFolder" title="Work in a folder on this computer: it becomes a project here">${ICON.folder}<span>${T("shell.add_a_folder")}</span></button>`;
+    html += secHead("recents", T("shell.recents"));
     if (open("recents")) html += rest.length ? `<ul class="threads">${(S.allRecents ? rest : rest.slice(0, 40)).map(t => thHTML(t, {})).join("")}</ul>${rest.length > 40 ? `<button class="linkbtn moreproj" id="moreRecents">${S.allRecents ? "Show fewer" : `Show all ${rest.length}`}</button>` : ""}` : `<div class="empty-side">${all.some(t => !isCodeThread(t) || t.project_id) ? "Everything is pinned or inside a project above." : "Your chats show up here. Start one with New."}</div>`;   // the start-one hint only when there are no chats at all (priya018)
   }
   const arch = S.threads.filter(t => t.archived && (code ? isCodeThread(t) : !isCodeThread(t)));
@@ -565,13 +565,13 @@ function renderTop() {
   const pid = onProject ? S.pjId : v ? (v.project_id || S.threads.find(t => t.id === v.id)?.project_id || "") : (S.draft.pid || "");
   const pj = pid && S.pj.find(p => p.id === pid);
   const folderChat = !onProject && !onPage && !!root && (v ? !v.scratch && !pj : !!S.draft.project);
-  const title = onProject ? (pj?.name || "Project") : v ? (v.title || "New chat") : "";
+  const title = onProject ? (pj?.name || "Project") : v ? (v.title || T("shell.new_chat")) : "";
   const open = !!S.panel && !$("#panel")?.hidden && !(typeof PVX !== "undefined" && PVX.open);      // under an open preview the panel is not shown
   const a = $("#app"); a.classList.toggle("pageview", onPage); a.classList.toggle("homeview", !v && !onProject && !onPage);
   $("#topbar").classList.toggle("newt", !v);
   const topHTML = `
     ${hidden ? `<button class="tbtn showside" id="showSide" data-tip="Show sidebar" data-kbd="${MOD}B" data-tip-pos="below" aria-label="Show sidebar">${ICON.side}<i class="ndot" ${attention() ? "" : "hidden"}></i></button>` : ""}
-    ${hidden && (v || onProject || onPage) ? `<button class="tbtn topnew" id="topNew" data-tip="New chat" data-kbd="${MOD}N" data-tip-pos="below" aria-label="New chat">${ICON.plus}<span>New chat</span></button>` : ""}
+    ${hidden && (v || onProject || onPage) ? `<button class="tbtn topnew" id="topNew" data-tip="New chat" data-kbd="${MOD}N" data-tip-pos="below" aria-label="${T("shell.new_chat")}">${ICON.plus}<span>${T("shell.new_chat")}</span></button>` : ""}
     ${pj && !onProject && v ? `<button class="chip" id="pjChip" data-tip="Open project" data-tip-pos="below">${ICON.stack}<span class="cl">${esc(pj.name)}</span></button><span class="crumb" aria-hidden="true">/</span>` : ""}
     ${!v && !onProject && !onPage && S.mode === "code" ? `<span class="toplabel">New session</span>` : ""}
     ${v || onProject ? `<span class="title" id="ttl" data-id="${esc(v?.id || "")}" ${v ? `role="button" tabindex="0" aria-haspopup="menu" data-tip="Chat options" data-tip-pos="below"` : ""}>${esc(title)}</span>${v ? `<button class="tbtn ttlchev" id="ttlChev" aria-label="Chat options" aria-haspopup="menu">${ICON.chev}</button>` : ""}` : ""}
@@ -580,7 +580,7 @@ function renderTop() {
     <span id="branchChip">${v && curMode() !== "cowork" && !v.scratch ? (S.branchHTML || {})[root] || "" : ""}</span>
     <span class="sp"></span>
     ${v ? `<button class="tbtn stepbtn" id="panelBtn" aria-label="${open ? "Hide" : "Show"} progress" aria-pressed="${open}" data-tip="${open ? "Hide" : "Show"} progress" data-kbd="${MOD}." data-tip-pos="below">${ICON.list}<span id="stepLbl">${esc(stepLabel())}</span></button><button class="tbtn" id="shareBtn" aria-label="Export chat" data-tip="Copy or save this chat" data-tip-pos="below" aria-haspopup="menu">${ICON.share}<span>Export</span></button>` : ""}
-    ${!v && !onPage && !onProject ? `<button class="tbtn" id="flagBtn" data-tip="Opens a problem report in your browser" data-tip-pos="below" aria-label="Report a problem: opens a form in your browser">${ICON.flag}<span>Report a problem</span></button>` : ""}`;
+    ${!v && !onPage && !onProject ? `<button class="tbtn" id="flagBtn" data-tip="Opens a problem report in your browser" data-tip-pos="below" aria-label="Report a problem: opens a form in your browser">${ICON.flag}<span>${T("shell.report_a_problem")}</span></button>` : ""}`;
   if (!setHTML($("#topbar"), topHTML, true)) { renderBranch(); return; }      // nothing changed: leave the header alone
   const on = (id, fn) => { const b = $("#" + id); if (b) b.onclick = fn; };      // onclick: a kept button is bound once
   on("showSide", toggleSide);
@@ -716,7 +716,8 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
 /* ---------- modal focus: Tab stays inside the open dialog, and focus goes back to what opened it ---------- */
 (() => {
   const FOC = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-  const top = () => { const all = document.querySelectorAll("body > .scrim"); return all[all.length - 1] || null; };
+  // The first-run screen (body > .onb) covers the app like a dialog: Tab stays in it too, and the app behind is inert.
+  const top = () => { const all = [...document.querySelectorAll("body > .scrim, body > .onb")].filter(e => !e.hidden); return all[all.length - 1] || null; };
   const openers = new WeakMap();
   // B9: while a modal is open the page behind it is inert: no focus, no clicks, hidden from screen readers.
   const syncInert = () => {
@@ -735,7 +736,7 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
     }
   }).observe(document.body, {childList: true});
   let lastFocus = null;
-  document.addEventListener("focusin", e => { if (!e.target.closest?.(".scrim")) lastFocus = e.target; }, true);
+  document.addEventListener("focusin", e => { if (!e.target.closest?.(".scrim, .onb")) lastFocus = e.target; }, true);
   document.addEventListener("keydown", e => {
     if (e.key !== "Tab") return;
     const sc = top(); if (!sc) return;

@@ -529,3 +529,18 @@ select:not([multiple]):not([size]):disabled{cursor:default;opacity:.55}
 html[dir="rtl"] body{direction:rtl}
 html[dir="rtl"] .app.noside .side,html[dir="rtl"] .app.autoside .side{transform:translateX(100%)}
 html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:start}
+/* Settings folds (another model service, key header) use the app's chevron, not the browser's triangle (UI audit, Dec 2026). */
+.pvadv>summary,.pvadv2>summary{display:flex;align-items:center;gap:8px;width:fit-content;list-style:none;cursor:pointer}
+.pvadv2>summary{color:var(--ink-2);font-size:var(--fs-s);margin:8px 0}
+.pvadv>summary::-webkit-details-marker,.pvadv2>summary::-webkit-details-marker{display:none}
+.pvadv>summary::before,.pvadv2>summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);flex:none;transition:transform var(--t-fast) var(--ease)}
+.pvadv[open]>summary::before,.pvadv2[open]>summary::before{transform:rotate(45deg)}
+.pvadv>summary:hover,.pvadv2>summary:hover{color:var(--ink)}
+/* Arabic (dir=rtl): text that is still English, file paths and costs keep their own order. Without this ".them too",
+   "tmp/x/" and "s · <$0.01 1>" came out reversed (UI audit, Dec 2026). Each run of text takes its direction from its
+   first strong letter; blocks stay aligned to the right like the rest of the page, and chat messages follow their text. */
+[dir=rtl] :where(p,small,b,i,em,strong,summary,li,label,span,a,button,h1,h2,h3,.pnote){unicode-bidi:plaintext}
+[dir=rtl] :where(p,small,summary,li,label,h1,h2,h3,.pnote){text-align:right}
+[dir=rtl] :where(.msg-ai,.msg-user) :where(p,li,h1,h2,h3){text-align:start}
+[dir=rtl] :where(input,textarea){unicode-bidi:plaintext}
+[dir=rtl] :where(#input,textarea,input):placeholder-shown{text-align:right}

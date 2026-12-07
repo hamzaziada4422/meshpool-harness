@@ -93,4 +93,4 @@ def test_a_first_answer_that_differs_stays_under_a_fold(page):
     got = _play(page, [{"type": "user", "text": "summarise"}, _reply(FIRST), {"type": "review_round", "round": 1},
                        _reply("The file could not be opened as first written, so I rebuilt the table of holdings with three columns and rechecked every total against the statements."),
                        {"type": "turn_end", "turn": {}}])
-    assert len(got["open"]) == 1 and len(got["folded"]) == 1 and got["folded"][0].startswith("First answer, before the check"), got
+    assert len(got["open"]) == 1 and len(got["folded"]) == 1 and got["folded"][0].startswith("Draft before meshpool checked it"), got

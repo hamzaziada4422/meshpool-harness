@@ -1060,6 +1060,25 @@ def open_editor(root: str) -> dict:
 
 # ======================================== pull request, CI and deployments =======================================
 
+def _gh_plain(code: int, raw: str) -> str:
+    """GitHub's refusal in plain words for the page. GitHub's own JSON body never reaches the reader (UI audit, Dec 2026)."""
+    try:
+        said = str(json.loads(raw).get("message") or "")
+    except (ValueError, AttributeError):
+        said = raw
+    if code == 401:
+        return "GitHub did not accept the saved sign-in. Reconnect GitHub in Settings, Connectors."
+    if code in (403, 429) and "rate limit" in said.lower():
+        return "GitHub has had too many requests from this computer. Try again in a few minutes."
+    if code == 403:
+        return "GitHub did not let meshpool see this. Check the GitHub connection in Settings, Connectors."
+    if code == 404:
+        return "GitHub could not find this, or the connected account cannot see it."
+    if code == 422:
+        return f"GitHub turned this request down: {said.rstrip('.')[:160]}." if said and not said.lstrip().startswith("{") else "GitHub turned this request down."
+    return f"GitHub could not finish this request (error {code}). Try again in a minute."
+
+
 def _gh_api(path: str, token: str, method: str = "GET", body: dict | None = None):
     h = {"Accept": "application/vnd.github+json", "User-Agent": "Meshpool", "X-GitHub-Api-Version": "2022-11-28"}
     if token:
@@ -1076,7 +1095,7 @@ def _gh_api(path: str, token: str, method: str = "GET", body: dict | None = None
         msg = e.read().decode("utf-8", "replace")[:300]
         if e.code in (401, 403, 404) and not token:
             raise ValueError("Connect GitHub (Settings, Connectors) to see pull requests and checks for this repository.")
-        raise ValueError(f"GitHub said ({e.code}): {msg}")
+        raise ValueError(_gh_plain(e.code, msg)) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ValueError(f"Could not reach GitHub: {e}")
 

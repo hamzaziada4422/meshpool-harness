@@ -147,8 +147,8 @@ def unavailable_reason(cid: str, row: dict | None = None) -> str:
     if cid == "browser":
         import importlib.util
         if importlib.util.find_spec("playwright") is None:
-            return ("Browser use needs the Playwright package, which is not installed with this copy of meshpool. "
-                    "Reinstall meshpool or run: pip install playwright")
+            return ("Browser use is missing from this copy of meshpool. Download and install the latest meshpool "
+                    "from meshpool.ai to turn it on.")
         bu = (row or {}).get("browser_use") or browser_use()
         cur = next((m for m in bu.get("modes") or [] if m["id"] == bu.get("mode")), None)
         if cur is not None and not cur.get("available"):
