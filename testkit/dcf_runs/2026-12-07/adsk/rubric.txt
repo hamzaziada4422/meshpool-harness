@@ -1,0 +1,23 @@
+DCF MD rubric: 7.2/10, 4 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 FAIL [blocking] revenue_build: revenue is last year's grown at a growth rate: one rate, no operating drivers. Build it from operating drivers (volume x price, customers x ARPU, capacity x utilisation x price) or from the reported segments, each driver sourced (Revenue Build!A5)
+- M2 ok [blocking] sources: 106 inputs sourced
+- M3 ok [blocking] margins: Gross margin % (P&L and Margins!A8)
+- M4 ok [blocking] da: Less: amortisation of purchased intangibles (P&L and Margins!A12)
+- M5 ok [blocking] capex: Less: capex (P&L and Margins!A21)
+- M6 ok [blocking] nwc: Less: increase in net working capital (from Working Capital tab) (P&L and Margins!A22)
+- M7 ok [blocking] ufcf: from nopat (ebit less cash taxes) | add: d&a | less: capex | less: increase in net working capital (from working capital tab) (P&L and Margins!A23)
+- M8 ok [blocking] wacc_build: risk-free, beta (relevered), ERP, cost of equity, cost of debt pre and after tax, weights (WACC!A1)
+- M9 FAIL [major] beta_source: no sourced beta input on an inputs tab
+- M10 ok [blocking] tv_gordon: Terminal value at end of FY2032E (Gordon growth) (DCF!A14)
+- M11 ok [blocking] tv_exit: Terminal value at exit multiple (DCF!A44)
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (Sensitivity!A53)
+- M13 ok [blocking] mid_year: Mid-year convention flag (1 = ON) (WACC!A30)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (DCF!A24)
+- M15 ok [blocking] per_share: Implied value per share on Diluted shares outstanding (m) (DCF!A26)
+- M16 FAIL [blocking] sens_wacc_g: the WACC x terminal growth table is typed numbers or a data table that does not recalculate here: make every cell a live formula (Sensitivity!A80)
+- M17 ok [major] sens_wacc_exit: WACC x exit multiple, 25 live cells (Terminal Value!A37)
+- M18 FAIL [blocking] live_formulas: 1 formulas with a hard-coded constant (DCF!D15 (5.5)): move each to a labelled, sourced input and link it
+- M19 REVIEW [major] sanity: no WACC value could be read
+- M20 FAIL [major] scenarios: no base / bull / bear cases
+- M21 FAIL [blocking] errors: 64 error cells: Cover!B16 #VALUE!, Sensitivity!B5 #VALUE!, Sensitivity!C5 #VALUE!, Sensitivity!D5 #VALUE!, Sensitivity!E5 #VALUE!, Sensitivity!F5 #VALUE!
+- M22 n/a [blocking] deck_ties: the deck states no DCF figure
