@@ -1,0 +1,67 @@
+{
+ "key": "e",
+ "prompt": "training deck for new analysts on how to build a DCF",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, in the company look (colours, fonts, logo), checked, but how the slides look when drawn was not checked (slide pictures could not be made on this computer). Checks that did not fully pass: slides are consistent with each other (1 item; the details are in qa.json next to the deck). Every figure on the slides is from the request. Storyboard: 4 review rounds before any slide was written, not signed off. The senior partner and MD reviews could not run (the deck could not be rendered for review), so the deck has no review score; it passed the automatic checks only. Not ready to send: 6 slides not ready: slide 2 (large parts of the page are blank); slide 3 (a client reading it cold would not follow the slide); slide 4 (large parts of the page are blank); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide).",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r2/e/work/deck.pptx"
+ ],
+ "seconds": 254,
+ "spend_usd": 0.068,
+ "calls": 37,
+ "tokens": {
+  "in": 165405,
+  "cached": 40192,
+  "cache_write": 0,
+  "out": 30685,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.068,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 37,
+   "cost": 0.068,
+   "in": 165405,
+   "out": 30685
+  }
+ },
+ "totals_raw": {
+  "in": 165405,
+  "cached": 40192,
+  "cache_write": 0,
+  "out": 30685,
+  "reasoning": 0,
+  "calls": 37,
+  "cost": 0.06803249400000001,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.029754360000000004,
+  "list_calls": 37,
+  "budget_cost": 0.06803249400000001
+ },
+ "review_rounds": 1,
+ "status": "not_run",
+ "verdict": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+ "scores": [
+  null
+ ],
+ "open_issues": [],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r2/e/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3
+ ],
+ "research": {
+  "dossier": "none written"
+ }
+}

@@ -1,0 +1,1086 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r2/e/work/deck.pptx",
+ "sha256": "62cdf534776b3c043c88fa9a1788e124f7f1513aca3abcc2c75b36f7843fdde5",
+ "rules": {
+  "P0": "not_run",
+  "P1": "not_run",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "fail",
+  "P20": "pass",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P1",
+   "check": "render",
+   "status": "not_run",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Not checked: LibreOffice could not draw the slides, so how they look when drawn was not checked (meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1).",
+   "unchecked": {
+    "what": "how the slides look when drawn",
+    "why": "meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1"
+   }
+  },
+  {
+   "rule": "P19",
+   "check": "source_position",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Source line sits at a different height from the deck's 7.06in on slides 3.",
+   "slide": 3
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 8,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 7
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 50,
+   "Arial": 211
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 3,
+  "avg_body_words": 48.1,
+  "max_body_words": 74,
+  "avg_bullets": 1.0,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 12.6,
+  "source_line_share": 0.88,
+  "autofit": {
+   "none": 112
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 1.6,
+  "font_size_hist": {
+   "title": {
+    "25.0": 7,
+    "52.0": 1
+   },
+   "body": {
+    "12.0": 5,
+    "15.0": 8,
+    "16.0": 24,
+    "17.0": 6,
+    "18.0": 21,
+    "20.0": 15,
+    "26.0": 6
+   },
+   "subtitle": {
+    "16.0": 1,
+    "18.0": 1
+   },
+   "footnote": {
+    "9.0": 13,
+    "10.0": 16,
+    "12.0": 4
+   },
+   "chart_labels": {}
+  },
+  "main_slides": 8
+ },
+ "evidence": {
+  "generator": "EV-62cdf534-generator",
+  "generator_version": "EV-62cdf534-generator_version",
+  "slides": "EV-62cdf534-slides",
+  "masters": "EV-62cdf534-masters",
+  "layouts_available": "EV-62cdf534-layouts_available",
+  "layouts_used": "EV-62cdf534-layouts_used",
+  "body_in_placeholders_share": "EV-62cdf534-body_in_placeholders_share",
+  "theme_fonts": "EV-62cdf534-theme_fonts",
+  "typefaces": "EV-62cdf534-typefaces",
+  "embedded_fonts": "EV-62cdf534-embedded_fonts",
+  "scheme_color_share": "EV-62cdf534-scheme_color_share",
+  "native_charts": "EV-62cdf534-native_charts",
+  "charts_with_embedded_workbook": "EV-62cdf534-charts_with_embedded_workbook",
+  "chart_types": "EV-62cdf534-chart_types",
+  "native_tables": "EV-62cdf534-native_tables",
+  "pictures": "EV-62cdf534-pictures",
+  "icons": "EV-62cdf534-icons",
+  "avg_body_words": "EV-62cdf534-avg_body_words",
+  "max_body_words": "EV-62cdf534-max_body_words",
+  "avg_bullets": "EV-62cdf534-avg_bullets",
+  "max_bullet_levels": "EV-62cdf534-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-62cdf534-titles_in_placeholder_share",
+  "avg_title_words": "EV-62cdf534-avg_title_words",
+  "source_line_share": "EV-62cdf534-source_line_share",
+  "autofit": "EV-62cdf534-autofit",
+  "overflow_shapes": "EV-62cdf534-overflow_shapes",
+  "notes_share": "EV-62cdf534-notes_share",
+  "slide_numbers_share": "EV-62cdf534-slide_numbers_share",
+  "sections": "EV-62cdf534-sections",
+  "max_group_depth": "EV-62cdf534-max_group_depth",
+  "avg_distinct_left_edges": "EV-62cdf534-avg_distinct_left_edges",
+  "font_size_hist": "EV-62cdf534-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 54,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 43,
+   "undone": [
+    3,
+    4
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 39,
+   "undone": [
+    3,
+    8
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 29,
+   "undone": [
+    2,
+    3
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 25,
+   "undone": [
+    2,
+    3,
+    4,
+    6
+   ]
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 0,
+   "content_failures": 25
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 29
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 26
+  },
+  {
+   "round": "gate-kept=4,5,7",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 25
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 3,
+   "before": 4
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 3,
+   "before": 3
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 3, ov_ITNode1_9: small print taken off the slide (8 words)",
+    "slide 3, ov_ITNode1_3: small print taken off the slide (6 words)",
+    "slide 3, ov_ITNode1_2: small print taken off the slide (6 words)",
+    "slide 3, ov_ITNode1_6: small print taken off the slide (6 words)",
+    "slide 3, ov_ITNode1_5: small print taken off the slide (4 words)",
+    "slide 3, ov_ITNode1_1: small print taken off the slide (7 words)",
+    "slide 3, ov_ITNode1_8: small print taken off the slide (4 words)",
+    "slide 3, ov_ITNode1_11: small print taken off the slide (7 words)",
+    "slide 4, ov_Step1_5: text cut from 16 to 6 words to fit",
+    "slide 4, Callout2: text cut from 23 to 13 words to fit",
+    "slide 6, Card1: text cut from 26 to 6 words to fit",
+    "slide 6, ov_Step2_1: text cut from 14 to 4 words to fit",
+    "slide 6, ov_Step2_3: text cut from 17 to 4 words to fit",
+    "slide 6, ov_Step2_4: text cut from 18 to 4 words to fit"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "2": [
+   "[P13] slide._qa: numbers 78%, 22%, 127 have no fact id in prov",
+   "[read] a client reading this slide cold would not follow it: \"Cash conversion\" appears as a driver but is not listed among the four drivers, creating confusion about what the four drivers actually are.; \"Tested against an implied exit multiple\" is placed under terminal value but the slide does not explain what is being tested or why it matters.. What it tells them now: \"A DCF is driven by four factors\u2014growth, margin, capital intensity, and discount rate\u2014with cash conversion and terminal value as tests, and each driver must be sourced.\". It was planned to say: \"A DCF is a story about cash and risk, not a spreadsheet\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[prose] _qa[3]: internal reference F2 in the text; name the figure or its source instead (ids belong in prov only)",
+   "[variety] only 0 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('How to build a DCF that survives review' / 'Four drivers move the value, and each answers a question you can source.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "4": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"The cash cycle is the test\" in the title is not explained or shown in the body; the body lists working capital as a driver but does not describe a cash cycle test.. What it tells them now: \"Free cash flow is built from four drivers\u2014revenue growth, operating margin, capital intensity, and working capital\u2014and each line should trace to an operating assumption.\". It was planned to say: \"Build free cash flow from four operating drivers, each traceable to a source\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Four drivers set free cash flow, and the cash cycle is the test.\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Four drivers move the value, and each answers a question you can source.' / 'Match the discount rate to the risk of the cash flows it discounts') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "5": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"A low beta means steady cash flows\" and \"A high beta means volatile cash flows\" are stated without support, and beta is not defined for a general business reader.. What it tells them now: \"A single company-wide WACC may not match the risk of different segments; segment-level WACC with different betas is more appropriate.\". It was planned to say: \"The discount rate must match the risk of the cash flows it discounts\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "6": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"Stress the growth rate\" is listed as a step but no method or threshold is given, so the reader cannot act on it.. What it tells them now: \"Terminal value often dominates a DCF, so the steady-state assumption should be tested by backing out the implied exit multiple and comparing it with today's multiple.\". It was planned to say: \"Terminal value is 78% of the answer, so test the implied exit multiple\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Grow the final year's cash flow at the perpetual rate, then discount it.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Divide terminal value by terminal-year EBITDA.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Match the discount rate to the risk of the cash flows it discounts' / 'Revenue growth moves value by 12 a share, so defend that assumption first') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "7": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"Revenue growth moves value by 12 a share\" is stated, but the table shows a range of 40 to 52, which is 12, yet the title says \"moves value by 12\" without specifying the range or that it is the full-model range.; \"The 40 to 52 range is the full-model range\" is unclear because the table shows other drivers with narrower ranges, and it is not explained what \"full-model range\" means.. What it tells them now: \"In an illustrative sensitivity, revenue growth swings value per share by 12, more than any other driver, so the growth assumption should be defended first.\". It was planned to say: \"Value moves most with revenue growth, so show the range, not one number\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "3": [
+   "[read] a client reading this slide cold would not follow it: \"Company X, five-year forecast\" is mentioned but no actual figures or sources are shown, so the slide does not demonstrate that each driver answers a question you can source.; \"Source: market data, management plan\" is attached to a driver but it is unclear which driver it sources.. What it tells them now: \"The four drivers that move a DCF valuation are growth, margin, capital intensity, and working capital, and each must be sourced from specific data.\". It was planned to say: \"Four drivers move the value: growth, margin, capital intensity and cash conversion\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 0 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[repeat] \"body text cut from 76 to 51 words: bullets trimmed to one line each, detail kept\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('A DCF is a story about cash and risk, not a spreadsheet' / 'Four drivers set free cash flow, and the cash cycle is the test.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ]
+ },
+ "render_errors": [],
+ "panel": {
+  "status": "not_run",
+  "line": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.78,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.9,
+      "md": 4.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 14,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 5.15,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.65,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 15,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 6.45,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.25,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 19,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 7.38,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.75,
+      "md": 7.0
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 13,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.75,
+     "md": 7.0
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The teaching spine and the worked example are strong; the weaknesses are numeric: a worked WACC built on a 9% rate in one slide and an 8.5% rate in another, and a terminal-value slide whose teaching claim has no supporting number.",
+     "md": "The deal logic and the range-versus-decision tie are sound and I'd take this to the room \u2014 but the WACC page carries a 4% risk-free rate with no date any analyst can tie to, and the four-driver taxonomy does not appear in the sensitivity grid exactly as written on slide 3."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 5, 'risk-free rate 4% (10-year government bond)'",
+      "issue": "The risk-free rate has a value and an instrument type but no date, no currency and no tenor source. A new analyst reading this will plug a rate that may already be stale by the time the deck is used, and a committee will ask 'as of when?' before anything else. The other WACC inputs are named (ERP 'stated provider', beta 'peer set') but this one \u2014 the most observable input on the page \u2014 is the weakest sourced.",
+      "fix": "Add the as-of date and the exact instrument to the label, e.g. '10-year government bond yield, 4.0%, as of Dec 2026' and add a one-line footnote instructing the analyst to refresh this line to the trade date. If the 4% cannot be tied to a dated quote today, mark it 'illustrative \u2014 replace with dated sovereign yield at the case date'.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 5 vs. Slide 6",
+      "issue": "The WACC in the worked example is inconsistent: slide 5 builds WACC 8.5% (risk-free 4%, ERP 5%, beta 1.2, cost of equity 10%, cost of debt 5%, tax 25%, capital structure 70/30), while slide 6 computes terminal value at r = 9%. r = 9% appears again on slide 7 as the base WACC. Two base rates in one deck is exactly the sort of error the deck teaches against.",
+      "fix": "Set one base WACC and use it everywhere. The clean fix is to revise slide 5 to state that the blended WACC is 9% (e.g., by using a cost of equity of 10.5%, or presenting 8.5% as the range midpoint and rounding the base to 9%). Whichever you choose, apply it to slide 5's build, slide 6's TV calculation, and slide 7's base case so a reader can add the numbers up.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 6",
+      "issue": "The slide's whole teaching point is 'that is why this is the page you defend,' but the only number the page supplies is terminal value at g = 3% and g = 2%. Without the present value of the explicit period, the reader cannot see that terminal value is 78% of total value, which is the claim the slide is named for. The gap between that 78% share and the 43x implied exit multiple versus the 12x trading multiple is asserted, not supported.",
+      "fix": "Add the present value of the explicit forecast period to the panel (a single number, discounted at the base WACC and labelled illustrative) and show it against the $1,717m / $1,471m terminal values so the 78% share is visible arithmetic. State the split in the title, e.g. '78% of the value sits in the terminal period and the page still has to survive review.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 3 vs. Slides 4 and 7",
+      "issue": "The worked example is internally inconsistent in places a new analyst will notice. Slide 3 states revenue $100m growing 10% with operating margin 20%, capex 8% of revenue and working capital 10% of revenue; slide 4 carries the same inputs but derives year-5 revenue of $161m, EBIT $32m, capex $13m and working capital $16m, and slide 7 reuses these as its case grid. Capex of 8% of year-5 revenue should be about $13m and working capital about $16m, so the slide-3 statement and the slide-4 result are reading the same percentages off different base years, which will confuse the class.",
+      "fix": "On slide 3, say explicitly that capex and working capital are year-5 figures (or that they are applied to year-5 revenue). Then make slides 4 and 7 use the same denominators and check the arithmetic: $100m x 1.10^5 = $161m; EBIT = $161m x 20% = $32m; capex = $161m x 8% = $13m; working capital = $161m x 10% = $16m. Put the base year and the base for each ratio in the slide-3 line so the class can follow it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 7, sensitivity grid rows: 'revenue growth, operating margin, capital intensity, working capital, WACC'",
+      "issue": "The slide claims the rows are 'aligned to the slide 3 taxonomy', but slide 3 presents four drivers (growth, margin, capital intensity, working capital) while slide 7 lists five rows including WACC. An analyst reading the two pages will not know whether WACC is a driver or a discount-rate variable. The governing thought on slide 2 names four drivers and a risk-matched WACC \u2014 two different constructs. Consistency of taxonomy across slides 2, 3, 4 and 7 is a client-catch issue.",
+      "fix": "On slide 7, group the rows visually: three (or four) driver rows under the header 'Operating drivers (slide 3)' and a separate row for WACC under a header 'Discount rate (slide 5)'. Add one caption line: 'WACC is not a driver of the business; it is the discount rate applied to the driver-built cash flows.'",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 2, finding (5): 'the range and name the driver it turns on'",
+      "issue": "The governing thought promises the deck will name 'the driver it turns on', but the range $40\u2013$52 per share is presented without the reader being told which single driver explains most of the $12 spread until slide 7 ('revenue growth'). A summary page that withholds the answer to its own question and makes the reader reach slide 7 for it is a synthesis gap, not a density issue.",
+      "fix": "Add to finding (5) a clause: 'and the range turns primarily on revenue growth (\u00b12pts moves value to $40/$52)'. The number already appears on slide 7; bring it up.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 5, 'equity risk premium 5% (stated provider)' and 'beta 1.2 (peer set)'",
+      "issue": "'Stated provider' and 'peer set' are placeholders, not sources. A training deck on how to build a defensible WACC that itself cites unnamed sources undermines its own lesson. New analysts will copy the pattern \u2014 a provider name omitted and a peer-set ticker list omitted.",
+      "fix": "On the side panel, specify: 'ERP: [named provider, e.g. Damodaran implied ERP, dated]' and 'Beta: 1.2, levered, regression over [n-year] weekly against [index], peers listed in appendix.' If the specific names must stay generic to keep the deck reusable, state the sourcing standard in words the analyst can follow: 'ERP: name the provider and the date; Beta: name the index, the window, and the peer set.'",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 4, 'free cash flow to the firm in year 5 is $100m'",
+      "issue": "The bridge from $32m EBIT to $100m FCFF is not shown and the numbers do not obviously tie. EBIT $32m on $161m revenue; unlevered FCF would be roughly EBIT\u00d7(1\u221225%) + D&A \u2212 capex \u2212 \u0394NWC = $24m + D&A \u2212 $13m \u2212 \u0394NWC. Reaching $100m requires either an omitted D&A/reinvestment line or a different definition. As written the reader cannot reproduce the $100m and will assume a plug \u2014 the exact failure mode this deck is teaching against.",
+      "fix": "Add the intermediate lines to the process step: EBIT $32m \u2192 NOPAT (tax 25%) $24m \u2192 + D&A [+] \u2192 \u2212 capex $13m \u2192 \u2212 \u0394NWC [+] \u2192 FCFF. Either show a D&A figure that reconciles to $100m or correct the FCFF. If $100m is a simplifying illustration, label it 'illustrative only' and show the simplified bridge on the page.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 6, 'implied exit multiple ... $1,717m / $40m = 43x ... checked against the trading multiple (12x)'",
+      "issue": "A 43x implied exit multiple against a 12x trading multiple is a 3.6x gap. The slide says 'the gap explained' but does not state the explanation on the page. The likely reason \u2014 the terminal-year FCF of $100m is not comparable to the peer EBITDA multiple denominator, or the terminal FCF margin is unrealistically high \u2014 is exactly the teaching point and is missing. A reader will either miss the point or conclude the valuation is broken.",
+      "fix": "Add one line: '43x vs 12x trading shows g=3% is inconsistent with a 12x exit \u2014 either lower g toward 2% (implied ~1,471/40 = 37x) or show the reinvestment/ROIC that would justify the higher terminal growth.' Name the inconsistency explicitly rather than leaving 'the gap explained' as an assertion.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.8/10: revise, top issue: The WACC in the worked example is inconsistent: slide 5 builds WACC 8.5% (risk-free 4%, ERP 5%, beta 1.2, cost of equity 10%, cost of debt 5%, tax 25%, capital  (Slide 5 vs. Slide 6); MD 7.0/10: revise, top issue: The risk-free rate has a value and an instrument type but no date, no currency and no tenor source. A new analyst reading this will plug a rate that may already (Slide 5, 'risk-free rate 4% (10-year government bond)')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": null,
+     "signed_off": false,
+     "scores": {
+      "partner": null,
+      "md": null
+     },
+     "verdicts": {
+      "partner": null,
+      "md": null
+     },
+     "not_run": [
+      "partner",
+      "md"
+     ],
+     "issues": 0,
+     "why_not_run": "the deck could not be rendered for review",
+     "note": "reviewers did not run: the deck could not be rendered for review"
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "verdicts": {
+     "partner": null,
+     "md": null
+    },
+    "headlines": {},
+    "not_run": [
+     "partner",
+     "md"
+    ],
+    "why_not_run": "the deck could not be rendered for review",
+    "open_issues": []
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "How to build a DCF that survives review",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "A DCF is a story about cash and risk, not a spreadsheet",
+    "problems": [
+     "large parts of the page are blank",
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": false,
+    "title": "Four drivers move the value, and each answers a question you can source",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Four drivers set free cash flow, and the cash cycle is the test",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Match the discount rate to the risk of the cash flows it discounts",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Terminal value carries most of the answer, so test the exit multiple that terminal value implies",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "Revenue growth moves value by 12 a share, so defend that assumption first",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": true,
+    "title": "The DCF is finished when the range answers the decision, not when the model balances.",
+    "problems": [],
+    "codes": []
+   }
+  ],
+  "summary": "6 slides not ready: slide 2 (large parts of the page are blank); slide 3 (a client reading it cold would not follow the slide); slide 4 (large parts of the page are blank); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide).",
+  "rework_rounds": {
+   "2": 6,
+   "4": 5,
+   "5": 3
+  }
+ }
+}

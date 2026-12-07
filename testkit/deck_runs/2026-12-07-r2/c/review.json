@@ -1,0 +1,57 @@
+{
+ "rounds": [
+  {
+   "round": 1,
+   "panel": {
+    "target": "deck",
+    "reviews": [
+     {
+      "persona": "partner",
+      "target": "deck",
+      "status": "not_run",
+      "verdict": null,
+      "overall": null,
+      "scores": {},
+      "issues": [],
+      "research_requests": [],
+      "headline": "",
+      "error": "render: meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1"
+     },
+     {
+      "persona": "md",
+      "target": "deck",
+      "status": "not_run",
+      "verdict": null,
+      "overall": null,
+      "scores": {},
+      "issues": [],
+      "research_requests": [],
+      "headline": "",
+      "error": "render: meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1"
+     }
+    ],
+    "signed_off": false,
+    "issues": [],
+    "research_requests": [],
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "not_run": [
+     "partner",
+     "md"
+    ]
+   },
+   "score": null,
+   "signed_off": false,
+   "note": "reviewers did not run: the deck could not be rendered for review"
+  }
+ ],
+ "kept_round": null,
+ "bar": {
+  "overall": 8.0,
+  "floor": 7,
+  "blocking": 0,
+  "calibration": {}
+ }
+}

@@ -1,0 +1,150 @@
+{
+ "governing_thought": "Launch a capital-light pilot in 2-3 dense urban zones using existing stores as hubs, because the economics only work where basket size and store density offset high fulfilment costs.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "store",
+   "title": "Launch a capital-light pilot in 2-3 dense urban zones",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with the answer as the title, the brief question as the subtitle ('Should a mid-size European grocer launch quick commerce?'), date December 2026. Subhead states the evidence basis: 'Pilot 2-3 dense urban zones using existing stores as hubs, capped at \u20acP, hard stop month 9'. Do not print 'capital-light' as a fact until the capex bridge is sourced. No agenda list."
+  },
+  {
+   "node": "1",
+   "section": "The answer",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Launch a capital-light pilot in 2-3 dense urban zones, not a national rollout",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Governing thought as the title. One point per section, in order: (1) the unit economics only work above a modelled basket and order threshold; (2) pure-play retreats have opened gaps where our store density is highest; (3) using existing stores as hubs is the capital-light route; (4) the pilot is capped, time-boxed and has a dated hard stop. Metrics panel carries the four decision variables: modelled break-even orders/day, basket, pilot duration, month-9 hard stop contribution per order (\u20acX), and cannibalization cap 15%. Any figure still open is marked 'to be confirmed in pilot' on the page, not left blank."
+  },
+  {
+   "node": "2",
+   "section": "The scale game",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Pure-play economics do not clear: at a \u20ac25 basket, dark stores need about 1,500 orders a day",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Chart of contribution per order against orders/day at a \u20ac25 basket, with the crossover labelled. The cost stack behind the curve is named on the page with modelled ranges: pick-and-pack \u20ac2-4 per order, last-mile \u20ac3-5 per order, payment and tech \u20ac0.3-0.6 per order, dark-store fixed cost \u20ac1,500-2,500 per day. Each component is footnoted as a modelled assumption with its range. The argument panel says the threshold is modelled, not observed, and that the pilot validates it. Unit stated: per dark store. Footnote: '\u20ac30 basket used on slide 7 reflects loyalty-only pilot; sensitivity to the \u20ac5 basket gap is shown on slide 7's downside column.'"
+  },
+  {
+   "node": "3",
+   "section": "The scale game",
+   "section_no": "2",
+   "section_icon": "map",
+   "title": "Six of twelve secondary cities have lost pure-play since 2024, and they are where our store density is highest",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "External landscape only, no internal risk. Rows name each retreat with operator, country or city and announcement date, and define the sample of the twelve secondary cities (population band 150k-400k, source Eurostat or national statistical office, year) so six of twelve is auditable. A density threshold qualifies a zone (households per store within a stated radius), so the reader can pick the 2-3 pilot zones off the page. If the two most recent retreats are more than twelve months old, the title states the window as 2024 to the last retreat date. Cut the 'gaps where our store density is highest' sentence from the argument panel; keep it only as the density threshold qualification."
+  },
+  {
+   "node": "4",
+   "section": "How it works",
+   "section_no": "3",
+   "section_icon": "warehouse",
+   "title": "Target 60-70% capex reduction, to be confirmed by two site quotes before the pilot gate",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall",
+   "intent": "from_to",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Waterfall from dark-store fit-out per site (\u20acX) to store-hub conversion per site (\u20acY), with the saving \u20acZ = X \u2212 Y shown as a share of X. Both X and Y are labelled as targets pending two site quotes before the pilot gate. Operational implications in the takeaway. Carry the same X and Y into slide 7's capex row so the reconciliation reconciles."
+  },
+  {
+   "node": "5",
+   "section": "How it works",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "Restrict the pilot to loyalty members at a \u20ac30 minimum basket; below 70% participation the CAC multiple exceeds our in-store cost by more than 3x",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart",
+   "intent": "deviation",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Bar chart of break-even basket against loyalty participation at 70%, 80% and 90%, so the cliff is visible rather than a point estimate. CAC multiple footnote: 'CAC multiple = pure-play [operator] disclosed CAC \u00f7 our CRM in-store acquisition cost'. If no external source holds, display CAC at 1.5x, 3x, 5x, 8x and the basket each requires. Contribution is shown on the incremental portion only, with the transfer-rate assumption stated as one number on the page and carried to slide 7."
+  },
+  {
+   "node": "6",
+   "section": "The evidence",
+   "section_no": "4",
+   "section_icon": "chart",
+   "title": "Store-hub fixed costs cut the break-even from 1,500 to 500 orders a day per zone, at a \u20ac30 basket \u2014 same method, lower fixed base",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three-row reconciliation table: dark-store fixed cost per site per month, store-hub fixed cost per site per month, and a derived row 'break-even orders/day at a \u20ac30 basket' showing 1,500 and 500. Both figures labelled as modelled. State which single input moved the number and by how much (fixed cost per month, in euros), so the reader can rebuild it. Scenario columns (base, upside, downside) carry orders/day, basket, contribution margin, capex, payback and cumulative cash, with capex and CAC tied back to slides 4 and 5. The 500/day is per zone in a store-hub model with lower fixed costs, not a moved goalpost. Define \u20acX once, in euros of contribution per order, derived from fixed cost per site per month divided by the month-9 expected orders/day at the pilot basket, rounded."
+  },
+  {
+   "node": "7",
+   "section": "The evidence",
+   "section_no": "4",
+   "section_icon": "risk",
+   "title": "Cannibalization above 15% erases pilot contribution, so three mitigations are built in",
+   "archetype": "grid",
+   "visual": "2x2 matrix",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Internal risk only, drawn as a likelihood-by-impact matrix so it does not repeat the landscape page. The cannibalization math is on the page: in-store contribution per order is \u20acA, pilot contribution per incremental order is \u20acB, cannibalization of k% reduces pilot contribution by k% \u00d7 \u20acA, and the pilot turns negative at k = X%. The 15% threshold equals that X%, not a chosen number. Print \u20acA and \u20acB with their sources or ranges, show the arithmetic k* = (\u20acB)/(\u20acA) that yields the 15% threshold, and add a sensitivity row: at 10%, 15% and 25% cannibalization, contribution per order and cumulative pilot contribution. State the transfer rate used and its source, and carry the same rate to slide 5 so the two slides cannot diverge. Three mitigations (loyalty-only release, capped zone count, monthly contribution reading) each with its owner and cadence: loyalty-only release \u2014 Head of Loyalty, weekly; capped zone count \u2014 COO, monthly; monthly contribution reading \u2014 CFO, monthly."
+  },
+  {
+   "node": "8",
+   "section": "What it means",
+   "section_no": "5",
+   "section_icon": "lightbulb",
+   "title": "A 12-month pilot costs \u20acP against FY26 capex of \u20acC, and buys the option to scale",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Options grid weighing pilot, national launch, doing nothing and 'focus on core store productivity and digital loyalty' on the same weighted criteria (cost, learning, speed, risk), with the counter-argument as a scored fourth option, not a rebuttal bullet. State the four criteria weights on the slide (they must sum to 100%), and show the scored result per option as a number, not a colour. Absolute numbers, not ratios: pilot cost \u20acP across 2-3 zones over 12 months, FY26 capex \u20acC, and P/C shown as arithmetic in a footnote so the title stays on the decision. If P or C is not yet fixed, use a range and label it. The do-nothing case is quantified by method: urban share at risk = current urban revenue \u00d7 observable share loss to pure-play in the target zones over the last 24 months, from loyalty card data, or marked to be established from loyalty cohort analysis in month 1."
+  },
+  {
+   "node": "9",
+   "section": "What it means",
+   "section_no": "5",
+   "section_icon": "check",
+   "title": "Approve a 12-month pilot with a hard stop at month 9 if contribution per order falls below \u20acX",
+   "archetype": "closing",
+   "visual": "process steps",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Decision box only: the ask, the conditions, the owner and the timing. \u20acX is the break-even contribution from the reconciliation table, stated as a single number. Two hard-stop tests at month 9: contribution per order below \u20acX at the pilot's actual basket, or cannibalization above 15% of in-store sales in the pilot catchment. The hard stop is measured on loyalty-cohort orders only; results on any broader release are not comparable and are not used for the month 9 decision. Monthly reading owner and data source named. Months 10-12 are for the scale decision. No process steps on this page."
+  }
+ ],
+ "cut_to_fit_count": [
+  "A 12-month pilot costs \u20acP against FY26 capex of \u20acC, and buys the option to scale"
+ ]
+}

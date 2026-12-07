@@ -1,0 +1,1227 @@
+[
+ {
+  "id": "cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Approve a gated pilot in primary care and emergency medicine, December 2026",
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "subtitle": "Documentation burden is the demand and the window is open now; the pilot proves write-back and note accuracy before the full-launch decision.",
+  "date": "December 2026",
+  "source": {
+   "text": "Launch brief: AI note-taking app for doctors",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "This deck asks the board to approve a gated pilot, not a full launch. The pilot runs in primary care and emergency medicine, the two specialties where documentation burden is heaviest. It has one job: prove that the app writes back into the record and reaches the accuracy gate, with hours returned per physician measured. If those gates clear, we return for the full-launch decision. The ask today is the pilot design, its gates and its budget.",
+  "section": "Cover",
+  "section_icon": "rocket",
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s1_exec_summary",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_side",
+  "look": "panel",
+  "title": "Approve a three-month pilot now; full launch only after accuracy and time gates clear",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "The pilot, in order",
+    "steps": [
+     {
+      "title": "Run the pilot",
+      "text": "Three months in primary care and emergency medicine, where documentation time and burnout drive demand.",
+      "icon": "stethoscope",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "title": "Measure the change",
+      "text": "Hours returned per physician per day is the number that sizes the benefit.",
+      "icon": "clock",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "title": "Clear the gates",
+      "text": "Note accuracy must reach the target set at pilot start, and hours returned per physician per day must show a meaningful gain.",
+      "icon": "shield",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "title": "Decide on full launch",
+      "text": "The full-launch decision follows the pilot; the budget request returns at that gate for the committee to confirm.",
+      "icon": "calendar",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "What the pilot must prove",
+    "items": [
+     {
+      "value": "3 months",
+      "label": "Pilot duration",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "2 gates",
+      "label": "Note accuracy and hours returned",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "1 decision",
+      "label": "Full launch, after the gates clear",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch brief: AI note-taking app for doctors",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Target specialties: primary care and emergency medicine.",
+   "The pilot measures hours returned per physician per day; the brief gives no cost, price or budget figure."
+  ],
+  "notes": "This is the governing thought in one line: approve a gated pilot now, not a full launch. The pilot runs for three months in primary care and emergency medicine and must clear two gates before any full-launch decision: note accuracy and hours returned per physician per day. The four steps follow the deck's sections in order, from running the pilot through to the full-launch decision. No cost or budget figure appears because the brief gives none; the budget request returns at the gate, for the committee to confirm.",
+  "section": "The point in one line",
+  "section_icon": "target",
+  "_qa": [
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[repeat] \"Note accuracy and hours returned\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:process+stats"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "Why the burden is real",
+    "detail": "Documentation time and burnout are the two best-evidenced drivers of demand",
+    "page": 4,
+    "icon": "stethoscope"
+   },
+   {
+    "no": "2",
+    "title": "What the pilot must prove",
+    "detail": "Write-back is the binding constraint; the pilot gates on 90% note accuracy and hours returned per physician",
+    "page": 6,
+    "icon": "plug"
+   },
+   {
+    "no": "3",
+    "title": "Why now",
+    "detail": "No named competitor scan exists yet, so the window claim rests on an internal read",
+    "page": 7,
+    "icon": "trophy"
+   },
+   {
+    "no": "4",
+    "title": "What could change the plan",
+    "detail": "Write-back is the binding risk; four others are monitored with owners and dates",
+    "page": 9,
+    "icon": "shield"
+   },
+   {
+    "no": "5",
+    "title": "What it means for the reader",
+    "detail": "Approve the pilot design and gates now, with budget to return at the March 2027 gate",
+    "page": 10,
+    "icon": "flag"
+   }
+  ],
+  "notes": "The point of this slide: agenda."
+ },
+ {
+  "id": "s2_burden_drivers",
+  "node": "2",
+  "archetype": "challenge_matrix",
+  "title": "The pilot must prove that documentation time, not patient load, drives demand.",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Two demand drivers, what the evidence shows today, and the number the pilot must produce",
+  "columns": [
+   "Driver",
+   "What the evidence shows today",
+   "What the pilot must quantify"
+  ],
+  "rows": [
+   {
+    "icon": "clock",
+    "label": "**Documentation time** is the demand",
+    "cells": [
+     {
+      "lead": "Physicians lose time to notes, not to patients.",
+      "bullets": [
+       {
+        "text": "The brief names documentation time as the demand driver; no figure is in hand today.",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "The app removes documentation steps, so the pilot measures hours returned per physician.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "The pilot, not the deck, sets the number.",
+      "bullets": [
+       {
+        "text": "Gate: hours returned per physician per day, measured over the three-month pilot.",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "The same measure feeds the ROI case the buyer sees.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "stethoscope",
+    "label": "**Burnout** is the second driver",
+    "cells": [
+     {
+      "lead": "Burnout is why physicians will try the app.",
+      "bullets": [
+       {
+        "text": "The brief names burnout as a demand driver; the level is not in hand today.",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "The pilot records physician feedback and satisfaction alongside time saved.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Physician feedback decides whether the app gets adopted.",
+      "bullets": [
+       {
+        "text": "Gate: physician feedback score at or above the pilot's stated threshold before any full launch.",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "The pilot runs in primary care and emergency medicine, the highest-burden specialties.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "clipboard",
+    "label": "**The pilot** is the evidence gate",
+    "cells": [
+     {
+      "lead": "No number is in hand today, so the pilot produces the number.",
+      "bullets": [
+       {
+        "text": "Three-month pilot in primary care and emergency medicine, the two highest-burden specialties.",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "The team reads both gates, hours returned and physician feedback, before the launch decision.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "The two gates decide whether the company launches.",
+      "bullets": [
+       {
+        "text": "Gate 1: hours returned per physician per day, measured over the pilot.",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "Gate 2: physician feedback score at or above the pilot's stated threshold before any full launch.",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**Two drivers carry the case**: documentation time and burnout. The brief names both as drivers; neither has a number yet, so the pilot produces them."
+  },
+  "bullets": [
+   {
+    "text": "The pilot gates on hours returned per physician and a physician feedback score, so it proves the demand case before the launch decision.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Inefficient EHRs and changing reimbursement are secondary drivers; they sit in the notes, not on this page.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "footnotes": [
+   "Two drivers: documentation time and burnout."
+  ],
+  "source": {
+   "text": "Launch brief: AI note-taking app for doctors",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "This page sets up the demand case with the two drivers the brief names: documentation time and burnout. Neither has a number in hand today, so the pilot is designed to produce both, hours returned per physician per day and a physician feedback score. Two secondary drivers, inefficient EHRs and changing reimbursement, are real but weaker; I will cover them in discussion rather than on the page. The next page shows what the app actually changes in the workflow.",
+  "section": "Why the burden is real",
+  "section_icon": "stethoscope",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: Title says the pilot must prove documentation time, not patient load, drives demand, but the body never shows patient load as a competing driver or any evidence comparing the two.; 'The brief names documentation time as the demand driver; no figure is in hand today' \u2014 the slide asserts the driver without evidence, so the title's proof claim is unsupported.; 'Gate: physician feedback score at or above the pilot's stated threshold' \u2014 the threshold is not stated, so the gate cannot be checked.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The pilot is meant to test two demand drivers \u2014 documentation time and burnout \u2014 by producing hours returned per physician per day and a physician feedback score above a threshold.\". It was planned to say: \"Documentation burden is the demand: documentation time and burnout are the two best-evidenced drivers, to be quantified\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "rows:icons"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "s4",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The app removes the write-back step, and the pilot must prove that it does.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "shift",
+    "from_head": "Today: four steps, physician in the loop",
+    "to_head": "With the app: three steps, physician reviews only",
+    "rows": [
+     {
+      "label": "Capture",
+      "from": {
+       "text": "The physician types or dictates during the visit.",
+       "value": "Step 1 of 4"
+      },
+      "to": {
+       "text": "Ambient capture runs in the background.",
+       "value": "Step 1 of 3"
+      },
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Transcribe",
+      "from": {
+       "text": "The physician or the service turns notes into a draft.",
+       "value": "Step 2 of 4"
+      },
+      "to": {
+       "text": "The app drafts the note automatically.",
+       "value": "Step 2 of 3"
+      },
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Review",
+      "from": {
+       "text": "Physician edits the draft line by line.",
+       "value": "Step 3 of 4"
+      },
+      "to": {
+       "text": "Physician reviews and signs the draft.",
+       "value": "Step 3 of 3"
+      },
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Write-back",
+      "from": {
+       "text": "Physician manually enters data into the record.",
+       "value": "Step 4 of 4"
+      },
+      "to": {
+       "text": "Structured write-back into the record",
+       "value": "Removed from the physician's path"
+      },
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "The pilot's first test is the step count: does the physician touch the note three times instead of four, and does the record still receive a complete note? A time saving alone is a feature a competitor can match; a step removed from the record workflow is structural. The pilot must show both the step count and the hours returned per physician before the full-launch decision."
+   }
+  ],
+  "source": {
+   "text": "Project brief: AI note-taking app for doctors, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Step counts are from the brief; minutes per visit are not stated and the pilot must measure them."
+  ],
+  "notes": "This page makes the workflow argument, not the time argument. Today a physician touches the note four times: capture, transcribe, review and write-back. With the app the physician only reviews, because capture and drafting happen in the background and the note is written back into the record in structured form. That is why the pilot's first test is the step count, not the minutes saved. A competitor can match a time saving; it cannot easily match a removed step once the workflow and the record are wired together. The pilot must produce both numbers before the full-launch decision.",
+  "section": "Why the burden is real",
+  "section_icon": "scale",
+  "_qa": [
+   "[P15] Slide 5: looks like slide 4 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2."
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90) (the storyline's own choice)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:shift+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers"
+   },
+   {
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics"
+   }
+  ]
+ },
+ {
+  "id": "s4",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "halves",
+  "title": "Write-back decides adoption, so the pilot gates on note accuracy and hours returned",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "How a note reaches the record",
+    "steps": [
+     {
+      "title": "Capture",
+      "text": "The app drafts the note from the visit."
+     },
+     {
+      "title": "Write-back",
+      "text": "The draft lands in the record with no retyping."
+     },
+     {
+      "title": "Physician check",
+      "text": "The physician corrects only what is wrong."
+     },
+     {
+      "title": "Hours returned",
+      "text": "Time saved per physician per day is measured."
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Why write-back, not accuracy alone, decides adoption",
+    "lead": "A note the record will not accept makes the physician do the work twice, so **write-back is the gate** and accuracy is only its input.",
+    "bullets": [
+     {
+      "text": "The pilot reads both gates at one review, before the full-launch decision.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Both thresholds are set against the scribe baseline before the pilot starts.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Write-back gates adoption; note accuracy is table stakes, and hours returned is the number that sells.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "source": {
+   "text": "Project brief: AI note-taking app for doctors",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The note accuracy threshold and the hours-returned threshold are both set by the pilot; the brief does not give either figure."
+  ],
+  "notes": "This page turns the workflow, integration and ROI questions into one test. Write-back is the binding constraint: if the note does not land in the record, the physician repeats the work and the time saving disappears. The steps show where the pilot has to prove itself, from capture through to hours returned per physician per day. Neither threshold is fixed yet; both have to be set against the scribe baseline before the pilot starts, and that is the one open input on this page.",
+  "section": "What the pilot must prove",
+  "section_icon": "plug",
+  "_qa": [
+   "[repeat] \"Write-back gates adoption; note accuracy is table stakes, and hours returned is \" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('The app removes the write-back step, and the pilot must prove that it does.' / 'The brief names no competitor, so the window claim rests on an internal read') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90) (the storyline's own choice)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ],
+   "pattern_drawn": "grid:halves:process+text"
+  },
+  "alternatives": [
+   {
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers"
+   },
+   {
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics"
+   }
+  ]
+ },
+ {
+  "id": "s5_competitive_field",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The brief names no competitor, so the window claim rests on an internal read",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "What the brief gives on the competitive field",
+    "table": {
+     "columns": [
+      "Evidence the window claim needs",
+      "What the brief provides"
+     ],
+     "rows": [
+      [
+       "Named competitors",
+       "None named"
+      ],
+      [
+       "Funding figures",
+       "None given"
+      ],
+      [
+       "Partner names",
+       "None named"
+      ],
+      [
+       "Published accuracy figures",
+       "None given"
+      ]
+     ],
+     "size": 12
+    }
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Internal read as of Dec-2026**, to be validated before the next gate.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Waiting cedes first-mover advantage** only if the scan confirms no specialty-dominant player.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Commission the named-player scan** before the next gate.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch brief (internal)",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "No named-player scan is complete. The competitive read is internal as of Dec-2026 and is to be validated before the next gate."
+  ],
+  "notes": "This page is deliberately thin because the evidence is thin. The brief names no competitor, so I show no logos and no funding, stage or accuracy figures. What the page does is put the gap on the record: the window claim cannot be headlined until a named-player scan is done. The ask is to commission that scan before the next gate, so the full-launch decision rests on a validated field rather than an internal read.",
+  "section": "Why now",
+  "section_icon": "trophy",
+  "_qa": [
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Write-back decides adoption, so the pilot gates on note accuracy and hours returned' / 'The pilot is the sale: it must produce hours saved per physician per day.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "named_proof",
+   "intent_from": "storyline",
+   "form": "evidence",
+   "pattern": "evidence:named",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "named proof points with logos",
+   "confidence": 0.7,
+   "why": [
+    "named_proof fits named proof points with logos (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "named_proof fits rows of issues with evidence (0.30)"
+    },
+    {
+     "form": "layout:quote_callout",
+     "kind": null,
+     "annotations": [],
+     "label": "Big quote",
+     "visual": "layout:quote_callout",
+     "pattern": "layout:quote_callout",
+     "arch": "layout",
+     "why": "named_proof fits built-in layout (quote callout) (0.30)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:table+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Big quote",
+    "visual": "layout:quote_callout"
+   }
+  ]
+ },
+ {
+  "id": "s6_roi_pilot",
+  "node": "6",
+  "archetype": "exhibit_argument",
+  "title": "The pilot is the sale: it must produce hours saved per physician per day.",
+  "title_prov": [
+   "F1"
+  ],
+  "title_right": "Hours saved per physician per day is the number the pilot must produce.",
+  "exhibit": {
+   "title": "What the pilot must produce, and what it must not.",
+   "unit": "Measurement design, 3-month pilot"
+  },
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Hours saved per physician per day, primary care",
+    "Hours saved per physician per day, emergency medicine",
+    "Loaded hourly rate per physician",
+    "Price, payback or budget figure"
+   ],
+   "series": [
+    {
+     "name": "Pilot output",
+     "values": [
+      1,
+      1,
+      1,
+      0
+     ]
+    }
+   ],
+   "unit": "count",
+   "decimals": 0,
+   "highlight_categories": [
+    "Hours saved per physician per day, primary care",
+    "Hours saved per physician per day, emergency medicine"
+   ],
+   "descriptors": [
+    "Recorded separately in primary care",
+    "Recorded separately in emergency medicine",
+    "Confirmed at the gate, converts hours to dollars",
+    "Not reported: the facts give none"
+   ]
+  },
+  "blocks": [
+   {
+    "label": "What the pilot measures",
+    "text": "Hours saved per physician per day, recorded separately in primary care and in emergency medicine.",
+    "bullets": [
+     "The pilot runs three months and records hours saved per physician per day in both target specialties."
+    ]
+   },
+   {
+    "label": "How hours become dollars",
+    "text": "A loaded hourly rate per physician converts hours saved into dollars; the rate is confirmed at the gate.",
+    "bullets": [
+     "Both inputs, hours saved and the loaded hourly rate, are confirmed at the gate."
+    ]
+   },
+   {
+    "label": "What the pilot must not do",
+    "text": "The pilot must not report a price, payback or budget figure; the facts give none, so none is shown.",
+    "bullets": [
+     "No price, payback or budget figure appears here because the facts provide none."
+    ]
+   },
+   {
+    "label": "Why this is the sale",
+    "text": "The buyer's return is time returned to physicians; the pilot is the only place that number is produced.",
+    "bullets": [
+     "The pilot is the sale: it produces the number the buyer's return rests on."
+    ]
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "**One conversion:** the loaded hourly rate turns hours into dollars at the gate.",
+    "**One rule:** no price, payback or budget figure is claimed until the pilot produces the hours."
+   ]
+  },
+  "source": {
+   "text": "Brief: audience leadership or board; balanced density; 10 slides",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Hours saved per physician per day and the loaded hourly rate are to be confirmed at the gate; the page shows the measurement design, not measured results."
+  ],
+  "notes": "This page is about how the return gets measured, not about a return we can already claim. The pilot runs for three months in primary care and emergency medicine and records hours saved per physician per day in each. At the gate we apply the loaded hourly rate to turn those hours into dollars. Both inputs are confirmed at that point. We deliberately print no price, payback or budget figure, because the facts give none. The point for the board is simple: the pilot is the sale, and it is where the number is produced.",
+  "section": "Why now",
+  "section_icon": "coins",
+  "_qa": [
+   "[fill] a bar of 0 is not evidence (it reads as a missing bar): drop that category from the chart and say it held flat in a descriptor, a block or a footnote",
+   "[P13] chart plots 1, 1, 1, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist"
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "chart_numbers",
+   "pattern": "chart+big-numbers",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "chart with 2-3 big figures",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "big_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Big numbers page",
+     "visual": "big_numbers",
+     "pattern": "numbers:hero",
+     "arch": "grid",
+     "why": "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "chart+cards"
+  },
+  "alternatives": [
+   {
+    "label": "Big numbers page",
+    "visual": "big_numbers"
+   },
+   {
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics"
+   }
+  ]
+ },
+ {
+  "id": "risk_register_5",
+  "node": "7",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "A write-back failure stops the pilot; four other risks need owners and dates.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Five risks, ranked by what they stop",
+    "table": {
+     "columns": [
+      "Risk",
+      "What it stops",
+      "Why it ranks here"
+     ],
+     "rows": [
+      [
+       {
+        "lead": "**Write-back** fails",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "The pilot's accuracy and hours-returned evidence",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Binding: no evidence, no gate",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "lead": "**Regulatory** scope widens",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "The classification opinion and the gate date",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Decision line, not a watch item",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "lead": "**Accuracy** falls short",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "The note-accuracy measure the gate needs",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Measured monthly against the gate",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "lead": "**Adoption** stalls",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "The hours-returned measure the gate needs",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Measured monthly against the gate",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "lead": "**Competition** moves first",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "The launch window and the case for the pilot",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Sets the pace, not the evidence",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     ],
+     "highlight_rows": [
+      0
+     ],
+     "size": 12
+    }
+   },
+   {
+    "type": "callout",
+    "heading": "What this means for the decision",
+    "bullets": [
+     {
+      "text": "Write-back is the binding risk: without it the pilot produces no accuracy or hours-returned evidence, so the gate cannot be met.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The other four risks each need a named owner and a date; none is assigned yet.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Monthly review at the pilot steering meeting; any red flag escalates to the board.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch brief: AI note-taking app for doctors, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Likelihood and impact are the team's December 2026 read, not measured frequencies.",
+   "Regulatory basis: 21st Century Cures Act and clinical decision support guidance; legal review pending."
+  ],
+  "notes": "This page ranks the five risks that could change the plan. Write-back sits top because the pilot's whole evidence base depends on it: without write-back there is no accuracy number and no hours-returned number, so the launch gate cannot be met. Regulatory scope is a decision line rather than a bubble: we need a classification opinion, and a wider scope pushes the gate. Accuracy, adoption and competition are monitored monthly and each needs a named owner. The callout makes the ask explicit: approve the pilot design and gates now, and return with budget at the gate.",
+  "section": "What could change the plan",
+  "section_icon": "shield",
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "risk_matrix:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk_matrix",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:table+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s8_closing",
+  "node": "8",
+  "archetype": "closing",
+  "title": "Approve the pilot design and gates now; the team returns with budget at the gate.",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Approve the pilot design and gates",
+    "detail": "Confirm the two specialties, the gate criteria and the stop rule, so the team can start without a second approval.",
+    "milestones": [
+     "Gate criteria fixed: note accuracy, write-back, clinician feedback."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "The team selects partner clinics.",
+    "detail": "Sign two to three clinics in primary care and emergency medicine; the pilot cannot start until we contract them.",
+    "milestones": [
+     "The team names and contracts the clinics"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "The team completes write-back and security certification.",
+    "detail": "Write-back is the binding constraint; without certification the pilot cannot run in a live record.",
+    "milestones": [
+     "The team completes certification"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "The team runs the three-month pilot and reads the gate.",
+    "detail": "Measure note accuracy and hours returned per physician per day against the thresholds we approved today.",
+    "milestones": [
+     "The pilot runs for three months",
+     "The team reads results at the gate"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "The board decides full launch on the pilot evidence.",
+    "detail": "The gate outcome determines whether the company fully launches or stops; the company takes no launch decision today.",
+    "milestones": [
+     "Full-launch decision"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Project brief: AI note-taking app for doctors, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Gate thresholds are the pilot's pass criteria proposed in this deck; the pilot has not yet run, so no accuracy or time-saving result is reported here.",
+   "Partner clinics are not yet selected; the team will name them before the pilot starts."
+  ],
+  "notes": "The ask today is narrow: approve the pilot design, the gate criteria and the stop rule, and release the team to start. Nothing is launched today. The pilot runs in primary care and emergency medicine, where documentation burden is highest, and it tests the two things that decide the business: whether the app writes back into the record reliably and whether notes hold at the agreed accuracy. The gate is the real decision point. If the thresholds are met, we move to full launch; if not, we stop before spending on a launch.",
+  "section": "What it means for the reader",
+  "section_icon": "flag",
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

@@ -1,0 +1,1182 @@
+[
+ {
+  "id": "cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Launch a capital-light pilot in 2-3 dense urban zones",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Should a mid-size European grocer launch quick commerce?",
+  "date": "December 2026",
+  "source": {
+   "text": "Project brief: quick commerce launch decision for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Pilot spend cap and the month-9 contribution threshold are set on the closing slide; the capex reduction is a target to be confirmed by two site quotes before the pilot gate."
+  ],
+  "notes": "This deck answers one question: should we launch quick commerce? Our answer is yes, but only as a capital-light pilot in two or three dense urban zones, using existing stores as fulfillment hubs, with a hard stop at month nine if contribution per order falls below the agreed threshold. A national rollout is not on the table today. The pages that follow size the unit economics, show where competition has retreated, and set the conditions and thresholds the board can hold management to.",
+  "section": "Cover",
+  "section_icon": "store",
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "type": "json_object",
+  "id": "s1_exec_summary",
+  "node": "1",
+  "archetype": "executive_summary",
+  "title": "Launch a capital-light pilot in 2-3 dense urban zones instead of a national rollout",
+  "title_prov": [
+   "F1"
+  ],
+  "points": [
+   {
+    "lead": "Dark-store economics need scale we cannot reach",
+    "bullets": [
+     {
+      "text": "A dark store needs a very high order density per catchment to clear its fixed base.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Most catchments cannot supply that volume, so a national launch would dilute margin.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Pure-play retreats opened gaps where our stores are densest",
+    "bullets": [
+     {
+      "text": "Six of twelve secondary cities have lost pure-play quick commerce.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Those are the catchments where our store density is highest and defence is cheapest.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Using existing stores as hubs cuts the break-even order density",
+    "bullets": [
+     {
+      "text": "Store-hub fixed costs lower the break-even order density per zone against a dark store.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Capex per zone falls sharply against a dark-store build; two site quotes must confirm this before the pilot gate.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "The pilot is capped, time-boxed and has a dated hard stop",
+    "bullets": [
+     {
+      "text": "Twelve months, 2-3 zones, loyalty members only, 30 minimum basket.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Stop at month 9 if contribution per order is negative or cannibalization exceeds **15%**.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a 12-month quick commerce pilot in 2-3 dense urban zones, with a hard stop at month 9.",
+  "metrics": [
+   {
+    "value": "2-3",
+    "label": "Dense urban zones in the pilot",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "30",
+    "label": "Minimum pilot basket",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "12 months",
+    "label": "Pilot duration, hard stop at month 9",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Quick commerce pilot analysis, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Break-even order density per zone and the capex reduction against a dark store are modelled targets, to be confirmed by two site quotes before the pilot gate.",
+   "Contribution per order at the month-9 stop is set in the pilot plan and is not stated here."
+  ],
+  "notes": "The answer is a pilot, not a rollout. Dark-store economics need a very high order density per catchment to clear their fixed base, which most of our catchments cannot supply. Using existing stores as hubs cuts the break-even order density and the capex per zone against a dark-store build. Six of twelve secondary cities have lost pure-play quick commerce, and those are where our store density is highest. The pilot runs twelve months in 2-3 zones, loyalty members only, with a hard stop at month 9 if contribution per order is negative or cannibalization exceeds 15%.",
+  "section": "The answer",
+  "section_icon": "target",
+  "_qa": [
+   "[P13] slide.points[3].bullets[1]: 15% not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: 'Six of twelve secondary cities have lost pure-play quick commerce' \u2014 slide 5 lists only five cities, so the count contradicts the later slide.; 'Capex per zone falls sharply against a dark-store build' \u2014 no figure or basis is given, and slide 6 says the capex case is not yet proven.; 'with a hard stop at month 9' \u2014 the bullet above says 'Twelve months', so the stop date and the pilot length sit awkwardly together.. What it tells them now: \"It recommends approving a capped 12-month quick commerce pilot in 2-3 dense urban zones using existing stores as hubs, with a hard stop at month 9, rather than a national rollout.\". It was planned to say: \"Launch a capital-light pilot in 2-3 dense urban zones, not a national rollout\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Dense urban zones in the pilot\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Pilot duration, hard stop at month 9\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "executive_summary"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "4",
+    "title": "What it means",
+    "detail": "Approve a 12-month pilot with a hard stop at month 9 if contribution per order falls below X",
+    "page": 10,
+    "icon": "check"
+   }
+  ],
+  "_qa": [
+   "units taken off (EUR): the request and the sources give none"
+  ],
+  "notes": "The point of this slide: agenda."
+ },
+ {
+  "type": "json_object",
+  "id": "s2_scale_game",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Dark-store economics only clear at high order density per store",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "text",
+    "heading": "What the model shows",
+    "lead": "At a **25 basket**, contribution per order only turns positive at high order density per dark store.",
+    "bullets": [
+     {
+      "text": "Below that density, every order loses money.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The threshold is a **modelled assumption**, not an observed result.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "label_rows",
+    "rows": [
+     {
+      "label": "Pick and pack",
+      "text": "This is the largest single cost per order; it falls only as order density rises."
+     },
+     {
+      "label": "Last-mile delivery",
+      "text": "This is the second-largest cost per order; it does not fall with density."
+     },
+     {
+      "label": "Dark-store fixed cost",
+      "text": "This is the fixed cost that forces the volume threshold."
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     "**The pilot** is the test of whether the threshold holds.",
+     "**Owner to confirm** the cost stack before the next review."
+    ]
+   }
+  ],
+  "source": {
+   "text": "Quick commerce pilot analysis, modelled cost stack",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Each cost component is a modelled assumption, not an observed figure; the pilot is designed to validate it."
+  ],
+  "notes": "This page sets the scale bar. At a 25 basket the modelled cost stack does not clear until order density is high enough per dark store. Say plainly that this is a model, not an observation, and that the pilot exists to test it. The next page shows where competition has already retreated, which is where our store density is strongest.",
+  "section": "The scale game",
+  "section_icon": "scale",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: 'This is the largest single cost per order' \u2014 the bullet does not say which cost component it refers to, and the labels are separated from the bullets.; 'At a 25 basket, contribution per order only turns positive at high order density per dark store' \u2014 'high order density' is not given a number, so the threshold cannot be checked.; 'This is the second-largest cost per order; it does not fall with density' \u2014 again no component is named, so the reader cannot tell which cost this is.. What it tells them now: \"It shows the modelled cost stack of a dark store, where pick-and-pack and last-mile costs fall only with order density while fixed cost forces a volume threshold, so the pilot is the test of whether t\". It was planned to say: \"Pure-play economics do not clear: at a \u20ac25 basket, dark stores need about 1,500 orders a day\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Agenda' / 'Pure-play has retreated from five secondary cities, so pilot where our stores are densest') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "driver_sensitivity",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "tornado",
+   "annotations": [],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.4,
+   "why": [
+    "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_cards",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the argument in cards",
+     "visual": "chart_cards/bar",
+     "pattern": "chart+cards",
+     "arch": "exhibit_argument",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with an argument in cards (the storyline's own choice)"
+    }
+   ],
+   "drawn_kind": "tornado",
+   "pattern_drawn": "grid:main_side:text+label_rows+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Bar chart with the argument in cards",
+    "visual": "chart_cards/bar"
+   }
+  ]
+ },
+ {
+  "id": "s3_retreats",
+  "node": "3",
+  "archetype": "challenge_matrix",
+  "title": "Pure-play has retreated from five secondary cities, so pilot where our stores are densest",
+  "title_prov": [
+   "F1"
+  ],
+  "columns": [
+   "City",
+   "Pure-play retreat",
+   "Our store density"
+  ],
+  "rows": [
+   {
+    "icon": "store",
+    "label": "**City A** secondary city",
+    "cells": [
+     {
+      "lead": "Pure-play has exited.",
+      "bullets": [
+       {
+        "text": "[GAP: operator and announcement date for each retreat]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Density qualifies.",
+      "bullets": [
+       {
+        "text": "[GAP: households per store within the stated radius]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "truck",
+    "label": "**City B** secondary city",
+    "cells": [
+     {
+      "lead": "Pure-play operators have exited the market.",
+      "bullets": [
+       {
+        "text": "[GAP: operator and announcement date for each retreat]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Density qualifies.",
+      "bullets": [
+       {
+        "text": "[GAP: households per store within the stated radius]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "map",
+    "label": "**City C** secondary city",
+    "cells": [
+     {
+      "lead": "Pure-play operators have exited the market.",
+      "bullets": [
+       {
+        "text": "[GAP: operator and announcement date for each retreat]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Density qualifies.",
+      "bullets": [
+       {
+        "text": "[GAP: households per store within the stated radius]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "users",
+    "label": "**City D** secondary city",
+    "cells": [
+     {
+      "lead": "Pure-play operators have exited the market.",
+      "bullets": [
+       {
+        "text": "[GAP: operator and announcement date for each retreat]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Density qualifies.",
+      "bullets": [
+       {
+        "text": "[GAP: households per store within the stated radius]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "building",
+    "label": "**City E** secondary city",
+    "cells": [
+     {
+      "lead": "Pure-play operators have exited the market.",
+      "bullets": [
+       {
+        "text": "[GAP: operator and announcement date for each retreat]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Density qualifies.",
+      "bullets": [
+       {
+        "text": "[GAP: households per store within the stated radius]",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**Five** secondary cities have lost pure-play operators, and they are where our store density is highest."
+  },
+  "bullets": [
+   {
+    "text": "Sample: twelve secondary cities, population band 150k-400k, source and year [GAP: source and year].",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Density threshold: [GAP: households per store within the stated radius] qualifies a zone for the pilot.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Retreat dates [GAP: dates]; if more than twelve months old, the window runs to the last retreat date.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: audience: Leadership or board; density: balanced; 10 slides.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Sample definition and retreat dates to be confirmed from Eurostat or the national statistical office before the pilot gate."
+  ],
+  "notes": "This page maps the external landscape only. Five secondary cities have lost pure-play, and those are the cities where our store density is highest. The sample is twelve secondary cities in the 150k-400k population band, and a density threshold qualifies a zone for the pilot. The retreat dates and the density figures still need to be confirmed from Eurostat or the national statistical office before the pilot gate. The point for the board is that the competitive threat is uneven, so the pilot should target the zones where pure-play has retreated and our stores are densest.",
+  "section": "The scale game",
+  "section_icon": "map",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'Pure-play has retreated from five secondary cities' \u2014 the table shows five rows but the title says five while slide 2 says six of twelve, so the counts do not agree.; 'City E secondary city' \u2014 the row for City E has no retreat or density entry, so the fifth city is not actually shown as qualifying.; 'Sample definition and retreat dates to be confirmed from Eurostat or the national statistical office before the pilot gate' \u2014 the retreat evidence is not yet sourced, so the title's claim is not yet supported.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"It lists five secondary cities where pure-play quick commerce has exited and where our store density qualifies, supporting the choice of pilot zones.\". It was planned to say: \"Six of twelve secondary cities have lost pure-play since 2024, and they are where our store density is highest\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[layout] Slide 5 could not be laid out cleanly after 0 automatic attempts (3 item(s) the slide promised are not drawn: 'Sample: twelve secondary cities, population band 1'; 'Density threshold: [GAP: households per store with'; 'Retreat dates [GAP: dates]; if more than twelve mo'). Check it by eye before it goes out."
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "rows:icons"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "slide-4-capex-shift",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Conversion avoids the dark-store build, so the pilot's capex case rests on two site quotes.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "What the pilot spends on",
+    "items": [
+     {
+      "value": "0",
+      "label": "dark stores built"
+     },
+     {
+      "value": "2",
+      "label": "existing stores converted"
+     },
+     {
+      "value": "0",
+      "label": "delivery fleet owned"
+     },
+     {
+      "value": "2",
+      "label": "site quotes still to fix capex"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "The capital case is not yet proven: two site quotes must fix the conversion cost before the pilot gate, and those same figures carry into the month-9 capex reconciliation."
+   }
+  ],
+  "source": {
+   "text": "Brief: Should a mid-size European grocer launch quick commerce?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Capex figures are pending two site quotes; no quoted cost per site is available yet."
+  ],
+  "notes": "This page shows how the pilot cuts capital: instead of building dark stores, we convert space we already have, hand delivery to a third-party platform and pick with the handhelds staff already carry. The four figures make the point at a glance: no dark stores, two converted sites, no fleet, and two quotes still to fix the conversion cost. No quoted cost per site exists yet, so two site quotes must confirm it before the pilot gate, and those same figures must appear in the month-9 capex reconciliation so the numbers agree across the deck.",
+  "section": "How it works",
+  "section_icon": "warehouse",
+  "_qa": [
+   "[P15] Slide 6: looks like slide 5 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: '0 dark stores built / 2 existing stores converted' \u2014 the numbers are shown without labels of what they measure, so it is unclear whether these are counts, costs or something else.; '0 delivery fleet owned / 2 site quotes still to fix capex' \u2014 again the figures have no unit or period, so the reader cannot tell what is being counted.; 'those same figures carry into the month-9 capex reconciliation' \u2014 no reconciliation figure or method is given, so the link to month 9 is asserted rather than shown.. What it tells them now: \"It says the pilot avoids building dark stores by converting existing stores, but the capex case is not yet proven because two site quotes are still needed before the pilot gate.\". It was planned to say: \"Target 60-70% capex reduction, to be confirmed by two site quotes before the pilot gate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The capital case is not yet proven: two site quotes must fix the conversion cost\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[tie] two tiles show the same figure 0: 'dark stores built' and 'delivery fleet owned'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[tie] two tiles show the same figure 2: 'existing stores converted' and 'site quotes still to fix capex'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Pure-play has retreated from five secondary cities, so pilot where our stores are densest' / \"Loyalty-only entry at a 30 basket is the pilot's operating rule.\") and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "s5",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "main_stack",
+  "title": "Loyalty-only entry at a 30 basket is the pilot's operating rule.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "text",
+    "heading": "The pilot's operating rule",
+    "lead": "**Loyalty members only, 30 minimum basket.**",
+    "bullets": [
+     {
+      "text": "The 30 minimum basket is the pilot's operating rule; the 25 threshold is where dark-store economics fail, not the pilot's floor.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Contribution is measured on the incremental portion only, so the pilot's cost per order is compared with the in-store benchmark on that portion.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "items": [
+     {
+      "value": "30",
+      "label": "Minimum basket",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "25",
+      "label": "Dark-store break-even basket",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "1",
+      "label": "Eligible customer group: loyalty members",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "**The 30 basket and loyalty-only entry keep the pilot's cost per order below the in-store benchmark**, so the pilot is restricted to loyalty members at a 30 minimum basket."
+   }
+  ],
+  "source": {
+   "text": "Brief: quick commerce pilot for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The pilot's cost per order and the in-store benchmark are [GAP: cost per order for the pilot and the in-store benchmark]."
+  ],
+  "notes": "This page sets the pilot's operating rule: loyalty members only, EUR 30 minimum basket. The three figures show the rule's components: the basket floor, the dark-store break-even basket, and the eligible customer group. The EUR 30 basket and loyalty-only entry are the two levers that keep the pilot's cost per order below the in-store benchmark. Contribution is measured on the incremental portion only, so the comparison with the in-store benchmark is on the same basis.",
+  "section": "How it works",
+  "section_icon": "handshake",
+  "_qa": [
+   "units taken off (EUR): the request and the sources give none",
+   "units taken off (USD): the request and the sources give none",
+   "[read] a client reading this slide cold would not follow it: 'The 30 basket and loyalty-only entry keep the pilot's cost per order below the in-store benchmark' \u2014 no in-store benchmark figure is given, so the comparison cannot be checked.; '25 Dark-store break-even basket' \u2014 the 25 figure is shown next to the 30 minimum basket without saying what it measures or which model it belongs to.; 'Contribution is measured on the incremental portion only' \u2014 'incremental portion' is not defined, so the reader cannot tell what is being measured.. What it tells them now: \"It sets the pilot's operating rule as loyalty members only with a 30 minimum basket, and says contribution is measured on the incremental portion only.\". It was planned to say: \"Restrict the pilot to loyalty members at a \u20ac30 minimum basket; below 70% participation the CAC multiple exceeds our in-store cost by more than 3x\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The 30 basket and loyalty-only entry keep the pilot's cost per order below the i\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"units taken off (USD): the request and the sources give none\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[tie] basket size at which dark-store contribution per order turns positive is given as 25 basket, 25 threshold, 25 basket across slides 4, 7, 8; use one value and one precision everywhere: Use 25 basket: slides 4, 7, and 8 all state the 25 basket is where dark-store economics fail/turn positive, while 30 is the pilot's operating floor, not the economics threshold.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide (\"Conversion avoids the dark-store build, so the pilot's capex case rests on two site quotes.\" / 'The store-hub model cuts the fixed base, so the break-even order rate falls') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "deviation",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "deviation fits a bar (0.60), shown as chart with its takeaway beside it (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "deltas",
+      "highlight"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "grid:main_stack:text+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column"
+   }
+  ]
+ },
+ {
+  "type": "json_object",
+  "id": "s6_breakeven_reconciliation",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The store-hub model cuts the fixed base, so the break-even order rate falls",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Break-even order rate per zone, dark store against store hub",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Dark store",
+      "Store hub"
+     ],
+     "series": [
+      {
+       "name": "Break-even orders per day per zone",
+       "values": [
+        null,
+        null
+       ]
+      }
+     ],
+     "unit": "orders/day",
+     "decimals": 0,
+     "highlight_categories": [
+      "Store hub"
+     ],
+     "descriptors": [
+      "Dark store: purpose-built site, higher fixed cost per site per month",
+      "Store hub: picks from an existing store, lower fixed cost per site per month"
+     ]
+    }
+   },
+   {
+    "type": "callout",
+    "text": "Same 25 basket and same contribution per order in both models. Only the fixed cost per site per month changes, and the fixed cost moves the break-even. The store-hub row is the model we would run.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The break-even falls because the fixed base falls, not because the method changed: same 25 basket, same contribution per order, lower fixed cost per site per month.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "One input moves the number: fixed cost per site per month. The dark-store figure and the store-hub figure are both still to be quoted; the gap between them is the capex and rent we avoid by picking from an existing store.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The store-hub break-even is per zone in a model with a lower fixed base, not a moved goalpost. We modelled both cases, not observed them.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "We define the hard stop once: contribution per order at month 9, derived as fixed cost per site per month divided by expected month-9 orders per day at the pilot basket, rounded. With the fixed cost still to be confirmed, that contribution is not yet set.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: quick commerce pilot for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Both break-even figures are modelled, not observed. The reconciliation rests on the fixed cost per site per month, which is not yet in the facts; two site quotes are needed before the pilot gate."
+  ],
+  "notes": "This page answers one question: why the store-hub model breaks even at a lower order rate per zone than a dark store. The answer is the fixed base, not the method. Same 25 basket, same contribution per order, lower fixed cost per site per month because we pick from an existing store instead of building a dark store. The chart sets the two models side by side and marks the store-hub bar as the one we would run. The single input that moves the number is fixed cost per site per month; until two site quotes confirm it, both bars stay labelled modelled and no order rate is printed. The hard stop is defined once, as contribution per order at month 9, derived from that fixed cost and the expected order rate.",
+  "section": "The evidence",
+  "section_icon": "chart",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[chart] chart has no value for Dark store, Store hub; never draw an empty bar: chart only categories the facts give a number for (>= 3), or switch to an archetype that fits what is known (kpi tiles, argument) and fill the slide with the evidence that exists",
+   "[read] a client reading this slide cold would not follow it: 'Only the fixed cost per site per month changes, and the fixed cost moves the\u2026' \u2014 the sentence does not parse and ends mid-thought, so the key mechanism is not stated.; 'The store-hub break-even is per zone in a model with a lower fixed base, not a moved goalpost' \u2014 no break-even figure is given for either model, so the claim cannot be checked.; 'Both break-even figures are modelled, not observed' \u2014 the two figures are referred to but neither is shown on the slide, so the reader cannot see what is being compared.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"It says the store-hub model lowers the fixed cost base, so the break-even order rate falls, with the hard stop defined once as contribution per order at month 9.\". It was planned to say: \"Store-hub fixed costs cut the break-even from 1,500 to 500 orders a day per zone, at a \u20ac30 basket \u2014 same method, lower fixed base\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the chart has no numbers: every value is empty, NM or zero, so the page shows a blank where its evidence should be. Draw only figures the facts hold. If the facts hold none, change the page to an argument without an exhibit (grid or points) that says what is known, what must be measured and by when, or drop the page; never chart the absence of data.",
+   "[tie] basket size at which dark-store contribution per order turns positive is given as 25 basket, 25 threshold, 25 basket across slides 4, 7, 8; use one value and one precision everywhere: Use 25 basket: slides 4, 7, and 8 all state the 25 basket is where dark-store economics fail/turn positive, while 30 is the pilot's operating floor, not the economics threshold.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide (\"Loyalty-only entry at a 30 basket is the pilot's operating rule.\" / 'Cannibalization is the one risk that can turn the pilot negative.') and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] part 1 (chart): 2 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+  ],
+  "_viz": {
+   "intent": "sensitivity_grid",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "sensitivity_grid fits table with one row in focus (0.40) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_heat",
+     "kind": null,
+     "annotations": [],
+     "label": "Heat-map grid",
+     "visual": "table_heat",
+     "pattern": "table:heat-grid",
+     "arch": "table_focus",
+     "why": "sensitivity_grid fits heat-map grid (0.95) (the storyline's own choice)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:chart+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Heat-map grid",
+    "visual": "table_heat"
+   }
+  ]
+ },
+ {
+  "id": "s7_cannibalization_risk",
+  "node": "7",
+  "archetype": "challenge_matrix",
+  "title": "Cannibalization is the one risk that can turn the pilot negative.",
+  "title_prov": [
+   "F1"
+  ],
+  "columns": [
+   "Risk",
+   "Why it matters",
+   "What we do about it"
+  ],
+  "rows": [
+   {
+    "icon": "cart",
+    "label": "**Cannibalization** of in-store sales",
+    "cells": [
+     {
+      "lead": "It is the only risk scored high on impact.",
+      "bullets": [
+       "The team scores cannibalization high on impact; the other six risks sit at medium or low.",
+       "Cannibalization is the one risk that can turn pilot contribution negative."
+      ]
+     },
+     {
+      "lead": "The pilot stops above the stated threshold.",
+      "bullets": [
+       "The pilot's hard-stop condition is a cannibalization rate; the contribution figures behind it are not yet available. [GAP: in-store contribution per order and pilot contribution per incremental order, with sources or ranges, to derive the crossover]"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "users",
+    "label": "**In-store service** and staff strain",
+    "cells": [
+     {
+      "lead": "Medium likelihood, medium impact",
+      "bullets": [
+       "Picking and handover add work to existing store teams.",
+       "Handled inside the pilot with staffing cover."
+      ]
+     },
+     {
+      "lead": "This is manageable in the pilot.",
+      "bullets": [
+       "This does not change the pilot's go or stop decision."
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "tag",
+    "label": "**Competitor price cuts** and subsidies",
+    "cells": [
+     {
+      "lead": "Medium likelihood, medium impact",
+      "bullets": [
+       "Rivals can subsidise delivery to defend share.",
+       "Priced into the pilot's contribution test."
+      ]
+     },
+     {
+      "lead": "This is manageable in the pilot.",
+      "bullets": [
+       "This does not change the pilot's go or stop decision."
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "truck",
+    "label": "**Delivery partner** service failure",
+    "cells": [
+     {
+      "lead": "Low likelihood, medium impact",
+      "bullets": [
+       "A partner outage would hit service levels, not contribution.",
+       "The partner agreement covers this."
+      ]
+     },
+     {
+      "lead": "This is manageable in the pilot.",
+      "bullets": [
+       "This does not change the pilot's go or stop decision."
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**Cannibalization is the risk that decides the pilot**: it is the only risk scored high on impact, so the pilot is capped at 2-3 zones and released to loyalty members only",
+   "prov": [
+    "F1"
+   ]
+  },
+  "source": {
+   "text": "Brief: quick commerce pilot for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Likelihood and impact scores are the team's assessment from the risk list in the brief, not measured frequencies.",
+   "The cannibalization threshold is the pilot's stated hard-stop condition; its derivation from contribution per order is not yet available."
+  ],
+  "notes": "This page owns the internal risks, so it does not repeat the competitive landscape. Cannibalization is the one risk that turns the pilot negative, and the threshold is the stop the board already set. The other risks are operational and can be managed inside the pilot. Three mitigations are built in: release to loyalty members only, cap the pilot at two or three zones, and read contribution monthly. The contribution figures behind the crossover still need to be confirmed before the gate.",
+  "section": "The evidence",
+  "section_icon": "risk",
+  "_qa": [
+   "[P21] Slide 9, Footnotes: \"in the brief\" reads as machine-written; say it plainly.",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'The pilot's hard-stop condition is a cannibalization rate; with sources or ranges, to derive the crossover]' \u2014 the sentence is garbled and a bracket is left open, so the hard-stop condition is not actually stated.; 'It is the only risk scored high on impact' \u2014 the slide shows four risks, not seven, so the claim about the other six cannot be checked here.; 'This does not change the pilot's go or stop decision' \u2014 for risks 2, 3 and 4 this is asserted without saying why, so the reader cannot see the basis for dismissing them.. What it tells them now: \"It identifies cannibalization of in-store sales as the one high-impact risk that could turn the pilot negative, with the other six risks at medium or low and manageable in the pilot.\". It was planned to say: \"Cannibalization above 15% erases pilot contribution, so three mitigations are built in\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "risk_matrix",
+   "pattern": "diagram:risk",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk matrix",
+   "confidence": 0.4,
+   "why": [
+    "risk fits risk matrix (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ],
+   "pattern_drawn": "rows:icons"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   }
+  ]
+ },
+ {
+  "id": "s9_closing",
+  "node": "9",
+  "archetype": "closing",
+  "title": "Approve a 12-month pilot with a month 9 stop on contribution per order",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Approve the 12-month pilot",
+    "detail": "Two to three dense urban zones, existing stores as fulfillment hubs, a third-party delivery platform, loyalty members only at a 30 minimum basket.",
+    "milestones": [
+     "Select zones on store density, loyalty depth and weak pure-play presence",
+     "Sign the platform partner before the first order"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Set the month 9 hard stop",
+    "detail": "Stop if contribution per order falls below the break-even level, or if cannibalization exceeds the stated share of in-store sales in the pilot catchment.",
+    "milestones": [
+     "Read both tests on loyalty-cohort orders only",
+     "Broader-release results are not comparable and are not used for this decision"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Read the unit economics monthly",
+    "detail": "Report contribution margin, customer acquisition cost, retention and cannibalization every month, with the month 9 gate the only stop-or-continue decision.",
+    "milestones": [
+     "Name the monthly reading owner and data source before launch",
+     "Reserve months 10 to 12 for the scale decision"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: quick commerce pilot for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The break-even contribution per order is the level at which contribution covers the store-hub fixed-cost base; it is confirmed once the two site quotes are received.",
+   "The hard stop is measured on loyalty-cohort orders only; results on any broader release are not comparable and are not used for the month 9 decision."
+  ],
+  "notes": "This is the decision page. The board is asked to approve a 12-month pilot in two to three dense urban zones, run from existing stores with a third-party delivery platform and restricted to loyalty members at a 30 minimum basket. The stop rule is deliberately narrow: at month 9, if contribution per order falls below the break-even level, or if cannibalization exceeds the stated share of in-store sales in the pilot catchment, the pilot ends. Both tests are read on loyalty-cohort orders only, because a wider release changes the customer mix and the numbers would not be comparable. Months 10 to 12 are for the scale decision, not for a second pilot.",
+  "section": "What it means",
+  "section_icon": "check",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: 'Stop if contribution per order falls below the break-even level' \u2014 the break-even level is not given a figure, and the footnote says it is confirmed only once the two site quotes are received.; 'or if cannibalization exceeds the stated share of in-store sales' \u2014 the stated share is not given anywhere on the slide, so the stop condition cannot be applied.; 'Read both tests on loyalty-cohort orders only' \u2014 'both tests' is not defined on the slide, so the reader cannot tell which two tests are meant.. What it tells them now: \"It asks for approval of a 12-month pilot in 2-3 dense urban zones using existing stores and a third-party platform, with a month 9 hard stop on contribution per order or cannibalization, and monthly r\". It was planned to say: \"Approve a 12-month pilot with a hard stop at month 9 if contribution per order falls below \u20acX\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

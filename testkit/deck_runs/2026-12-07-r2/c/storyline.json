@@ -1,0 +1,107 @@
+{
+ "governing_thought": "Q3 revenue missed plan; the deck sizes the gap, localises it in the funnel, sets the tests that separate a one-time slip from a structural problem, and commits to a dated diagnostic and recovery sequence.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "calendar",
+   "title": "Q3 board update: revenue missed plan, and the deck sizes the gap and tests the cause",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1",
+    "F2",
+    "F3"
+   ],
+   "needs": "Cover states the governing thought in the words the facts support: revenue missed plan, the gap is sized on the next page, and the cause is tested rather than asserted. Subtitle names the audience and the quarter: 'Board materials, Q3, December 2026'. Date December 2026. No cause is asserted and no number is invented."
+  },
+  {
+   "node": "1",
+   "section": "The headline: results against plan",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Q3 revenue missed plan; the gap is sized here and the cause is tested on the next pages",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Governing thought as title, stated as the miss plus the question the deck answers, with no cause asserted. One point per section in the sections' order: (1) the miss and its size, (2) where in the funnel it sits, (3) the tests that separate a one-time slip from a structural problem, (4) the dated diagnostic and recovery sequence. Metrics panel carries only figures the facts give: the quarter (Q3) and the plan-versus-actual comparison as the panel's structure, with the values marked [GAP: Q3 plan, Q3 actual, gap in dollars and percent] so the checks see them and the slide is not worded as N/A. No decision line: the brief asks for a report, not an approval."
+  },
+  {
+   "node": "2",
+   "section": "Where the miss sits",
+   "section_no": "2",
+   "section_icon": "funnel",
+   "title": "The funnel frame: plan against actual by stage, with the gap to be localised",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "structure",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Left: a funnel by stage (quota-carrying capacity, ramp, pipeline coverage, conversion, renewals) drawn as a plan-versus-actual funnel, with the plan-to-actual gap called out at the stage where it sits; the stage values are marked [GAP: plan and actual by funnel stage] and the exhibit is labelled as the frame the diagnostic fills. Right: 2-3 blocks naming the candidate causes (capacity, ramp, pipeline generation, conversion), each with the single metric that would confirm or kill it, and a callout stating that the cause is a hypothesis until the diagnostic reports. Title states only what the facts support: the frame is set, the stage is to be confirmed."
+  },
+  {
+   "node": "3",
+   "section": "Where the miss sits",
+   "section_no": "2",
+   "section_icon": "chart",
+   "title": "The miss is only legible against plan, prior quarter and Series B SaaS benchmarks",
+   "archetype": "grid",
+   "visual": "small multiples",
+   "intent": "deviation",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three small charts on one scale, one per comparison: revenue against Q3 plan, revenue against Q2 actual, and growth and net revenue retention against a named Series B SaaS benchmark set. Each chart carries its own heading naming the measure and unit; the benchmark chart names the source on the page. Values are marked [GAP: Q3 plan, Q3 actual, Q2 actual, benchmark growth and NRR] and the exhibit states which benchmark the company is judged against. One takeaway line: without the comparison set the size of the miss cannot be judged."
+  },
+  {
+   "node": "4",
+   "section": "What it means for Q4 and the raise",
+   "section_no": "3",
+   "section_icon": "shield",
+   "title": "Three scenarios for Q4 and the raise, each with the metric that tells them apart",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three-column scenario table: scenario (one-time slip, deeper execution problem, market headwind) | what it implies for Q4 and the next raise | the single observable that tells you which one you are in, with its threshold. Thresholds are marked [GAP: pipeline coverage threshold, win-rate threshold, NRR threshold] and the callout is a testable claim in the form 'if pipeline coverage at the next read is below X, the structural scenario is live and the Q1 raise is at risk'. No likelihood grading: the facts give no basis for it."
+  },
+  {
+   "node": "5",
+   "section": "What it means for Q4 and the raise",
+   "section_no": "3",
+   "section_icon": "rocket",
+   "title": "The Q4 recovery plan has three actions, each with the milestone that proves it works",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three from-to rows, one per lever: pipeline coverage from today's level to the target coverage, quota-carrying capacity from today's count to the planned count, and ramp time from today's months to the planned months. Each row carries the action, the milestone that proves it is working, and the expected impact on Q4 revenue; every value is marked [GAP: current and target coverage, rep count, ramp months, expected Q4 impact] and the row states the basis of the target. One takeaway line: the plan is stated as targets to be confirmed with the diagnostic, not as results already achieved."
+  },
+  {
+   "node": "6",
+   "section": "What happens next",
+   "section_no": "4",
+   "section_icon": "calendar",
+   "title": "One dated diagnostic and recovery sequence, with an owner named for every step",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "3-5 steps in one action list, folding the diagnostic and the next steps into a single roadmap: (1) CEO to appoint the owner of the sales diagnostic by the next board call, (2) the diagnostic itself, covering funnel analysis by stage, hiring and ramp review, and the comparison set, (3) the Q4 recovery plan with its three levers and their targets, (4) the board report-back at the next board call. Each step carries an action, a detail with its numbers, a milestone, and an owner named by role (CEO, VP Sales, CFO) where the facts allow; dates are the next board call, the Q4 close and the Q1 raise window, and any date not given by the brief or the facts is left out rather than invented. No approval is requested: the deck reports."
+  }
+ ]
+}

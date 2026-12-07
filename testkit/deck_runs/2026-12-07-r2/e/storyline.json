@@ -1,0 +1,143 @@
+{
+ "governing_thought": "A DCF is a story about cash and risk: build free cash flow from four operating drivers, discount it at a risk-matched WACC, test the terminal value against an implied exit multiple, and present a range tied to the decision threshold.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "compass",
+   "title": "How to build a DCF that survives review",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Title as above; subtitle 'A practical guide for new analysts: building a defensible, decision-useful DCF'; date December 2026. No numbers on the cover.",
+   "insight": "The deck teaches new analysts to build a DCF that is defensible and decision-useful, not a mechanical spreadsheet.",
+   "implication": "Read this before you open the model.",
+   "why_it_matters": "Sets the standard the rest of the deck holds the analyst to."
+  },
+  {
+   "node": "1",
+   "section": "The point in one line",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "A DCF is a story about cash and risk, not a spreadsheet",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Governing thought as the title. Five findings, one per section, in order: (1) four drivers move the value: growth, margin, capital intensity and cash conversion; (2) free cash flow built from those drivers is auditable, a top-down growth rate is not; (3) the WACC must match the cash flow risk or the whole answer is wrong; (4) terminal value is 78% of the answer in the worked example, so it gets tested against an implied exit multiple; (5) a single number is unusable, so show the range and name the driver it turns on. Each finding gets one evidence line with its number from the worked example. Metrics panel: three value metrics from the worked example: terminal value share 78%, one-point g swing 22%, value range $40 to $52 per share. No decision line: the brief asks for a training deck, not an approval.",
+   "insight": "The value of a DCF comes from how it is built, not from the arithmetic.",
+   "implication": "Every later slide proves one of these five findings.",
+   "why_it_matters": "Gives the analyst the whole argument before the detail."
+  },
+  {
+   "node": "2",
+   "section": "The case we build",
+   "section_no": "2",
+   "section_icon": "briefcase",
+   "title": "Four drivers move the value: growth, margin, capital intensity and cash conversion",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "structure",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "State the worked example in one line: 'Illustrative: Company X, five-year forecast, revenue $100m, growth 10%, operating margin 20%, capex 8% of revenue, working capital 10% of revenue.' Then four equal cards, one per driver: revenue growth (feeds the revenue line; question: what does the market support?), operating margin (feeds EBIT; question: what is the sustainable margin?), capital intensity (feeds capex; question: how much reinvestment per dollar of growth?), working capital (feeds the cash conversion cycle; question: how many days of cash are tied up?). A callout states that the decision determines which drivers are worth building. Every figure labelled illustrative.",
+   "insight": "Four drivers move the value, and each one answers a question the analyst can source.",
+   "implication": "Fix the four drivers first; everything downstream is arithmetic on them.",
+   "why_it_matters": "Stops the analyst building a model that answers no question."
+  },
+  {
+   "node": "3",
+   "section": "How it works",
+   "section_no": "3",
+   "section_icon": "gears",
+   "title": "Build free cash flow from four operating drivers, each traceable to a source",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A numbered process from revenue growth to operating margin to capital intensity to working capital to free cash flow to the firm, each step with its driver and one line on how it is sourced. Worked example carried through: revenue $100m growing 10% to $161m by year 5; operating margin 20% gives EBIT $32m; capex 8% of revenue is $13m; working capital 10% of revenue is $16m; free cash flow to the firm in year 5 is $100m. A callout states that every line must trace to an operational assumption and that the analyst must be able to explain the cash conversion cycle. All figures labelled illustrative.",
+   "insight": "Free cash flow to the firm, built bottom-up from four operating drivers, is the correct input and makes the forecast auditable.",
+   "implication": "Create a driver-based model where every line item traces to an operational assumption.",
+   "why_it_matters": "Turns the model from a black box into something a reviewer can check."
+  },
+  {
+   "node": "4",
+   "section": "How it works",
+   "section_no": "3",
+   "section_icon": "scale",
+   "title": "The discount rate must match the risk of the cash flows it discounts",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A worked WACC build with a named source per input: risk-free rate 4% (10-year government bond), equity risk premium 5% (stated provider), beta 1.2 (peer set), cost of equity 10%, cost of debt 5%, tax 25%, capital structure 70/30, WACC 8.5%. Then a from-to exhibit showing the shift from a single company-wide WACC to segment-level WACCs: mature utility segment beta 0.6 gives WACC 6%, growth segment beta 1.3 gives WACC 11%, blended WACC 8.5%, and the resulting segment values so the reader sees the misvaluation from a blended rate. Side panel with 2-3 bullets on documenting each input and its source. All figures labelled illustrative; the analyst replaces them with the case's own data.",
+   "insight": "WACC is not a plug: a single company-wide rate can overvalue low-risk segments and undervalue high-risk ones.",
+   "implication": "Calculate WACC carefully, document the source of each input, and consider a segment-level or sum-of-the-parts approach.",
+   "why_it_matters": "Prevents the most common silent error in a multi-segment valuation."
+  },
+  {
+   "node": "5",
+   "section": "The evidence",
+   "section_no": "4",
+   "section_icon": "chart",
+   "title": "Terminal value is 78% of the answer, so test the implied exit multiple",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "part_whole",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A waterfall splitting total DCF value into the explicit forecast period and the terminal value, with the terminal share labelled 78%. Worked example: FCF_5 = $100m, r = 9%, g = 3%, so terminal value = 100 x 1.03 / (0.09 - 0.03) = $1,717m; at g = 2%, terminal value = 100 x 1.02 / (0.09 - 0.02) = $1,471m. Side panel: the steady-state arithmetic shown at both values of g, the implied exit multiple as terminal value divided by terminal-year EBITDA ($1,717m / $40m = 43x) checked against the trading multiple (12x), and the gap explained. Every figure labelled illustrative; the arithmetic is the teaching point.",
+   "insight": "Because terminal value is 78% of total value, the steady-state assumption decides the answer and must survive an implied-multiple cross-check.",
+   "implication": "Spend disproportionate time on the terminal value and always show the implied exit multiple or implied growth rate.",
+   "why_it_matters": "Tells the analyst where the valuation is actually decided."
+  },
+  {
+   "node": "6",
+   "section": "The evidence",
+   "section_no": "4",
+   "section_icon": "gauge",
+   "title": "Value moves most with revenue growth, so show the range, not one number",
+   "archetype": "grid",
+   "visual": "small multiples",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A sensitivity grid with rows aligned to the slide 3 taxonomy: revenue growth, operating margin, capital intensity, working capital, WACC. Columns: downside, base, upside. Case definitions stated explicitly relative to base: base growth 10%, upside +200bps, downside -200bps; WACC base 9%, upside +100bps, downside -100bps; each case internally consistent. Fill with values from the worked example and compute the range: value range $40 to $52 per share, base $46. A callout names the most sensitive driver: revenue growth. This slide owns full-model sensitivity; the terminal-value-only sensitivity (perpetual growth and implied exit multiple) sits on the previous slide, and the split is stated on both. All figures labelled illustrative.",
+   "insight": "The output of a DCF is a distribution, not a number, and revenue growth moves it most.",
+   "implication": "Always include a sensitivity table and a scenario summary, and be ready to defend the base case while acknowledging the range.",
+   "why_it_matters": "Gives the decision maker the risk, not just the midpoint."
+  },
+  {
+   "node": "7",
+   "section": "What it means for the reader",
+   "section_no": "5",
+   "section_icon": "checklist",
+   "title": "The DCF is finished when the range answers the decision, not when the model balances",
+   "archetype": "closing",
+   "visual": "closing steps",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three steps in a simple three-box graphic: frame the decision and the four drivers; build the driver-based forecast and anchor the terminal value; present the range with its decision implication. A sidebar shows the worked decision tie with numbers: value range $40 to $52 per share, ask price $58; at the base case the deal does not clear, and only the upside case (revenue growth +2pts, WACC -100bps) clears it. A one-line closing statement under the three boxes: 'If you cannot state the range and the driver it turns on in one sentence, the DCF is not finished.' No owners or dates: the brief gives none. No approval is requested.",
+   "insight": "A DCF is a tool to answer a specific question, so build it to test the decision and present the range with clear implications.",
+   "implication": "Start from the decision and the value drivers, not from the spreadsheet.",
+   "why_it_matters": "Leaves the analyst with a repeatable sequence they can run on the next live model."
+  }
+ ]
+}

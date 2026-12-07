@@ -1,0 +1,133 @@
+{
+ "governing_thought": "Approve a gated pilot in primary care and emergency medicine now; it proves EHR write-back and 90% note accuracy before the September 2027 full-launch decision.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "rocket",
+   "title": "Approve a gated pilot in primary care and emergency medicine, December 2026",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover names the decision being asked for (approve a gated pilot in primary care and emergency medicine), dated December 2026, audience Leadership/Board. Subtitle carries the governing thought: the documentation burden is real and the window is closing, and the pilot proves EHR write-back and 90% note accuracy before the September 2027 full-launch decision."
+  },
+  {
+   "node": "1",
+   "section": "The point in one line",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Approve a gated pilot in primary care and emergency medicine now; it proves EHR write-back and 90% note accuracy before the September 2027 full-launch decision",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Governing thought as title. Five points, one per section in order: (1) documentation burden is the demand; (2) the app removes documentation steps, not just time; (3) write-back is the binding constraint and the pilot measures 90% note accuracy and hours returned per physician per day; (4) the ROI is the sale and the pilot produces the number; (5) approve the pilot design and gates, with owners and dates. Metrics panel: pilot duration (3 months), target specialties (primary care, emergency medicine), the two proof points (90% note accuracy, hours returned per physician per day), and the September 2027 full-launch decision date. No cost, price or budget figure appears because the facts give none."
+  },
+  {
+   "node": "2",
+   "section": "Why the burden is real",
+   "section_no": "2",
+   "section_icon": "stethoscope",
+   "title": "Documentation burden is the demand: documentation time and burnout are the two best-evidenced drivers, to be quantified",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Two drivers only, the ones with the strongest evidence: (1) documentation time, (2) burnout. Each row: a bold lead sentence and one or two evidence lines. No figure is printed that the facts do not give; where a number is needed but not in hand, the cell carries the words 'internal estimate' or is left without a figure. Foot line: 'Documentation burden and burnout are the two drivers with the strongest evidence.' The other two drivers from the old slide 3 (inefficient EHRs, reimbursement change) move to the speaker notes."
+  },
+  {
+   "node": "3",
+   "section": "Why the burden is real",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "The app removes documentation steps, not just time, and the shift is the pilot's first test",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "From-to rows showing today's documentation workflow against the app-enabled workflow. Each row carries a number on both sides (steps today vs. steps after; minutes today vs. after), and each row's numbers are labelled on the page as sourced or 'internal estimate'. The four-step workflow (capture, transcribe, review, write-back) is folded in as a three-line strip, not a separate page. Takeaway: removing a step from the EHR workflow makes switching cost structural; saving time is a feature a competitor can match."
+  },
+  {
+   "node": "4",
+   "section": "What the pilot must prove",
+   "section_no": "3",
+   "section_icon": "plug",
+   "title": "Write-back is the binding constraint; the pilot gates on 90% note accuracy and hours returned per physician",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "One page merging the old slides 4, 5 and 6. Two big numbers side by side: 90% note accuracy threshold and hours returned per physician per day, each with a short label saying what it gates. A single label line names the comparison basis (scribe baseline or generic AI tools) or marks it 'internal estimate'. No workflow strip on this page. Takeaway: write-back gates adoption; 90% accuracy is table stakes."
+  },
+  {
+   "node": "5",
+   "section": "Why now",
+   "section_no": "4",
+   "section_icon": "trophy",
+   "title": "Competitive field: 3-5 named players, none specialty-dominant; internal read as of Dec-2026",
+   "archetype": "grid",
+   "visual": "evidence list",
+   "intent": "named_proof",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A named competitive landscape: 3-5 companies with stage, funding, EHR partnerships and published accuracy where available. If no external data can be found, the page states on its face that no named-player scan is complete and labels the read 'internal read as of Dec-2026, to be validated by Feb-2027'. Takeaway: 'Waiting cedes first-mover advantage.' The claim 'window is open' is not headlined without a source."
+  },
+  {
+   "node": "6",
+   "section": "Why now",
+   "section_no": "4",
+   "section_icon": "coins",
+   "title": "The ROI is the sale: time saved per physician per day is the number the pilot must produce",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The ROI measurement design: instrument time saved per physician per day in the two target specialties over the 3-month pilot, and apply the loaded hourly rate at the March 2027 gate. Both inputs marked 'to be confirmed by Mar-2027'. No price, payback or budget figure is printed because the facts give none. Takeaway: the ROI is the sale, and the pilot is where it gets a number."
+  },
+  {
+   "node": "7",
+   "section": "What could change the plan",
+   "section_no": "5",
+   "section_icon": "shield",
+   "title": "Write-back, accuracy, regulatory scope, adoption and competition are the five risks, each with an owner",
+   "archetype": "risk_matrix",
+   "visual": "risk matrix",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "One reconciled risk page. The binding constraint is EHR write-back; regulatory classification and competitive entry are monitored risks with named owners and dates. Rank risks consistently with slide 4: write-back/integration, accuracy, regulatory, adoption, competition. Regulatory is a decision line, not a bubble: 'FDA classification opinion required by Jan-2027; if Class II, timeline extends and the gate moves to Sept-2027.' Cite the regulatory basis (21st Century Cures / FDA CDS guidance) or mark it as legal review pending. One mitigation line and one owner role per risk, mapped to the January/March/September 2027 milestones; where the owner is not yet assigned, write 'owner TBD by Jan-2027'."
+  },
+  {
+   "node": "8",
+   "section": "What it means for the reader",
+   "section_no": "6",
+   "section_icon": "flag",
+   "title": "Approve the pilot design and gates now, with budget to return at the March 2027 gate",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Roadmap with dated milestones: pilot design and partner clinics by January 2027, EHR integration and security certification by March 2027, 3-month pilot, full-launch decision by September 2027. The ask is 'approve the pilot design and gate criteria, with budget to return at the March 2027 milestone'; the budget line is removed because the brief excludes price and no cost figure exists. Gate conditions: 90% note accuracy, certified write-back, positive clinician feedback. A compact pilot-result trigger band (base / upside / downside) states which accuracy and hours-returned outcomes at the March 2027 gate branch to full launch, extend the pilot, or stop; no market-share figures. Partner clinics marked 'TBD by Jan-2027' so the ask is not read as already secured."
+  }
+ ]
+}

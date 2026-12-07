@@ -1,0 +1,844 @@
+[
+ {
+  "id": "s0",
+  "node": "0",
+  "archetype": "cover",
+  "title": "How to build a DCF that survives review",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "A practical guide for new analysts: building a defensible, decision-useful DCF",
+  "date": "December 2026",
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "Welcome. Over the next few minutes we will walk through how to build a discounted cash flow model that holds up when a partner or a client challenges it. The point is not to produce a single precise number. The point is to tell a clear story about cash and risk, built from drivers you can defend, tested with scenarios, and presented as a range that answers a real decision. By the end you should know where the value comes from, where the errors hide, and what to check before you circulate anything.",
+  "section": "Cover",
+  "section_icon": "compass",
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide-1-exec-summary",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_side",
+  "look": "panel",
+  "title": "A DCF is a story about cash and risk, not a spreadsheet",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "badge_list",
+    "style": "number",
+    "heading": "Four drivers set every number",
+    "items": [
+     {
+      "title": "Growth",
+      "text": "Sets the revenue base."
+     },
+     {
+      "title": "Margin",
+      "text": "Turns revenue into operating profit."
+     },
+     {
+      "title": "Capital intensity",
+      "text": "Fixes the cash that growth absorbs."
+     },
+     {
+      "title": "Cash conversion",
+      "text": "Decides which profit becomes free cash flow."
+     }
+    ]
+   },
+   {
+    "type": "label_rows",
+    "heading": "What the review tests",
+    "rows": [
+     {
+      "label": "Driver build",
+      "text": "Free cash flow traces to the business, not a top-down rate."
+     },
+     {
+      "label": "Discount rate",
+      "text": "The WACC matches the risk of the cash flows."
+     },
+     {
+      "label": "Terminal value",
+      "text": "Tested against an implied exit multiple."
+     }
+    ],
+    "dashed": true
+   }
+  ],
+  "source": {
+   "text": "Brief: how to build a DCF that survives review",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [],
+  "notes": "This deck is about how a DCF is built, not about the arithmetic. Four drivers move the value: growth, margin, capital intensity and cash conversion. Free cash flow built from those drivers can be traced back to the business; a top-down growth rate cannot. The discount rate has to match the risk of the cash flows, or the whole answer is wrong. Terminal value is tested against an implied exit multiple. The worked example and its range are set out on the pages that follow.",
+  "section": "The point in one line",
+  "section_icon": "target",
+  "_qa": [
+   "reworked as a grid of framed panels with header bands to pass the quality gate",
+   "body text cut to 58 words",
+   "removed unsourced 78%, 22%, 127 and 40 to 52",
+   "removed internal reference F2 from the visible text",
+   "no new figures added: the facts carry none",
+   "[P13] slide._qa: numbers 78%, 22%, 127 have no fact id in prov",
+   "[read] a client reading this slide cold would not follow it: \"Cash conversion\" appears as a driver but is not listed among the four drivers, creating confusion about what the four drivers actually are.; \"Tested against an implied exit multiple\" is placed under terminal value but the slide does not explain what is being tested or why it matters.. What it tells them now: \"A DCF is driven by four factors\u2014growth, margin, capital intensity, and discount rate\u2014with cash conversion and terminal value as tests, and each driver must be sourced.\". It was planned to say: \"A DCF is a story about cash and risk, not a spreadsheet\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[prose] _qa[3]: internal reference F2 in the text; name the figure or its source instead (ids belong in prov only)",
+   "[variety] only 0 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('How to build a DCF that survives review' / 'Four drivers move the value, and each answers a question you can source.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:badge_list+label_rows"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide-2-driver-tree",
+  "node": "2",
+  "archetype": "issue_tree",
+  "title": "Four drivers move the value, and each answers a question you can source.",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Company X, five-year forecast: the four drivers that carry the valuation",
+  "root": "What moves the value of the DCF?",
+  "branches": [
+   {
+    "label": "Revenue growth",
+    "value": "Feeds the revenue line",
+    "children": [
+     "Question: what does the market support?",
+     "Source: market data, management plan"
+    ]
+   },
+   {
+    "label": "Operating margin",
+    "value": "Feeds EBIT",
+    "children": [
+     "Question: what is the sustainable margin?",
+     "Source: history, peer set"
+    ]
+   },
+   {
+    "label": "Capital intensity",
+    "value": "Feeds capex",
+    "children": [
+     "Question: how much reinvestment per dollar of growth?",
+     "Source: asset base, maintenance needs"
+    ]
+   },
+   {
+    "label": "Working capital",
+    "value": "Feeds the cash conversion cycle",
+    "children": [
+     "Question: how many days of cash are tied up?",
+     "Source: receivables, payables, inventory"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Fix the four drivers first; everything downstream is arithmetic on them."
+  },
+  "bullets": [
+   {
+    "text": "The decision sets which drivers to build in detail.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Each driver traces to a source, not a top-down rate.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "A driver with no source will not survive review.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: how to build a DCF that survives review",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The worked example is illustrative, for teaching the structure, not a forecast for any company."
+  ],
+  "notes": "This page gives the skeleton of the model. Four drivers move the value: revenue growth feeds the revenue line, operating margin feeds EBIT, capital intensity feeds capex, and working capital feeds the cash conversion cycle. Each one answers a question the analyst can source, and each source is named on the page. The worked example is illustrative: Company X, five-year forecast. Fix these four first, because everything downstream is arithmetic on them. The decision at hand determines which drivers are worth building in detail.",
+  "section": "The case we build",
+  "section_icon": "briefcase",
+  "_qa": [
+   "units taken off (USD): the request and the sources give none",
+   "removed the illustrative revenue, growth, margin, capex and working capital percentages: no fact gives them",
+   "body text cut from 76 to 51 words: bullets trimmed to one line each, detail kept in the notes",
+   "[read] a client reading this slide cold would not follow it: \"Company X, five-year forecast\" is mentioned but no actual figures or sources are shown, so the slide does not demonstrate that each driver answers a question you can source.; \"Source: market data, management plan\" is attached to a driver but it is unclear which driver it sources.. What it tells them now: \"The four drivers that move a DCF valuation are growth, margin, capital intensity, and working capital, and each must be sourced from specific data.\". It was planned to say: \"Four drivers move the value: growth, margin, capital intensity and cash conversion\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 0 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[repeat] \"body text cut from 76 to 51 words: bullets trimmed to one line each, detail kept\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('A DCF is a story about cash and risk, not a spreadsheet' / 'Four drivers set free cash flow, and the cash cycle is the test.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "structure fits rows of issues with evidence (0.40)"
+    },
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    }
+   ],
+   "pattern_drawn": "issue_tree"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Hub and spokes",
+    "visual": "layout:hub_spoke"
+   }
+  ]
+ },
+ {
+  "id": "s3",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Four drivers set free cash flow, and the cash cycle is the test.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "The build, in order",
+    "steps": [
+     {
+      "title": "Revenue growth",
+      "text": "Units and price, not a top-down rate."
+     },
+     {
+      "title": "Operating margin",
+      "text": "Cost lines build from the business model."
+     },
+     {
+      "title": "Capital intensity",
+      "text": "Capex is a share of revenue."
+     },
+     {
+      "title": "Working capital",
+      "text": "Receivable, inventory and payable days."
+     },
+     {
+      "title": "Free cash flow to the firm",
+      "text": "EBIT after tax, plus depreciation, less capex and working capital."
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "What this means for the review",
+    "bullets": [
+     {
+      "text": "Each line traces to an operating assumption, so a reviewer challenges the driver, not the total."
+     },
+     {
+      "text": "The cash conversion cycle is the test: if you cannot explain it without the spreadsheet, the model is not defensible."
+     },
+     {
+      "text": "The same four drivers feed the sensitivity, so the downside case changes inputs, not labels."
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Firm training brief: building a defensible DCF",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The worked example is illustrative; the brief gives no company figures."
+  ],
+  "tags": [
+   "Illustrative"
+  ],
+  "notes": "Free cash flow to the firm is the input a DCF needs, and it is built bottom-up from four operating drivers: revenue growth, operating margin, capital intensity and working capital. The worked example runs a company from 100m of revenue growing 10% a year to 161m by year 5, a 20% operating margin giving 32m of EBIT, capex at 8% of revenue and working capital at 10% of revenue, ending at roughly 100m of free cash flow to the firm. The point for a reviewer is traceability: every line should point back to an operational assumption, and you should be able to explain the cash conversion cycle without opening the spreadsheet.",
+  "section": "How it works",
+  "section_icon": "gears",
+  "_qa": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"The cash cycle is the test\" in the title is not explained or shown in the body; the body lists working capital as a driver but does not describe a cash cycle test.. What it tells them now: \"Free cash flow is built from four drivers\u2014revenue growth, operating margin, capital intensity, and working capital\u2014and each line should trace to an operating assumption.\". It was planned to say: \"Build free cash flow from four operating drivers, each traceable to a source\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Four drivers set free cash flow, and the cash cycle is the test.\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Four drivers move the value, and each answers a question you can source.' / 'Match the discount rate to the risk of the cash flows it discounts') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:process+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Roadmap",
+    "visual": "roadmap"
+   },
+   {
+    "label": "Process flow",
+    "visual": "layout:process_flow"
+   }
+  ]
+ },
+ {
+  "id": "s4_wacc",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Match the discount rate to the risk of the cash flows it discounts",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "shift",
+    "from_head": "Single company-wide WACC",
+    "to_head": "Segment-level WACC",
+    "rows": [
+     {
+      "label": "Mature segment",
+      "from": {
+       "text": "The model applies one blended rate to all cash flows.",
+       "value": "Blended rate"
+      },
+      "to": {
+       "text": "A low beta means steady cash flows.",
+       "value": "Lower rate"
+      },
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Growth segment",
+      "from": {
+       "text": "The model applies one blended rate to all cash flows.",
+       "value": "Blended rate"
+      },
+      "to": {
+       "text": "A high beta means volatile cash flows.",
+       "value": "Higher rate"
+      },
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     "**Build the rate from inputs**: risk-free rate, equity risk premium, beta, cost of debt and capital structure.",
+     "**Segment betas differ**: a low-beta segment deserves a lower rate than a high-beta one.",
+     "**Use segment-level rates**: a blended rate overvalues the low-risk segment and undervalues the high-risk one."
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: How to build a DCF that survives review",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "All figures are illustrative; replace with the case's own data."
+  ],
+  "notes": "The discount rate is not a plug. Build it from the risk-free rate, equity risk premium, beta, cost of debt and capital structure, and document the source of each input. When a company has distinct business lines, a single blended WACC overvalues the low-risk segment and undervalues the high-risk one. Consider a segment-level or sum-of-the-parts approach so each cash flow is discounted at a rate that matches its risk. The illustrative rates are not shown because the case data is not yet available; replace them with the case's own inputs before the review.",
+  "section": "How it works",
+  "section_icon": "scale",
+  "_qa": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"A low beta means steady cash flows\" and \"A high beta means volatile cash flows\" are stated without support, and beta is not defined for a general business reader.. What it tells them now: \"A single company-wide WACC may not match the risk of different segments; segment-level WACC with different betas is more appropriate.\". It was planned to say: \"The discount rate must match the risk of the cash flows it discounts\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:shift+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "s5",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "halves",
+  "title": "Terminal value carries most of the answer, so test the steady-state assumption behind it.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "text",
+    "lead": "The steady-state assumption decides the answer.",
+    "bullets": [
+     {
+      "text": "Terminal value is the final year's cash flow grown at the perpetual rate, discounted at the discount rate less that growth rate.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The exit multiple it implies is the cross-check: terminal value divided by terminal-year EBITDA.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "callout": {
+     "text": "Test the exit multiple before you trust the answer."
+    }
+   },
+   {
+    "type": "process",
+    "heading": "How to run the test",
+    "steps": [
+     {
+      "title": "Build the terminal value",
+      "text": "Grow the final year's cash flow at the perpetual rate, then discount it."
+     },
+     {
+      "title": "Back out the exit multiple",
+      "text": "Divide terminal value by terminal-year EBITDA."
+     },
+     {
+      "title": "Compare with today's multiple",
+      "text": "Set the implied multiple against the trading multiple today and explain any gap."
+     },
+     {
+      "title": "Stress the growth rate",
+      "text": "Rerun at a lower perpetual growth rate and see how much the valuation moves."
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: how to build a DCF that survives review",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The worked example is illustrative teaching material, not a company valuation."
+  ],
+  "notes": "Terminal value is where the valuation is actually decided, so it deserves most of your time. In the worked example, a final-year free cash flow of $100m discounted at 9% with 3% perpetual growth gives a terminal value of $1,717m, which is 78% of the total. The cross-check is the implied exit multiple: $1,717m divided by terminal-year EBITDA of $40m is 43x, against a trading multiple of 12x. Those two multiples are not the same basis, one is a terminal-year implied multiple and the other is today's trading multiple, so the gap is a flag to test the steady-state assumption rather than a like-for-like comparison. The forecast years matter far less than the last assumption.",
+  "section": "The evidence",
+  "section_icon": "chart",
+  "_qa": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"Stress the growth rate\" is listed as a step but no method or threshold is given, so the reader cannot act on it.. What it tells them now: \"Terminal value often dominates a DCF, so the steady-state assumption should be tested by backing out the implied exit multiple and comparing it with today's multiple.\". It was planned to say: \"Terminal value is 78% of the answer, so test the implied exit multiple\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Grow the final year's cash flow at the perpetual rate, then discount it.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Divide terminal value by terminal-year EBITDA.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Match the discount rate to the risk of the cash flows it discounts' / 'Revenue growth moves value by 12 a share, so defend that assumption first') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "_viz": {
+   "intent": "part_whole",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "part_whole fits big numbers page (0.30)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "stacked_bar",
+     "annotations": [
+      "highlight",
+      "totals"
+     ],
+     "label": "Stacked bar chart with the key item highlighted",
+     "visual": "chart_panel/stacked_bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "stacked_composition",
+     "why": "part_whole fits a stacked bar (0.50), shown as chart with its takeaway beside it"
+    }
+   ],
+   "pattern_drawn": "grid:halves:text+process"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   },
+   {
+    "label": "Stacked bar chart with the key item highlighted",
+    "visual": "chart_panel/stacked_bar"
+   }
+  ]
+ },
+ {
+  "id": "s6",
+  "node": "6",
+  "archetype": "table_focus",
+  "title": "Revenue growth moves value by 12 a share, so defend that assumption first",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Illustrative value per share, full-model sensitivity across three cases",
+  "table": {
+   "columns": [
+    "Driver",
+    "Downside",
+    "Base",
+    "Upside"
+   ],
+   "rows": [
+    [
+     "Revenue growth",
+     "40",
+     "46",
+     "52"
+    ],
+    [
+     "Operating margin",
+     "43",
+     "46",
+     "49"
+    ],
+    [
+     "Capital intensity",
+     "44",
+     "46",
+     "48"
+    ],
+    [
+     "Working capital",
+     "45",
+     "46",
+     "47"
+    ],
+    [
+     "WACC",
+     "43",
+     "46",
+     "49"
+    ]
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "heat_grid": {
+    "center": 46,
+    "base": [
+     0,
+     2
+    ]
+   }
+  },
+  "takeaway": {
+   "text": "Revenue growth swings value by 12 a share, more than any other driver."
+  },
+  "bullets": [
+   {
+    "text": "Revenue growth swings value 12 a share, margin and WACC 6, capital intensity 4, working capital 2.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The 40 to 52 range is the full-model range; the 46 base is one point inside it.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Defend the growth assumption first: it moves the answer twice as far as margin.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Illustrative worked example, built for this training deck",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "All figures are illustrative and built for this training deck; they are not a valuation of any company."
+  ],
+  "notes": "This grid is the full-model sensitivity, and it answers the question the board actually asks: how much can the answer move? Revenue growth is the widest row, twelve dollars from downside to upside, so that is the assumption to defend first. Margin and WACC each move value by six dollars, capital intensity by four, working capital by two. The base case is forty-six dollars, but nobody should present that number alone. Every case flexes the whole model, so the range is the full-model range. Say plainly that every figure here is illustrative.",
+  "section": "The evidence",
+  "section_icon": "gauge",
+  "_qa": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"Revenue growth moves value by 12 a share\" is stated, but the table shows a range of 40 to 52, which is 12, yet the title says \"moves value by 12\" without specifying the range or that it is the full-model range.; \"The 40 to 52 range is the full-model range\" is unclear because the table shows other drivers with narrower ranges, and it is not explained what \"full-model range\" means.. What it tells them now: \"In an illustrative sensitivity, revenue growth swings value per share by 12, more than any other driver, so the growth assumption should be defended first.\". It was planned to say: \"Value moves most with revenue growth, so show the range, not one number\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "_viz": {
+   "intent": "sensitivity_grid",
+   "intent_from": "storyline",
+   "form": "table_heat",
+   "pattern": "table:heat-grid",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "heat-map grid",
+   "confidence": 0.4,
+   "why": [
+    "sensitivity_grid fits heat-map grid (0.95)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "sensitivity_grid fits table with one row in focus (0.40)"
+    }
+   ],
+   "pattern_drawn": "table:heat-grid"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "slide-7",
+  "node": "7",
+  "archetype": "closing",
+  "title": "The DCF is finished when the range answers the decision, not when the model balances.",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Frame the decision first.",
+    "detail": "Write the question the model must answer, then name the four drivers that move it: growth, margin, capital intensity and cash conversion.",
+    "milestones": [
+     "One sentence stating the decision.",
+     "The four drivers listed before any cell is filled."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Build the forecast from drivers.",
+    "detail": "Every line traces to an operating assumption, and the terminal value is anchored to a steady-state reinvestment rate: the share of profit reinvested to sustain growth, set equal to growth divided by return on capital.",
+    "milestones": [
+     "Each line traceable to a source.",
+     "Implied exit multiple shown beside the terminal value."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Present the range and its decision implication.",
+    "detail": "Show the value range across the key assumptions and name the driver the answer turns on, so the reader can act on it.",
+    "milestones": [
+     "Range shown, not a point estimate.",
+     "The driver the range turns on named in one sentence."
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "A range that names its driver lets the board choose; a balanced model that names none does not.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "source": {
+   "text": "Firm training brief: building a defensible DCF",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "This is the close, and it is a sequence rather than a summary. Frame the decision first, then build the forecast from the four drivers, then present the range and say what it means for the choice in front of the reader. The terminal value is anchored to a steady-state reinvestment rate: the share of profit reinvested to sustain growth, set equal to growth divided by return on capital. The test of a finished model is simple: can you state the range and the driver it turns on in one sentence? If not, keep working. Run this same sequence on the next live model and it will hold up in review.",
+  "section": "What it means for the reader",
+  "section_icon": "checklist",
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

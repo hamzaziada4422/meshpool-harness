@@ -1,0 +1,17 @@
+{
+ "kind": "update",
+ "audience": "",
+ "question": "board update deck for a series B saas company, q3, revenue missed plan Brief: density: present; 8 slides.",
+ "options": [],
+ "no_cover": false,
+ "slides": 8,
+ "skeleton": [
+  "The headline: results against plan",
+  "What moved the results",
+  "What moved the results (continued: a second angle with new evidence)",
+  "Risks and issues",
+  "Further evidence (a new angle, not a repeat)",
+  "Further evidence (a new angle, not a repeat)",
+  "What is next, with owners and dates"
+ ]
+}

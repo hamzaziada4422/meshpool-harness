@@ -1,0 +1,1154 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r2/b/work/deck.pptx",
+ "sha256": "0d95f65a175f42c3812afab4f0d1546dc2907cf7d5d1481fe259eb5db704e33d",
+ "rules": {
+  "P0": "not_run",
+  "P1": "not_run",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "fail",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "pass",
+  "P23": "pass",
+  "P24": "fail",
+  "P25": "pass",
+  "P26": "fail",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "fail",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass",
+  "P21": "fail"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P1",
+   "check": "render",
+   "status": "not_run",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Not checked: LibreOffice could not draw the slides, so how they look when drawn was not checked (meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1).",
+   "unchecked": {
+    "what": "how the slides look when drawn",
+    "why": "meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1"
+   }
+  },
+  {
+   "rule": "P21",
+   "check": "banned_phrase",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 9, Footnotes: \"in the brief\" reads as machine-written; say it plainly.",
+   "slide": 9,
+   "shape": "Footnotes"
+  },
+  {
+   "rule": "P15",
+   "check": "same_look",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 6: looks like slide 5 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "slide": 6
+  },
+  {
+   "rule": "P26",
+   "check": "orphan_word",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1: the title wraps and leaves 'zones' alone on its last line. Rebalance the lines or shorten the title.",
+   "slide": 1
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 8: the footnote says 'the facts', a word for the working files, not the source: name the report or file.",
+   "slide": 8,
+   "measured": 1
+  },
+  {
+   "rule": "P24",
+   "check": "empty_box",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 9: the column 'Why it matters' has no text in row 1; the column 'What we do about it' has no text in row 1. Fill it or drop it.",
+   "slide": 9,
+   "measured": 2
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 80,
+   "Arial": 287
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 0,
+  "pictures": 0,
+  "icons": 13,
+  "avg_body_words": 74.2,
+  "max_body_words": 152,
+  "avg_bullets": 2.7,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 11.1,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 150
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.9,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "44.0": 1
+   },
+   "body": {
+    "13.0": 5,
+    "14.0": 6,
+    "16.0": 15,
+    "18.0": 47,
+    "19.0": 17,
+    "26.0": 7
+   },
+   "subtitle": {
+    "16.0": 7
+   },
+   "footnote": {
+    "9.0": 17,
+    "10.0": 19,
+    "11.0": 1
+   },
+   "chart_labels": {}
+  },
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-0d95f65a-generator",
+  "generator_version": "EV-0d95f65a-generator_version",
+  "slides": "EV-0d95f65a-slides",
+  "masters": "EV-0d95f65a-masters",
+  "layouts_available": "EV-0d95f65a-layouts_available",
+  "layouts_used": "EV-0d95f65a-layouts_used",
+  "body_in_placeholders_share": "EV-0d95f65a-body_in_placeholders_share",
+  "theme_fonts": "EV-0d95f65a-theme_fonts",
+  "typefaces": "EV-0d95f65a-typefaces",
+  "embedded_fonts": "EV-0d95f65a-embedded_fonts",
+  "scheme_color_share": "EV-0d95f65a-scheme_color_share",
+  "native_charts": "EV-0d95f65a-native_charts",
+  "charts_with_embedded_workbook": "EV-0d95f65a-charts_with_embedded_workbook",
+  "chart_types": "EV-0d95f65a-chart_types",
+  "native_tables": "EV-0d95f65a-native_tables",
+  "pictures": "EV-0d95f65a-pictures",
+  "icons": "EV-0d95f65a-icons",
+  "avg_body_words": "EV-0d95f65a-avg_body_words",
+  "max_body_words": "EV-0d95f65a-max_body_words",
+  "avg_bullets": "EV-0d95f65a-avg_bullets",
+  "max_bullet_levels": "EV-0d95f65a-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-0d95f65a-titles_in_placeholder_share",
+  "avg_title_words": "EV-0d95f65a-avg_title_words",
+  "source_line_share": "EV-0d95f65a-source_line_share",
+  "autofit": "EV-0d95f65a-autofit",
+  "overflow_shapes": "EV-0d95f65a-overflow_shapes",
+  "notes_share": "EV-0d95f65a-notes_share",
+  "slide_numbers_share": "EV-0d95f65a-slide_numbers_share",
+  "sections": "EV-0d95f65a-sections",
+  "max_group_depth": "EV-0d95f65a-max_group_depth",
+  "avg_distinct_left_edges": "EV-0d95f65a-avg_distinct_left_edges",
+  "font_size_hist": "EV-0d95f65a-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 72,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 48,
+   "undone": [
+    10
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 32,
+   "undone": []
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 37,
+   "undone": [
+    2,
+    8,
+    10
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 37,
+   "undone": []
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "layout_findings": 3,
+   "content_failures": 37
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 35
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 35
+  },
+  {
+   "round": "gate-kept=4,6,9",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 37
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "gate_errors": 2,
+   "before": 4
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "gate_errors": 2,
+   "before": 2
+  }
+ ],
+ "unresolved": {
+  "9": [
+   "[P21] Slide 9, Footnotes: \"in the brief\" reads as machine-written; say it plainly.",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'The pilot's hard-stop condition is a cannibalization rate; with sources or ranges, to derive the crossover]' \u2014 the sentence is garbled and a bracket is left open, so the hard-stop condition is not actually stated.; 'It is the only risk scored high on impact' \u2014 the slide shows four risks, not seven, so the claim about the other six cannot be checked here.; 'This does not change the pilot's go or stop decision' \u2014 for risks 2, 3 and 4 this is asserted without saying why, so the reader cannot see the basis for dismissing them.. What it tells them now: \"It identifies cannibalization of in-store sales as the one high-impact risk that could turn the pilot negative, with the other six risks at medium or low and manageable in the pilot.\". It was planned to say: \"Cannibalization above 15% erases pilot contribution, so three mitigations are built in\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "6": [
+   "[P15] Slide 6: looks like slide 5 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: '0 dark stores built / 2 existing stores converted' \u2014 the numbers are shown without labels of what they measure, so it is unclear whether these are counts, costs or something else.; '0 delivery fleet owned / 2 site quotes still to fix capex' \u2014 again the figures have no unit or period, so the reader cannot tell what is being counted.; 'those same figures carry into the month-9 capex reconciliation' \u2014 no reconciliation figure or method is given, so the link to month 9 is asserted rather than shown.. What it tells them now: \"It says the pilot avoids building dark stores by converting existing stores, but the capex case is not yet proven because two site quotes are still needed before the pilot gate.\". It was planned to say: \"Target 60-70% capex reduction, to be confirmed by two site quotes before the pilot gate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The capital case is not yet proven: two site quotes must fix the conversion cost\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[tie] two tiles show the same figure 0: 'dark stores built' and 'delivery fleet owned'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[tie] two tiles show the same figure 2: 'existing stores converted' and 'site quotes still to fix capex'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Pure-play has retreated from five secondary cities, so pilot where our stores are densest' / \"Loyalty-only entry at a 30 basket is the pilot's operating rule.\") and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "2": [
+   "[P13] slide.points[3].bullets[1]: 15% not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: 'Six of twelve secondary cities have lost pure-play quick commerce' \u2014 slide 5 lists only five cities, so the count contradicts the later slide.; 'Capex per zone falls sharply against a dark-store build' \u2014 no figure or basis is given, and slide 6 says the capex case is not yet proven.; 'with a hard stop at month 9' \u2014 the bullet above says 'Twelve months', so the stop date and the pilot length sit awkwardly together.. What it tells them now: \"It recommends approving a capped 12-month quick commerce pilot in 2-3 dense urban zones using existing stores as hubs, with a hard stop at month 9, rather than a national rollout.\". It was planned to say: \"Launch a capital-light pilot in 2-3 dense urban zones, not a national rollout\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Dense urban zones in the pilot\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Pilot duration, hard stop at month 9\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "5": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'Pure-play has retreated from five secondary cities' \u2014 the table shows five rows but the title says five while slide 2 says six of twelve, so the counts do not agree.; 'City E secondary city' \u2014 the row for City E has no retreat or density entry, so the fifth city is not actually shown as qualifying.; 'Sample definition and retreat dates to be confirmed from Eurostat or the national statistical office before the pilot gate' \u2014 the retreat evidence is not yet sourced, so the title's claim is not yet supported.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"It lists five secondary cities where pure-play quick commerce has exited and where our store density qualifies, supporting the choice of pilot zones.\". It was planned to say: \"Six of twelve secondary cities have lost pure-play since 2024, and they are where our store density is highest\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[layout] Slide 5 could not be laid out cleanly after 0 automatic attempts (3 item(s) the slide promised are not drawn: 'Sample: twelve secondary cities, population band 1'; 'Density threshold: [GAP: households per store with'; 'Retreat dates [GAP: dates]; if more than twelve mo'). Check it by eye before it goes out."
+  ],
+  "8": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[chart] chart has no value for Dark store, Store hub; never draw an empty bar: chart only categories the facts give a number for (>= 3), or switch to an archetype that fits what is known (kpi tiles, argument) and fill the slide with the evidence that exists",
+   "[read] a client reading this slide cold would not follow it: 'Only the fixed cost per site per month changes, and the fixed cost moves the\u2026' \u2014 the sentence does not parse and ends mid-thought, so the key mechanism is not stated.; 'The store-hub break-even is per zone in a model with a lower fixed base, not a moved goalpost' \u2014 no break-even figure is given for either model, so the claim cannot be checked.; 'Both break-even figures are modelled, not observed' \u2014 the two figures are referred to but neither is shown on the slide, so the reader cannot see what is being compared.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"It says the store-hub model lowers the fixed cost base, so the break-even order rate falls, with the hard stop defined once as contribution per order at month 9.\". It was planned to say: \"Store-hub fixed costs cut the break-even from 1,500 to 500 orders a day per zone, at a \u20ac30 basket \u2014 same method, lower fixed base\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the chart has no numbers: every value is empty, NM or zero, so the page shows a blank where its evidence should be. Draw only figures the facts hold. If the facts hold none, change the page to an argument without an exhibit (grid or points) that says what is known, what must be measured and by when, or drop the page; never chart the absence of data.",
+   "[tie] basket size at which dark-store contribution per order turns positive is given as 25 basket, 25 threshold, 25 basket across slides 4, 7, 8; use one value and one precision everywhere: Use 25 basket: slides 4, 7, and 8 all state the 25 basket is where dark-store economics fail/turn positive, while 30 is the pilot's operating floor, not the economics threshold.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide (\"Loyalty-only entry at a 30 basket is the pilot's operating rule.\" / 'Cannibalization is the one risk that can turn the pilot negative.') and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] part 1 (chart): 2 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+  ],
+  "4": [
+   "[read] a client reading this slide cold would not follow it: 'This is the largest single cost per order' \u2014 the bullet does not say which cost component it refers to, and the labels are separated from the bullets.; 'At a 25 basket, contribution per order only turns positive at high order density per dark store' \u2014 'high order density' is not given a number, so the threshold cannot be checked.; 'This is the second-largest cost per order; it does not fall with density' \u2014 again no component is named, so the reader cannot tell which cost this is.. What it tells them now: \"It shows the modelled cost stack of a dark store, where pick-and-pack and last-mile costs fall only with order density while fixed cost forces a volume threshold, so the pilot is the test of whether t\". It was planned to say: \"Pure-play economics do not clear: at a \u20ac25 basket, dark stores need about 1,500 orders a day\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Agenda' / 'Pure-play has retreated from five secondary cities, so pilot where our stores are densest') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "7": [
+   "[read] a client reading this slide cold would not follow it: 'The 30 basket and loyalty-only entry keep the pilot's cost per order below the in-store benchmark' \u2014 no in-store benchmark figure is given, so the comparison cannot be checked.; '25 Dark-store break-even basket' \u2014 the 25 figure is shown next to the 30 minimum basket without saying what it measures or which model it belongs to.; 'Contribution is measured on the incremental portion only' \u2014 'incremental portion' is not defined, so the reader cannot tell what is being measured.. What it tells them now: \"It sets the pilot's operating rule as loyalty members only with a 30 minimum basket, and says contribution is measured on the incremental portion only.\". It was planned to say: \"Restrict the pilot to loyalty members at a \u20ac30 minimum basket; below 70% participation the CAC multiple exceeds our in-store cost by more than 3x\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The 30 basket and loyalty-only entry keep the pilot's cost per order below the i\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"units taken off (USD): the request and the sources give none\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[tie] basket size at which dark-store contribution per order turns positive is given as 25 basket, 25 threshold, 25 basket across slides 4, 7, 8; use one value and one precision everywhere: Use 25 basket: slides 4, 7, and 8 all state the 25 basket is where dark-store economics fail/turn positive, while 30 is the pilot's operating floor, not the economics threshold.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide (\"Conversion avoids the dark-store build, so the pilot's capex case rests on two site quotes.\" / 'The store-hub model cuts the fixed base, so the break-even order rate falls') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "10": [
+   "[read] a client reading this slide cold would not follow it: 'Stop if contribution per order falls below the break-even level' \u2014 the break-even level is not given a figure, and the footnote says it is confirmed only once the two site quotes are received.; 'or if cannibalization exceeds the stated share of in-store sales' \u2014 the stated share is not given anywhere on the slide, so the stop condition cannot be applied.; 'Read both tests on loyalty-cohort orders only' \u2014 'both tests' is not defined on the slide, so the reader cannot tell which two tests are meant.. What it tells them now: \"It asks for approval of a 12-month pilot in 2-3 dense urban zones using existing stores and a third-party platform, with a month 9 hard stop on contribution per order or cannibalization, and monthly r\". It was planned to say: \"Approve a 12-month pilot with a hard stop at month 9 if contribution per order falls below \u20acX\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ]
+ },
+ "render_errors": [
+  "slide 8 (grid): part 1 (chart): 2 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+ ],
+ "panel": {
+  "status": "not_run",
+  "line": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.25,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.25,
+      "md": 5.25
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 19,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 6.43,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.95,
+      "md": 5.9
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 21,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 6.38,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.8,
+      "md": 5.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 7.33,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.7,
+      "md": 7.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.7,
+     "md": 7.95
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The spine is right \u2014 pilot, store-hub, hard stop \u2014 but this is ten pages and the brief demands nine, the whole story is gated on \u20acP and \u20acX that don't exist yet, and slide 4 describes a retreat landscape instead of proving the bet. Fix the slide count, the open variables and the two misplaced pages before this goes near the board.",
+     "md": "The architecture is right \u2014 same method, same fixed-cost bridge, hard stop \u2014 but nothing holds yet: \u20acX, \u20acA, \u20acB, 15%, \u20ac25 and the transfer rate are unmodelled and three registered reconciliations do not reconcile. Run the model before this goes to the board."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "deck length \u2014 cover through closing, 10 slides",
+      "issue": "The brief specifies exactly 9 slides including cover and closing. The storyboard has 10 (nodes 0-9). An over-spec deck signals the author has not prioritised.",
+      "fix": "Merge slides 8 (cannibalization 2x2) and 10 (closing decision box) into one closing page titled 'Approve a 12-month pilot with a hard stop at month 9 if contribution per order falls below \u20acX; cannibalization above 15% is the second trigger'. Keep the cannibalization arithmetic, the k*=\u20acB/\u20acA derivation and the sensitivity row on that page, and keep the decision box, conditions, owner and timing. Delete the standalone 2x2 \u2014 it is a support slide for the closing, not a separate argument.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 5 title \u2014 'Target 60-70% capex reduction, to be confirmed by two site quotes before the pilot gate'; slide 10 \u2014 'Approve a 12-month pilot with a hard stop at month 9 if contribution per order falls below \u20acX'",
+      "issue": "The recommendation and the hard stop are both gated on numbers that do not exist: \u20acP (pilot capex), \u20acC (FY26 capex), \u20acX (break-even contribution per order). A board asked to approve a \u20acP pilot with a \u20acX hard stop, where both are blanks, cannot approve.",
+      "fix": "Before this goes to the board, source three figures. (1) \u20acX: derive it in slide 7's reconciliation \u2014 \u20acX = store-hub fixed cost per site per month \u00f7 month-9 expected orders/day at the pilot basket \u2014 and print the answer. (2) \u20acP and \u20acC: pull FY26 capex from the finance system and put a prep-cost range against two named candidate sites in slides 5 and 9. If neither can be sourced in time, the deck goes as a 'conditional pilot' and the title of slide 10 must say so: 'Approve a conditional 12-month pilot, capped at \u20acP range, with a hard stop at month 9 if contribution per order falls below \u20acX' \u2014 and \u20acP range and \u20acX both appear on the page, not as placeholders.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 6 title: 'below 70% participation the CAC multiple exceeds our in-store cost by more than 3x' vs slide 8 title: 'Cannibalization above 15% erases pilot contribution'",
+      "issue": "These are competing answers to the same question \u2014 which constraint binds? If the CAC/loyalty gate is the cliff at 70%, the 15% cannibalization threshold cannot also be the reason the pilot turns negative. A committee will ask which one kills it and the deck gives two inconsistent answers.",
+      "fix": "Pick one primary constraint \u2014 the slide 8 arithmetic (k* = \u20acB/\u20acA \u2192 15%) is the one that is quantified, so make cannibalization the binding test and demote slide 5 to 'CAC is why the pilot must be loyalty-only'. Rewrite slide 5's title to say that, and add one line on slide 5 stating 'at 70% loyalty participation the CAC multiple is 3x, the level at which the pilot survives; below it, it does not' \u2014 so slide 5 supports the constraint rather than competing with it.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 6: 'at a \u20ac30 basket ... from 1,500 to 500 orders a day' vs slide 2: 'modelled break-even orders/day, basket'",
+      "issue": "The \u20ac25\u2192\u20ac30 basket shift is the single largest driver of the 3x break-even improvement (1,500\u2192500), and slide 2 still carries the unresolved 'modelled break-even orders/day, basket'. No slide states the basket sensitivity, so the reader cannot see how much of the improvement is fixed-cost versus basket.",
+      "fix": "Add to slide 6 a two-line sensitivity: break-even orders/day at \u20ac25 and \u20ac30 basket in each of the dark-store and store-hub fixed bases, using the same cost stack as slide 3. Then on slide 6 state: 'At a constant \u20ac25 basket, store-hub fixed costs cut break-even from 1,500 to [X] orders/day; the move to \u20ac30 takes it to 500.' If X cannot be computed without new inputs, mark the row 'to be modelled before the gate' and make it a gate condition. Do not show 500 as basket-adjusted without showing the \u20ac25 row.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 4 [node 3] \u2014 visual 'icon rows', title 'Six of twelve secondary cities have lost pure-play since 2024, and they are where our store density is highest'",
+      "issue": "A full slide of icon rows of operator retreat announcements is a landscape list, not an argument. It also drops the argument the board needs: that the retreats left gaps our store density can fill. The title asserts 'our store density is highest' but the page shows only external retreats.",
+      "fix": "Replace the icon rows with a scatter or small-multiple chart: x-axis = pure-play presence/recency of retreat by secondary city, y-axis = our store density (households per store within radius). Plot all twelve cities; circle the 2-3 qualifying zones. Title stays as the claim but points at the pick: 'Six of twelve secondary cities lost pure-play since 2024 \u2014 three of them sit above our 2,500 households-per-store density threshold, so the pilot zones are these three.' That converts a description of the market into the zone-selection argument and lets the board pick the zones off the page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 3 [node 2] and slide 7 [node 6] \u2014 both use \u20ac25 basket; slide 6 [node 5] and slide 7 use \u20ac30 basket",
+      "issue": "The deck uses two baskets for the same break-even calculation: slide 3 runs the crossover at \u20ac25; slide 7 shows 'break-even orders/day at a \u20ac30 basket' moving from 1,500 to 500. The 1,500 footnote on slide 3 says '\u20ac30 basket used on slide 7 reflects loyalty-only pilot' but the reader is left comparing 1,500@\u20ac25 with 1,500@\u20ac30. Same number, different input \u2014 it reads as an inconsistency.",
+      "fix": "Pick one basket for the crossover number and put the other in a sensitivity line. Cleanest: run slide 3 at the \u20ac30 pilot basket so the 1,500 is apples-to-apples with slide 7, and add a one-line footnote: 'At a \u20ac25 basket the threshold rises to ~1,500 orders/day \u2014 this is why the loyalty pilot sets a \u20ac30 minimum.' That makes the \u20ac30 minimum a conclusion drawn from slide 3, not an arbitrary lever introduced on slide 7.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "slide 7 [node 6] \u2014 'State which single input moved the number and by how much (fixed cost per month, in euros)'",
+      "issue": "The reader cannot rebuild the 1,500 \u2192 500 move because the two fixed-cost inputs are not printed. 'State which single input moved the number' is an instruction, not the number.",
+      "fix": "Put the two numbers on the page: dark-store fixed cost \u20ac[X]/site/month and store-hub fixed cost \u20ac[Y]/site/month, with the ratio (X/Y) shown. Then the reader can see 1,500 \u2192 500 is a mechanical consequence of fixed cost falling by roughly 3x at the same contribution per order. If X or Y is not yet sourced, label it 'modelled, to be confirmed by two site quotes' \u2014 but the number must be on the page, not the instruction to state it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8: 'k* = (\u20acB)/(\u20acA) that yields the 15% threshold' and 'in-store contribution per order is \u20acA, pilot contribution per incremental order is \u20acB'",
+      "issue": "The stated arithmetic is wrong or incomplete. k* = \u20acB/\u20acA with \u20acA as in-store contribution per order and \u20acB as pilot incremental contribution per order does not yield 15% on any sensible values of \u20acA and \u20acB \u2014 if \u20acA = \u20ac4 and \u20acB = \u20ac4 the threshold is 100%, not 15%. The formula and the 15% do not tie.",
+      "fix": "Restate the math correctly on the slide. The condition for the pilot to be contribution-neutral is: pilot contribution \u2264 cannibalized in-store contribution, i.e. k* = (pilot contribution per order) / (in-store contribution per order), where pilot contribution must be measured on the incremental portion net of transfer-rate already applied. If the transfer rate is applied first, then k* = pilot contribution per incremental order \u00d7 (1 - transfer rate) / in-store contribution per order. Print the actual numbers used (\u20acA, \u20acB, transfer rate) and show the arithmetic on the slide, then take the result \u2014 whatever it is \u2014 as the threshold. Do not print 15% unless the arithmetic produces it. If the arithmetic produces a different number, the slide title must change to that number.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8: 'the transfer rate used and its source, and carry the same rate to slide 5' vs slide 5: 'CAC multiple footnote: CAC multiple = pure-play [operator] disclosed CAC \u00f7 our CRM in-store acquisition cost'",
+      "issue": "The instruction says carry the transfer rate from slide 8 to slide 5 so the two cannot diverge, but slide 5's footnote defines the CAC multiple with a different formula and does not carry the transfer rate. The two slides will diverge by construction.",
+      "fix": "Put the transfer-rate definition and source once, on slide 5 or slide 8, and reference it from the other. On slide 5, add the line 'Transfer rate assumption: [X]% (same as slide 8)'. On slide 8, the cannibalization arithmetic must use the same transfer rate. State them once and cross-reference by slide number and cell.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 4: 'at a \u20ac25 basket, dark stores need about 1,500 orders a day' and slide 6: '1,500 to 500 orders a day'",
+      "issue": "The 1,500 figure appears on slides 4 and 6 and must tie to the slide 3 cost stack: pick-and-pack \u20ac2-4, last-mile \u20ac3-5, payment and tech \u20ac0.3-0.6, dark-store fixed cost \u20ac1,500-2,500/day, basket \u20ac25. That stack implies contribution per order of \u20ac25 minus gross margin minus delivery costs; the 1,500 break-even is not derivable from the stated stack without the gross margin and the transfer rate. The number is asserted, not built.",
+      "fix": "On slide 4, show the break-even calculation in one line: break-even orders/day = fixed cost per day / (basket \u00d7 gross margin % \u2212 pick-pack \u2212 last-mile \u2212 payment/tech). Print each input with its modelled range and source. If gross margin is not yet sourced, add it to the research request and mark the 1,500 as 'to be confirmed by the model before the gate'. Slide 6 must use the same line with the store-hub fixed cost substituted.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 7: 'pilot cost \u20acP across 2-3 zones over 12 months, FY26 capex \u20acC'",
+      "issue": "Both P and C are unquoted placeholders on a slide whose entire title is a capital-efficiency claim ('costs \u20acP against FY26 capex of \u20acC'). A board cannot approve a capped pilot without the cap. Also slide 1 says 'capped at \u20acP' with P unspecified.",
+      "fix": "Either quote P and C as actual figures from the FY26 capex plan and the store-hub conversion quote per slide 4, or convert the slide 7 title to a range and label it 'pending two site quotes (gate condition)'. Do not use P and C as placeholders in a slide title. If the model has a range, use it and print it.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8: 'The 15% threshold equals that X%, not a chosen number'",
+      "issue": "The 15% is called a derived number but the derivation is not shown and, per the issue above, does not follow from the stated formula. Calling it 'not a chosen number' while using a formula that cannot produce it is worse than a chosen number, because it looks auditable and is not.",
+      "fix": "Show the full arithmetic on the slide: k* = f(\u20acA, \u20acB, transfer rate). Take whatever k* the numbers produce and put it in the slide title and the slide 1 headline. If the model produces 15%, keep 15%. If it produces 8% or 22%, change every appearance of 15% \u2014 slide 1, slide 7, slide 8 \u2014 to the actual number. This is a one-number change carried through three slides.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 1 subhead: 'Pilot 2-3 dense urban zones using existing stores as hubs, capped at \u20acP, hard stop month 9' and slide 2 metrics panel: 'month-9 hard stop contribution per order (\u20acX)'",
+      "issue": "\u20acX is the central number of the recommendation \u2014 the hard-stop threshold \u2014 and it is left as a placeholder on slides 1, 2 and 7. The slide 2 instruction says 'any figure still open is marked to be confirmed in pilot'; a hard-stop threshold cannot be 'to be confirmed in pilot' because it is the test the pilot is measured against.",
+      "fix": "Define \u20acX once on slide 6 as the derived break-even contribution per order (fixed cost per site per month \u00f7 month-9 expected orders/day at the pilot basket), print the arithmetic and the result, and carry the same figure to slides 1, 2, 7 and 9. If the model cannot produce \u20acX before the board meeting, the ask is not approvable and the closing slide's title must change from a hard stop at \u20acX to 'Approve a 12-month pilot with a defined break-even gate set at the pilot gate before launch' \u2014 and the pilot gate becomes the first milestone.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 6.7/10: revise, top issue: The brief specifies exactly 9 slides including cover and closing. The storyboard has 10 (nodes 0-9). An over-spec deck signals the author has not prioritised (deck length \u2014 cover through closing, 10 slides); MD 8.0/10: revise, top issue: These are competing answers to the same question \u2014 which constraint binds? If the CAC/loyalty gate is the cliff at 70%, the 15% cannibalization threshold cannot (Slide 6 title: 'below 70% participation the CAC multiple exceeds our in-store cost by more than 3x' vs slide 8 title: 'Cannibalization above 15% erases pilot contribution')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": null,
+     "signed_off": false,
+     "scores": {
+      "partner": null,
+      "md": null
+     },
+     "verdicts": {
+      "partner": null,
+      "md": null
+     },
+     "not_run": [
+      "partner",
+      "md"
+     ],
+     "issues": 0,
+     "why_not_run": "the deck could not be rendered for review",
+     "note": "reviewers did not run: the deck could not be rendered for review"
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "verdicts": {
+     "partner": null,
+     "md": null
+    },
+    "headlines": {},
+    "not_run": [
+     "partner",
+     "md"
+    ],
+    "why_not_run": "the deck could not be rendered for review",
+    "open_issues": []
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Launch a capital-light pilot in 2-3 dense urban zones",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Launch a capital-light pilot in 2-3 dense urban zones instead of a national rollout",
+    "problems": [
+     "the page is only text: no chart, table, figures in boxes or diagram",
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "words_only",
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Dark-store economics need about 1,500 orders a day to clear.",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Pure-play has retreated from five secondary cities, so pilot where our stores are densest",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Conversion avoids the dark-store build, so the pilot's capex case rests on two site quotes.",
+    "problems": [
+     "large parts of the page are blank",
+     "the text sits loose on the page, with no boxes or header bands to give it structure",
+     "a client reading it cold would not follow the slide",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "dead_space",
+     "unframed",
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "Loyalty-only entry at a 30 basket is the pilot's operating rule.",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Store-hub fixed costs cut the break-even from 1,500 to 500 orders a day per zone.",
+    "problems": [
+     "the page shows only a couple of figures, which is too little evidence to stand on its own",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "thin_evidence",
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Cannibalization is the one risk that can turn the pilot negative",
+    "problems": [
+     "the page is only text: no chart, table, figures in boxes or diagram",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "words_only",
+     "content"
+    ]
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Approve a 12-month pilot with a month 9 stop on contribution per order",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "8 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (large parts of the page are blank); slide 5 (a client reading it cold would not follow the slide); slide 6 (large parts of the page are blank); slide 7 (large parts of the page are blank); slide 8 (the page shows only a couple of figures, which is too little evidence to stand on its own) ....",
+  "rework_rounds": {
+   "2": 6,
+   "4": 1,
+   "6": 4,
+   "7": 6,
+   "8": 6,
+   "9": 4
+  }
+ }
+}

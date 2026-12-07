@@ -1,0 +1,1132 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r2/c/work/deck.pptx",
+ "sha256": "d9b537b3835ad86b1d70b83e7e997441bd53932dce4d1cb06838db0b7f9d0d6e",
+ "rules": {
+  "P0": "not_run",
+  "P1": "not_run",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "fail",
+  "P16": "fail",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "pass",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "fail",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P1",
+   "check": "render",
+   "status": "not_run",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Not checked: LibreOffice could not draw the slides, so how they look when drawn was not checked (meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1).",
+   "unchecked": {
+    "what": "how the slides look when drawn",
+    "why": "meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1"
+   }
+  },
+  {
+   "rule": "P15",
+   "check": "archetype_repeat",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 6: archetype 'grid' used 4 times in a row; pick the archetype that best proves this title.",
+   "slide": 6
+  },
+  {
+   "rule": "P15",
+   "check": "same_look",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: looks like slide 6 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "slide": 7
+  },
+  {
+   "rule": "P16",
+   "check": "slide_count",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "The main section has 7 slides; the brief asks for 8. Move backup material to the appendix section.",
+   "measured": 7,
+   "limit": 8
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 5: the footnote says 'The facts', a word for the working files, not the source: name the report or file.",
+   "slide": 5,
+   "measured": 1
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 7,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 6
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 46,
+   "Arial": 165
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 0,
+  "avg_body_words": 55.3,
+  "max_body_words": 82,
+  "avg_bullets": 1.6,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 13.0,
+  "source_line_share": 0.86,
+  "autofit": {
+   "none": 89
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.0,
+  "font_size_hist": {
+   "title": {
+    "25.0": 6,
+    "36.0": 1
+   },
+   "body": {
+    "16.0": 11,
+    "17.0": 7,
+    "18.0": 4,
+    "19.0": 12,
+    "20.0": 6,
+    "22.0": 6,
+    "23.0": 7,
+    "26.0": 5
+   },
+   "subtitle": {
+    "16.0": 1,
+    "18.0": 2
+   },
+   "footnote": {
+    "9.0": 12,
+    "10.0": 13,
+    "11.0": 1
+   },
+   "chart_labels": {}
+  },
+  "main_slides": 7
+ },
+ "evidence": {
+  "generator": "EV-d9b537b3-generator",
+  "generator_version": "EV-d9b537b3-generator_version",
+  "slides": "EV-d9b537b3-slides",
+  "masters": "EV-d9b537b3-masters",
+  "layouts_available": "EV-d9b537b3-layouts_available",
+  "layouts_used": "EV-d9b537b3-layouts_used",
+  "body_in_placeholders_share": "EV-d9b537b3-body_in_placeholders_share",
+  "theme_fonts": "EV-d9b537b3-theme_fonts",
+  "typefaces": "EV-d9b537b3-typefaces",
+  "embedded_fonts": "EV-d9b537b3-embedded_fonts",
+  "scheme_color_share": "EV-d9b537b3-scheme_color_share",
+  "native_charts": "EV-d9b537b3-native_charts",
+  "charts_with_embedded_workbook": "EV-d9b537b3-charts_with_embedded_workbook",
+  "chart_types": "EV-d9b537b3-chart_types",
+  "native_tables": "EV-d9b537b3-native_tables",
+  "pictures": "EV-d9b537b3-pictures",
+  "icons": "EV-d9b537b3-icons",
+  "avg_body_words": "EV-d9b537b3-avg_body_words",
+  "max_body_words": "EV-d9b537b3-max_body_words",
+  "avg_bullets": "EV-d9b537b3-avg_bullets",
+  "max_bullet_levels": "EV-d9b537b3-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-d9b537b3-titles_in_placeholder_share",
+  "avg_title_words": "EV-d9b537b3-avg_title_words",
+  "source_line_share": "EV-d9b537b3-source_line_share",
+  "autofit": "EV-d9b537b3-autofit",
+  "overflow_shapes": "EV-d9b537b3-overflow_shapes",
+  "notes_share": "EV-d9b537b3-notes_share",
+  "slide_numbers_share": "EV-d9b537b3-slide_numbers_share",
+  "sections": "EV-d9b537b3-sections",
+  "max_group_depth": "EV-d9b537b3-max_group_depth",
+  "avg_distinct_left_edges": "EV-d9b537b3-avg_distinct_left_edges",
+  "font_size_hist": "EV-d9b537b3-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 29,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 22,
+   "undone": [
+    3
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 23,
+   "undone": [
+    2,
+    4,
+    5,
+    7
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 17,
+   "undone": [
+    3,
+    4,
+    7
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 17,
+   "undone": [
+    2,
+    3,
+    4,
+    5,
+    6
+   ]
+  },
+  {
+   "round": "dedupe=1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 15
+  },
+  {
+   "round": "dedupe-undone",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 17
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 0,
+   "content_failures": 17
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 23
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 30
+  },
+  {
+   "round": "gate-kept=2,3,5,7",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 17
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 2,
+   "before": 2
+  }
+ ],
+ "unresolved": {
+  "6": [
+   "[P15] Slide 6: archetype 'grid' used 4 times in a row; pick the archetype that best proves this title.",
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"The Q3 miss is execution, not demand\" \u2014 the body gives no evidence that the miss is execution rather than demand; it only lists levers to fix the Q4 plan.; \"The plan assumes a rep count that the diagnostic must verify\" \u2014 the title says the miss is execution, but this says the diagnostic must verify the assumption, so the cause is not yet established.; \"Run the diagnostic first: the diagnostic sets the current values and the\u2026\" \u2014 the sentence is cut off and does not parse.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The Q3 miss is execution, not demand, and three levers \u2014 coverage multiple, quota-carrying capacity, and ramp time \u2014 each with a milestone, can fix the Q4 plan.\". It was planned to say: \"The Q4 recovery plan has three actions, each with the milestone that proves it works\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q4 has three shapes, and each one decides the raise' / 'The Q3 miss is execution, not demand: run the diagnostic before the Q1 raise') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "7": [
+   "[P15] Slide 7: looks like slide 6 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: \"The Q3 miss is execution, not demand\" \u2014 the body gives no evidence that the miss is execution rather than demand; it only describes a diagnostic process.; \"Dates are the next board call, the Q4 close and the Q1 raise window; the brief gives no calendar dates\" \u2014 the title says run the diagnostic before the Q1 raise, but no dates are given, so the timing cannot be verified.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The next step is to name a diagnostic owner, run the sales diagnostic, build a Q4 recovery plan with three levers and milestones, and take the findings to the board before the Q1 raise window.\". It was planned to say: \"One dated diagnostic and recovery sequence, with an owner named for every step\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "4": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"Series B SaaS benchmark\" \u2014 not defined; a general business reader would not know what benchmark or metric this refers to.; \"Whether the miss is large or small for a company at this stage\" \u2014 the benchmark is said to tell the board this, but no benchmark figure or source is given, so the comparison cannot be made.. What it tells them now: \"The deck reports a Q3 revenue miss but does not size it; four figures \u2014 Q3 plan, Q3 actual, Q2 actual, and a Series B SaaS benchmark \u2014 are needed before the board can judge the miss.\". It was planned to say: \"The miss is only legible against plan, prior quarter and Series B SaaS benchmarks\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 0 of 4 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "2": [
+   "[chart] big number 'Q3' is a date, not a figure: a year in a stat tile reads as a quantity. Put the amount it refers to in the tile (and the year in its label), or move the date to the text",
+   "[read] a client reading this slide cold would not follow it: \"The brief gives no Q3 plan\" \u2014 this is a limitation, not a claim the deck can prove; the title says the deck sizes the gap, but the body says the brief has no plan figures, so the sizing cannot yet be done.; \"Plan, prior quarter and Series B SaaS benchmarks\" \u2014 'Series B SaaS benchmarks' is not defined; a general business reader would not know which benchmark set or what it measures.. What it tells them now: \"The deck will size the Q3 revenue gap against plan and prior quarter, localise the miss to one of five funnel stages, and run three tests to separate a one-time slip from a structural problem.\". It was planned to say: \"Q3 revenue missed plan; the gap is sized here and the cause is tested on the next pages\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Q3 revenue missed plan; the deck sizes the gap and tests the cause\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan; this deck sizes the gap and tests the cause' / 'Five funnel stages could carry the Q3 miss; the diagnostic names the one that does') and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "3": [
+   "[read] a client reading this slide cold would not follow it: \"The brief gives no plan or actual figures by funnel stage; the diagnostic will fill each stage\" \u2014 the title says the diagnostic names the one stage that carries the miss, but the body gives no figures and says the diagn; \"Quota-carrying capacity\" \u2014 a general business reader may not know what 'quota-carrying' means without a definition.. What it tells them now: \"Five funnel stages \u2014 quota-carrying capacity, ramp, pipeline generation, conversion, and renewals/expansion \u2014 each have one metric that can confirm or rule out that stage as the source of the Q3 reven\". It was planned to say: \"The funnel frame: plan against actual by stage, with the gap to be localised\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 0 of 4 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan; the deck sizes the gap and tests the cause' / 'Q3 revenue missed plan, and our deck does not size the miss') and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "5": [
+   "[read] a client reading this slide cold would not follow it: \"The facts give no thresholds, no Q4 forecast and no raise date; the observables are named but not graded\" \u2014 the title says each shape decides the raise, but without thresholds or a raise date the decision cannot be made; \"Deals moved, not lost\" \u2014 this is an assertion about the one-time slip scenario, but no evidence or observable is given to distinguish it from lost deals.. What it tells them now: \"Q4 has three possible shapes \u2014 one-time slip, execution problem, or market headwind \u2014 and each shape determines whether the raise date holds, slips, or is repriced.\". It was planned to say: \"Three scenarios for Q4 and the raise, each with the metric that tells them apart\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan, and our deck does not size the miss' / 'The Q3 miss is execution, not demand: three actions can fix the Q4 plan') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ]
+ },
+ "render_errors": [],
+ "panel": {
+  "status": "not_run",
+  "line": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 3.7,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.45,
+      "md": 1.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 5.78,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.6,
+      "md": 6.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 16,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 4.62,
+     "signed_off": false,
+     "scores": {
+      "partner": 3.65,
+      "md": 5.6
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 4.65,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.45,
+      "md": 3.85
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 16,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.45,
+     "md": 3.85
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "You missed plan and this deck's own governing thought says sales execution cause it - but the deck's own evidence isn't in hand and slide 3's title literally says the answer is one page away. If the board reads a deck that says 'we have a frame for why we missed and we'll tell you later,' you've lost the room before slide 4. Come back with numbers or do not present.",
+     "md": "We have no revenue figure anywhere in the deck. Before this goes near a board, every number is a placeholder and the miss itself has no size \u2014 show me the actual, the plan, the gap, and the source that supports each."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 2 executive_summary; Slide 1 cover",
+      "issue": "Neither the cover nor the executive summary tells the board the answer. Slide 2's title is 'Q3 revenue missed plan; the gap is sized here and the cause is tested on the next pages' - that is a table of contents, not a governing thought. The brief's own governing thought ('sales execution gaps, not market weakness') is nowhere in the first two slides.",
+      "fix": "On slide 2, make the title the actual conclusion in one sentence: 'Q3 revenue missed plan; evidence points to sales execution, not market weakness, and the attached diagnostic will confirm by [next board call date]'. Cut the 'sized here / tested on the next pages' scaffolding - that belongs to the presenter, not the slide.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 3 exhibit_argument, title: 'The funnel frame: plan against actual by stage, with the gap to be localised'",
+      "issue": "The page title announces a frame and defers the finding. The slide's own callout says 'the cause is a hypothesis until the diagnostic reports' - meaning the central argument of the deck (Argument 1: execution not market) has no evidence on the page it claims to prove it.",
+      "fix": "Either (a) delete the 'hypothesis' hedge and put the strongest available evidence on the page - the funnel values marked [GAP: plan and actual by funnel stage] must be filled from analysis, and if they cannot be filled before the board, this page cannot go in; or (b) reframe the title to 'Plan vs. actual by funnel stage cannot yet locate the gap; the diagnostic on slide 7 will'. Do not present a frame as a finding. Which one - decide before you build.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "storyline and slides 2, 3, 4, 5, 6",
+      "issue": "There is not a single sourced number in the deck. Every figure is a bracket: slide 2 \"[GAP: Q3 plan, Q3 actual, gap in dollars and percent]\"; slide 3 \"[GAP: plan and actual by funnel stage]\"; slide 4 \"[GAP: Q3 plan, Q3 actual, Q2 actual, benchmark growth and NRR]\"; slide 5 \"[GAP: pipeline coverage threshold, win-rate threshold, NRR threshold]\"; slide 6 \"[GAP: current and target coverage, rep count, ramp months, expected Q4 impact]\". Five separate bracketed gaps across four slides means the board reads eight pages and learns only that revenue missed plan. That is not a deck; it is a request for data.",
+      "fix": "Before building anything, pull from the model and the finance system: Q3 plan, Q3 actual, Q3 variance in dollars and percent, Q2 actual and Q3 plan by funnel stage, current and target pipeline coverage, current and target reps, current and expected ramp months, and the named Series B benchmark set with its source. Put each number in the slide with a cell reference (e.g. 'Q3 actual $X.XM vs plan $Y.YM, variance $(Y-X)M, (Y-X)/Y %'). If any of these cannot be traced, replace the bracket with a research request, not a blank.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Analysis section, 'Argument 1', and governing thought",
+      "issue": "The analysis asserts \"Q3 revenue missed plan due to sales execution gaps, not market weakness\" and cites only F1 \u2014 the brief, which says 'q3, revenue missed plan'. There is no evidence for 'execution gaps' or for 'not market weakness'. That is an unsourced causal claim and the deck's central thesis. A board member will ask 'how do you know?' and the answer is currently a brief that says nothing about cause.",
+      "fix": "Reword the governing thought to the claim the facts support: 'Q3 revenue missed plan; the deck sizes the gap, localises it in the funnel, and sets the tests that separate a one-time slip from a structural problem.' Put the cause attribution on slide 3 as hypotheses with the metric that confirms or kills each \u2014 which the storyboard already plans \u2014 and let the diagnostic, not the cover, carry causality. Delete 'execution gaps, not market weakness' from the objective until the funnel data supports it.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Analysis section, 'Comparisons'",
+      "issue": "The analysis states \"without historical or peer data, the magnitude is unclear\" and slide 4 needs a \"named Series B SaaS benchmark set\" with no source named. The deck cannot judge whether the miss is 2% or 40% without a comp set, and no comp source is specified.",
+      "fix": "Name the benchmark set on slide 4 before it is built: which Series B SaaS index or survey, what vintage, what NRR and growth figures. If the company does not have a standard peer set, commission one \u2014 but do not build slide 4 with 'a named Series B SaaS benchmark set' as a placeholder. The page has one job: to tell the board whether this miss is small or large against a named, dated, sourced comparison.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slides 3 and 4",
+      "issue": "Slides 3 ('the funnel frame ... the gap to be localised') and 4 ('the miss is only legible against plan, prior quarter and Series B SaaS benchmarks') are two ways of saying 'we sized and located the miss'. MECE fails; a board will ask why two pages to say one thing.",
+      "fix": "Merge 3 and 4: one page, four panels (plan vs actual by stage; vs Q2; vs peer benchmark growth and NRR; the resulting gap in dollars and percent). Title it 'The miss is $X in Q3, driven by [stage Y]; peer set shows this is execution, not market'. Reuse the freed slot for the slide you are missing - see below.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Whole deck (no slide present)",
+      "issue": "No page quantifies the gap. Slide 2 says 'the gap is sized here' but the size is only a placeholder; slide 4 is charts; slide 5 is scenarios. A board deck that announces a miss with no dollar and percentage number on any page will not leave the room.",
+      "fix": "Insert a dedicated page after the executive summary: title 'Q3 revenue was $[actual] vs plan $[plan], a gap of $[X] ([Y]%)'. Visual: one bridge waterfall - plan, volume, price/expansion, churn/contraction, actual. Every number to be sourced from the Q3 close; do not approximate.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 5 table_focus, scenario column 'one-time slip, deeper execution problem, market headwind'",
+      "issue": "This slide offers three scenarios, including 'market headwind', but the governing thought says market weakness is ruled out. The scenario set contradicts the thesis. A board will read 'market headwind' as the executive team hedging.",
+      "fix": "Cut 'market headwind' as a peer scenario. Keep three scenarios but make them causal branches of the execution thesis: (1) isolated deal slips, (2) coverage shortfall, (3) capacity/ramp shortfall. If market weakness is genuinely in play, then the governing thought must change - pick one.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 7 closing roadmap, step 2 'the diagnostic itself'",
+      "issue": "Step 2 is the whole recovery engine and it is an action with no substance on the page - 'covering funnel analysis by stage, hiring and ramp review, and the comparison set'. That is a workplan title, not a diagnostic.",
+      "fix": "Replace step 2 with the actual hypotheses to be tested - three bullets, each in the form 'is X below threshold Y?' (coverage ratio, ramp months, win rate by segment) - and name the data source. The remaining four steps become the calendar, not the content.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 4, 'grid'",
+      "issue": "Slide 4 plans three charts on one scale: revenue against plan, revenue against Q2, and growth/NRR against the benchmark. Growth (a rate) and NRR (a rate) do not share a scale with revenue (a dollar amount). Three charts 'on one scale' cannot hold dollars and percentages together.",
+      "fix": "Split the scale: dollars for the plan and prior-quarter comparisons, percentages for growth and NRR. Label each chart with its unit \u2014 '$M' or '%' \u2014 and keep the takeaway line as planned. Do not put a dollar axis and a percentage axis on one scale.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 5, 'table_focus'",
+      "issue": "The callout is 'if pipeline coverage at the next read is below X, the structural scenario is live and the Q1 raise is at risk' with X still bracketed. A threshold with no number is not a test; the board will ask what X is and there is no answer.",
+      "fix": "Set X. The number has to come from the model or from the diagnostic, but if it cannot be set now, state the basis explicitly on the page: 'threshold to be set by the diagnostic; current coverage is [current] against a plan assumption of [plan]'. Do not present a test whose pass/fail line is blank.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 6, 'grid'",
+      "issue": "Slide 6 plans 'expected impact on Q4 revenue' per lever with the value marked [GAP], and the slide does not say whether the three levers overlap. If coverage and capacity and ramp all feed the same Q4 revenue, adding the three impacts double-counts.",
+      "fix": "State on the page whether the Q4 revenue impact is a sum of the three levers or a single number with each lever's contribution shown separately. Add a line reconciling the three impacts to the Q4 plan. If they are not additive, say so and show the build.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 5 scenarios and slide 7 closing",
+      "issue": "Slide 7 commits to a Q1 raise window as a date, and slide 5 states the Q1 raise is at risk under the structural scenario, but the brief gives no raise date, no raise size and no runway. The board cannot weigh 'the raise is at risk' without knowing the cash position.",
+      "fix": "Either source the raise window and runway from the company's plan and put them on slide 7, or drop the date and replace it with 'the raise process, when it opens'. Do not introduce a financing deadline the brief did not provide.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 5.5/10: revise, top issue: Neither the cover nor the executive summary tells the board the answer. Slide 2's title is 'Q3 revenue missed plan; the gap is sized here and the cause is teste (Slide 2 executive_summary; Slide 1 cover); MD 3.9/10: revise, top issue: There is not a single sourced number in the deck. Every figure is a bracket: slide 2 \"[GAP: Q3 plan, Q3 actual, gap in dollars and percent]\"; slide 3 \"[GAP: pla (storyline and slides 2, 3, 4, 5, 6)"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": null,
+     "signed_off": false,
+     "scores": {
+      "partner": null,
+      "md": null
+     },
+     "verdicts": {
+      "partner": null,
+      "md": null
+     },
+     "not_run": [
+      "partner",
+      "md"
+     ],
+     "issues": 0,
+     "why_not_run": "the deck could not be rendered for review",
+     "note": "reviewers did not run: the deck could not be rendered for review"
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "verdicts": {
+     "partner": null,
+     "md": null
+    },
+    "headlines": {},
+    "not_run": [
+     "partner",
+     "md"
+    ],
+    "why_not_run": "the deck could not be rendered for review",
+    "open_issues": []
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Q3 revenue missed plan; this deck sizes the gap and tests the cause",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Q3 revenue missed plan; the deck sizes the gap and tests the cause",
+    "problems": [
+     "large parts of the page are blank",
+     "the text sits loose on the page, with no boxes or header bands to give it structure",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "dead_space",
+     "unframed",
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": false,
+    "title": "Five funnel stages could carry the Q3 miss; the diagnostic names the one that does",
+    "problems": [
+     "large parts of the page are blank",
+     "the text sits loose on the page, with no boxes or header bands to give it structure",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "unframed",
+     "content"
+    ]
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Q3 revenue missed plan, and our deck does not size the miss",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Q4 has three shapes, and each one decides the raise",
+    "problems": [
+     "large parts of the page are blank",
+     "the page shows only a couple of figures, which is too little evidence to stand on its own",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "thin_evidence",
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "The Q3 miss is execution, not demand: three actions can fix the Q4 plan",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "The Q3 miss is execution, not demand: run the diagnostic before the Q1 raise",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "6 slides not ready: slide 2 (large parts of the page are blank); slide 3 (large parts of the page are blank); slide 4 (a client reading it cold would not follow the slide); slide 5 (large parts of the page are blank); slide 6 (large parts of the page are blank); slide 7 (a client reading it cold would not follow the slide).",
+  "rework_rounds": {
+   "2": 5,
+   "3": 5,
+   "4": 6,
+   "5": 4,
+   "6": 6
+  }
+ }
+}
