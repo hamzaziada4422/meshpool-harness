@@ -23,6 +23,7 @@ project folder, under its own name.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -334,7 +335,7 @@ def analyze_data(request: str, files: list | None = None):
 
 def office_job_status(job_id: str):
     if job_id not in JOBS:
-        return f"No job with id {job_id} (jobs are kept while this server runs).", True
+        return f"No job with id {job_id} (a finished job is kept for an hour while this server runs).", True
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout
         if j.get("event") is not None:
@@ -425,14 +426,31 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     return _free(_project() / name)
 
 
+_PDF_FONTS: dict = {}                  # script ("cjk", "arabic", "other") -> (regular, bold), registered once per run
+_PDF_FONTS_LOCK = threading.Lock()
+_ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]")
+
+
 def _pdf_font(text: str) -> tuple[str, str]:
     """(regular, bold) font names for a PDF: Helvetica covers Latin only, so other scripts got black boxes. The first
-    Unicode font on this computer that covers the text is embedded; CJK falls back to a built-in CID font."""
+    Unicode font on this computer that covers the text is embedded, else the fonts the app ships (Noto Sans Arabic,
+    Selawik); CJK falls back to a built-in CID font. Each script's font is read and registered once per run, not on
+    every PDF (Arial Unicode is 23 MB)."""
     if not re.search(r"[^\x00-\xff\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac]", text):
         return "Helvetica", "Helvetica-Bold"
+    cjk = bool(re.search(r"[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff]", text))
+    key = "cjk" if cjk else ("arabic" if _ARABIC.search(text) else "other")
+    with _PDF_FONTS_LOCK:
+        hit = _PDF_FONTS.get(key)
+        if hit is None:
+            hit = _PDF_FONTS[key] = _register_pdf_font(key)
+    return hit
+
+
+def _register_pdf_font(key: str) -> tuple[str, str]:
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    cjk = bool(re.search(r"[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff]", text))
+    cjk = key == "cjk"
     win = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     cands = ([("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", None), ("/Library/Fonts/Arial Unicode.ttf", None),
               (str(win / "msyh.ttc"), str(win / "msyhbd.ttc")),
@@ -442,16 +460,22 @@ def _pdf_font(text: str) -> tuple[str, str]:
               (str(win / "arial.ttf"), str(win / "arialbd.ttf")), (str(win / "segoeui.ttf"), str(win / "segoeuib.ttf")),
               ("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
               ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")]
+    own = Path(__file__).resolve().parents[2] / "engines" / "forge" / "fonts"     # shipped with the app
+    if key == "arabic":
+        cands.append((str(own / "NotoSansArabic-Regular.ttf"), str(own / "NotoSansArabic-Bold.ttf")))
+    if not cjk:
+        cands.append((str(own / "Selawik-Regular.ttf"), str(own / "Selawik-Bold.ttf")))
+    name = "MPText" if key == "other" else f"MPText-{key}"
     for reg, bold in cands:
         if not Path(reg).is_file():
             continue
         try:
-            pdfmetrics.registerFont(TTFont("MPText", reg, subfontIndex=0))
-            b = "MPText"
+            pdfmetrics.registerFont(TTFont(name, reg, subfontIndex=0))
+            b = name
             if bold and Path(bold).is_file():
-                pdfmetrics.registerFont(TTFont("MPTextBold", bold, subfontIndex=0))
-                b = "MPTextBold"
-            return "MPText", b
+                pdfmetrics.registerFont(TTFont(name + "-Bold", bold, subfontIndex=0))
+                b = name + "-Bold"
+            return name, b
         except Exception:  # noqa: BLE001  try the next font
             continue
     if cjk:
@@ -783,7 +807,8 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
 
 
 _MARKET_ARGS = ("market_price", "price_date", "consensus_target", "consensus_date", "consensus_source", "ticker", "country",
-                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe", "revenue_mix")
+                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe", "revenue_mix",
+                "revenue_build")
 _DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Your whole reply is at most five short plain "
               "sentences: where the file is, how many numbers to check, and the market check (the gap to the market and the "
               "input behind it, said plainly when it is wide; the assumptions were not changed to match the market, and the "
@@ -842,6 +867,25 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
                         "annual report or its financial statements.")
 
 
+SPEC_ASK = ("{company}'s statements are not filed as a scanned report this tool can find. Do not build the DCF in "
+            "make_spreadsheet or by hand: research the last two or three fiscal years from the annual report (10-K, "
+            "annual report or the company's results release) and the revenue drivers it reports, each with its "
+            "source, then call dcf_from_scanned again with company, ticker, country, industry, revenue_build and "
+            "financials. The engine builds every tab (forecast, WACC, both terminal values, bridge, scenarios, "
+            "sensitivities, checks) with live formulas. Format: " + "{fmt}")
+
+
+def _local_filings(country, ticker) -> bool:
+    """Whether the filings finder covers the company: Egypt and the Gulf exchanges it knows (engines/valuation/
+    filings.py). Elsewhere (a US 10-K) the agent researches the statements and passes them as financials."""
+    c = str(country or "").strip().lower()
+    t = str(ticker or "").upper()
+    if t.endswith((".CA", ".SR", ".AD", ".DU", ".KW", ".QA")):
+        return True
+    return not c or c in ("eg", "egypt", "sa", "saudi arabia", "ae", "uae", "united arab emirates", "kw", "kuwait",
+                          "qa", "qatar")
+
+
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
                           company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
@@ -850,24 +894,41 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                           industry: str | None = None, shares_outstanding_m: float | None = None,
                           consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
                           market_file: str | None = None, revenue_mix: dict | None = None,
-                          answers: dict | None = None):
+                          revenue_build: dict | None = None, answers: dict | None = None,
+                          financials: dict | None = None):
     """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
     and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
     statements_url = src_url = ""
-    if not (path or "").strip():
+    from engines.sheets import scanned as _SN
+    if financials is not None:                   # statements the agent researched: the same engine, no scan to read
+        if not (revenue_build or revenue_mix):
+            from engines.valuation import dcf_md as _MD
+            return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
+                    + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
+                                                               "call dcf_from_scanned with financials and"), True)
+        name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
+        p = _project() / name
+        fin_spec, probs = _SN.financials_from_spec(financials, p)
+        if fin_spec is None:
+            return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
+        p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
+    elif not (path or "").strip():
         if not (company or "").strip():
             return "Give the report's path, or the company's name so its financial statements can be found.", True
+        if not _local_filings(country, ticker):
+            return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT), True
         found, statements_url, why = _find_filing(company, ticker, country, year)
         if found is None:
-            return why, True
+            return why + " " + SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT), True
         path = str(found)
         src_url = statements_url.split(" ")[0]
-    p = _resolve(path)
-    if not p.exists():
-        return f"File not found: {p}", True
-    if not _readable(p):
-        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    if financials is None:
+        p = _resolve(path)
+        if not p.exists():
+            return f"File not found: {p}", True
+        if not _readable(p):
+            return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
     given = {k: v for k, v in locals().items() if k in _MARKET_ARGS and v not in (None, "")}
     mf = None
     if market_file:
@@ -878,7 +939,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             return f"{mf} is outside the project. Ask the user to attach it and read it from there.", True
     try:
         from engines.sheets import scanned
-        fin = scanned.read_financials(p, pages=pages)
+        fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
         dest = _dest(filename, "dcf.xlsx", ".xlsx")
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
@@ -886,7 +947,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
 
         def _build(ans):
             return scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
-                                     "lookup": bool(set(given) - {"revenue_mix"} or mf), "answers": ans,
+                                     "lookup": bool(set(given) - {"revenue_mix", "revenue_build"} or mf), "answers": ans,
                                      "guidance_docs": gdocs},
                                      statements_url=src_url if statements_url else "",
                                      brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
@@ -940,8 +1001,54 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     if d and d.get("per_share") is not None:
         out += (f" Interest coverage implies a {d['probability']:.0%} chance of distress within ten years, so the value "
                 f"per share weighted for it is {d['per_share']:,.2f} (going concern {d['going_concern_per_share']:,.2f}).")
+    rb = res.get("revenue_build") or {}
+    if rb.get("why"):
+        out += f" The revenue_build was not used: {rb['why']}."
+    try:                                         # the MD rubric (docs/dcf/MD_RUBRIC.md): what a reviewer would send back
+        from engines.valuation import dcf_md as _MD
+        note = _MD.tool_note(_MD.grade(res["path"]), _MD.SCANNED_FIX)
+        if note:
+            out += " " + note
+    except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
+        swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
+    out += _dcf_md_pass(res["path"])
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
+
+
+def _dcf_md_pass(path: str) -> str:
+    """The MD who signs the model off, inside the app: a fresh reviewer (engines/review/personas.py, the MD persona)
+    reads the workbook digest with the DCF rubric (review_digest) and scores it. Below the bar, its blocking issues go
+    back to the model as the next build's work, so the user gets the reworked model, not the reviewer's list.
+    MH_DCF_MD_REVIEW=0 off; no model configured: nothing added."""
+    # 0 turns off the MD reviewer pass that reads each DCF workbook the engine builds
+    if os.environ.get("MH_DCF_MD_REVIEW", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
+        return ""
+    try:
+        from engines.review import personas as P
+        from engines.sheets import scanned as _SN
+        from engines.sheets.review_digest import digest
+        from meshpool_harness.core.models import reviewer_models
+        client = _SN._review_client()
+        if client is None:
+            return ""
+        rv = P.review(client, "md", "workbook", digest(str(path), budget=24000), reviewer_models()[0],
+                      task_id="dcf-md", max_tokens=4000)
+    except Exception as e:  # noqa: BLE001 - the model stands without the review; the reply says nothing of it
+        swallowed(e, "office_mcp_server.dcf_md_pass")
+        return ""
+    if rv.get("status") == "not_run" or rv.get("overall") is None:
+        return ""
+    block = [i for i in rv.get("issues") or [] if i.get("severity") == "blocking"]
+    ok = float(rv["overall"]) >= 8 and not block
+    head = f" MD review of the model: {float(rv['overall']):g}/10" + (", signed off." if ok else ", not yet signed off.")
+    if ok:
+        return head
+    fixes = "; ".join(f"{i.get('issue', '')} -> {i.get('fix', '')}".strip(" ->") for i in block[:5]) or \
+        (rv.get("headline") or "")
+    return (head + f" Fix these now, before you reply: {fixes}. Rework through dcf_from_scanned with the same arguments "
+            "plus what fixes each (answers={key: value} with a source, a revenue_build, market data, financials), at "
+            "most twice; never by editing the engine's cells. Then tell the user what changed and what still stands.")
 
 
 _SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked
@@ -1002,7 +1109,7 @@ def spread_from_scanned(path: str, filename: str | None = None, pages: str | Non
 
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
                      company: str | None = None, year: int | None = None, brief: str | None = None, **market):
-    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers") and v not in (None, "")}
+    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers", "financials") and v not in (None, "")}
     if year:
         extra["year"] = int(year)
     if brief:
@@ -1802,7 +1909,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         with _convert_lock(key):
             dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
             shutil.move(str(made), str(dst))
-            CONVERTED[key] = (str(dst), _sha_of(dst))
+            _remember_conversion(key, dst)
     return f"Saved: {dst}", False
 
 
@@ -1810,13 +1917,37 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
 # its own earlier output instead of adding "name (2).pdf" (Sara: two identical calls made Board_Update_Q3.pdf and
 # Board_Update_Q3 (2).pdf). Only while that file still holds what the conversion wrote: one the user changed stays.
 CONVERTED: dict = {}
-_CONVERT_LOCKS: dict = {}
+CONVERTED_MAX = 1000                  # conversions remembered (the server runs for days); the oldest go first
+_CONVERT_LOCKS: dict = {}             # key -> [lock, users]: only while a conversion of that key holds or waits for it
 _CONVERT_GUARD = threading.Lock()
 
 
-def _convert_lock(key) -> threading.Lock:
+@contextlib.contextmanager
+def _convert_lock(key):
+    """One conversion of a (chat, source, format) at a time. The lock is dropped once nobody holds or waits for it,
+    so the table does not grow with every file ever converted."""
     with _CONVERT_GUARD:
-        return _CONVERT_LOCKS.setdefault(key, threading.Lock())
+        gate = _CONVERT_LOCKS.get(key)
+        if gate is None:
+            gate = _CONVERT_LOCKS[key] = [threading.Lock(), 0]
+        gate[1] += 1
+    try:
+        with gate[0]:
+            yield
+    finally:
+        with _CONVERT_GUARD:
+            gate[1] -= 1
+            if gate[1] == 0 and _CONVERT_LOCKS.get(key) is gate:
+                del _CONVERT_LOCKS[key]
+
+
+def _remember_conversion(key, dst: Path) -> None:
+    sha = _sha_of(dst)
+    with _CONVERT_GUARD:
+        CONVERTED.pop(key, None)                      # the newest last: the oldest go first past CONVERTED_MAX
+        CONVERTED[key] = (str(dst), sha)
+        while len(CONVERTED) > CONVERTED_MAX:
+            CONVERTED.pop(next(iter(CONVERTED)))
 
 
 def _sha_of(p: Path) -> str:
@@ -1890,12 +2021,12 @@ TOOLS = {
                    "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
                    "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
                   ["request"]),
-    "make_spreadsheet": (make_spreadsheet, "Build a new .xlsx with live formulas (model, budget, tracker). Not for "
-                         "changing a file that exists: use edit_office_file. 2 to 6 minutes.",
+    "make_spreadsheet": (make_spreadsheet, "New .xlsx with live formulas (model, budget, tracker); a DCF goes to "
+                         "dcf_from_scanned. Existing file: edit_office_file. 2 to 6 minutes.",
                          {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. model.xlsx"}}, ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx. Saved as `filename` in the project folder. `brand`: "
+    "make_document": (make_document, "Save Markdown as a .docx. Saved as `filename`. `brand`: "
                       "the colours, fonts and footer the user asked for, in their words (e.g. \"navy #14304F, "
                       "Georgia headings, footer 'Firm | Confidential'\"); the footer goes in the page footer, not "
                       "the text.",
@@ -1912,14 +2043,15 @@ TOOLS = {
                             "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx from path or company (finds filings). Also "
-                         "country, industry, brief; market_price, consensus_target, answers.",
+    "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a report's path, a company (finds "
+                         "filings) or researched financials; revenue_build, market data.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
                           "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
                           "consensus_source": S, "ticker": S, "country": S, "industry": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
                           "consensus_pe": {"type": "number"}, "market_file": S,
+                          "revenue_build": {"type": "object"}, "financials": {"type": "object"},
                           "answers": {"type": "object"}}, []),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
@@ -1929,7 +2061,7 @@ TOOLS = {
                          "delete_rows{row,count}, add_sheet, delete_sheet, freeze_panes, set_column_width{column,width}.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF. Saved as `filename` in the project folder. Charts: a fenced "
+    "make_pdf": (make_pdf, "Save Markdown as a PDF. Saved as `filename`. Charts: a fenced "
                  "```chart block with JSON {\"type\": \"bar\"|\"line\"|\"pie\", \"title\", \"labels\": [...], "
                  "\"values\": [...]} (or \"series\": {name: [...]}) is drawn as a real chart; ![caption](file.png) "
                  "embeds an image. Never draw a chart with text characters.",

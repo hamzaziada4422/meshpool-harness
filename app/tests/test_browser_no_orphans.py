@@ -75,15 +75,16 @@ def test_the_guard_forgets_browsers_that_closed_normally(tmp_path, monkeypatch):
     """A group that already ended is taken off the guard's list, so it never signals an id a new process got."""
     monkeypatch.setitem(BU._GUARD, "p", None)
     monkeypatch.setitem(BU._GUARD, "pgids", set())
+    others = BU.browser_groups()             # browsers an earlier test on this xdist worker still has open
     fake = subprocess.Popen([_fake_chrome(tmp_path)], start_new_session=True)
     try:
         time.sleep(0.3)
         BU.guard_browsers()
-        assert BU._GUARD["pgids"] == {fake.pid}
+        assert BU._GUARD["pgids"] - others == {fake.pid}
         os.killpg(fake.pid, signal.SIGKILL)
         fake.wait(5)
         BU.guard_browsers()
-        assert BU._GUARD["pgids"] == set()
+        assert BU._GUARD["pgids"] - others == set()
     finally:
         try:
             os.killpg(fake.pid, signal.SIGKILL)

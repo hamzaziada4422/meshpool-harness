@@ -63,7 +63,7 @@ def app(tmp_path_factory):
     base = f"http://127.0.0.1:{port}"
     try:
         _wait(base + "/")
-        yield {"base": base, "work": str(work), "chats": []}
+        yield {"base": base, "work": str(work), "chats": [], "log": str(tmp / "ui.log")}
     finally:
         for proc in (p, mock):
             proc.kill()
@@ -103,8 +103,19 @@ def _open(app, pw, width=1280, height=820, **ctx):
     pg.add_init_script("try { localStorage.setItem('mp_onbDone', '1'); localStorage.setItem('mp_permsAsked', '1'); "
                        "localStorage.removeItem('mp_last_chat'); localStorage.removeItem('mp_sidehidden'); } catch (e) {}")
     pg.goto(app["base"] + "/")
-    pg.wait_for_selector("#newThread", timeout=30000)
-    pg.wait_for_function(BOOTED, timeout=30000)
+    try:
+        pg.wait_for_selector("#newThread", timeout=30000)
+        pg.wait_for_function(BOOTED, timeout=30000)
+    except Exception as e:  # noqa: BLE001 - a page that never starts says why: the server's log and the page's errors
+        tail = Path(app["log"]).read_text(encoding="utf-8", errors="replace")[-4000:] if app.get("log") else ""
+        url, text = pg.url, ""
+        try:
+            text = pg.evaluate("() => document.body ? document.body.innerText.slice(0, 600) : ''") or ""
+        except Exception as e2:  # noqa: BLE001 - the page itself may be gone
+            text = f"(could not read the page: {e2})"
+        b.close()
+        raise AssertionError(f"the app page did not start: {e}\npage errors: {errors}\nurl: {url}\npage text: {text!r}\n"
+                             f"--- ui.log (end) ---\n{tail}") from None
     pg.errors = errors
     pg.browser_ = b
     return pg

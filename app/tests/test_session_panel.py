@@ -207,6 +207,8 @@ def test_github_workspace_clones_into_managed_folder_without_leaking(env, monkey
             return subprocess.CompletedProcess(argv, 0, "", "")
         return real(argv, *a, **kw)
     monkeypatch.setattr(W.subprocess, "run", run)
+    from meshpool_harness import proctree
+    monkeypatch.setattr(proctree, "run", run)          # the clone runs through the tree-killing runner
     r = W.github_workspace({"repo": "o/r"})
     assert W.is_managed(r["path"]) and r["name"] == "o/r" and not r["reused"]
     argv, e = seen[0]
@@ -268,6 +270,8 @@ def test_branch_create_and_missing(env, monkeypatch):
             return subprocess.CompletedProcess(argv, 0, "", "")
         return real(argv, *a, **kw)
     monkeypatch.setattr(W.subprocess, "run", run)
+    from meshpool_harness import proctree
+    monkeypatch.setattr(proctree, "run", run)          # the clone runs through the tree-killing runner
     with pytest.raises(ValueError, match="no branch"):
         W.github_workspace({"repo": "o/r", "branch": "nope"})
     assert W.github_workspace({"repo": "o/r", "branch": "work", "create": True})["branch"] == "work"

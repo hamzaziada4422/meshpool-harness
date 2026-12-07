@@ -1,6 +1,9 @@
 """Keep test runs from writing into the package folder (the failure catalog defaults to it)."""
+import contextlib
 import os
 import sys
+import threading
+import time
 
 os.environ.setdefault("MH_FAILURES_LOG", "off")
 os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
@@ -82,6 +85,29 @@ def _no_slot_files_in_real_temp():
                       "MH_SLOTS_DIR. (Slot files other processes create there are not this run's concern.)")
 
 
+_TURN_MODULES = ("meshpool_harness.ui.agent_api", "meshpool_harness.agent.core")
+
+
+def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
+    """A chat a test left running keeps working after the test: its turn thread writes to the data folder and the
+    collectors the NEXT test set up (both read from os.environ), and its MCP servers and terminals live on. Close every
+    live chat, then give the turn threads this test started a moment to wind down."""
+    api = sys.modules.get("meshpool_harness.ui.agent_api")
+    if api is None:
+        return
+    with api.LOCK:
+        live = list(api.LIVE.values())
+    for s in live:
+        with contextlib.suppress(Exception):    # a chat half set up by a test that failed early
+            s.close()
+    end = time.monotonic() + wait_s
+    for t in threading.enumerate():
+        if t.ident in threads_before or t is threading.current_thread():
+            continue
+        if getattr(getattr(t, "_target", None), "__module__", "") in _TURN_MODULES:
+            t.join(max(0.0, end - time.monotonic()))
+
+
 def _forget_chats():
     """Chats opened live by one test (agent_api.LIVE, the deleted set, the sidebar and search caches) must not show up in the
     next test's listing or count: a worker runs hundreds of tests in one process."""
@@ -107,6 +133,18 @@ def _forget_learned():
     _CX._TABLE = None       # the window table is read once, from the data folder and C.APP: a test that moved
                             # either must not leave the next test on its copy (or on no table at all)
     _AC._REFUSED.clear()
+
+
+@pytest.fixture(autouse=True)
+def _env_guard():
+    """Every test leaves os.environ as it found it. Set up before monkeypatch, so torn down after it: a test that calls
+    monkeypatch.delenv on a variable the code under test set records that value, and monkeypatch's undo then puts it
+    back (MH_MODEL, MH_CHECK_RUN and MH_AGENT_PROFILE leaked that way and changed later tests on the same worker)."""
+    before = dict(os.environ)
+    yield
+    if os.environ != before:
+        os.environ.clear()
+        os.environ.update(before)
 
 
 @pytest.fixture(autouse=True)
@@ -153,7 +191,9 @@ def _offline_gateway(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_LO_SHARED_DIR", str(tmp_path / "lo-shared"))
     monkeypatch.setenv("MH_REVIEW_CALIBRATION", "0")    # reviewer tests grade raw; the calibration has its own test
     monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: "HTTP 0: offline in tests")
+    threads_before = {t.ident for t in threading.enumerate()}
     yield
+    _stop_live_chats(threads_before)
     os.environ.clear()                  # e.g. MH_API_WIRE=anthropic from one test sent later agents down the wrong wire
     os.environ.update(env_before)
     GW.reset()

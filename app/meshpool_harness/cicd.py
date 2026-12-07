@@ -28,6 +28,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from meshpool_harness import bundled
+
 OCR_PKG = "@alibaba-group/open-code-review@1.14.5"
 _SEV = {"critical": 4, "blocker": 4, "high": 3, "major": 3, "error": 3, "medium": 2, "moderate": 2, "warning": 2,
         "low": 1, "minor": 1, "info": 0, "nit": 0, "suggestion": 0}
@@ -69,8 +71,8 @@ def starts_ci(cmd: str) -> bool:
 # ------------------------------------------------------------------------------------------------------------ git
 def _git(root, *args, timeout: float = 20) -> tuple[int, str]:
     try:
-        r = subprocess.run(["git", "-C", str(root), "-c", "core.fsmonitor=false", *args], capture_output=True,
-                           timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run([bundled.git_exe() or "git", "-C", str(root), "-c", "core.fsmonitor=false", *args],
+                           capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout.decode("utf-8", "replace").strip()
     except (OSError, subprocess.SubprocessError):
         return 1, ""
@@ -105,8 +107,8 @@ def snapshot(root) -> str:
            "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z"}
 
     def run(*a, stdin=None):
-        r = subprocess.run(["git", "-C", top, "-c", "core.fsmonitor=false", *a], capture_output=True, timeout=60,
-                           env=env, input=stdin)
+        r = subprocess.run([bundled.git_exe() or "git", "-C", top, "-c", "core.fsmonitor=false", *a],
+                           capture_output=True, timeout=60, env=env, input=stdin)
         return r.returncode, r.stdout.decode("utf-8", "replace").strip()
     try:
         code, real = _git(top, "rev-parse", "--git-path", "index")
@@ -249,22 +251,30 @@ def run_review(root, rng: dict, base: str, key: str, model: str, timeout_s: floa
     elif rng.get("commit"):
         cmd += ["--commit", rng["commit"]]
     limit = timeout_s if timeout_s is not None else float(os.environ.get("MH_OCR_WAIT_MIN", "25") or 25) * 60
-    try:
-        p = popen(cmd, cwd=str(root), env=ocr_env(base, key, model), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                  stdin=subprocess.DEVNULL)
+    from meshpool_harness import proctree
+    errf = out.with_name("stderr.txt")
+    try:                     # output to files, not pipes nobody reads while it runs: a full pipe would stall it
+        with open(os.devnull, "wb") as devnull, open(errf, "wb") as errh:
+            p = popen(cmd, cwd=str(root), env=ocr_env(base, key, model), stdout=devnull, stderr=errh,
+                      stdin=subprocess.DEVNULL, **proctree.group_kw())
     except OSError as e:
+        shutil.rmtree(out.parent, ignore_errors=True)
         return {"ok": False, "why": f"Open Code Review did not start ({e})"}
     t0 = time.time()
     while p.poll() is None:
         if should_stop and should_stop():
-            p.kill()
+            proctree.kill_tree(p)                          # npx, node and the reviewer it started
+            shutil.rmtree(out.parent, ignore_errors=True)
             return {"ok": False, "why": "stopped", "stopped": True}
         if time.time() - t0 > limit:
-            p.kill()
+            proctree.kill_tree(p)
+            shutil.rmtree(out.parent, ignore_errors=True)
             return {"ok": False, "why": f"Open Code Review took longer than {int(limit // 60)} min"}
         time.sleep(0.5)
-    err = (p.stderr.read() if p.stderr else b"") or b""
-    err = err.decode("utf-8", "replace") if isinstance(err, bytes) else str(err)
+    try:
+        err = errf.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        err = ""
     try:
         data = json.loads(out.read_text(encoding="utf-8"))
     except (OSError, ValueError):

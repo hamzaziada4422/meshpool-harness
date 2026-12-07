@@ -81,8 +81,10 @@ def _kids():
     return out
 
 
-def _servers(kind):
-    return [k for k in _kids() if any(kind in a for a in k.cmdline())]
+def _servers(kind, strays=()):
+    """This process's servers of one kind, leaving out `strays`: pids that were running before the test began (a server
+    an earlier test on the same xdist worker left behind is not this test's)."""
+    return [k for k in _kids() if k.pid not in strays and any(kind in a for a in k.cmdline())]
 
 
 def _chat(folder, cid):
@@ -103,6 +105,7 @@ def _folders(tmp_path, n):
 
 
 def test_five_app_chats_start_nothing_on_open_and_share_office_and_assistant(home):
+    strays = {k.pid for k in _kids()}                    # left by earlier tests in this worker
     _chat(home, "prime").close()                         # the first start ever saves the tool lists
     before = {k.pid for k in _kids()}
     chats = [_chat(d, f"c{i}") for i, d in enumerate(_folders(home, 5))]
@@ -112,8 +115,8 @@ def test_five_app_chats_start_nothing_on_open_and_share_office_and_assistant(hom
         assert not c.call(_tool(c, "find_icon"), {"query": "money", "limit": 1})[1]
     for c in (chats[1], chats[4]):
         assert not c.call(_tool(c, "memory_view"), {})[1]
-    assert len(_servers("office_mcp_server")) == 1 and len(_servers("assistant_mcp_server")) == 1
-    assert not _servers("browser_mcp_server")            # no chat used its browser
+    assert len(_servers("office_mcp_server", strays)) == 1 and len(_servers("assistant_mcp_server", strays)) == 1
+    assert not _servers("browser_mcp_server", strays)    # no chat used its browser
     for c in chats:
         c.close()
     time.sleep(0.5)
@@ -123,23 +126,24 @@ def test_five_app_chats_start_nothing_on_open_and_share_office_and_assistant(hom
 
 def test_chat_browser_starts_on_first_call_and_is_kept_while_idle(home, monkeypatch):
     monkeypatch.setenv("MH_MCP_IDLE_S", "1")
+    strays = {k.pid for k in _kids()}                    # left by earlier tests in this worker
     _chat(home, "prime").close()
     a, b = [_chat(d, f"b{i}") for i, d in enumerate(_folders(home, 2))]
-    assert not _servers("browser_mcp_server")
+    assert not _servers("browser_mcp_server", strays)
     assert not a.call(_tool(a, "browser_close"), {})[1]
     assert not b.call(_tool(b, "memory_view"), {})[1]
-    assert len(_servers("browser_mcp_server")) == 1      # only the chat that used it has one
+    assert len(_servers("browser_mcp_server", strays)) == 1      # only the chat that used it has one
     deadline = time.time() + 15
-    while time.time() < deadline and _servers("assistant_mcp_server"):
+    while time.time() < deadline and _servers("assistant_mcp_server", strays):
         time.sleep(0.3)
-    assert not _servers("assistant_mcp_server")          # an idle shared server is stopped ...
-    assert len(_servers("browser_mcp_server")) == 1      # ... a chat's browser is not (its pages, its sign-ins)
+    assert not _servers("assistant_mcp_server", strays)          # an idle shared server is stopped ...
+    assert len(_servers("browser_mcp_server", strays)) == 1      # ... a chat's browser is not (its pages, its sign-ins)
     a.close()
     b.close()
     deadline = time.time() + 15
-    while time.time() < deadline and _servers("browser_mcp_server"):
+    while time.time() < deadline and _servers("browser_mcp_server", strays):
         time.sleep(0.3)
-    assert not _servers("browser_mcp_server")            # closing the chat ends it
+    assert not _servers("browser_mcp_server", strays)            # closing the chat ends it
 
 
 def test_each_call_carries_its_chat_and_folder(home, monkeypatch):

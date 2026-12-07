@@ -1,6 +1,7 @@
 """MH_KEEPWARM_S: cache keep-warm pings during long tool runs (no model calls)."""
 import subprocess
 import threading
+import time
 
 from meshpool_harness.core.client import MockClient, tool_call
 from meshpool_harness.core.loop import Caps, run
@@ -15,12 +16,13 @@ class WarmMock(MockClient):
 
     def __init__(self, script):
         super().__init__(script)
-        self.pings, self.lock = [], threading.Lock()
+        self.pings, self.at, self.lock = [], [], threading.Lock()
 
     def chat(self, *, model, messages, tools=None, **kw):
         if kw.get("role") == "keepwarm":
             with self.lock:
                 self.pings.append({"messages": [dict(m) for m in messages], **kw})
+                self.at.append(time.monotonic())
             return {"choices": [{"message": {"role": "assistant", "content": "."}}],
                     "usage": {"prompt_tokens": 100, "completion_tokens": 1, "prompt_cache_hit_tokens": 100}}
         return super().chat(model=model, messages=messages, tools=tools, **kw)
@@ -51,7 +53,10 @@ def test_pings_are_valid_prefixes(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_KEEPWARM_S", "0.4")
     r, c = _go(tmp_path)
     assert r.ok
-    assert 1 <= len(c.pings) <= 4 and r.usage["keepwarm_calls"] == len(c.pings)
+    # one ping per 0.4 s of the slow command, never faster: the count itself depends on how long pytest takes to start
+    # on a busy machine (5 pings once, against a fixed bound of 4)
+    assert len(c.pings) >= 1 and r.usage["keepwarm_calls"] == len(c.pings)
+    assert all(b - a >= 0.35 for a, b in zip(c.at, c.at[1:])), c.at
     for p in c.pings:
         assert p["max_tokens"] == 24
         assert p["task_id"] == CTX["task_id"]                       # same cache key and session as the real call

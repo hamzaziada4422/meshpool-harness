@@ -74,7 +74,10 @@ Valuation and deal work (investment-bank standard):
   rely on comps and precedents). A DCF is built on full statements, not a margin shortcut: spread the filed history
   (spreading module, SEC EDGAR), build the integrated income statement, balance sheet and cash flow with
   B.three_statement, and take unlevered free cash flow from them with B.dcf_from_statements. Show the terminal value
-  share of EV and the exit-multiple cross-check.
+  share of EV and the exit-multiple cross-check. The checker grades every DCF against the MD rubric (dcf_md items:
+  revenue from drivers, margin / D&A / capex / NWC schedules, UFCF, WACC build with a sourced peer or published
+  beta, Gordon and exit-multiple terminal values with the gap read out, mid-year, bridge, diluted per share, WACC x g
+  and WACC x exit grids, base / bull / bear, no hard-codes); name exit_step so the WACC x exit grid is built.
 - Revenue and cost of revenue come from operating drivers, each sourced with a range: units x price, capacity x
   utilisation x price per unit, customers x ARPU; COGS as units x unit cost or a sourced gross margin.
 - Balance sheet assumptions: working-capital days (DSO, DIO, DPO) anchored on history (S.history_metrics), capex and
@@ -517,6 +520,17 @@ def finish_check(answer, artifacts, ws, report=None):
         from engines.sheets.qa import model_gaps           # integrated statements, scenarios, method weighting
         at = 1 if gaps else 0                              # right after the source gate, ahead of cosmetic issues
         r["issues"][at:at] = [{"check": "valuation_model", "cell": "", "detail": g} for g in model_gaps(p)]
+        try:                                               # the DCF MD rubric (docs/dcf/MD_RUBRIC.md): blocking items
+            from engines.valuation import dcf_md           # go back to the model, the rest to the warnings
+            res = dcf_md.grade(p)
+            for it in res.get("items", []):
+                if it["status"] == "fail" and it["severity"] == "blocking":
+                    r["issues"].insert(at, {"check": f"dcf_md {it['id']}", "cell": it["where"],
+                                            "detail": f"{it['title']}: {it['detail']}"})
+                elif it["status"] in ("fail", "review") and report is not None:
+                    report.setdefault("warnings", []).append(f"dcf_md {it['id']} {it['key']}: {it['detail']}")
+        except Exception as _e:  # noqa: BLE001 - the rubric never blocks a workbook it cannot read
+            swallowed(_e, "engines.sheets.engine.finish_check.dcf_md")
         if r["issues"]:
             return "ENGINE CHECK: workbook QA failed:\n" + "\n".join(
                 f"- {i['check']} {i['cell']}: {i['detail']}" for i in r["issues"][:15])

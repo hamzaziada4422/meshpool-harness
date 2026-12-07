@@ -2,6 +2,7 @@
 The page polls for events and answers approval requests."""
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
 import logging
@@ -1016,7 +1017,13 @@ class Session:
                     self.emit({"type": "status", "text": f"--mcp-config: {e}"})
             mgr = M.Manager(roots=[self.workdir], extra=extra, chat=self.id)
             mgr.no_internet = self.internet_off       # servers that reach the internet stay unstarted and uncalled
-            self.mcp = mgr.start(timeout=float(os.environ.get("MH_MCP_START_S", "45")))
+            self._mcp_starting = mgr                  # close() stops a start in flight at once, not after it returns
+            try:
+                if getattr(self, "_closed", False):
+                    return
+                self.mcp = mgr.start(timeout=float(os.environ.get("MH_MCP_START_S", "45")))
+            finally:
+                self._mcp_starting = None
             if getattr(self, "_closed", False):       # the chat was closed while its servers were starting
                 self.mcp.close()
                 return
@@ -3934,6 +3941,9 @@ class Session:
             except Exception as _e:  # noqa: BLE001 - a terminal that is already gone is fine
                 swallowed(_e, "ui.agent_api.Session.close")
         _release(getattr(self, "id", ""))
+        starting = getattr(self, "_mcp_starting", None)
+        if starting is not None:                     # its servers are still starting: they stop what they started
+            starting.close()
         if self.mcp:
             self.mcp.close()
         if hasattr(self.agent, "close"):
@@ -4359,7 +4369,26 @@ class ProjectMissing(ValueError):
     """The chat's project folder was moved or deleted: its history can be read but not continued."""
 
 
-_OPENING: dict = {}                 # chat id -> lock: only one request builds the Session of a saved chat
+_OPENING: dict = {}                 # chat id -> [lock, users]: only one request builds the Session of a saved chat
+
+
+@contextlib.contextmanager
+def _opening(sid: str):
+    """The gate for building chat sid's Session. Dropped once nobody holds or waits for it, so the table holds only
+    chats being opened right now, not every chat ever opened."""
+    with LOCK:
+        gate = _OPENING.get(sid)
+        if gate is None:
+            gate = _OPENING[sid] = [threading.Lock(), 0]
+        gate[1] += 1
+    try:
+        with gate[0]:
+            yield
+    finally:
+        with LOCK:
+            gate[1] -= 1
+            if gate[1] == 0 and _OPENING.get(sid) is gate:
+                del _OPENING[sid]
 
 
 def get(sid: str, no_mcp: bool = False) -> Session:
@@ -4375,9 +4404,7 @@ def get(sid: str, no_mcp: bool = False) -> Session:
         s = None
     if s:
         return s
-    with LOCK:
-        gate = _OPENING.setdefault(sid, threading.Lock())
-    with gate:                                   # polls reopen the same chat at once: build one Session, not many
+    with _opening(sid):                          # polls reopen the same chat at once: build one Session, not many
         with LOCK:
             s = LIVE.get(sid)
         if s:

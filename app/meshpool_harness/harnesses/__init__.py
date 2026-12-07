@@ -700,36 +700,10 @@ def _pid_alive(pid: int) -> bool:
 
 
 def _kill_tree(proc) -> None:
-    """Stop a sign-in and everything it started (npx -> node -> codex)."""
-    import subprocess
-    pid = proc.pid
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, creationflags=0x08000000)
-    else:
-        import signal
-        import time
-        try:
-            os.killpg(pid, signal.SIGTERM)       # it is its own group leader (start_new_session)
-        except (ProcessLookupError, PermissionError):
-            pass
-        end = time.monotonic() + 2
-        while time.monotonic() < end:
-            try:
-                proc.wait(timeout=0.1)
-            except subprocess.TimeoutExpired:
-                continue
-            try:
-                os.killpg(pid, 0)                # leader gone: wait for the rest of the group too
-            except (ProcessLookupError, PermissionError):
-                break
-        try:
-            os.killpg(pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
-    try:
-        proc.wait(timeout=5)
-    except Exception as _e:  # noqa: BLE001
-        swallowed(_e, "harnesses.__init__._kill_tree")
+    """Stop a sign-in and everything it started (npx -> node -> codex): SIGTERM to its group (it is its own group
+    leader, start_new_session), 2 s grace, then SIGKILL; taskkill /T on Windows."""
+    from meshpool_harness import proctree
+    proctree.kill_tree(proc, grace=2)
 
 
 def _clear_login(proc) -> None:

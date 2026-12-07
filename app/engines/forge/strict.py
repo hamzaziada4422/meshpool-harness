@@ -1141,7 +1141,7 @@ def _fmt_cell(v: str, decimals: int | None) -> str:
         return v
     neg, cur, whole, frac, suf, close = m.groups()
     try:
-        num = float(whole.replace(",", "") + (frac or ""))
+        float(whole.replace(",", "") + (frac or ""))
     except ValueError:
         return v
     from decimal import ROUND_HALF_UP, Decimal                 # 241.85 to one place is 241.9, as on paper: a float

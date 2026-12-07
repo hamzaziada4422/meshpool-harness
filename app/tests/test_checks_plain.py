@@ -4,6 +4,7 @@ leaked a rule that does not apply to a room list. The line now says what was che
 in the file; rules that do not apply to the kind of file are not run or reported; the list stays in the details."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -20,7 +21,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     monkeypatch.delenv("MH_CHECK_RUN", raising=False)
     yield tmp_path
-    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    os.environ.pop("MH_CHECK_RUN", None)   # K.begin set it; monkeypatch.delenv here would record it and put it back
 
 
 def test_all_that_matters_passed_says_what_was_checked(home):

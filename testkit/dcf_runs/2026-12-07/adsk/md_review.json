@@ -1,0 +1,355 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 3.0,
+   "assumptions": 5.0,
+   "valuation": 6.0,
+   "structure": 6.0,
+   "outputs": 3.0
+  },
+  "overall": 4.55,
+  "calibrated": 4.55,
+  "verdict": "revise",
+  "headline": "64 error cells, a dead sensitivity grid, a broken check tab, a hard-coded 5.5 discount period and revenue grown off a single rate \u2014 this does not leave the building today.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Sensitivity!B5:F5",
+    "issue": "Every NWC-change factor cell returns #VALUE!: =Working Capital!D17/Assumptions!$B$9. The dividend is a bad reference or the Working Capital row is not populated in the columns being pulled, so the whole top sensitivity block and every downstream check (Sensitivity!D28, F41, B67:F74) collapse to #VALUE!.",
+    "fix": "Open Working Capital!D17:H17 and confirm each cell is a live formula producing the year's change in NWC; if D17:H17 are blank or text, fix the Working Capital schedule first, then re-point Sensitivity!B5:F5 at the correct NWC-change row (the one UFCF!B11:H11 actually consumes) and confirm all six cells resolve to real numbers.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Checks!C4:C23",
+    "issue": "The Checks tab reports '5 checks, 5 not OK' with 12 #VALUE! results: Checks!C4 =Revenue Build!B5-Assumptions!$B$9, C5, C6, C7, C9, C13, C14, C16, C17, C22, C23 all error. A check tab that itself errors is worse than no check tab \u2014 it cannot gate anything.",
+    "fix": "Trace each Checks row to its source cell, fix the upstream #VALUE! (Working Capital, Sensitivity, P&L), then confirm all 5 named checks return a numeric difference and an OK/FAIL status. Do not sign off until the check count reads '5 checks, 5 OK, difference 0'.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!D15 =5.5",
+    "issue": "The discount period is typed as the constant 5.5 instead of being built from the mid-year flag on WACC!A30 and the number of forecast years. Change the forecast length and the terminal value stays discounted at 5.5 periods \u2014 a silent, material error. Terminal Value!B27:F30 and B29:F30 also hard-code WACC (0.075, 0.08, 0.08184, 0.085) and g (0.02-0.04) inside the Gordon formula rather than referencing the input cells.",
+    "fix": "Replace DCF!D15 with =IF(WACC!$B$30=1, COUNT(forecast years)-0.5, COUNT(forecast years)) or an equivalent formula off the WACC mid-year flag and the year count. In Terminal Value!B27:F30 replace every embedded 0.075/0.08/0.08184/0.085 and 0.02/0.025/0.03/0.035/0.04 with absolute references to the WACC and terminal-growth input cells (e.g. Assumptions!$B$103, the WACC row) so the grid is live.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Revenue Build!B5:H5",
+    "issue": "M1: revenue is last year's grown off one rate. B5 =Assumptions!$B$9 (8,368) and H5 =G5*(1+Assumptions!$B$103) (13,875.31); the row shows five different patterns across C5:H5 \u2014 the growth-rate chain is inconsistent period to period. There are no operating drivers (seats, ARPU, product families) even though the Assumptions tab carries AECO 4,262 and AutoCAD 2,040 as product-family inputs that are never used in the build.",
+    "fix": "Rebuild Revenue Build!B5:H5 as segments: at minimum AECO (=Assumptions!$C$131 grown at the subscription rate), AutoCAD (=Assumptions!$C$132), and other, each driven by seats \u00d7 ARPU or billings with its own sourced rate; sum to total. Eliminate the mixed growth-rate patterns so every period uses the same driver formula shifted one column right.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Sensitivity!A80 (and the whole WACC \u00d7 g grid)",
+    "issue": "M16: the WACC \u00d7 terminal-growth table is not live. Sensitivity!D80 =FORECAST(0,OFFSET(B22:B29,0,2),A22:A29,Assumptions!$B$109) returns #VALUE!, and B67:F74 divide by $D$22 which is itself erroring. A sensitivity that cannot recalculate is not a sensitivity.",
+    "fix": "Rebuild each grid cell as a self-contained recompute (NPV of the seven-year UFCF at the row WACC plus TV=(FCF\u00d7(1+g)/(WACC-g)) discounted at the row WACC with a live mid-year factor, minus net debt, divided by 209m diluted shares). Replace the FORECAST/OFFSET back-solve at D80 with a clean bisection or GOAL-SEEK off the grid, and confirm the base cell (WACC 8.184%, g 3.0%) ties to DCF!D28 to the cent.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "Cover!B16 =Scenario!$C$24 and Scenario!C24 =B22*B16+C22*C16+D22*D16",
+    "issue": "The probability-weighted value per share on the cover is #VALUE!, so the first number a client sees is an error. Scenario!B18:D18 (=B16/Assumptions!$B$109-1) also error on a bad reference ($B$109 is the share price, not a revenue base), which cascades into C24.",
+    "fix": "Fix Scenario!B18:D18 to divide the scenario per-share values by the correct base (the DCF base value, DCF!$D$28, not the share price), then re-point Scenario!C24 at the three fixed per-share outputs and confirm Cover!B16 returns a number. If bear/base/bull per-share outputs do not yet exist on the Scenario tab, build them (M20) before weighting.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "Football Field!B5:B10",
+    "issue": "The football field is zeroed: B5 =MIN(Sensitivity!B19:F26) \u2192 0, B6 \u2192 0, B10 \u2192 0 because the sensitivity ranges it reads are themselves #VALUE!. The 'Check: low is not above high for every method = 1' is passing on a degenerate case (0 is not above 0) \u2014 a false green.",
+    "fix": "Once the sensitivity grids are live, rebuild Football Field!B5:D6 and B10:D11 off those ranges and confirm each low/high is a real, ordered number consistent with the DCF methods. Add a check that flags a zero or equal low/high as a failure, not a pass.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Revenue Build (whole tab) vs Assumptions!$B$48:$B$52",
+    "issue": "The growth assumptions (g_fy2028 12.0%, g_fy2029 11.0%, g_fy2030 10.0%, g_fy2031 9.0%, g_fy2032 8.0%) are sourced only as 'Subscription revenue growth' \u2014 no document, no page, no date, no range. Compare the revenue inputs above them (rev_fy2027 = 8,368 with 'Q3 FY2027 press release, 24 Nov 2026, guidance range $8,360-$8,375m'), which are properly cited. The forecast years fail the standard the historicals meet.",
+    "fix": "For each of $B$48:$B$52 give a source (a sell-side note, company long-range guidance, or peer growth), a low/high range, and a one-line rationale, and say who would confirm the illustrative ones. Format them the same way as rev_fy2027.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions! (beta input) / WACC!B7 =Assumptions!$B$93",
+    "issue": "M9: there is no sourced, named beta peer set. beta_raw = 0.69x is cited to 'valueinvesting.io ADSK cost of equity build' \u2014 a single aggregator, no peer list, no date on the peer set. beta_unlevered = 0.62x is described only as 'Unlevered beta used for the relever check' with no derivation.",
+    "fix": "Add an inputs row giving the named peer set (or Bloomberg/Damodaran industry) with the as-of date, and show the unlever/relever arithmetic off that peer set and the 8/92 target capital structure so WACC!B7 can be traced to a real, dated source.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!D14 / DCF!D35",
+    "issue": "Terminal value is carrying the valuation: TV share of EV = 80.3% (Cover). That is inside the 85% review band, but the Gordon TV (92,811.88) implies a multiple the model must show it can defend, and the exit-multiple value per share (389.67) sits 12.8% above the Gordon value (345.53) \u2014 a gap the cross-check should explain, not bury. M19 shows 'no WACC value could be read', which is a separate flag.",
+    "fix": "Confirm DCF!D14's input cells are all numeric references (they should be after the hard-code fix), then make the TV-share and implied-multiple cross-check explicit on the DCF tab (it currently lives at Sensitivity!A53) and add one line explaining the 12.8% gap between the two TV methods.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Scenario tab",
+    "issue": "M20: no base/bull/bear cases. There is a Scenario tab with switches (prob_bear 25%, prob_base 50%, prob_bull 25%; bear_growth_adj -3.0pp, bull +3.0pp; bear/bull terminal growth and WACC adjustments) but the outputs error (Scenario!B18:D18, C24) and no per-share value per case is produced.",
+    "fix": "Build three rows on the Scenario tab: bear, base, bull, each showing FY2032E revenue, margins, terminal growth, WACC and value per share, off the switches; then the probability-weighted value = 25%\u00d7bear + 50%\u00d7base + 25%\u00d7bull. Confirm each case's per-share ties to the DCF when its drivers are set.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "D&A and Capex!B7:C7 and D7:H7",
+    "issue": "Capex has typed numbers in B7 and C7 while D7 =D5*Assumptions!$B$72 and H7 =H7 (self-reference/rounding) \u2014 four patterns across the row. P&L and Margins!B21:H21 and Working Capital!B6:H6 show the same inconsistent-formula pattern (five patterns each).",
+    "fix": "Make each forecast row one formula copied right: capex =revenue \u00d7 the matching capex_pct input; NWC % of revenue =the matching defrev_pct input; no typed cells and no self-references in a forecast row.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "consistency",
+    "where": "Assumptions tab (notes area) and Sources tab",
+    "issue": "The Assumptions tab's notes rows are garbled \u2014 '[Cash taxes use the 19% non-GAAP tax rate...]' is followed by rows where a note text runs into a product-family input ('Deferrred revenue rises... = PRODUCT FAMILY DETAIL... source: MISSING'; 'The multi-year discount programme... = AECO FY2027E revenue; unit 4,262'). One input explicitly reads 'source: MISSING'.",
+    "fix": "Separate notes from inputs: put the three notes in a clearly labelled notes block, move AECO 4,262 and AutoCAD 2,040 into the operating-drivers block with proper source lines (Q3 FY2027 press release, 24 Nov 2026), and remove the 'source: MISSING' row or source it.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Cover!B16 and Football Field!B5:B10",
+    "issue": "The cover shows 'Probability-weighted value per share = #VALUE!' and the football field's DCF lows/highs are all zero. Even after the errors are fixed, an error string or a zero bar on a client page is disqualifying on sight.",
+    "fix": "Add a Cover check that suppresses any #VALUE! (show nothing or 'n/a' rather than an error), and gate the football field so a zero low/high renders as blank until the underlying sensitivity is live.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Assumptions!$B$8:$B$36 (historicals and balance sheet)",
+    "what": "106 inputs are sourced with document, date and link; rev_fy2027 = 8,368 is cited to the Q3 FY2027 press release with the guidance range $8,360-$8,375m and 'midpoint' noted; balance-sheet items carry the Q3 FY2027 date.",
+    "why": "This is the standard the rest of the model must be held to \u2014 every input traceable to a filing with a date and, where guided, a range."
+   },
+   {
+    "where": "WACC!A1:B28",
+    "what": "Full WACC build present: risk-free 5.0%, relevered beta 0.69x, ERP 5.1%, cost of equity, pre-tax cost of debt 5.2%, after-tax 4.2% at the 19% shield, 8/92 target weights, WACC 8.2%; mid-year flag on WACC!A30.",
+    "why": "Structure and mechanics are right (M8, M13 pass) and the target capital structure is used rather than today's \u2014 the only gap is sourcing the beta peer set."
+   },
+   {
+    "where": "UFCF!B12:H12",
+    "what": "Unlevered FCF =NOPAT + D&A \u2212 capex \u2212 change in NWC, every year a live formula off the upstream tabs (B12 =SUM(B8:B11)), with SBC correctly kept in FCF rather than added back.",
+    "why": "M7 passes and the SBC treatment is the defensible economic one for a SaaS business \u2014 keep this through the rebuild."
+   },
+   {
+    "where": "DCF!A24 / DCF!A26 / Terminal Value tab",
+    "what": "Equity bridge (EV \u2212 debt + cash) and per-share on 209m diluted shares, plus both terminal-value methods (Gordon DCF!D14 =92,811.88; exit DCF!D44) with a cross-check at Sensitivity!A53.",
+    "why": "The valuation skeleton (M10-M15) is sound; the fixes are in the surrounding cells, not the spine."
+   }
+  ],
+  "to_8": [
+   "Kill the 64 error cells. Fix Sensitivity!B5:F5's bad NWC reference, the Scenario row 18/C24 references and the Checks tab, and confirm '5 checks, 5 OK' and zero errors after recalculation \u2014 nothing else matters until the workbook opens clean.",
+   "Make the sensitivity and football field live. Rebuild the WACC \u00d7 g grid (M16) and the WACC \u00d7 exit multiple grid as independent recomputes, replace the OFFSET/FORECAST back-solve at Sensitivity!D80, and confirm the base cell ties to DCF!D28 and the football field bars are real numbers.",
+   "Remove the hard-codes. Replace DCF!D15 =5.5 with a formula off the mid-year flag and year count, and replace every embedded WACC and g in Terminal Value!B27:F30 with references to the input cells (M18).",
+   "Rebuild revenue from operating drivers (M1): AECO and AutoCAD segments off Assumptions!$C$131:$C$132, seats \u00d7 ARPU or billings, one driver formula copied right, with each driver sourced and ranged \u2014 same treatment for the FY2028-32 growth rows that currently read only 'Subscription revenue growth'."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the sourced, dated peer set (or published industry data) for ADSK's unlevered beta, and what is the raw beta for each peer?",
+    "why": "WACC!B7 = 0.69x currently traces only to a single aggregator (valueinvesting.io); without a named, dated peer set the 8.2% WACC and the entire valuation rest on an unsourced input (M9)."
+   },
+   {
+    "question": "What are the company-guided or consensus operating drivers for Autodesk's FY2028-E revenue \u2014 seat/subscriber counts and ARPU, or the AECO and AutoCAD product-family growth rates?",
+    "why": "Revenue Build currently grows 8,368 at a single rate per year; the model cannot pass M1 without segment-level drivers, and the AECO 4,262 / AutoCAD 2,040 inputs already in Assumptions are unused."
+   },
+   {
+    "question": "What is Autodesk's long-range guidance or sell-side consensus for non-GAAP operating margin beyond FY2029 (the stated target year), with the low/high range?",
+    "why": "ngm_fy2028 = 40.0%, ngm_fy2030 = 41.5%, ngm_fy2031 = 42.0%, ngm_fy2032 = 42.0% are sourced only as 'FY20XXE non-GAAP operating margin' with no document; the terminal margin (42.0%) drives a large share of value and needs a source and a range (M3, J1)."
+   }
+  ]
+ },
+ "deck": {
+  "persona": "md",
+  "target": "deck",
+  "status": "ok",
+  "scores": {
+   "accuracy": 3.0,
+   "consistency": 4.0,
+   "sourcing": 7.0,
+   "rigour": 3.0,
+   "honesty": 5.0,
+   "polish": 5.0
+  },
+  "overall": 4.3,
+  "calibrated": 4.3,
+  "verdict": "revise",
+  "headline": "I cannot send a deck whose own DCF workbook has 4 blocking failures and 64 error cells, and whose pages state DCF figures the model does not carry \u2014 fix the workbook first, then re-render.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Sensitivity!A80 (M16 FAIL) and workbook",
+    "issue": "The WACC x terminal growth table is typed numbers or a data table that does not recalculate; it is the main sensitivity the deck leans on (Slide 8, 'Grid (a) shows WACC 7.5%\u2212 10.5% vs terminal growth 2.0%\u2212 4.0%'). A sensitivity that does not live is not a sensitivity.",
+    "fix": "Rebuild Sensitivity!A80 as a native Excel data table or a grid of live formulas referencing WACC, terminal growth and the DCF, then verify every cell recalculates when WACC or g is changed. Re-render the deck from the live workbook.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Workbook: 64 error cells (Cover!B16 #VALUE!, Sensitivity!B5:F5 #VALUE!, etc.) (M21 FAIL)",
+    "issue": "64 error cells remain after recalculation, including the Cover and the spine of the Sensitivity tab. Any one of these can carry through to a client page.",
+    "fix": "Clear every error cell source: fix the #VALUE! formulas on Cover!B16 and Sensitivity!B5:F5, re-run the Checks tab to all OK, and re-export the deck only after zero errors remain.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "DCF!D15 (5.5) (M18 FAIL)",
+    "issue": "A hard-coded constant sits inside a live formula in the DCF. Hard-coded plugs are precisely what a client diligence team finds first.",
+    "fix": "Move the 5.5 to a labelled, sourced input on the inputs tab and link DCF!D15 to it; document the rationale and date.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Revenue Build!A5 (M1 FAIL)",
+    "issue": "Revenue is last year's figure grown at one rate. No operating drivers, so the value output cannot be interrogated by driver, yet the deck claims a 'driver build' (Slides 3 and 4).",
+    "fix": "Rebuild revenue from ADSK's reported segments or billing drivers (subscriptions x ARPU/seat, maintenance, other), each driver sourced with a low/high range, then re-run the DCF and re-render Slides 3 and 4 to match.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Slide 4 vs program checks",
+    "issue": "Slide 4 states revenue CAGR +14.5% in the chart tag, while its own title says '15.0% a year'. The base case also claims to be priced off FY2027E guidance 'for reference only', but the model's own M1 failure and guidance-only figures make this unverifiable. Two growth rates on one page.",
+    "fix": "State one growth rate consistent with Revenue Build; if the title is 15.0% then the chart tag must read 15.0%, and the CAGR period must be labelled. Remove the reference-only framing unless the model actually excludes guidance.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Slide 7 vs Slide 3",
+    "issue": "Slide 3 says the 17.5x EV/EBITDA cross-check 'holds the same rate' as Gordon growth; Slide 7 footnote admits the multiple 'is not benchmarked against comparables on this page'. If the exit multiple is unbenchmarked, it cannot corroborate the terminal rate.",
+    "fix": "Assemble a named peer set with each peer's current EV/EBITDA and growth, date it, and show whether 17.5x is in line; if it is not, either change the multiple or remove the claim that both methods agree and present the Gordon value as the sole basis.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Slide 6",
+    "issue": "The bear-case slide has no bear-case numbers on it: no revenue CAGR, no margin, no value per share, no loss figure beyond the repeated '18%' headline. The 5% revenue CAGR and 35% margin cited on Slide 8 do not appear here. A board cannot size a position from a page with no numbers.",
+    "fix": "Put the bear case on the page: the 5% revenue CAGR, 35% margin, the resulting value per share and the 18% loss vs the $244.33 price, with the FY2027E exit multiple and the terminal growth used. Show the sensitivity of the loss to the growth and margin assumptions.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Storyline",
+    "issue": "No thesis page and no closing recommendation with quantified next steps. Slide 1 is a title/agenda, Slide 8 lists actions ('Approve the long at $244.33', 'Exit at the bear-case value', 'Take profit at the base-case value', 'Review at the FY2027 print') with no values attached. Every action references a figure ('bear-case value', 'base-case value') that is never given.",
+    "fix": "Open with one page stating the conclusion: value per share, % vs price, the driver the answer turns on, and the downside. Close with the recommendation and the numbers behind each step (entry $244.33, stop at bear-case value $X, take-profit at base-case value $Y). Use the workbook's values only; if they do not yet exist, build the workbook first.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 2 and WACC!A1",
+    "issue": "The page asserts 'WACC from the sourced CAPM build' and writes 'The weights are a proposed choice, not a model output', but M19 REVIEW says no WACC value could be read. The deck shows 9.0% on Slide 3 and references 7.5\u221210.5% on Slide 8 with no sourced build shown.",
+    "fix": "Read WACC off the workbook and put the build on the page: risk-free, relevered beta, ERP, cost of equity, pre- and after-tax cost of debt, and the target weights, each sourced and dated. State the WACC value explicitly and reconcile it to M19.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "research",
+    "where": "M9 FAIL, no sourced beta input",
+    "issue": "The CAPM build uses a beta with no sourced input on an inputs tab. An unsourced beta moves the WACC and therefore the answer, and would be the first challenge in a committee.",
+    "fix": "Add a named peer set with each peer's unlevered beta, levering formula and date (or Bloomberg/Damodaran industry beta with date), and link WACC!A1 to it.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 5",
+    "issue": "Slide 5 describes the UFCF build in prose but shows no build: no NOPAT, D&A, capex, change in NWC, UFCF, and no discount-period schedule. 'The bridge runs FY2028E to FY2032E' is the only period statement.",
+    "fix": "Show the UFCF build table for FY2028E\u2212FY2032E with each line and the discount factors (0.5\u20134.5), sourced to UFCF tab, and foot the terminal value at the FY2032E cash flow.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 3",
+    "issue": "The page claims 'The terminal value sits inside the 55%\u221285% band of enterprise value', but the deck neither plots the TV share nor shows the Gordon and exit values that produce it. The band is asserted, not evidenced.",
+    "fix": "Add the TV share calculation from the DCF tab: Gordon TV / EV and exit TV / EV, with the percentage, and reconcile to the 55\u221285% statement. If it is outside the band, say so and explain.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 7",
+    "issue": "The title says the exit multiple cross-check points the same way, but the only figures on the page are 'Value per share $244.33; Vs $244.33 price -; Basis Market, 7 December 2026'. The exit multiple value per share is not shown, and the stated DCF cells are D28 and D48 with no values quoted.",
+    "fix": "Show both terminal values per share side by side with their bases: Gordon value per share vs $244.33, exit multiple value per share vs $244.33, and the implied exit multiple and implied growth cross-check, sourced to DCF!D28 and DCF!D48 with the actual numbers.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 2",
+    "issue": "The action list ends 'review at the FY2027 print' before FY2027 results exist, and the page calls the company 'ADSK' throughout while the workbook convention and the Q3 FY2027 press release refer to Autodesk. The market data is dated 7 December 2026 but the recommendation's own review date is FY2027.",
+    "fix": "Use Autodesk or ADSK consistently across all pages; state the review trigger as the FY2027 print date, not just 'at the FY2027 print', and confirm the market data date against the price used ($244.33).",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "layout",
+    "where": "Slide 4",
+    "issue": "Two chart titles and a duplicated chart reference ('Revenue, FY2024A to FY2027E ($m)' appears twice, and 'Revenue path, FY2024A to FY2027E guidance ($m)' on Slide 3 for the same series).",
+    "fix": "Use one chart title per exhibit and align it to the slide title; delete the repeated subtitle.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Slide 2",
+    "what": "The four numbered messages state the recommendation, the two terminal methods, the downside and the decision today.",
+    "why": "A committee can read the conclusion off the page in one pass; this is the right structure for a recommendation slide and should survive the revision."
+   },
+   {
+    "where": "Slide 5",
+    "what": "Stock-based compensation is treated as a real cost and not added back; deferred revenue as a source of cash; mid-year convention on.",
+    "why": "These are the right, defensible choices and are stated up front, which is exactly what a banker would want in a DCF page."
+   },
+   {
+    "where": "Slide 8",
+    "what": "The bear case is defined as 5% revenue CAGR and 35% margin, and the base case as 3.0% terminal growth and 9.0% WACC, with the sensitivity grid ranges given.",
+    "why": "Naming the drivers and the WACC/grid ranges is the correct level of specificity; move these figures onto the relevant pages and the deck improves materially."
+   }
+  ],
+  "to_8": [
+   "Clear the four blocking workbook items first: rebuild Revenue Build!A5 from operating drivers, make Sensitivity!A80 a live table, remove the hard-coded 5.5 in DCF!D15, and eliminate all 64 error cells. Do not re-render the deck until the rubric is clean.",
+   "Give the deck a thesis page and a quantified close: open with the value per share, % vs $244.33 and the driver the answer turns on; close with the recommendation and the entry, stop and take-profit values, using only figures from the workbook.",
+   "Put numbers on Slide 6 and Slide 7: the bear case's revenue CAGR, margin, value per share and 18% loss; both terminal methods' value per share and the implied exit multiple/implied growth cross-check, with sources.",
+   "Reconcile the pages that disagree: Slide 4's '+14.5%' vs '15.0% a year'; Slide 3's 'both methods hold 3.0%' vs Slide 7's footnote that the 17.5x multiple is unbenchmarked; Slide 2's 'WACC from the sourced CAPM build' vs the unreadable WACC and unsourced beta."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the named peer set for the EV/EBITDA exit multiple, each peer's current multiple and growth, and the date of the data?",
+    "why": "Slide 3 claims the 17.5x cross-check holds the same rate as the Gordon growth, but Slide 7's footnote says it is not benchmarked. Without the peers we cannot say whether 17.5x corroborates or contradicts the terminal value."
+   },
+   {
+    "question": "What is the sourced beta and capital structure (peer set or published industry data, with date) used in the CAPM build?",
+    "why": "M9 failed: no sourced beta input exists. The WACC drives every value on Slides 2, 3 and 7, and M19 could not read a WACC value at all."
+   },
+   {
+    "question": "What are the reported operating drivers for Autodesk that can replace the single growth rate in Revenue Build!A5?",
+    "why": "M1 failed: revenue is a single growth rate with no drivers. The deck claims a 'driver build' on Slides 3 and 4, and that claim is not supported by the model."
+   },
+   {
+    "question": "What are the actual value per share figures from the workbook for the base, bear and bull cases, and for the Gordon and exit-multiple terminal methods?",
+    "why": "Slides 1, 2, 6, 7 and 8 refer repeatedly to 'the base case', 'the bear case', 'the bull case' and the value per share, but no DCF figure appears anywhere in the deck (M22 n/a), so no page can be checked."
+   }
+  ]
+ }
+}

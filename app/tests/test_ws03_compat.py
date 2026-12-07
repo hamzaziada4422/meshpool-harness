@@ -259,10 +259,11 @@ def _strict(env, monkeypatch, code, err):
 @pytest.mark.parametrize("code,err", [(400, GEMINI), (422, PYDANTIC)], ids=["gemini", "pydantic422"])
 def test_w04_refused_field_is_dropped_once_without_backoff(env, tmp_path, monkeypatch, code, err):
     srv = _strict(env, monkeypatch, code, err)
-    slept, real_sleep = [], time.sleep
+    slept, real_sleep, me = [], time.sleep, threading.current_thread()
 
-    def counted(s):                     # every time.sleep anywhere in the turn (a backoff not routed through _sleep)
-        slept.append(s)
+    def counted(s):                     # every sleep of this turn (a backoff not routed through _sleep); not another
+        if threading.current_thread() is me:    # thread's: the patch is process-wide, and a background thread an
+            slept.append(s)                     # earlier test left (a 30 s retry wait) once made this read 30.0
         real_sleep(s)
     monkeypatch.setattr(time, "sleep", counted)
     assert make_agent(tmp_path).send("hello") == "done"

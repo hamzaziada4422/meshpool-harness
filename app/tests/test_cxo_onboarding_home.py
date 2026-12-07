@@ -310,6 +310,9 @@ def test_u_m1_the_model_menu_is_auto_then_one_list_then_advanced(app, page):  # 
     """U-M1: one popover mixed "Your default model", "From your meshpool endpoint", Effort, More models, Advanced and
     Other agents. It reads Auto, then one "Choose a model" list, then one "Advanced" entry that holds Effort and the
     agents. Every function is still there, and only one row is ever checked."""
+    # the app's own first model load (/api/models) must have landed: arriving after the stand-in list below, it
+    # replaced it with the server's catalogue (seen on a fast first page load)
+    page.wait_for_function("() => !!(S.models && Array.isArray(S.models.models))", timeout=30000)
     page.evaluate("""() => { S.mode = 'chat'; newThread(); S.draft.model = ''; S.draft.effort = ''; S.draft.harness = 'meshpool-auto';
         S.models = {default: 'deepseek-v4.1-flash', favorites: [], groups: [], models: [{id: 'deepseek-v4.1-flash'}, {id: 'qwen3-coder'}]}; renderBar(); }""")
     page.click("#mPill")

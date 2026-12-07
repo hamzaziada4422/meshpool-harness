@@ -1391,7 +1391,7 @@ def _env_snapshot(root: Path) -> str:
     except OSError:
         pass
     try:
-        sh = C.find_bash() if os.name == "nt" else shutil.which("bash")
+        sh = C.find_bash()                      # Git Bash on Windows, MH_BASH when set, else PATH's bash
     except Exception:  # noqa: BLE001
         sh = None
     import platform
@@ -2685,6 +2685,16 @@ def _recent_files(root, since: float, suffixes: tuple, cap: int = 20000) -> list
 _SLIDES = re.compile(r"\b(\d{1,2})\s*(?:to|-|–|or)\s*(\d{1,2})[\s-]+slides?\b|\b(\d{1,2})[\s-]+slides?\b", re.I)
 
 
+def _pptx_slide_count(z) -> int:
+    """The slides a deck shows: the slide list in ppt/presentation.xml (sldId), not the slideN.xml parts in the zip
+    (a removed slide's part is often left behind; a part need not be named slideN.xml)."""
+    try:
+        xml = z.read("ppt/presentation.xml").decode("utf-8", "replace")
+    except KeyError:
+        return sum(1 for x in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", x))
+    return len(re.findall(r"<(?:[\w.-]+:)?sldId\b", xml))
+
+
 def _slide_count_miss(asked: str, root, since: float) -> str:
     """A deck written this turn whose slide count is outside the count the request states ("4 to 6 slides", "a
     10-slide deck"), as a note for the agent; "" when there is no stated count or it is met. Office-7 on 59e49c8b:
@@ -2703,7 +2713,7 @@ def _slide_count_miss(asked: str, root, since: float) -> str:
     try:
         for f in _recent_office(root, since, ".pptx"):
             with zipfile.ZipFile(f) as z:
-                n = sum(1 for x in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", x))
+                n = _pptx_slide_count(z)
             if not lo <= n <= hi:
                 out.append(f"{f.name} has {n} slides")
     except (OSError, zipfile.BadZipFile):
@@ -3105,6 +3115,8 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         made = lo_session.convert(exe, str(path), "xlsx", str(out), max(1, timeout), recalc=True)
         if made is None:
             prof = Path(tmp) / "lo-profile"               # its own profile: never blocked by a LibreOffice already open
+            from meshpool_harness.xl_values import _recalc_profile
+            _recalc_profile(prof)                         # recalculate on load, else the cached values come back
             lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",   # clean env
                                 "--convert-to", "xlsx", "--outdir", str(out), str(path)], max(1, timeout))
             made = out / (Path(path).stem + ".xlsx")
@@ -3179,9 +3191,20 @@ def _check_figures(root, since: float, cp=None) -> list:
         files = [f for f in dict.fromkeys(files) if f.is_file() and not f.name.startswith("~$")]
         books = [f for f in files if f.suffix.lower() in (".xlsx", ".xlsm")][:4]
         docs = [f for f in files if f.suffix.lower() in FM.DOC_EXT][:8]
-        if not books or not docs:
+        if not docs and not books:
             return []
-        return FM.record(books, docs)
+        # the data the workbook was built from: tables in the folder this turn did not write (invoices.csv ...)
+        mine = {str(f) for f in files}
+        sources = []
+        if books:
+            for pat in ("*.csv", "*.xlsx", "*/*.csv", "*/*.xlsx"):
+                for f in sorted(rootp.glob(pat)):
+                    if str(f) not in mine and not f.name.startswith("~$") and ".meshpool" not in f.parts \
+                            and "Meshpool outputs" not in f.parts and f.stat().st_size < 20_000_000:
+                        sources.append(f)
+                if len(sources) >= 10:
+                    break
+        return FM.record(books, docs, sources[:10])
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "agent.core._check_figures")
         return []
@@ -5274,12 +5297,18 @@ class Agent(GuardsMixin):
                         if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
                             g["figures_nudged"] = True    # the model hears it once and may fix it or say so
                             self._nudged(g, "figures")
+                            figs = [r for r in off if r.get("kind", "figures_match") == "figures_match"]
+                            other = [x for r in off if r.get("kind", "figures_match") != "figures_match"
+                                     for x in r["off"][:6]]
+                            said = ("The figures in these documents do not match any value in the workbook this "
+                                    "turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in figs)
+                                    + ". ") if figs else ""
+                            if other:                     # rows against the source data, a stale PDF, an empty chart
+                                said += "These do not check out: " + "; ".join(other[:10]) + ". "
                             self.messages.append({"role": "user", "content": (
-                                "[meshpool] The figures in these documents do not match any value in the workbook "
-                                "this turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in off)
-                                + ". Check which is right and fix the document or the workbook. If they are meant "
-                                "to differ, say so in one plain sentence. Do not say the figures were checked or "
-                                "verified while they disagree.")})
+                                "[meshpool] " + said + "Check which is right and fix the document or the workbook. "
+                                "If they are meant to differ, say so in one plain sentence. Do not say the figures "
+                                "were checked or verified while they disagree.")})
                             continue
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
@@ -8148,6 +8177,9 @@ class Agent(GuardsMixin):
         held = self._check_guard(name, args)          # the check files, the rules and the engines stay out of reach
         if held:
             return held
+        dcf = Agent._dcf_engine_first(self, name)     # a plain object in tests: called on the class
+        if dcf:
+            return dcf
         if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command"):
             return ""
         cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
@@ -8180,6 +8212,32 @@ class Agent(GuardsMixin):
                 "Not run: workbooks are never built by hand here. Use make_spreadsheet (or office_task) for a new "
                 "workbook or model; describe the sheets, inputs and outputs in the request. To read or change a few "
                 "values in an existing workbook, openpyxl.load_workbook is fine.")
+
+    def _dcf_engine_first(self, name: str) -> str:
+        """A DCF or valuation of a company is built by the DCF engine (dcf_from_scanned), never by make_spreadsheet or
+        by hand. In the app (Dec 2026, Autodesk and Deere) make_spreadsheet ran out of turns with only a cover or an
+        inputs tab, the model then wrote the forecast, WACC and bridge cell by cell, and #VALUE! ran through to the
+        value per share. The engine builds every tab with live formulas from researched, sourced inputs. Said once a
+        turn: a second make_spreadsheet call (a blank DCF template, no company) goes ahead. MH_DCF_ENGINE_FIRST=0 off."""
+        # 0 turns off the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned)
+        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0":
+            return ""
+        asked = str(getattr(self, "_asked_text", "") or "")
+        try:
+            from meshpool_harness.office_intent import valuation_job
+            if not valuation_job(asked) or getattr(self, "_dcf_redirected", "") == asked:
+                return ""
+        except Exception as e:  # noqa: BLE001 - the guard never stops a turn
+            swallowed(e, "agent.dcf_engine_first")
+            return ""
+        self._dcf_redirected = asked
+        return ("Not run: a DCF or valuation of a company is built by dcf_from_scanned, not make_spreadsheet: it builds "
+                "the forecast, WACC, both terminal values, bridge, scenarios, sensitivities and checks with live "
+                "formulas and the MD rubric. With the company's report, pass its path; for a company it can find "
+                "(Egypt, the Gulf), pass company and ticker; otherwise research two or three years of statements and "
+                "the revenue drivers, each with its source, and pass financials and revenue_build (call it with "
+                "company and country first to get the format). Only a blank template with no company goes to "
+                "make_spreadsheet: then call it again.")
 
     _SHAPE_EDIT = re.compile(r"\.add_shape\(|\.add_textbox\(|\.add_picture\(|\.add_connector\(|"
                              r"\.(?:left|top|width|height|rotation)\s*=(?!=)|\.fill\.|fore_color|\.font\.(?:size|color|bold)\b|"

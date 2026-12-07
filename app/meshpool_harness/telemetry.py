@@ -88,23 +88,35 @@ def _headers() -> dict:
     return h
 
 
-def _post(path: str, doc: dict) -> None:
+def _post(path: str, doc: dict, ep: str | None = None, headers: dict | None = None) -> None:
     try:
-        req = urllib.request.Request(endpoint() + path, data=json.dumps(doc).encode(), method="POST", headers=_headers())
+        req = urllib.request.Request((endpoint() if ep is None else ep) + path, data=json.dumps(doc).encode(),
+                                     method="POST", headers=_headers() if headers is None else headers)
         urllib.request.urlopen(req, timeout=5).read()
     except Exception as _e:  # noqa: BLE001 - a collector that is down is not the user's problem
         swallowed(_e, "telemetry._post")
 
 
 def _send(items: list) -> None:
-    spans = [x[1] for x in items if x[0] == "span"]
-    metrics = [x[1] for x in items if x[0] == "metric"]
+    """Each item goes to the collector that was set when it was recorded: a setting changed (or, in tests, another
+    test's collector) while items wait in the queue must not send them somewhere else."""
+    groups: dict = {}
+    for x in items:
+        ep, hd = (x[2], x[3]) if len(x) > 3 else (endpoint(), _headers())
+        groups.setdefault((ep, tuple(sorted(hd.items()))), []).append(x)
     scope = {"name": "meshpool"}
-    if spans:
-        _post("/v1/traces", {"resourceSpans": [{"resource": _resource(), "scopeSpans": [{"scope": scope, "spans": spans}]}]})
-    if metrics:
-        _post("/v1/metrics", {"resourceMetrics": [{"resource": _resource(),
-                                                   "scopeMetrics": [{"scope": scope, "metrics": metrics}]}]})
+    for (ep, hd), group in groups.items():
+        if not ep:
+            continue
+        headers = dict(hd)
+        spans = [x[1] for x in group if x[0] == "span"]
+        metrics = [x[1] for x in group if x[0] == "metric"]
+        if spans:
+            _post("/v1/traces", {"resourceSpans": [{"resource": _resource(), "scopeSpans": [{"scope": scope, "spans": spans}]}]},
+                  ep, headers)
+        if metrics:
+            _post("/v1/metrics", {"resourceMetrics": [{"resource": _resource(),
+                                                       "scopeMetrics": [{"scope": scope, "metrics": metrics}]}]}, ep, headers)
 
 
 def _worker() -> None:
@@ -130,7 +142,7 @@ def _put(kind: str, doc: dict) -> None:
             t.start()
             _THREAD[0] = t
     try:
-        _Q.put_nowait((kind, doc))
+        _Q.put_nowait((kind, doc, endpoint(), _headers()))
     except queue.Full:
         pass
 

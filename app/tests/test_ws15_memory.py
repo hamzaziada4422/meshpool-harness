@@ -362,9 +362,9 @@ def real_session(home, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_CHECKS", "0")
     proj = tmp_path / "proj"
     proj.mkdir()
-    s = A.Session(workdir=str(proj), harness="meshpool-code", kind="code")
-    s._mcp_ready.set()
-    return s, FA
+    s = A.Session(workdir=str(proj), harness="meshpool-code", kind="code", no_mcp=True)   # no helper processes
+    yield s, FA
+    s.close()
 
 
 def _wait(s, secs=20):

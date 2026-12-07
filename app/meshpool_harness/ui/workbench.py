@@ -494,24 +494,10 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
 
 
 def git_exe() -> str | None:
-    """A Git that will not pop up the macOS 'install developer tools' dialog. In the app: the Git that ships inside it
-    (Contents/Resources/git/bin/git, MinGit on Windows), never a Homebrew or Xcode one the customer has."""
+    """A Git that will not pop up the macOS 'install developer tools' dialog (bundled.git_exe: the one inside the
+    app when packaged). Kept here for the workbench's callers."""
     from meshpool_harness import bundled
-    if bundled.packaged():
-        return bundled.bundled_git()
-    if os.name == "nt":
-        return shutil.which("git")
-    for c in ("/opt/homebrew/bin/git", "/usr/local/bin/git"):
-        if os.path.exists(c):
-            return c
-    g = shutil.which("git")
-    if not g:
-        return None
-    if sys.platform == "darwin" and g == "/usr/bin/git":
-        r = subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True)
-        if r.returncode != 0:
-            return None
-    return g
+    return bundled.git_exe()
 
 
 _NET_CMDS = {"push", "pull", "fetch", "clone", "ls-remote"}
@@ -876,9 +862,13 @@ def _open_pr(r: Path, body: dict) -> dict:
             raise ValueError(f"GitHub said: {e.read().decode('utf-8', 'replace')[:400]}")
         return st | {"pr": pr.get("html_url")}
     if gh:
-        out = subprocess.run([gh, "pr", "create", "--title", title, "--body", desc or title,
-                              *(["--draft"] if body.get("draft") else [])], cwd=str(r),
-                             capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+        from meshpool_harness import proctree       # a stalled gh is ended with what it started
+        try:
+            out = proctree.run([gh, "pr", "create", "--title", title, "--body", desc or title,
+                                *(["--draft"] if body.get("draft") else [])], cwd=str(r),
+                               capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            raise ValueError("GitHub's command line tool did not answer in 2 minutes. Try again.") from None
         if out.returncode != 0:
             raise ValueError(out.stderr.strip()[-600:])
         return st | {"pr": out.stdout.strip().splitlines()[-1]}
@@ -1628,8 +1618,14 @@ def github_workspace(body: dict) -> dict:
         _git(dest, "fetch", "--prune", "origin", timeout=300)
     else:
         argv = clone_argv(slug, dest)
-        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
-                           creationflags=NO_WINDOW, env=_gh_git_env(dict(os.environ, GIT_TERMINAL_PROMPT="0")))
+        from meshpool_harness import proctree       # a stalled clone is ended with git's helpers (remote-https)
+        try:
+            r = proctree.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
+                             creationflags=NO_WINDOW, env=_gh_git_env(dict(os.environ, GIT_TERMINAL_PROMPT="0")))
+        except subprocess.TimeoutExpired:
+            shutil.rmtree(dest, ignore_errors=True)  # never leave a half clone that looks like a saved copy
+            raise ValueError("Copying the repository took longer than 15 minutes and was stopped. Try again, "
+                             "or on a faster connection.") from None
         if r.returncode:
             shutil.rmtree(dest, ignore_errors=True)
             tail = (r.stderr or r.stdout).strip()[-400:]

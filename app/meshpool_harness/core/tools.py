@@ -14,6 +14,8 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness import proctree as _proctree
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -695,23 +697,9 @@ def _confine(p) -> None:
 
 
 def _kill_tree(p) -> None:
-    """End a process and everything it started."""
-    import signal
-    if os.name == "nt":
-        from meshpool_harness import winjob
-        winjob.terminate(p)                  # the command's job: everything it started, even after its shell is gone
-    if p.poll() is not None:
-        return
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=0x08000000)
-        else:
-            os.killpg(p.pid, signal.SIGKILL)
-    except Exception:  # noqa: BLE001
-        try:
-            p.kill()
-        except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "core.tools._kill_tree")
+    """End a process and everything it started: on POSIX its process group is killed even when the shell itself has
+    exited already (the commands it started keep the group alive); on Windows the command's job and taskkill /T."""
+    _proctree.kill_tree(p)
 
 
 def _kill_sessions(sessions: dict) -> None:
@@ -1503,14 +1491,16 @@ class Workspace:
         """The files git ignores (.gitignore, .git/info/exclude, the global excludes), so search skips build output,
         caches and dependencies the way other agents do. Empty when this is not a git repo, git is missing, or the
         folder being searched is itself ignored (the user pointed at it on purpose)."""
-        if not files or os.environ.get("MH_SEARCH_IGNORED") == "1" or not shutil.which("git"):
+        from meshpool_harness import bundled
+        git = bundled.git_exe()  # the app's own Git (never the macOS developer-tools prompt)
+        if not files or os.environ.get("MH_SEARCH_IGNORED") == "1" or not git:
             return set()
         try:                     # no "is this a repo" call first: outside one, check-ignore itself fails (128)
             if base is not None and base != self.root and subprocess.run(
-                    ["git", "-C", str(self.root), "check-ignore", "-q", str(base)], capture_output=True,
+                    [git, "-C", str(self.root), "check-ignore", "-q", str(base)], capture_output=True,
                     timeout=10).returncode != 1:
                 return set()     # 0: the folder searched is itself ignored; 128: not a repo
-            r = subprocess.run(["git", "-C", str(self.root), "check-ignore", "--stdin", "-z"],
+            r = subprocess.run([git, "-C", str(self.root), "check-ignore", "--stdin", "-z"],
                                input="\0".join(str(f) for f in files) + "\0", capture_output=True, text=True, timeout=30)
             if r.returncode not in (0, 1):
                 return set()
@@ -1733,7 +1723,8 @@ class Workspace:
             except json.JSONDecodeError as e:
                 return where(e.lineno, e.colno, e.msg)
         if suf in (".js", ".mjs", ".cjs"):
-            node = shutil.which("node")
+            from meshpool_harness import bundled
+            node = bundled.node_exe()             # the bundled Node (in a source checkout MH_NODE or PATH)
             if not node:
                 return None
             # An edit checks the text before and after, and the next edit's "before" is this edit's "after": each
@@ -2236,15 +2227,9 @@ class Workspace:
         """A command inside the container. Killing the local docker client does not end what runs in the container,
         so the command runs under the container's own `timeout` when it has one, and on a timeout or Stop the process
         is also killed inside the container. Output is capped as for a local command (_proc)."""
-        import secrets
-        pidf = f"/tmp/.meshpool-run-{secrets.token_hex(6)}.pid"
-        # the container's own limit is a little later than ours: normally our timeout ends it through _docker_kill,
-        # and this one is the backstop when that step cannot run
-        wrap = (f'if command -v timeout >/dev/null 2>&1; then timeout -k 5 {int(timeout_s) + 2} bash -lc "$1" & '
-                f'else bash -lc "$1" & fi; echo $! > {pidf} 2>/dev/null; wait $!; rc=$?; rm -f {pidf}; exit $rc')
+        argv, pidf = _proctree.docker_argv(self.container, cdir, command, timeout_s)
         try:
-            r = self._proc(["docker", "exec", "-w", cdir, self.container, "bash", "-c", wrap, "meshpool", command],
-                           None, timeout_s)
+            r = self._proc(argv, None, timeout_s)
         except subprocess.TimeoutExpired:
             self._docker_kill(pidf)
             raise
@@ -2253,15 +2238,7 @@ class Workspace:
         return r
 
     def _docker_kill(self, pidf):
-        try:
-            subprocess.run(["docker", "exec", self.container, "sh", "-c",
-                            # `timeout` leads its own process group, so the group signal reaches what it started
-                            f'p=$(cat {pidf} 2>/dev/null) || exit 0; kill -TERM -- "-$p" 2>/dev/null || '
-                            f'kill -TERM "$p" 2>/dev/null; sleep 1; kill -KILL -- "-$p" 2>/dev/null || '
-                            f'kill -KILL "$p" 2>/dev/null; rm -f {pidf}'],
-                           capture_output=True, timeout=20)
-        except (OSError, subprocess.SubprocessError):
-            pass
+        _proctree.docker_kill(self.container, pidf)
 
     def _in_scratch(self, p) -> bool:
         d = self.__dict__.get("_scratch_dir")

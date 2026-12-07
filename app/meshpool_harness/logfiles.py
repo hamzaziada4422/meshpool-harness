@@ -36,7 +36,9 @@ class RotatingFile:
         self._h = logging.handlers.RotatingFileHandler(self.path, maxBytes=max_bytes, backupCount=backups,
                                                        encoding="utf-8", errors="replace")
         self._h.terminator = ""
-        self._lock = threading.Lock()
+        # Reentrant: when this file is sys.stderr, an error inside emit() is reported by logging (handleError) to
+        # sys.stderr, which is this file again, on the same thread. A plain Lock deadlocked the app there.
+        self._lock = threading.RLock()
         self._piece = max(1, int(max_bytes) // 4)      # chars per record: even 4-byte characters stay within one file
         self.closed = False
 
@@ -167,3 +169,83 @@ class PipedLog:
         self.release()
         self._t.join(1.0)
         self.sink.close()
+
+
+# ---------------------------------------------------------------- crash diagnostics
+CRASH_LOG = "crash.log"
+CRASH_MAX = 2_000_000                     # bytes; the file is moved to crash.log.1 at start once it is bigger
+_CRASH: dict = {}
+_CRASH_LOCK = threading.RLock()
+
+
+def install_crash_handlers(folder) -> Path | None:
+    """At app start: a native crash (a segfault in a library, an abort) writes the Python stack of every thread to
+    folder/crash.log through faulthandler, and an uncaught exception in the main thread or any other thread is written
+    there too, with its time and thread name, before the usual report on stderr (app.log). On Mac and Linux app.log is
+    a pipe copied by a thread that dies with the process, so a crash report written there would be lost: crash.log is
+    a plain file, kept open for the life of the process. Safe to call again (does nothing). Returns the file's path,
+    or None when it could not be opened."""
+    import faulthandler
+    import sys
+    with _CRASH_LOCK:
+        if _CRASH.get("file") is not None:
+            return _CRASH["path"]
+        path = Path(folder) / CRASH_LOG
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                if path.stat().st_size > CRASH_MAX:
+                    os.replace(path, path.with_name(CRASH_LOG + ".1"))
+            except OSError:
+                pass
+            f = open(path, "a", encoding="utf-8", errors="replace")      # noqa: SIM115 - kept open on purpose
+        except OSError:
+            return None
+        _CRASH.update(file=f, path=path)
+        _crash_write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S%z')} pid {os.getpid()} started\n")
+        try:
+            faulthandler.enable(file=f, all_threads=True)
+        except Exception:  # noqa: BLE001, S110 - no fileno (an odd stream): the hooks below still log
+            pass
+        prev_sys, prev_thread = sys.excepthook, threading.excepthook
+
+        def sys_hook(tp, value, tb):
+            _crash_exception("main thread", tp, value, tb)
+            try:
+                prev_sys(tp, value, tb)
+            except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
+                pass
+
+        def thread_hook(args):
+            if args.exc_type is SystemExit:
+                return prev_thread(args)
+            name = getattr(args.thread, "name", None) or "a thread"
+            _crash_exception(f"thread {name}", args.exc_type, args.exc_value, args.exc_traceback)
+            try:
+                prev_thread(args)
+            except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
+                pass
+
+        sys.excepthook, threading.excepthook = sys_hook, thread_hook
+        return path
+
+
+def _crash_write(text: str) -> None:
+    with _CRASH_LOCK:
+        f = _CRASH.get("file")
+        if f is None:
+            return
+        try:
+            f.write(text)
+            f.flush()
+        except Exception:  # noqa: BLE001, S110 - a full disk must not make a crash worse
+            pass
+
+
+def _crash_exception(where: str, tp, value, tb) -> None:
+    import traceback
+    try:
+        text = "".join(traceback.format_exception(tp, value, tb))
+    except Exception:  # noqa: BLE001
+        text = f"{getattr(tp, '__name__', tp)}: {value!r}\n"
+    _crash_write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S%z')} uncaught exception in {where}\n{text}")

@@ -99,8 +99,8 @@ def _grade_job(key: str, p: Path) -> None:
     from engines.forge import review as RV
     try:
         import tempfile
-        res = RV.grade_deck(str(p), slides=_slides_json(p), out_dir=tempfile.mkdtemp(prefix="bar_"),
-                            rules=_rules())
+        with tempfile.TemporaryDirectory(prefix="bar_") as tmp:     # the slide pictures are only needed for the grade
+            res = RV.grade_deck(str(p), slides=_slides_json(p), out_dir=tmp, rules=_rules())
         out = {"state": "ready", **view_of(res)} if res.get("status") == "ok" else \
             {"state": "none", "note": res.get("error") or "The deck could not be graded."}
         if out["state"] == "ready":

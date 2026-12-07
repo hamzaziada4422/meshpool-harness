@@ -1,6 +1,7 @@
 """Web search, page reading and multi-source research without a browser.
 
-Search runs keyless on DuckDuckGo and Bing in parallel (Mojeek as a fallback) and merges the results. If the user
+Search runs keyless on the ddgs metasearch library, Bing and Yahoo in parallel, then Brave and DuckDuckGo, then
+Wikipedia's API, and merges the results. If the user
 adds a search API key in settings (Brave, Tavily, Serper or a SearXNG address), that backend goes first.
 Pages are fetched over plain HTTPS and reduced to readable text: the main article, headings and lists, with the
 title and publish date. PDFs and Office files are read with docread. research() searches several queries, opens
@@ -276,6 +277,27 @@ def _strip(s: str) -> str:
 
 # ---------- search -------------------------------------------------------------------------------------------------
 
+def _engine_get(url: str, timeout: float = 20, headers: dict | None = None) -> tuple[int, dict, bytes, str]:
+    """A search engine's result page. When the engine refuses the plain request (or the connection fails) and the
+    bot-check loader is on (MH_SHARP_FETCH), the page is asked for once more as Safari."""
+    from meshpool_harness import sharp_fetch
+    on = sharp_fetch.mode() != "off" and sharp_fetch.available()
+    try:
+        got = _get(url, headers=headers, timeout=timeout)
+    except WebError:
+        if not on:
+            raise
+        return sharp_fetch.browser_get(url, timeout)
+    if on and got[0] != 200:
+        try:
+            other = sharp_fetch.browser_get(url, timeout)
+            if other[0] == 200:
+                return other
+        except WebError:
+            pass
+    return got
+
+
 def _ddgs(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """The free metasearch library (DuckDuckGo first, then the other engines it rotates through): sturdier against
     bot checks than one scraped page. Optional: without the package installed this backend is skipped."""
@@ -283,11 +305,14 @@ def _ddgs(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
         from ddgs import DDGS
     except ImportError as e:
         raise WebError("ddgs is not installed") from e
-    kw = {"max_results": n, "region": region or "wt-wt", "backend": "auto"}
+    # Named backends, not "auto": auto starts with DuckDuckGo (it hung for the whole timeout on a network that cannot
+    # reach it) and with Wikipedia, which ddgs asks at wt.wikipedia.org for the world region, a host that does not
+    # exist, failing the whole call. Both are asked by meshpool itself (_ddg, _wikipedia).
+    kw = {"max_results": n, "region": region or "wt-wt", "backend": "brave,yahoo,mojeek,startpage"}
     if recency in RECENCY:
         kw["timelimit"] = RECENCY[recency][0]
     try:
-        rows = DDGS(timeout=12).text(q, **kw) or []
+        rows = DDGS(timeout=8).text(q, **kw) or []
     except Exception as e:  # noqa: BLE001 - the library raises its own types for blocks and empty answers
         raise WebError(f"free metasearch: {str(e)[:120]}") from e
     return [{"title": _strip(r.get("title", "")), "url": r.get("href") or r.get("url", ""),
@@ -303,8 +328,17 @@ def _ddg(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
                                 headers={"Content-Type": "application/x-www-form-urlencoded",
                                          "Referer": "https://html.duckduckgo.com/"}, timeout=12)
     except WebError:
-        st, hdr, body, _ = _get("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode(form), timeout=12)
+        st, hdr, body, _ = _engine_get("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode(form), timeout=12)
     page = _decode(body, hdr.get("content-type", ""))
+    if st != 200 or "result__a" not in page:
+        from meshpool_harness import sharp_fetch
+        if sharp_fetch.mode() != "off" and sharp_fetch.available():   # a check for scripts: ask once more as Safari
+            try:
+                st, hdr, body, _ = sharp_fetch.browser_get("https://html.duckduckgo.com/html/?"
+                                                           + urllib.parse.urlencode(form), 12)
+                page = _decode(body, hdr.get("content-type", ""))
+            except WebError:
+                pass
     if st != 200 or "result__a" not in page:
         raise WebError(f"DuckDuckGo asked for a check (HTTP {st})")
     out = []
@@ -339,8 +373,17 @@ def _bing(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
         params["filters"] = RECENCY[recency][1]
     if region:
         params["cc"] = region.split("-")[0]
-    st, hdr, body, _ = _get("https://www.bing.com/search?" + urllib.parse.urlencode(params),
-                            headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
+    url = "https://www.bing.com/search?" + urllib.parse.urlencode(params)
+    from meshpool_harness import sharp_fetch
+    if sharp_fetch.mode() != "off" and sharp_fetch.available():
+        try:                                       # Bing answers scripts with a few navigational links, not results
+            st, hdr, body, _ = sharp_fetch.browser_get(url, 12)
+            if b"b_algo" not in body:                  # some answers to Safari are a script-built page: ask plainly
+                st, hdr, body, _ = _engine_get(url, headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
+        except WebError:
+            st, hdr, body, _ = _engine_get(url, headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
+    else:
+        st, hdr, body, _ = _engine_get(url, headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
     page = _decode(body, hdr.get("content-type", ""))
     if st != 200:
         raise WebError(f"Bing answered {st}")
@@ -361,7 +404,7 @@ def _brave_html(q: str, n: int, recency: str = "", region: str = "") -> list[dic
     p = {"q": q, "source": "web"}
     if recency in RECENCY:
         p["tf"] = "p" + RECENCY[recency][0]
-    st, hdr, body, _ = _get("https://search.brave.com/search?" + urllib.parse.urlencode(p), timeout=12)
+    st, hdr, body, _ = _engine_get("https://search.brave.com/search?" + urllib.parse.urlencode(p), timeout=12)
     page = _decode(body, hdr.get("content-type", ""))
     if st != 200:
         raise WebError(f"Brave answered {st}")
@@ -380,6 +423,70 @@ def _brave_html(q: str, n: int, recency: str = "", region: str = "") -> list[dic
     if not out:
         raise WebError("Brave returned no readable results")
     return out
+
+
+def _yahoo_url(href: str) -> str:
+    """Yahoo wraps each link in r.search.yahoo.com/.../RU=<the address>/RK=..."""
+    m = re.search(r"/RU=([^/]+)/R[KS]=", href)
+    return urllib.parse.unquote(m.group(1)) if m else href
+
+
+def _yahoo(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Yahoo's result pages (Bing's index), read as Safari: it answers a script with HTTP 500."""
+    p = {"p": q, "n": str(min(n + 5, 30))}
+    if recency in RECENCY:
+        p["btf"] = RECENCY[recency][0]
+    url = "https://search.yahoo.com/search?" + urllib.parse.urlencode(p)
+    from meshpool_harness import sharp_fetch
+    if sharp_fetch.mode() != "off" and sharp_fetch.available():
+        try:
+            st, hdr, body, _ = sharp_fetch.browser_get(url, 12)
+        except WebError:
+            st, hdr, body, _ = _get(url, timeout=12)
+    else:
+        st, hdr, body, _ = _get(url, timeout=12)
+    page = _decode(body, hdr.get("content-type", ""))
+    if st != 200:
+        raise WebError(f"Yahoo answered {st}")
+    out = []
+    for blk in page.split("algo-sr")[1:]:
+        a = re.search(r'<a[^>]+href="(https?://[^"]+)"', blk)
+        t = re.search(r"<h3[^>]*>(.*?)</h3>", blk, re.S)
+        if not a or not t:
+            continue
+        link = _yahoo_url(html.unescape(a.group(1)))
+        if "yahoo.com" in urllib.parse.urlparse(link).netloc and "/RU=" not in a.group(1):
+            continue                                          # Yahoo's own modules, ads
+        sn = re.search(r'class="compText[^"]*"[^>]*>(.*?)</div>', blk, re.S)
+        snip = re.sub(r"^\w{3} \d{1,2}, \d{4} · \s*", "", _strip(sn.group(1))) if sn else ""
+        out.append({"title": _strip(t.group(1)), "url": link, "snippet": snip})
+        if len(out) >= n:
+            break
+    if not out:
+        raise WebError("Yahoo returned no readable results")
+    return out
+
+
+# Wikimedia asks automated clients to name themselves; a browser user agent from a script gets HTTP 429.
+WIKI_UA = "meshpool/1.0 (https://meshpool.ai; desktop research tool)"
+
+
+def _wikipedia(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Wikipedia's own search API: always free and rarely blocked, the last resort when every engine fails."""
+    lang = (region.split("-")[-1] if region and "-" in region else "en") or "en"
+    lang = lang if re.fullmatch(r"[a-z]{2,3}", lang) and lang not in ("wt", "us", "uk", "gb") else "en"
+    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    if len(q.split()) > 6:                            # its full-text search ANDs words: a whole question finds noise
+        q = " ".join(_terms(q)[:6]) or q
+    p = {"action": "query", "list": "search", "format": "json", "srlimit": str(min(n, 20)), "srsearch": q}
+    st, hdr, body, _ = _get(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(p),
+                            headers={"User-Agent": WIKI_UA, "Accept": "application/json"}, timeout=12)
+    if st != 200:
+        raise WebError(f"Wikipedia answered {st}")
+    rows = (json.loads(body or b"{}").get("query") or {}).get("search") or []
+    return [{"title": r.get("title", ""), "url": f"https://{lang}.wikipedia.org/wiki/"
+             + urllib.parse.quote(r.get("title", "").replace(" ", "_")), "snippet": _strip(r.get("snippet", "")),
+             "date": (r.get("timestamp") or "")[:10]} for r in rows if r.get("title")][:n]
 
 
 def _relevant(rows: list[dict], q: str) -> list[dict]:
@@ -472,6 +579,11 @@ def _norm(u: str) -> str:
     return (p.netloc.lower().removeprefix("www.") + p.path.rstrip("/")).lower()
 
 
+ENGINES = {"metasearch": "_ddgs", "Bing": "_bing", "Yahoo": "_yahoo", "Brave": "_brave_html", "DuckDuckGo": "_ddg",
+           "Wikipedia": "_wikipedia"}            # names, looked up per call (tests replace the functions)
+KEYLESS_TIERS = (("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo"), ("Wikipedia",))
+
+
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:
     """Merged results from the configured API (if any) and the keyless engines, best first, without duplicates."""
     query = (query or "").strip()
@@ -491,33 +603,35 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
                     break
             except (WebError, ValueError) as e:
                 errors.append(f"{name}: {e}")
-    if len(lists) == 0 or sum(len(x) for x in lists) < n:
-        try:                                                   # the free metasearch library first
-            rows = _relevant(_try("metasearch", _ddgs, query, n, recency, region), query)
-            if rows:
-                lists.append(rows)
-        except (WebError, ValueError) as e:
-            errors.append(f"metasearch: {e}")
-    if len(lists) == 0 or sum(len(x) for x in lists) < n:
-        with ThreadPoolExecutor(2) as ex:
-            futs = {ex.submit(_try, name, fn, query, n, recency, region): name
-                    for name, fn in (("DuckDuckGo", _ddg), ("Brave", _brave_html))}
-            got = {}
-            for f in as_completed(futs):
-                try:
-                    got[futs[f]] = _relevant(f.result(), query)
-                except (WebError, ValueError) as e:
-                    errors.append(f"{futs[f]}: {e}")
-            lists += [got[k] for k in ("DuckDuckGo", "Brave") if got.get(k)]
-    if not any(lists):
+    # The keyless engines, in tiers that run in parallel, so that no single engine is a point of failure (DuckDuckGo
+    # was unreachable on a customer's network, December 2026). A tier is asked only when the ones before it brought
+    # fewer than n results. Wikipedia's API is the last resort.
+    for tier in KEYLESS_TIERS:
+        if lists and (sum(len(x) for x in lists) >= n or tier == ("Wikipedia",)):
+            break                                     # Wikipedia only when no engine brought anything
+        fns = [(name, globals()[ENGINES[name]]) for name in tier]
+        ex = ThreadPoolExecutor(len(fns))
+        futs = {ex.submit(_try, name, fn, query, n, recency, region): name for name, fn in fns}
+        got = {}
         try:
-            rows = _relevant(_bing(query, n, recency, region), query)
-            if rows:
-                lists.append(rows)
-            else:
-                errors.append("Bing: unrelated results")
-        except (WebError, ValueError) as e:
-            errors.append(f"Bing: {e}")
+            try:
+                # MH_SEARCH_S: seconds one tier of search engines may take before the slow ones are left behind (default 6).
+                for f in as_completed(futs, timeout=float(os.environ.get("MH_SEARCH_S", "6"))):
+                    try:
+                        rows = f.result()
+                        got[futs[f]] = rows if futs[f] == "Wikipedia" else _relevant(rows, query)
+                        if not got[futs[f]]:
+                            errors.append(f"{futs[f]}: unrelated results")
+                    except (WebError, ValueError) as e:
+                        errors.append(f"{futs[f]}: {e}")
+            except (TimeoutError, _FutTimeout):     # an engine that hangs (unreachable host) is not waited for,
+                for name in futs.values():           # and is skipped for five minutes
+                    if name not in got and not any(e.startswith(name + ":") for e in errors):
+                        errors.append(f"{name}: could not reach it, timed out")
+                        _COOL[name] = time.time() + 300
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)
+        lists += [got[name] for name in tier if got.get(name)]
     seen, out = set(), []
     for i in range(max((len(x) for x in lists), default=0)):        # interleave: rank 1 of each, then rank 2, ...
         for rows in lists:
@@ -746,6 +860,57 @@ def _doc_ext(ctype: str, body: bytes, path: str) -> str:
     return next((e for key, e in CTYPE_EXT if key in ctype), ext or ".bin")
 
 
+def _sec_ua() -> str:
+    """SEC's fair-access policy: a user agent that names the requester with an e-mail (SEC_USER_AGENT to use your own)."""
+    return os.environ.get("SEC_USER_AGENT") or "meshpool research hello@meshpool.ai"
+
+
+def _site_headers(url: str) -> dict | None:
+    """Sites that refuse a browser user agent from a script but serve one that names itself: SEC and Wikimedia."""
+    host = _host_of(url)
+    if _covers(host, "sec.gov"):
+        return {"User-Agent": _sec_ua()}
+    if _covers(host, "wikipedia.org") or _covers(host, "wikimedia.org"):
+        return {"User-Agent": WIKI_UA}
+    return None
+
+
+def _sharp_retry(status: int, body: bytes, text_len: int | None = None) -> bool:
+    """Whether the bot-check loader (sharp_fetch, MH_SHARP_FETCH=fallback) should try a page the plain fetch got."""
+    from meshpool_harness import sharp_fetch
+    return sharp_fetch.mode() == "fallback" and sharp_fetch.available() and sharp_fetch.worth_retry(status, body, text_len)
+
+
+def _load_page(url: str) -> tuple[int, dict, bytes, str, str]:
+    """(status, headers, body, final url, "plain" or "sharp"). MH_SHARP_FETCH chooses whether the bot-check loader
+    goes first, steps in when the plain fetch was refused or could not connect, or is not used (the default)."""
+    from meshpool_harness import sharp_fetch
+    m = sharp_fetch.mode() if sharp_fetch.available() else "off"
+    if m == "first":
+        try:
+            return (*sharp_fetch.get(url), "sharp")
+        except WebError as e:
+            if str(e).startswith("refused"):
+                raise
+    try:
+        got = _get(url, timeout=30, public_only=True, headers=_site_headers(url))
+    except WebError as e:
+        if m != "fallback" or str(e).startswith(("refused", "too many redirects")):
+            raise
+        try:                                          # a reset handshake is a common answer to a script's TLS
+            return (*sharp_fetch.get(url), "sharp")
+        except WebError:
+            raise e from None
+    if m == "fallback" and sharp_fetch.blocked(got[0], got[2]):
+        try:
+            other = sharp_fetch.get(url)
+            if other[0] < 400 and not sharp_fetch.blocked(other[0], other[2]):
+                return (*other, "sharp")
+        except WebError:
+            pass
+    return (*got, "plain")
+
+
 def fetch(url: str, refresh: bool = False) -> dict:
     """Fetch a URL and return {url, status, type, title, date, description, text, links}. Cached for 15 minutes."""
     url = (url or "").strip()
@@ -758,7 +923,7 @@ def fetch(url: str, refresh: bool = False) -> dict:
         hit = _CACHE.get(url)
     if hit and not refresh and time.time() - hit[0] < 900:
         return hit[1]
-    st, hdr, body, final = _get(url, timeout=30, public_only=True)
+    st, hdr, body, final, via = _load_page(url)
     ctype = hdr.get("content-type", "").lower()
     if st >= 400:
         raise WebError(f"HTTP {st} from {url}" + (" (the site blocks automated reading; try another source)" if st in (401, 403, 429) else ""))
@@ -785,6 +950,18 @@ def fetch(url: str, refresh: bool = False) -> dict:
         res["text"] = txt
     elif "html" in ctype or "xml" in ctype or body.lstrip()[:15].lower().startswith((b"<!doctype", b"<html")):
         res.update(html_to_text(_decode(body, ctype), final, links=True))
+        if via == "plain" and _sharp_retry(st, body, len(res["text"])):
+            try:                                         # a near-empty page with scripts: often a bot check
+                from meshpool_harness import sharp_fetch
+                st2, hdr2, body2, final2 = sharp_fetch.get(url)
+                ctype2 = hdr2.get("content-type", "").lower()
+                if st2 < 400 and ("html" in ctype2 or "xml" in ctype2):
+                    other = html_to_text(_decode(body2, ctype2), final2, links=True)
+                    if len(other["text"]) > len(res["text"]):
+                        res.update(other, url=final2, status=st2)
+                        via = "sharp"
+            except WebError:
+                pass
         if len(res["text"]) < 250:
             res["note"] = ("This page shows little text without JavaScript. If you need what it renders, open it with "
                            "the browser tools, or find the same facts on another source.")
@@ -792,6 +969,8 @@ def fetch(url: str, refresh: bool = False) -> dict:
         res["text"] = f"[image, {len(body)} bytes; download it with bash if you need to look at it]"
     else:
         res["text"] = _decode(body, ctype)
+    if via == "sharp":
+        res["via"] = "sharp"
     with _LOCK:
         if len(_CACHE) > 200:
             _CACHE.pop(next(iter(_CACHE)))
@@ -826,6 +1005,13 @@ def _terms(s: str) -> list[str]:
     return [w for w in re.findall(r"[^\W_]{2,}", s.lower()) if w not in _STOP]
 
 
+def _keywords(question: str) -> str:
+    """A search query from a question: its content words in order, numbers and names kept, at most ten."""
+    words = re.findall(r"[^\W_][\w'&.-]*", question)
+    keep = [w for w in words if w.lower() not in _STOP and len(w) > 1 or w.isdigit()]
+    return " ".join(keep[:10]) or question
+
+
 def _passages(text: str, terms: list[str], budget: int) -> str:
     """The paragraphs of a page that best match the question, in page order, within a character budget."""
     paras = [p.strip() for p in re.split(r"\n\s*\n|\n(?=#)", text) if len(p.strip()) > 40]
@@ -857,11 +1043,81 @@ def _passages(text: str, terms: list[str], budget: int) -> str:
     return "\n".join(out)[: budget + 400]
 
 
+_FINANCE = re.compile(r"\b(revenues?|earnings|10-?k|10-?q|8-?k|annual report|filings?|guidance|margins?|ebitda|segments?|"
+                      r"fiscal|quarter(?:ly)?|eps|net income|cash flow|sec|shareholders?|acquisition|debt)\b", re.I)
+
+
+_TICKERS: dict = {}
+
+
+def _sec_json(url: str):
+    st, hdr, body, _ = _get(url, headers={"User-Agent": _sec_ua(), "Accept": "application/json"}, timeout=12)
+    if st != 200:
+        raise WebError(f"SEC answered {st}")
+    return json.loads(body or b"{}")
+
+
+def _edgar(q: str, n: int = 4) -> list[dict]:
+    """The latest annual, quarterly and current reports of the listed company a question names (SEC's company list
+    finds it by name or ticker, its submissions feed lists the filings). Free, no key. Full-text search is not used
+    here: a company's name matches every filing that mentions it, not its own."""
+    if not _TICKERS:
+        _TICKERS.update(_sec_json("https://www.sec.gov/files/company_tickers.json"))
+    words = [w.lower() for w in re.findall(r"[A-Za-z0-9&]+", q)]
+    if not words:
+        return []
+    want = " ".join(words)
+    best = None
+    for row in _TICKERS.values():
+        title = " ".join(re.findall(r"[a-z0-9&]+", str(row.get("title", "")).lower()))
+        tick = str(row.get("ticker", "")).lower()
+        score = 3 if want == tick else 2 if title == want or title.startswith(want + " ") else 0
+        if score and (best is None or score > best[0] or (score == best[0] and len(title) < len(best[2]))):
+            best = (score, row, title)
+    if not best:
+        return []
+    cik = int(best[1]["cik_str"])
+    recent = (_sec_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json").get("filings") or {}).get("recent") or {}
+    out = []
+    for form, adsh, doc, day, name in zip(recent.get("form", []), recent.get("accessionNumber", []),
+                                          recent.get("primaryDocument", []), recent.get("filingDate", []),
+                                          recent.get("primaryDocDescription", [])):
+        if form in ("10-K", "10-Q", "20-F", "6-K", "8-K") and doc:
+            out.append({"title": f"{best[1]['title']} {form} filed {day}",
+                        "url": f"https://www.sec.gov/Archives/edgar/data/{cik}/{adsh.replace('-', '')}/{doc}",
+                        "snippet": name or "", "date": day})
+    out.sort(key=lambda r: (r["title"].split()[-3] not in ("10-K", "10-Q"), ""), reverse=False)
+    return out[:n]
+
+
+def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list[dict], list[str]]:
+    """research()'s second path, beside the search engines: Wikipedia's API for background and, for a question about
+    a company's numbers, SEC EDGAR full-text search. Both are free and answer scripts that name themselves."""
+    rows, errors = [], []
+    words = _terms(qs[0] if qs and qs[0] != question else question)
+    jobs = [("Wikipedia", _wikipedia, (" ".join(words[:6]) or question, 2))] if few else []
+    if _FINANCE.search(question + " " + " ".join(qs)):
+        names = [w for w in re.findall(r"\b[A-Z][\w&.-]+", question.replace("\u2019s", "").replace("'s", "")) if w.lower() not in _STOP
+                 and not _FINANCE.fullmatch(w) and w not in ("What", "How", "Which", "Why", "When", "Who", "Where")]
+        jobs.append(("SEC EDGAR", _edgar, (" ".join(names[:2]) or " ".join(words[:1]), 4)))
+    if not jobs:
+        return rows, errors
+    with ThreadPoolExecutor(len(jobs)) as ex:
+        futs = [(name, ex.submit(_try, name, fn, *a)) for name, fn, a in jobs]
+        for name, f in futs:
+            try:
+                rows += f.result(timeout=15)
+            except (WebError, ValueError, _FutTimeout, TimeoutError) as e:
+                errors.append(f"{name}: {e}")
+    return rows, errors
+
+
 def research(question: str, queries: list | None = None, max_sources: int = 6, recency: str = "",
              site: str = "") -> str:
     """Search several queries in parallel, read the best sources in parallel, and return the relevant passages."""
     question = (question or "").strip()
-    qs = [q.strip() for q in (queries or []) if isinstance(q, str) and q.strip()][:6] or [question]
+    qs = [q.strip() for q in (queries or []) if isinstance(q, str) and q.strip()][:6] \
+        or [_keywords(question)]                   # engines answer a long question worse than its key words
     max_sources = max(2, min(int(max_sources or 6), 12))
     results, errors = [], []
     with ThreadPoolExecutor(min(len(qs), 4)) as ex:
@@ -882,6 +1138,13 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                     continue
                 seen.add(k)
                 ranked.append(r)
+    if len(ranked) < max_sources + 2 or _FINANCE.search(question):   # few results, or a question about company numbers
+        extra, errs = _extra_sources(question, qs, len(ranked) < max_sources + 2)
+        errors += errs
+        for r in sorted(extra, key=lambda r: "sec.gov" not in r["url"]):      # a company's own filings first
+            if _norm(r["url"]) not in seen:
+                seen.add(_norm(r["url"]))
+                ranked.insert(0, r) if "sec.gov" in r["url"] else ranked.append(r)
     if not ranked:
         return "No results. " + ("; ".join(errors) if errors else "Try other words.")
     terms = _terms(question + " " + " ".join(qs))

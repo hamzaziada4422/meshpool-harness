@@ -29,12 +29,19 @@ def largest_empty(mask: np.ndarray) -> tuple[int, int, int, int, int]:
     return best
 
 
+def _gray(page, dpi: int):
+    """The page as a grayscale PIL image, rendered under the app-wide PDFium lock (bitmap closed at once)."""
+    from meshpool_harness import pdfium_lock as PL
+    with PL.LOCK:
+        return PL.page_image(page, scale=dpi / 72, mode="L")
+
+
 def page_empty(page, width_in: float, height_in: float, top: float, bottom: float, side: float = 0.04,
                dpi: int = 20, light: int = 225, filled: list | None = None) -> dict:
     """Largest empty block inside the body band [top, bottom] (fractions of page height) of a pypdfium2 page.
     `filled` boxes (x, y, w, h in inches; chart frames) count as content: white space inside a plot is data, not
     layout."""
-    img = np.asarray(page.render(scale=dpi / 72).to_pil().convert("L"), dtype=int)
+    img = np.asarray(_gray(page, dpi), dtype=int)
     H, W = img.shape
     for (bx, by, bw, bh) in filled or []:
         img[int(by / height_in * H):int((by + bh) / height_in * H), int(bx / width_in * W):int((bx + bw) / width_in * W)] = 0
@@ -60,7 +67,7 @@ def bottom_blank(page, width_in: float, height_in: float, top_in: float, rule_in
     line when the slide has footnotes; light grey panels count as content here (a panel that fits its text is not
     empty space), only white is blank. `right_in` limits the columns read (an argument half-panel that runs the full
     height is left out)."""
-    img = np.asarray(page.render(scale=dpi / 72).to_pil().convert("L"), dtype=int)
+    img = np.asarray(_gray(page, dpi), dtype=int)
     H, W = img.shape
     px = lambda inch: max(0, min(H - 1, int(inch * dpi)))  # noqa: E731
     x0 = int(left_in / width_in * W)
@@ -94,7 +101,7 @@ def strip_ends(page, width_in: float, height_in: float, top_in: float, bottom_in
                side_in: float = 0.6, dpi: int = 40, light: int = 250) -> list[float]:
     """For each of `strips` vertical bands across the body, the share of the body height left blank under its lowest
     content row (1.0 for a band with nothing in it). Light grey panels count as content; only white is blank."""
-    img = np.asarray(page.render(scale=dpi / 72).to_pil().convert("L"), dtype=int)
+    img = np.asarray(_gray(page, dpi), dtype=int)
     H, W = img.shape
     y0, y1 = int(top_in / height_in * H), int(bottom_in / height_in * H)
     x0, x1 = int(side_in / width_in * W), int((width_in - side_in) / width_in * W)

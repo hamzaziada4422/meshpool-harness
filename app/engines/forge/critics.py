@@ -23,6 +23,7 @@ from meshpool_harness.core.swallowed import swallowed
 import json
 import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -68,6 +69,31 @@ def deck_models(cfg: dict) -> list[str]:
 
 
 # ------------------------------------------------------------------ calling the reviewers
+def _slots_n() -> int:
+    try:
+        return max(1, int(os.environ.get("MH_REVIEW_CONCURRENCY") or 4))
+    except ValueError:
+        return 4
+
+
+# deck_panel runs up to 4 page batches at once and each batch runs both reviewers at once: 8 model calls with page
+# images in flight from one build (more with several chats). One shared bound for every reviewer call in the process.
+_SLOTS = threading.BoundedSemaphore(_slots_n())
+
+
+def _bounded(fn):
+    """fn() once a reviewer slot is free; the slot is given back when fn really ends (also after a timeout gave up
+    on it), so calls left running still count."""
+    _SLOTS.acquire()
+
+    def run():
+        try:
+            return fn()
+        finally:
+            _SLOTS.release()
+    return run
+
+
 def _is_auth(err: str) -> bool:
     return bool(re.search(r"HTTP 40[13]\b|invalid or missing api key|unauthori[sz]ed", err or "", re.I))
 
@@ -85,8 +111,8 @@ def review_one(client, persona: str, target: str, material, models: list[str], *
             skipped += 1
             continue
         try:
-            r = _with_timeout(lambda: P.review(client, persona, target, material, m, task_id=task_id, bar=bar),
-                              timeout)
+            r = _with_timeout(_bounded(lambda: P.review(client, persona, target, material, m, task_id=task_id,
+                                                        bar=bar)), timeout)
         except Exception as e:  # noqa: BLE001 - a timeout
             r = {"persona": persona, "target": target, "status": "not_run", "verdict": None, "overall": None,
                  "scores": {}, "issues": [], "research_requests": [], "headline": "", "error": str(e)[:300]}

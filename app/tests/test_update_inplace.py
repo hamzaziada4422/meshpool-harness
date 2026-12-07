@@ -430,6 +430,7 @@ def test_restart_passes_pid_and_bounds_quit_hooks(monkeypatch):
     exits = []
     monkeypatch.setattr(U.os, "_exit", exits.append)
     monkeypatch.setattr(U, "QUIT_DEADLINE", 0.5)
+    monkeypatch.setattr(U, "run_exit_cleanup", lambda: exits.append("atexit"))   # not this test process's handlers
     ran, release = [], threading.Event()
     hooks = [lambda: ran.append("fast"), lambda: release.wait(30), lambda: ran.append("after the hung one")]
     t0 = time.monotonic()
@@ -439,7 +440,7 @@ def test_restart_passes_pid_and_bounds_quit_hooks(monkeypatch):
     finally:
         release.set()
     assert popen and popen[0]["env"]["MESHPOOL_RESTART_WAIT"] == str(os.getpid())
-    assert exits == [0] and 0.4 <= took < 5, took
+    assert exits == ["atexit", 0] and 0.4 <= took < 5, took        # child processes are ended before the exit
     assert ran == ["fast"]                                               # the hung hook did not hold the quit
 
 

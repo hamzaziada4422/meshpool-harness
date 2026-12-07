@@ -1032,7 +1032,8 @@ def github_found() -> dict:
                 return {"token": tok, "source": "GitHub CLI"}
         except (OSError, subprocess.TimeoutExpired):
             pass
-    git = shutil.which("git") or os.environ.get("MH_GIT", "")
+    from meshpool_harness import bundled
+    git = bundled.git_exe() or os.environ.get("MH_GIT", "")     # never the macOS developer-tools prompt
     if git:
         try:
             r = subprocess.run([git, "credential", "fill"], input="protocol=https\nhost=github.com\n\n",

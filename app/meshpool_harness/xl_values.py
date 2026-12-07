@@ -120,6 +120,19 @@ def missing_after_fill(path) -> bool:
         return False
 
 
+def _recalc_profile(prof: Path) -> None:
+    """A one-off LibreOffice profile that recalculates every formula on load (and carries meshpool's fonts), as the
+    shared LibreOffice's profile does. The one-off runs below are the fallback when the shared one cannot be used;
+    with a bare new profile they read back the values cached in the file, so an edited input gave the old result
+    (Mac and Windows, Dec 2026 office audit: A2 = 20 where 30 is right)."""
+    try:
+        from engines.forge.common import _profile_fonts
+        _profile_fonts(Path(prof))
+    except Exception as _e:  # noqa: BLE001 - the run still goes ahead; the values check says when it is unsure
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "xl_values._recalc_profile")
+
+
 def _recalculated(path, timeout: float):
     """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
     try:
@@ -132,6 +145,7 @@ def _recalculated(path, timeout: float):
         made = lo_session.convert(exe, str(path), "xlsx", tmp, max(1, timeout), recalc=True)
         if made is None:
             prof = Path(tmp) / "lo-profile"
+            _recalc_profile(prof)        # recalculate on load: without it the cached (stale) values come back
             try:                         # clean environment, own process group, a slow first start tried again
                 lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",
                                             "--norestore", "--convert-to", "xlsx", "--outdir", str(Path(tmp) / "out"),

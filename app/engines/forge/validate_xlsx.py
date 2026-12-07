@@ -811,12 +811,50 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}
 
 
+# What breaks the model first: error values and failing checks, then cycles and wrong headline figures. In the
+# app (Autodesk DCF, Dec 2026) 22 hard-coded-constant lines filled the 30 the agent saw, so it never learned that 46
+# cells were #VALUE! and every check on the Checks tab was FALSE, and it delivered the workbook that way.
+RULE_ORDER = ("X5", "X12", "X6", "X14", "X3", "X13", "X7", "X9", "X1", "X2", "X8", "X4", "X10", "X11", "X0")
+
+
+def _rule_rank(rule) -> float:
+    """RULE_ORDER position; the DCF MD rubric's blocking items ("DCF M1") come right after error values and checks."""
+    r = str(rule or "")
+    if r.startswith("DCF"):
+        return 1.5
+    return RULE_ORDER.index(r) if r in RULE_ORDER else len(RULE_ORDER)
+
+
+def ranked(fails: list) -> list:
+    """Failures in the order to fix them: errors before warnings, content before layout, then by rule (RULE_ORDER),
+    taking turns between rules so one rule with fifty findings never hides the others from a capped list."""
+    def tier(f):
+        return (f.get("severity") != "error", f.get("fix_scope", "content") != "content")
+    out = []
+    for t in sorted({tier(f) for f in fails}):
+        groups: dict = {}
+        for f in fails:
+            if tier(f) == t:
+                groups.setdefault(f.get("rule"), []).append(f)
+        order = sorted(groups, key=_rule_rank)
+        first = order[:2]                    # the two most serious rules lead with up to five lines each
+        for r in first:
+            out += groups[r][:5]
+            groups[r] = groups[r][5:]
+        while any(groups.values()):
+            for r in order:
+                if groups[r]:
+                    out.append(groups[r].pop(0))
+    return out
+
+
 def report_text(res: dict, limit: int = 40) -> str:
     """The failures, then each check that was meant to run and could not ("Not checked: ..."), so a recalculation
     that failed is never only "X5=not_run" in the head line."""
-    fs = [f for f in res["failures"] if f["status"] == "fail"]
-    fs.sort(key=lambda f: (f["severity"] != "error", f["fix_scope"] != "content"))
+    fs = ranked([f for f in res["failures"] if f["status"] == "fail"])
     lines = [f"[{f['rule']}/{f['fix_scope']}/{f['severity']}] {f['message']}" for f in fs[:limit]]
+    if len(fs) > limit:
+        lines.append(f"... and {len(fs) - limit} more: fix those above and check again to see them.")
     lines += [f"[{f['rule']}/not checked] {f['message']}" for f in res["failures"]
               if f.get("status") == "not_run" and f.get("unchecked")]
     return " ".join(f"{k}={v}" for k, v in res["rules"].items()) + "\n" + "\n".join(lines)

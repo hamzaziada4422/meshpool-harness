@@ -3,6 +3,7 @@ model answers the chat and its sub-agents (told apart by the sub-agent block in 
 import itertools
 import json
 import os
+import signal
 import threading
 import time
 
@@ -317,14 +318,24 @@ def test_ctrl_c_in_the_terminal_stops_the_sub_agents_before_it_goes_on(monkeypat
 
     def child(b):
         calls.append(time.time())
-        if len(calls) == 1:                                         # Ctrl+C, in the main thread as in a terminal,
-            threading.Timer(0.3, _thread.interrupt_main).start()   # only once run_tool is surely running (PA-skills-13)
+        if len(calls) == 2:                                         # Ctrl+C while a sub-agent is surely running
+            if os.name == "nt":                                     # (PA-skills-13)
+                _thread.interrupt_main()
+            else:
+                # a real SIGINT, as a terminal sends: it wakes the main thread out of its wait for the sub-agents.
+                # interrupt_main only sets a flag that a blocked wait does not see, so under load the sub-agents
+                # could reach their step limit and return first ("DID NOT RAISE" in a full parallel run)
+                os.kill(os.getpid(), signal.SIGINT)
         time.sleep(0.15)
         return _msg("", [("glob", {"pattern": "*"})])               # never finishes on its own
     fake(monkeypatch, child)
     a = _agent(_env)
-    with pytest.raises(KeyboardInterrupt):
-        D.run_tool(a, {"tasks": [{"goal": "List files again and again"}, {"goal": "List files once more, slowly"}]})
+    old = signal.signal(signal.SIGINT, signal.default_int_handler)   # an xdist worker may not raise on SIGINT
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            D.run_tool(a, {"tasks": [{"goal": "List files again and again"}, {"goal": "List files once more, slowly"}]})
+    finally:
+        signal.signal(signal.SIGINT, old)
     t_back = time.time()
     time.sleep(1.0)
     assert not [c for c in calls if c > t_back + 0.2]               # nothing runs on after Ctrl+C

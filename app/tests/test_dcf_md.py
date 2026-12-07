@@ -1,0 +1,373 @@
+"""The DCF MD rubric (engines/valuation/dcf_md.py, docs/dcf/MD_RUBRIC.md) and the fixes it drove: a full builder DCF
+passes; a DCF whose revenue grows at one rate fails M1 and the finish gate sends it back; the scanned-report DCF takes a
+volume x price revenue build that still ties to its reverse DCF, gets base / bull / bear and the WACC x exit grid; the
+deck pages show the UFCF build, the WACC build and both terminal values, in the model's own currency; a deck figure that
+is not the workbook's fails M22."""
+import copy
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).parent))
+
+HAS_LO = shutil.which("soffice") is not None or shutil.which("libreoffice") is not None
+lo = pytest.mark.skipif(not HAS_LO, reason="LibreOffice needed")
+OFFLINE = {"MH_NO_INTERNET": "1", "MH_VALUATION_LIVE": "0", "MH_VALUATION_ANALYST": "0",
+           "MH_VALUATION_AUTOPILOT": "0", "MH_VALUATION_REVIEW": "0", "MH_VALUATION_GUIDANCE": "0",
+           "MH_VALUATION_TARGETS": "0"}
+BUILD = {"volume_label": "Customers (thousands)", "volume": 120, "volume_growth": 0.07,
+         "price_label": "Revenue per customer", "price_growth": 0.03, "source": "Annual report FY2024 p.12",
+         "rationale": "Customer count and pricing as reported"}
+
+
+def _status(res):
+    return {it["key"]: it["status"] for it in res["items"]}
+
+
+@pytest.fixture(scope="module")
+def full_model(tmp_path_factory):
+    import test_sheets_statements as TS
+    p = tmp_path_factory.mktemp("md") / "model.xlsx"
+    TS.build_model(p)
+    return p
+
+
+@pytest.fixture(scope="module")
+def scanned(tmp_path_factory):
+    import test_valuation_engine as TV
+    from engines.sheets import scanned as SN
+    mp = pytest.MonkeyPatch()
+    for k, v in OFFLINE.items():
+        mp.setenv(k, v)
+    d = tmp_path_factory.mktemp("scan")
+    try:
+        fin = copy.deepcopy(TV._report())
+        fin.currency = "USD"
+        one = SN.build_dcf(fin, d / "one_rate.xlsx", market={"country": "United States",
+                                                              "industry": "Software (System & Application)"})
+        vp = SN.build_dcf(copy.deepcopy(fin), d / "vol_price.xlsx", market={
+            "country": "United States", "industry": "Software (System & Application)", "revenue_build": dict(BUILD)})
+        bad = SN.build_dcf(copy.deepcopy(fin), d / "bad_build.xlsx", market={
+            "country": "United States", "industry": "Software (System & Application)",
+            "revenue_build": {"volume": 120, "volume_growth": 0.07, "price_growth": 0.03}})   # no source
+    finally:
+        mp.undo()
+    return {"one": one, "vp": vp, "bad": bad, "dir": d}
+
+
+@lo
+def test_a_full_builder_dcf_passes_the_rubric(full_model):
+    from engines.valuation import dcf_md
+    res = dcf_md.grade(str(full_model))
+    st = _status(res)
+    assert res["applicable"] and res["blocking"] == 0 and res["passed"], dcf_md.report(res)
+    for k in ("revenue_build", "margins", "da", "capex", "nwc", "ufcf", "wacc_build", "tv_gordon", "tv_exit",
+              "tv_crosscheck", "mid_year", "bridge", "per_share", "sens_wacc_g", "sens_wacc_exit", "live_formulas",
+              "scenarios", "errors"):
+        assert st[k] == "pass", (k, dcf_md.report(res))
+    assert st["beta_source"] == "fail"           # "Test source" names no peer set or published data
+    assert st["deck_ties"] == "n/a"
+
+
+def test_a_workbook_without_a_dcf_is_not_graded(tmp_path):
+    from openpyxl import Workbook
+    from engines.valuation import dcf_md
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb.save(tmp_path / "t.xlsx")
+    assert dcf_md.grade(str(tmp_path / "t.xlsx"))["applicable"] is False
+
+
+@lo
+def test_one_growth_rate_fails_m1_and_volume_x_price_passes(scanned):
+    from engines.valuation import dcf_md
+    one = dcf_md.grade(scanned["one"]["path"])
+    assert _status(one)["revenue_build"] == "fail"
+    assert "one rate" in next(i["detail"] for i in one["items"] if i["key"] == "revenue_build")
+    note = dcf_md.tool_note(one, dcf_md.SCANNED_FIX)
+    assert "revenue_build=" in note and "dcf_from_scanned" in note      # the model is told how to fix it
+    vp = dcf_md.grade(scanned["vp"]["path"])
+    st = _status(vp)
+    assert st["revenue_build"] == "pass" and st["scenarios"] == "pass" and st["sens_wacc_exit"] == "pass"
+    assert st["tv_crosscheck"] == "pass" and st["live_formulas"] == "pass"
+    assert vp["blocking"] == 0, dcf_md.report(vp)
+    assert scanned["vp"]["revenue_build"] == {"used": True, "why": ""}
+    assert scanned["bad"]["revenue_build"]["used"] is False and "source" in scanned["bad"]["revenue_build"]["why"]
+
+
+@lo
+def test_the_volume_x_price_build_ties_to_the_reverse_dcf_and_the_market_check(scanned):
+    from engines.sheets.qa import recalc_values
+    v = recalc_values(scanned["vp"]["path"])
+    assert v["Checks"]["F3"].value == "OK"                 # every check, the shadow DCF tie included
+    names = {k.lower(): str(d.attr_text) for k, d in v.defined_names.items()}
+
+    def nv(n):
+        sh, _, c = names[n].rpartition("!")
+        return v[sh.strip("'")][c.replace("$", "")].value
+    assert nv("rev_growth") == pytest.approx((1 + BUILD["volume_growth"]) * (1 + BUILD["price_growth"]) - 1)
+    assert nv("scenario") == 1 and nv("vol_growth") == pytest.approx(BUILD["volume_growth"])
+    assert nv("vol_growth_bull") > nv("vol_growth_base") > nv("vol_growth_bear")
+    # the Python mirror of the model gives the same value per share as the workbook
+    assert scanned["vp"]["market"]["dcf_per_share"] == pytest.approx(nv("dcf_per_share"), rel=1e-6)
+
+
+@lo
+def test_the_scenario_switch_moves_the_value(scanned, tmp_path):
+    from openpyxl import load_workbook
+    from engines.sheets.qa import recalc_values
+    vals = {}
+    for case in (1, 2, 3):
+        wb = load_workbook(scanned["vp"]["path"])
+        sh, _, c = str(wb.defined_names["scenario"].attr_text).rpartition("!")
+        wb[sh.strip("'")][c.replace("$", "")] = case
+        p = tmp_path / f"case{case}.xlsx"
+        wb.save(p)
+        v = recalc_values(str(p))
+        sh, _, c = str(v.defined_names["dcf_per_share"].attr_text).rpartition("!")
+        vals[case] = v[sh.strip("'")][c.replace("$", "")].value
+    assert vals[2] > vals[1] > vals[3]
+
+
+@lo
+def test_the_finish_gate_returns_blocking_rubric_items(scanned, monkeypatch):
+    from types import SimpleNamespace
+    from engines.sheets import engine as E
+    monkeypatch.setattr(E, "_job", lambda: ("build", [], []))
+    rep = {}
+    out = E.finish_check("", [scanned["one"]["path"]], SimpleNamespace(root=scanned["dir"]), report=rep)
+    assert out and "dcf_md M1" in out
+
+
+@lo
+def test_deck_pages_show_the_fcf_build_wacc_build_and_both_terminal_values(scanned, full_model):
+    from engines.forge.finance_pages import pages_from_workbook
+    pages, facts = pages_from_workbook(scanned["vp"]["path"])
+    by = {p["rank"]: p for p in pages}
+    fcf, wacc, tv = by[13], by[14], by[15]
+    labels = [r[0] for r in fcf["table"]["rows"]]
+    for want in ("Customers (thousands)", "Revenue per customer", "Revenue", "EBITDA", "D&A", "Tax on EBIT", "Capex",
+                 "Change in working capital", "Unlevered free cash flow"):
+        assert want in labels, labels
+    table = next(p["table"] for p in wacc["parts"] if p["type"] == "table")
+    comp = {r[0]: r for r in table["rows"]}
+    assert {"Risk-free rate", "Unlevered beta", "Relevered beta", "Equity risk premium", "Cost of equity (CAPM)",
+            "Pre-tax cost of debt", "After-tax cost of debt", "WACC"} <= set(comp)
+    assert "Damodaran" in comp["Unlevered beta"][2]                  # the beta's source is on the page
+    rows = {r[0]: r for r in tv["table"]["rows"]}
+    assert rows["Terminal value"][1] != rows["Terminal value"][2]
+    assert rows["Cross-check"][1].startswith("implies") and rows["Cross-check"][2].startswith("implies")
+    assert "$" in rows["Value per share"][1]
+
+
+@lo
+def test_a_non_dollar_model_never_shows_dollars(tmp_path, monkeypatch):
+    import test_valuation_engine as TV
+    from engines.forge.finance_pages import pages_from_workbook
+    from engines.sheets import scanned as SN
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    res = SN.build_dcf(TV._egp(), tmp_path / "egp.xlsx", market={"country": "Egypt", "industry": "Apparel"})
+    pages, facts = pages_from_workbook(res["path"])
+    import json
+    text = json.dumps(pages)
+    assert "EGP" in text and "$" not in text, [s for s in text.split('"') if "$" in s][:5]
+
+
+@lo
+def test_a_deck_figure_that_is_not_the_workbooks_fails_m22(full_model, tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.valuation import dcf_md
+    v = dcf_md._Book(str(full_model))
+    ps, w = dcf_md._num(v.name("dcf_per_share")), dcf_md._num(v.name("dcf_wacc"))
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[5])
+    sl.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = \
+        f"The DCF puts the shares at ${ps:.2f} per share at a {w * 100:.1f}% WACC"
+    good = tmp_path / "good.pptx"
+    prs.save(good)
+    assert _status(dcf_md.grade(str(full_model), deck=str(good), values=v.v))["deck_ties"] == "pass"
+    sl.shapes.add_textbox(Inches(1), Inches(3), Inches(6), Inches(1)).text_frame.text = \
+        f"WACC of {w * 100 + 1.3:.1f}%"
+    bad = tmp_path / "bad.pptx"
+    prs.save(bad)
+    res = dcf_md.grade(str(full_model), deck=str(bad), values=v.v)
+    assert _status(res)["deck_ties"] == "fail" and "slide 1" in next(i["detail"] for i in res["items"]
+                                                                        if i["key"] == "deck_ties")
+
+
+def test_error_values_and_failing_checks_lead_a_capped_workbook_report():
+    """Autodesk in the app, Dec 2026: 22 hard-coded-constant lines filled the 30 the agent saw, so 46 #VALUE! cells
+    and a Checks tab of FALSE never reached it. Error values and failing checks now come first, and every rule
+    gets a turn before one rule's long list."""
+    from engines.forge.validate_xlsx import ranked, report_text
+    fails = [{"rule": "X2", "status": "fail", "severity": "error", "fix_scope": "content", "message": f"const {i}"}
+             for i in range(40)]
+    fails += [{"rule": "X8", "status": "fail", "severity": "error", "fix_scope": "content", "message": "pattern"}]
+    fails += [{"rule": "X5", "status": "fail", "severity": "error", "fix_scope": "content",
+               "message": f"Cover!B{i}: evaluates to #VALUE!"} for i in range(30)]
+    fails += [{"rule": "X12", "status": "fail", "severity": "error", "fix_scope": "content", "message": "3 FALSE"}]
+    fails += [{"rule": "X10", "status": "fail", "severity": "warning", "fix_scope": "content", "message": "unit"}]
+    order = [f["rule"] for f in ranked(fails)]
+    assert order[:5] == ["X5"] * 5 and order[5] == "X12"
+    assert set(order[:12]) >= {"X5", "X12", "X2", "X8"} and order[-1] == "X10"
+    text = report_text({"failures": fails, "rules": {}}, 10)
+    assert "#VALUE!" in text.splitlines()[1] and "more: fix those above" in text
+
+
+@lo
+def test_check_workbook_and_the_final_gate_carry_the_dcf_rubric(scanned):
+    from engines.forge import integrity, tools
+    text, _ = tools.check_workbook(str(scanned["one"]["path"]))
+    assert "MD rubric for the DCF" in text and "M1 revenue_build" in text
+    g = integrity.final_gate(str(scanned["one"]["path"]))
+    assert g["status"] == "fail" and any("revenue_build" in p for p in g["problems"])
+
+
+@lo
+def test_a_wacc_that_adds_the_cost_of_debt_is_not_a_sign_error(tmp_path):
+    from openpyxl import Workbook
+    from engines.forge.validate_xlsx import validate
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "WACC"
+    rows = [("Cost of equity (%)", 0.10), ("Equity weight (%)", 0.8), ("After-tax cost of debt (%)", 0.042),
+            ("Debt weight (%)", 0.2)]
+    for r, (lab, v) in enumerate(rows, 1):
+        ws.cell(r, 1, lab)
+        ws.cell(r, 2, v)
+    ws["A5"], ws["B5"] = "WACC (%)", "=B1*B2+B3*B4"
+    p = tmp_path / "wacc.xlsx"
+    wb.save(p)
+    res = validate(str(p))
+    assert not [f for f in res["failures"] if f["rule"] == "X14" and f["status"] == "fail"]
+
+
+@lo
+def test_the_scanned_dcf_passes_the_apps_own_final_gate(scanned):
+    """The final gate sends any failure back to the model as a job to finish. The scanned-report DCF failed it with
+    29 findings the model could not fix (a COLUMNS counter read as a circular reference, a roll-forward the truth
+    recompute ignored, Market check read as a checks tab, MIN(x)=MAX(x) read as a self-compare, as-reported totals on
+    the Spread, magic numbers). With a driver build it passes; with one growth rate only the rubric's M1 remains."""
+    from engines.forge import integrity
+    g = integrity.final_gate(str(scanned["vp"]["path"]))
+    assert g["status"] == "pass", g
+    g = integrity.final_gate(str(scanned["one"]["path"]))
+    assert g["status"] == "fail" and len(g["problems"]) == 1 and "revenue_build" in g["problems"][0], g
+
+
+# ---- researched financials: the engine builds a company with no scanned report ----------------------------------------
+SPEC = Path(__file__).parent / "fixtures" / "dcf_spec_example.json"
+SPEC_BUILD = {"volume_label": "Units shipped (index)", "volume": 100, "volume_growth": 0.03,
+              "price_label": "Price per unit (index)", "price_growth": 0.025, "source": "Annual report FY2025 p.40",
+              "rationale": "Shipments and pricing as reported"}
+
+
+def test_a_spec_with_gaps_is_sent_back_before_anything_is_built(tmp_path):
+    import json
+    from engines.sheets import scanned as SN
+    spec = json.loads(SPEC.read_text())
+    fin, probs = SN.financials_from_spec(spec, tmp_path / "s.json")
+    assert fin is not None and not probs and fin.years == [2024, 2025] and fin.currency == "USD"
+    assert fin.cell("capex", 2025).source.startswith("Annual report FY2025, cash flow")
+    bad = dict(spec, source="")
+    bad["years"] = {"2025": {k: v for k, v in spec["years"]["2025"].items() if k != "da"} | {"ebitdaa": 1}}
+    fin, probs = SN.financials_from_spec(bad, tmp_path / "s.json")
+    text = " ".join(probs)
+    assert fin is None and "source" in text and "two fiscal years" in text and "ebitdaa" in text and "'da'" in text
+
+
+@lo
+def test_researched_financials_build_a_dcf_that_passes_the_rubric_and_the_gate(tmp_path, monkeypatch):
+    import json
+    from engines.forge import integrity
+    from engines.valuation import dcf_md
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(SPEC.read_text())
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
+                                           industry="Machinery", financials=spec)
+    assert failed and "revenue" in text and "drivers" in text and not list(proj.glob("*.xlsx"))
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
+                                           industry="Machinery", filename="ex.xlsx", financials=spec,
+                                           revenue_build=dict(SPEC_BUILD))
+    assert not failed, text
+    g = dcf_md.grade(str(proj / "ex.xlsx"))
+    assert g["passed"] and not g["blocking"], dcf_md.report(g)
+    assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
+    assert (proj / "Example Industrial Co statements.json").exists()
+
+
+def test_a_company_outside_the_filings_finder_gets_the_spec_format_not_a_search(monkeypatch, tmp_path):
+    from engines.valuation import filings as FL
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    monkeypatch.setattr(FL, "locate", lambda *a, **k: (_ for _ in ()).throw(AssertionError("searched")))
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", ticker="EXI", country="United States")
+    assert failed and "financials=" in text and "revenue_build" in text and "make_spreadsheet" in text
+
+
+def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once():
+    from types import SimpleNamespace
+    from meshpool_harness.agent.core import Agent
+    a = SimpleNamespace(_asked_text="Build a DCF valuation of Example Industrial Co in Excel")
+    first = Agent._dcf_engine_first(a, "mcp__meshpool-office__make_spreadsheet")
+    assert first.startswith("Not run") and "dcf_from_scanned" in first
+    assert Agent._dcf_engine_first(a, "mcp__meshpool-office__make_spreadsheet") == ""     # a blank template, said once
+    b = SimpleNamespace(_asked_text="Make a monthly budget tracker for my team")
+    assert Agent._dcf_engine_first(b, "mcp__meshpool-office__make_spreadsheet") == ""
+    assert Agent._dcf_engine_first(a, "mcp__meshpool-office__make_deck") == ""
+
+
+def test_a_dcf_with_no_dcf_tab_is_still_graded(tmp_path):
+    from openpyxl import Workbook
+    from engines.valuation import dcf_md
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Model"
+    for r, lab in enumerate(["Unlevered free cash flow (USD m)", "WACC (%)", "Terminal value (USD m)"], 1):
+        ws.cell(r, 1, lab)
+    wb.save(tmp_path / "m.xlsx")
+    assert dcf_md.is_dcf(str(tmp_path / "m.xlsx"))
+
+
+@lo
+def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, monkeypatch):
+    import json
+    from engines.sheets import scanned as SN
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = {}
+
+    class Fake:
+        def __init__(self, verdict):
+            self.verdict = verdict
+
+        def chat(self, model, messages, max_tokens, task_id):
+            seen["system"], seen["user"] = messages[0]["content"], messages[1]["content"]
+            return {"choices": [{"message": {"content": json.dumps(self.verdict)}}]}
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    monkeypatch.setenv("MH_REVIEWER_MODELS", "m1")
+    from engines.review import personas as P
+    dims = [d[0] for d in P.dimensions("md", "workbook")]
+    bad = {"overall": 6, "verdict": "revise", "headline": "thin", "scores": {d: 6 for d in dims},
+           "issues": [{"severity": "blocking", "scope": "content", "where": "DCF!A8",
+                       "issue": "Revenue grows at one rate", "fix": "build it from volume and price"}]}
+    monkeypatch.setattr(SN, "_review_client", lambda: Fake(bad))
+    out = O._dcf_from_scanned_now.__globals__["_dcf_md_pass"](str(scanned["one"]["path"]))
+    assert "6/10, not yet signed off" in out and "Revenue grows at one rate -> build it from volume and price" in out
+    assert "dcf_from_scanned" in out and "never by editing" in out
+    assert "MD rubric" in seen["user"] or "rubric" in seen["user"].lower()
+    good = dict(bad, overall=9, verdict="sign_off", issues=[], scores={d: 9 for d in dims})
+    monkeypatch.setattr(SN, "_review_client", lambda: Fake(good))
+    assert "signed off." in O._dcf_md_pass(str(scanned["vp"]["path"]))
+    monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
+    assert O._dcf_md_pass(str(scanned["vp"]["path"])) == ""

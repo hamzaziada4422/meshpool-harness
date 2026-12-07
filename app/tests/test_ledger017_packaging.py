@@ -64,7 +64,7 @@ def ck_home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     monkeypatch.delenv("MH_CHECK_RUN", raising=False)
     yield tmp_path
-    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    os.environ.pop("MH_CHECK_RUN", None)   # monkeypatch.delenv after yield would record the value and put it back
 
 
 def test_two_chats_at_once_keep_their_own_checks(ck_home):

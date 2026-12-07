@@ -20,7 +20,7 @@ from meshpool_harness.ui import workbench as W
 
 ROOT = Path(__file__).resolve().parents[2]
 VENDOR = ROOT / "app" / "meshpool_harness" / "ui" / "vendor"
-posix = pytest.mark.skipif(os.name == "nt", reason="ptyprocess and POSIX sessions; Windows uses pywinpty and taskkill")
+posix = pytest.mark.skipif(os.name == "nt", reason="os.openpty and POSIX sessions; Windows uses pywinpty and taskkill")
 
 
 @pytest.fixture
@@ -34,8 +34,8 @@ def folder(tmp_path, monkeypatch):
 
 
 def _needs_pty():
-    pytest.importorskip("ptyprocess")
-    if PT.backend() != "ptyprocess":
+    pytest.importorskip("termios")
+    if PT.backend() != "openpty":
         pytest.skip("MH_TERMINAL_PTY turns the pseudo-terminal off here")
 
 
@@ -62,7 +62,7 @@ def _gone(pids, secs: float = 10.0) -> bool:
 def test_a_shell_starts_runs_what_is_typed_and_shows_colour(folder):
     _needs_pty()
     v = PT.open_pty(str(folder), "chat-1", "", 100, 30)
-    assert v["running"] and PT.get(v["id"]).kind == "ptyprocess"
+    assert v["running"] and PT.get(v["id"]).kind == "openpty"
     PT.write(v["id"], "echo MARK$((40 + 2)); printf '\\033[31mred\\033[0m\\n'; tty\r")
     out, _ = _read_until(v["id"], lambda t: "MARK42" in t and "/dev/" in t.split("MARK42", 1)[1])
     assert "MARK42" in out
@@ -179,6 +179,81 @@ def test_quitting_the_app_ends_every_shell(folder):
 
 
 @posix
+def test_the_shell_starts_without_python_running_in_a_forked_child(folder, monkeypatch):
+    """The Mac app is a multithreaded Cocoa/WebKit process: a fork that runs Python before exec can be aborted by the
+    Objective-C fork-safety check. The shell is started by subprocess (fork and exec in C) with no preexec_fn, and
+    neither os.fork, os.forkpty nor pty.fork is called."""
+    _needs_pty()
+    import pty
+    import subprocess as sp
+
+    def banned(*a, **k):
+        raise AssertionError("forked with Python running in the child")
+    for mod, name in ((os, "fork"), (os, "forkpty"), (pty, "fork")):
+        if hasattr(mod, name):
+            monkeypatch.setattr(mod, name, banned)
+    calls, real = [], sp.Popen
+
+    def spy(*a, **kw):
+        calls.append(kw)
+        return real(*a, **kw)
+    monkeypatch.setattr(PT.subprocess, "Popen", spy)
+    v = PT.open_pty(str(folder), "chat-1", "", 100, 30)
+    PT.write(v["id"], "echo ok$((20 + 1))\r")
+    out, _ = _read_until(v["id"], "ok21")
+    assert "ok21" in out
+    kw = calls[0]
+    assert kw["start_new_session"] is True and kw.get("preexec_fn") is None
+    assert isinstance(kw["stdin"], int) and kw["stdin"] == kw["stdout"] == kw["stderr"]
+    assert PT.get(v["id"]).pid == os.getsid(PT.get(v["id"]).pid)           # the shell leads its own session
+
+
+@posix
+@pytest.mark.parametrize("helper", ["python", "sh", "python, the app ignoring SIGINT"])
+def test_ctrl_c_and_job_control_reach_the_program_in_front(folder, monkeypatch, helper):
+    """The terminal is the shell's controlling terminal (set after exec by the Python helper, or by /bin/sh when no
+    Python is there): Ctrl+C interrupts the foreground command and the shell carries on. An app that runs with SIGINT
+    ignored (a GUI launch; here a test worker once an earlier test left it so) does not pass that on to the shell."""
+    import signal
+    _needs_pty()
+    if helper == "sh":
+        monkeypatch.setattr(PT, "_helper_python", lambda: "")
+    old = signal.signal(signal.SIGINT, signal.SIG_IGN) if "ignoring" in helper else None
+    try:
+        v = PT.open_pty(str(folder), "chat-1", "", 100, 30)
+    finally:
+        if old is not None:
+            signal.signal(signal.SIGINT, old)
+    PT.write(v["id"], "sleep 60; echo after-$((1+1))\r")
+    # Ctrl+C only once sleep runs in front: on a busy machine the shell was still starting after a fixed 0.8 s, the
+    # Ctrl+C reached the shell at its prompt, and sleep 60 then ran past the test's 10 s
+    import psutil
+    shell, end = PT.get(v["id"]).pid, time.time() + 15
+
+    def _sleeping() -> bool:
+        for k in PT._descendants(shell):
+            try:
+                if psutil.Process(k).name() == "sleep":
+                    return True
+            except psutil.Error:
+                pass
+        return False
+    while time.time() < end and not _sleeping():
+        time.sleep(0.05)
+    assert _sleeping()
+    t0 = time.time()
+    PT.write(v["id"], "\x03")
+    PT.write(v["id"], "echo back-$((2+3))\r")
+    out, _ = _read_until(v["id"], "back-5", secs=10)
+    assert "back-5" in out and time.time() - t0 < 8
+    assert "after-2" not in out                                         # the list was interrupted, not finished
+    if sys.platform.startswith("linux"):
+        PT.write(v["id"], "yes | head -n 1 >/dev/null; echo piped\r")       # SIGPIPE is not left ignored
+        out, _ = _read_until(v["id"], "piped\r\n", secs=10)
+        assert "Broken pipe" not in out
+
+
+@posix
 def test_an_ended_shell_says_so_and_takes_no_input(folder):
     _needs_pty()
     v = PT.open_pty(str(folder), "chat-1", "", 80, 24)
@@ -230,7 +305,7 @@ def test_windows_ends_the_tree_with_taskkill_and_then_any_child_left(monkeypatch
 
 # ---------------------------------------------------------------- without a PTY library: one command at a time
 def test_without_a_pty_library_the_panel_runs_one_command_at_a_time(monkeypatch, tmp_path):
-    monkeypatch.setitem(sys.modules, "ptyprocess", None)          # import fails as if it were not installed
+    monkeypatch.setitem(sys.modules, "termios", None)             # import fails as if it were not there
     monkeypatch.setitem(sys.modules, "winpty", None)
     assert PT.backend() == "" and PT.info() == {"pty": None}
     monkeypatch.setattr(W, "check_root", lambda r: Path(r))
@@ -306,7 +381,7 @@ def test_the_pty_routes_run_a_shell(server):
     assert json.loads(_call(port, f"/api/pty/{tid}/stop", {}, SV.TOKEN)[1])["running"] is False
     assert _call(port, "/api/pty/nosuch?since=0", token=SV.TOKEN)[0] == 404
     s = json.loads(_call(port, "/api/settings", token=SV.TOKEN)[1])
-    assert s["terminal"] == {"pty": "ptyprocess"}
+    assert s["terminal"] == {"pty": "openpty"}
 
 
 def test_xterm_is_bundled_and_served_from_the_app(server):
