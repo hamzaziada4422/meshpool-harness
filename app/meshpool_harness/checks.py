@@ -388,6 +388,9 @@ def _details(run_id: str) -> list[str]:
 _WHAT = {"workbook_rules": "the formulas", "deck_rules": "the slide layout and text",
          "figures_match": "that the figures in the documents match the workbook",
          "sources_read": "that every source could be read",
+         "figures_rows": "that the workbook matches the data it came from",
+         "figures_stale": "that each PDF shows its document's latest version",
+         "figures_chart": "that every chart series has values",
          "office_structure": "that the file opens cleanly", "office_schema": "that the file opens cleanly"}
 # The failures that are a real problem in the user's file, by rule, in plain words. Every other failing rule (number
 # formats, colours, a frozen header, a checks tab, a slide's word count) stays in the details fold only: "27 of 36
@@ -443,6 +446,8 @@ def _problems(run_id: str, kinds: dict) -> list[str]:
                 add(_REAL[rule])
             elif rule == "F1":                           # figures_match.py: a memo or deck figure the workbook lacks
                 add("a figure does not match the workbook: " + msg.strip().rstrip(".")[:140])
+            elif rule in ("F2", "F3", "F4"):             # figures_match.py: rows against the source, stale PDF, empty chart
+                add(msg.strip().rstrip(".")[:160])
             elif rule == "R1":                           # agent/core._record_unread: a source that could not be read
                 add(msg.strip().rstrip(".")[:140])
             elif rule == "X12" and _REAL_X12.search(msg):

@@ -3179,9 +3179,20 @@ def _check_figures(root, since: float, cp=None) -> list:
         files = [f for f in dict.fromkeys(files) if f.is_file() and not f.name.startswith("~$")]
         books = [f for f in files if f.suffix.lower() in (".xlsx", ".xlsm")][:4]
         docs = [f for f in files if f.suffix.lower() in FM.DOC_EXT][:8]
-        if not books or not docs:
+        if not docs and not books:
             return []
-        return FM.record(books, docs)
+        # the data the workbook was built from: tables in the folder this turn did not write (invoices.csv ...)
+        mine = {str(f) for f in files}
+        sources = []
+        if books:
+            for pat in ("*.csv", "*.xlsx", "*/*.csv", "*/*.xlsx"):
+                for f in sorted(rootp.glob(pat)):
+                    if str(f) not in mine and not f.name.startswith("~$") and ".meshpool" not in f.parts \
+                            and "Meshpool outputs" not in f.parts and f.stat().st_size < 20_000_000:
+                        sources.append(f)
+                if len(sources) >= 10:
+                    break
+        return FM.record(books, docs, sources[:10])
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "agent.core._check_figures")
         return []
@@ -5274,12 +5285,18 @@ class Agent(GuardsMixin):
                         if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
                             g["figures_nudged"] = True    # the model hears it once and may fix it or say so
                             self._nudged(g, "figures")
+                            figs = [r for r in off if r.get("kind", "figures_match") == "figures_match"]
+                            other = [x for r in off if r.get("kind", "figures_match") != "figures_match"
+                                     for x in r["off"][:6]]
+                            said = ("The figures in these documents do not match any value in the workbook this "
+                                    "turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in figs)
+                                    + ". ") if figs else ""
+                            if other:                     # rows against the source data, a stale PDF, an empty chart
+                                said += "These do not check out: " + "; ".join(other[:10]) + ". "
                             self.messages.append({"role": "user", "content": (
-                                "[meshpool] The figures in these documents do not match any value in the workbook "
-                                "this turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in off)
-                                + ". Check which is right and fix the document or the workbook. If they are meant "
-                                "to differ, say so in one plain sentence. Do not say the figures were checked or "
-                                "verified while they disagree.")})
+                                "[meshpool] " + said + "Check which is right and fix the document or the workbook. "
+                                "If they are meant to differ, say so in one plain sentence. Do not say the figures "
+                                "were checked or verified while they disagree.")})
                             continue
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
