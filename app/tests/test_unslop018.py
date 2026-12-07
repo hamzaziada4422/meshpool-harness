@@ -326,7 +326,8 @@ PY_KEEP = re.compile(r"X-Meshpool[\w-]*|Meshpool (?:outputs|Projects|samples|sch
                      r"|Meshpool\.(?:app|exe|ico|Desktop|Group|Open)|\.Meshpool-update-|Meshpool-[A-Za-z][\w.-]*"
                      r"|Meshpool/|\[Meshpool")
 # Text only a model reads (system prompts, tool descriptions, hidden notes): not shown to people.
-PY_MODEL_ONLY = {"agent/core.py", "agent/grader.py", "agent/preload.py", "agent/assistant_mcp_server.py",
+PY_MODEL_ONLY = {"agent/core.py", "agent/agent_guards.py", "agent/grader.py", "agent/preload.py",
+                 "agent/assistant_mcp_server.py",
                  "agent/mcp_assist.py", "assistant.py", "harnesses/pi_rpc.py", "hrouter/packs.py", "capabilities.py",
                  "docfigures.py", "core/tools.py", "core/review.py", "core/textcalls.py", "nofolder.py", "pace.py"}
 # A whole string that is an identifier, not text: a user agent or server name, the old data folder name, a stop word,
