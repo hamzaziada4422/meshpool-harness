@@ -1,0 +1,67 @@
+{
+ "rounds": [
+  {
+   "round": 1,
+   "panel": {
+    "target": "deck",
+    "reviews": [
+     {
+      "persona": "partner",
+      "target": "deck",
+      "status": "not_run",
+      "verdict": null,
+      "overall": null,
+      "scores": {},
+      "issues": [],
+      "research_requests": [],
+      "headline": "",
+      "error": "deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+      "errors": [
+       "deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+       "deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance."
+      ]
+     },
+     {
+      "persona": "md",
+      "target": "deck",
+      "status": "not_run",
+      "verdict": null,
+      "overall": null,
+      "scores": {},
+      "issues": [],
+      "research_requests": [],
+      "headline": "",
+      "error": "deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+      "errors": [
+       "deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+       "deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance."
+      ]
+     }
+    ],
+    "signed_off": false,
+    "issues": [],
+    "research_requests": [],
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "not_run": [
+     "partner",
+     "md"
+    ],
+    "pages": 8,
+    "batches": 2
+   },
+   "score": null,
+   "signed_off": false,
+   "note": "reviewers did not run: the model gateway rate-limited the reviewers"
+  }
+ ],
+ "kept_round": null,
+ "bar": {
+  "overall": 8.0,
+  "floor": 7,
+  "blocking": 0,
+  "calibration": {}
+ }
+}

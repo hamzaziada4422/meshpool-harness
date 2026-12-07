@@ -1,0 +1,140 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Whether a mid-size European grocer should launch quick commerce, and if so how",
+  "market": {
+   "name": "Quick commerce (grocery delivery)",
+   "geography": "Europe"
+  },
+  "questions": [
+   "Which European markets and city clusters have proven quick-commerce unit economics, and what basket size, order density and delivery cost per order are required to break even?",
+   "How have incumbent European grocers' quick-commerce ventures performed (e.g. Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka, Casino) and which have scaled, pivoted or exited?",
+   "What share of a mid-size grocer's existing customers would cannibalise in-store/click-and-collect sales versus represent incremental demand?",
+   "What capex and opex commitments (dark stores, couriers, technology, customer acquisition) are needed, and over what horizon could the venture reach profitability?",
+   "How are Getir, Gorillas, Flink, Rohlik and Delivery Hero/Wolt positioned in the target geographies, and is consolidation or partnership a better route than building?",
+   "What regulatory, labour and urban-access constraints (courier employment rules, dark-store permits, congestion charges) would shape a launch in the chosen cities?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "Which European markets and city clusters have proven quick-commerce unit economics, and what basket size, order density and delivery cost per order are required to break even?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How have incumbent European grocers' quick-commerce ventures performed (e.g. Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka, Casino) and which have scaled, pivoted or exited?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What share of a mid-size grocer's existing customers would cannibalise in-store/click-and-collect sales versus represent incremental demand?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What capex and opex commitments (dark stores, couriers, technology, customer acquisition) are needed, and over what horizon could the venture reach profitability?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How are Getir, Gorillas, Flink, Rohlik and Delivery Hero/Wolt positioned in the target geographies, and is consolidation or partnership a better route than building?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What regulatory, labour and urban-access constraints (courier employment rules, dark-store permits, congestion charges) would shape a launch in the chosen cities?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Independent_Workers%27_Union_of_Great_Britain",
+    "https://en.wikipedia.org/wiki/City"
+   ],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "Bike courier wins 'gig' economy employment rights case. (Source: en.wikipedia.org, Independent Workers' Union of Great Britain - Wikipedia, 2017-04-24; https://en.wikipedia.org/wiki/Independent_Workers%27_Union_of_Great_Britain)",
+   "passage": "S20.p39",
+   "source": "en.wikipedia.org, Independent Workers' Union of Great Britain - Wikipedia, 2017-04-24",
+   "url": "https://en.wikipedia.org/wiki/Independent_Workers%27_Union_of_Great_Britain",
+   "tier": 3,
+   "research": true,
+   "question": "What regulatory, labour and urban-access constraints (courier employment rules, dark-store permits, congestion charges) would shape a launch in the chosen cities?"
+  },
+  {
+   "id": "F4",
+   "text": "Second cycle courier wins holiday pay at gig economy tribunal. (Source: en.wikipedia.org, Independent Workers' Union of Great Britain - Wikipedia, 2017-04-24; https://en.wikipedia.org/wiki/Independent_Workers%27_Union_of_Great_Britain)",
+   "passage": "S20.p40",
+   "source": "en.wikipedia.org, Independent Workers' Union of Great Britain - Wikipedia, 2017-04-24",
+   "url": "https://en.wikipedia.org/wiki/Independent_Workers%27_Union_of_Great_Britain",
+   "tier": 3,
+   "research": true,
+   "question": "What regulatory, labour and urban-access constraints (courier employment rules, dark-store permits, congestion charges) would shape a launch in the chosen cities?"
+  },
+  {
+   "id": "F5",
+   "text": "Techniques such as road space rationing and road use charges have been introduced to limit urban car traffic. (Source: en.wikipedia.org, City - Wikipedia, 2001-11-13; https://en.wikipedia.org/wiki/City)",
+   "passage": "S12.p99",
+   "source": "en.wikipedia.org, City - Wikipedia, 2001-11-13",
+   "url": "https://en.wikipedia.org/wiki/City",
+   "tier": 3,
+   "research": true,
+   "question": "What regulatory, labour and urban-access constraints (courier employment rules, dark-store permits, congestion charges) would shape a launch in the chosen cities?"
+  }
+ ],
+ "changes": [],
+ "open": [
+  "Which European markets and city clusters have proven quick-commerce unit economics, and what basket size, order density and delivery cost per order are required to break even?",
+  "How have incumbent European grocers' quick-commerce ventures performed (e.g. Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka, Casino) and which have scaled, pivoted or exited?",
+  "What share of a mid-size grocer's existing customers would cannibalise in-store/click-and-collect sales versus represent incremental demand?",
+  "What capex and opex commitments (dark stores, couriers, technology, customer acquisition) are needed, and over what horizon could the venture reach profitability?",
+  "How are Getir, Gorillas, Flink, Rohlik and Delivery Hero/Wolt positioned in the target geographies, and is consolidation or partnership a better route than building?"
+ ],
+ "seconds": 33.2,
+ "failures": [
+  {
+   "what": "search: grocery omnichannel cannibalization click and collect incremental",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/sp/search) > client"
+  },
+  {
+   "what": "search: dark store capex opex quick commerce model",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: RequestError: RequestError('error sending request for url (https://search.yahoo.com/search;_ylt=boCjWmZl"
+  },
+  {
+   "what": "search: Tesco Whoosh results scaling exit",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: RequestError: RequestError('error sending request for url (https://search.yahoo.com/search;_ylt=l8ik8Tzh"
+  },
+  {
+   "what": "search: Getir Gorillas Flink consolidation Europe",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: RequestError: RequestError('error sending request for url (https://search.yahoo.com/search;_ylt=ImkypZTr"
+  }
+ ]
+}

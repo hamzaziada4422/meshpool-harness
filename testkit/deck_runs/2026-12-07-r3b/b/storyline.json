@@ -1,0 +1,136 @@
+{
+ "governing_thought": "Do not build a proprietary gig-courier quick-commerce fleet: two 2017 UK tribunal rulings already reprice courier labour, city access is tightening, and the unit economics are unmeasured, so approve a 2-3 store employed-courier pilot against three named metrics with a review at week 12, 1 March 2027.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "store",
+   "title": "Should a mid-size European grocer launch quick commerce, and if so, how",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "The brief's question on the cover, dated December 2026, prepared for the Leadership Team. No answer here; the answer lands on slide 2."
+  },
+  {
+   "node": "1",
+   "section": "The answer in one line",
+   "section_no": "1",
+   "section_icon": "scale",
+   "title": "Do not build a proprietary gig-courier fleet: approve a 2-3 store employed-courier pilot",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "needs": "The governing thought verbatim as the title, one point per section in order (structural cost, partner versus build, the three pilot metrics, competitive record), and the decision line: approve a 2-3 store employed-courier pilot against orders per store per day, courier cost per order in euros, and incremental versus cannibalised sales as a share of orders, with a review at week 12, 1 March 2027. Metrics panel carries the pilot scope (2-3 stores, 12 weeks) and the two structural facts. No footnotes on this page."
+  },
+  {
+   "node": "2",
+   "section": "Two structural forces",
+   "section_no": "2",
+   "section_icon": "gavel",
+   "title": "Two 2017 UK tribunals granted bike couriers employment rights and holiday pay; city access is tightening across Europe",
+   "archetype": "grid",
+   "visual": "exhibit + argument",
+   "intent": "named_proof",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F8"
+   ],
+   "needs": "Left half: a dated timeline of the two 2017 UK tribunal rulings (bike courier wins employment rights; second cycle courier wins holiday pay) with what each granted. Right half: the city-access point made with the facts in hand - road space rationing and road use charges have been introduced to limit urban car traffic, and licence-plate rationing has been implemented in named cities from Athens (1982) to Quito (2010) - stated as direction, not a tariff. One takeaway line: the model's labour cost is already repriced in the UK and the speed promise gets harder in the centres where demand sits. EU-wide legal status is a named research request, not a titled claim."
+  },
+  {
+   "node": "3",
+   "section": "Partner versus build",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "If we enter, partner rather than build: a platform partner shifts the unit-economics risk, a pilot tests it at our cost",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F3",
+    "F4",
+    "F6",
+    "F7"
+   ],
+   "needs": "A two-column options-versus-criteria comparison (partner vs. build) scored against three criteria already in the material: courier cost exposure after the 2017 tribunal repricing, capital at risk against a $1.2bn land-grab, and control of the 12-week metrics. Scale line carries the three big numbers: 2-3 stores, 12 weeks, $1.2bn. Takeaway: a partner option caps our downside at the pilot, not at a $1.2bn land-grab."
+  },
+  {
+   "node": "4",
+   "section": "Unmeasured unit economics",
+   "section_no": "4",
+   "section_icon": "route",
+   "title": "Three metrics decide the pilot: courier cost per order, contribution per order, incremental share of sales",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "lookup",
+   "evidence": [
+    "F3",
+    "F4"
+   ],
+   "needs": "A three-row table (Metric | Why it decides | Source, owner, decision rule) covering courier cost per order, contribution per order, and incremental versus cannibalised share of sales. Each row names the source to obtain (internal store P&L for an equivalent dark store; incumbent courier cost disclosures; the grocer's own delivered-order cost data), the named owner (role, not name), and a date before the board meeting. The courier-cost input is repriced by the two 2017 tribunal rulings on slide 3. Kill rule on each row; thresholds are research outputs set at approval, not assertions. Review date stated: week 12, 1 March 2027."
+  },
+  {
+   "node": "5",
+   "section": "Competitive record",
+   "section_no": "5",
+   "section_icon": "chart",
+   "title": "The two best-funded European pure-plays sold at $1.2bn and were gone within 16 months",
+   "archetype": "cases",
+   "visual": "evidence list",
+   "intent": "named_proof",
+   "evidence": [
+    "F6",
+    "F7"
+   ],
+   "needs": "Named proof points with dates and figures: Getir's December 2022 acquisition of Gorillas for $1.2bn, and the April 2024 withdrawal of Getir and Gorillas from all operating locations with only Getir remaining in Turkey. The implication: a mid-size grocer cannot absorb a land-grab of that size. What Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka and Casino have done and disclosed on returns is a named research request, not a claim."
+  },
+  {
+   "node": "6",
+   "section": "What it means",
+   "section_no": "6",
+   "section_icon": "scale",
+   "title": "The evidence supports a bounded pilot, not a proprietary fleet",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8"
+   ],
+   "needs": "The cross-cutting read: the legal and traffic facts are structural and already priced against the model, the unit economics are unmeasured, and the pure-play record is consolidation and exit. Three big numbers that size the case: 2-3 stores, 12 weeks, $1.2bn (the Getir-Gorillas price, the scale a mid-size grocer cannot match). No budget, target or approval beyond the pilot scope."
+  },
+  {
+   "node": "7",
+   "section": "Decision mechanics",
+   "section_no": "7",
+   "section_icon": "calendar",
+   "title": "Decision mechanics: approver, review date, two kill thresholds, weekly reporting owner",
+   "archetype": "closing",
+   "visual": "process steps",
+   "intent": "plan",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "needs": "The same ask as slide 2, in the same words: approve a 2-3 store employed-courier pilot against orders per store per day, courier cost per order in euros, and incremental versus cannibalised sales as a share of orders, with a review at week 12, 1 March 2027. Steps: approve the pilot scope; run 12 weeks with the three metrics reported weekly; review at week 12 against the kill criteria (a courier cost per order and an incremental-sales threshold that would stop the pilot). Owners and dates only where the brief or facts give them; otherwise the reviewing body and the review date are named as to be set at approval."
+  }
+ ]
+}

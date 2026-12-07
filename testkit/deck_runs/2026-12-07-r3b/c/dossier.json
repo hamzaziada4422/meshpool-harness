@@ -1,0 +1,107 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "How the board should respond to the Q3 revenue miss and reset the plan for the remainder of the year and into next year.",
+  "market": {
+   "name": "B2B SaaS",
+   "geography": ""
+  },
+  "questions": [
+   "What is the bridge from plan to actual Q3 revenue, split by new business, expansion, churn, and pricing/discounting?",
+   "Is the miss a pipeline coverage problem, a conversion/win-rate problem, or a timing/slippage problem, and what does that imply for Q4 and FY27?",
+   "Which customer segments, geographies, or product lines drove the miss, and are any of them structurally impaired rather than temporarily soft?",
+   "What leading indicators (pipeline creation, CAC payback, net revenue retention, sales capacity) have deteriorated, and how far ahead of revenue do they signal?",
+   "What cost and hiring actions are required to protect runway and the Series C story, and what is the trade-off against growth?",
+   "What revised forecast and assumptions should the board approve, and what early-warning metrics will trigger a further reset?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "What is the bridge from plan to actual Q3 revenue, split by new business, expansion, churn, and pricing/discounting?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Is the miss a pipeline coverage problem, a conversion/win-rate problem, or a timing/slippage problem, and what does that imply for Q4 and FY27?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Which customer segments, geographies, or product lines drove the miss, and are any of them structurally impaired rather than temporarily soft?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What leading indicators (pipeline creation, CAC payback, net revenue retention, sales capacity) have deteriorated, and how far ahead of revenue do they signal?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What cost and hiring actions are required to protect runway and the Series C story, and what is the trade-off against growth?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What revised forecast and assumptions should the board approve, and what early-warning metrics will trigger a further reset?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "facts": [],
+ "changes": [],
+ "open": [
+  "What is the bridge from plan to actual Q3 revenue, split by new business, expansion, churn, and pricing/discounting?",
+  "Is the miss a pipeline coverage problem, a conversion/win-rate problem, or a timing/slippage problem, and what does that imply for Q4 and FY27?",
+  "Which customer segments, geographies, or product lines drove the miss, and are any of them structurally impaired rather than temporarily soft?",
+  "What leading indicators (pipeline creation, CAC payback, net revenue retention, sales capacity) have deteriorated, and how far ahead of revenue do they signal?",
+  "What cost and hiring actions are required to protect runway and the Series C story, and what is the trade-off against growth?",
+  "What revised forecast and assumptions should the board approve, and what early-warning metrics will trigger a further reset?"
+ ],
+ "seconds": 27.6,
+ "failures": [
+  {
+   "what": "search: pipeline creation CAC payback net revenue retention",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (C"
+  },
+  {
+   "what": "search: sales conversion slippage Q3 earnings call",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (C"
+  },
+  {
+   "what": "search: Q4 FY27 guidance revision pipeline",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (C"
+  },
+  {
+   "what": "search: net revenue retention CAC payback Q3",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (C"
+  },
+  {
+   "what": "search: opex headcount actions protect runway",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (C"
+  }
+ ]
+}
