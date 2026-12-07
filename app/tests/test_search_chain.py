@@ -209,3 +209,12 @@ def test_a_company_numbers_question_gets_its_filings_even_when_engines_answered(
     monkeypatch.setattr(W, "_COOL", {})
     out = W.research("What did Autodesk report for fiscal 2026 revenue?")
     assert out.index("sec.gov/Archives") < out.index("bing-0.example.com")
+
+
+def test_a_possessive_company_name_still_finds_its_filings(monkeypatch):
+    asked = []
+    monkeypatch.setattr(W, "_edgar", lambda q, n=4: asked.append(q) or [])
+    monkeypatch.setattr(W, "_wikipedia", lambda *a: [])
+    W._extra_sources("How did Nvidia's data center revenue change in its most recent quarter?", ["x"], few=False)
+    W._extra_sources("How did Nvidia\u2019s data center revenue change?", ["x"], few=False)
+    assert asked == ["Nvidia", "Nvidia"]

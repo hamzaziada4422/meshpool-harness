@@ -1096,7 +1096,7 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
     words = _terms(qs[0] if qs and qs[0] != question else question)
     jobs = [("Wikipedia", _wikipedia, (" ".join(words[:6]) or question, 2))] if few else []
     if _FINANCE.search(question + " " + " ".join(qs)):
-        names = [w for w in re.findall(r"\b[A-Z][\w&'.-]+", question) if w.lower() not in _STOP
+        names = [w for w in re.findall(r"\b[A-Z][\w&.-]+", question.replace("\u2019s", "").replace("'s", "")) if w.lower() not in _STOP
                  and not _FINANCE.fullmatch(w) and w not in ("What", "How", "Which", "Why", "When", "Who", "Where")]
         jobs.append(("SEC EDGAR", _edgar, (" ".join(names[:2]) or " ".join(words[:1]), 4)))
     if not jobs:
