@@ -153,11 +153,15 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         if k.startswith("_"):
             continue
         if k in RATES:
-            r = _rate(v)
+            x_ = _num(v)
+            if k == "fixed_long_run" and x_ is not None and 1 <= x_ <= 5 and not (isinstance(v, str) and "%" in v):
+                r = x_                                  # fixed assets of 1 to 5 times revenue: a ratio, not a percent
+            else:
+                r = _rate(v)
             if r is None:
                 drop(k, "not a rate")
             elif not (0.0 < r < 0.8 if k == "local_yield" else -0.10 <= r <= 0.5 if k == "terminal_growth"
-                      else 0.0 <= r <= 1.0):
+                      else 0.0 <= r <= 5.0 if k == "fixed_long_run" else 0.0 <= r <= 1.0):
                 drop(k, f"{r:.1%} is outside what this rate can be")
             else:
                 out[k] = r

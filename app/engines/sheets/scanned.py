@@ -1714,6 +1714,9 @@ def _lever_questions(p, aset, A, ans, base) -> list:
 REVIEW_KEYS = ("tax_rate", "terminal_growth", "da_pct_revenue", "nwc_pct_revenue")
 LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
 MISSING_LIMIT = 0.15   # answers for lines the statements lack, raising the value over the estimates, together
+MISSING_DOWN_LIMIT = 0.40  # answers for missing lines cutting the value below the estimates, together
+TOTAL_DOWN_LIMIT = 0.45    # every unverified cut together, from the researched value
+MISSING_STACK = 0.25       # how far a missing line's estimate can sit above the truth (seen: 13% to 23%)
 DOWN_LIMIT = 0.25      # an unverified claim cutting the value by more than this is measured like one raising it
 INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
 YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
@@ -1783,6 +1786,9 @@ def _lever_value(p, A, ans, applied: set):
     if pre and "analyst" not in applied and pre.get("capex_end") is not None and not at_floor:
         cur = pre["capex_end"]                  # the last-year capex before the analyst, not its top-up
     new = _floor_at(q.da, f, g)
+    if at_floor and f_user is not None and f0 is None and "fixed_long_run" not in applied and \
+            A.get("_ss_was") is not None:
+        new = max(new, A["_ss_was"])            # unread PP&E without the answer: the capex the build had before it
     q.dcx = (new if at_floor else max(cur, new)) - q.capex
     if "nwc_long_run" not in applied:
         q.nwc_end = None
@@ -1922,6 +1928,18 @@ def _long_inflation(country, currency) -> float | None:
         return float(v) if v is not None else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def _fixed_unread(A, ans_, p):
+    """With PP&E unread: False once a fixed_long_run answer binds the capex floor, else the least answer that would
+    (D&A grown by terminal growth, as fixed assets per unit of revenue). An answer under it changes nothing."""
+    if A.get("_fixed0") is not None:
+        return False
+    least = p.da * (1 + max(p.gt, 0.0))
+    fl = ans_.get("fixed_long_run")
+    if isinstance(fl, float) and fl > least + 1e-9:
+        return False
+    return round(least, 4) or True
 
 
 def _floor_at(da, fixed, g) -> float:
@@ -2345,6 +2363,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     # value far from the market. Each holds the file at draft until confirmed (answers={"confirm": [...]}) or answered.
     to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
     ssr = aset.checks.get("steady_state") or {}
+    A["_ss_was"] = ssr.get("was")
     if ssr.get("changed") and abs(ssr.get("capex_end", 0) - ssr.get("was", 0)) > 0.015 and "capex_solve" not in confirmed:
         to_confirm.append("capex_solve")
     if stale and stale > 6 and "valuation_date" not in confirmed:
@@ -2480,6 +2499,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     miss_lev = [k_ for k_ in lev if (k_ == "nwc_long_run" and A.get("_nwc_industry") is not None)
                 or (k_ == "override_debt_m" and A.get("_debt_line_missing"))]
     A["_miss_lev"] = miss_lev
+    # cuts from answers to missing lines replace an optimistic estimate: measured as their own pool, more widely
+    miss_pool = set(miss_lev) | ({"fixed_long_run"} if A.get("_fixed0") is None and "fixed_long_run" in lev else set())
     user_lev = [k_ for k_ in lev if k_ != "industry"]
     if base_ps and lev:
         unv = [k_ for k_ in lev if facts.get(k_, {}).get(((conf_d.get(k_) or {}) if isinstance(conf_d.get(k_), dict)
@@ -2496,53 +2517,76 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         # an unverified industry that raises the value is measured from the market's value, which can itself sit above
         # the honest label's: the stack is then held to the market value less the industry's own limit
         ref_stack = ref / (1 + INDUSTRY_LIMIT) if "industry" in unv else ref
+        n_est = sum(1 for on_, k_ in ((A.get("_nwc_industry") is not None, "nwc_long_run"),
+                                      (bool(A.get("_debt_line_missing")), "override_debt_m"),
+                                      (A.get("_fixed0") is None, "fixed_long_run")) if on_ and k_ not in ver)
+        ref_stack /= (1 + MISSING_STACK) ** n_est   # each missing line's estimate in the base holds the stack tighter
         if A.get("_beta_market") is not None:     # no industry, base or lever, widens the yardstick past the market
             v_mkt = fin_(_lever_value(p, A, ans_, ver))  # value less the industry's own limit
             if v_mkt and v_mkt > 0:
                 ref_stack = min(ref_stack, v_mkt / (1 + INDUSTRY_LIMIT))
         flagged = set()
 
-        def flag(keys):
+        def flag(keys, why):
             for k_ in keys:
                 if k_ not in flagged:
                     flagged.add(k_)
-                    unverified.append((k_, v0 if v0 is not None else 0.0))
+                    unverified.append((k_, v0 if v0 is not None else 0.0, why))
+        lim_up = {"industry": INDUSTRY_LIMIT}
         for k_ in unv:                          # each on its own; the industry, with no ground at all, more tightly
             vk = fin_(_lever_value(p, A, ans_, {k_} | base_set | ver))
-            if vk is not None and ref > 0 and vk / ref - 1 > (INDUSTRY_LIMIT if k_ == "industry" else LEVER_LIMIT):
-                flag([k_])
-            elif vk is not None and ref > 0 and vk / ref - 1 < -DOWN_LIMIT and \
+            if vk is not None and ref > 0 and vk / ref - 1 > lim_up.get(k_, LEVER_LIMIT):
+                flag([k_], ("up", lim_up.get(k_, LEVER_LIMIT)))
+            elif vk is not None and ref > 0 and vk / ref - 1 < -DOWN_LIMIT and k_ not in miss_pool and \
                     (k_.startswith(("override_", "answer_")) or k_ == "shares_outstanding_m"):
-                flag([k_])                      # a claim the gate cannot check that cuts the value: measured too
+                flag([k_], ("down", DOWN_LIMIT))    # a claim the gate cannot check that cuts the value: measured too
+
+        def cutting(keys):
+            return [k_ for k_ in keys if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref]
+
+        def below(v_, lim):
+            return v_ is not None and ref > 0 and (v_ / ref - 1 < -lim or (bool(v0r) and v0r > 0 and v_ / v0r - 1 < -lim))
         if unv:
             vall = fin_(_lever_value(p, A, ans_, set(lev) | base_set))
             for v_ in (vall, base_ps):          # all of them together, and the file's own value
                 if v_ is not None and ref_stack > 0 and v_ / ref_stack - 1 > LEVER_LIMIT:
-                    flag(unv)
-            if vall is not None and ref > 0 and (vall / ref - 1 < -DOWN_LIMIT or
-                                                  (v0r and v0r > 0 and vall / v0r - 1 < -DOWN_LIMIT)):
-                # cuts measured together too: the ones that lower the value on their own are flagged
-                flag([k_ for k_ in unv if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref])
+                    flag(unv, ("up", ref_stack / ref * (1 + LEVER_LIMIT) - 1 if ref > 0 else LEVER_LIMIT))
+            # cuts measured together too, in two pools: answers that replace a missing line's estimate, and the rest;
+            # and all of them at once against a floor. The ones that lower the value on their own are flagged
+            oth = [k_ for k_ in unv if k_ not in miss_pool]
+            mp = [k_ for k_ in unv if k_ in miss_pool]
+            if oth and below(fin_(_lever_value(p, A, ans_, set(oth) | base_set | ver)), DOWN_LIMIT):
+                flag(cutting(oth), ("down", DOWN_LIMIT))
+            if mp and below(fin_(_lever_value(p, A, ans_, set(mp) | base_set | ver)), MISSING_DOWN_LIMIT):
+                flag(cutting(mp), ("down", MISSING_DOWN_LIMIT))
+            if below(vall, TOTAL_DOWN_LIMIT):
+                flag(cutting(unv), ("down", TOTAL_DOWN_LIMIT))
             ml = [k_ for k_ in (A.get("_miss_lev") or []) if k_ in unv]
             if ml and ref > 0:
                 vm = fin_(_lever_value(p, A, ans_, set(ml) | base_set | ver))
                 if vm is not None and vm / ref - 1 > MISSING_LIMIT:
-                    flag(ml)                    # answers for missing lines that raise the value: a tighter limit
+                    flag(ml, ("up", MISSING_LIMIT))     # answers for missing lines that raise the value: a tighter limit
             if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
-                flag(unv)                       # from a researched value at or below zero, no unverified answer helps
+                flag(unv, ("zero", 0.0))        # from a researched value at or below zero, no unverified answer helps
         A["_lever_base"] = v0
-        fr = (base_ps - v0) / (px0 - v0) if user_lev and px0 and v0 and v0 > 0 and base_ps and \
-            abs(px0 - v0) > 0.02 * px0 else None   # the signed share of the gap to the price closed, overshoot included
-        moved = base_ps / v0 - 1 if v0 and v0 > 0 and base_ps else 0.0
+        # the gap to the price is measured from the base with the missing-line answers that cut it: they correct an
+        # estimate known to run high, and walk nothing to the price
+        mp_cut = [k_ for k_ in unv if k_ in miss_pool and
+                  (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or (v0 or 0.0)) < (v0 or 0.0)]
+        vg = fin_(_lever_value(p, A, ans_, set(mp_cut) | base_set | ver)) if mp_cut else v0
+        cg_unv = [k_ for k_ in unv if k_ not in mp_cut]
+        fr = (base_ps - vg) / (px0 - vg) if user_lev and px0 and vg and vg > 0 and base_ps and \
+            abs(px0 - vg) > 0.02 * px0 else None   # the signed share of the gap to the price closed, overshoot included
+        moved = base_ps / vg - 1 if vg and vg > 0 and base_ps else 0.0
         if fr is not None and fr > 0.5 and abs(moved) > 0.05:
-            A["_levers_close_gap"] = (v0, base_ps, px0)
-            if unv and fr > 0.75 and abs(moved) > 0.15:
+            A["_levers_close_gap"] = (vg, base_ps, px0)
+            if cg_unv and fr > 0.75 and abs(moved) > 0.15:
                 A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price, or past
-        if user_lev and unv and px0 and v0 and v0 > 0 and base_ps:
+        if user_lev and cg_unv and px0 and vg and vg > 0 and base_ps:
             # from at or near the price, crossing it by more than 15% either way on unverified answers is a draft too
-            if (moved > 0.15 and base_ps >= px0 and v0 <= 1.02 * px0) or \
-                    (moved < -0.15 and base_ps < px0 and v0 >= 0.98 * px0):
-                A["_levers_close_gap"] = (v0, base_ps, px0)
+            if (moved > 0.15 and base_ps >= px0 and vg <= 1.02 * px0) or \
+                    (moved < -0.15 and base_ps < px0 and vg >= 0.98 * px0):
+                A["_levers_close_gap"] = (vg, base_ps, px0)
                 A["_levers_close_gap_open"] = True
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:
@@ -2628,7 +2672,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "given_keys": A.get("_given_keys") or [],
                                     "levers_close_gap": A.get("_levers_close_gap"),
                                     "levers_close_gap_open": bool(A.get("_levers_close_gap_open")),
-                                    "fixed_unread": A.get("_fixed0") is None and not isinstance(ans_.get("fixed_long_run"), float),
+                                    "fixed_unread": _fixed_unread(A, ans_, p),
                                     "accepted": sorted(accepted)})
     if any(b["code"] in ("ronic", "terminal_fcf") for b in g["block"]):
         for q in [q for q in lever_q if q["key"] not in {x["key"] for x in questions}]:

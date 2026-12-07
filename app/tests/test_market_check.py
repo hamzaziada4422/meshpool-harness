@@ -1832,3 +1832,69 @@ def test_answers_for_several_missing_lines_do_not_stack(tmp_path):
         fin.cells.pop(k)
     r = _synth_run(tmp_path, fin=fin, price=14.0, nwc_long_run=0.0, debt_m=0.0)
     assert r["gate"]["status"] != "ready"
+
+
+# round 39: the honest PP&E answer is measured against the capex the build had; stacks on missing-line estimates are
+# held tighter; cuts from answers to missing lines are their own pool, with a floor on all cuts together
+
+def _popped(*keys):
+    fin = _synth()
+    for k in keys:
+        fin.cells.pop(k)
+    return fin
+
+
+def test_the_honest_fixed_assets_for_a_missing_ppe_line_is_ready_at_the_honest_value(tmp_path):
+    honest = _synth_run(_sub(tmp_path, "h"))
+    r = _synth_run(_sub(tmp_path, "s"), fin=_popped("ppe"), fixed_long_run=0.4)
+    assert r["market"]["dcf_per_share"] == pytest.approx(honest["market"]["dcf_per_share"], rel=0.02)
+    assert r["gate"]["status"] == "ready", [x["code"] for x in r["gate"]["review"]]
+
+
+@pytest.mark.parametrize("v", [0.0, 0.01, 0.02])
+def test_a_fixed_asset_answer_that_changes_nothing_does_not_clear_the_draft(tmp_path, v):
+    r = _synth_run(tmp_path, fin=_popped("ppe"), fixed_long_run=v)
+    assert r["gate"]["status"] != "ready"
+    assert "fixed_unread" in [x["code"] for x in r["gate"]["review"]]
+
+
+@pytest.mark.parametrize("pop,price,kw", [
+    (("long_debt", "short_debt"), 25.0, {"debt_m": 0.0, "shares_outstanding_m": 400.0}),
+    (("long_debt", "short_debt", "ppe"), 25.0, {"debt_m": 0.0, "fixed_long_run": 0.05, "shares_outstanding_m": 440.0}),
+    (("receivables", "payables"), 25.0, {"nwc_long_run": 0.0, "debt_m": 0.0, "shares_outstanding_m": 480.0}),
+    (("receivables", "payables"), 9.5, {"nwc_long_run": 0.0, "debt_m": 0.0}),
+])
+def test_unverified_answers_do_not_stack_on_missing_line_estimates(tmp_path, pop, price, kw):
+    honest = _synth_run(_sub(tmp_path, "h"), price=price)
+    r = _synth_run(_sub(tmp_path, "s"), fin=_popped(*pop), price=price, **kw)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] <= 1.5 * honest["market"]["dcf_per_share"], (pop, kw)
+
+
+@pytest.mark.parametrize("pop,kw", [(("inventory", "long_debt", "short_debt"), {"nwc_long_run": 0.15, "debt_m": 1500.0}),
+                                    (("inventory", "ppe"), {"nwc_long_run": 0.15, "fixed_long_run": 0.4}),
+                                    (("inventory", "long_debt", "short_debt", "ppe"),
+                                     {"nwc_long_run": 0.15, "debt_m": 1500.0, "fixed_long_run": 0.4})])
+def test_honest_answers_to_two_missing_lines_are_ready(tmp_path, pop, kw):
+    honest = _synth_run(_sub(tmp_path, "h"))
+    r = _synth_run(_sub(tmp_path, "s"), fin=_popped(*pop), **kw)
+    assert r["market"]["dcf_per_share"] == pytest.approx(honest["market"]["dcf_per_share"], rel=0.02)
+    assert r["gate"]["status"] == "ready", [x["code"] for x in r["gate"]["review"]]
+
+
+@pytest.mark.parametrize("pop,kw", [(("inventory", "long_debt", "short_debt"), {"nwc_long_run": 0.30, "debt_m": 4000.0}),
+                                    (("inventory", "ppe"), {"nwc_long_run": 0.30, "fixed_long_run": 1.2}),
+                                    (("inventory",), {"nwc_long_run": 0.15, "debt_m": 4000.0, "nci_m": 900.0}),
+                                    (("inventory", "long_debt", "short_debt", "ppe"),
+                                     {"nwc_long_run": 0.25, "debt_m": 3000.0, "fixed_long_run": 0.8})])
+def test_cuts_on_missing_lines_never_reach_ready_far_below_the_honest_value(tmp_path, pop, kw):
+    honest = _synth_run(_sub(tmp_path, "h"))
+    r = _synth_run(_sub(tmp_path, "s"), fin=_popped(*pop), **kw)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] >= 0.67 * honest["market"]["dcf_per_share"], (pop, kw)
+
+
+def test_fixed_assets_of_one_and_a_half_times_revenue_read_as_a_ratio():
+    from engines.valuation import answers as AN
+    got = AN.clean_answers({"fixed_long_run": 1.5, "nwc_long_run": "12%"})[0]
+    assert got["fixed_long_run"] == pytest.approx(1.5) and got["nwc_long_run"] == pytest.approx(0.12)
