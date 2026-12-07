@@ -4784,6 +4784,7 @@ class Agent:
             body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
                                                      # chat. Codex-style lanes carry approval_policy "never" instead
         body += self._ci_note(text)
+        body += self._repro_note(text)
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
         if getattr(self, "unfinished", False):
             self.unfinished = False
@@ -5384,6 +5385,28 @@ class Agent:
                             self._nudged(g, "check")
                             self.messages.append({"role": "user", "content": why})
                             continue
+                    if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
+                            and not g.get("repro_nudged") and self._turn_ask_is_own(g)
+                            and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
+                            and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
+                            and os.environ.get("MH_REPRO_FIRST", "1") != "0"
+                            and (self.ws.edits > g["edits0"] or self.ws.turn_files)   # files_changed reads mtimes 1 s back
+                            and _CRITIC.is_bug_report(getattr(self, "_asked_text", ""))
+                            and not self._look_only(g) and self._nudge_ok(g, "repro")):
+                        # MH_REPRO_FIRST: a bug fix needs a check that failed before the fix and passes after it. No
+                        # model call; once per turn, and never when the reply says the bug could not be reproduced.
+                        try:
+                            from meshpool_harness.agent import grader as GR
+                            changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
+                            why = _CRITIC.repro_verdict(changed, self.ws.commands[g.get("cmds0", 0):], self.ws.edits,
+                                                        _is_test_cmd, final)
+                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
+                            why = ""
+                        if why:
+                            g["repro_nudged"] = True
+                            self._nudged(g, "repro")
+                            self.messages.append({"role": "user", "content": why})
+                            continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
                     if (V3 or self._plan_needed) and left and self._todo_touched and not g["todo_nudged"] \
                             and not self.plan and not cx \
@@ -5870,7 +5893,7 @@ class Agent:
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope"})
+                             "mutation", "scope", "repro"})
 
     def _nudge_ok(self, g, name: str = "") -> bool:
         """True while this turn has soft nudges left. Hard checks (a reply cut off, a malformed call, a steer, an
@@ -9427,6 +9450,19 @@ class Agent:
             else f"{len(res['findings'])} finding(s), nothing blocking.")})
         text = CI.report(res, blocking)
         return (text, "") if blocking else ("", text)
+
+    def _repro_note(self, text: str) -> str:
+        """A bug report on the code profile: reproduce it with a failing test first (critic.is_bug_report), as a hidden
+        note on the user's message. The fix is then shown to turn that same check green. Once per turn."""
+        if (os.environ.get("MH_REPRO_FIRST", "1") == "0" or self.profile != "code" or self.plan
+                or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)):
+            return ""
+        try:
+            if not _CRITIC.is_bug_report(text):
+                return ""
+        except Exception:  # noqa: BLE001 - extra context: never fail the request over it
+            return ""
+        return "\n\n\u200b" + _CRITIC.REPRO_NOTE
 
     def _ci_note(self, text: str) -> str:
         """A request about CI ("why is CI failing", "fix the build"): how this branch's latest GitHub Actions runs
