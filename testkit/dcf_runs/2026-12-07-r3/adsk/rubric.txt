@@ -1,0 +1,23 @@
+DCF MD rubric: 6.6/10, 5 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 ok [blocking] revenue_build: revenue = 2 revenue lines: Subscription revenue; Other revenue (Revenue build!A8)
+- M2 ok [blocking] sources: sources present
+- M3 ok [blocking] margins: Non-GAAP operating margin (DCF!A6)
+- M4 ok [blocking] da: Add back: D&A (DCF!A10)
+- M5 ok [blocking] capex: Less: capital expenditure (DCF!A11)
+- M6 ok [blocking] nwc: Less: increase in net working capital (DCF!A12)
+- M7 FAIL [blocking] ufcf: unlevered free cash flow does not add up from its parts on the tab (missing tax, capex, nwc): EBITDA - tax on EBIT - capex - change in NWC (DCF!A13)
+- M8 FAIL [blocking] wacc_build: the WACC build lacks: relevered beta (WACC!A1)
+- M9 FAIL [major] beta_source: no sourced beta input on an inputs tab
+- M10 ok [blocking] tv_gordon: METHOD 1: GORDON GROWTH (Terminal value!A9)
+- M11 FAIL [blocking] tv_exit: no exit-multiple terminal value
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (Terminal value!A25)
+- M13 ok [blocking] mid_year: Mid-year convention: the valuation date of 7 Dec 2026 falls 0.15 years into FY20 (DCF!A2)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (Bridge!A9)
+- M15 ok [blocking] per_share: Autodesk, Inc. - bridge from enterprise value to v on Diluted shares outstanding (m) (Bridge!A1)
+- M16 ok [blocking] sens_wacc_g: WACC x terminal growth, 15 live cells (Sensitivity!A3)
+- M17 ok [major] sens_wacc_exit: WACC x exit multiple, 15 live cells (Sensitivity!A13)
+- M18 FAIL [blocking] live_formulas: 14 formulas with a hard-coded constant (DCF!B6 (9), DCF!C6 (9), DCF!D6 (9), DCF!E6 (9), DCF!F6 (9)): move each to a labelled, sourced input and link it
+- M19 REVIEW [major] sanity: no WACC value could be read
+- M20 FAIL [major] scenarios: no base / bull / bear cases
+- M21 FAIL [blocking] errors: 103 error cells: Inputs!C8 #VALUE!, Inputs!C11 #NAME?, Inputs!C21 #VALUE!, Inputs!C24 #VALUE!, Inputs!C25 #VALUE!, Inputs!C26 #VALUE!
+- M22 n/a [blocking] deck_ties: no deck given

@@ -1,0 +1,158 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 2.0,
+   "assumptions": 3.0,
+   "valuation": 3.0,
+   "structure": 4.0,
+   "outputs": 2.0
+  },
+  "overall": 2.7,
+  "calibrated": 2.7,
+  "verdict": "revise",
+  "headline": "There is no answer here: 103 error cells, no exit-multiple terminal value, no defined WACC. This does not go to a client today.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "WACC!C7, WACC!C10, WACC!C13; Inputs!C21, Inputs!C24, Inputs!C25, Inputs!C26, Inputs!C27",
+    "issue": "The WACC build does not compute. The downstream cells that should do the arithmetic are dead: WACC!C7 = 'rf + beta x ERP' -> #VALUE!, WACC!C10 = 'pre-tax x (1 - tax)' -> #VALUE!, WACC!C13 = 'equity weight x cost of equity + debt weight x after-tax cost of debt' -> #VALUE!. B4:B13 are pure links to Inputs!B18:B27, so nothing is actually being calculated; the model is kissing its own inputs. M19: 'no WACC value could be read'.",
+    "fix": "Write the live formulas: WACC!C7 = risk-free + beta * ERP; WACC!C10 = pre-tax * (1 - tax); WACC!C13 = equity weight * cost of equity + debt weight * after-tax cost of debt. Put those formulas in the WACC tab (not on Inputs) and delete the duplicate computed-on-Inputs values. Recalculate and confirm C13 resolves to a number in the 5-16% band.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!C8 = '= price x shares' -> #VALUE!, Inputs!C11 = '= debt - cash' -> #NAME?, Inputs!C21 = '= rf + beta x ERP' -> #VALUE!, Historicals!E7, E10, E11, E14, E31, E32, DCF!N4, Terminal value!C5, C10, C12, C14, C18, C20, C22, C25, C27, Bridge!B4-B16, Sensitivity!B6-H20",
+    "issue": "103 error cells. Inputs!C11 = 'debt - cash' is #NAME? \u2014 that is a literal text string with a hyphen, not a subtraction; Excel is reading 'debt' and 'cash' as undefined names. The errors cascade: market cap is #VALUE! so equity weight and debt weight are #VALUE! (Inputs!C25, C26), so WACC is #VALUE!, so every DCF row, terminal value, bridge and all 30 sensitivity cells return no value. The model currently produces no number.",
+    "fix": "Fix every formula to reference cells, not words: Inputs!C11 = total debt cell - cash cell (e.g. =B9-B10). Inputs!C8 = share price * diluted shares. Then recalc and clear all errors top-down \u2014 Inputs first, then Historicals, DCF, Terminal value, Bridge, Sensitivity \u2014 until no cell shows #VALUE!/#NAME?/#DIV/0, and add a Checks tab that returns OK.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B13 = '=B9+B10+B11+B12' -> 2,812.88 vs DCF!A13 'Unlevered free cash flow' with components EBIT (B7=3,284.44), cash taxes (B8=-624.04), D&A (B10=251.04), capex (B11=-75.31), \u0394NWC (B12=-23.24)",
+    "issue": "UFCF does not tie to its own build. B13 sums NOPAT + D&A + capex + \u0394NWC = 2,660.40 + 251.04 - 75.31 - 23.24 = 2,812.88, so it is arithmetically consistent \u2014 but the tax line (B8) is already inside NOPAT via B9=B7+B8, so the label 'EBITDA - tax on EBIT - capex - change in NWC' is wrong. M7 flags the tab for exactly this: 'unlevered free cash flow does not add up from its parts...: EBITDA - tax on EBIT - capex - change in NWC'. Either present it as NOPAT + D&A - capex - \u0394NWC or rebuild from EBITDA. Right now the model's own label does not describe the model.",
+    "fix": "Pick one definition and make the label match the formula. If you keep B9=NOPAT, relabel DCF!A13 to 'Unlevered FCF = NOPAT + D&A - capex - \u0394NWC' and delete any redundant tax row from the sum. If you want the EBITDA build, set B13 = B7_EBITDA - B8 - B11 - B12 with B7 as EBITDA, not EBIT.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Terminal value!B22 = '=B20+B21' -> 80,826.99, B17 = 'Exit EV/EBITDA multiple' = 14, B25 = '=B10/B6' -> 981,550.41",
+    "issue": "The exit-multiple method has no sourced terminal EBITDA multiple \u2014 M11 fails: 'no exit-multiple terminal value'. The number 14 is hard-linked from Inputs!B49 with no comps page behind it (M9: 'no sourced beta input on an inputs tab'; the same applies to the multiple). Worse, the cross-check is broken: B25 = Gordon TV / B6 where B6 is WACC 0.09842, giving 981,550.41x. The rubric expects Gordon TV / terminal EBITDA. B6 is the WACC cell, not terminal EBITDA (B5=8,660.59), so the implied multiple the model prints is garbage. B27 = B14/B6 = 70,385.76/0.09842 = 715,181.74 is the same error.",
+    "fix": "Rebuild the cross-check on the right denominator: Terminal value!B25 = B10/B5 (Gordon TV / terminal EBITDA = 96,600.86/8,660.59 \u2248 11.2x) and B26 as already written (implied g from the exit multiple, 3.9%). B27 = B14/B5 for the reality check. Source the 14.0x exit multiple to a named comp set with date; if you cannot, use the implied multiple from the Gordon value and say so.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B6-K6 = '=Inputs!$B$39+(Inputs!$B$40-Inputs!$B$39)*n/9'; Revenue build!C6-K6 and C10-K10 (0.02 hard-coded); DCF!B14-K14 = '=Inputs!$B$50+n'",
+    "issue": "M18: '14 formulas with a hard-coded constant'. The margin ramp divides by the literal 9, the billings growth uses a typed 0.02 in every column, and the discount-period row uses +1, +2, ... inline. These are the places a reviewer finds a plug, and they break silently if the forecast length ever changes.",
+    "fix": "Add explicit driver rows on Inputs: forecast years (9, as a cell), billings growth (0.02 as a labelled, sourced cell), and the year index (0,1,...9) as a row \u2014 then write DCF!B6 = Inputs!$B$39+(Inputs!$B$40-Inputs!$B$39)*index_cell/total_years_cell, Revenue build!*10 = prior*(1+billings_growth_cell), DCF!*14 = midyear_cell + index_cell. Nothing numeric inside a formula.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "Revenue build!C6 = '=Inputs!B31+(Inputs!B32-Inputs!B31)*0/8' -> 13.0%, then D6-E6 use '/8' step 1-2; later columns switch to '/9' steps 0-9 in DCF!B6-K6 and '=(1+0.02)' in Revenue build!C10",
+    "issue": "Subscription growth is interpolated with an 8-step ramp in Revenue build (C6:F6) but a 9-step ramp in DCF!B6:K6, and the billings line switches to a flat +2% mid-row. The two tabs are not the same forecast. F6/G6 differ from DCF!F6/G6 for the same year \u2014 same company, two growth paths.",
+    "fix": "Pick one ramp: place a single annual index row on Inputs (FY2028E = 0...FY2036E = 8) and drive both Revenue build-row 6 and DCF-row 6 off it, with the same terminal growth cell. Reconcile Revenue build!K8 to DCF!K5 in a Checks tab.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs tab, 37 assumptions including 'Beta (5-year) = 1.24', 'Equity risk premium = 0.05', 'Exit EV/EBITDA multiple = 14' \u2014 'no Source column' on all of them",
+    "issue": "M2 is marked ok on 'sources present', but the assumption book shows no Source column on Inputs. Beta, ERP, the 14.0x exit multiple and the risk-free rate are the four numbers that decide the answer; none is dated or attributed. M9 fails: 'no sourced beta input on an inputs tab'. A client's first question is 'where did 1.24 come from?'",
+    "fix": "Add a Source, Date and Range column to every row on Inputs. Beta 1.24: name the source (Bloomberg ADSK 5-yr weekly, date). ERP 5.0%: name the source (Damodaran, date). Exit multiple 14.0x: name the peer set and the range. Cost of debt 4.9%: tie to the company's yields or rating. Ranges on beta, ERP and g.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "WACC tab",
+    "issue": "M8: the WACC build 'lacks: relevered beta'. The tab runs risk-free (B4), ERP (B5), beta (B6), cost of equity (B7), pre-tax cost of debt (B8), tax (B9), after-tax cost of debt (B10), weights (B11-B12) \u2014 but there is no unlevered beta and no relever step back to the 8.7% target debt weight. The 1.24 beta is apparently a raw observed beta applied as if it were the levered target beta, which double-counts current leverage if the capital structure is changing.",
+    "fix": "Add two rows on WACC: 'Unlevered beta' = observed beta / (1+(1-tax)*D/E at the observation date) and 'Relevered beta' = unlevered * (1+(1-tax)*target D/E). Drive cost of equity off the relevered beta. Source both the observed beta and the D/E used.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "workbook; no scenario switch",
+    "issue": "M20: 'no base / bull / bear cases'. The decision turns on subscription growth (13% -> 8%), the terminal margin (39.25% -> 40%), g (2.5%) and the exit multiple (14.0x). None is stressed. One WACC \u00d7 g grid and one WACC \u00d7 exit-multiple grid is not a scenario case \u2014 it is a single-point model with a tornado around it.",
+    "fix": "Add a Scenarios tab with a single switch cell and three columns (Base/Bull/Bear) setting subscription growth, terminal margin, g and exit multiple. Link the DCF drivers to the switch. Show value per share for each and the swing.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "consistency",
+    "where": "Terminal value!B27 = 'Implicit terminal EV/EBITDA on today's enterprise value' = 715,181.74; B25 = 981,550.41",
+    "issue": "Both sanity outputs are off by ~4-5 orders of magnitude because B6 is WACC, not terminal EBITDA (see blocking issue above). As printed, they would be the first numbers a client's junior would circle. Also B26 = 3.9% implied g from the 14.0x exit multiple versus the 2.5% Gordon g \u2014 a gap worth explaining (M12), and the exit-value EV (80,826.99) is 15% above the Gordon EV (70,385.76), which is inside the 25% band but only because both methods share the same explicit PV.",
+    "fix": "Fix the denominators (B5 for terminal EBITDA) and re-read the outputs. Then add a line reconciling the 2.5% perpetuity growth against the 3.9% implied by the 14.0x exit multiple.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "workbook; no Checks tab",
+    "issue": "No Checks tab. For a model with 103 live error cells, absent checks are not a formatting issue \u2014 they are why the errors shipped. There is also no tie-out between the explicit-PV computed in DCF!B19 (29,463.26) and its use in Terminal value!B13/B21 and Bridge!B4/C4, all of which currently show #VALUE!.",
+    "fix": "Add a Checks tab: (1) no error cells; (2) UFCF ties DCF row 13 to its components; (3) explicit PV ties DCF!B19 = Terminal value!B13 = B21; (4) WACC range 5-16%; (5) g < WACC and < risk-free; (6) TV share of EV < 85%; (7) implied multiple within 50% of exit multiple; (8) each bridge line foots. All must read OK before this leaves the desk.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "DCF!A2 'Mid-year convention: the valuation date of 7 Dec 2026 falls 0.15 years into FY20...' (truncated); Inputs has no assumption book header",
+    "issue": "The mid-year note is truncated mid-sentence ('FY20...'), and the Inputs tab has 37 rows of undated, unsourced numbers with no header or reading order. A reviewer cannot tell what is an input versus a computed value at a glance.",
+    "fix": "Complete the mid-year note. On Inputs, add a header row (Assumption | Value | Unit | Low | High | Source | Date | Rationale) and sort into sections: market data, capital structure, forecast drivers, discount rate, terminal.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Revenue build tab (rows 5-12)",
+    "what": "Revenue is built from two lines \u2014 Subscription revenue and Other revenue \u2014 with subscription growth ramping from 13.0% (Inputs B31) to 8.0% (Inputs B32), and RPO and billings shown as linkage to reported disclosures.",
+    "why": "This satisfies M1 and gives the model a defensible driver structure; it is the right skeleton to keep."
+   },
+   {
+    "where": "DCF!B14-K14 and DCF!B15-K15",
+    "what": "Mid-year discount periods (0.15, 1.15, ... 9.15) and factors 1/(1+WACC)^t are laid out left to right with the terminal year discounted at the final factor (Terminal value!B11 = DCF!K15 = 0.4236).",
+    "why": "M13 passes and the timing convention is consistent between the explicit and terminal cash flows \u2014 do not disturb this when the WACC is fixed."
+   },
+   {
+    "where": "Terminal value tab (rows 9-26)",
+    "what": "Both terminal methods are present in structure \u2014 Gordon growth in row 10 and exit multiple in row 18 \u2014 with a cross-check block in rows 25-27.",
+    "why": "The architecture is right; it needs the denominator fix (B5 not B6) and a sourced multiple, not a rebuild."
+   }
+  ],
+  "to_8": [
+   "Fix the error cascade from the top: make Inputs!C11 and C21 real formulas referencing cells (not the text strings 'debt - cash' and 'rf + beta x ERP'), then clear all 103 error cells and add a Checks tab reading OK. Nothing else matters until the model computes.",
+   "Make the WACC tab actually calculate: WACC!C7 = rf + relevered_beta*ERP, C10 = pre-tax*(1-tax), C13 = equity_weight*C7 + debt_weight*C10, and add the unrelever/relever rows. Then re-read M19's sanity band (WACC should be 5-16%).",
+   "Rebuild the terminal cross-check on the correct denominator: B25 = B10/B5, B27 = B14/B5 \u2014 the current B6 (WACC) gives 981,550x and 715,182x, which is not a number, and source the 14.0x exit multiple to a named comp set with a date.",
+   "Put the hard-coded constants (the '/9' margin ramp, 0.02 billings growth, mid-year +n) on Inputs as labelled cells and link them; reconcile the 8-step Revenue build ramp against the 9-step DCF ramp and add a base/bull/bear scenario switch."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the sourced, dated 5-year beta for ADSK on a named basis (e.g. Bloomberg weekly vs monthly), and what D/E was it observed at?",
+    "why": "The 1.24 in Inputs!B20 is unsourced and unlevered; without the observation D/E the relever step (currently missing, M8) cannot be done and the WACC is unverifiable."
+   },
+   {
+    "question": "What is the peer set and current EV/EBITDA range supporting the 14.0x exit multiple in Inputs!B49?",
+    "why": "M11 fails for want of a sourced exit multiple; the 14.0x is the single assumption most likely to change value per share and cannot stand un-attributed."
+   },
+   {
+    "question": "What are the dated sources and values for the risk-free rate (Inputs!B18 = 4.2%) and ERP (Inputs!B19 = 5.0%), and are they in USD?",
+    "why": "M9 and J3 require dated, sourced, currency-consistent rate inputs; both current values are unsourced and a stale or wrong-currency rate moves WACC and every output."
+   },
+   {
+    "question": "What is the diluted share count (treasury method) and the composition of total debt (4,703) and cash (1,901) \u2014 including the 234 lease liabilities line in the bridge?",
+    "why": "Bridge!B10 = 208m and Bridge!B7/B8 are hard-linked from Inputs with no source; M14/M15 require every claim on its own line and diluted shares, and a wrong share count or lease treatment changes value per share directly."
+   }
+  ]
+ }
+}
