@@ -268,3 +268,9 @@ def test_the_browser_never_loads_a_private_address(monkeypatch):
     BF._HOSTS.clear()
     assert not BF._public("http://127.0.0.1:8080/admin") and not BF._public("http://169.254.169.254/latest")
     assert BF._public("data:text/plain,hi")
+
+
+def test_keywords_drop_possessives():
+    from meshpool_harness import web
+    assert web._keywords("Who are Databricks' main investors and its last funding round?").startswith("Databricks main")
+    assert "Nvidia data center" in web._keywords("How did Nvidia's data center revenue change?")

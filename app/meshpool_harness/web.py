@@ -1028,6 +1028,7 @@ def _terms(s: str) -> list[str]:
 def _keywords(question: str) -> str:
     """A search query from a question: its content words in order, numbers and names kept, at most ten."""
     words = re.findall(r"[^\W_][\w'&.-]*", question)
+    words = [re.sub(r"(?:['\u2019]s|['\u2019])$", "", w) for w in words]   # Databricks' and Nvidia's: the name alone
     keep = [w for w in words if w.lower() not in _STOP and len(w) > 1 or w.isdigit()]
     return " ".join(keep[:10]) or question
 
