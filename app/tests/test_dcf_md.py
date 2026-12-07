@@ -259,3 +259,115 @@ def test_the_scanned_dcf_passes_the_apps_own_final_gate(scanned):
     assert g["status"] == "pass", g
     g = integrity.final_gate(str(scanned["one"]["path"]))
     assert g["status"] == "fail" and len(g["problems"]) == 1 and "revenue_build" in g["problems"][0], g
+
+
+# ---- researched financials: the engine builds a company with no scanned report ----------------------------------------
+SPEC = Path(__file__).parent / "fixtures" / "dcf_spec_example.json"
+SPEC_BUILD = {"volume_label": "Units shipped (index)", "volume": 100, "volume_growth": 0.03,
+              "price_label": "Price per unit (index)", "price_growth": 0.025, "source": "Annual report FY2025 p.40",
+              "rationale": "Shipments and pricing as reported"}
+
+
+def test_a_spec_with_gaps_is_sent_back_before_anything_is_built(tmp_path):
+    import json
+    from engines.sheets import scanned as SN
+    spec = json.loads(SPEC.read_text())
+    fin, probs = SN.financials_from_spec(spec, tmp_path / "s.json")
+    assert fin is not None and not probs and fin.years == [2024, 2025] and fin.currency == "USD"
+    assert fin.cell("capex", 2025).source.startswith("Annual report FY2025, cash flow")
+    bad = dict(spec, source="")
+    bad["years"] = {"2025": {k: v for k, v in spec["years"]["2025"].items() if k != "da"} | {"ebitdaa": 1}}
+    fin, probs = SN.financials_from_spec(bad, tmp_path / "s.json")
+    text = " ".join(probs)
+    assert fin is None and "source" in text and "two fiscal years" in text and "ebitdaa" in text and "'da'" in text
+
+
+@lo
+def test_researched_financials_build_a_dcf_that_passes_the_rubric_and_the_gate(tmp_path, monkeypatch):
+    import json
+    from engines.forge import integrity
+    from engines.valuation import dcf_md
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(SPEC.read_text())
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
+                                           industry="Machinery", financials=spec)
+    assert failed and "revenue" in text and "drivers" in text and not list(proj.glob("*.xlsx"))
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
+                                           industry="Machinery", filename="ex.xlsx", financials=spec,
+                                           revenue_build=dict(SPEC_BUILD))
+    assert not failed, text
+    g = dcf_md.grade(str(proj / "ex.xlsx"))
+    assert g["passed"] and not g["blocking"], dcf_md.report(g)
+    assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
+    assert (proj / "Example Industrial Co statements.json").exists()
+
+
+def test_a_company_outside_the_filings_finder_gets_the_spec_format_not_a_search(monkeypatch, tmp_path):
+    from engines.valuation import filings as FL
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    monkeypatch.setattr(FL, "locate", lambda *a, **k: (_ for _ in ()).throw(AssertionError("searched")))
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", ticker="EXI", country="United States")
+    assert failed and "financials=" in text and "revenue_build" in text and "make_spreadsheet" in text
+
+
+def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once():
+    from types import SimpleNamespace
+    from meshpool_harness.agent.core import Agent
+    a = SimpleNamespace(_asked_text="Build a DCF valuation of Example Industrial Co in Excel")
+    first = Agent._dcf_engine_first(a, "mcp__meshpool-office__make_spreadsheet")
+    assert first.startswith("Not run") and "dcf_from_scanned" in first
+    assert Agent._dcf_engine_first(a, "mcp__meshpool-office__make_spreadsheet") == ""     # a blank template, said once
+    b = SimpleNamespace(_asked_text="Make a monthly budget tracker for my team")
+    assert Agent._dcf_engine_first(b, "mcp__meshpool-office__make_spreadsheet") == ""
+    assert Agent._dcf_engine_first(a, "mcp__meshpool-office__make_deck") == ""
+
+
+def test_a_dcf_with_no_dcf_tab_is_still_graded(tmp_path):
+    from openpyxl import Workbook
+    from engines.valuation import dcf_md
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Model"
+    for r, lab in enumerate(["Unlevered free cash flow (USD m)", "WACC (%)", "Terminal value (USD m)"], 1):
+        ws.cell(r, 1, lab)
+    wb.save(tmp_path / "m.xlsx")
+    assert dcf_md.is_dcf(str(tmp_path / "m.xlsx"))
+
+
+@lo
+def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, monkeypatch):
+    import json
+    from engines.sheets import scanned as SN
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = {}
+
+    class Fake:
+        def __init__(self, verdict):
+            self.verdict = verdict
+
+        def chat(self, model, messages, max_tokens, task_id):
+            seen["system"], seen["user"] = messages[0]["content"], messages[1]["content"]
+            return {"choices": [{"message": {"content": json.dumps(self.verdict)}}]}
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    monkeypatch.setenv("MH_REVIEWER_MODELS", "m1")
+    from engines.review import personas as P
+    dims = [d[0] for d in P.dimensions("md", "workbook")]
+    bad = {"overall": 6, "verdict": "revise", "headline": "thin", "scores": {d: 6 for d in dims},
+           "issues": [{"severity": "blocking", "scope": "content", "where": "DCF!A8",
+                       "issue": "Revenue grows at one rate", "fix": "build it from volume and price"}]}
+    monkeypatch.setattr(SN, "_review_client", lambda: Fake(bad))
+    out = O._dcf_from_scanned_now.__globals__["_dcf_md_pass"](str(scanned["one"]["path"]))
+    assert "6/10, not yet signed off" in out and "Revenue grows at one rate -> build it from volume and price" in out
+    assert "dcf_from_scanned" in out and "never by editing" in out
+    assert "MD rubric" in seen["user"] or "rubric" in seen["user"].lower()
+    good = dict(bad, overall=9, verdict="sign_off", issues=[], scores={d: 9 for d in dims})
+    monkeypatch.setattr(SN, "_review_client", lambda: Fake(good))
+    assert "signed off." in O._dcf_md_pass(str(scanned["vp"]["path"]))
+    monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
+    assert O._dcf_md_pass(str(scanned["vp"]["path"])) == ""
