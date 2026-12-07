@@ -1,9 +1,7 @@
 """Workbook QA: LibreOffice recalculation, error scan, circular refs, hardcoded numbers, structure."""
 from __future__ import annotations
 
-import atexit
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -20,19 +18,16 @@ FINANCE_SHEETS = re.compile(r"comps|precedent|dcf|valuation", re.I)
 RECALC_TIMEOUT_S = 180
 
 
-def recalc(xlsx_path: str, out_dir: str | None = None) -> str:
-    """Round-trip through LibreOffice headless so every formula gets a computed cached value. Without out_dir the copy
-    goes to a scratch folder the caller removes (recalc_values does it for you); it is also removed at exit."""
+def recalc(xlsx_path: str, out_dir: str) -> str:
+    """Round-trip through LibreOffice headless so every formula gets a computed cached value. The copy goes to out_dir,
+    which the caller owns (recalc_values reads it and removes it at once), so a long-running app keeps no scratch
+    folder per call."""
     from engines.forge.common import convert_cached, convert_keep, convert_key
     from meshpool_harness.office_runtime import Unavailable, find_soffice
     soffice = find_soffice()
     if not soffice:
         raise Unavailable()                          # says why: not installed, or a system copy Meshpool does not use
-    if out_dir:
-        out = Path(out_dir)
-    else:
-        out = Path(tempfile.mkdtemp(prefix="recalc_"))
-        atexit.register(shutil.rmtree, str(out), True)      # the converted copy is scratch: do not leave it in /tmp
+    out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     dest = out / (Path(xlsx_path).stem + ".xlsx")             # converted to .xlsx, whatever it came in as (.xlsm)
     # the finish gate and the review digest recalculate the same unchanged file: the same bytes are not run again
@@ -63,13 +58,29 @@ def recalc(xlsx_path: str, out_dir: str | None = None) -> str:
 
 
 def recalc_values(xlsx_path: str):
-    """The workbook with values (data_only) after a LibreOffice recalculation. The recalculated copy is removed as
-    soon as it is read, so a killed run leaves no scratch folder behind."""
-    out = tempfile.mkdtemp(prefix="recalc_")
-    try:
+    """The workbook with values (data_only) after a LibreOffice recalculation. The recalculated copy is read whole and
+    its scratch folder removed before this returns."""
+    with tempfile.TemporaryDirectory(prefix="recalc_") as out:
         return load_workbook(recalc(xlsx_path, out), data_only=True)
-    finally:
-        shutil.rmtree(out, True)
+
+
+def values_or_why(xlsx_path: str):
+    """(the recalculated workbook with values, "") or (None, why) when there is no LibreOffice to run (why carries
+    how to install it) or LibreOffice could not recalculate this workbook. For the callers that show or compare
+    values: they say the values were not checked, with this reason, never a silent pass. Other errors (an unreadable
+    file) are raised."""
+    from meshpool_harness import office_runtime
+    from meshpool_harness.lo_run import RunFailed
+    try:
+        return recalc_values(xlsx_path), ""
+    except RunFailed as e:
+        return None, f"LibreOffice could not recalculate the workbook: {e}"
+    except subprocess.TimeoutExpired:
+        return None, "LibreOffice could not recalculate the workbook: it did not finish in time"
+    except RuntimeError as e:
+        if not office_runtime.is_unavailable(e):
+            raise
+        return None, str(e) or office_runtime.unavailable_reason()
 
 
 MAX_SCAN_ROWS = 20000

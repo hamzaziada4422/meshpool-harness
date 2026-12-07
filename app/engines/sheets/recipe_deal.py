@@ -753,12 +753,16 @@ def _shown(v, fmt: str) -> str:
 
 
 def headline(path: str, exit_assumed: bool = False) -> str:
-    """The answer in one sentence, read from the recalculated workbook's Outputs (empty without LibreOffice). When
+    """The answer in one sentence, read from the recalculated workbook's Outputs (without a LibreOffice, or when it
+    could not recalculate the workbook, a sentence that says the returns were not calculated, and why). When
     the exit multiple was assumed, the IRR at the lowest exit on the grid follows it (MD review: a 30x exit on a
     business growing 5% carried the headline)."""
     try:
-        from engines.sheets.qa import recalc_values
-        v = recalc_values(path)
+        from engines.sheets.qa import values_or_why
+        v, why = values_or_why(path)
+        if v is None:                                 # said, never left out: the IRR was not calculated here
+            return (f"The returns were not calculated here ({why.rstrip('.')}); they show when the file is opened "
+                    "in Excel.")
         out = str(v["Outputs"]["B4"].value or "").strip() if "Outputs" in v.sheetnames else ""
         if "Outputs" in v.sheetnames:                 # the equity cheque, said (review: 78-82% never mentioned)
             meas = {str(v["Outputs"].cell(row=r, column=1).value or ""): v["Outputs"].cell(row=r, column=2).value

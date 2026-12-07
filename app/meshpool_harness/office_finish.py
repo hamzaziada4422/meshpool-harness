@@ -1,0 +1,236 @@
+"""The office finish gate: at the end of a turn, every Word, Excel and PowerPoint file written or changed in that turn
+is checked with meshpool's own validators, whatever harness did the work (meshpool's agent in agent/core.py, the ACP
+harnesses and Pi in harnesses/).
+
+- .pptx: the deck rules (forge validate_pptx, as check_deck runs them, with the engine-signed brief and sources)
+- .xlsx/.xlsm: the workbook rules (forge validate_xlsx, as check_workbook runs them) and, for a financial model, the
+  sheets engine's own checks (engines/sheets/qa.check)
+- .docx: opens without a repair prompt (forge ooxml_check, as check_document runs it)
+
+A failure the author can fix (fix_scope "content", severity "error": the same failures check_deck and check_workbook
+put first, and that goal.chat_gates checks) goes back to the agent as a fix instruction, for up to ROUNDS rounds. What
+still fails after that, and every check that could not run (no LibreOffice: structure checks ran, values were not
+checked, with how to install it), is added to the final answer and recorded in the session's qa.json.
+No threshold here: the validators decide, unchanged.
+
+MH_OFFICE_FINISH_GATE=0 turns it off (the test suite does, as for the grader; tests/test_office_finish_gate.py covers
+it). MH_OFFICE_GATE_RENDER=0 leaves out the deck render (it goes through the shared LibreOffice and the convert cache)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+ROUNDS = 2
+PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
+OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
+TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
+
+
+def enabled() -> bool:
+    return os.environ.get("MH_OFFICE_FINISH_GATE", "1") != "0"
+
+
+def _engines() -> None:
+    app = Path(__file__).resolve().parents[1]
+    if str(app) not in sys.path:
+        sys.path.insert(0, str(app))
+
+
+def changed(root, since: float, limit: int = 12) -> list[str]:
+    """The office files under root written or changed since `since` (project-relative, newest first)."""
+    from meshpool_harness.agent.goal import office_files
+    return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
+
+
+def _fail(rule: str, message: str, scope: str = "content") -> dict:
+    return {"rule": str(rule), "message": " ".join(str(message or "").split())[:300], "scope": scope}
+
+
+def _forge(res: dict, out: dict) -> None:
+    from engines.forge.validate_xlsx import unchecked_list
+    for f in res.get("failures") or []:
+        if f.get("status") == "fail" and f.get("severity", "error") == "error":
+            out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), f.get("fix_scope", "content")))
+    for what, why in unchecked_list(res.get("failures") or []):
+        out["unchecked"].append(f"{what}: {why}" if why else str(what))
+
+
+def check_file(root, rel: str, render: bool | None = None) -> dict:
+    """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str} for one file."""
+    _engines()
+    p = Path(root) / rel
+    ext = p.suffix.lower()
+    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "unchecked": [], "error": ""}
+    if render is None:
+        render = os.environ.get("MH_OFFICE_GATE_RENDER", "1") != "0"
+    try:
+        if ext == ".pptx":
+            from engines.forge.tools import _sidecar
+            from engines.forge.validate_pptx import validate
+            _forge(validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
+                            storyline=_sidecar(p, "storyline"), render=render), out)
+        elif ext in (".xlsx", ".xlsm"):
+            from engines.forge.tools import _sidecar
+            from engines.forge.validate_xlsx import is_model, validate
+            _forge(validate(str(p), recompute=_sidecar(p, "recompute")), out)
+            from openpyxl import load_workbook
+            wb = load_workbook(str(p), read_only=True)
+            try:
+                model = is_model(wb.sheetnames)
+            finally:
+                wb.close()
+            if model:
+                from engines.sheets import qa
+                r = qa.check(str(p))
+                for i in r.get("issues") or []:
+                    if i.get("check") == "recalc_failed":
+                        out["unchecked"].append(str(i.get("detail")))
+                        continue
+                    where = f" ({i['cell']})" if i.get("cell") else ""
+                    out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+        elif ext == ".docx":
+            from engines.forge.ooxml_check import check
+            from engines.forge.tools import _problem_words
+            r = check(str(p))
+            for x in r.get("problems") or []:
+                out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
+    except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
+        out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
+    if not out["unchecked"] and ext in (".xlsx", ".xlsm") and not out["error"]:
+        from meshpool_harness import office_runtime
+        why = office_runtime.unavailable_reason()
+        if why:
+            out["unchecked"].append(f"formula values: {why}, so they were not recalculated")
+    out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
+    return out
+
+
+def review(root, since: float, render: bool | None = None) -> dict:
+    """{"at", "files": [check_file...]} for the office files changed since `since`."""
+    files = [check_file(root, rel, render) for rel in changed(root, since)]
+    return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
+
+
+def fixable(report: dict) -> list[dict]:
+    """[(file, failures the author can fix)] that still fail."""
+    out = []
+    for f in report.get("files") or []:
+        bad = [x for x in f["fails"] if x["scope"] == "content"]
+        if bad:
+            out.append({"file": f["file"], "tool": f["tool"], "fails": bad})
+    return out
+
+
+def fix_message(report: dict, round_no: int) -> str:
+    """The fix instructions for the agent ("" when nothing it can fix fails)."""
+    todo = fixable(report)
+    if not todo:
+        return ""
+    lines = [f"[meshpool] Before you finish (round {round_no} of {ROUNDS}): meshpool checked the office files you "
+             "wrote or changed in this turn, and these checks fail. Fix each one in the file and save it, then run the "
+             "check named for that file again. For a deck the slides engine built in this chat, use revise_slides; "
+             "for a workbook or deck it built, call the engine again with the fix in the request. If one cannot be "
+             "fixed, say which and why in your answer."]
+    for f in todo:
+        lines.append(f"{f['file']} ({f['tool']}):")
+        lines += [f"- [{x['rule']}] {x['message']}" for x in f["fails"][:PER_FILE]]
+        if len(f["fails"]) > PER_FILE:
+            lines.append(f"- and {len(f['fails']) - PER_FILE} more ({f['tool']} lists them all)")
+    return "\n".join(lines)
+
+
+def answer_note(report: dict) -> str:
+    """What the user is told at the end of the answer: what still fails, and what could not be checked and why
+    ("" when everything checked passed)."""
+    from meshpool_harness import office_runtime
+    parts = []
+    for f in fixable(report):
+        n = len(f["fails"])
+        first = f["fails"][0]["message"].split(". ")[0].rstrip(".")
+        first = first if len(first) <= 140 else first[:137].rstrip() + "..."
+        parts.append(f"{f['file']} still fails {n} of meshpool's checks ({', '.join(dict.fromkeys(x['rule'] for x in f['fails']))}), "
+                     f"for example: {first}.")
+    unchecked = [(f["file"], u) for f in report.get("files") or [] for u in f["unchecked"]]
+    errors = [(f["file"], f["error"]) for f in report.get("files") or [] if f["error"]]
+    for name, why in unchecked[:4] + errors[:2]:
+        parts.append(f"Not checked in {name}: {why.rstrip('.')}.")
+    if unchecked and not office_runtime.find_soffice():
+        parts.append(f"To check values, LibreOffice is needed: {office_runtime.missing_reason()}.")
+    return ("Office checks: " + " ".join(parts)) if parts else ""
+
+
+def record(session_dir, report: dict, rounds: int) -> dict:
+    """Put the gate's result under "office_gate" in <session_dir>/qa.json. Returns what was written for the gate."""
+    gate = {"at": report.get("at"), "rounds": rounds,
+            "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "unchecked": f["unchecked"],
+                       **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
+            "still_failing": sum(len(f["fails"]) for f in fixable(report)),
+            "passed": not fixable(report) and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
+    try:
+        d = Path(session_dir)
+        d.mkdir(parents=True, exist_ok=True)
+        qa = d / "qa.json"
+        try:
+            data = json.loads(qa.read_text(encoding="utf-8")) if qa.is_file() else {}
+        except (OSError, ValueError):
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        data["office_gate"] = gate
+        qa.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except OSError:
+        pass
+    return gate
+
+
+class Gate:
+    """One turn's gate. step() after each finished reply: a fix message to send back (then the agent works and
+    replies again), or "" when the turn may end; note is then what to add to the answer."""
+
+    def __init__(self, root, since: float, session_dir=None, render: bool | None = None):
+        self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
+        self.rounds = 0
+        self.report: dict | None = None
+        self.done = False
+        self.note = ""
+
+    def step(self) -> str:
+        if self.done:
+            return ""
+        self.report = review(self.root, self.since, self.render)
+        if not self.report["files"]:
+            self.done = True
+            return ""
+        if self.rounds < ROUNDS:
+            msg = fix_message(self.report, self.rounds + 1)
+            if msg:
+                self.rounds += 1
+                return msg
+        self.done = True
+        self.note = answer_note(self.report)
+        if self.session_dir:
+            record(self.session_dir, self.report, self.rounds)
+        return ""
+
+
+def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False) -> str:
+    """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
+    instructions and returns when the agent's turn on them is over. Returns the note for the answer."""
+    if not enabled():
+        return ""
+    g = Gate(root, since, session_dir, render)
+    while True:
+        msg = g.step()
+        if not msg or stopped():
+            break
+        ask(msg)
+        if stopped():
+            break
+    if not g.done:                      # stopped mid-way: what is known is still recorded
+        g.done = True
+        if g.report and g.session_dir:
+            record(g.session_dir, g.report, g.rounds)
+        g.note = answer_note(g.report or {})
+    return g.note

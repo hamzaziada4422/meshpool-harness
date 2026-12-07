@@ -314,7 +314,7 @@ def test_the_dcf_tool_finds_the_statements_when_only_a_company_is_named(tmp_path
         return out
     monkeypatch.setattr(FL, "locate", lambda *a, **k: Found())
     monkeypatch.setattr(FL, "download", fake_download)
-    VR.set_transport(TS._page_router())
+    monkeypatch.setitem(VR._TRANSPORT, "fn", TS._page_router())     # undone with the test: a later test on this worker has no stand-in model
     text, failed = O._dcf_from_scanned_now(None, company="Test Co", country="Egypt", industry="Apparel",
                                            filename="t.xlsx")
     assert not failed, text
