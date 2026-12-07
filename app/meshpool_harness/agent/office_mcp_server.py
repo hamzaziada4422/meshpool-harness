@@ -774,7 +774,7 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
 
 
 _MARKET_ARGS = ("market_price", "price_date", "consensus_target", "consensus_date", "consensus_source", "ticker", "country",
-                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe")
+                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe", "revenue_mix")
 _DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Your whole reply is at most five short plain "
               "sentences: where the file is, how many numbers to check, and the market check (the gap to the market and the "
               "input behind it, said plainly when it is wide; the assumptions were not changed to match the market, and the "
@@ -783,15 +783,77 @@ _DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Y
               "re-check the file yourself, and never pick between two readings yourself.")
 
 
-def _dcf_from_scanned_now(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None,
+_GUIDANCE_DOCS: dict = {}                       # company -> [the investor presentation found with its statements]
+
+
+def _presentation(res, company: str) -> list:
+    """The newest investor presentation the locator found on the company's own site (management guidance lives
+    there), downloaded; [] when there is none or it cannot be read."""
+    from engines.valuation import filings as FL
+    for f in [x for x in getattr(res, "filings", []) if x.kind == "presentation" and x.source_id == "issuer_ir"][:2]:
+        if not f.url.lower().split("?")[0].endswith(".pdf"):
+            continue
+        try:
+            return [FL.download(f.url, _project(), name=_safe_name(f"{company} presentation {f.year or ''}".strip(),
+                                                                   "presentation", ".pdf"))]
+        except Exception:  # noqa: BLE001 - the next one
+            continue
+    return []
+
+
+def _find_filing(company: str, ticker: str | None, country: str | None, year: int | None):
+    """(path of the downloaded statements, their URL, None) or (None, None, message) when nothing could be found or
+    read. Looks on the company's investor relations site first, then the exchange (engines/valuation/filings.py)."""
+    from engines.valuation import filings as FL
+    try:
+        res = FL.locate(company, ticker=ticker or "", country=country or "EG", year=year)
+    except Exception as e:  # noqa: BLE001
+        return None, None, f"Could not search for {company}'s financial statements: {e}"
+    tried = []
+    for f in [x for x in res.filings if x.kind == "annual"] + [x for x in res.filings if x.kind != "annual"]:
+        if not f.url.lower().split("?")[0].endswith(".pdf") and "/documents/" not in f.url:
+            continue
+        try:
+            p = FL.download(f.url, _project(), name=_safe_name(f"{company} statements {f.year or ''}".strip(),
+                                                                "statements", ".pdf"))
+            note = ""
+            if tried:
+                note = f" A better match could not be downloaded ({tried[0]}), so the next one was used."
+            if year and f.year and f.year < year:
+                note += f" The newest statements found cover {f.year}, not {year}."
+            _GUIDANCE_DOCS[company] = _presentation(res, company)
+            return p, f.url + note, None
+        except Exception as e:  # noqa: BLE001 - try the next candidate
+            tried.append(f"{f.url} ({str(e)[:80]})")
+        if len(tried) >= 4:
+            break
+    where = ", ".join(res.ir_pages[:2]) or "no investor relations page"
+    return None, None, (f"Could not find {company}'s financial statements to download (searched {where} and the "
+                        f"exchange{'; failed: ' + '; '.join(tried) if tried else ''}). Ask the user to attach the "
+                        "annual report or its financial statements.")
+
+
+def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
+                          company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
                           consensus_target: float | None = None, consensus_date: str | None = None,
                           consensus_source: str | None = None, ticker: str | None = None, country: str | None = None,
                           industry: str | None = None, shares_outstanding_m: float | None = None,
                           consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
-                          market_file: str | None = None):
+                          market_file: str | None = None, revenue_mix: dict | None = None,
+                          answers: dict | None = None):
     """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
-    and the analyst consensus when they are given (or the price looked up for a public ticker)."""
+    and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
+    company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
+    statements_url = src_url = ""
+    if not (path or "").strip():
+        if not (company or "").strip():
+            return "Give the report's path, or the company's name so its financial statements can be found.", True
+        found, statements_url, why = _find_filing(company, ticker, country, year)
+        if found is None:
+            return why, True
+        path = str(found)
+        src_url = statements_url.split(" ")[0]
     p = _resolve(path)
     if not p.exists():
         return f"File not found: {p}", True
@@ -811,12 +873,64 @@ def _dcf_from_scanned_now(path: str, filename: str | None = None, pages: str | N
         dest = _dest(filename, "dcf.xlsx", ".xlsx")
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
-        res = scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf, "lookup": bool(given or mf)})
+        gdocs = _GUIDANCE_DOCS.pop(company or "", [])
+
+        def _build(ans):
+            return scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
+                                     "lookup": bool(set(given) - {"revenue_mix"} or mf), "answers": ans,
+                                     "guidance_docs": gdocs},
+                                     statements_url=src_url if statements_url else "",
+                                     brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
+        from engines.valuation import partner as _PT
+        client = scanned._review_client() if _PT.enabled() else None
+        if client is not None:                  # the model works the gate's findings and the questions, then rebuilds
+            res, _ = _PT.run(_build, client, company=company or p.stem, answers=answers or {})
+        else:
+            res = _build(answers or {})
     except Exception as e:  # noqa: BLE001
         return f"Could not build the DCF from {p.name}: {e}", True
-    out = (f"Saved the DCF workbook: {res['path']}. The historical numbers were read from the scanned statements and are "
-           "blue inputs on the Historicals tab, each with a note saying which page they came from. The cost of capital "
-           "and the forecast growth are placeholders to be replaced and sourced.")
+    a = res.get("assumptions") or {}
+    missing = [k.replace("_", " ") for k, v in (a.get("assumptions") or {}).items() if v.get("status") == "missing"]
+    review = [f["message"] for v in (a.get("assumptions") or {}).values() for f in v.get("flags") or []
+              if f.get("severity") in ("review", "block")] + [f["message"] for f in a.get("flags") or []
+                                                              if f.get("severity") in ("review", "block")]
+    out = ((f"Saved the valuation workbook: {res['path']}. As a bank or insurer it is valued on equity (book value plus "
+            "returns above the cost of equity), not on free cash flow." if res.get("model") == "excess_return" else
+            f"Saved the DCF workbook: {res['path']}.")
+           + (f" The statements were downloaded from {statements_url.split(' ')[0]} (saved as {p.name})."
+              + (" " + statements_url.split(" ", 1)[1] if " " in statements_url else "") if statements_url else "")
+           + " Every assumption was researched and carries its source, date and reasoning on the Assumption research "
+           "tab." + (f" Not found, so left as placeholders: {', '.join(missing)}." if missing else "")
+           + (f" Worth a look: {' '.join(review[:3])}" if review else ""))
+    pr = res.get("partner") or {}
+    if pr.get("by_model"):
+        out += " The model worked the gate's findings itself: " + "; ".join(
+            f"{k} " + (f"found at {v.get('source')}" if v.get("how") == "found" else f"judged ({v.get('why', '')[:120]})")
+            for k, v in pr["by_model"].items()) + ". Tell the user which are the model's judgements to confirm."
+    qs = res.get("questions") or []
+    if qs:
+        out += (" The model is built; some inputs are estimates until the user answers. Ask the user these in one "
+                "short message, then call dcf_from_scanned again with the same arguments and answers={key: value}. "
+                "Put a key in confirm=[...] only when the user has said, in their own words, that they confirm it, "
+                "and for a weighty one pass the user's own sentence (with the figure) as the why, never one you wrote: "
+                + " ".join(f"[{q['key']}] {q['ask']} (now: {q['used']})" for q in qs))
+    gt = res.get("gate") or {}
+    if gt and (not gt.get("passed") or gt.get("review")):
+        from engines.valuation import gate as GTM
+        out += " " + GTM.summary(gt)
+    geo = ((a.get("checks") or {}).get("revenue_by_geography") or {}).get("mix")
+    if geo:
+        top = sorted(geo.items(), key=lambda kv: -kv[1])[:3]
+        out += (" The country risk premium is weighted by where revenue is earned, read from the segment note ("
+                + ", ".join(f"{k} {v:.0%}" for k, v in top) + ").")
+    bt = res.get("broker_targets")
+    if bt:
+        from engines.valuation import guidance as GD
+        out += " " + GD.targets_summary(bt, (res.get("market") or {}).get("currency") or "")
+    d = res.get("distress")
+    if d and d.get("per_share") is not None:
+        out += (f" Interest coverage implies a {d['probability']:.0%} chance of distress within ten years, so the value "
+                f"per share weighted for it is {d['per_share']:,.2f} (going concern {d['going_concern_per_share']:,.2f}).")
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
 
@@ -877,9 +991,15 @@ def spread_from_scanned(path: str, filename: str | None = None, pages: str | Non
     return _slow("spread_from_scanned", _spread_from_scanned_now, path, filename=filename, pages=pages, company=company)
 
 
-def dcf_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None, **market):
-    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file",) and v not in (None, "")}
-    return _slow("dcf_from_scanned", _dcf_from_scanned_now, path, filename=filename, pages=pages, company=company, **extra)
+def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
+                     company: str | None = None, year: int | None = None, brief: str | None = None, **market):
+    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers") and v not in (None, "")}
+    if year:
+        extra["year"] = int(year)
+    if brief:
+        extra["brief"] = str(brief)[:3000]
+    return _slow("dcf_from_scanned", _dcf_from_scanned_now, path or "", filename=filename, pages=pages, company=company,
+                 **extra)
 
 
 XLSX_OPS = ("set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
@@ -1783,14 +1903,15 @@ TOOLS = {
                             "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "dcf_from_scanned": (dcf_from_scanned, "DCF .xlsx from a scanned report's statements, with source pages and unsure "
-                         "numbers listed. Market check: pass market_price, consensus_target, ticker (ORWE.CA, or "
-                         "US) when the user gives them. Never invent a price or consensus.",
-                         {"path": S, "filename": S, "pages": S, "company": S, "market_price": {"type": "number"},
+    "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx from path or company (finds filings). Also "
+                         "country, industry, brief; market_price, consensus_target, answers.",
+                         {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
+                          "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
                           "consensus_source": S, "ticker": S, "country": S, "industry": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
-                          "consensus_pe": {"type": "number"}, "market_file": S}, ["path"]),
+                          "consensus_pe": {"type": "number"}, "market_file": S,
+                          "answers": {"type": "object"}}, []),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
                          "Word: replace_text, "

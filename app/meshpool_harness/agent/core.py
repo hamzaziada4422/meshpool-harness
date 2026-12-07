@@ -496,7 +496,7 @@ office_task: it returns a finished, checked file. For memos, reports, letters an
 when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 When the request or its files already hold sourced research, use it and look up only its gaps; prefer filings \
-and company releases over many pages. A scanned or photographed financial report (English or Arabic) goes to spread_from_scanned for Excel or dcf_from_scanned for a DCF; never read its pages with the shell, OCR or by eye, or retype a number. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
+and company releases over many pages. A scanned or photographed financial report (English or Arabic) goes to spread_from_scanned for Excel or dcf_from_scanned for a DCF; never read its pages with the shell, OCR or by eye, or retype a number. To value any company, call dcf_from_scanned at once; it finds the filings. To change text, cells, comments or tracked changes in a Word, Excel or PowerPoint file the user already has, call edit_office_file (it keeps their formatting). Never build a deck or a workbook yourself with python-pptx or openpyxl when make_deck, make_spreadsheet or \
 office_task can make it: the engines carry the design system and the checks. To add or change slides in a deck the \
 user already has, use add_slides (it keeps that deck's look); to change \
 slides of a deck the slides engine built in this chat ("fix the funnel", "no gray text"), use revise_slides: never write or patch slides \
@@ -3184,7 +3184,7 @@ _WEB_ASK = (r"\b(?:browser|web ?page|website|web app|webapp|landing page|front[-
             r"screenshot|localhost|https?://|click|button|form|layout|responsive|dark mode|playwright|selenium)\b")
 
 
-def _destructive(args: dict, root=None) -> bool:
+def _destructive(args: dict, root=None, made=None) -> bool:
     """A shell command that deletes recursively, rewrites history, wipes a disk, pipes the web into a shell or uses sudo.
     shell's argv list (["rm", "-rf", "build"], ["bash", "-lc", "git reset --hard"]) is read as the script it runs.
     With the project root, an rm that only clears scratch (permrules.scratch_rm: named files in the project, caches,
@@ -3199,7 +3199,8 @@ def _destructive(args: dict, root=None) -> bool:
     if root is None or os.environ.get("MH_SCRATCH_RM", "1") == "0":
         return True
     wd = args.get("workdir") if isinstance(args.get("workdir"), str) else None
-    return not all(PR.scratch_rm(c, root, wd) for c in hit)
+    cwd = os.path.join(str(root), wd) if wd else None
+    return not all(PR.scratch_rm(c, root, wd) or PR.scratch_delete_ok(c, root, cwd, made) for c in hit)
 
 
 _CHAT_TOOLS = frozenset({"read_file", "grep", "glob", "edit", "write_file", "bash", "web_search", "web_research",
@@ -8142,6 +8143,8 @@ class Agent(GuardsMixin):
         sk = self._skill_blocked(name) if not _part else ""
         if sk:
             return False, f"The skill {sk} says not to use {name} while following it. Do it another way."
+        if C.skip_all_permissions():           # the user chose "Dangerously skip all permissions": nothing asks
+            return True, ""
         if name == "run_code":                 # a program: allowed or asked for exactly as the same code run with python3
             code = str(args.get("code") or "")  # through bash (each MCP call inside it is checked again, on its own)
             return self._permit("bash", {"command": "python3 - <<'MESHPOOL_RUN_CODE'\n" + code + "\nMESHPOOL_RUN_CODE"},
@@ -8272,7 +8275,7 @@ class Agent(GuardsMixin):
             # ordinary work in this folder for this chat" where there is no sandbox. Undo covers the changes.
             # Still asked: destructive commands, the network and installs, paths elsewhere in the user's home,
             # meshpool's own rule files (the guard above), and anything outside the folder.
-            if name in ("bash", "shell", "exec_command") and cmds and wd_ok and not _destructive(args, self.root) \
+            if name in ("bash", "shell", "exec_command") and cmds and wd_ok and not _destructive(args, self.root, self._chat_made()) \
                     and all(PR.sandbox_auto_ok(c, self.root, wd, self._chat_made(), self._chat_touched()) and not PR.open_office_write(c, self.root, wd)
                             for c in cmds):
                 if self._sandboxed():

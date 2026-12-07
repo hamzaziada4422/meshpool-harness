@@ -39,12 +39,70 @@ LINES = [
     ("net_change_cash", "Net change in cash", "cf"),
     ("cash_begin", "Cash at beginning of year", "cf"), ("cash_end", "Cash at end of year", "cf"),
     ("sga", "Selling, general and administrative expenses", "pl"), ("other_income", "Other income", "pl"),
+    ("finance_income", "Finance income", "pl"), ("fx_differences", "Foreign exchange differences", "pl"),
+    ("associates_income", "Share of profit of associates", "pl"),
+    ("rou_da", "Depreciation of right-of-use assets", "cf"), ("disposal_gains", "Gains on disposals", "pl"),
     ("total_noncurrent_assets", "Total non-current assets", "bs"), ("intangibles", "Intangible assets and goodwill", "bs"),
     ("total_noncurrent_liabilities", "Total non-current liabilities", "bs"), ("lease_liab", "Lease liabilities", "bs"),
     ("employee_benefits", "Employee end-of-service benefits", "bs"),
+    ("nci", "Non-controlling interests", "bs"), ("associates", "Investments in associates and joint ventures", "bs"),
+    ("fin_investments", "Other financial investments", "bs"),
     ("share_capital", "Share capital", "bs"), ("retained_earnings", "Retained earnings", "bs"), ("reserves", "Reserves", "bs"),
 ]
 LINE = {k: (lab, st) for k, lab, st in LINES}
+# EBITDA from the statements. With an operating profit line: operating profit + D&A. Many Egyptian income statements
+# have none: then pre-tax profit, plus finance costs, less finance income, less other income, exchange differences
+# and the share of associates' profit (none of them operating) as far as they were read, plus D&A. The label says what
+# was taken out and what could not be.
+NONOP = (("finance_income", "finance income", True), ("disposal_gains", "gains on disposals", False),
+         ("other_income", "other income", False),
+         ("fx_differences", "exchange differences", False), ("associates_income", "share of associates' profit", False))
+
+
+def ebitda_route(have) -> tuple | None:
+    """(label, expr) for the lines in have, or None. Signed lines (other income, exchange differences, associates) are
+    taken out as reported, gains positive; finance income and costs by size."""
+    have = set(have)
+    rou = "+ABS({rou_da})" if "rou_da" in have else ""          # IFRS 16: right-of-use depreciation is D&A too
+    if {"operating_income", "da"} <= have:
+        return ("EBITDA (operating profit + depreciation and amortisation" + (", right-of-use included" if rou else "")
+                + ")"), "={operating_income}+ABS({da})" + rou
+    if not {"pretax_income", "da"} <= have:
+        return None
+    expr, out, miss = "={pretax_income}", [], []
+    if "interest_expense" in have:
+        expr += "+ABS({interest_expense})"
+    else:
+        miss.append("finance costs not added back")
+    for k, lab, by_size in NONOP:
+        if k in have:
+            expr += f"-ABS({{{k}}})" if by_size else f"-N({{{k}}})"
+            out.append(lab)
+        elif k in ("finance_income", "other_income"):
+            miss.append(f"{lab} not read, so included")
+    expr += "+ABS({da})" + rou
+    lab = ("EBITDA (no operating profit line: pre-tax profit + finance costs"
+           + ("".join(f" - {x}" for x in out)) + " + D&A" + (" + right-of-use depreciation" if rou else "")
+           + ("; " + "; ".join(miss) if miss else "") + ")")
+    return lab, expr
+
+
+def ebitda_of(fin, y):
+    """EBITDA for year y by the same route the Historicals tab uses (ebitda_route), from the lines read."""
+    rt = ebitda_route(fin.cells.keys())
+    if rt is None:
+        return None
+    expr = rt[1].lstrip("=")
+    vals = {}
+    for k in re.findall(r"\{(\w+)\}", expr):
+        v = fin.value(k, y)
+        if v is None:                                 # as the Historicals tab: no EBITDA for a year missing a line
+            return None
+        vals[k] = v
+    py = re.sub(r"\{(\w+)\}", lambda m: repr(float(vals[m.group(1)])), expr).replace("ABS(", "abs(").replace("N(", "(")
+    return float(eval(py, {"__builtins__": {}}, {"abs": abs}))  # noqa: S307 - numbers, +, - and abs only
+
+
 _ROLE_TO_KEY: dict = {}
 FRIENDLY = {k: lab.lower() for k, lab, _ in LINES}
 FRIENDLY.update({"revenue": "revenue", "net_income": "profit for the year", "da": "depreciation and amortisation"})
@@ -513,10 +571,11 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
     # derived lines
     B.section(ws, r, "Derived", len(cols) + 2)
     r += 1
-    for key, lab, expr in (("ebitda", "EBITDA (operating profit + depreciation and amortisation)", "={operating_income}+ABS({da})"),
+    eb = ebitda_route(where.keys())
+    for key, lab, expr in ((("ebitda",) + eb) if eb else (None, "", "{none}"),
                            ("total_debt", "Total borrowings (short-term + long-term)", "={short_debt}+{long_debt}")):
         need = re.findall(r"\{(\w+)\}", expr)
-        if not all(k in where for k in need):
+        if key is None or not all(k in where for k in need):
             continue
         ws.cell(row=r, column=1, value=lab)
         where[key] = r
@@ -633,7 +692,7 @@ def _balance_checks(wb, fin: Financials, hist: dict) -> None:
 
 
 def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = None, forecast_years: int = 5,
-              company: str = "", market: dict | None = None) -> dict:
+              company: str = "", market: dict | None = None, statements_url: str = "", brief: str = "") -> dict:
     """A DCF workbook from scanned historicals: Cover, Inputs, Spread, Historicals, DCF, Checks. Forecast drivers are taken
     from the history (last growth, margin, D&A, capex, tax) as live links, so they are visible and changeable; the cost of
     capital inputs are placeholders (source: assumption) to be replaced. No model call.
@@ -643,15 +702,138 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     public ticker's price (and the Treasury yield) be looked up. The workbook always gets the Market check tab; without a
     price it says so and asks for one. The result carries res["market"], the same numbers in Python."""
     from engines.sheets import builder as B
-    A = {**INPUT_ASSUMPTIONS, **(assumptions or {})}
+    A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
+    A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step"))
     if not fin.years:
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
+    if not fin.value("revenue", fin.years[-1]):
+        raise ValueError("revenue was not read for the last year, so there is nothing to forecast from: check the "
+                         "income statement page")
+    market = dict(market or {})
+    mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
+    answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
+    if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
+        market.pop("shares_outstanding_m")      # one count: the answer, checked; the argument does not override it
+    if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is None:
+        # a share count in the arguments is the user's too: the same checks and the same lever as an answer
+        answers["shares_outstanding_m"] = market.pop("shares_outstanding_m")
+    home, given_cur = _country_of_currency(fin.currency), _currency_of_country(market.get("country"))
+    if not market.get("country") and home:        # one country for the spread, the premium and the tax, never half
+        market["country"] = home
+    country_mismatch = (market.get("country"), fin.currency, home) if home and given_cur and given_cur != \
+        str(fin.currency or "").upper() else None
+    from engines.valuation import answers as _AN
+    prov = _provenance(out_path)                      # what the model found or judged, and the gap a reason was for
+    bm = dict(prov.get("by_model") or {})
+    bm.update(answers.get("_by_model") or {})
+    # a value the model gave stays the model's, even when an answer is resent without its record (same value)
+    answers["_by_model"] = {k: v for k, v in bm.items() if k in answers and _same(answers.get(k), prov.get("values", {}).get(k, answers.get(k)))}
+    _fye = _valuation_dates(fin, {})[1]
+    answers, bad_answers = _AN.clean_answers(answers, fin, _fye)
+    from engines.valuation import partner as _PTv     # only records the model signed on this device count as its own
+    answers["_by_model"] = {k: r for k, r in (answers.get("_by_model") or {}).items()
+                            if k in answers and _PTv.verify(k, answers[k], r)}
+    # whatever the file or the company is called: the model's values for these statements are kept on this device, so
+    # the same value (within 2%, however it is written) sent without its record is still the model's
+    import time as _time
+    for k, rec in (_ledger_read().get(_ledger_key(company, fin)) or {}).items():
+        if _time.time() - float(rec.get("at") or 0) > LEDGER_DAYS * 86400:
+            continue                                     # a judgement this old is no longer the model's last word
+        if k in answers and k not in answers.get("_by_model", {}) and _near(answers.get(k), rec.get("value")):
+            answers.setdefault("_by_model", {})[k] = dict(rec.get("record") or {"how": "found"})
+    if answers.get("listed") is False and (market.get("ticker") or market.get("market_price") or answers.get("market_price")):
+        bad_answers.append({"key": "listed", "given": False, "why": "a ticker or a share price was given, so it is listed"})
+        answers.pop("listed")
+    if answers.get("market_price") and not market.get("market_price"):
+        market["market_price"] = answers["market_price"]          # the price asked for, answered
+        A["_price_typed"] = True
+    if answers.get("local_yield") is not None:       # a yield the references cannot support is asked again
+        lo_y, why_y = _yield_floor(market.get("country"), fin.currency)
+        if lo_y and answers["local_yield"] < lo_y:
+            bad_answers.append({"key": "local_yield", "given": answers.pop("local_yield"), "why": why_y})
+    if answers.get("valuation_date") and not market.get("valuation_date"):
+        market["valuation_date"] = answers["valuation_date"]      # the same checks as the argument
+    vd_raw = market.get("valuation_date")
+    if vd_raw:
+        vd_ok = _AN._date(vd_raw)
+        import datetime as _dtv
+        if vd_ok is not None and vd_ok > _dtv.date.today():
+            bad_answers.append({"key": "valuation_date", "given": vd_raw, "why": "a date after today values a target "
+                                "price, not today's value, so today's date was used"})
+            market.pop("valuation_date", None)
+        elif vd_ok is None or vd_ok < _fye:
+            bad_answers.append({"key": "valuation_date", "given": vd_raw, "why": "not a date on or after the last year "
+                                f"end ({_fye})" if vd_ok is None or vd_ok < _fye else ""})
+            market.pop("valuation_date", None)
+        else:
+            market["valuation_date"] = vd_ok.isoformat()
+    A["_answers"] = answers
+    from engines.valuation import fetchers as _VFm
+    if isinstance(answers.get("industry"), str) and _VFm.industry_matched(answers["industry"]) and \
+            not _VFm.industry_matched(str(market.get("industry") or "")):
+        market["industry"] = answers["industry"]          # the answer to the industry question
+    ind_given = str(market.get("industry") or answers.get("industry") or "").strip()
+    if ind_given and not _VFm.industry_matched(ind_given):
+        close_ = _VFm.industry_close(ind_given)
+        market["industry"] = None               # valued on the whole market, as the question says
+        several = len(_VFm._industry_hits(ind_given)) > 1
+        questions_pre_ind = [{"key": "industry", "ask": f"The industry \"{ind_given}\" matches "
+                              + ("several" if several else "none") + " of Damodaran's "
+                              "industries, so the whole market's figures were used. Which is it"
+                              + (f" (closest: {', '.join(close_)})" if close_ else "") + "?",
+                              "used": "the whole market's figures: a draft until given"}]
+    else:
+        questions_pre_ind = []
+    if not ind_given and not str(market.get("industry") or "").strip() and answers.get("industry") is None:
+        questions_pre = [{"key": "industry", "ask": "What industry is the company in (for example Furn/Home "
+                          "Furnishings)? It sets the beta, the debt weight and the margin the forecast moves toward.",
+                          "used": "the whole market's figures: a draft until given"}]
+    else:
+        questions_pre = []
+    nwc_miss = [k for k in ("receivables", "inventory", "payables") if fin.value(k, fin.years[-1]) is None]
+    if nwc_miss and answers.get("nwc_long_run") is None:
+        # without every working capital line the industry level stands in: a draft until the level is given
+        questions_pre.append({"key": "nwc_long_run", "ask": "The " + ", ".join(nwc_miss) + " line"
+                              + ("s were" if len(nwc_miss) > 1 else " was") + " not read, so working capital is the "
+                              "industry's level. What is the company's working capital as a share of revenue (for "
+                              "example 0.15 for 15%)?", "used": "the industry level: a draft until given"})
+    if isinstance(answers.get("industry"), str) and not market.get("industry"):
+        market["industry"] = answers["industry"]
+    A["_country_mismatch"] = country_mismatch
+    A["_prov"] = prov
+    if isinstance(answers.get("revenue_mix"), dict) and not mix:
+        mix = answers["revenue_mix"]
+    A["_mix_user"] = bool(mix)          # a split given in the arguments or the answers: the user's, measured as a lever
+    if answers.get("shares_outstanding_m") and not market.get("shares_outstanding_m"):
+        market["shares_outstanding_m"] = answers["shares_outstanding_m"]
+    questions: list = [{"key": b["key"], "ask": f"The answer given for {b['key']} ({b['given']}) was not used: {b['why']}. "
+                         "What is it?", "used": "the estimate, as before the answer"} for b in bad_answers] + questions_pre \
+        + questions_pre_ind
+    if answers.get("other_income_operating") is True and "other_income" in fin.cells:
+        oi_, rv_ = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
+        A["_oi_share"] = abs(oi_) / abs(rv_) if oi_ and rv_ else None      # what it adds to the margin, measured
+        import copy as _copy                      # the user says it recurs (export subsidies): it stays in EBITDA
+        fin = _copy.copy(fin)
+        fin.cells = {k: v for k, v in fin.cells.items() if k != "other_income"}
+    elif "other_income" in fin.cells and answers.get("other_income_operating") is None:
+        oi_v, rv = fin.value("other_income", fin.years[-1]), fin.value("revenue", fin.years[-1])
+        if oi_v and rv and abs(oi_v) / abs(rv) > 0.01:
+            questions.append({"key": "other_income_operating", "ask": f"Other income of "
+                              f"{abs(oi_v) * fin.scale / 1e6:,.0f} m ({abs(oi_v) / abs(rv):.1%} of revenue) was taken "
+                              "out of EBITDA as not operating. Is it recurring operating income, such as export "
+                              "subsidies? Answer true to keep it in.", "used": "taken out of EBITDA"})
+    A["_stub"] = stub_years(fin, market)                  # the value is rolled forward from the year end to today
+    A["_vd"] = _valuation_dates(fin, market)[0]
+    guidance_docs = [d for d in (market.pop("guidance_docs", None) or []) if d]   # presentations found with the filing
     last = fin.years[-1]
     prev = fin.years[-2] if len(fin.years) > 1 else None
     cur = fin.currency or "the reporting currency"
-    wb = B.banker_workbook(f"{company or Path(fin.path).stem}: discounted cash flow valuation",
-                           f"Historicals read from scanned statements ({Path(fin.path).name}); forecast and valuation by formula.",
-                           middle=("Inputs", "Spread", "Historicals", "DCF", "Market check", "Reverse DCF"))
+    import datetime as _dtc
+    wb = B.banker_workbook(f"{_display_name(company, fin)}: discounted cash flow valuation",
+                           f"Historicals read from the statements ({Path(fin.path).name}); forecast and valuation by formula.",
+                           author="meshpool (built from the statements and sourced research)",
+                           date=(_valuation_dates(fin, market)[0] if market.get("valuation_date") else _dtc.date.today()).isoformat(),
+                           middle=("Inputs", "Assumption research", "Spread", "Historicals", "DCF", "Market check", "Reverse DCF"))
     hs, ins, dcf = wb["Historicals"], wb["Inputs"], wb["DCF"]
     spread = write_spread(wb["Spread"], fin, 3)
     hist = write_historicals(hs, fin, 3, spread)
@@ -664,6 +846,227 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         for k, (v, why) in MC.country_defaults(cref, mkt[1]).items():
             if k not in (assumptions or {}):
                 A[k], srcs[k] = round(v, 4), why
+    # researched assumptions (engines/valuation): every value with its source, date and reason; the user's own inputs
+    # still win. Banks and insurers go to the excess return model (financial.py): an FCFF DCF would be wrong for them.
+    from engines.valuation import research_assumptions, to_dcf_inputs
+    from engines.valuation.workbook import write_research_tab
+    client = _review_client() if (_analyst_on() or _review_on() or _segments_on()) else None
+    seg = None
+    if not isinstance(mix, dict) and client is not None and _segments_on():   # where revenue is earned, from the notes
+        seg = _segment_mix(fin, client, statements_url, company, guidance_docs)
+        if seg:
+            mix = seg["mix"]
+    aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
+                                ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
+                                statements_url=statements_url, revenue_mix=mix if isinstance(mix, dict) else None,
+                                given={**{k: v for k, v in (assumptions or {}).items() if k != "risk_free"},
+                                       **_rf_from_answer(answers, mkt[0].country, fin.currency)})
+    if seg and aset.get("country_risk_premium") is not None:
+        from engines.valuation.records import Severity as _Sev
+        c = aset["country_risk_premium"]
+        c.evidence += [f for f in seg["figures"] if f not in c.evidence]
+        c.reason += (" The split is read from the segment note of the statements"
+                     + (f" (FY{seg['year']})" if seg.get("year") else "") + "; each share is quoted in the evidence.")
+        aset.checks["revenue_by_geography"] = {"mix": seg["mix"], **seg["checks"]}
+        gap = seg["checks"].get("gap_to_revenue")
+        if gap is not None and gap > 0.05:
+            c.flag("segments_vs_revenue", _Sev.INFO,
+                   f"The segment amounts add to {seg['checks']['parts_sum']:,.0f}, {gap:.0%} away from the revenue read "
+                   "from the income statement: the note may be for another year or basis; only the shares are used.")
+    rf_a = aset.get("risk_free")
+    if rf_a is not None and rf_a.method in ("inflation_differential", "policy_rate_less_default_spread") \
+            and "risk_free" not in (assumptions or {}):
+        questions.append({"key": "local_yield", "ask": f"What is the latest yield on the 10-year {cur} government bond "
+                          "(for example 0.21 for 21%)? Today's local rate could not be read.",
+                          "used": f"{rf_a.at(0):.2%}, " + ("the policy rate less the default spread"
+                                  if rf_a.method.startswith("policy") else "the US yield carried over with long-run "
+                                  "inflation (low when local yields are high)")})
+    crp_a = aset.get("country_risk_premium")
+    if crp_a is not None and any(f.code == "crp_exposure" for f in crp_a.flags):
+        questions.append({"key": "revenue_mix", "ask": "Roughly what share of revenue is earned in each country or "
+                          "region (for example local 40%, Europe 35%, US 25%)? The country risk premium is weighted "
+                          "by it.", "used": "the whole home-country premium (the cautious choice)"})
+    if aset.route.get("path") == "financial":            # banks and insurers: equity valued by excess returns
+        from engines.sheets import financial as FN
+        aset._brief = brief or ""
+        if _review_on():
+            from engines.valuation import review as RV
+            bv0 = ((fin.value("total_equity", fin.years[-1]) or 0) - (fin.value("nci", fin.years[-1]) or 0)) * fin.scale / 1e6
+
+            def _pv(a):
+                pp = FN.params_from(a, bv0)
+                v = FN.value(pp) if pp is not None and pp.ke > pp.g else None
+                return {k: x for k, x in (v or {}).items() if k != "rows"}
+            RV.review_loop(aset, _pv, client or _review_client(), yardsticks=getattr(aset, "_yardsticks", None))
+        res_f = FN.build(fin, out_path, aset, company=company, market=mkt[0], assumptions=assumptions)
+        if not res_f.get("gate"):          # the excess-return model has no release gate of its own yet: a draft
+            res_f["gate"] = {"passed": True, "status": "draft", "score": 0, "block": [], "metrics": {},
+                             "review": [{"code": "financial_ungated", "message": "Valued as a financial firm by "
+                                         "excess returns; this model has no release gate yet, so it stays a draft "
+                                         "for a person to check."}]}
+        if any(fin.value(k, fin.years[-1]) for k in ("inventory", "cogs")):
+            res_f["gate"]["review"].append({"code": "financial_route_check", "message": "The statements carry "
+                                            "inventory or cost of sales, which a bank or insurer does not: check the "
+                                            "industry given, or value it as an operating company."})
+        res_f.setdefault("questions", [])
+        return res_f
+    if "placeholder" in (mkt[2] or ""):                    # the market check's yardsticks: the real US rate, dated
+        from engines.valuation.engine import reference_us_rate
+        us = reference_us_rate()
+        if us is not None:
+            mkt = (mkt[0], us.value, f"{us.note} ({us.source.url})")
+    aset._brief = brief or ""
+    targets = []
+    if client is not None:
+        targets = _guidance_and_targets(aset, fin, client, statements_url, guidance_docs, company, mkt)
+    if _analyst_on():                                    # judgement on this business and this ask, on top of the evidence
+        from engines.valuation import analyst as AN
+        from engines.valuation import rules as RU
+        import copy as _copy
+        before = (_copy.deepcopy(aset.assumptions), forecast_years)
+        dec = AN.apply(aset, AN.decide(aset, brief, _company_context(fin, company, mkt, aset), client), forecast_years)
+        forecast_years = dec["years"]
+        pv = _preview(aset, fin, names, A, assumptions, forecast_years, mkt)
+        if dec["applied"]:                  # the forecast before the analyst: its choices are measured against it
+            A["_pre_analyst"] = _forecast_points(before[0], before[1])
+        if dec["applied"] and (pv["terminal_fcf_m"] <= 0 or pv["enterprise_value_m"] <= 0):
+            A.pop("_pre_analyst", None)
+            # a going concern whose cash flow never turns positive is not a credible forecast: back to the baseline
+            seen = aset.checks.get("analyst", {})
+            aset.assumptions, forecast_years = before
+            for k in ("revenue_growth", "ebitda_margin", "capex_pct_revenue", "nwc_pct_revenue"):
+                if aset.get(k) is not None:
+                    aset[k].flag("analyst_reverted", RU.Severity.REVIEW if hasattr(RU, "Severity") else "review",
+                                 "The analyst's forecast left the last year's free cash flow at or below zero "
+                                 f"({pv['terminal_fcf_m']:,.0f} m), so the baseline was kept; the analyst's view: "
+                                 f"{seen.get('headline', '')}")
+            aset.checks["analyst"] = dict(seen, reverted=True, applied=[])
+        if getattr(aset, "_yardsticks", None) is not None:
+            RU.recheck(aset, aset._yardsticks)
+    from engines.valuation import derive as _DVs
+    npts = _nwc_points(fin)
+    if isinstance(answers.get("nwc_long_run"), (int, float)) and npts and answers["nwc_long_run"] < 0.6 * min(npts) - 1e-9:
+        questions.append({"key": "nwc_long_run", "ask": f"The answer given for nwc_long_run ({answers['nwc_long_run']:.0%})"
+                          f" was not used: it is under 0.6 times the lowest level in the statements ({min(npts):.0%})."
+                          " What is it?", "used": "today's level"})
+        answers.pop("nwc_long_run")
+    if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
+        aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
+        if [k for k in ("receivables", "inventory", "payables") if fin.value(k, fin.years[-1]) is None]:
+            # with a working capital line unread, today's level was the industry's: the answer is today's level too,
+            # so no build-up or release between the two is invented
+            w_a = aset["nwc_pct_revenue"]
+            A["_nwc_industry"] = w_a.at(0) if w_a.value is not None else None
+            w_a.value = float(answers["nwc_long_run"])
+            w_a.low = w_a.high = w_a.value
+            w_a.status = _DVs.Status.USER
+            w_a.reason += f" The company's level, given by the user: {w_a.value:.1%} of revenue."
+    from engines.valuation import derive as _DV
+    em_a, em_v = aset.get("ebitda_margin"), answers.get("ebitda_margin_end")
+    if isinstance(em_v, float) and em_a is not None:     # the user's long-run margin: within what the company or its
+        hist_m = [f.value for f in em_a.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
+        hi_m = max(hist_m + [em_a.path[-1]]) if hist_m else 0.0   # its best year or the researched end, never more
+        if hist_m and em_v > hi_m + 0.0005:
+            questions.append({"key": "ebitda_margin_end", "ask": f"The answer given for ebitda_margin_end ({em_v:.1%}) "
+                              f"was not used: it is above the company's best year and the researched end ({hi_m:.1%}). "
+                              "What is it?", "used": f"the researched {em_a.path[-1]:.1%}"})
+            answers.pop("ebitda_margin_end")
+        else:
+            A["_margin_was"] = em_a.path[-1]
+            em_a.value = _DV._ramp(em_a.path[0], em_v, forecast_years)
+            em_a.low, em_a.high = min(em_a.value), max(em_a.value)
+            em_a.status = _DV.Status.USER
+            em_a.reason += f" The last forecast year's margin is the user's: {em_v:.1%}."
+    A["_infl_long"] = _long_inflation(market.get("country"), fin.currency)
+    tg_a, tg_v = aset.get("terminal_growth"), answers.get("terminal_growth")
+    if isinstance(tg_v, float) and tg_a is not None:
+        cap_g = tg_a.at(0)
+        il_ = A.get("_infl_long")
+        if il_ is not None and tg_v < il_ - 0.02 - 1e-9:
+            questions.append({"key": "terminal_growth", "ask": f"The answer given for terminal_growth ({tg_v:.1%}) was "
+                              f"not used: it is more than two points under long-run inflation ({il_:.1%}), a real "
+                              "decline every year for ever. What is it?", "used": f"the cap, {cap_g:.1%}"})
+            answers.pop("terminal_growth")
+        elif tg_v > cap_g + 1e-6:
+            questions.append({"key": "terminal_growth", "ask": f"The answer given for terminal_growth ({tg_v:.1%}) was "
+                              f"not used: it is above the cap ({cap_g:.1%}, long-run nominal GDP and the rate). What is "
+                              "it?", "used": f"the cap, {cap_g:.1%}"})
+            answers.pop("terminal_growth")
+        else:
+            A["_growth_was"] = cap_g
+            tg_a.value, tg_a.low, tg_a.high = tg_v, tg_v, tg_v
+            tg_a.status = _DV.Status.USER
+            tg_a.reason += f" The user's terminal growth: {tg_v:.1%} (the cap was {cap_g:.1%})."
+    fixed0 = _fixed_intensity(fin)                      # fixed assets per unit of revenue today, for the capex floor
+    fixed, fl = fixed0, answers.get("fixed_long_run")
+    if isinstance(fl, float):
+        if fixed0 and fl < 0.6 * fixed0:
+            questions.append({"key": "fixed_long_run", "ask": f"The answer given for fixed_long_run ({fl:.0%}) was not "
+                              f"used: it is under 0.6 times today's {fixed0:.0%} of revenue, which needs the plants "
+                              "sold or leased back. What is it?", "used": f"today's {fixed0:.0%}"})
+            answers.pop("fixed_long_run")
+        else:
+            fixed = fl
+    A["_fixed"], A["_fixed0"] = fixed, fixed0
+    floor_c = _capex_floor(aset, fixed)
+    if isinstance(answers.get("capex_end"), float) and floor_c and answers["capex_end"] < floor_c - 0.002:
+        questions.append({"key": "capex_end", "ask": f"The answer given for capex_end ({answers['capex_end']:.1%}) was "
+                          f"not used: it is under {floor_c:.1%} of revenue, the capex that keeps fixed assets at "
+                          f"{(fixed or 0):.0%} of revenue as revenue grows, and the terminal year cannot shrink them for "
+                          "ever. If the business will need fewer fixed assets per unit of revenue in the long run, give "
+                          "fixed_long_run (fixed assets / revenue"
+                          + (f", at least {0.6 * fixed0:.0%}" if fixed0 else "") + ").",
+                          "used": "the steady-state capex"})
+        answers.pop("capex_end")
+    if isinstance(answers.get("capex_end"), float) and aset.get("capex_pct_revenue") is not None:
+        cx_a = aset["capex_pct_revenue"]          # the user's last-year capex: the input itself, so nothing is solved
+        p0 = cx_a.path[0] if isinstance(cx_a.value, list) else cx_a.at(0)
+        cx_a.value = _DV._ramp(p0, answers["capex_end"], forecast_years)
+        cx_a.low, cx_a.high = min(cx_a.value), max(cx_a.value)
+        cx_a.status = _DV.Status.USER
+        cx_a.reason += f" The last forecast year's capex is the user's: {answers['capex_end']:.1%} of revenue."
+    ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the reviewer judges the model as it will ship
+    if _review_on():                                     # held to the references: the user's, then the model library
+        from engines.valuation import review as RV
+        pre_rv = {k: aset[k].value for k in REVIEW_KEYS if aset.get(k) is not None and not isinstance(aset[k].value, list)}
+        RV.review_loop(aset, lambda a: _preview(a, fin, names, A, assumptions, forecast_years, mkt),
+                       client, yardsticks=getattr(aset, "_yardsticks", None))
+        moved = {k: v for k, v in pre_rv.items() if aset.get(k) is not None and aset[k].value != v}
+        if moved:
+            A["_pre_review"] = moved                # the reviewer's moves, measured against the values before it
+    from engines.valuation import derive as _DV
+    ss = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the terminal year reinvests what growth needs
+    if ss and ss.get("changed"):
+        aset.checks["steady_state"] = ss
+    elif ss0:                                        # the first solve's record: what the research had, what it became
+        aset.checks["steady_state"] = ss0 if ss0.get("changed") else (ss or ss0)
+    R = aset.values()
+    for k, v in to_dcf_inputs(aset).items():
+        if k not in (assumptions or {}) and (k in A or k == "risk_free_terminal"):
+            a = aset.get(k) or (aset.get("terminal_risk_free") if k == "risk_free_terminal" else None) or aset.get("risk_free")
+            A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
+    _terminal_rate(A, srcs, assumptions)
+    rf_a0 = aset.get("risk_free")
+    if rf_a0 is not None and rf_a0.method in ("local_bond_less_default_spread", "usd_peg", "us_treasury_10y") \
+            and "risk_free" not in (assumptions or {}):
+        A["_rf_obs"] = rf_a0.at(0)                 # an observed rate: the market check's band stands on it
+        A["_rf_obs_note"] = "Today's local government bond yield less the sovereign default spread, as read"
+    if answers.get("local_yield") is not None and rf_a0 is not None:
+        A["_rf_obs"] = rf_a0.at(0)                 # the user's yield less the default spread: the band stands on it
+        A["_rf_obs_note"] = "The 10-year yield the user gave, less the sovereign default spread"
+        rf_a0.reason = (f"The 10-year {cur} government bond yield the user gave ({_rf_pct(answers['local_yield'])}), less "
+                        "the sovereign default spread (Damodaran) so default risk is not counted twice once the country "
+                        "risk premium is added.")
+        rf_a0._source_label = _ans_label("local_yield", answers) + ": 10-year yield less the default spread"
+    for k, src in (("_crp", "country_risk_premium"), ("_erp", "equity_risk_premium")):
+        if R.get(src) is not None and not isinstance(R[src], list):
+            A[k] = R[src]
+    if "exit_multiple" in srcs and "exit_multiple" not in (assumptions or {}):
+        em_a = aset.get("exit_multiple")
+        raw = next((e.value for e in (em_a.evidence if em_a else []) if e.unit == "x"), None)
+        A["_ind_mult"] = raw or A["exit_multiple"]          # the band and the market check: the sector's own multiple
+        A["_ind_mult_scaled"] = A["exit_multiple"]
+        A["_ind_mult_basis"] = "the Emerging Markets industry average (Damodaran)"
 
     def h(key, year=last):
         return names.get((key, year)) or ("h_" + key + f"_{year}" if (key, year) in names else None)
@@ -676,6 +1079,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
 
     def link(label, expr, fmt, name, src, why=""):
         book.link(label, expr, fmt, name, src, why)
+
+    def researched(key, label, name, fmt="pct", value=None, low=None, high=None):
+        a = aset.get(key)
+        v = R[key] if value is None else value
+        book.add(label, round(v, 6), fmt, name, _research_source(a, end="last" in label.lower()), _research_note(a, aset, key),
+                 a.low if low is None and a else low, a.high if high is None and a else high)
     book.section("From the historical statements (links)")
     rev, ebitda_ok = h("revenue"), h("ebitda") is not None
     if not rev:
@@ -683,67 +1092,1768 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     link(f"Revenue, FY{last} (millions)", f"={rev}*h_to_m", "usd", "revenue_base", f"Historicals, scanned page {fin.cell('revenue', last).page}")
     g = f"=({h('revenue')}/{h('revenue', prev)}-1)" if prev and h("revenue", prev) else "=0.05"
     link("Revenue growth, last historical year", g, "pct", "growth_hist", "Historicals")
-    book.add("Revenue growth, each forecast year", 0.05, "pct", "rev_growth", "assumption",
-             "Placeholder: replace with a driver-based view. The last historical growth is shown above.", 0.02, 0.09)
-    link("Revenue, first forecast year (millions)", "=revenue_base*(1+rev_growth)", "usd", "rev_start", "Computed")
+    fc: dict = {}
+    has_m = "ebitda_margin" in R
     if ebitda_ok:
-        link("EBITDA margin, last historical year", f"={h('ebitda')}/{rev}", "pct", "ebitda_margin", "Historicals")
-    else:
+        link("EBITDA margin, last historical year", f"={h('ebitda')}/{rev}", "pct",
+             "ebitda_margin_hist" if has_m else "ebitda_margin", "Historicals")
+    elif not has_m:
         book.add("EBITDA margin", 0.2, "pct", "ebitda_margin", "assumption", "EBITDA could not be built from the scans.")
     da = h("da") or h("da_pl")
-    link("Depreciation and amortisation / revenue", f"=ABS({da})/{rev}" if da else "=0.04", "pct", "da_pct", "Historicals" if da else "assumption")
+    has_da = "da_pct_revenue" in R
+    rou = h("rou_da")                  # IFRS 16: right-of-use depreciation is D&A, and new leases capex at that rate
+    link("Depreciation and amortisation / revenue" + (", last historical year" if has_da else "")
+         + (" (right-of-use included)" if rou else ""),
+         (f"=(ABS({da})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if da else "=0.04", "pct",
+         "da_pct_hist" if has_da else "da_pct", "Historicals" if da else "assumption")
     cap = h("capex")
-    link("Capital expenditure / revenue", f"=ABS({cap})/{rev}" if cap else "=0.05", "pct", "capex_pct", "Historicals" if cap else "assumption")
-    nwc = [h(k) for k in ("receivables", "inventory", "payables")]
-    if all(nwc) and prev and all(h(k, prev) for k in ("receivables", "inventory", "payables")):
-        n1 = f"({h('receivables')}+{h('inventory')}-{h('payables')})"
-        n0 = f"({h('receivables', prev)}+{h('inventory', prev)}-{h('payables', prev)})"
-        link("Working capital / change in revenue", f"=({n1}-{n0})/({rev}-{h('revenue', prev)})", "pct", "nwc_pct", "Historicals")
-    else:
-        book.add("Working capital / change in revenue", 0.15, "pct", "nwc_pct", "assumption", "Not enough balance sheet lines were read.")
+    has_cx = "capex_pct_revenue" in R
+    link("Capital expenditure / revenue" + (", last historical year" if has_cx else "")
+         + (" (new leases at right-of-use depreciation included)" if rou else ""),
+         (f"=(ABS({cap})" + (f"+ABS({rou})" if rou else "") + f")/{rev}") if cap else "=0.05", "pct",
+         "capex_pct_hist" if has_cx else "capex_pct", "Historicals" if cap else "assumption")
+    has_nw = "nwc_pct_revenue" in R
+    if not has_nw:
+        nwc = [h(k) for k in ("receivables", "inventory", "payables")]
+        if all(nwc) and prev and all(h(k, prev) for k in ("receivables", "inventory", "payables")):
+            n1 = f"({h('receivables')}+{h('inventory')}-{h('payables')})"
+            n0 = f"({h('receivables', prev)}+{h('inventory', prev)}-{h('payables', prev)})"
+            link("Working capital / change in revenue", f"=({n1}-{n0})/({rev}-{h('revenue', prev)})", "pct", "nwc_pct", "Historicals")
+        else:
+            book.add("Working capital / change in revenue", 0.15, "pct", "nwc_pct", "assumption", "Not enough balance sheet lines were read.")
     pt, tx = h("pretax_income"), h("income_tax")
-    link("Tax rate", f"=MAX(0,MIN(0.4,ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate", "Historicals" if pt and tx else "assumption")
+    has_tx = "tax_rate" in R and "tax_rate" not in (assumptions or {})
+    link("Tax rate" + (", effective, last historical year" if has_tx else ""),
+         f"=MAX(0,MIN(0.4,ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate_hist" if has_tx else "tax_rate",
+         "Historicals" if pt and tx else "assumption")
+    book.section("Forecast drivers (researched: source and reasoning in each comment and on the Assumption research tab)")
+    if "revenue_growth" in R:
+        path = R["revenue_growth"]
+        researched("revenue_growth", "Revenue growth, first forecast year", "rev_growth", value=path[0])
+        book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
+                 "Growth fades log-linearly from the first-year rate to terminal growth, so the last forecast year is a "
+                 "steady state.")
+        fc.update(g=path[0], fade=1)
+    else:
+        book.add("Revenue growth, each forecast year", 0.05, "pct", "rev_growth", "assumption",
+                 "Placeholder: replace with a driver-based view. The last historical growth is shown above.", 0.02, 0.09)
+        book.add("Growth fades to terminal growth by the last year (1 = yes)", 0, "int", "growth_fade", "method",
+                 "Off: the growth placeholder is held flat.")
+    book.add("Forecast years", forecast_years, "int", "forecast_years", "convention")
+    link("Revenue, first forecast year (millions)", "=revenue_base*(1+rev_growth)", "usd", "rev_start", "Computed")
+    if has_m:
+        mp = R["ebitda_margin"]
+        researched("ebitda_margin", "EBITDA margin, first forecast year", "ebitda_margin", value=mp[0])
+        researched("ebitda_margin", "EBITDA margin, last forecast year", "ebitda_margin_end", value=mp[-1])
+        fc.update(m=mp[0], m_end=mp[-1])
+    else:
+        link("EBITDA margin, last forecast year", "=ebitda_margin", "pct", "ebitda_margin_end", "Held flat")
+    if has_da:
+        researched("da_pct_revenue", "Depreciation and amortisation / revenue", "da_pct")
+        fc["da"] = R["da_pct_revenue"]
+    if has_cx:
+        cp = R["capex_pct_revenue"]
+        researched("capex_pct_revenue", "Capital expenditure / revenue, first forecast year", "capex_pct", value=cp[0])
+        researched("capex_pct_revenue", "Capital expenditure / revenue, last forecast year", "capex_pct_end", value=cp[-1])
+        fc.update(capex=cp[0], capex_end=cp[-1])
+    else:
+        link("Capital expenditure / revenue, last forecast year", "=capex_pct", "pct", "capex_pct_end", "Held flat")
+    if has_nw:
+        researched("nwc_pct_revenue", "Working capital / revenue (level; the cash flow is its change)", "nwc_pct")
+        fc["nwc"] = R["nwc_pct_revenue"]
+    if isinstance(answers.get("nwc_long_run"), (int, float)):
+        A["nwc_end"] = float(answers["nwc_long_run"])
+        hist_nwc = [f.value for f in (aset.get("nwc_pct_revenue").evidence if aset.get("nwc_pct_revenue") else [])
+                    if f.source.source_id == "statements" and isinstance(f.value, (int, float))]
+        if hist_nwc and not 0.6 * min(hist_nwc) <= A["nwc_end"] <= max(hist_nwc):
+            from engines.valuation.records import Severity as _SevN
+            aset["nwc_pct_revenue"].flag("nwc_answer_far", _SevN.REVIEW,
+                                         f"The long-run working capital given ({A['nwc_end']:.0%}) is outside 0.6 to 1.0 "
+                                         f"times the history ({min(hist_nwc):.0%} to {max(hist_nwc):.0%}): say what will "
+                                         "free that much capital.")
+            A["_nwc_far"] = True
+        book.add("Working capital / revenue, long run (reached by the last forecast year)", A["nwc_end"], "pct",
+                 "nwc_end", _ans_label("nwc_long_run", answers), "The level moves in a straight line from today's; the perpetuity ties "
+                 "up working capital at this level.")
+    if has_tx:
+        ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
+        researched("tax_rate", "Tax rate (statutory, marginal)" if not ps else
+                   "Tax and employee profit share (combined rate on operating profit)", "tax_rate")
+        fc["tax"] = R["tax_rate"]
+        A["_profit_share"] = ps
+        # one rate throughout: interest also saves the profit share, which is paid out of profit after interest
+        eff = _effective_tax(fin)
+        if eff:                                              # on the same basis as the marginal rate: profit share in
+            eff = (eff[0] + ps * (1 - eff[0]), eff[1] + (f", plus the {ps:.1%} employee profit share" if ps else ""))
+        if eff and eff[0] < R["tax_rate"] - 0.02:          # today's effective rate, moving to the marginal rate
+            A["tax_rate_start"] = round(eff[0], 6)
+            book.add("Tax rate, first forecast year (effective, moving to the marginal rate)", A["tax_rate_start"], "pct",
+                     "tax_rate_start", "judgement: the effective rate from the statements, the incentive behind it "
+                     "assumed to end over the forecast", f"Income tax / pre-tax profit, {eff[1]}. The rate moves in a "
+                     "straight line to the marginal rate by the last forecast year, which also prices the debt tax "
+                     "shield and the terminal value: an incentive is not assumed to last forever (Damodaran).")
+    A["_forecast"] = fc
     book.section("Balance sheet claims")
     td = h("total_debt")
-    link("Debt (millions)", f"={td}*h_to_m" if td else "=0", "usd", "total_debt", "Historicals" if td else "not read")
-    link("Cash (millions)", f"={h('cash')}*h_to_m" if h("cash") else "=0", "usd", "cash", "Historicals" if h("cash") else "not read")
-    sh = h("shares")
-    if not sh and mkt[0].shares_m:                      # no share count in the statements: the one the user gave stands in, said so
-        book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
-                 "The statements' weighted average share count was not read, so the count given is used.")
+    if answers.get("debt_m") is not None:
+        A["_debt_m"] = float(answers["debt_m"])
+        read = sum(abs(fin.value(k, last) or 0) for k in ("short_debt", "long_debt")) * fin.scale / 1e6 if td else None
+        if read is not None and abs(A["_debt_m"] - read) > 0.05 * max(read, 1.0):
+            A.setdefault("_overrides", []).append(("debt_m", read, A["_debt_m"]))
+        elif read is None:
+            A["_debt_line_missing"] = True
+            est_d, _how_d = _debt_workaround(fin, R)
+            if est_d and abs(A["_debt_m"] - est_d) > 0.05 * max(est_d, 1.0):
+                # debt away from what the finance costs imply, either way: measured against that estimate
+                A.setdefault("_overrides", []).append(("debt_m", est_d, A["_debt_m"]))
+        book.add("Debt (millions)", A["_debt_m"], "usd", "total_debt", _ans_label("debt_m", answers),
+                 "Total borrowing the user gave (bank loans, bonds and overdrafts, not leases)"
+                 + (f"; the statements read {read:,.0f} m" if read is not None else "") + ".")
+    elif td:
+        link("Debt (millions)", f"={td}*h_to_m", "usd", "total_debt", "Historicals")
     else:
-        link("Diluted shares (millions)", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
-             "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read")
-    book.section("Cost of capital and terminal value (placeholders: replace with sourced inputs)")
-    for name, lab, fmt in (("risk_free", "Risk-free rate", "pct"), ("equity_risk_premium", "Equity risk premium", "pct"),
+        est, how = _debt_workaround(fin, R)
+        A["_debt_m"] = est
+        book.add("Debt (millions)", round(est, 6), "usd", "total_debt", "estimate (not in the statements read)", how)
+        questions.append({"key": "debt_m", "ask": f"What is {company or 'the company'}'s total borrowing (bank loans, "
+                          f"bonds and overdrafts, not leases) at the end of FY{last}, in millions of {cur}?",
+                          "used": f"{est:,.0f} m ({how})"})
+    def bridge(label, key, expr, name, why, ask, read=None):
+        """A bridge item: the statements' line, else the user's answer, else zero with a question (never refused). An
+        answer given where the statements have the line wins, and when it differs by more than 5% it must be confirmed
+        with a reason (one rule for every item)."""
+        if expr and answers.get(key) is not None and read is not None:
+            A["_" + key] = float(answers[key])
+            A["_ov" + key] = True
+            if abs(A["_" + key] - read) > 0.05 * max(abs(read), 1.0) and key != "nci_m":
+                A.setdefault("_overrides", []).append((key, read, A["_" + key]))   # minorities: valued at their share
+            book.add(label, A["_" + key], "usd", name, _ans_label(key, answers), why + f" The statements read {read:,.0f} m.")
+        elif expr:
+            link(label, expr, "usd", name, "Historicals", why)
+        elif answers.get(key) is not None:
+            room = _asset_room(fin) if key in ("cash_m", "investments_m") else None
+            if room is not None and float(answers[key]) > room + 1.0:
+                # an asset line the statements lack cannot exceed what the balance sheet leaves room for
+                questions.append({"key": key, "ask": f"The answer given for {key} ({float(answers[key]):,.0f} m) was "
+                                  f"not used: the balance sheet leaves room for at most {room:,.0f} m once the lines "
+                                  "read are counted. What is it?", "used": "0"})
+                A["_" + key] = 0.0
+                A.setdefault("_zeroed", []).append(label.split(" (")[0])
+                book.add(label, 0, "usd", name, "answer set aside: zero until answered", why)
+                return
+            A["_" + key] = float(answers[key])
+            if key in ("cash_m", "investments_m") and A["_" + key] > 0:
+                A.setdefault("_bridge_answered", []).append((key, A["_" + key]))   # measured with the levers
+            elif key == "leases_m" and A["_" + key] > 0:
+                # a claim for a line the statements lack: an override of zero, measured either way like the others
+                A.setdefault("_overrides", []).append((key, 0.0, A["_" + key]))
+            book.add(label, A["_" + key], "usd", name, _ans_label(key, answers), why)
+        else:
+            A["_" + key] = 0.0
+            A.setdefault("_zeroed", []).append(label.split(" (")[0])
+            book.add(label, 0, "usd", name, "not read: zero until answered", why)
+            questions.append({"key": key, "ask": ask, "used": "0 (not in the statements read)"})
+    bridge("Cash (millions)", "cash_m", f"={h('cash')}*h_to_m" if h("cash") else "", "cash", "Cash and deposits at the "
+           "year end.", f"How much cash and short-term deposits did the company hold at the end of FY{last}, in millions "
+           f"of {cur}?", read=_read_m(fin, ("cash",)))
+    bridge("Non-controlling interests (millions, book value)", "nci_m", f"={h('nci')}*h_to_m" if h("nci") else "",
+           "nci_claims", "Consolidated EBITDA includes 100% of subsidiaries, so the outside shareholders' share is "
+           "subtracted. At book value: when a subsidiary is material, value its stake at market.",
+           f"What are the non-controlling (minority) interests in equity at the end of FY{last}, in millions of {cur} "
+           "(0 if none)?", read=_read_m(fin, ("nci",)))
+    te = fin.value("total_equity", last)
+    nl = fin.value("nci", last)
+    # a minority line read as about zero (a dash taken for 0) is no line: an answer for it is the user's, measured
+    nci_absent = nl is None or (te and abs(nl) < 0.01 * abs(te))
+    nci_v = nl if not nci_absent else A.get("_nci_m")
+    if nl is not None and not nci_absent and answers.get("nci_m") is not None and \
+            abs(float(answers["nci_m"]) - abs(nl) * fin.scale / 1e6) > 0.05 * max(abs(nl) * fin.scale / 1e6, 1.0):
+        questions.append({"key": "nci_m", "ask": f"The answer given for nci_m ({float(answers['nci_m']):,.0f} m) was not "
+                          f"used for the value: the statements show {abs(nl) * fin.scale / 1e6:,.0f} m, and the "
+                          "minorities are valued at that share of equity. Is the statements' figure wrong?",
+                          "used": "the statements' figure"})
+    if nci_v and te and abs(te) > 0:
+        if nci_absent:
+            A["_nci_answered"] = True           # the minorities' share rests on an answer: measured as a lever
+        nb = abs(nci_v) * (fin.scale / 1e6 if not nci_absent else 1.0)
+        A["_nci_share"] = round(min(0.9, nb / (abs(te) * fin.scale / 1e6)), 12)
+        book.add("Minorities' share of the equity value (their book share of total equity)", A["_nci_share"], "pct",
+                 "nci_share", _ans_label("nci_m", answers) if nci_absent else "Statements", f"Non-controlling interests {nb:,.0f} m over total equity "
+                 f"{abs(te) * fin.scale / 1e6:,.0f} m at the end of FY{last}. The minorities are valued at this share "
+                 "of the DCF's equity, not at book, so the claim moves with the value; book value stays above for the "
+                 "distress test.")
+    inv = [h(k) for k in ("associates", "fin_investments") if h(k)]
+    bridge("Associates and financial investments (millions)", "investments_m",
+           "=(" + "+".join(inv) + ")*h_to_m" if inv else "", "non_op_investments",
+           "Their income is not in operating EBITDA, so they are added to enterprise value at book (fair value where "
+           "the statements carry it).",
+           f"What are investments in associates and financial investments at the end of FY{last}, in millions of {cur} "
+           "(0 if none)?", read=_read_m(fin, ("associates", "fin_investments")))
+    if True:
+        bridge("Lease liabilities (millions, IFRS 16)", "leases_m", f"={h('lease_liab')}*h_to_m"
+           if h("lease_liab") else "", "lease_liabilities",
+           "EBITDA is after IFRS 16, before lease costs (right-of-use depreciation is added back with D&A, and new "
+           "leases are capex at that rate), so the lease liabilities are a claim like debt; their interest is in it.",
+           f"What are the lease liabilities (current plus non-current, IFRS 16) at the end of FY{last}, in millions of "
+           f"{cur} (0 if none)?", read=_read_m(fin, ("lease_liab",)))
+    sh = h("shares")
+    est_sh = _shares_from_capital(fin) if not mkt[0].shares_m else None
+    if est_sh:                                          # the period-end count, found in the statements: no question
+        est_sh = (round(est_sh[0], 6), est_sh[1])
+        A["_shares_m"] = est_sh[0]
+    if not sh and not mkt[0].shares_m and not est_sh:
+        questions.append({"key": "shares_outstanding_m", "ask": "How many shares does the company have outstanding, in "
+                          "millions? The enterprise and equity values stand without it; the value per share needs it.",
+                          "used": "1 (so the value per share is the equity value until the count is given)"})
+    if est_sh and not mkt[0].shares_m:                # issued capital over par: the period-end count, ahead of the average
+        questions.append({"key": "shares_outstanding_m", "ask": "How many shares are outstanding today, in millions, "
+                          "net of treasury shares and with options or convertibles in the money? The statements give "
+                          "issued capital, not treasury shares or dilution.",
+                          "used": f"{est_sh[0]:,.1f} m (issued capital / par value, from the statements)"})
+        book.add("Shares (millions): issued capital / par value, at the year end", round(est_sh[0], 6), "num",
+                 "diluted_shares", "Statements", est_sh[1])
+    elif mkt[0].shares_m:                               # a count the user gave (period-end, diluted) wins over the average
+        book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
+                 "The count given is used: the statements give only the weighted average for the year."
+                 if sh else "The statements' weighted average share count was not read, so the count given is used.")
+    else:
+        link("Shares (millions): the year's weighted average, not the period-end diluted count", f"={sh}*{fin.share_scale}/1000000" if sh else "=1",
+             "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read",
+             "Give shares_outstanding_m (period-end, less treasury shares, plus options and convertibles in the money) "
+             "to replace it." if sh else "")
+    book.section("Cost of capital and terminal value (researched unless marked placeholder)")
+    for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
+                           ("risk_free_terminal", "Terminal risk-free rate (long-run inflation, country risk included)",
+                            "pct"),
+                           ("equity_risk_premium", "Equity risk premium", "pct"),
                            ("beta_unlevered", "Unlevered beta", "num"), ("cost_of_debt", "Pre-tax cost of debt", "pct"),
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
                            ("exit_multiple", "Exit multiple, EV / EBITDA (x)", "x"), ("wacc_step", "WACC step in the grid", "pct"),
-                           ("g_step", "Growth step in the grid", "pct")):
+                           ("g_step", "Growth step in the grid", "pct"),
+                           ("ronic_spread", "Return on new capital in perpetuity, less the terminal WACC", "pct")):
+        if name == "ronic_spread" and name not in A:
+            continue                                   # given only: the default terminal value follows the last year
         if name in (assumptions or {}):
             book.add(lab, A[name], fmt, name, "Given by the user")
         elif name in srcs:
-            book.add(lab, A[name], fmt, name, "assumption", srcs[name])
+            rk = "terminal_risk_free" if name == "risk_free_terminal" else name
+            a = aset.get(rk)
+            src = _research_source(a) if a and rk in R and a.method != "same_as_today" else "assumption"
+            book.add(lab, A[name], fmt, name, src if name != "risk_free_terminal" or src != "assumption"
+                     else "convention", srcs[name])
+        elif name in ("wacc_step", "g_step"):
+            book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
+        elif name == "ronic_spread":
+            book.add(lab, A[name], fmt, name, "Given by the user",
+                     "In stable growth excess returns fade to zero: new capital earns the terminal cost of capital, so "
+                     "the terminal value reinvests g / RONIC of NOPAT and growth neither adds nor destroys value. Raise "
+                     "it only for a lasting advantage, and say what it is.")
         else:
             book.add(lab, A[name], fmt, name, "assumption", "Placeholder, not from the scans: replace and cite a source.")
     book.add("Mid-year discounting (1 = on)", 1, "int", "mid_year", "convention")
+    vd, fye = _valuation_dates(fin, market)
+    book.add("Valuation date", vd, "date", "valuation_date", "Given by the user" if market.get("valuation_date")
+             else "the day the model was built", "Cash flows are discounted to this date.")
+    book.add("Last financial year end", fye, "date", "fy_end", "Statements", "The balance sheet date: debt and cash "
+             "are as at this date, and the cash generated since stays in the cash flows.")
+    book.link("Years from the year end to the valuation date (stub)", "=MAX(0,MIN(1,(valuation_date-fy_end)/365.25))",
+              "num", "stub_years", "Computed", "The cash flows are valued at the year end, where the debt and cash are; "
+              "the equity is then rolled to the valuation date at the cost of equity, up to one year.")
+    if A["_stub"] > 0:
+        dvs = _dividends_since(fin, answers, A["_stub"], A.get("_profit_share"))
+        if answers.get("dividends_since_m") is not None:     # the estimate without the answer, to measure it against
+            A["_div_default"] = _dividends_since(fin, {}, A["_stub"], A.get("_profit_share"))[0]
+        A["_div_stub"] = dvs[0]
+        book.add("Dividends paid since the year end (millions)", round(dvs[0], 6), "usd", "dividends_since_fye",
+                 dvs[1], "Cash paid to shareholders after the balance sheet date left the company, so it comes off the "
+                 "rolled-forward equity.")
+        if dvs[2]:
+            questions.append({"key": "dividends_since_m", "ask": f"How much has the company paid in dividends since "
+                              f"{_valuation_dates(fin, market)[1]:%d %B %Y}, in millions of {cur}?", "used": dvs[2]})
     years = [last + i for i in range(1, forecast_years + 1)]
-    out = B.dcf_block(dcf, 3, years, [{"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "rev_growth", "fmt": "usd"}],
-                      revenue="{rev}", margin="ebitda_margin", title_text="DCF")
+    gform = ("=EXP(LN(1+rev_growth)+growth_fade*(LN(1+terminal_growth)-LN(1+rev_growth))*({t}-1)"
+             "/MAX(1,forecast_years-1))-1")
+    out = B.dcf_block(dcf, 3, years, [{"key": "g", "label": "Revenue growth (driver)", "formula": gform, "fmt": "pct"},
+                                      {"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "{g}",
+                                       "fmt": "usd"}],
+                      revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
+                      capex=("capex_pct", "capex_pct_end"),
+                      names={"minorities": "nci_claims", "investments": "non_op_investments",
+                             **({"nci_share": "nci_share"} if A.get("_nci_share") else {}),
+                             "rf_terminal": "risk_free_terminal", "stub": "stub_years", "show_ronic": True,
+                             **({"div_stub": "dividends_since_fye"} if A["_stub"] > 0 else {}),
+                             **({"ronic_spread": "ronic_spread"} if "ronic_spread" in A else {}),
+                             "leases": "lease_liabilities",
+                             **({"nwc_end": "nwc_end"} if "nwc_end" in A else {}),
+                             **({"tax_shield": "tax_shield_rate"} if "tax_shield_rate" in A else {}),
+                             **({"tax_start": "tax_rate_start"} if "tax_rate_start" in A else {})})
     for rr in dcf.iter_rows(min_col=1, max_col=1):
         c = rr[0]
         if isinstance(c.value, str) and "($m" in c.value:
             c.value = c.value.replace("($m", f"({fin.currency or 'currency'} m")
         elif isinstance(c.value, str) and "($)" in c.value:
             c.value = c.value.replace("($)", f"({fin.currency or 'currency'})")
+    pd_ = R.get("distress_probability") or 0.0
+    if pd_ > 0:                                          # rating BB or worse: weight the value for failing first
+        from engines.valuation import fetchers as _VF
+        dd = _VF._json("distress.json")
+        book.section("Distress (synthetic rating BB or worse)")
+        researched("distress_probability", "Probability of distress within ten years", "distress_prob")
+        book.add("Distress sale value of assets other than cash, share of book", dd["distress_sale_fraction"], "pct",
+                 "distress_sale_fraction", "convention", dd["distress_sale_note"])
+        ta = h("total_assets")
+        link("Total assets (millions)", f"={ta}*h_to_m" if ta else "=0", "usd", "total_assets_m",
+             "Historicals" if ta else "not read")
+        r0 = dcf.max_row + 2
+        B.section(dcf, r0, "Distress-weighted value (Damodaran): going concern x survival + distress sale x failure", 6)
+        eqn = "dcf_equity_vd" if "dcf_equity_vd" in wb.defined_names else "dcf_equity"   # at the valuation date
+        rows = [("Distress sale value of the firm", "=cash+distress_sale_fraction*(total_assets_m-cash)", "usd",
+                 "distress_firm_value"),
+                ("Equity left after lenders, lessors and minorities in a distress sale (never above the going concern)",
+                 f"=MIN({eqn},MAX(0,distress_firm_value-total_debt-nci_claims-lease_liabilities))", "usd",
+                 "distress_equity"),
+                ("Equity value, weighted for distress", f"={eqn}*(1-distress_prob)+distress_equity*distress_prob",
+                 "usd", "dcf_equity_distress"),
+                ("Value per share, weighted for distress", "=dcf_equity_distress/diluted_shares", "usd2",
+                 "dcf_per_share_distress")]
+        for i, (lab, expr, fmt, nm) in enumerate(rows, 1):
+            dcf.cell(row=r0 + i, column=1, value=lab)
+            B.formula(dcf, f"B{r0 + i}", expr, fmt)
+            B.define_name(wb, nm, f"'DCF'!$B${r0 + i}")
     _balance_checks(wb, fin, hist)
     notes = []
     u = fin.unsure_cells()
-    mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt, shares_known=bool(sh) or bool(mkt[0].shares_m))
+    gate = _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions)   # before the market check's rows
+    mc = _market_check(wb, fin, A, hist, out, forecast_years, mkt,
+                       shares_known=bool(sh) or bool(mkt[0].shares_m) or bool(A.get("_shares_m")))
+    distress = None
+    if pd_ > 0 and mc.get("dcf_per_share") is not None:
+        pp = mc["ctx"]["params"]
+        m = fin.scale / 1e6
+        cash_m = (fin.value("cash", last) or 0) * m if fin.value("cash", last) is not None else float(A.get("_cash_m") or 0)
+        ta_m = (fin.value("total_assets", last) or 0) * m
+        fv = cash_m + dd["distress_sale_fraction"] * (ta_m - cash_m)
+        # the same claims the sheet subtracts: debt as linked, given or estimated; minorities; leases
+        nci_m = float(A.get("_nci_m") or 0) if A.get("_nci_answered") or fin.value("nci", last) is None \
+            else abs(fin.value("nci", last) or 0) * m
+        nci_m += abs(fin.value("lease_liab", last) or 0) * m if fin.value("lease_liab", last) is not None \
+            else float(A.get("_leases_m") or 0)
+        debt_m = float(A["_debt_m"]) if A.get("_debt_m") is not None else \
+            sum(abs(fin.value(k, last) or 0) for k in ("short_debt", "long_debt")) * m
+        gc = mc["dcf_per_share"] * pp.shares
+        de = min(gc, max(0.0, fv - debt_m - nci_m))     # a forced sale is never worth more than the going concern
+        w = gc * (1 - pd_) + de * pd_
+        distress = {"probability": pd_, "going_concern_per_share": mc["dcf_per_share"],
+                    "distress_equity_m": de, "per_share": w / pp.shares if pp.shares else None}
+        aset.checks["distress"] = distress
+    _save_provenance(out_path, A.get("_answers") or {}, A.get("_gap_mkt"))
+    _ledger_save(_ledger_key(company, fin), A.get("_answers") or {})
+    p = mc["ctx"]["params"]
+    eva, fcff = MC.ev_excess_return(p, ic0=0.0), MC.ev_fcff_year_end(p)
+    if eva is not None and fcff:
+        aset.checks["fcff_vs_excess_return"] = {"fcff": fcff, "excess_return": eva, "gap": abs(eva - fcff) / abs(fcff)}
+    aset.checks["tv_share"] = MC.tv_share_of(p)
+    write_research_tab(wb, aset)
     how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
-            "historicals": hist, "notes": notes, "market": mc}
+            "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
+            "broker_targets": targets, "gate": gate, "questions": questions}
+
+
+def _effective_tax(fin):
+    """(average effective tax rate, the years) over the last three years with a profit, from the statements."""
+    yrs = [y for y in fin.years[-3:] if (fin.value("pretax_income", y) or 0) > 0 and fin.value("income_tax", y) is not None]
+    if not yrs:
+        return None
+    r = [abs(fin.value("income_tax", y)) / fin.value("pretax_income", y) for y in yrs]
+    v = max(0.0, min(0.6, sum(r) / len(r)))
+    return v, ("FY" + str(yrs[0]) if len(yrs) == 1 else f"average of FY{yrs[0]} to FY{yrs[-1]}")
+
+
+PARS = (0.01, 0.1, 0.2, 0.25, 0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0)
+
+
+def _shares_from_capital(fin):
+    """(shares in millions at the year end, how) from the issued capital line: capital / par value, the par chosen as
+    the one whose count is nearest to profit / basic EPS (within 30%). None when the lines are not there."""
+    last = fin.years[-1]
+    cap, eps, ni = (fin.value(k, last) for k in ("share_capital", "eps", "net_income"))
+    if not cap or not eps or not ni or eps <= 0 or ni <= 0:
+        return None
+    capc, nic = abs(cap) * fin.scale, ni * fin.scale
+    implied = nic / eps
+    par = min(PARS, key=lambda x: abs(capc / x / implied - 1))
+    n = capc / par
+    if abs(n / implied - 1) > 0.30:
+        return None
+    return n / 1e6, (f"Issued and paid-up capital {capc / 1e6:,.1f} m at a par value of {par:g} = {n / 1e6:,.1f} m shares "
+                     f"at the end of FY{last}; the par is the one that agrees with profit / basic EPS "
+                     f"({nic / 1e6:,.1f} m / {eps:g} = {implied / 1e6:,.1f} m, which uses the weighted average and profit "
+                     "after appropriations). Treasury shares and dilution were not read: give shares_outstanding_m to "
+                     "replace it.")
+
+
+WEIGHTY_PREFIX = ("valuation_date", "rate_step", "exit_multiple", "market_gap", "capex_solve", "shares_check",
+                  "dividends_zero", "fixed_long_run", "unlisted", "nwc_long_run", "ebitda_margin_end",
+                  "terminal_growth", "local_yield")
+
+
+GROUNDS = {   # why a weighty item can stand: one of these, and a sentence
+    "valuation_date": ("no_material_change", "interim_checked"),
+    "rate_step": ("curve_inverted", "policy_easing", "inflation_target"),
+    "exit_multiple": ("higher_cost_of_capital", "lower_returns", "smaller_than_peers", "slower_growth"),
+    "market_gap": ("market_prices_recovery", "market_overvalues", "information_not_in_statements"),
+    "capex_solve": ("maintenance_only", "asset_light", "capacity_in_place"),
+    "fixed_long_run": ("outsourcing", "assets_sold_or_leased", "asset_light_shift"),
+    "unlisted": ("private_company", "delisted", "listing_suspended"),
+    "local_yield": ("auction_result", "market_quote"),
+    "nwc_long_run": ("inventory_programme", "terms_renegotiated", "mix_shift"),
+    "ebitda_margin_end": ("cost_programme", "pricing_recovery", "mix_shift", "management_guidance"),
+    "terminal_growth": ("real_growth_lower", "market_shrinking", "conservative_case"),
+    "shares_check": ("treasury_shares", "dilution", "period_end_versus_average"),
+    "dividends_zero": ("no_dividend_declared", "dividend_cancelled"),
+    "override": ("statements_misread", "later_figure", "restated"),
+}
+
+
+GROUNDS["judgement"] = ("agree_with_reasoning", "own_analysis", "management_guidance")
+_NUM = re.compile(r"-?\d+(?:[.,]\d+)?")
+
+
+UNITS = {"rate_step": r"\s*(%|per ?cent|points?|pts?|pp|percentage points?)",
+         "exit_multiple": r"\s*(x|times)\b", "valuation_date": r"\s*months?\b",
+         "market_gap": r"\s*(%|per ?cent)", "capex_solve": r"\s*(%|per ?cent)", "fixed_long_run": r"\s*(%|per ?cent)",
+         "nwc_long_run": r"\s*(%|per ?cent)", "ebitda_margin_end": r"\s*(%|per ?cent)",
+         "terminal_growth": r"\s*(%|per ?cent)", "local_yield": r"\s*(%|per ?cent)",
+         "shares_check": r"\s*(m\b|mn\b|million|%|per ?cent)"}
+_NUMU = re.compile(r"(?<![\w.])(-?\d+(?:[.,]\d+)?)")
+
+
+def _cites(why: str, targets, unit: str | None = None, others=()) -> bool:
+    """Whether the sentence names the figure it confirms, as the question shows it: a number within 15% (or the
+    absolute tolerance) of a target, written with its unit (2.2x, 5.7 points, 11 months, 7.8%). A sentence of more
+    than three numbers, or whose figure is another item's too, confirms nothing: a list of numbers is not a reason."""
+    txt = str(why or "")
+    hits = list(_NUMU.finditer(txt))
+    if len(hits) > 3:
+        return False
+    for h in hits:
+        t = h.group(1)
+        try:
+            n = float(t.replace(",", ".") if t.count(",") == 1 and len(t.split(",")[1]) != 3 else t.replace(",", ""))
+        except ValueError:
+            continue
+        if unit and not re.match(unit, txt[h.end():], re.I):
+            continue
+        err = lambda ts: min((abs(n - v) / max(0.15 * abs(v), tol, 1e-9) for v, tol in ts), default=9.0)  # noqa: E731
+        if err(targets) <= 1 and err(targets) <= err(others):
+            return True
+    return False
+
+
+GROUND_WORDS = {   # a ground counts only with a sentence about it
+    "no_material_change": r"interim|quarter|month|half.year|h1|q[1-4]", "interim_checked": r"interim|quarter|month|q[1-4]",
+    "curve_inverted": r"curve|yield", "policy_easing": r"cut|easing|policy|central bank", "inflation_target": r"inflation",
+    "higher_cost_of_capital": r"cost of capital|funding|wacc|rate|risk", "lower_returns": r"return|margin",
+    "smaller_than_peers": r"small|peer|size", "slower_growth": r"growth",
+    "market_prices_recovery": r"recover", "market_overvalues": r"overval|expensive|sentiment|bubble",
+    "information_not_in_statements": r"announc|disclos|news|contract|deal|not in the statements",
+    "maintenance_only": r"maint|replac|worn", "asset_light": r"lease|outsourc|asset", "capacity_in_place": r"capacity|utili[sz]",
+    "treasury_shares": r"treasury|buy.?back", "dilution": r"option|convertib|dilut", "period_end_versus_average": r"average|period",
+    "no_dividend_declared": r"dividend|agm|declar", "dividend_cancelled": r"dividend|cancel",
+    "statements_misread": r"read|page|note|statement", "later_figure": r"later|interim|quarter|update", "restated": r"restat",
+    "outsourcing": r"outsourc|contract", "assets_sold_or_leased": r"sold|sale|lease", "asset_light_shift": r"asset|lease|light",
+    "private_company": r"private|unlisted|not listed", "delisted": r"delist", "listing_suspended": r"suspend",
+    "inventory_programme": r"inventor|stock", "terms_renegotiated": r"terms|days|supplier|customer|receivab|payab",
+    "mix_shift": r"mix|segment|export|product", "cost_programme": r"cost|efficien|saving", "pricing_recovery": r"pric",
+    "management_guidance": r"guid|management|target", "real_growth_lower": r"real|volume|population|growth",
+    "market_shrinking": r"declin|shrink|matur", "conservative_case": r"conservativ|prudent|downside",
+    "agree_with_reasoning": r"agree|because|reason", "own_analysis": r"analys|our|my|we",
+    "auction_result": r"auction|tender", "market_quote": r"quote|screen|bloomberg|reuters|traded|secondary market", }
+
+
+GROUND_WORDS = {k: r"\b(?:" + v + ")" for k, v in GROUND_WORDS.items()}
+for _k, _v in (("higher_cost_of_capital", r"\b(?:cost of capital|funding|wacc|rates?\b|risk)"),
+               ("real_growth_lower", r"\b(?:real\b|volume|population|growth)"),
+               ("own_analysis", r"\b(?:analys|our\b|my\b|we\b)"),
+               ("inventory_programme", r"\b(?:inventor|stock (?:days|levels?|turn))")):
+    GROUND_WORDS[_k] = _v
+
+
+def _confirmed(conf, figures: dict | None = None, judged=(), facts: dict | None = None,
+               why_not: dict | None = None) -> set:
+    """The codes a person confirmed. A list is enough for light items. The weighty ones (the age of the balance sheet,
+    the fall in the rate, the terminal multiple, the gap to the market, the capex solve, an override of the
+    statements, the model's judgements) count only as confirm={code: {"ground": one of GROUNDS, "why": a sentence}},
+    and the sentence must name the figure confirmed (figures[code]), so a confirmation is tied to its size: when the
+    figure moves, the old sentence no longer confirms it. why_not, when given, collects why each was not counted."""
+    if isinstance(conf, dict):
+        items = conf.items()
+    elif isinstance(conf, (list, tuple, set)):
+        items = ((c, "") for c in conf)
+    else:
+        return set()
+    from engines.valuation.answers import substantive
+    figures, out = figures or {}, set()
+    wn = why_not if why_not is not None else {}
+    for c, why in items:
+        c = str(c)
+        heavy = c.startswith("override_") or c in WEIGHTY_PREFIX or c in judged
+        if not heavy:
+            out.add(c)
+            continue
+        g = GROUNDS.get("override" if c.startswith("override_") else c, ()) + (GROUNDS["judgement"] if c in judged else ())
+        if not isinstance(why, dict) or why.get("ground") not in g:
+            wn[c] = "it needs {\"ground\": one of " + ", ".join(g) + ", \"why\": a sentence}"
+            continue
+        if not substantive(why.get("why")):
+            wn[c] = "the sentence is too short to say why (at least four different words of four letters or more)"
+            continue
+        gr = why["ground"]
+        if (facts or {}).get(c, {}).get(gr) is False:      # the model says the ground does not hold here
+            wn[c] = f"the model's own figures contradict {gr} here"
+            continue
+        if GROUND_WORDS.get(gr) and not re.search(GROUND_WORDS[gr], str(why.get("why")), re.I):
+            wn[c] = f"the sentence does not speak to {gr.replace('_', ' ')}"
+            continue
+        if figures.get(c):
+            unit = UNITS.get(c) or (r"\s*(%|per ?cent)" if c in judged else None)
+            others = [t for k, ts in figures.items() if k != c and UNITS.get(k) == UNITS.get(c) for t in ts]
+            if not _cites(why.get("why"), figures[c], unit, others):
+                wn[c] = "the sentence does not name the figure with its unit" + _figure_text(c, figures)
+                continue
+        out.add(c)
+    return out
+
+
+def _figure_text(c: str, figures: dict) -> str:
+    t = figures.get(c)
+    u = {"rate_step": " points", "exit_multiple": "x", "valuation_date": " months", "market_gap": "%",
+         "capex_solve": "%", "fixed_long_run": "%", "nwc_long_run": "%", "ebitda_margin_end": "%",
+         "terminal_growth": "%"}.get(c, "")
+    return f" [name {t[0][0]:g}{u} in the why]" if t else ""
+
+
+def _yield_floor(country, currency):
+    """The lowest local 10-year yield the references can support: above long-run inflation (IMF) plus one point,
+    and above the sovereign default spread (Damodaran) plus two points, else the risk-free rate would be negative or
+    below inflation."""
+    from engines.valuation import fetchers as _VF
+    try:
+        name = _VF.country_name(country or "") if country else ""
+        row = (_VF.imf()["rows"].get(name.lower()) or {}) if name else {}
+        if not row and currency:
+            row = next((r for r in _VF.imf()["rows"].values() if r.get("currency") == str(currency).upper()), {})
+            name = next((n for n, r in _VF.imf()["rows"].items() if r is row), name)
+        sp = float((_VF.damodaran()["countries"]["rows"].get(name.title() if name else "", {}) or
+                    _VF.damodaran()["countries"]["rows"].get(name, {}) or {}).get("default_spread") or 0.0)
+    except Exception:  # noqa: BLE001
+        return None, ""
+    infl = float(row.get("inflation") or 0.0)
+    lo = max(infl + sp + 0.005, sp + 0.02)
+    return lo, (f"a 10-year yield under {lo:.1%} would put the risk-free rate below long-run inflation ({infl:.1%}) "
+                f"once the {sp:.1%} default spread is taken off: a local government cannot borrow for ten years at a "
+                "negative real rate after its default risk")
+
+
+def _lever_questions(p, aset, A, ans, base) -> list:
+    """When growth destroys value, the inputs that decide it, each as a question with its bound and the value it
+    would give at that bound: the long-run margin, the fixed assets each unit of revenue needs, terminal growth."""
+    import copy as _c
+    from engines.sheets import market_check as MC
+    out = []
+    if not p.shares:
+        return out
+    cur = p.capex + p.dcx
+
+    def val(q):
+        try:
+            return MC.price_of(q)
+        except Exception:  # noqa: BLE001
+            return None
+    em = aset.get("ebitda_margin")
+    if em is not None and "ebitda_margin_end" not in ans:
+        hist = [f.value for f in em.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
+        hi = max(hist) if hist else None
+        if hi and hi > em.path[-1] + 0.001:
+            q = _c.copy(p)
+            q.dm = hi - q.m
+            v = val(q)
+            out.append({"key": "ebitda_margin_end", "ask": f"What long-run EBITDA margin can the business earn? The "
+                        f"forecast ends at {em.path[-1]:.1%}; at most {hi:.1%} (its best year), which "
+                        f"would give about {v:,.2f} a share" + (f" against {base:,.2f}" if base else "") + ". Say why with "
+                        "the figure (cost programme, pricing recovery, mix).", "used": f"{em.path[-1]:.1%}"})
+    f0 = A.get("_fixed0")
+    if f0 and "fixed_long_run" not in ans:
+        lo = 0.6 * f0
+        q = _c.copy(p)
+        q.dcx = max(_floor_at(p.da, lo, p.gt), cur if cur > _floor_at(p.da, A.get("_fixed"), p.gt) + 1e-4 else 0) - q.capex
+        v = val(q)
+        out.append({"key": "fixed_long_run", "ask": f"Fixed assets are {f0:.0%} of revenue today. What will they be in "
+                    f"the long run? At least {lo:.0%}, which would give about {v:,.2f} a share"
+                    + (", with capex_end lowered to match (the capex you gave governs now)"
+                       if cur > _floor_at(p.da, A.get("_fixed"), p.gt) + 1e-4 else "")
+                    + ". Say how (outsourcing, assets sold or leased) with the figure.", "used": f"{f0:.0%}"})
+    il = A.get("_infl_long")
+    if il is not None and "terminal_growth" not in ans and p.gt > il + 0.001:
+        q = _c.copy(p)
+        q.gt = il
+        if q.gtf is not None:
+            q.gtf = il
+        q.dcx = max(_floor_at(p.da, A.get("_fixed"), il), p.da * (1 + il)) - q.capex if cur <= \
+            _floor_at(p.da, A.get("_fixed"), p.gt) + 1e-4 else q.dcx
+        v = val(q)
+        out.append({"key": "terminal_growth", "ask": f"What terminal growth should the perpetuity use? It is "
+                    f"{p.gt:.1%}; with no real growth it is long-run inflation, {il:.1%}, which would give about {v:,.2f} "
+                    "a share.", "used": f"{p.gt:.1%}"})
+    return out
+
+
+REVIEW_KEYS = ("tax_rate", "terminal_growth", "da_pct_revenue", "nwc_pct_revenue")
+LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
+MISSING_LIMIT = 0.15   # answers for lines the statements lack, raising the value over the estimates, together
+DOWN_LIMIT = 0.25      # an unverified claim cutting the value by more than this is measured like one raising it
+INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
+YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
+
+
+def _shares_line_m(fin) -> float | None:
+    v = fin.value("shares", fin.years[-1])
+    return abs(v) * getattr(fin, "share_scale", fin.scale) / 1e6 if v else None
+
+
+def _forecast_points(assumptions: dict, years: int) -> dict:
+    """The points of a forecast the value mirror needs: first-year growth, the margin path's ends, the working capital
+    level, first-year capex and the number of years."""
+    def ends(k):
+        a = assumptions.get(k)
+        if a is None or a.value is None:
+            return None, None
+        pth = a.path if isinstance(a.value, list) else [a.at(0)]
+        return pth[0], pth[-1]
+    g0, _ = ends("revenue_growth")
+    m0, m1 = ends("ebitda_margin")
+    w0, _ = ends("nwc_pct_revenue")
+    c0, c1 = ends("capex_pct_revenue")
+    return {"g": g0, "m0": m0, "m1": m1, "nwc": w0, "capex": c0, "capex_end": c1, "n": years}
+
+
+def _lever_value(p, A, ans, applied: set):
+    """The value per share with only these long-run levers at the user's answers and the rest at the researched
+    figures: margin, terminal growth (and the growth fade), fixed asset intensity (through the capex floor) and
+    long-run working capital. Capex at its floor moves with the floor; a capex the user gave above it stays."""
+    import copy as _c
+    from engines.sheets import market_check as MC
+    q = _c.copy(p)
+    prv = A.get("_pre_review") or {}
+    if prv and "review" not in applied:        # the reviewer's moves undone
+        if "tax_rate" in prv:
+            q.tax = prv["tax_rate"]
+        if "terminal_growth" in prv:
+            q.gt = prv["terminal_growth"]
+        if "da_pct_revenue" in prv:
+            q.da = prv["da_pct_revenue"]
+        if "nwc_pct_revenue" in prv:
+            q.nwc = prv["nwc_pct_revenue"]
+    pre = A.get("_pre_analyst")
+    if pre and "analyst" not in applied:       # the analyst's choices undone: the forecast as researched
+        if pre.get("g") is not None:
+            q.g = pre["g"]
+        if pre.get("m0") is not None and pre.get("m1") is not None:
+            q.m, q.dm = pre["m0"], pre["m1"] - pre["m0"]
+        if pre.get("nwc") is not None:
+            q.nwc = pre["nwc"]
+        if pre.get("capex") is not None:
+            q.capex = pre["capex"]
+        if pre.get("n"):
+            q.n = int(pre["n"])
+    if "ebitda_margin_end" not in applied and A.get("_margin_was") is not None:
+        q.dm = A["_margin_was"] - q.m
+    g_base = prv["terminal_growth"] if ("review" not in applied and "terminal_growth" in prv) else p.gt
+    g = g_base if ("terminal_growth" in applied or A.get("_growth_was") is None) else A["_growth_was"]
+    q.gt = g
+    if q.gtf is not None and (g != p.gt):
+        q.gtf = g                               # the growth fade moves with the terminal growth it fades to
+    f_user, f0 = A.get("_fixed"), A.get("_fixed0")
+    f = f_user if "fixed_long_run" in applied else f0     # unread PP&E: no fixed capital, as without the answer
+    cur = p.capex + p.dcx
+    at_floor = abs(cur - _floor_at(p.da, f_user, p.gt)) < 1e-4     # capex actually at its floor, however it got there
+    if pre and "analyst" not in applied and pre.get("capex_end") is not None and not at_floor:
+        cur = pre["capex_end"]                  # the last-year capex before the analyst, not its top-up
+    new = _floor_at(q.da, f, g)
+    q.dcx = (new if at_floor else max(cur, new)) - q.capex
+    if "nwc_long_run" not in applied:
+        q.nwc_end = None
+        if A.get("_nwc_industry") is not None:
+            q.nwc = A["_nwc_industry"]          # the industry level the build used before the answer
+    if "revenue_mix" not in applied and A.get("_crp_shift"):
+        q.rf += A["_crp_shift"]                 # the whole home-country premium, as without the split
+        if q.rft is not None:
+            q.rft += A["_crp_shift"]
+    if "other_income_operating" not in applied and A.get("_oi_share"):
+        q.m -= A["_oi_share"]                   # other income out of EBITDA, as researched
+    for k_, read_, v_ in A.get("_overrides") or []:     # the statements' figure where the user overrode it
+        if f"override_{k_}" in applied:
+            continue
+        if k_ in ("debt_m", "leases_m"):
+            q.debt += read_ - v_
+        elif k_ == "cash_m":
+            q.cash += read_ - v_
+        elif k_ == "investments_m":
+            q.cash += read_ - v_                # the value counts investments with cash (and in the minorities' share)
+            q.inv += read_ - v_
+    for k_, v_ in A.get("_bridge_answered") or []:     # a line the statements lack, answered: as without the answer
+        if f"answer_{k_}" not in applied:
+            q.cash -= v_
+            if k_ == "investments_m":
+                q.inv -= v_
+    if "industry" not in applied and A.get("_beta_market") is not None:
+        q.bu = A["_beta_market"]                 # the market's beta and debt weight, as without the industry
+        if A.get("_dw_market") is not None and 0 <= A["_dw_market"] < 1:
+            q.dw = A["_dw_market"]
+        if "ebitda_margin_end" not in applied and A.get("_margin_cf_end") is not None:
+            q.dm = A["_margin_cf_end"] - q.m     # the margin moving toward the market's margin, not the industry's
+    if "local_yield" not in applied and A.get("_yield_low"):
+        d_ = A["_yield_low"][1] - A["_yield_low"][0]
+        q.rf += d_                               # the long-run rate plus default risk, as without the low yield
+        if q.rft is not None:
+            q.rft += d_
+    if "answer_dividends_since_m" not in applied and A.get("_div_default") is not None:
+        q.div = A["_div_default"]               # the dividend the statements imply, as without the answer
+    if "answer_nci_m" not in applied and A.get("_nci_answered"):
+        q.nci_s, q.nci_b = 0.0, 0.0             # no minorities, as without the answer
+    if "shares_outstanding_m" not in applied and A.get("_shares_read") and A.get("_shares_used_lever"):
+        q.shares = A["_shares_read"]            # the shares the statements give
+    try:
+        return MC.price_of(q) if q.shares else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _default_spread(country) -> float:
+    from engines.valuation import fetchers as _VF
+    try:
+        return float((_VF.damodaran()["countries"]["rows"].get(_VF.country_name(country)) or {}).get("default_spread")
+                     or 0.0) if country else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _crp_shift(aset, country) -> float | None:
+    """How far the revenue split lowered the country risk premium below the home country's (Damodaran)."""
+    from engines.valuation import fetchers as _VF
+    c = aset.get("country_risk_premium")
+    if c is None or c.value is None or not country:
+        return None
+    try:
+        home = (_VF.damodaran()["countries"]["rows"].get(_VF.country_name(country)) or {}).get("crp")
+    except Exception:  # noqa: BLE001
+        return None
+    return (float(home) - c.at(0)) if home is not None else None
+
+
+def _real_decline_years(fin, infl) -> int:
+    """The longest run of years in which revenue grew less than long-run inflation (a real decline)."""
+    if infl is None:
+        return 0
+    ys = sorted(fin.years)
+    run = best = 0
+    for a, b in zip(ys, ys[1:]):
+        ra, rb = fin.value("revenue", a), fin.value("revenue", b)
+        if ra and rb and rb / ra - 1 < infl:
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    return best
+
+
+def _fixed_trend(fin) -> float | None:
+    """The change in fixed assets / revenue over the years read (negative: falling)."""
+    ys = sorted(fin.years)
+    pts = [(abs(fin.value("ppe", y)) / abs(fin.value("revenue", y))) for y in ys
+           if fin.value("ppe", y) and fin.value("revenue", y)]
+    # two years prove nothing: under inflation historical-cost assets fall against revenue on their own; and the
+    # assets themselves must fall in nominal terms, not only against an inflated revenue
+    ppe = [abs(fin.value("ppe", y)) for y in ys if fin.value("ppe", y)]
+    if len(pts) < 3 or not all(b < a for a, b in zip(ppe, ppe[1:])):
+        return None if len(pts) < 3 else 0.0
+    return pts[-1] - pts[0]
+
+
+def _nwc_points(fin) -> list:
+    out = []
+    for y in sorted(fin.years):
+        r, i, rc, py = (fin.value(k, y) for k in ("revenue", "inventory", "receivables", "payables"))
+        if r and i is not None and rc is not None and py is not None:
+            out.append((abs(i) + abs(rc) - abs(py)) / abs(r))
+    return out
+
+
+def _trend_reach(pts: list) -> float | None:
+    """How far a falling history supports going: the last level plus the fall the history shows once more, and never
+    under 0.6 times the lowest level. None unless the series fell every year over three years or more."""
+    if len(pts) < 3 or not all(b < a for a, b in zip(pts, pts[1:])):
+        return None
+    return max(0.6 * min(pts), pts[-1] + (pts[-1] - pts[0]))
+
+
+def _nwc_trend(fin) -> float | None:
+    """The change in working capital / revenue over three years or more (negative: falling every year)."""
+    ys = sorted(fin.years)
+    pts = []
+    for y in ys:
+        r, i, rc, py = (fin.value(k, y) for k in ("revenue", "inventory", "receivables", "payables"))
+        if r and i is not None and rc is not None and py is not None:
+            pts.append((abs(i) + abs(rc) - abs(py)) / abs(r))
+    if len(pts) < 3:
+        return None
+    return pts[-1] - pts[0] if all(b < a for a, b in zip(pts, pts[1:])) else 0.0
+
+
+def _long_inflation(country, currency) -> float | None:
+    """Long-run inflation (IMF) for the country, or the reporting currency's country."""
+    from engines.valuation import fetchers as _VF
+    try:
+        name = _VF.country_name(country) if country else _country_of_currency(currency)
+        v = (_VF.imf()["rows"].get(str(name or "").lower()) or {}).get("inflation")
+        return float(v) if v is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _floor_at(da, fixed, g) -> float:
+    fx = fixed * g / (1 + g) if fixed and fixed > 0 else 0.0
+    return max(da * (1 + g), da + fx)
+
+
+def _capex_floor(aset, fixed) -> float | None:
+    """The last-year capex that keeps the fixed assets in step with revenue: D&A plus fixed x g / (1 + g), and never
+    under D&A grown by terminal growth (see derive.steady_state)."""
+    try:
+        g, da = aset["terminal_growth"].at(0), aset["da_pct_revenue"].at(0)
+    except (KeyError, TypeError, AttributeError):
+        return None
+    if g is None or da is None:
+        return None
+    fx = fixed * g / (1 + g) if fixed and fixed > 0 else 0.0
+    return max(da * (1 + g), da + fx)
+
+
+def _country_of_currency(currency) -> str | None:
+    """The country a local reporting currency belongs to, when exactly one does (EGP: Egypt; EUR or USD: none)."""
+    from engines.valuation import fetchers as _VF
+    try:
+        hits = [n for n, r in _VF.imf()["rows"].items() if r.get("currency") == str(currency or "").upper()]
+        return _VF.country_name(hits[0]) if len(hits) == 1 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _currency_of_country(country) -> str | None:
+    from engines.valuation import fetchers as _VF
+    if not country:
+        return None
+    try:
+        return (_VF.imf()["rows"].get(_VF.country_name(country).lower()) or {}).get("currency")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _asset_room(fin) -> float | None:
+    """Millions of total assets not taken by the asset lines read: the most an unread cash or investments line can be."""
+    last = fin.years[-1]
+    ta = fin.value("total_assets", last)
+    if not ta:
+        return None
+    used = sum(abs(fin.value(k, last) or 0) for k in ("ppe", "receivables", "inventory", "cash", "fin_investments",
+                                                       "associates", "rou_asset"))
+    return max(0.0, (abs(ta) - used) * fin.scale / 1e6)
+
+
+def _fixed_intensity(fin) -> float | None:
+    """Net fixed assets per unit of revenue at the last year end: property, plant and equipment, plus the right-of-use
+    assets when right-of-use depreciation is in D&A (taken at the lease liability when no asset line was read, the two
+    being close for a running lease book). None when PP&E or revenue was not read."""
+    last = fin.years[-1]
+    ppe, rev = fin.value("ppe", last), fin.value("revenue", last)
+    if not ppe or not rev:
+        return None
+    rou = 0.0
+    if fin.value("rou_da", last):
+        rou = abs(fin.value("rou_asset", last) or fin.value("lease_liab", last) or 0)
+    return (abs(ppe) + rou) / abs(rev)
+
+
+def _read_m(fin, keys) -> float | None:
+    """The statements' value of these lines at the last year end, millions; None when none was read."""
+    last = fin.years[-1]
+    vals = [fin.value(k, last) for k in keys if fin.value(k, last) is not None]
+    return sum(abs(v) for v in vals) * fin.scale / 1e6 if vals else None
+
+
+def _provenance(out_path) -> dict:
+    """The provenance kept beside the workbook: what the model found or judged (with the values), and the gap to the
+    market each reason was written for. Read on every rebuild, so it does not depend on the caller sending it back."""
+    import json as _json
+    f = Path(str(out_path) + ".provenance.json")
+    try:
+        return _json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+LEDGER_DAYS = 90
+
+
+def _ledger_file() -> Path:
+    from meshpool_harness import config as _C
+    return _C.home() / "valuation" / "model_values.json"
+
+
+def _ledger_key(company: str, fin) -> str:
+    """The statements themselves, not a name that can be retyped: last year, revenue and total assets."""
+    last = fin.years[-1]
+    rev, ta = fin.value("revenue", last), fin.value("total_assets", last)
+    if rev:
+        return f"{last}|{abs(rev) * fin.scale:.0f}|{abs(ta or 0) * fin.scale:.0f}"
+    return f"{_display_name(company, fin).strip().lower()}|{last}"
+
+
+def _near(a, b) -> bool:
+    """The same value as the model's, however written: within 2.5 points for a rate, 2% for an amount."""
+    try:
+        a, b = float(a), float(b)
+    except (TypeError, ValueError):
+        return a == b
+    return abs(a - b) <= (0.025 if abs(b) <= 1 else 0.02 * abs(b))
+
+
+def _ledger_read() -> dict:
+    import json as _json
+    try:
+        d = _json.loads(_ledger_file().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _ledger_save(key: str, answers: dict) -> None:
+    """What the model found or judged for this company (value and record), on this device only, under the app's data
+    folder: nothing leaves the machine, and a later build recognises the model's values by company, not file path."""
+    import json as _json
+    bm = answers.get("_by_model") or {}
+    if not bm:
+        return
+    d = _ledger_read()
+    cur = d.setdefault(key, {})
+    for k, rec in bm.items():
+        if k in answers and not k.startswith("_"):
+            if not (cur.get(k) and _near(cur[k].get("value"), answers.get(k))):
+                cur[k] = {"value": answers.get(k), "record": rec, "at": __import__("time").time()}
+    try:
+        f = _ledger_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(_json.dumps(d, default=str), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _save_provenance(out_path, answers: dict, gap) -> None:
+    import json as _json
+    bm = answers.get("_by_model") or {}
+    d = {"by_model": bm, "values": {k: answers.get(k) for k in bm},
+         "reason_market": answers.get("reason_market"), "gap_for_reason": gap}
+    old = _provenance(out_path)
+    if old.get("reason_market") == answers.get("reason_market") and old.get("gap_for_reason") is not None:
+        d["gap_for_reason"] = old["gap_for_reason"]          # the gap the reason was first written for
+    try:
+        Path(str(out_path) + ".provenance.json").write_text(_json.dumps(d, default=str), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _same(a, b) -> bool:
+    try:
+        return abs(float(a) - float(b)) <= 1e-9 * max(1.0, abs(float(b)))
+    except (TypeError, ValueError):
+        return a == b
+
+
+def _display_name(company: str, fin) -> str:
+    """The company's name for the cover: the one given, else the file name made readable (never a raw file stem)."""
+    if company and company.strip():
+        return company.strip()
+    stem = re.sub(r"[_\-]+", " ", Path(fin.path).stem)
+    stem = re.sub(r"(?i)\b(consolidated|financial|statements?|statment|report|annual|fy)\b|\d{1,2}[ .]\d{1,2}[ .]\d{2,4}", "",
+                  stem)
+    return re.sub(r"\s+", " ", stem).strip() or "The company"
+
+
+def _ans_label(key: str, answers: dict) -> str:
+    """"Given by the user", or where the model found it, or that it is the model's judgement to confirm."""
+    from engines.valuation import partner as _PT
+    return _PT.label(key, answers)
+
+
+def _rf_pct(y) -> str:
+    y = float(y)
+    return f"{(y / 100 if y > 1 else y):.2%}"
+
+
+def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
+    """The local 10-year yield the user gave, as the risk-free rate: less the sovereign default spread (Damodaran), so
+    default risk is not counted twice once the country risk premium is added."""
+    y = answers.get("local_yield")
+    if not isinstance(y, (int, float)):
+        return {}
+    y = float(y) / 100 if y > 1 else float(y)
+    from engines.valuation import fetchers as _VF
+    try:
+        name = _VF.country_name(country)
+        row = _VF.damodaran()["countries"]["rows"].get(name) or {}
+    except Exception:  # noqa: BLE001 - no spread known: the yield stands as given
+        row = {}
+    return {"risk_free": round(y - float(row.get("default_spread") or 0.0), 6)}
+
+
+def _valuation_dates(fin, market: dict) -> tuple:
+    """(valuation date, last year end): the date given (market["valuation_date"], ISO), else today; the year end of
+    the last statement year (31 December unless the statements said otherwise)."""
+    import datetime as _dt
+    end = getattr(fin, "period_end", None)
+    try:
+        fye = _dt.date.fromisoformat(str(end)[:10]) if end else _dt.date(int(str(fin.years[-1])[:4]), 12, 31)
+    except ValueError:
+        fye = _dt.date(int(str(fin.years[-1])[:4]), 12, 31)
+    try:
+        vd = _dt.date.fromisoformat(str(market.get("valuation_date"))[:10]) if market.get("valuation_date") else _dt.date.today()
+    except ValueError:
+        vd = _dt.date.today()
+    return vd, fye
+
+
+def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -> tuple:
+    """(dividends paid since the year end, source, what the question says was used, or "" when answered)."""
+    if answers.get("dividends_since_m") is not None:
+        return float(answers["dividends_since_m"]), _ans_label("dividends_since_m", answers), ""
+    last = fin.years[-1]
+    d = fin.value("dividends", last)
+    if d is None:
+        return 0.0, "not read: zero until answered", "0 (no dividend line was read)"
+    v = abs(d) * fin.scale / 1e6
+    if stub < 0.4:
+        return 0.0, "the AGM dividend is not yet due", "0 (this year's AGM dividend is not yet due)"
+    # the parent's ordinary dividend only: the cash flow line also carries payments to minorities (already a claim in
+    # the bridge) and, in Egypt, the employees' profit share paid with the dividend
+    nci, te = fin.value("nci", last), fin.value("total_equity", last)
+    parent = 1 - abs(nci) / abs(te) if nci and te else 1.0
+    v = v * parent
+    how = (f"Statements: FY{last} dividends paid {abs(d) * fin.scale / 1e6:,.0f} m, the parent's share "
+           f"({parent:.0%}, by equity; the line may also carry the employees' profit share), taken as paid again after "
+           "this year's AGM")
+    return v, how, f"{v:,.0f} m ({how.split(': ', 1)[1]})"
+
+
+def stub_years(fin, market: dict) -> float:
+    vd, fye = _valuation_dates(fin, market)
+    return max(0.0, min(1.0, (vd - fye).days / 365.25))
+
+
+def _terminal_rate(A: dict, srcs: dict, given) -> None:
+    """The terminal risk-free rate: researched (long-run inflation), else today's rate. Never above today's rate, and
+    today's rate when the user gave the rate but not the terminal one, so a typed rate is used throughout."""
+    given = given or {}
+    if "risk_free_terminal" in given:
+        A["risk_free_terminal"] = min(float(given["risk_free_terminal"]), A["risk_free"])
+        return
+    if "risk_free" in given or "risk_free_terminal" not in srcs:
+        A["risk_free_terminal"] = A["risk_free"]
+        srcs["risk_free_terminal"] = ("Today's risk-free rate: " + ("the rate given is used in perpetuity too."
+                                      if "risk_free" in given else "it already sits on long-run inflation, or the "
+                                      "long-run rate could not be read."))
+    A["risk_free_terminal"] = min(A["risk_free_terminal"], A["risk_free"])
+
+
+def _debt_workaround(fin, R: dict) -> tuple:
+    """Debt the statements read did not show: finance costs over the researched cost of debt when finance costs were
+    read; otherwise total liabilities less trade payables (the claims a lender would rank with), capped at half of
+    total assets; otherwise zero. Each is said, and the user is asked for the real figure."""
+    last = fin.years[-1]
+    m = fin.scale / 1e6
+    ie, kd = fin.value("interest_expense", last), R.get("cost_of_debt")
+    if ie and kd:
+        lease = abs(fin.value("lease_liab", last) or 0) * m * kd      # the leases' share of finance costs, taken out
+        ie_b = max(0.0, abs(ie) * m - lease)
+        return ie_b / kd, (f"finance costs {abs(ie) * m:,.0f} m" + (f" less {lease:,.0f} m on leases" if lease else "")
+                           + f" over the {kd:.1%} researched cost of debt")
+    tl, pay, ta = (fin.value(k, last) for k in ("total_liabilities", "payables", "total_assets"))
+    if tl:
+        v = max(0.0, (tl - abs(pay or 0)) * m)
+        if ta:
+            v = min(v, 0.5 * ta * m)
+        return v, "total liabilities less trade payables, at most half of total assets"
+    return 0.0, "no borrowing line, finance cost or liability total was read; zero until it is given"
+
+
+def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=()) -> dict:
+    """The economic release gate (engines/valuation/gate.py) on the model's own inputs. Its blocks and reviews are
+    flags on the Assumption research tab and lead the reply ("Not ready to send"). They join the Checks tab once the
+    reference companies pass it (the Checks tab's "All checks OK" stays the arithmetic and the books for now)."""
+    import math as _m
+    from engines.sheets import builder as B
+    from engines.sheets import market_check as MC
+    from engines.valuation import gate as GT
+    from engines.valuation.engine import PATH_KEYS
+    p = MC.params_from_scanned(fin, hist["names"], A, forecast_years)    # the inputs the sheet links, as the market
+    if getattr(mkt[0], "shares_m", None):          # check computes them
+        p.shares = mkt[0].shares_m
+    unread = []                                    # estimated or asked: reviews with the question, never a refusal
+    em = A.get("exit_multiple")
+    if em and p.shares and p.wacc_t > p.gt and not (A.get("_answers") or {}).get("reason_methods"):
+        mult, band = MC.implied_exit_multiple(p), GT.sector_band(A.get("_ind_mult"))
+        px_, pe_ = MC.price_of(p), None
+        w0 = p.wacc
+        pv0 = sum(MC._fcf(p, p.g, p.m, t) * _m.exp(-MC.disc_exp(p, t, w0)) for t in range(1, p.n + 1))
+        ev_x0 = pv0 + MC._rev(p, p.g, p.n) * (p.m + p.dm) * em * _m.exp(-MC.disc_exp(p, p.n, w0, year_end=True))
+        pe_ = MC.roll_equity(p, ev_x0 - p.debt + p.cash) / p.shares
+        if mult is not None and px_ > 0 and pe_ > 0 and abs(px_ / pe_ - 1) > GT.METHODS_HARD \
+                and not (band[0] <= mult <= band[1]):
+            questions.append({"key": "reason_methods", "ask": f"The DCF's terminal value implies {mult:.1f}x EBITDA "
+                              f"against {band[2]}, and the exit-multiple value per share ({pe_:,.2f}) is "
+                              f"{abs(px_ / pe_ - 1):.0%} away from the DCF's ({px_:,.2f}). Why should the DCF value "
+                              "stand (for example a higher cost of capital than the sector's, or lower returns)? One "
+                              "sentence; it goes into the file.", "used": "no reason given: the gate blocks"})
+    accepted = set((A.get("_answers") or {}).get("accept") or [])
+    y = GT._year_n(p)                              # growth that destroys value in perpetuity: ask, do not guess
+    if p.rs is None and y["nopat"] > 0 and y["reinvestment"] > 0 and "nwc_end" not in A and "ronic" not in accepted:
+        ron = p.gt / (y["reinvestment"] / y["nopat"])
+        if ron < p.wacc_t * 0.999:
+            questions.append({"key": "nwc_long_run", "ask": f"Working capital is {p.nwc:.0%} of revenue, so in "
+                              f"perpetuity new capital earns {ron:.1%} against a {p.wacc_t:.1%} cost of capital and growth "
+                              "destroys value. What share of revenue do you expect working capital to be in the long "
+                              "run (for example 0.30)? Or answer accept=[\"ronic\"] to keep today's level.",
+                              "used": f"{p.nwc:.0%}, today's level"})
+    missing = [k for k in PATH_KEYS["fcff"] if aset.get(k) is None or aset[k].status.value == "missing"]
+    per_exit = None
+    em = A.get("exit_multiple")
+    if em and p.shares and p.wacc > p.gt:
+        w = p.wacc
+        pv = sum(MC._fcf(p, p.g, p.m, t) * _m.exp(-MC.disc_exp(p, t, w)) for t in range(1, p.n + 1))
+        ebitda_n = MC._rev(p, p.g, p.n) * (p.m + p.dm)
+        ev_x = pv + ebitda_n * em * _m.exp(-MC.disc_exp(p, p.n, w, year_end=True))
+        per_exit = MC.roll_equity(p, ev_x - p.debt + p.cash) / p.shares
+    rounds = aset.checks.get("review") or []
+    score = next((r.get("overall") for r in reversed(rounds) if r.get("status") == "ok"), None)
+    import datetime as _dt
+    fy = max((int(str(y)[:4]) for y in getattr(aset, "_years", []) or []), default=None)
+    stale = None
+    try:
+        last = int(str(aset.company.valuation_date or "")[:4] or 0) or None
+    except ValueError:
+        last = None
+    yrs = [int(e.source.as_of[:4]) for a in aset.assumptions.values() for e in a.evidence
+           if e.source.source_id == "statements" and (e.source.as_of or "")[:4].isdigit()]
+    if yrs:
+        end = _dt.date(max(yrs), 12, 31)
+        vd = A.get("_vd") or _dt.date.today()     # measured to the valuation date, not to the day the file is built
+        stale = max(0, int((vd - end).days / 30.44))   # whole months elapsed
+    del fy, last
+    ans_ = A.get("_answers") or {}
+    # the figure each weighty confirmation must name, in the units the question shows: a confirmation is for a size
+    ssr0, px0 = aset.checks.get("steady_state") or {}, getattr(mkt[0], "price", None)
+    gap0 = (MC.price_of(p) / px0 - 1) if px0 and p.shares and MC.price_of(p) else None
+    mx0 = MC.implied_exit_multiple(p)
+    bm_ = ans_.get("_by_model") or {}
+    judged = {k for k, b in bm_.items() if isinstance(b, dict) and b.get("how") == "judgement"}
+    figures = {"rate_step": [(round((p.wacc - p.wacc_t) * 100, 2), 0.5)]} if p.wacc - p.wacc_t > 0.001 else {}
+    if ssr0.get("changed"):
+        figures["capex_solve"] = [(round(ssr0["capex_end"] * 100, 2), 0.3)]
+    for k_ in ("fixed_long_run", "nwc_long_run", "ebitda_margin_end", "terminal_growth"):
+        if isinstance(ans_.get(k_), float):
+            figures[k_] = [(round(ans_[k_] * 100, 1), 0.5)]
+    if mx0 is not None:
+        figures["exit_multiple"] = [(round(mx0, 2), 0.3)]
+    if stale:
+        figures["valuation_date"] = [(float(stale), 1.0)]
+    if gap0 is not None:
+        figures["market_gap"] = [(round(abs(gap0) * 100, 1), 3.0)]
+    if ans_.get("_shares_check"):
+        x_, imp_ = ans_["_shares_check"]
+        figures["shares_check"] = [(round(x_, 1), 0.0), (round(abs(x_ / imp_ - 1) * 100, 1), 2.0)]
+    for k_, read_, v_ in A.get("_overrides") or []:
+        figures[f"override_{k_}"] = [(round(v_, 1), 0.0)]
+    for k_ in judged:
+        v_ = ans_.get(k_)
+        if isinstance(v_, (int, float)) and not isinstance(v_, bool):
+            figures[k_] = [(round(v_ * 100, 2), 1.0)] if abs(v_) <= 1 else [(round(v_, 2), 0.0)]
+    # grounds the model can check: a cost of capital above the sector's shows as a risk-adjusted multiple under the
+    # sector's; maintenance-only capex sits at D&A grown by terminal growth
+    em_adj, em_raw = A.get("exit_multiple"), A.get("_ind_mult")
+    facts = {"exit_multiple": {"higher_cost_of_capital": (em_adj < em_raw) if em_adj and em_raw else None}}
+    if ssr0.get("changed"):
+        facts["capex_solve"] = {"maintenance_only": ssr0["capex_end"] <= p.da * (1 + p.gt) + 0.005}
+    import copy as _cp
+    tg_ans = ans_.get("terminal_growth")
+    if isinstance(tg_ans, float) and A.get("_growth_was") is not None:
+        base_g, cap_v = (MC.price_of(p) if p.shares else None), None
+        q_g = _cp.copy(p)
+        q_g.gt = A["_growth_was"]
+        if q_g.gtf is not None:
+            q_g.gtf = A["_growth_was"]
+        q_g.dcx = max(p.capex + p.dcx, _floor_at(p.da, A.get("_fixed"), q_g.gt)) - q_g.capex
+        cap_v = MC.price_of(q_g) if p.shares else None
+        raises = base_g is not None and cap_v is not None and base_g > cap_v
+        infl_ = A.get("_infl_long")
+        under = infl_ is not None and tg_ans < infl_ - 1e-4
+        # a lower growth that raises the value is not conservative; under long-run inflation it is a shrinking market
+        declining = _real_decline_years(fin, infl_) >= 3       # the statements show real revenue falling for years
+        facts["terminal_growth"] = {"conservative_case": True if not under else False,   # zero real growth or more
+                                    "real_growth_lower": None if not under else False,   # is a judgement, not a trick
+                                    "market_shrinking": (True if declining else False) if raises or under else None}
+    em_given, em_a2 = ans_.get("ebitda_margin_end"), aset.get("ebitda_margin")
+    if isinstance(em_given, float) and em_a2 is not None:     # a margin the company has earned before is a recovery
+        hm = [f.value for f in em_a2.evidence if f.source.source_id == "statements" and isinstance(f.value, float)]
+        earned = sum(1 for x in hm if x >= em_given - 0.002) >= 2      # held for two years or more, not one good year
+        facts["ebitda_margin_end"] = {"pricing_recovery": earned or None, "cost_programme": earned or None}
+    if isinstance(ans_.get("fixed_long_run"), float):         # fixed assets already falling, over three years or more
+        tr = _fixed_trend(fin)
+        fpts = [abs(fin.value("ppe", y)) / abs(fin.value("revenue", y)) for y in sorted(fin.years)
+                if fin.value("ppe", y) and fin.value("revenue", y)]
+        reach_f = _trend_reach(fpts) if tr is not None and tr < 0 else None
+        # history verifies a plan only as far as its own fall reaches, and never rules one out
+        ok_ = True if reach_f is not None and ans_["fixed_long_run"] >= reach_f - 1e-9 else None
+        facts["fixed_long_run"] = {"asset_light_shift": ok_, "outsourcing": ok_, "assets_sold_or_leased": ok_}
+    nt = _nwc_trend(fin)                                      # working capital already falling, three years or more
+    if isinstance(ans_.get("nwc_long_run"), float):
+        reach_n = _trend_reach(_nwc_points(fin)) if nt is not None and nt < 0 else None
+        okn = True if reach_n is not None and ans_["nwc_long_run"] >= reach_n - 1e-9 else None
+        facts.setdefault("nwc_long_run", {}).update({"inventory_programme": okn, "terms_renegotiated": okn})
+    rft_a = aset.get("terminal_risk_free")
+    lr_ = getattr(rft_a, "_long", None)
+    if isinstance(ans_.get("local_yield"), float) and lr_ is not None and "local_yield" not in bm_:
+        sp_ = _default_spread(getattr(mkt[0], "country", None))
+        ref_y = lr_ + sp_ + YIELD_PREMIUM          # a conservative reference for today's yield when none was read
+        if ans_["local_yield"] < ref_y - 1e-4:
+            A["_yield_low"] = (ans_["local_yield"], ref_y)
+            figures["local_yield"] = [(round(ans_["local_yield"] * 100, 2), 0.2)]
+    not_counted: dict = {}
+    confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
+    # what only a person can sign off: the model's findings and judgements, a solved capex, an old balance sheet, a
+    # value far from the market. Each holds the file at draft until confirmed (answers={"confirm": [...]}) or answered.
+    to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
+    ssr = aset.checks.get("steady_state") or {}
+    if ssr.get("changed") and abs(ssr.get("capex_end", 0) - ssr.get("was", 0)) > 0.015 and "capex_solve" not in confirmed:
+        to_confirm.append("capex_solve")
+    if stale and stale > 6 and "valuation_date" not in confirmed:
+        to_confirm.append("valuation_date")
+    if ans_.get("dividends_since_m") == 0 and (A.get("_stub") or 0) >= 0.4 and fin.value("dividends", fin.years[-1]) \
+            and "dividends_zero" not in confirmed:
+        to_confirm.append("dividends_zero")
+    from engines.valuation import answers as _ANc
+    _sc = _shares_from_capital(fin)
+    sr_c = A["_shares_read"] = _sc[0] if _sc else (_ANc.implied_shares_m(fin) or _shares_line_m(fin))
+    if sr_c and p.shares and abs(p.shares / sr_c - 1) > 0.15 and not ans_.get("_shares_check"):
+        ans_ = {**ans_, "_shares_check": (p.shares, sr_c)}     # a count from any route, far from the statements
+        figures["shares_check"] = [(round(p.shares, 1), 0.0), (round(abs(p.shares / sr_c - 1) * 100, 1), 2.0)]
+        confirmed = _confirmed(ans_.get("confirm"), figures, judged, facts, not_counted)
+    if ans_.get("_shares_check") and "shares_check" not in confirmed:
+        to_confirm.append("shares_check")
+    if not sr_c and not _shares_from_capital(fin) and p.shares and p.shares != 1.0 and \
+            "shares_outstanding_m" not in (ans_.get("_by_model") or {}):
+        A["_shares_unanchored"] = True          # nothing in the statements to check the count against
+    f0_, fl_ = A.get("_fixed0"), ans_.get("fixed_long_run")
+    if isinstance(fl_, float) and f0_ and fl_ < f0_ - 0.005 and "fixed_long_run" not in confirmed:
+        to_confirm.append("fixed_long_run")     # fewer fixed assets per unit of revenue for ever: argued, with its figure
+    if ans_.get("listed") is False and "unlisted" not in confirmed:
+        to_confirm.append("unlisted")
+    if A.get("_yield_low") and "local_yield" not in confirmed:
+        to_confirm.append("local_yield")       # a yield under the long-run rate plus default risk: where and when
+    nw0 = p.nwc                                         # working capital today; the long-run level well under it frees
+    if p.nwc_end is not None and (p.nwc_end < nw0 - 0.05 or A.get("_nwc_far") or
+                                  (A.get("_nwc_industry") is not None and p.nwc_end < A["_nwc_industry"] - 0.005)) \
+            and "nwc_long_run" not in confirmed:
+        to_confirm.append("nwc_long_run")
+    if A.get("_margin_was") is not None and ans_.get("ebitda_margin_end", 0) > A["_margin_was"] + 0.005 \
+            and "ebitda_margin_end" not in confirmed:
+        to_confirm.append("ebitda_margin_end")
+    if A.get("_growth_was") is not None and ans_.get("terminal_growth", 1) < A["_growth_was"] - 0.005 \
+            and "terminal_growth" not in confirmed:
+        to_confirm.append("terminal_growth")
+    # what each judgement is worth: the value with the plug and without it, so a person sees what they confirm
+    import copy as _cp
+    effects = {}
+    base_ps = MC.price_of(p) if p.shares else None
+    if base_ps and ssr.get("changed") and ssr.get("was") is not None:
+        q_ = _cp.copy(p)
+        q_.dcx = ssr["was"] - q_.capex
+        effects["capex_solve"] = MC.price_of(q_)
+    if base_ps and p.nwc_end is not None:
+        q_ = _cp.copy(p)
+        q_.nwc_end = None
+        effects["nwc_long_run"] = MC.price_of(q_)
+    if base_ps and A.get("_margin_was") is not None:
+        q_ = _cp.copy(p)
+        q_.dm = A["_margin_was"] - q_.m
+        effects["ebitda_margin_end"] = MC.price_of(q_)
+    if base_ps and A.get("_growth_was") is not None:
+        q_ = _cp.copy(p)
+        q_.gt = A["_growth_was"]
+        if q_.gtf is not None:
+            q_.gtf = A["_growth_was"]             # the forecast fades to the cap too
+        fl_g = _floor_at(p.da, A.get("_fixed"), q_.gt)
+        q_.dcx = max(p.capex + p.dcx, fl_g) - q_.capex   # at the cap, capex is never under the floor the cap needs
+        effects["terminal_growth"] = MC.price_of(q_)
+    if base_ps and isinstance(ans_.get("fixed_long_run"), float) and A.get("_fixed0"):
+        fl0 = _capex_floor(aset, A["_fixed0"])        # the value with today's fixed assets per unit of revenue
+        if fl0 and fl0 > p.capex + p.dcx:
+            q_ = _cp.copy(p)
+            q_.dcx = fl0 - q_.capex
+            effects["fixed_long_run"] = MC.price_of(q_)
+    # the long-run levers the user moved, measured against the researched base with all of them reverted: each on its
+    # own and all the unverified ones together, so stacking several modest ones does not slip under the limit. On a
+    # depressed base the yardstick is half the market price, so an honest lever is not trapped by a tiny denominator.
+    unverified = []
+    conf_d = ans_.get("confirm") if isinstance(ans_.get("confirm"), dict) else {}
+    A["_crp_shift"] = _crp_shift(aset, getattr(mkt[0], "country", None)) if A.get("_mix_user") else None
+    lev = [k_ for k_ in ("terminal_growth", "ebitda_margin_end", "fixed_long_run", "nwc_long_run")
+           if isinstance(ans_.get(k_), float) and (k_ != "nwc_long_run" or p.nwc_end is not None)]
+    if (A.get("_crp_shift") or 0) > 0.001:
+        lev.append("revenue_mix")              # a split that lowers the country premium is a lever too
+        if (aset.checks.get("revenue_by_geography") or {}).get("mix") or "revenue_mix" in (ans_.get("_by_model") or {}):
+            facts.setdefault("revenue_mix", {})["segment_note"] = True
+            conf_d = {**conf_d, "revenue_mix": {"ground": "segment_note"}}
+    if ans_.get("other_income_operating") is True and A.get("_oi_share"):
+        lev.append("other_income_operating")
+    from engines.valuation import fetchers as _VFi
+    try:
+        tot_b = float(_VFi.industry_row("")[1].get("bu_cash") or _VFi.industry_row("")[1].get("bu"))
+    except Exception:  # noqa: BLE001
+        tot_b = None
+    # the industry sets the beta, the debt weight and the margin target: one lever, valued against the market's
+    # beta and debt weight with the margin held at the company's own, and counted whenever it raises the value
+    if tot_b:
+        A["_beta_market"] = tot_b
+        tot_row = _VFi.industry_row("")[1]
+        try:
+            A["_dw_market"] = float(tot_row.get("dv"))
+        except (TypeError, ValueError):
+            A["_dw_market"] = None
+        em_r = aset.get("ebitda_margin")
+        tm = tot_row.get("ebitda_margin")
+        if em_r is not None and em_r.path and tm is not None:
+            st_ = em_r.path[0]
+            from engines.valuation.derive import MARGIN_CONVERGENCE as _MCV
+            full = "loss-making" in (em_r.reason or "")     # the loss-making route goes all the way, for both
+            A["_margin_cf_end"] = float(tm) if full else st_ + _MCV * (float(tm) - st_)
+        lev.append("industry")
+    if A.get("_yield_low"):
+        lev.append("local_yield")
+    lev += [f"answer_{k_}" for k_, v_ in A.get("_bridge_answered") or []]
+    if A.get("_div_default") is not None and abs(p.div - A["_div_default"]) > 0.01 * max(abs(A["_div_default"]), 1.0):
+        lev.append("answer_dividends_since_m")
+    if A.get("_nci_answered") and p.nci_s:
+        lev.append("answer_nci_m")
+    if A.get("_pre_analyst"):
+        lev.append("analyst")                   # the analyst model's choices, steered by the brief: measured
+    if A.get("_pre_review"):
+        lev.append("review")                    # the reviewer model's moves: measured the same way
+    lev += [f"override_{k_}" for k_, read_, v_ in A.get("_overrides") or []
+            if k_ in ("debt_m", "leases_m", "cash_m", "investments_m")]
+    sr_ = _shares_from_capital(fin)
+    from engines.valuation import answers as _ANs
+    A["_shares_read"] = sr_[0] if sr_ else (_ANs.implied_shares_m(fin) if fin is not None else None) or \
+        _shares_line_m(fin)
+    if p.shares and A.get("_shares_read") and abs(p.shares / A["_shares_read"] - 1) > 0.01:
+        A["_shares_used_lever"] = True          # any count not from the statements (an answer, an argument, a file)
+        lev.append("shares_outstanding_m")
+    base_set: set = set()
+    if base_ps and "industry" in lev:           # an industry that lowers the value is part of the base, not a lever
+        vi_, v0_ = _lever_value(p, A, ans_, {"industry"}), _lever_value(p, A, ans_, set())
+        if vi_ is not None and v0_ is not None and vi_ <= v0_:
+            base_set = {"industry"}
+            lev.remove("industry")
+    # a missing line's estimate is no researched figure: answers that raise the value over the estimates are held
+    # together to a tighter limit (cuts are measured like any other)
+    miss_lev = [k_ for k_ in lev if (k_ == "nwc_long_run" and A.get("_nwc_industry") is not None)
+                or (k_ == "override_debt_m" and A.get("_debt_line_missing"))]
+    A["_miss_lev"] = miss_lev
+    user_lev = [k_ for k_ in lev if k_ != "industry"]
+    if base_ps and lev:
+        unv = [k_ for k_ in lev if facts.get(k_, {}).get(((conf_d.get(k_) or {}) if isinstance(conf_d.get(k_), dict)
+                                                             else {}).get("ground")) is not True]
+        ver = set(lev) - set(unv)               # verified levers raise the base; unverified ones are measured on top
+
+        def fin_(v):
+            return v if v is not None and _m.isfinite(v) else None
+        v0r = fin_(_lever_value(p, A, ans_, base_set))            # the fully researched value
+        v0 = fin_(_lever_value(p, A, ans_, base_set | ver))
+        # the yardstick is the researched value itself; the market price never widens it (a base at or below zero
+        # is caught by the rule below)
+        ref = v0 if v0 and v0 > 0 else 0.0
+        # an unverified industry that raises the value is measured from the market's value, which can itself sit above
+        # the honest label's: the stack is then held to the market value less the industry's own limit
+        ref_stack = ref / (1 + INDUSTRY_LIMIT) if "industry" in unv else ref
+        if A.get("_beta_market") is not None:     # no industry, base or lever, widens the yardstick past the market
+            v_mkt = fin_(_lever_value(p, A, ans_, ver))  # value less the industry's own limit
+            if v_mkt and v_mkt > 0:
+                ref_stack = min(ref_stack, v_mkt / (1 + INDUSTRY_LIMIT))
+        flagged = set()
+
+        def flag(keys):
+            for k_ in keys:
+                if k_ not in flagged:
+                    flagged.add(k_)
+                    unverified.append((k_, v0 if v0 is not None else 0.0))
+        for k_ in unv:                          # each on its own; the industry, with no ground at all, more tightly
+            vk = fin_(_lever_value(p, A, ans_, {k_} | base_set | ver))
+            if vk is not None and ref > 0 and vk / ref - 1 > (INDUSTRY_LIMIT if k_ == "industry" else LEVER_LIMIT):
+                flag([k_])
+            elif vk is not None and ref > 0 and vk / ref - 1 < -DOWN_LIMIT and \
+                    (k_.startswith(("override_", "answer_")) or k_ == "shares_outstanding_m"):
+                flag([k_])                      # a claim the gate cannot check that cuts the value: measured too
+        if unv:
+            vall = fin_(_lever_value(p, A, ans_, set(lev) | base_set))
+            for v_ in (vall, base_ps):          # all of them together, and the file's own value
+                if v_ is not None and ref_stack > 0 and v_ / ref_stack - 1 > LEVER_LIMIT:
+                    flag(unv)
+            if vall is not None and ref > 0 and (vall / ref - 1 < -DOWN_LIMIT or
+                                                  (v0r and v0r > 0 and vall / v0r - 1 < -DOWN_LIMIT)):
+                # cuts measured together too: the ones that lower the value on their own are flagged
+                flag([k_ for k_ in unv if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref])
+            ml = [k_ for k_ in (A.get("_miss_lev") or []) if k_ in unv]
+            if ml and ref > 0:
+                vm = fin_(_lever_value(p, A, ans_, set(ml) | base_set | ver))
+                if vm is not None and vm / ref - 1 > MISSING_LIMIT:
+                    flag(ml)                    # answers for missing lines that raise the value: a tighter limit
+            if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
+                flag(unv)                       # from a researched value at or below zero, no unverified answer helps
+        A["_lever_base"] = v0
+        fr = (base_ps - v0) / (px0 - v0) if user_lev and px0 and v0 and v0 > 0 and base_ps and \
+            abs(px0 - v0) > 0.02 * px0 else None   # the signed share of the gap to the price closed, overshoot included
+        moved = base_ps / v0 - 1 if v0 and v0 > 0 and base_ps else 0.0
+        if fr is not None and fr > 0.5 and abs(moved) > 0.05:
+            A["_levers_close_gap"] = (v0, base_ps, px0)
+            if unv and fr > 0.75 and abs(moved) > 0.15:
+                A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price, or past
+        if user_lev and unv and px0 and v0 and v0 > 0 and base_ps:
+            # from at or near the price, crossing it by more than 15% either way on unverified answers is a draft too
+            if (moved > 0.15 and base_ps >= px0 and v0 <= 1.02 * px0) or \
+                    (moved < -0.15 and base_ps < px0 and v0 >= 0.98 * px0):
+                A["_levers_close_gap"] = (v0, base_ps, px0)
+                A["_levers_close_gap_open"] = True
+    for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
+        if f"override_{k_}" not in confirmed:
+            to_confirm.append(f"override_{k_}")
+    if A.get("tax_rate_start") is not None and "tax_ramp" not in confirmed:
+        to_confirm.append("tax_ramp")
+    if p.wacc - p.wacc_t > GT.RATE_STEP_DRAFT and "rate_step" not in confirmed:
+        to_confirm.append("rate_step")
+    if (mx := MC.implied_exit_multiple(p)) is not None and "exit_multiple" not in confirmed:
+        bd = GT.sector_band(A.get("_ind_mult"))
+        if not bd[0] <= mx <= bd[1] and GT.EXIT_MULTIPLE[0] <= mx <= GT.EXIT_MULTIPLE[1]:
+            to_confirm.append("exit_multiple")     # a multiple outside the hard band blocks: nothing to confirm
+    px_mkt = getattr(mkt[0], "price", None)
+    gap_mkt = (MC.price_of(p) / px_mkt - 1) if px_mkt and p.shares and MC.price_of(p) else None
+    pv_ = A.get("_prov") or {}
+    if ans_.get("reason_market") and pv_.get("reason_market") == ans_.get("reason_market") and \
+            pv_.get("gap_for_reason") is not None and gap_mkt is not None and abs(gap_mkt - pv_["gap_for_reason"]) > 0.10:
+        ans_ = {**ans_, "reason_market": None}      # the gap moved by more than 10 points: the reason is asked again
+    A["_gap_mkt"] = gap_mkt
+    if not px_mkt and ans_.get("listed") is not False:
+        questions.append({"key": "market_price", "ask": f"What is the share price today, in {fin.currency or 'the reporting currency'}"
+                          "? It is the value's market cross-check. If the company is not listed, answer listed=false.",
+                          "used": "no market price: no cross-check, a draft"})
+    if gap_mkt is not None and abs(gap_mkt) > GT.MARKET_GAP and not ans_.get("reason_market") and "market_gap" not in confirmed:
+        to_confirm.append("market_gap")
+        questions.append({"key": "reason_market", "ask": f"The DCF value ({MC.price_of(p):,.2f}) is {gap_mkt:+.0%} from the "
+                          f"market price ({px_mkt:,.2f}). In one sentence, what does the market see that the model does not, "
+                          "or why is the market wrong? It goes into the file.", "used": "no reason given: a draft"})
+    if to_confirm:
+        what = {"capex_solve": "the solved last-year capex", "valuation_date": "debt and cash at the old year end",
+                "market_gap": "the gap to the market price", "rate_step": "the fall from today's rate to the long-run one",
+                "exit_multiple": "the terminal value's multiple outside the sector band",
+                "tax_ramp": "the effective tax rate rising to the marginal one over the forecast (an incentive ending)",
+                "shares_check": "a share count more than 15% from profit / EPS",
+                "dividends_zero": "no dividend since the year end, though one was paid last year",
+                "fixed_long_run": f"fixed assets falling from {(f0_ or 0):.0%} of revenue today to "
+                                  f"{(fl_ or 0) if isinstance(fl_, float) else 0:.0%} in the long run",
+                "unlisted": "the company is not listed, so the value has no market cross-check",
+                "local_yield": f"your 10-year yield of {(A.get('_yield_low') or (0, 0))[0]:.1%}, under the "
+                               f"{(A.get('_yield_low') or (0, 0))[1]:.1%} reference (the long-run rate, the default spread and "
+                               "three points for today's inflation): name the auction or quote and its date",
+                "nwc_long_run": f"working capital falling from {p.nwc:.0%} of revenue today to "
+                                f"{(p.nwc_end or 0):.0%} in the long run",
+                "ebitda_margin_end": f"the long-run EBITDA margin at {ans_.get('ebitda_margin_end') or 0:.1%} against "
+                                     f"the researched {A.get('_margin_was') or 0:.1%}",
+                "terminal_growth": f"terminal growth at {ans_.get('terminal_growth') or 0:.1%} against the cap of "
+                                   f"{A.get('_growth_was') or 0:.1%}"}
+        for k_, v_ in effects.items():
+            if k_ in what:
+                what[k_] += f" (value {base_ps:,.2f} a share with it, {v_:,.2f} without)"
+        what.update({f"override_{k_}": f"your {k_} of {v_:,.0f} m against {read_:,.0f} m in the statements"
+                     for k_, read_, v_ in A.get("_overrides") or []})
+        questions.append({"key": "confirm", "ask": "Do you confirm these, or will you correct them? Answer "
+                          "confirm={code: true} for light items, and for weighty ones confirm={code: {\"ground\": ..., "
+                          "\"why\": \"a sentence\"}} with a ground from: "
+                          + "; ".join(f"{k}: {', '.join(GROUNDS.get('override' if k.startswith('override_') else k, ()) + (GROUNDS['judgement'] if k in judged else ()))}"
+                                      for k in to_confirm if k.startswith("override_") or k in WEIGHTY_PREFIX or k in judged)
+                          + ". The why must name the figure it confirms. Items: "
+                          + "; ".join(f"{k}: {what.get(k, 'judged by the model' if k in judged else 'found by the model')}"
+                                      f"{_figure_text(k, figures)}" for k in to_confirm)
+                          + ("".join(f" Not counted, {k}: {v}." for k, v in not_counted.items() if k in to_confirm)),
+                          "used": "not confirmed: the file stays a draft"})
+    lever_q = _lever_questions(p, aset, A, ans_, base_ps)
+    g = GT.evaluate(p, aset, None, {"bridge_unread": unread, "missing": missing, "questions": questions, "per_share": MC.price_of(p) if p.shares else None,
+                                    "confirmed": sorted(confirmed), "market_gap": gap_mkt, "plug_effects": effects,
+                                    "supplied": [k for k in ("capex_end", "nwc_long_run", "fixed_long_run",
+                                                             "ebitda_margin_end", "terminal_growth") if ans_.get(k) is not None]
+                                                + (["capex_solve"] if ans_.get("capex_end") is not None else []),
+                                    "per_share_base": base_ps,
+                                    "implied_inflation": getattr(aset.get("revenue_growth"), "_implied", None),
+                                    "reasons_market": ans_.get("reason_market"),
+                                    "per_share_exit": per_exit, "review_score": score, "stale_months": stale,
+                                    "estimated_zero": A.get("_zeroed") or [],
+                                    "nwc_far": bool(A.get("_nwc_far")),
+                                    "sector_multiple": A.get("_ind_mult"),
+                                    "reasons": {"methods": (A.get("_answers") or {}).get("reason_methods")},
+                                    "by_model": (A.get("_answers") or {}).get("_by_model") or {},
+                                    "country_mismatch": A.get("_country_mismatch"),
+                                    "listed_no_price": not getattr(mkt[0], "price", None) and "unlisted" not in confirmed,
+                                    "nwc_answered": "nwc_end" in A,
+                                    "unverified": unverified,
+                                    "shares_unanchored": bool(A.get("_shares_unanchored")),
+                                    "given_keys": A.get("_given_keys") or [],
+                                    "levers_close_gap": A.get("_levers_close_gap"),
+                                    "levers_close_gap_open": bool(A.get("_levers_close_gap_open")),
+                                    "fixed_unread": A.get("_fixed0") is None and not isinstance(ans_.get("fixed_long_run"), float),
+                                    "accepted": sorted(accepted)})
+    if any(b["code"] in ("ronic", "terminal_fcf") for b in g["block"]):
+        for q in [q for q in lever_q if q["key"] not in {x["key"] for x in questions}]:
+            questions.append(q)
+            g["review"].append({"code": "question", "message": f"Estimated until answered: {q['ask']} (used {q['used']})."})
+    del px_mkt
+    g["metrics"] = {k: (None if isinstance(v, float) and not _m.isfinite(v) else v) for k, v in g["metrics"].items()}
+    aset.checks["gate"] = g
+    from engines.valuation.records import Flag, Severity
+    for x in g["block"]:                           # on the Assumption research tab and in the reply
+        aset.flags.append(Flag(f"gate_{x['code']}", Severity.BLOCK, "Release gate: " + x["message"]))
+    for x in g["review"]:
+        aset.flags.append(Flag(f"gate_{x['code']}", Severity.REVIEW, "Release gate: " + x["message"]))
+    from engines.sheets import builder as B
+    # the gate's verdict at the top of the Checks tab, beside "All checks" (which proves the arithmetic), and on the
+    # Cover: the file cannot read as ready while the gate says no (owner's choice: a banner, not a check row)
+    from openpyxl.styles import Font as _Font
+    if "Checks" in wb.sheetnames:
+        ck = wb["Checks"]
+        ck["A2"] = "Release gate (economics): " + GT.headline(g).upper()
+        ck["A2"].font = _Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
+        ck["B2"] = f"{len(g['block'])} blocking, {len(g['review'])} to review: see the Cover and the Assumption research tab"
+    if "Cover" in wb.sheetnames:
+        from openpyxl.styles import Alignment, Font
+        c = wb["Cover"]
+        c["B7"] = "Release gate"
+        c["C7"] = GT.headline(g) + (": " + " ".join(x["message"] for x in (g["block"] + g["review"])[:3])
+                                    if g["block"] or g["review"] else "")
+        c["C7"].alignment = Alignment(wrap_text=True, vertical="top")
+        c["C7"].font = Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
+    return g
+
+
+def _segments_on() -> bool:
+    import os
+    return os.environ.get("MH_VALUATION_SEGMENTS", "1") != "0"
+
+
+def _segment_mix(fin, client, statements_url, company, docs=()) -> dict | None:
+    """The revenue split by geography from the statements document's segment note (engines/valuation/segments.py),
+    then from the presentation found with it, verified word for word; None when neither has one to trust."""
+    from engines.valuation import segments as SG
+    from engines.valuation.records import SourceRef
+    url = statements_url.split(" ")[0] if statements_url else ""
+    src = SourceRef("issuer_ir", title=Path(str(fin.path)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
+                    publisher=company or "the company")
+    rev = fin.value("revenue", fin.years[-1])
+    for i, d in enumerate([fin.path] + list(docs or [])):
+        try:
+            got = SG.from_file(str(d), client, src if not i else SourceRef("issuer_ir", title=Path(str(d)).name,
+                                                                         as_of=src.as_of, tier=1, publisher=src.publisher),
+                               revenue=abs(rev) if rev and not i else None, pages=fin.pages if not i else None)
+        except Exception:  # noqa: BLE001 - without a split the home premium stands, flagged as before
+            got = None
+        if got:
+            return got
+    return None
+
+
+def _guidance_and_targets(aset, fin, client, statements_url, docs, company, mkt) -> list:
+    """Management guidance from the statements and any presentation (evidence on the assumptions it concerns), and,
+    when no target was given, broker targets from the press (a cross-check only). Each is verified word for word
+    against its document (engines/valuation/guidance.py)."""
+    import os
+    from engines.valuation import guidance as GD
+    from engines.valuation.records import SourceRef
+    if os.environ.get("MH_VALUATION_GUIDANCE", "1") != "0":
+        figs = []
+        for d in [fin.path] + list(docs):
+            url = statements_url.split(" ")[0] if d == fin.path and statements_url else ""
+            src = SourceRef("issuer_ir", title=Path(str(d)).name, url=url, as_of=f"{fin.years[-1]}-12-31", tier=1,
+                            publisher=company or "the company")
+            try:
+                figs += GD.guidance_from_file(str(d), client, src)
+            except Exception:  # noqa: BLE001 - guidance is extra evidence; the model stands without it
+                continue
+        rev = fin.value("revenue", fin.years[-1])
+        GD.attach(aset, figs, base_revenue=abs(rev) * fin.scale if rev else None)
+    targets = []
+    if os.environ.get("MH_VALUATION_TARGETS", "1") != "0" and not getattr(mkt[0], "target", None) and company \
+            and os.environ.get("MH_VALUATION_LIVE", "1") != "0":
+        try:
+            targets = GD.broker_targets(company, client, ticker=getattr(mkt[0], "ticker", "") or "")
+        except Exception:  # noqa: BLE001
+            targets = []
+        if targets:
+            aset.checks["broker_targets"] = targets
+    return targets
+
+
+def _analyst_on() -> bool:
+    from engines.valuation import analyst as AN
+    return AN.enabled()
+
+
+def _company_context(fin, company, mkt, aset) -> str:
+    """What the analyst knows about the business: who it is, its history in figures, and the market evidence."""
+    lines = [f"{company or Path(fin.path).stem}; country {mkt[0].country or '?'}; industry {mkt[0].industry or '?'}; "
+             f"reports in {fin.currency or '?'} ({fin.unit_words or 'units'}); model type "
+             f"{aset.route.get('model_name') or aset.route.get('model_type') or 'corporate'}."]
+    for y in fin.years:
+        bits = [f"{k} {fin.value(k, y):,.0f}" for k in ("revenue", "gross_profit", "operating_income", "net_income",
+                                                         "capex", "da", "inventory", "receivables")
+                if fin.value(k, y) is not None]
+        lines.append(f"FY{y}: " + "; ".join(bits))
+    if mkt[0].price:
+        lines.append(f"Market price {mkt[0].price} {fin.currency or ''}" + (f", consensus target {mkt[0].target}"
+                                                                           if mkt[0].target else ""))
+    for code, msg in aset.route.get("flags") or []:
+        lines.append(f"Note: {msg}")
+    return "\n".join(lines)
+
+
+def _review_on() -> bool:
+    from engines.valuation import review as RV
+    return RV.enabled()
+
+
+def _review_client():
+    try:
+        from meshpool_harness.core.client import LiveClient
+        return LiveClient()
+    except Exception:  # noqa: BLE001 - no model configured: the review is recorded as not run
+        return None
+
+
+def _forecast_of(R: dict, assumptions: dict | None) -> dict:
+    """The researched forecast inputs as params_from_scanned reads them (the same mapping build_dcf types in)."""
+    fc: dict = {}
+    if "revenue_growth" in R:
+        fc.update(g=R["revenue_growth"][0], fade=1)
+    if "ebitda_margin" in R:
+        fc.update(m=R["ebitda_margin"][0], m_end=R["ebitda_margin"][-1])
+    if "da_pct_revenue" in R:
+        fc["da"] = R["da_pct_revenue"]
+    if "capex_pct_revenue" in R:
+        fc.update(capex=R["capex_pct_revenue"][0], capex_end=R["capex_pct_revenue"][-1])
+    if "nwc_pct_revenue" in R:
+        fc["nwc"] = R["nwc_pct_revenue"]
+    if "tax_rate" in R and "tax_rate" not in (assumptions or {}):
+        fc["tax"] = R["tax_rate"]
+    return fc
+
+
+def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:
+    """What the model makes of the assumption set, in Python (the same mirror the market check uses), for the reviewer."""
+    from engines.sheets import market_check as MC
+    from engines.valuation import to_dcf_inputs
+    A2 = {**A, **{k: round(v, 6) for k, v in to_dcf_inputs(aset).items() if k not in (assumptions or {}) and
+                  (k in A or k == "risk_free_terminal")}}
+    _terminal_rate(A2, {"risk_free_terminal": ""} if "risk_free_terminal" in A2 else {}, assumptions)
+    A2["_forecast"] = _forecast_of(aset.values(), assumptions)
+    eff, tx = _effective_tax(fin), A2["_forecast"].get("tax")
+    ps = getattr(aset.get("tax_rate"), "_profit_share", 0.0) or 0.0
+    if eff and tx is not None and eff[0] + ps * (1 - eff[0]) < tx - 0.02:   # as the workbook will
+        A2["tax_rate_start"] = round(eff[0] + ps * (1 - eff[0]), 6)
+    p = MC.params_from_scanned(fin, names, A2, forecast_years)
+    if mkt[0].shares_m:
+        p.shares = mkt[0].shares_m
+    ev = MC.ev_of(p)
+    out = {"wacc": round(p.wacc, 4), "terminal_growth": round(p.gt, 4), "enterprise_value_m": round(ev, 1),
+           "terminal_fcf_m": round(MC._fcf(p, p.g, p.m, p.n), 1),
+           "terminal_value_share_of_ev": round(MC.tv_share_of(p), 3),
+           "implied_exit_ev_ebitda": round(MC.implied_exit_multiple(p) or 0, 2)}
+    if p.shares_read or mkt[0].shares_m:
+        out["value_per_share"] = round(MC.price_of(p), 2)
+    if mkt[0].price:
+        out["market_price"] = mkt[0].price
+    if mkt[0].target:
+        out["consensus_target"] = mkt[0].target
+    return out
+
+
+def _research_source(a, end: bool = False) -> str:
+    """Short source label for an input cell: how it was made, then the evidence that binds it. end: the cell is the
+    last forecast year's value (a steady-state solve shows there)."""
+    if a is None:
+        return "assumption"
+    if a.status.value == "user":
+        return getattr(a, "_source_label", None) or "Given by the user"
+    ss = next((f for f in a.flags if f.code == "steady_state"), None)
+    if ss is not None and end:                     # solved, not read: say so, and what it replaced
+        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")"
+    ev = [x for x in a.evidence if x.source.source_id != "derived"] or list(a.evidence)
+    if not ev:
+        return "research"
+    e = ev[0]
+    if a.key == "terminal_growth" and "risk-free" in (a.reason or "").split(".")[0]:
+        e = ev[-1]                                 # capped by the rate: the rate's source binds, not the IMF's
+    if e.source.source_id == "statements":        # several years: say which, not only the latest
+        st = [x for x in ev if x.source.source_id == "statements"]
+        yrs = sorted({str(x.source.as_of)[:4] for x in st if str(x.source.as_of)[:4].isdigit()})
+        e = max(st, key=lambda x: str(x.source.as_of))
+        if len(yrs) > 1 and a.method not in ("history_level_latest",):
+            how = METHOD_WORDS.get(a.method, "")
+            return (f"{how}: " if how else "") + f"statements, median of FY{yrs[0]}-FY{yrs[-1]}"
+    if a.method == "statutory_plus_profit_share":
+        corp = next((x for x in ev if x.source.source_id != "egypt_rules"), e)
+        return (f"statutory tax ({corp.source.publisher or corp.source.source_id}, {corp.source.as_of}) plus the "
+                "employee profit share (Companies Law 159 of 1981)")
+    who = e.source.publisher or e.source.source_id.replace("_", " ")
+    how = METHOD_WORDS.get(a.method, "")
+    lab = f"{who}, {e.source.as_of}" if e.source.as_of else who
+    return f"{how}: {lab}" if how else lab
+
+
+METHOD_WORDS = {"min_gdp_rf": "capped at nominal GDP and the rate", "statutory_plus_profit_share": "statutory tax plus "
+                "employee profit share", "synthetic_rating": "synthetic rating", "convention": "convention",
+                "revenue_weighted": "weighted by revenue", "history_toward_industry": "history, moving toward the "
+                "industry margin (Damodaran, Emerging Markets)", "industry_ev_ebitda_risk_adjusted": "industry multiple, "
+                "risk-adjusted", "history_level_latest": "latest year", "inflation_floor_fade": "history, floored at "
+                "implied inflation", "long_run_inflation": "US rate with long-run inflation",
+                "local_bond_less_default_spread": "local bond less default spread",
+                "policy_rate_less_default_spread": "policy rate less default spread", "inflation_differential":
+                "fallback: US rate with long-run inflation"}
+
+
+def _research_note(a, aset, key: str) -> str:
+    if a is None:
+        return "researched"
+    bits = [a.reason]
+    if key == "risk_free" and aset.get("country_risk_premium") and aset["country_risk_premium"].value is not None:
+        bits.append(f"Includes the country risk premium of {aset['country_risk_premium'].value:.2%} "
+                    "(added to the cost of equity, not scaled by beta).")
+    bits += [f"{f.severity.value.upper()}: {f.message}" for f in a.flags if f.severity.value != "info"]
+    return " ".join(bits)
 
 
 def _market_inputs(fin: Financials, A: dict, market: dict) -> tuple:
@@ -773,11 +2883,19 @@ def _market_check(wb, fin: Financials, A: dict, hist: dict, out: dict, forecast_
     from engines.sheets import market_check as MC
     mi, rf, rf_src = mkt
     p = MC.params_from_scanned(fin, hist["names"], A, forecast_years)
-    if not p.shares_read and mi.shares_m:
+    if mi.shares_m:
         p.shares = mi.shares_m
+    ct, ind = MC.country_ref(mi.country, fin.currency), MC.industry_ref(mi.industry)
+    if ct and A.get("_crp") is not None:              # the yardsticks use the model's own researched inputs
+        ct = {**ct, "crp": float(A["_crp"]), "crp_note": "revenue-weighted, as in the model"}
+    if A.get("_ind_mult"):
+        ind = {**(ind or {}), "name": (ind or {}).get("name") or mi.industry or "the industry",
+               "ev_ebitda": float(A["_ind_mult"]), "basis": A.get("_ind_mult_basis") or "the researched exit multiple"}
     ctx = {"params": p, "market": mi, "currency": fin.currency, "dcf": out, "hist": hist, "last": fin.years[-1],
-           "country_ref": MC.country_ref(mi.country, fin.currency), "industry_ref": MC.industry_ref(mi.industry),
-           "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known}
+           "country_ref": ct, "industry_ref": ind, "erp": A.get("_erp"), "rf_local_obs": A.get("_rf_obs"),
+           "rf_local_obs_note": A.get("_rf_obs_note"),
+           "history": MC.history_series(fin), "rf_usd": rf, "rf_source": rf_src, "shares_known": shares_known,
+           "profit_share": A.get("_profit_share") or 0.0}
     ctx["sheets"] = MC.add_market_check(wb, ctx)
     s = MC.summary(ctx)
     s["ctx"] = ctx

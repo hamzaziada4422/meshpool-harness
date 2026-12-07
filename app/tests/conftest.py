@@ -7,6 +7,14 @@ os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
 os.environ.setdefault("MH_GRADER", "0")            # the independent grader has its own tests (test_grader.py); off elsewhere
 os.environ.setdefault("MH_LEARN", "0")
+os.environ.setdefault("MH_VALUATION_LIVE", "0")   # DCF research reads the bundled snapshots, never the live sites, in tests
+os.environ.setdefault("MH_VALUATION_REVIEW", "0")  # the reference review calls a model: its own tests use a mock client
+os.environ.setdefault("MH_VALUATION_BENCHMARKS", "0")  # never download the benchmark workbooks in tests
+os.environ.setdefault("MH_VALUATION_ANALYST", "0")     # the analyst calls a model: its own tests use a mock client
+os.environ.setdefault("MH_VALUATION_GUIDANCE", "0")    # guidance extraction calls a model: its own tests use a mock
+os.environ.setdefault("MH_VALUATION_TARGETS", "0")     # broker targets search the press: never in tests
+os.environ.setdefault("MH_VALUATION_AUTOPILOT", "0")   # the partner loop calls a model and the web: its own tests mock both
+os.environ.setdefault("MH_VALUATION_SEGMENTS", "0")    # the segment note is read by a model: its own tests use a mock
 os.environ.setdefault("MESHPOOL_SYSTEM_TRUST", "0")   # truststore replaces ssl.SSLContext process-wide: test_system_trust.py
 os.environ.setdefault("MH_LOOK_REVIEW", "0")      # looking at pages it made has its own tests (test_look_review.py)
 os.environ.setdefault("MH_UI_OPEN_PAGE", "1")      # UI tests load / directly; test_ui_launch_key.py covers the key            # the learning loop calls a model after a turn: off in tests

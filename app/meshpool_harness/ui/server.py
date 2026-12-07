@@ -934,6 +934,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "app": "meshpool", "pid": os.getpid(), "boot": BOOT})
         if u.path == "/favicon.svg":
             return self._send(200, (HERE / "favicon.svg").read_bytes(), "image/svg+xml")
+        if u.path == "/brand/connectors.json":         # connector brand marks (simple-icons, CC0)
+            return self._send(200, (HERE / "brand" / "connectors.json").read_bytes(), "application/json",
+                              {"Cache-Control": "max-age=86400"})
         m = re.fullmatch(r"/brand/((?:fonts/)?[\w.-]+\.(png|woff2))", u.path)
         if m and (HERE / "brand" / m.group(1)).is_file():
             return self._send(200, (HERE / "brand" / m.group(1)).read_bytes(),
@@ -1757,6 +1760,12 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "github_device":
                     r = CN.github_device_start()
                     return self._send(200, dict(r, inapp=_open_web(r["url"])))
+                if act == "ms365_device":
+                    r = CN.ms365_start(restart=bool(b.get("restart")))
+                    return self._send(200, dict(r, inapp=_open_web(r["url"])))
+                if act == "ms365_poll":
+                    r = CN.ms365_poll()
+                    return self._send(200, dict(r, connectors=CN.listing()))
                 if act == "github_poll":
                     r = CN.github_device_poll()
                     C.load_into_env(override=True)

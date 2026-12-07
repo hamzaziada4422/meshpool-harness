@@ -6,7 +6,8 @@ code flow with PKCE and a loopback redirect to Meshpool's own local server (/oau
 <home>/mcp-auth.json (owner-only) and refresh on their own. Token connectors (GitHub) use a saved setting instead.
 
 Connected connectors are added to the MCP servers every harness gets (Meshpool, Hermes, Pi), each with a fresh
-Authorization header, so one sign-in serves all of them. Standard library only.
+Authorization header, so one sign-in serves all of them. Standard library only. Microsoft 365 is the one local
+connector: a pinned MCP server run on this computer, signed in with Microsoft's device code (ms365_start/ms365_poll).
 
 Everything happens between this computer and the app's own servers: Meshpool runs no server of its own and never sees
 a token. Apps that do not let other apps register themselves (Slack, HubSpot, Google and a few others) take a client ID
@@ -42,7 +43,7 @@ _G = ("Google needs your own sign-in client (free, two minutes): in console.clou
       "credentials, OAuth client ID, Desktop app. Paste its client ID and secret here.")
 _OWN = ("{name} only signs in apps it knows, so it needs your own client: create an app in {where} with the redirect "
         "URL shown below, then paste its client ID and secret here.")
-_GOOGLE = {"auth_params": {"access_type": "offline", "prompt": "consent"}, "needs_client": True}
+_GOOGLE = {"auth_params": {"access_type": "offline", "prompt": "consent"}, "needs_client": True, "provider": "google"}
 
 
 def _c(cid, name, url, desc, category, auth="oauth", **kw):
@@ -179,6 +180,90 @@ CATALOG = [
     _c("firecrawl", "Firecrawl", "https://mcp.firecrawl.dev/mcp", "Scrape and search the web into clean text. No "
        "sign-in.", "Finance and data", auth="none"),
 ]
+# How people look for an app: by what they want done. Each connector gets one group (the order below is the order in
+# the app) and the words people search with, so "email" finds Gmail and Microsoft 365 and "crm" finds HubSpot.
+CATEGORIES = ["Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings", "CRM and sales",
+              "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
+              "Automation", "Developer tools", "Cloud and databases"]
+_GROUPS = {
+    "google-gmail": ("Email and calendar", "email mail inbox google gmail"),
+    "google-calendar": ("Email and calendar", "calendar meetings schedule events google"),
+    "microsoft-365": ("Email and calendar", "outlook email mail inbox calendar onedrive excel word powerpoint office "
+                                            "microsoft contacts todo onenote"),
+    "google-drive": ("Files and documents", "files docs sheets slides storage google drive"),
+    "dropbox": ("Files and documents", "files storage share"),
+    "box": ("Files and documents", "files storage share"),
+    "notion": ("Files and documents", "wiki notes docs pages database"),
+    "docusign": ("Files and documents", "esign signature contracts agreements"),
+    "airtable": ("Files and documents", "spreadsheet database tables records"),
+    "linear": ("Projects and tasks", "issues tickets projects bugs"),
+    "atlassian": ("Projects and tasks", "jira confluence issues tickets wiki"),
+    "asana": ("Projects and tasks", "tasks projects todo"),
+    "clickup": ("Projects and tasks", "tasks projects docs"),
+    "monday": ("Projects and tasks", "boards tasks projects"),
+    "slack": ("Chat and meetings", "chat messages channels"),
+    "granola": ("Chat and meetings", "meeting notes transcripts"),
+    "fireflies": ("Chat and meetings", "meeting notes transcripts recordings"),
+    "otter": ("Chat and meetings", "meeting notes transcripts"),
+    "tldv": ("Chat and meetings", "meeting recordings notes transcripts"),
+    "hubspot": ("CRM and sales", "crm contacts deals pipeline"),
+    "attio": ("CRM and sales", "crm contacts deals"),
+    "close": ("CRM and sales", "crm leads calls"),
+    "apollo": ("CRM and sales", "prospecting leads enrichment contacts"),
+    "lusha": ("CRM and sales", "prospecting enrichment contacts"),
+    "instantly": ("CRM and sales", "cold email outreach campaigns"),
+    "intercom": ("CRM and sales", "support customers chat helpdesk"),
+    "mailchimp": ("Marketing and web", "email marketing newsletters campaigns"),
+    "semrush": ("Marketing and web", "seo keywords traffic"),
+    "similarweb": ("Marketing and web", "traffic web analytics competitors"),
+    "wix": ("Marketing and web", "website store cms"),
+    "webflow": ("Marketing and web", "website cms"),
+    "canva": ("Design and content", "design graphics presentations"),
+    "gamma": ("Design and content", "presentations slides decks"),
+    "miro": ("Design and content", "whiteboard diagrams brainstorm"),
+    "stripe": ("Finance and payments", "payments billing subscriptions invoices"),
+    "paypal": ("Finance and payments", "payments invoices"),
+    "square": ("Finance and payments", "payments pos orders"),
+    "crunchbase": ("Market data and research", "companies funding investors private markets"),
+    "morningstar": ("Market data and research", "funds stocks equities market data"),
+    "exa": ("Market data and research", "web search research"),
+    "firecrawl": ("Market data and research", "web scrape crawl research"),
+    "zapier": ("Automation", "workflows integrations"),
+    "make": ("Automation", "workflows scenarios integrations"),
+    "pipedream": ("Automation", "workflows integrations"),
+    "github": ("Developer tools", "code repositories pull requests git"),
+    "gitlab": ("Developer tools", "code repositories merge requests git"),
+    "sentry": ("Developer tools", "errors monitoring"),
+    "posthog": ("Developer tools", "analytics feature flags product"),
+    "jam": ("Developer tools", "bug reports"),
+    "context7": ("Developer tools", "docs libraries documentation"),
+    "deepwiki": ("Developer tools", "docs repositories"),
+    "cloudflare-docs": ("Developer tools", "docs documentation"),
+    "huggingface": ("Developer tools", "ai models datasets"),
+    "vercel": ("Cloud and databases", "hosting deploy"),
+    "netlify": ("Cloud and databases", "hosting deploy"),
+    "cloudflare": ("Cloud and databases", "workers hosting storage"),
+    "supabase": ("Cloud and databases", "postgres database sql"),
+    "neon": ("Cloud and databases", "postgres database sql"),
+    "prisma": ("Cloud and databases", "postgres database"),
+}
+
+
+def _group(rows: list) -> list:
+    for c in rows:
+        g = _GROUPS.get(c["id"])
+        if g:
+            c["category"], c["keywords"] = g
+    return rows
+
+
+# Connectors that run on this computer (not remote servers): signed in with a device code, nothing to set up.
+LOCAL = [
+    _c("microsoft-365", "Microsoft 365", "", "Outlook mail and calendar, OneDrive files, contacts, To Do and OneNote. "
+       "Sign in with a short code; nothing to set up.", "Work and documents", auth="device"),
+]
+_group(CATALOG)
+_group(LOCAL)
 _LOCK = threading.Lock()
 _FLOWS: dict[str, dict] = {}            # state -> pending sign-in
 _CANCELLED: dict[str, str] = {}         # state -> connector, for sign-ins dropped by a disconnect (for a clear message)
@@ -273,7 +358,7 @@ def _custom() -> list[dict]:
 
 
 def _all() -> list[dict]:
-    return CATALOG + _custom()
+    return CATALOG + LOCAL + _custom()
 
 
 def get(cid: str) -> dict:
@@ -397,6 +482,25 @@ def _own_client(client_id: str, client_secret: str = "") -> dict:
     if client_secret.strip():
         c["client_secret"] = client_secret.strip()
     return c
+
+
+def shipped_client(cid: str) -> dict | None:
+    """meshpool's own sign-in client for a provider that does not let apps register themselves (Google), set for a
+    release build in defaults/build.json (google_client_id, google_client_secret) or MESHPOOL_GOOGLE_CLIENT_ID. With it,
+    Gmail, Calendar and Drive are one click: the user creates nothing. A desktop client's secret is not a secret
+    (Google's own guidance for installed apps); PKCE protects the sign-in."""
+    c = get(cid)
+    if c.get("provider") != "google":
+        return None
+    cid_v = (os.environ.get("MESHPOOL_GOOGLE_CLIENT_ID") or C.read().get("MESHPOOL_GOOGLE_CLIENT_ID") or "").strip()
+    sec = (os.environ.get("MESHPOOL_GOOGLE_CLIENT_SECRET") or C.read().get("MESHPOOL_GOOGLE_CLIENT_SECRET") or "").strip()
+    if not cid_v:
+        try:
+            b = json.loads((C.APP / "defaults" / "build.json").read_text(encoding="utf-8"))
+            cid_v, sec = str(b.get("google_client_id") or "").strip(), str(b.get("google_client_secret") or "").strip()
+        except (OSError, ValueError):
+            return None
+    return dict(_own_client(cid_v, sec), shipped=True) if cid_v else None
 
 
 def set_client(cid: str, client_id: str, client_secret: str = "") -> None:
@@ -567,13 +671,17 @@ def _register(meta: dict, redirect: str, scopes: list | None = None) -> dict:
 def begin(cid: str, redirect: str) -> str:
     """Start signing in to a connector; returns the URL to open in the browser."""
     c = get(cid)
+    if c["auth"] == "device":
+        raise ValueError(f"{c['name']} signs in with a code: use its Connect button.")
     if c["auth"] != "oauth":
         raise ValueError(f"{c['name']} uses a token. Paste it in the connector's settings.")
     store = _read(_auth_file())
     entry = store.get(cid) or {}
     client = entry.get("client")
     if c.get("needs_client") and not (client and client.get("own")):
-        raise NeedsClient(redirect)
+        client = shipped_client(cid)                   # meshpool's own client (Google), when the build has one
+        if not client:
+            raise NeedsClient(redirect)
     d = _discover(c["url"])
     meta = d["as"]
     scopes = d["scopes"] or meta.get("scopes_supported") or []
@@ -769,6 +877,8 @@ def listing() -> list[dict]:
             connected = bool(st.get(c["id"]))          # open servers: "connected" once turned on
         elif c["auth"] == "token":
             connected = bool(_token_for(c))
+        elif c["auth"] == "device":
+            connected = bool(_read(_state_file()).get("device", {}).get(c["id"]))
         else:
             e = store.get(c["id"]) or {}
             connected = bool(e.get("access_token")) and not e.get("expired")
@@ -778,8 +888,9 @@ def listing() -> list[dict]:
                      **{k: c[k] for k in ("can_detect", "can_sign_in") if k in c},
                      "token_help": c.get("token_help", ""), "connected": connected, "custom": bool(c.get("custom")),
                      "own_client": bool(((store.get(c["id"]) or {}).get("client") or {}).get("own")),
-                     "needs_client": bool(c.get("needs_client")), "client_help": c.get("client_help", ""),
-                     "category": c.get("category", ""),
+                     "needs_client": bool(c.get("needs_client")) and not shipped_client(c["id"]),
+                     "client_help": c.get("client_help", ""),
+                     "category": c.get("category", ""), "keywords": c.get("keywords", ""),
                      "enabled": connected and st.get(c["id"], True),
                      "read_only": bool(_read(_state_file()).get("read_only", {}).get(c["id"])),
                      "expired": bool((store.get(c["id"]) or {}).get("expired"))})
@@ -828,6 +939,11 @@ def disconnect(cid: str):
         C.write({c["token_key"]: ""})
         os.environ.pop(c["token_key"], None)
         return
+    if c["auth"] == "device":
+        _forget(cid, signed_in=False)
+        _edit(_state_file(), lambda st: st.setdefault("device", {}).pop(cid, None))
+        _ms365_run("--logout", timeout=60)           # the server's own token cache is cleared too
+        return
     _forget(cid, signed_in=True)
 
 
@@ -865,6 +981,10 @@ def spec_for(cid: str) -> dict | None:
     c = get(cid)
     if c["auth"] == "none":
         return {"url": c["url"], **({"type": c["type"]} if c.get("type") else {})}
+    if c["auth"] == "device":
+        if not _read(_state_file()).get("device", {}).get(cid):
+            return None
+        return {"command": _npx(), "args": ["-y", MS365_PKG, *MS365_ARGS], "env": _ms365_env()}
     tok = _token_for(c)
     if not tok:
         return None
@@ -1009,3 +1129,108 @@ def github_token() -> str:
     """The token saved in Meshpool for GitHub. Never the login found on this computer (the GitHub CLI or Git's
     credentials): that is used only when the user chooses "Use the login on this computer" (github_use_found)."""
     return os.environ.get("GITHUB_TOKEN") or C.read().get("GITHUB_TOKEN", "")
+
+
+# ---------- Microsoft 365: a local MCP server signed in with Microsoft's device code ---------------------------------
+# Softeria's ms-365-mcp-server (MIT, npm), pinned. It signs in through its own registered Microsoft app with the device
+# code flow, so the user creates nothing: click Connect, type the code on Microsoft's page, done. Tokens stay on this
+# computer, encrypted in meshpool's folder with the key in the system's credential store; Graph calls go straight from
+# this computer to Microsoft. "personal" covers mail, calendar, OneDrive, contacts, To Do and OneNote; --discovery loads
+# tools when they are needed, so 178 tools do not crowd every prompt.
+MS365_PKG = "@softeria/ms-365-mcp-server@0.197.0"
+MS365_ARGS = ("--preset", "personal", "--discovery")
+_MS: dict = {}
+_MS_LOCK = threading.Lock()
+_MS_CODE = re.compile(r"enter the code\s+([A-Z0-9-]{6,})", re.I)
+_MS_URL = re.compile(r"(https://\S*(?:devicelogin|login\.microsoft\S*/device)\S*)", re.I)
+
+
+def _npx() -> str:
+    import shutil
+    return shutil.which("npx") or "npx"
+
+
+def _ms365_env() -> dict:
+    d = C.home() / "ms365"
+    d.mkdir(parents=True, exist_ok=True)
+    return {"MS365_MCP_TOKEN_CACHE_PATH": str(d / ".token-cache.json"), "npm_config_prefer_offline": "true"}
+
+
+def _ms365_run(*args: str, timeout: int = 120):
+    import subprocess
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    try:
+        return subprocess.run([_npx(), "-y", MS365_PKG, *MS365_ARGS[:2], *args], capture_output=True, text=True,
+                              timeout=timeout, env=dict(os.environ, **_ms365_env()), **kw)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _ms_view() -> dict:
+    return {"user_code": _MS.get("code", ""), "url": _MS.get("url") or "https://microsoft.com/devicelogin",
+            "interval": 3}
+
+
+def ms365_start(restart: bool = False) -> dict:
+    """Start the Microsoft sign-in: run the server's --login, which prints a device code, and return the code and the
+    page to type it on. A sign-in still waiting is returned again unless `restart`."""
+    import subprocess
+    with _MS_LOCK:
+        p = _MS.get("proc")
+        if p is not None and p.poll() is None and not restart and _MS.get("code"):
+            return _ms_view()
+        if p is not None and p.poll() is None:
+            p.kill()
+        _MS.clear()
+        kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+        try:
+            p = subprocess.Popen([_npx(), "-y", MS365_PKG, *MS365_ARGS[:2], "--login"], stdout=subprocess.PIPE,
+                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+                                 env=dict(os.environ, **_ms365_env()), **kw)
+        except OSError as e:
+            raise ValueError("Microsoft 365 needs Node.js on this computer (nodejs.org), then try again. "
+                             f"({e})") from e
+        _MS.update(proc=p, out=[], started=time.time())
+
+        def read():
+            for line in p.stdout:
+                _MS["out"].append(line.rstrip())
+                if not _MS.get("code") and _MS_CODE.search(line):
+                    _MS["code"] = _MS_CODE.search(line).group(1)
+                    u = _MS_URL.search(line)
+                    _MS["url"] = u.group(1).rstrip(".,") if u else "https://microsoft.com/devicelogin"
+        threading.Thread(target=read, daemon=True).start()
+    for _ in range(240):                                 # npx may first download the pinned server
+        if _MS.get("code") or p.poll() is not None:
+            break
+        time.sleep(0.5)
+    if not _MS.get("code"):
+        tail = " ".join(_MS.get("out", [])[-3:])[:300]
+        raise ValueError("Microsoft did not start the sign-in" + (f": {tail}" if tail else "."))
+    return _ms_view()
+
+
+def ms365_poll() -> dict:
+    """waiting while the code is not entered; done once the server saved the sign-in (and it is verified)."""
+    with _MS_LOCK:
+        p = _MS.get("proc")
+        if p is None:
+            return {"status": "none"}
+        if p.poll() is None:
+            if time.time() - _MS.get("started", 0) > 900:
+                p.kill()
+                _MS.clear()
+                return {"status": "failed", "error": "The Microsoft code expired. Start the sign-in again."}
+            return {"status": "waiting", "interval": 3}
+        ok, tail = p.returncode == 0, " ".join(_MS.get("out", [])[-3:])[:300]
+        _MS.clear()
+    if ok:
+        v = _ms365_run("--verify-login", timeout=120)
+        ok = v is not None and v.returncode == 0
+        tail = tail if ok else ((v.stdout or v.stderr or "")[-300:] if v is not None else "the check did not finish")
+    if not ok:
+        return {"status": "failed", "error": f"Microsoft did not finish the sign-in: {tail}"}
+    _edit(_state_file(), lambda st: (st.setdefault("device", {}).__setitem__("microsoft-365", time.time()),
+                                     st.setdefault("disconnected", {}).pop("microsoft-365", None)))
+    set_enabled("microsoft-365", True)
+    return {"status": "done"}
