@@ -203,3 +203,21 @@ def test_the_setting_is_listed_and_off_by_default():
     from meshpool_harness import config as C
     row = next(f for f in C.FIELDS if f[0] == "MH_SHARP_FETCH")
     assert row[2] == "off" and "fallback" in row[3]
+
+
+def test_a_search_engine_that_refuses_scripts_is_asked_again_as_safari(local, monkeypatch):
+    base = local(_browser_only)
+    monkeypatch.setenv("MH_SHARP_FETCH", "fallback")
+    st, _h, body, _f = W._engine_get(base + "/search?q=x", timeout=5)
+    assert st == 200 and b"Paragraph 3" in body
+    monkeypatch.setenv("MH_SHARP_FETCH", "off")
+    st, _h, body, _f = W._engine_get(base + "/search?q=x", timeout=5)
+    assert st == 403
+
+
+def test_preview_agents_are_not_used_for_search_pages(local, monkeypatch):
+    agents = []
+    base = local(lambda path, ua: (agents.append(ua), (403, {}, b"no"))[1])
+    monkeypatch.setenv("MH_SHARP_FETCH", "fallback")
+    st, _h, _b, _f = W._engine_get(base + "/search?q=y", timeout=5)
+    assert st == 403 and len(agents) == 2 and not any(a.startswith(("Slackbot", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1)")) for a in agents)

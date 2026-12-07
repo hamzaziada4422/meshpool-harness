@@ -3,6 +3,7 @@ fetch on the live web, and research() with and without it.
 
   python testkit/sharp_fetch_bench.py pages [--out FILE]      64 pages behind bot detection, each fetched three ways
   python testkit/sharp_fetch_bench.py research [--out FILE]   research() on a few real questions, off vs fallback
+  python testkit/sharp_fetch_bench.py search [--out FILE]     the keyless engines' result pages, plain vs as Safari
 
 A page passes when its text holds a phrase from the page's own content, which a block page does not have. The page
 list is sharp-search's tests/bots.py (https://github.com/Belluxx/sharp-search, MIT, Copyright (c) 2026 Belluxx).
@@ -167,7 +168,42 @@ def research(out):
         Path(out).write_text(json.dumps(rows, indent=1))
 
 
+SEARCHES = ["autodesk fiscal 2026 revenue", "nvidia data center revenue quarter", "seattle median home price",
+            "anthropic funding valuation", "slack reviews g2", "python asyncio tutorial", "best ev sedan 2026",
+            "ecb interest rate decision", "lithium price outlook", "sec 10-k filing deadline"]
+ENGINES = {
+    "DuckDuckGo": ("https://html.duckduckgo.com/html/?q={}", b"result__a"),
+    "Bing": ("https://www.bing.com/search?setlang=en&q={}", b'class="b_algo"'),
+    "Brave": ("https://search.brave.com/search?source=web&q={}", b'data-type="web"'),
+}
+
+
+def search(out):
+    import urllib.parse
+    from meshpool_harness import sharp_fetch
+    rows = []
+    for i, q in enumerate(SEARCHES):
+        for engine, (tpl, mark) in ENGINES.items():
+            url = tpl.format(urllib.parse.quote_plus(q))
+            ways = [("plain", lambda u: web._get(u, timeout=12)), ("safari", lambda u: sharp_fetch.browser_get(u, 12))]
+            for way, get in (ways if i % 2 == 0 else ways[::-1]):      # alternate who goes first
+                t = time.monotonic()
+                try:
+                    st, _h, body, _f = get(url)
+                    ok, err = st == 200 and mark in body, "" if st == 200 else f"HTTP {st}"
+                except Exception as e:  # noqa: BLE001
+                    ok, err = False, str(e)[:120]
+                rows.append({"engine": engine, "query": q, "way": way, "ok": ok, "error": err,
+                             "seconds": round(time.monotonic() - t, 2)})
+                time.sleep(1.5)
+    for engine in ENGINES:
+        print(f"{engine:<11}" + "  ".join(f"{way} {sum(r['ok'] for r in rows if r['engine'] == engine and r['way'] == way)}/"
+                                          f"{len(SEARCHES)}" for way in ("plain", "safari")))
+    if out:
+        Path(out).write_text(json.dumps(rows, indent=1))
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     dest = args[args.index("--out") + 1] if "--out" in args else ""
-    {"pages": pages, "research": research}[args[0] if args else "pages"](dest)
+    {"pages": pages, "research": research, "search": search}[args[0] if args else "pages"](dest)

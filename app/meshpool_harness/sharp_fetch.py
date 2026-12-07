@@ -197,6 +197,17 @@ def get(url: str, timeout: float = 30, limit: int = 8_000_000) -> tuple[int, dic
     raise err or web.WebError(f"could not reach {url}")
 
 
+def browser_get(url: str, timeout: float = 15, limit: int = 4_000_000) -> tuple[int, dict, bytes, str]:
+    """One GET as Safari, without the preview agents: for search engines' result pages, which show previews nothing."""
+    from meshpool_harness import offline, web
+    offline.require()
+    if not available():
+        raise web.WebError("the bot-check loader needs the curl_cffi package")
+    from curl_cffi import requests as creq
+    with creq.Session(impersonate="safari") as s:
+        return _load(s, url, time.monotonic() + timeout, limit)
+
+
 _SPARSE = re.compile(rb"<script", re.I)
 
 

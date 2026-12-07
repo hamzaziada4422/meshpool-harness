@@ -267,6 +267,27 @@ def _strip(s: str) -> str:
 
 # ---------- search -------------------------------------------------------------------------------------------------
 
+def _engine_get(url: str, timeout: float = 20, headers: dict | None = None) -> tuple[int, dict, bytes, str]:
+    """A search engine's result page. When the engine refuses the plain request (or the connection fails) and the
+    bot-check loader is on (MH_SHARP_FETCH), the page is asked for once more as Safari."""
+    from meshpool_harness import sharp_fetch
+    on = sharp_fetch.mode() != "off" and sharp_fetch.available()
+    try:
+        got = _get(url, headers=headers, timeout=timeout)
+    except WebError:
+        if not on:
+            raise
+        return sharp_fetch.browser_get(url, timeout)
+    if on and got[0] != 200:
+        try:
+            other = sharp_fetch.browser_get(url, timeout)
+            if other[0] == 200:
+                return other
+        except WebError:
+            pass
+    return got
+
+
 def _ddgs(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """The free metasearch library (DuckDuckGo first, then the other engines it rotates through): sturdier against
     bot checks than one scraped page. Optional: without the package installed this backend is skipped."""
@@ -294,8 +315,17 @@ def _ddg(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
                                 headers={"Content-Type": "application/x-www-form-urlencoded",
                                          "Referer": "https://html.duckduckgo.com/"}, timeout=12)
     except WebError:
-        st, hdr, body, _ = _get("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode(form), timeout=12)
+        st, hdr, body, _ = _engine_get("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode(form), timeout=12)
     page = _decode(body, hdr.get("content-type", ""))
+    if st != 200 or "result__a" not in page:
+        from meshpool_harness import sharp_fetch
+        if sharp_fetch.mode() != "off" and sharp_fetch.available():   # a check for scripts: ask once more as Safari
+            try:
+                st, hdr, body, _ = sharp_fetch.browser_get("https://html.duckduckgo.com/html/?"
+                                                           + urllib.parse.urlencode(form), 12)
+                page = _decode(body, hdr.get("content-type", ""))
+            except WebError:
+                pass
     if st != 200 or "result__a" not in page:
         raise WebError(f"DuckDuckGo asked for a check (HTTP {st})")
     out = []
@@ -330,8 +360,8 @@ def _bing(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
         params["filters"] = RECENCY[recency][1]
     if region:
         params["cc"] = region.split("-")[0]
-    st, hdr, body, _ = _get("https://www.bing.com/search?" + urllib.parse.urlencode(params),
-                            headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
+    st, hdr, body, _ = _engine_get("https://www.bing.com/search?" + urllib.parse.urlencode(params),
+                                   headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
     page = _decode(body, hdr.get("content-type", ""))
     if st != 200:
         raise WebError(f"Bing answered {st}")
@@ -352,7 +382,7 @@ def _brave_html(q: str, n: int, recency: str = "", region: str = "") -> list[dic
     p = {"q": q, "source": "web"}
     if recency in RECENCY:
         p["tf"] = "p" + RECENCY[recency][0]
-    st, hdr, body, _ = _get("https://search.brave.com/search?" + urllib.parse.urlencode(p), timeout=12)
+    st, hdr, body, _ = _engine_get("https://search.brave.com/search?" + urllib.parse.urlencode(p), timeout=12)
     page = _decode(body, hdr.get("content-type", ""))
     if st != 200:
         raise WebError(f"Brave answered {st}")
