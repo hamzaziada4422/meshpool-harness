@@ -1,0 +1,250 @@
+{
+ "key": "a",
+ "prompt": "deck on autodesk for our IC, should we own it",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: icons and decoration are restrained; every number has a source; blocks line up and fill the page; no number the sources do not support (6 items; the details are in qa.json next to the deck). Storyboard: 4 review rounds before any slide was written, not signed off; research answered 6 of 36 reviewer questions with 15 sourced facts. Review panel after 4 rounds: Senior partner 5.7/10: revise, top issue: The deck jumps straight from cover to a data page without an executive summary or answer-first thesis; the IC has to read to slide 10 to find the ask. The gover (slide 2); MD 6.7/10: revise, top issue: The cover sells \"A net-cash-like compounder\" while slide 8 states \"$1.0B of commercial paper was outstanding at 2026-10-31\" and slide 7 states \"Funded with abou (slide 1 vs slide 8). Not signed off: 20 open issues (10 blocking), among them slide 2: The deck jumps straight from cover to a data page without an executive summary or answer-first thesis; the IC has to read to slide 10 to find the ask. The governing thought \u2014 the market prices ADSK as low-growth and capital-intensive but the economics are asset-light and cash-generative \u2014 never appears up front; slide 2: The slide's own evidence contradicts the page. The cover calls ADSK 'net-cash-like', but slide 8 shows $1.0B of commercial paper outstanding and $1.5B of notes; debt exceeds cash, so the descriptor is wrong; slide 2: The deck opens with a framework page, not a thesis. The cover (slide 1) states a position but no so-what and no consequence; the reader has to assemble the answer from slides 2, 5, 9 and 10; slide 4: The title claims '32% of revenue converts to cash' but the slide's chart shows only the cash-flow and earnings multiples; the 32% conversion figure is never calculated or shown, only mentioned in the agenda's subtext. The rest are in qa.json. Not ready to send: 7 slides not ready: slide 2 (a figure on the page has no source); slide 4 (the page states a target the sources do not set); slide 5 (a calculation on the page does not hold); slide 6 (a figure on the page has no source); slide 7 (the page restates data instead of arguing, or the deck has no thesis or recommendation); slide 9 (a calculation on the page does not hold) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r3/a/work/deck.pptx"
+ ],
+ "seconds": 1697,
+ "spend_usd": 0.3623,
+ "calls": 132,
+ "tokens": {
+  "in": 982982,
+  "cached": 349952,
+  "cache_write": 0,
+  "out": 168501,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.3623,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 132,
+   "cost": 0.3623,
+   "in": 982982,
+   "out": 168501
+  }
+ },
+ "totals_raw": {
+  "in": 982982,
+  "cached": 349952,
+  "cache_write": 0,
+  "out": 168501,
+  "reasoning": 0,
+  "calls": 132,
+  "cost": 0.3623478840000001,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.15684408000000002,
+  "list_calls": 132,
+  "budget_cost": 0.3623478840000001
+ },
+ "review_rounds": 4,
+ "status": "revise",
+ "verdict": "Senior partner 5.7/10: revise, top issue: The deck jumps straight from cover to a data page without an executive summary or answer-first thesis; the IC has to read to slide 10 to find the ask. The gover (slide 2); MD 6.7/10: revise, top issue: The cover sells \"A net-cash-like compounder\" while slide 8 states \"$1.0B of commercial paper was outstanding at 2026-10-31\" and slide 7 states \"Funded with abou (slide 1 vs slide 8)",
+ "scores": [
+  6.21,
+  6.03,
+  5.49,
+  5.25
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The deck jumps straight from cover to a data page without an executive summary or answer-first thesis; the IC has to read to slide 10 to find the ask. The governing thought \u2014 the market prices ADSK as low-growth and capital-intensive but the economics are asset-light and cash-generative \u2014 never appears up front.",
+   "fix": "Insert an executive summary as slide 2 with the title 'Own it: buy $25M at $239.07 for a 25% ROE cash compounder the market prices at 18.8x cash flow', then one line each for the valuation gap, the transition being timing not demand, the funded MaintainX deal, and the sized bear case.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "The slide's own evidence contradicts the page. The cover calls ADSK 'net-cash-like', but slide 8 shows $1.0B of commercial paper outstanding and $1.5B of notes; debt exceeds cash, so the descriptor is wrong.",
+   "fix": "Change the cover subtitle from 'A net-cash-like compounder' to 'A highly cash-generative compounder' or similar, and delete 'net-cash-like' consistently across the deck since slide 8 shows the deal added short-term borrowing.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The deck opens with a framework page, not a thesis. The cover (slide 1) states a position but no so-what and no consequence; the reader has to assemble the answer from slides 2, 5, 9 and 10.",
+   "fix": "Replace slide 2 with an executive summary titled as a claim, e.g. 'Initiate $25M at $239.07: an 18.8x cash multiple on a 32%-cash-conversion business; the transition is dated and priced in.' Put the five arguments as bullets, one line each, and keep the IC's decision to slide 10. Add the so-what and the sized loss to the cover.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7",
+   "issue": "The guide does not tie. Billing midpoint $8,625M; MaintainX billings $70M is 0.8% of the raise, not 'about 1 point'; the page shows no FY26 actual and no pre-MaintainX raise, so 'the organic revenue raise was significantly higher' is an unsupported claim sitting under the title's cross-check.",
+   "fix": "Put the FY26 actual billings, the pre-deal FY27 guide and the post-deal FY27 guide in one small bridge, foot it to the FY26 10-K and the Q3 FY27 release, and rewrite the title with the number the bridge actually shows, e.g. 'MaintainX adds 0.8 point of the billings raise; the raise is organic.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 1 vs slide 8",
+   "issue": "The cover sells \"A net-cash-like compounder\" while slide 8 states \"$1.0B of commercial paper was outstanding at 2026-10-31\" and slide 7 states \"Funded with about $1.6B of cash on hand and $2.0B of additional borrowing.\" A company holding $1.90B of cash against $1.0B of CP and $2.0B of new borrowing is not net-cash-like on the face of the deck's own figures.",
+   "fix": "Either replace the cover subtitle with the balance-sheet fact the deck supports \u2014 e.g. \"$1.90B of cash, equivalents and marketable securities against $1.0B of commercial paper after the $3.6B MaintainX purchase\" \u2014 or show the net-cash arithmetic (cash less CP less notes) on slide 8 and carry the same net figure to the cover. Do not use \"net-cash-like\" unless the net position is positive and shown.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2 and slide 5",
+   "issue": "The 24.5x and 5.33% headline multiples are priced off nine-month figures annualised 4/3, and the footnotes admit \"the fourth quarter is seasonally the largest, so the annualized figures understate the full year.\" The deck then uses those understated figures to argue a discount (slide 4: 18.8x versus the S&P 500's ~25x). A multiple the deck itself says is understated cannot support a \"discount\" headline.",
+   "fix": "Restate the comparison on the FY27 guide (FCF $2,725M\u2013$2,750M, the figure already on slide 2) or on a sourced full-year consensus, and carry one basis to slides 2, 4 and 5. If the annualised basis is kept, label it \"annualised from nine months, before the seasonally larger Q4\" on every page and drop the \"discount\" claim from the slide 4 title.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3 vs slide 5",
+   "issue": "Slide 3's agenda lists \"01 What we pay 04 - 05\" and slide 5 carries section marker \"02\" in its top-right corner, while slide 4 (also 04\u201305) carries \"02\" and slide 6 carries \"03\" \u2014 the section numbers on the pages do not match the agenda's 01/02/03/04. The contents and page numbers must agree exactly.",
+   "fix": "Number the section markers to the agenda: slides 4\u20135 = 01, slides 6\u20138 = 02, slide 9 = 03, slide 10 = 04. Check each page's marker against its agenda row before it goes out.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The deck opens on a page of mechanism ('the billing shift moves cash, not customers') without a governing thesis. The IC cannot see the answer, the premise, or the so-what before they are asked to underwrite it.",
+   "fix": "Replace slide 2 with an executive summary whose headline is the governing thought. State the mispricing claim: 'The market prices ADSK at ~18.8x annualized operating cash flow for a 25% ROE, asset-light compounder; the transition is timing, not demand. Buy $25M at $239.07, stop at $175.' One line per argument; hold the body to the pages that follow.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 9",
+   "issue": "The title, 'The bear case is a 26% drawdown, so size the position to survive it,' applies the 26% loss to the multiples table but sizes it against no position. There is no dollar loss. The 18x bear case ($175.86) equals the proposed stop at $175, so the 'bear case' is not a scenario\u2014it is the stop, and the loss is not quantified.",
+   "fix": "Put the dollar loss on the page: 26% on the $25M position is $6.5M, and the stop at $175 caps the loss at ~$6.7M (($239.07-$175)/$239.07 = 26.8%). Label the stop and the bear case separately: 'stop at $175, a 26.8% loss, $6.7M on $25M'; 'bear case 18x implies $175.86, a 26% drawdown.'",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slides 4, 5, 9, and the analysis",
+   "issue": "The deck computes a 24.5x P/E (slide 4, 'Annualized diluted EPS of $9.77 on a $239.07 price gives 24.5x') but the argument you built it to make says the market prices ADSK at ~15x annualized EPS. Two values for the same multiple. A reader who recomputes the deck's own arithmetic sees 24.5x, not 15x.",
+   "fix": "Carry one P/E. Use 24.5x ($239.07 / $9.77) on the cover, slide 4, slide 9 and the analysis. Delete the '~15x' figure or state exactly what it refers to (if it is an NTM or adjusted basis, label it). Do not let two earnings multiples describe the same stock.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The title claims '32% of revenue converts to cash' but the slide's chart shows only the cash-flow and earnings multiples; the 32% conversion figure is never calculated or shown, only mentioned in the agenda's subtext.",
+   "fix": "Add the arithmetic: 'Operating cash flow $2.65B / revenue $8.19B = 32%' as a labelled figure or a small waterfall, so the title's number is visibly derived on the page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "The title promises a sized loss \u2014 'the bear case is a 26% drawdown' \u2014 but the page as outlined shows no dollar loss against the $25M position, and the bear multiple ($175.86) is only on the agenda page.",
+   "fix": "On slide 9 state the bear case as: '18x annualized EPS = $175.86, a 26% drawdown, a $6.3M loss on the $25M position,' and label the 24x ($234.48) and 30x ($293.10) bands with their implied returns against $239.07.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "The scenario bands are labelled 'judgment, not a forecast; no peer or precedent set supports them' \u2014 the deck withdraws its own corroboration while still headlining the multiples.",
+   "fix": "Either benchmark the 18x/24x/30x range to a named peer set or precedent transactions, or restrict the title to 'Bear case at 18x annualized EPS implies $175.86' and drop any implication that the range is anchored.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The 5.33% cash yield is annualized from nine months, but the 10-year Treasury 5.02% is a point-in-time rate \u2014 the footnote admits the comparison mixes a trailing annualized flow with a spot rate. The 28bp spread the title rests on is therefore not like-for-like.",
+   "fix": "Restate as 'annualized cash flow yield 5.33% vs 5.02% 10-year spot on 7 December 2026; the 28bp spread is indicative and would narrow to Xbp on a full-year basis' \u2014 or use a full-year cash flow figure from the FY27 guide of $2.725B\u2013$2.75B.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The title claims 'the FY27 guide stands on its own' yet the page also says MaintainX adds roughly 1 point of the billings raise \u2014 that is the deal, not organic, so the guide does not stand entirely on its own.",
+   "fix": "Retitle to 'The FY27 guide stands after stripping MaintainX: organic billings raise of X% absorbs the ~1 point from the $3.6B deal,' and show the organic raise as a separate line from the MaintainX contribution.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 6",
+   "issue": "The exhibit is a dense four-row table filling the left two-thirds of the page, with a nearly-empty right column containing two short bullets and dead white space below. The layout fails the 'fill the page' test and the bullets are orphaned.",
+   "fix": "Either rebalance the table across the full page width, or move the 'retention is the counterweight' and 'demand half stays open' points into a bottom band, each with a supporting figure (NR3 at ~110% as of 31 July 2026, current RPO down 4%).",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The title says 'we cannot yet prove the second half' \u2014 the deck itself admits the demand half stays open \u2014 yet the page still headlines the transition as a timing issue. You cannot claim what you say you cannot prove.",
+   "fix": "Retitle to 'The transition explains the billings gap; proof depends on NR3 holding above 110% and current RPO stabilising by the FY27 Q1 filing' and state the gate explicitly.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The page restates the price, the 52-week high and low, and the beta \u2014 all three appear elsewhere (slide 2, slide 4, agenda). It reads as filler around the yield chart.",
+   "fix": "Cut the 52-week range and beta bullets; replace them with the spread's so-what \u2014 the 28bp spread is too thin to underwrite the position alone, so the bet is on the transition reversing, and quote the FY27 FCF guide $2.725B\u2013$2.75B as the confirming number.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "The page promises to size the position and does not. 'The bear case is a 26% drawdown' appears with no dollar loss and no exposure; $25M x 26% = $6.5M is in the material but not on the page.",
+   "fix": "Add the arithmetic under the 18x row: '18x bear $175.86, -26%, a $6.5M loss on the $25M position, 0.9% of the $750M book.' Also reconcile the bear multiple: slide 9 calls 18x judgment; slide 4 calls 18.8x a discount to the market. One basis, stated once.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 10",
+   "issue": "Steps 1 and 3 carry no owner. 'Place the order at $239.07' and 'Test current RPO and net revenue retention' have no name and no date, and step 4's FY27 Q1 test has no both-ways rule (the page states one trigger, 'falls again', on slide 9).",
+   "fix": "Give every step a named owner and a dated gate: 'CIO places the $25M order at the 7 December close'; 'Analyst tests current RPO and net revenue retention at the Q1 filing, due [date]'; add to step 4: 'sell on a second quarterly decline in current RPO or a 10-year above 6.02%; hold otherwise.'",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r3/a/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  1,
+  0,
+  3,
+  0,
+  0,
+  0,
+  0,
+  5
+ ],
+ "research": {
+  "companies": [
+   [
+    "Autodesk, Inc.",
+    "ADSK",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 11,
+  "facts": 51,
+  "failures": [
+   "{'what': 'search: \"Autodesk\" CEO appointed', 'why': 'search failed: metasearch: free metasearch: error sending request for url (https://html.duckduckgo.com/html/) > operation timed out; Brave: Brave i",
+   "{'what': 'https://www.marketbeat.com/stocks/NASDAQ/ADSK/competitors-and-alternatives/', 'why': 'HTTP 403 from https://www.marketbeat.com/stocks/NASDAQ/ADSK/competitors-and-alternatives/ (the site bloc",
+   "{'what': 'https://csimarket.com/stocks/competitionSEG2.php?code=ADSK', 'why': 'could not reach csimarket.com: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer cer",
+   "{'what': 'https://csimarket.com/stocks/ADSK-Competitors', 'why': 'could not reach csimarket.com: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ss",
+   "{'what': 'https://www.marketbeat.com/stocks/NASDAQ/ADSK/news/', 'why': 'HTTP 403 from https://www.marketbeat.com/stocks/NASDAQ/ADSK/news/ (the site blocks automated reading; try another source)'}",
+   "{'what': 'https://autodesk.einnews.com/', 'why': 'too little text'}"
+  ]
+ }
+}

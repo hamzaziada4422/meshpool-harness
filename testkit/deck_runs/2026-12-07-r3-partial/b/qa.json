@@ -1,0 +1,2039 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r3/b/work/deck.pptx",
+ "sha256": "2ceb0f113a7ca355a0d6774dc5063f552e7336eb0738ae97b15de4bf5dea2241",
+ "rules": {
+  "P0": "not_run",
+  "P1": "pass",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "fail",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "fail",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 8: 23% of the body is one empty block (12.3 x 1.2 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 8,
+   "measured": 0.23,
+   "limit": 0.2
+  },
+  {
+   "rule": "P20",
+   "check": "stretched_rows",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 5, Table1: 2 table rows are stretched more than 0.25in past their text. A short table needs a different composition (beside its argument), not taller rows.",
+   "slide": 5,
+   "shape": "Table1"
+  },
+  {
+   "rule": "P16",
+   "check": "slide_count",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "The main section has 9 slides; the brief asks for 10. Move backup material to the appendix section.",
+   "measured": 9,
+   "limit": 10
+  },
+  {
+   "rule": "P26",
+   "check": "orphan_word",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 8: the title wraps and leaves 'break-even' alone on its last line. Rebalance the lines or shorten the title.",
+   "slide": 8
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 9,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 8
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 71,
+   "Arial": 275
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 2,
+  "pictures": 0,
+  "icons": 7,
+  "avg_body_words": 74.8,
+  "max_body_words": 146,
+  "avg_bullets": 3.2,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 10.9,
+  "source_line_share": 0.78,
+  "autofit": {
+   "none": 143
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 3.0,
+  "font_size_hist": {
+   "title": {
+    "25.0": 8,
+    "36.0": 1
+   },
+   "body": {
+    "12.0": 6,
+    "13.0": 14,
+    "14.0": 7,
+    "15.0": 10,
+    "18.0": 45,
+    "19.0": 21
+   },
+   "subtitle": {
+    "16.0": 5
+   },
+   "footnote": {
+    "9.0": 15,
+    "10.0": 17,
+    "11.0": 1
+   },
+   "chart_labels": {}
+  },
+  "rendered_pages": 9,
+  "empty_share_by_slide": [
+   0.12,
+   0.18,
+   0.08,
+   0.1,
+   0.09,
+   0.23,
+   0.1
+  ],
+  "bottom_blank_by_slide": [
+   0.0,
+   0.0,
+   0.0,
+   0.03,
+   0.0,
+   0.0
+  ],
+  "drawn_findings": 0,
+  "main_slides": 9
+ },
+ "evidence": {
+  "generator": "EV-2ceb0f11-generator",
+  "generator_version": "EV-2ceb0f11-generator_version",
+  "slides": "EV-2ceb0f11-slides",
+  "masters": "EV-2ceb0f11-masters",
+  "layouts_available": "EV-2ceb0f11-layouts_available",
+  "layouts_used": "EV-2ceb0f11-layouts_used",
+  "body_in_placeholders_share": "EV-2ceb0f11-body_in_placeholders_share",
+  "theme_fonts": "EV-2ceb0f11-theme_fonts",
+  "typefaces": "EV-2ceb0f11-typefaces",
+  "embedded_fonts": "EV-2ceb0f11-embedded_fonts",
+  "scheme_color_share": "EV-2ceb0f11-scheme_color_share",
+  "native_charts": "EV-2ceb0f11-native_charts",
+  "charts_with_embedded_workbook": "EV-2ceb0f11-charts_with_embedded_workbook",
+  "chart_types": "EV-2ceb0f11-chart_types",
+  "native_tables": "EV-2ceb0f11-native_tables",
+  "pictures": "EV-2ceb0f11-pictures",
+  "icons": "EV-2ceb0f11-icons",
+  "avg_body_words": "EV-2ceb0f11-avg_body_words",
+  "max_body_words": "EV-2ceb0f11-max_body_words",
+  "avg_bullets": "EV-2ceb0f11-avg_bullets",
+  "max_bullet_levels": "EV-2ceb0f11-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-2ceb0f11-titles_in_placeholder_share",
+  "avg_title_words": "EV-2ceb0f11-avg_title_words",
+  "source_line_share": "EV-2ceb0f11-source_line_share",
+  "autofit": "EV-2ceb0f11-autofit",
+  "overflow_shapes": "EV-2ceb0f11-overflow_shapes",
+  "notes_share": "EV-2ceb0f11-notes_share",
+  "slide_numbers_share": "EV-2ceb0f11-slide_numbers_share",
+  "sections": "EV-2ceb0f11-sections",
+  "max_group_depth": "EV-2ceb0f11-max_group_depth",
+  "avg_distinct_left_edges": "EV-2ceb0f11-avg_distinct_left_edges",
+  "font_size_hist": "EV-2ceb0f11-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 29,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 23,
+   "undone": [
+    2,
+    7
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 19,
+   "undone": [
+    7,
+    8
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 19,
+   "undone": [
+    2,
+    4,
+    5,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 18,
+   "undone": [
+    4,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 0,
+   "content_failures": 18
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "fail",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 45
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 52
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 23
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 20
+  },
+  {
+   "round": "gate-kept=2,4,5,6,8,9",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 18
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 3,
+   "before": 8
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 3,
+   "before": 3
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 8: title cut from 20 to 12 words",
+    "slide 8, Intro: text cut from 13 to 10 words to fit",
+    "slide 8, Column2: text cut from 17 to 10 words to fit",
+    "slide 8, Column3: text cut from 14 to 10 words to fit",
+    "slide 8, ColumnDetail2: text cut from 15 to 8 words to fit",
+    "slide 8, ColumnDetail3: text cut from 13 to 9 words to fit",
+    "slide 8, ov_SoWhat: text cut from 26 to 10 words to fit",
+    "slide 9: points cut to 10"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "8": [
+   "[P20] Slide 8: 23% of the body is one empty block (12.3 x 1.2 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[fill] a chart of three bars is thin evidence: plot every comparable value the facts hold (each year, peer, segment or site, or a second series such as the target or the benchmark), or say in a footnote that the facts hold no more; never add a value the facts do not give",
+   "[chart] chart has no value for Orders per store per day, Delivery cost per order, Incremental share of quick sales; never draw an empty bar: chart only categories the facts give a number for (>= 3), or switch to an archetype that fits what is known (kpi tiles, argument) and fill the slide with the evidence that exists",
+   "[read] a client reading this slide cold would not follow it: 'Quick sales that merely shift store or online demand add' \u2014 the sentence does not parse; it is missing what they add (presumably nothing) and what the consequence is.; 'Orders per store per day must reach break-even' and 'Fully loaded delivery cost per order must fall to break-even' \u2014 no threshold or figure is given for either, so I cannot tell what the pilot must hit.; 'Measured at steady state, not at launch-week peak.' \u2014 'steady state' is not defined, so I do not know when the measurement is taken.. What it tells them now: \"It tells me three gates decide in order \u2014 density, then cost per order, then incremental share \u2014 and that dark-store capital should be released only after the pilot returns all three.\". It was planned to say: \"Three numbers gate the next euro: orders per store per day, delivery cost per order, incremental share\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Orders per store per day, delivery cost per order, incremental share of quick sa\" repeats slide 7: make a new point with evidence the deck has not used, or drop it",
+   "[synthesis] the chart has no numbers: every value is empty, NM or zero, so the page shows a blank where its evidence should be. Draw only figures the facts hold. If the facts hold none, change the page to an argument without an exhibit (grid or points) that says what is known, what must be measured and by when, or drop the page; never chart the absence of data.",
+   "[quality] The quality gate failed this slide: the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] 3 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+  ],
+  "2": [
+   "[fill] the summary rows are thin: give each point two evidence lines (each with its number) taken from the section it summarises, so every row reads as a claim and its proof",
+   "[repeat] \"Orders per store per day to break even\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[tracker] the summary has 4 points for 6 sections: give one point per section, in the sections' order, so the section numbers on later slides refer back to them",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 10: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "4": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'The model turns on two dials: orders per store per day and delivery cost per order.' \u2014 the table lists four inputs (orders, delivery cost, basket size, acquisition cost) and a fifth output (break-even density), so calli; 'Solve for the density at which contribution per order turns positive' \u2014 'contribution per order' is not defined on the slide, so I cannot tell what costs are included or how the density is derived.. What it tells them now: \"It tells me no launch case can be sized until a pilot returns the break-even density, and lists the four inputs the case needs, all currently unmeasured, that the pilot would return.\". It was planned to say: \"Break-even sits at a density no mid-size grocer has yet demonstrated; we do not have it\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[look] crowded: the table 'What the launch case needs, and what we know today' with rows 'Orders per store per day', 'Delivery cost per order', 'Basket size', 'Customer acquisition cost', 'Break-even density' -> Increase row height and reduce text so cells are not packed tightly"
+  ],
+  "7": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'One-quarter of the capital at risk' appears under both 'Partnership with a platform' and 'White-label fulfilment' \u2014 the same figure for two different routes, with no basis given, so I cannot tell whether they are genuin; 'Capital at risk sits between the two' for 'Acquire a distressed player' \u2014 'the two' is ambiguous because three routes are listed above it, and no figure is given, so the comparison is not anchored.; 'Price paid plus integration cost' \u2014 no price, integration cost or range is given, so the capital at risk for acquisition cannot be compared with the one-quarter figure.. What it tells them now: \"It tells me partnership and white-label entry routes put about one-quarter of the capital at risk compared with owned dark stores, and are faster to first order, while acquisition sits between the two\". It was planned to say: \"Partnership and white-label carry one-quarter of the capital at risk of owned dark stores\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "5": [
+   "[read] a client reading this slide cold would not follow it: 'Three of the six report to a global delivery group, so a price and speed contest is a subsidy war we lose.' \u2014 the slide shows ownership by global groups but gives no funding figure for any operator, so the conclusion th; 'Acquired by Getir' for Gorillas and 'Acquired by DoorDash' for Wolt \u2014 no dates are given, so I cannot tell whether these are current or historical, and the source line says December 2026.. What it tells them now: \"It tells me six quick-commerce operators already serve our urban heartlands, three of them sit inside global delivery groups, and one merger has already folded two rivals into one.\". It was planned to say: \"Funded incumbents have raised more capital than our balance sheet, and they contest our heartlands\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Six operators already serve our heartlands and three report to global groups\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  "6": [
+   "[read] a client reading this slide cold would not follow it: 'The net revenue gain is unproven: quick commerce may shift existing sales rather than add demand.' \u2014 the slide says the incremental share is unmeasured, so it cannot support either a gain or a loss; the claim is a hypot; 'Store and online grocery carry higher margins than quick commerce, so any shift erodes profit.' \u2014 no margin figures are given for either channel, so the size of the erosion and whether it is material is not shown.. What it tells them now: \"It tells me quick commerce may shift higher-margin store and online sales into lower-margin quick orders rather than add demand, and that this cannibalisation is unmeasured and must be tested in a pil\". It was planned to say: \"Quick commerce may shift higher-margin store and online sales rather than add demand\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] overlap: top-left title 'Quick commerce may shift higher-margin store and online sales rather than add demand' -> Move the slide number '03' so it does not sit on top of the title text."
+  ],
+  "9": [
+   "[read] a client reading this slide cold would not follow it: 'Set a stage-gate at the three thresholds.' \u2014 the three thresholds are not stated on the slide, so I cannot approve a gate whose pass marks I do not know.; 'The pilot must report cost and time to first results.' \u2014 no cost, time or budget is given, and the footnote confirms the sources give no owner, date or budget, so I cannot judge the size of the commitment I am being ask; 'A partnership or white-label route in one well-understood regulatory environment tests the model without owned dark stores.' \u2014 'well-understood regulatory environment' is not defined and no market is named, so I cannot . What it tells them now: \"It tells me to approve a single-market pilot using a partnership or white-label route, measure unit economics, density and cannibalisation, and hold all further capital until the pilot passes the thre\". It was planned to say: \"The evidence supports only a single-market test; a multi-market rollout is not investable today\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the four numbered column headers '1 Pilot one market, not several', '2 Measure unit economics and break-even density', '3 Measure cannibalisation of store and online sales', '4 Hold the multi-market r -> Widen the columns or shorten the header text so the four headers do not run into each other.",
+   "[look] misaligned: the bullet lists under columns 1-4, e.g. 'A partnership or white-label route' vs 'Return orders per store per day' -> Align the first bullet of each column to the same baseline so the four lists start at the same height."
+  ]
+ },
+ "render_errors": [
+  "slide 8 (exhibit_argument): 3 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 6.0/10: revise, top issue: Every argument is 'the research could not establish/quantify'. Slide 4's table gives 'No measured figure for our estate' on orders, delivery cost, basket size a (slides 2, 4, 6, 7 and 8); MD 6.0/10: revise, top issue: The answer pages do not support the governing thought. Slide 4's own box says 'No launch case can be sized until the pilot returns the break-even density' and ' (slides 4, 5, 6, 7, 8)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.68,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.4,
+      "md": 5.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 18,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What is the break-even order density (orders per store per day or orders per km2) for a quick-commerce dark store in a comparable European city?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What share of quick-commerce demand is incremental versus cannibalised from existing store and online grocery sales?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the actual capital raised and current financials of Getir, Gorillas, Flink, Zapp, Wolt and Glovo, with filing sources?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What do partnership and white-label quick-commerce models cost to set up and run, and what margins do platforms take?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "How do rider employment rules and dark-store planning restrictions differ across the grocer's existing markets, and what do they add to the cost base?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What order density per store per week and delivery cost per order does the quick-commerce model need to break even, and what does the subject grocer's existing store and online operation actually deliver?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 5.62,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.0,
+      "md": 5.25
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 15,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What is the break-even order density (orders per store per day) and contribution margin per order for a quick-commerce operation of the size a mid-size European grocer could run?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "In European grocery, what share of quick-commerce sales is incremental versus cannibalised from stores and online grocery?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What capital and time does a white-label or platform-partnership entry require versus owned dark stores, and what basket-level data does each route give the grocer?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Which European cities has the grocer already flagged, and what is incumbent (Getir, Gorillas, Flink, Zapp, Wolt, Glovo) presence and the grocer's current share in each?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the rider-employment and dark-store planning regime, and the resulting labour cost per order, in the candidate pilot market?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the break-even order density (orders per store per day) and average basket size for a European dark-store quick-commerce operation, from a published operator filing or platform disclosure?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 3,
+     "score": 6.55,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.45,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 15,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What order density (orders per store per day) does a European quick-commerce dark store need to break even, and what has any named operator actually achieved?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Latest capital raised and current status (independent / acquired / merged) for Getir, Gorillas, Flink, Zapp, Wolt and Glovo, with as-of date.",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "The grocer's own store and online grocery share by city across its urban heartlands, and which cities have weak or no quick-commerce incumbent presence.",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Incremental vs cannibalised demand from quick commerce measured in any comparable European grocer's launch, or an accepted method for estimating it.",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Delivery cost per order (EUR) achieved by named quick-commerce operators vs the mid-size grocer's own last-mile cost today.",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "For each of Getir, Gorillas, Flink, Zapp, Wolt and Glovo: current ownership/funding status, total capital raised, and the date of the latest disclosed figure.",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 4,
+     "score": 5.75,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.2,
+      "md": 4.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 21,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.2,
+     "md": 4.3
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The logic is tight but the deck sells a conclusion the research cannot price; replace slide 3 with the real economics calculation and the rest earns its place.",
+     "md": "The recommendation is right but the deck argues it in circles \u2014 every slide says 'we don't know.' A board will not fund a pilot of a business you cannot even sketch the economics of. Build the industry unit economics into a worked break-even model with named benchmarks, or we have no credibility."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 3 [node 2], 'Break-even sits at a density no mid-size grocer has yet demonstrated; we do not have it'",
+      "issue": "The title asserts a specific, checkable fact \u2014 that no mid-size grocer has demonstrated break-even density \u2014 and the page admits 'the research could not establish the break-even density'. You are claiming the ceiling exists while conceding you cannot see it. A board member will ask 'how do you know nobody has demonstrated it if you do not know where it is?' The exhibit is a curve with the vertex unlabelled; that is not evidence.",
+      "fix": "Either (a) run the source work: pull the actual break-even order density and delivery cost per order for at least two European quick-commerce operators from filings, trade press or platform disclosure and put the point on the chart, or (b) retitle the slide to what you can defend ('We cannot yet state the order density at which quick commerce breaks even; that number is the pilot's first output') and demote the claim from the title to a hypothesis. Do not ship a title you refute in the body.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "Slides 2 and 7 [node 1] and [node 6]",
+      "issue": "Slide 2 states the governing thought and then slide 8 states it again ('The evidence supports only a single-market test; a multi-market rollout is not investable today') with the same three gate metrics slide 7 already tabulated. The executive summary, the gating table and the closing repeat the same three-variable argument three times. That is a repeat, not reinforcement.",
+      "fix": "Keep slide 2 as the answer and slide 7 as the decision table (it does new work: thresholds and base cases). Rewrite slide 8 so it does not restate the conclusion \u2014 it should be the ask only: the single-market pilot scope, the three numbers it must return, and the stage-gate. Cut the sentence that repeats the overall recommendation.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 7, decision table, columns 'Pilot threshold to continue' and 'Pilot result in the base case (from sources)'",
+      "issue": "Both columns are empty or near-empty. The slide says 'Where a base-case number exists (delivery cost per order), show it; where it does not, show the threshold the pilot must clear.' A table whose gate column is blank cannot gate anything. No board approves a pilot without a single number it must beat.",
+      "fix": "Populate the 'Pilot threshold' column with modelled threshold values derived from the industry unit economics (basket size, pick cost, delivery cost, contribution margin per order). If the research truly cannot supply these, the slide is not ready \u2014 mark it as a modelling deliverable, not a finished slide. The base-case column must show delivery cost per order from the named benchmark you cite in the appendix.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 3, exhibit_argument. The x-axis is 'order density (orders per store per day)' and the y-axis 'contribution margin per order', with 'the break-even point drawn at the vertex and the grocer's current density marked', per the must-show.",
+      "issue": "The break-even point cannot be drawn. The research did not establish break-even order density (explicitly stated in the same must-show), and the current density is not sourced. You will either invent the vertex or present a chart with no vertex \u2014 both are worse than no slide. Contribution margin per order plotted against order density is also not the standard break-even curve; the break-even sits where total contribution equals fixed dark-store cost, which is a different chart.",
+      "fix": "Either (a) build the standard break-even chart: fixed cost per dark store (sourced or modelled with the assumption printed on the chart) divided by contribution margin per order equals break-even orders per store per day, with the industry norm plotted from a named source; or (b) retitle to 'The shape of the break-even curve is known; the vertex is not' and remove the drawn vertex. Option (a) is the only version the board will accept.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 2, executive_summary bullet 2, and slides 2\u20138 generally",
+      "issue": "The three load-bearing reasons are all of the form 'unproven', 'unmeasured', 'not established'. A supporting argument in a board deck is evidence, not the absence of evidence. Argument 4 in the analysis is the weakest: it says 'the research could not determine the cheapest entry route' but then asserts partnership is 'likely the cheapest' \u2014 the conclusion does not follow from the stated evidence.",
+      "fix": "For each reason, pair the uncertainty with the best available external evidence so the direction of the risk is known. Example: 'Incumbents raised $Xbn (Getir, Gorillas, Flink, Zapp, Wolt, Glovo at latest filings) against our balance sheet; we cannot win a subsidy war.' 'European quick-commerce baskets average \u20acY against store baskets of \u20acZ (source, date), so each shifted order destroys \u20acY of gross profit.' The pilot then closes the residual gap, not the whole question.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Storyline, Argument 5 (regulatory/labour) vs slide 8",
+      "issue": "Argument 5 in the analysis is a load-bearing reason (regulatory variation drives cost base and scalability) but on the storyboard it survives only as a clause folded into slide 8: 'Fold in the regulatory point as a pilot-design constraint'. A board weighing a multi-market market will want the regulatory risk named as its own point, not as a design footnote.",
+      "fix": "Give regulation a home: either add it as a named block on slide 6 (it is a criterion that differentiates entry routes \u2014 planning and rider-employment rules bite hardest on owned dark stores) or add a short dedicated exhibit. Do not leave a top-five argument as a parenthetical.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 4 [node 3], Panel A, capital raised by Getir, Gorillas, Flink, Zapp, Wolt, Glovo",
+      "issue": "The page asks for 'capital raised by the named incumbents... each figure dated to its latest filing or press release with the as-of date'. Getir, Gorillas and Flink have all been through restructuring, and Wolt is owned by DoorDash and Glovo by Delivery Hero. 'Capital raised' is not the right measure for an acquired or merged entity \u2014 it overstates the standalone war chest. The status column flags this but the bar still stands as if comparable.",
+      "fix": "Split Panel A into two: 'capital raised pre-consolidation' and 'current parent / ownership status', or replace the bars with a simple status table. If a figure cannot be sourced as of a stated date, leave the cell blank and say so \u2014 the brief already permits this. The so-what (subsidy war) survives either way.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 5 [node 4], 'Quick commerce may shift higher-margin store and online sales rather than add demand'",
+      "issue": "The visual is a flow exhibit with 'direction and size unmeasured' on every arrow. A flow diagram with no quantities is a picture of a hypothesis, not evidence. The one hard fact this page has \u2014 the margin gap between channels \u2014 is buried in the argument panel rather than shown.",
+      "fix": "Anchor the page on the one number you can defend: put the core-store and online gross margin versus quick-commerce gross margin as two bars or a waterfall, with the cannibalisation flow drawn to scale against them (or clearly marked 'magnitude unknown'). The title then becomes a claim anchored on a figure ('The margin gap between store/online and quick is X points; the share shifting between them is unmeasured').",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 1 cover and slide 2 executive_summary",
+      "issue": "The cover title is the answer ('Do not launch quick commerce now: pilot one market before committing capital') and slide 2 repeats it almost verbatim ('Do not launch quick commerce now: pilot one market first, because...'). Two slides, one message. Slide 1 in a board book is a cover; it should not carry the recommendation as a title \u2014 the executive summary does that.",
+      "fix": "Retitle the cover to a descriptive institutional title ('Quick commerce: strategic options for the board \u2014 December 2026') and keep the answer on slide 2 only.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 2, must-show: 'No decision line: the deck reports, it does not ask for approval.'",
+      "issue": "Slide 8 then says 'Decision requested: approve a single-market pilot and a stage-gate at the unit-economics, density and cannibalisation thresholds above.' The deck both does not ask for approval (slide 2) and asks for approval (slide 8). Two pages contradict each other \u2014 exactly what gets caught in the room.",
+      "fix": "Choose one. If the audience is the board and the purpose is a decision, slide 2 must carry the ask and slide 8 must specify it. If the deck reports only, slide 8's 'Decision requested' must be removed. Given the governing thought is a recommendation, the former is correct: put the ask on slide 2.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 2, executive_summary \u2014 the three reasons listed",
+      "issue": "The three reasons map to analysis Arguments 1, 2 and 3, but Arguments 4 (entry route) and 5 (regulation) are folded into slide 6 and slide 8 respectively without appearing in the executive summary. A board reading only slide 2 will not know that partnership/white-label is the chosen vehicle or that regulation constrains pilot design. The synthesis on slide 2 is therefore incomplete relative to the story the deck tells.",
+      "fix": "Add a fourth bullet to slide 2: 'A partnership or white-label pilot in one well-understood regulatory market is the lowest-capital route to test the three thresholds; a multi-market owned rollout is not investable.' That is Arguments 4 and 5 compressed into one sentence and it makes slide 6 and slide 8 flow from the executive summary.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 4, Panel A \u2014 'capital raised by the named incumbents (Getir, Gorillas, Flink, Zapp, Wolt, Glovo) ... each figure dated to its latest filing or press release with the as-of date on the chart and a status column'",
+      "issue": "Several of these entities have been acquired, merged or restructured (Wolt/DoorDash, Glovo/Delivery Hero, Gorillas/Getir, Getir restructuring, Flink recapitalisation). By December 2026 the funding history is not a like-for-like set and cumulative-raise figures are stale. A bar chart of historic raises without status and date beside each bar will be challenged in the first five minutes.",
+      "fix": "Define the metric precisely on the chart: 'Capital raised (cumulative, latest disclosed, USD)'. Add per-bar as-of date and status. Where a figure cannot be sourced, omit the bar and note the omission in the footnote as the must-show already permits. Do not show a median across the set unless all bars are on the same metric and comparable period.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 4, callout: 'head-on entry is a subsidy war we lose'",
+      "issue": "The governing thought is 'do not launch now'; the slide 4 title is 'Funded incumbents have raised more capital than our balance sheet'. That is a description of the data, not the what-it-means. The callout carries the insight but is subordinate to a label headline.",
+      "fix": "Retitle slide 4 to the insight: 'Incumbents have spent more capital than our entire market cap contesting our heartlands; head-on entry is a subsidy war we cannot fund.' Keep the two panels as evidence.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 6, harvey grid, 'Every row is scored on the same metric' and 'Mark partnership or white-label as the pilot's recommended vehicle'",
+      "issue": "The harvey grid scores four routes on five criteria (capital intensity, speed to market, control, access to basket data, capital at risk to exit) with no stated weighting. Without weights, the recommendation of partnership/white-label is asserted, not derived. A hostile committee will ask why control and data access do not dominate the scoring \u2014 and if data access is the reason to partner, that should be the top-weighted criterion.",
+      "fix": "State the weighting explicitly (e.g. equal weights, or 'capital at risk and speed to market weighted 2x, reflecting the board's stated risk appetite') and show the composite score per row. Tie the recommendation to the composite, not to a callout.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 5, exhibit_argument, 'A flow exhibit from core store and online grocery into the quick channel, labelled hypothesis to be tested in pilot, with a direction and size unmeasured flag on each arrow'",
+      "issue": "A flow diagram with every arrow labelled 'direction and size unmeasured' carries no information and will read as a placeholder. The slide is doing no analytic work; it is only declaring a gap.",
+      "fix": "Replace with the external anchor: published basket sizes and gross margin for store, online and quick channels (with sources), and calculate the gross profit destroyed per shifted order at the current basket differential. The 'unmeasured' part is then only the share, not the unit economics. That is a one-number insight the board can hold.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 8, closing: 'pilot cost, the time to first read, and the gate threshold'",
+      "issue": "The closing slide names three numbers the board needs but does not provide any of them, and explicitly says 'No owner, date or budget is invented.' A decision slide that cannot name an owner, a budget range or a decision date is not a decision slide. Boards do not approve 'a pilot' without a cost envelope and a sponsor.",
+      "fix": "Give the pilot a cost range and duration as a modelled assumption drawn from the chosen entry route on slide 6, name the executive sponsor as the CEO or CSO (a role, not a person), and set the board read-out date. If genuinely unknown, say 'pilot cost to be scoped by [role] within 30 days; board read-out at the next scheduled meeting' \u2014 that is a decision, not an omission.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 8, 'pilot in one well-understood regulatory environment'",
+      "issue": "Argument 5 (regulatory and labour conditions vary and could alter the cost base) is compressed into half a sentence and never named. This is one of the five arguments in the analysis and it does not appear anywhere in the storyboard as a standalone point.",
+      "fix": "Add one line to slide 8 and one bullet to slide 2: name the specific regulatory drivers (rider employment classification, dark-store planning restrictions) and identify the one market chosen for the pilot by regulatory clarity, since the storyboard already commits to a single-market pilot.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.2/10: revise, top issue: The title asserts a specific, checkable fact \u2014 that no mid-size grocer has demonstrated break-even density \u2014 and the page admits 'the research could not establi (Slide 3 [node 2], 'Break-even sits at a density no mid-size grocer has yet demonstrated; we do not have it'); MD 4.3/10: revise, top issue: Both columns are empty or near-empty. The slide says 'Where a base-case number exists (delivery cost per order), show it; where it does not, show the threshold  (Slide 7, decision table, columns 'Pilot threshold to continue' and 'Pilot result in the base case (from sources)')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.97,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.0,
+      "md": 5.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 40,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       4,
+       5,
+       8,
+       9
+      ],
+      "unplaced": 6,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Do not launch quick commerce now: fund a single-market pilot before committing capital"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Fund a EUR X pilot in [market] to return three numbers by [date]"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4,
+          8
+         ],
+         "title": "Density is the gate: the pilot must return break-even orders per store per day"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Six operators already serve our heartlands, three inside global delivery groups"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Quick commerce may shift store and online sales rather than add demand"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Partnership and white-label carry 25% of the capital at risk of owned dark stores"
+        },
+        {
+         "from": [],
+         "title": "The pilot costs EUR X over Y months and returns the three gate numbers"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Approve up to EUR X for a Y-month pilot; scale decision restated at the gate"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the capital cost per site for an owned dark store and for a partnership or white-label entry, and what is the resulting ratio?",
+        "What is the capital raised, or the annual loss tolerance, of the three global owners of the incumbent operators (DoorDash, Delivery Hero and the group behind the Gorillas acquisition)?",
+        "What is a realistic contribution per quick-commerce order \u2014 basket value, gross margin, picking cost and delivered cost per order \u2014 for a mid-size European grocer or a close comparable?",
+        "What is the average capital expenditure (capex) for an owned dark store vs. the cost of partnership/white-label?",
+        "What is the required order density (orders per store per day) to break even?",
+        "What is the break-even orders per store per day for a dark store in a European city comparable to ours, at a stated basket size, gross margin and delivery cost per order?"
+       ]
+      },
+      "layout_fixed": {
+       "5": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.84,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.23,
+      "md": 5.45
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 40,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       4,
+       5,
+       8,
+       9
+      ],
+      "unplaced": 6,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Do not launch quick commerce now: fund a single-market pilot to return three numbers"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Fund a single-market pilot to return three numbers; without them a launch is an unproven bet"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4,
+          8
+         ],
+         "title": "Density is the gate: the pilot must return break-even orders per store per day"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Six operators already serve our heartlands and three sit inside global delivery groups"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Quick commerce may shift store and online sales rather than add demand"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Partnership and white-label routes put less capital at risk than owned dark stores"
+        },
+        {
+         "from": [],
+         "title": "Approve a single-market pilot: CFO to return the three numbers by the stage-gate"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "The evidence supports only a single-market test; a multi-market rollout is not worth investing in today"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the capital cost per site for an owned dark store and for a partnership or white-label entry, and what is the resulting ratio?",
+        "What is the capital raised, or the annual loss tolerance, of the three global owners of the incumbent operators (DoorDash, Delivery Hero and the group behind the Gorillas acquisition)?",
+        "What is a realistic contribution per quick-commerce order \u2014 basket value, gross margin, picking cost and delivered cost per order \u2014 for a mid-size European grocer or a close comparable?",
+        "What is the average capital expenditure (capex) for an owned dark store vs. the cost of partnership/white-label?",
+        "What is the required order density (orders per store per day) to break even?",
+        "What is the break-even orders per store per day for a dark store in a European city comparable to ours, at a stated basket size, gross margin and delivery cost per order?"
+       ]
+      },
+      "layout_fixed": {
+       "5": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.67,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.8,
+      "md": 5.53
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 37,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       4,
+       5,
+       8,
+       9
+      ],
+      "unplaced": 6,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Do not launch quick commerce now: fund a single-market pilot to return three numbers"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Fund one pilot market to return three numbers; without them a launch is an unproven bet"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4,
+          8
+         ],
+         "title": "Density is the gate: the pilot must return break-even orders per store per day"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Six operators already serve our heartlands, three inside global delivery groups"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Quick commerce may shift store and online sales rather than add demand"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Partnership and white-label routes put less capital at risk than owned dark stores"
+        },
+        {
+         "from": [],
+         "title": "Approve pilot funding and scope; the CFO returns the three numbers by the gate date"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "The evidence supports only a single-market test; a multi-market rollout is not funded today"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the capital cost per site for an owned dark store and for a partnership or white-label entry, and what is the resulting ratio?",
+        "What is the capital raised, or the annual loss tolerance, of the three global owners of the incumbent operators (DoorDash, Delivery Hero and the group behind the Gorillas acquisition)?",
+        "What is a realistic contribution per quick-commerce order \u2014 basket value, gross margin, picking cost and delivered cost per order \u2014 for a mid-size European grocer or a close comparable?",
+        "What is the average capital expenditure (capex) for an owned dark store vs. the cost of partnership/white-label?",
+        "What is the required order density (orders per store per day) to break even?",
+        "What is the break-even orders per store per day for a dark store in a European city comparable to ours, at a stated basket size, gross margin and delivery cost per order?"
+       ]
+      },
+      "layout_fixed": {
+       "5": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.92,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.55,
+      "md": 6.28
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 44,
+     "reverted_to": 1
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.0,
+     "md": 5.95
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The logic of a staged pilot is sound, but you are asking the board to commit capital and start a pilot with zero chain of custody on the numbers or the actions.",
+     "md": "The thesis is right and the deck says nothing with it: five straight pages of 'the research could not establish' with no break-even number, no capital figure and no dated ask \u2014 this is a measurement plan, not a board recommendation."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slides 2, 4, 6, 7 and 8",
+      "issue": "Every argument is 'the research could not establish/quantify'. Slide 4's table gives 'No measured figure for our estate' on orders, delivery cost, basket size and acquisition cost; slide 2's banner says 'The research could not establish the orders per store per day needed to break even, so a full launch would be a blind capital bet.' The deck never tells the board a single number, so it cannot judge whether the pilot is worth funding. An argument from ignorance is not a case.",
+      "fix": "Add a sized range page before the verdict: even a bottom-up order-of-magnitude ('at X orders per store per day and \u20acY delivered cost per order the model does not cover its cost of capital; incumbent benchmarks sit at A-B orders per store per day') with each input labelled as an estimate to be tested. If no number can be sourced, the deck must say so on the cover and reframe the ask as the cost of the pilot, not the inference.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 4 and slide 8",
+      "issue": "The deck defines the gate as 'orders per store per day' and calls break-even density 'the first number the pilot must return', but never states the density, the delivery cost per order, or the contribution margin per order that defines it. Slide 8 says 'Orders per store per day must reach the break-even level' without saying what that level is or how it is computed. The reader cannot reproduce the gate.",
+      "fix": "Put the break-even arithmetic on slide 4 as a formula with the inputs named \u2014 contribution per order = basket value x gross margin - picking, rider and last-mile cost; break-even density = fixed dark-store cost per day / contribution per order \u2014 and show what each input is today versus what it must be. If the inputs are unknown, show the equation with the unknowns circled.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "No underlying data or calculation is shown for the 'one-quarter of the capital' claim. The page uses a 0-4 quarter-circle scoring system that does not enable any direct or mathematical comparison of capital intensity.",
+      "fix": "Replace the quarter-circle scoring with a concrete capital comparison. Provide a numbered scale or a 'capital per store' figure to prove that partnership and white-label carry exactly 25% of the capital at risk of an owned dark store.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 9",
+      "issue": "The closing page has no owners or dates. The footnote admits this: 'the sources give no owner, date or budget'. Asking for a board decision on a pilot without accountability or a timeline for the request is not a professional recommendation.",
+      "fix": "Assign each action to a named role (e.g., 'CFO', 'Head of Strategy') and provide a target initiation date with a specific day/month. Do not use 'To confirm' or 'Board' as the owner.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slides 4, 5, 6, 7, 8",
+      "issue": "The answer pages do not support the governing thought. Slide 4's own box says 'No launch case can be sized until the pilot returns the break-even density' and 'The research could not establish the break-even density'; slide 6 says 'the incremental share of quick commerce demand is not quantified in the research'; slide 7 says 'The research could not determine the cheapest entry route, so the comparison is directional'. Every slide after the summary says a number is unknown, so the deck cannot premise 'a price war is unwinnable' (slide 5) or that partnership is the cheaper route (slide 7) on evidence it has just disclaimed. A board cannot approve a pilot whose success measure the deck itself has not defined.",
+      "fix": "Either (a) commission a sourced break-even order density (orders/store/day) and a capital figure per pilot market so slides 4, 7 and 8 can carry numbers, or (b) if research cannot produce them, retitle and reframe the deck as a decision to fund a measurement programme with a defined method, cost and gate, and strip every comparative claim the research does not hold \u2014 starting with slide 5's 'unwinnable' and slide 7's 'cheapest'.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 9 vs slides 2, 4, 6, 7, 8",
+      "issue": "The close asks the board to act on evidence the deck says is not established. Slide 9 recommends 'Hold the multi-market rollout until the pilot passes the gates' but every gate is undefined: slide 4 'the break-even density ... Not established', slide 6 'The net revenue gain is unproven', slide 7 'the research could not determine the cheapest entry route'. House rule: do not ask the board to hold a conclusion on evidence the page says is not yet established.",
+      "fix": "Rewrite slide 9 as a conditional approval with owners and dates: approve pilot funding of EUR [X] in [named market]; CFO to return the sourced break-even orders/store/day and delivery cost per order by [date]; decision on scale restated at that gate. If no capital figure exists, the ask is the study scope and budget, not the rollout decision.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 3",
+      "issue": "Slide 3 lists six sections ('The unit economics', 'The competition', 'The cannibalisation risk', 'The entry route', 'The decision gate', 'What it means for the reader') and promises page numbers 04-09, but the deck has no page for regulatory and labour risk, which the analysis names as a distinct argument (Argument 5) and driver. Sections are also single-topic labels that duplicate what slides 4-8 already say, so the page carries no message.",
+      "fix": "Add the missing regulation/labour argument as a page (single-market regulatory choice, rider-employment and planning constraints, effect on delivery cost per order) and renumber; or delete the agenda entirely and merge its content into slide 2, since the deck is nine pages and the agenda only repeats the section names.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 8 (5 of 6) and Slide 9 (6 of 6)",
+      "issue": "The deck tells the board density is the gate and the pilot must return the break-even level, but the fact sheet and slide 8 footnote admit \"Break-even thresholds for all three variables are not established in the evidence base.\" Slide 9 footnote then says \"The pilot cost, the time to first read and the gate thresholds are the first three numbers to return to the board; the sources give no owner, date or budget.\" The recommendation asks for a decision on a pilot whose cost, duration and pass/fail thresholds are all undefined.",
+      "fix": "Add the cost and time to slide 9: state at minimum a pilot budget range, planned duration in months, and the three threshold levels the gate will use (orders per store per day, delivery cost per order, incremental share). If the deck does not hold those numbers, replace the current ask with a conditional: 'Approve up to \u20acX for a Y-month single-market pilot; thresholds set by the COO at launch and reported at the stage-gate,' and add an owner, date and budget line to the footnote.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "Slide 7 (4 of 6)",
+      "issue": "The title claims \"Partnership and white-label carry one-quarter of the capital at risk of owned dark stores,\" but the exhibit is a 4-point judgment scale on \"capital intensity\" with no numerical values or denominators. The footnote admits \"Scores are directional judgments on a 0-4 scale, not measured values,\" which means the title's one-quarter claim is not supported by the exhibit. No number on the page shows one-quarter.",
+      "fix": "Replace the qualitative 4-point scale with a real capital-intensity column: state the estimated capital per pilot (owned dark stores vs partnership vs white-label) or delete the one-quarter claim from the title. If the numbers are not in the source, retitle to 'Partnership and white-label are directional lower-capital routes; the pilot prices the difference' and add a sourced capital range per route in the table.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The title promises three of six 'answer to global groups' and the word 'six' is in the title, but the page has no funding figure for any operator. The footnote admits this: 'The source material names the six operators and their acquisitions but gives no funding figure for any of them; the page states what is known rather than charting estimates.' A price war being 'unwinnable' is a capital claim proved with no capital.",
+      "fix": "Get the aggregate capital raised or the annual loss/subsidy capacity of the three global owners (DoorDash, Delivery Hero, and the group behind Gorillas) and put one figure on the page, or retitle to the claim the page can prove: 'Six operators, three global owners: the six sit inside our delivery radius', and keep 'unwinnable' only if a subsidy figure is shown.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "The exhibit is a block diagram with three rectangles; the sizes of the two dark blocks are arbitrary and the arrows carry no magnitude. The banner says 'The net revenue gain is unproven' and the footnote says 'The direction and size of the flow are unmeasured'. A hypothesis diagram with no quantity is not evidence; it is a sketch of the idea.",
+      "fix": "Either (a) quantify the hypothesis with an existing input we do know \u2014 e.g. our online grocery revenue and its gross margin versus a quick-commerce gross margin range \u2014 and show the euro value at risk if a stated share shifts, or (b) retitle to the decision it supports: 'If 20% of online grocery revenue shifts to the quick channel at a lower margin, the annual margin loss is \u20acX; the pilot measures the share.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The title claims 'Partnership and white-label carry one-quarter of the capital at risk of owned dark stores' \u2014 that is a specific ratio \u2014 but the page's own body says 'The research could not determine the cheapest entry route, so the comparison is directional and the pilot is how we price it.' The one-quarter is a mystery number; there is no capital figure for either route on the page.",
+      "fix": "Name the two Capex numbers: owned dark store at \u20acX per site and partnership/white-label at \u20acY per site, and show the ratio. If the one-quarter is an estimate, label it 'estimated, not yet sourced' and put the euro per-site impact beside it. If neither number exists, delete the ratio from the title and retitle to the claim the page supports.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 4",
+      "issue": "The page has a 4-column table, a dark callout panel and a bullet box, all in the top two-thirds; the bottom third is blank white above the source line. The same crowded-top, empty-bottom pattern shows on slide 6, where the diagram block and margin stack float with a large white band beneath them. It reads as unfinished.",
+      "fix": "Rebalance both pages: on slide 4 stretch the table to fill the frame and push the 'What the launch case needs' question set into a single framed column; on slide 6 either grow the diagram to fill the right two-thirds or move the three numbered notes into the diagram itself, and close the dead white band.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 3",
+      "issue": "The agenda is a six-row list of topic labels \u2014 'The unit economics', 'The competition', 'The cannibalisation risk', 'The entry route', 'The decision gate' \u2014 with page numbers but no claim. It tells the reader what is coming, not what it says. This is exactly the kind of contents list the house discipline warns against.",
+      "fix": "Retitle the page 'Six questions, one answer: do not launch; run a single-market pilot' and write each agenda line as an argument, e.g. 'Density is the gate \u2014 unit economics are unproven (p4)', 'Six incumbents contest our heartlands (p5)', 'Cannibalisation is unmeasured (p6)', 'Partnership carries a quarter of the capital (p7)', 'Three gates decide the pilot (p8)'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slides 2 and 9",
+      "issue": "Slide 2's executive summary is four tiles of the same three negatives plus 'A pilot answers three questions'; slide 9 repeats the same conclusion \u2014 'The evidence supports only a single-market test; a multi-market rollout is not worth investing in today.' The summary and the close restate rather than add synthesis, and neither says what the opposing decision would cost or what the board is being asked to approve by when.",
+      "fix": "Turn slide 2 into the answer plus the size: 'Do not launch. Fund a \u20acX single-market pilot in [city] to return three numbers by [date]; without them, a launch is a Y% capital bet on an unproven model.' Then close (slide 9) with the ask, owner and date \u2014 'CFO to confirm pilot budget of \u20acX by [date]; CDO to name the pilot market by [date]; board decision restated at the gate' \u2014 and drop the repeated negatives.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 3",
+      "issue": "The agenda page numbers 01-06 alongside pages numbered 04-09 in the body; page 01-03 mapping is fine, but there are two numbering systems on the same page and the small grey footer number competes with the blue section number. On slides 4-8 the section tag sits top-right while the agenda says 04-08.",
+      "fix": "Keep one numbering system: drop the blue section tags 01-05 in the top-right corner of content pages, or make the footer number the only number and have the agenda cite the footer number.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 8",
+      "issue": "The page has severe dead space below the table on the left. The table only covers the top half, while the dark blue callout box sits at the bottom, leaving a large gap in the middle.",
+      "fix": "Move the 'Release dark-store capital only after...' callout box (currently floored on the left) to sit directly under the table. Fill the remaining vertical white space with the 'so-what' or integrate the three numbered gate descriptions into the table itself.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "The title is a descriptive claim based on an unproven exhibit. Because the 'one-quarter' number is not shown or derived, the title is effectively a topic label for a page that cannot prove its claim.",
+      "fix": "Either provide the derivation of the 'one-quarter' figure to support the claim or change the title to a qualitative conclusion like 'Partnership and white-label routes minimize capital at risk compared to owned dark stores'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 4",
+      "issue": "The title promises 'The pilot must return the break-even density' and the page never gives it: the 'Break-even density' row says 'Not established' and the right-hand panel repeats 'No launch case can be sized until the pilot returns the break-even density' twice. The two dials 'orders per store per day and delivery cost per order' are named but no target, no range and no source behind either dial is shown.",
+      "fix": "Either put a sourced or explicitly labelled estimated break-even density band on the page (orders/store/day range, modelled from stated basket size, gross margin and delivery cost per order, with each input footnoted and marked 'estimate'), or retitle to what the page actually delivers: 'The pilot must return two numbers \u2014 orders per store per day and cost per order \u2014 that the research cannot currently source'.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The evidence does not support the title. The two numbers on the right \u2014 '6 operators already in our urban heartlands' and '3 of the six sit inside a global delivery group' \u2014 are counts, not a proof of a subsidy war we lose; the source line itself says 'The source material names the six operators and their acquisitions but gives no funding figure for any of them; the page states what is known rather than charting estimates.' The claim 'a price war is unwinnable' depends on relative funding, which the page admits it does not have.",
+      "fix": "Retitle to what the rows show, e.g. 'Six operators already serve our heartlands and three are consolidated into global groups; relative funding is unsourced' and state the so-what as a consequence for entry: 'Match on assortment and own-customer density, not on price and speed.' Move the funding question to research_requests.",
+      "persona": "md"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 236.6,
+     "questions": [
+      {
+       "question": "What is the break-even order density (orders per store per day or orders per km2) for a quick-commerce dark store in a comparable European city?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What share of quick-commerce demand is incremental versus cannibalised from existing store and online grocery sales?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the actual capital raised and current financials of Getir, Gorillas, Flink, Zapp, Wolt and Glovo, with filing sources?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What do partnership and white-label quick-commerce models cost to set up and run, and what margins do platforms take?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "How do rider employment rules and dark-store planning restrictions differ across the grocer's existing markets, and what do they add to the cost base?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What order density per store per week and delivery cost per order does the quick-commerce model need to break even, and what does the subject grocer's existing store and online operation actually deliver?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "storyboard round 2",
+     "seconds": 247.1,
+     "questions": [
+      {
+       "question": "What is the break-even order density (orders per store per day) and contribution margin per order for a quick-commerce operation of the size a mid-size European grocer could run?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "In European grocery, what share of quick-commerce sales is incremental versus cannibalised from stores and online grocery?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What capital and time does a white-label or platform-partnership entry require versus owned dark stores, and what basket-level data does each route give the grocer?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Which European cities has the grocer already flagged, and what is incumbent (Getir, Gorillas, Flink, Zapp, Wolt, Glovo) presence and the grocer's current share in each?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the rider-employment and dark-store planning regime, and the resulting labour cost per order, in the candidate pilot market?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the break-even order density (orders per store per day) and average basket size for a European dark-store quick-commerce operation, from a published operator filing or platform disclosure?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "storyboard round 3",
+     "seconds": 235.1,
+     "questions": [
+      {
+       "question": "What order density (orders per store per day) does a European quick-commerce dark store need to break even, and what has any named operator actually achieved?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Latest capital raised and current status (independent / acquired / merged) for Getir, Gorillas, Flink, Zapp, Wolt and Glovo, with as-of date.",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "The grocer's own store and online grocery share by city across its urban heartlands, and which cities have weak or no quick-commerce incumbent presence.",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Incremental vs cannibalised demand from quick commerce measured in any comparable European grocer's launch, or an accepted method for estimating it.",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Delivery cost per order (EUR) achieved by named quick-commerce operators vs the mid-size grocer's own last-mile cost today.",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "For each of Getir, Gorillas, Flink, Zapp, Wolt and Glovo: current ownership/funding status, total capital raised, and the date of the latest disclosed figure.",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Do not launch quick commerce now: pilot one market before committing capital",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Do not launch quick commerce yet: pilot one market first",
+    "problems": [
+     "the page is only text: no chart, table, figures in boxes or diagram"
+    ],
+    "codes": [
+     "words_only"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "The pilot must return the break-even density before we size any launch",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Six operators already serve our heartlands and three answer to global groups, so a price war is unwinnable",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Quick commerce may shift higher-margin store and online sales rather than add demand",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "Partnership and white-label carry one-quarter of the capital at risk of owned dark stores",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Density is the gate: if orders per store per day miss break-even, no delivery cost saves the model.",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "The evidence supports only a single-market test; a multi-market rollout is not worth investing in today.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "7 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (a client reading it cold would not follow the slide); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide); slide 8 (large parts of the page are blank) ....",
+  "rework_rounds": {
+   "2": 9,
+   "4": 1,
+   "5": 4,
+   "6": 3,
+   "7": 1,
+   "8": 4
+  }
+ }
+}
