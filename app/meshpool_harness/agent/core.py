@@ -9248,6 +9248,29 @@ class Agent:
         except Exception:  # noqa: BLE001 - a note never breaks a request
             return ""
 
+    def _envfail_note(self, last: dict, out: str) -> str | None:
+        """agent/envfail.py: a failure caused by the environment (a declared package not installed, a missing program, the
+        wrong Python) needs an install, not an edit. Once per (kind, name) per chat; it rides on the tool result, and the
+        check still counts as failed. None: not an environment failure (the stuck note may run); "": one the model
+        already has the note for (no stuck note either). MH_ENV_FAIL=0 turns it off."""
+        from meshpool_harness.agent import envfail as EF
+        try:
+            cmd = str(last.get("cmd", ""))
+            if (not EF.enabled() or last.get("code") in (0, None) or getattr(self, "_is_grader", False)
+                    or T.read_only(cmd)):
+                return None
+            info = EF.classify(cmd, out, self.root, last.get("code"))
+            if not info:
+                return None
+            seen = self.__dict__.setdefault("_envfail_seen", set())
+            key = (info["kind"], info["name"])
+            if key in seen:
+                return ""
+            seen.add(key)
+            return "\n\n" + EF.note(info)
+        except Exception:  # noqa: BLE001 - a hint must never break a tool call
+            return None
+
     def _stuck_note(self, last: dict, out: str) -> str:
         """agent/stuck.py: a check that fails the same way after an edit says the edit missed the cause. The note rides
         on the tool result (no extra model round). MH_STUCK_NOTE=0 turns it off."""
@@ -9943,7 +9966,9 @@ class Agent:
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:
-            out += self._flake_note(self.ws.commands[-1], out, self._stuck_note)
+            # an environment failure (plan G) first: it needs an install, so no flaky rerun and no stuck note
+            _envn = self._envfail_note(self.ws.commands[-1], out)
+            out += self._flake_note(self.ws.commands[-1], out, self._stuck_note) if _envn is None else _envn
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:
